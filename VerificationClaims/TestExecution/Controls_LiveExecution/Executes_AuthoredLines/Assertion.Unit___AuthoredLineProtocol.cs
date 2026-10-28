@@ -2,6 +2,7 @@
 //   offers, controlled time and test-owned rendezvous: mapping, sessions, boundaries, owed facts and read-back.
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -19,6 +20,164 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     public sealed class AuthoredLineProtocolUnitTest
     {
+        [Fact]
+        public void ReadBack_ScanReachingItsOriginalCut_ReleasesStateAndAllowsAFreshLaterCaller()
+        {
+            var a = new LineArrangement();
+            string attempt = null;
+            a.Record.OnResult = request => request.AttemptId == null ? ScriptedRecord.Refused(RefusalExplanation.Foreign) : ScriptedRecord.Receipt(ContinuationKind.Stop, null);
+            a.Browser.OnPerform = request =>
+            {
+                attempt = request.Attempt.AttemptId;
+                return LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.Uncertain, 0, false, LineInputs.At(6000));
+            };
+            var cursor = new ExecutionReadCursor("expired-scan");
+            a.Record.OnRead = request =>
+            {
+                a.Time.Advance(request.Cut.Bound);
+                return new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                    new ExecutionReadProgress(ScriptedRecord.Pin(a.Record.LastAdmission, null), 0, 80, cursor));
+            };
+            Assert.Equal(LineStatus.Unestablished, a.Run(LineInputs.Line("expiry", CommandIntent.EnterText, "#name", "x")).Status);
+            Assert.Single(a.Record.Reads);
+            Assert.Same(cursor, Assert.Single(a.Record.ReleasedReads));
+            Assert.Single(a.Record.Results);
+            a.Record.OnRead = request => ScriptedRecord.Holding(request, a.Record.LastAdmission, CommandStage.Issued, attempt);
+            Assert.Equal(OwedLineFacts.None, a.Protocol.SettleOwed(a.LaterCut, CancellationToken.None));
+            Assert.True(a.Record.Reads[1].Cut.EntryTimestamp > a.Record.Reads[0].Cut.EntryTimestamp);
+            Assert.Equal(a.Record.Reads[0].Cut.Bound, a.Record.Reads[1].Cut.Bound);
+            Assert.Single(a.Browser.Performs);
+        }
+
+        [Fact]
+        public void RetriedRead_DoesNotUseASummaryFromADifferentPin()
+        {
+            var a = new LineArrangement();
+            AuthoredLine line = LineInputs.Line("pin-mismatch", CommandIntent.ActivateTarget, "#go", "");
+            a.Run(line);
+            CommandAdmission admitted = a.Record.LastAdmission;
+            ObjectiveResult result = a.Record.Results[0].Result;
+            a.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, admitted, RefusalExplanation.None);
+            a.Record.OnRead = request =>
+            {
+                ReadExecutionResult selected = ScriptedRecord.Committed(request, admitted, CommandStage.Completed, result,
+                    UncertaintyKind.None, ContinuationKind.Continue, null);
+                if (request.Selection.Kind != ExecutionReadKind.Summary) return selected;
+                ExecutionHistoryPin pin = selected.Page.Pin;
+                return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(pin.Binding, pin.Revision + 1,
+                    pin.CommittedEndOffset, pin.TailDigest), request.Selection, selected.Page.Summary));
+            };
+            Assert.Equal(LineStatus.Unestablished, a.Run(line).Status);
+            Assert.NotNull(a.Record.Reads[1].Expectation.ExactPin);
+            Assert.Single(a.Browser.Performs);
+            Assert.Single(a.Record.Results);
+        }
+
+        [Fact]
+        public void ReadBack_NonadvancingScanReturnsOwedAndReleasesItsState()
+        {
+            var a = new LineArrangement();
+            a.Record.OnResult = request => ScriptedRecord.Refused(RefusalExplanation.Foreign);
+            a.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.Uncertain, 0, false, LineInputs.At(6000));
+            var cursor = new ExecutionReadCursor("stalled-scan");
+            a.Record.OnRead = request => new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                new ExecutionReadProgress(ScriptedRecord.Pin(a.Record.LastAdmission, null), 0, 80, cursor));
+            Assert.Equal(LineStatus.Unestablished, a.Run(LineInputs.Line("stalled", CommandIntent.EnterText, "#name", "x")).Status);
+            Assert.Equal(2, a.Record.Reads.Count);
+            Assert.Same(cursor, Assert.Single(a.Record.ReleasedReads));
+            Assert.Single(a.Browser.Performs);
+            Assert.Single(a.Record.Results);
+        }
+
+        [Fact]
+        public void RetriedRead_ScansExactReference_ThenReadsTerminalAtTheSamePin()
+        {
+            var a = new LineArrangement();
+            AuthoredLine line = LineInputs.Line("read-scan", CommandIntent.ActivateTarget, "#go", "");
+            a.Run(line);
+            CommandAdmission admitted = a.Record.LastAdmission;
+            ObjectiveResult result = a.Record.Results[0].Result;
+            a.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, admitted, RefusalExplanation.None);
+            var cursor = new ExecutionReadCursor("command-scan");
+            ExecutionHistoryPin pin = ScriptedRecord.Pin(admitted, null);
+            int calls = 0;
+            a.Record.OnRead = request =>
+            {
+                calls++;
+                if (calls == 1) return new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                    new ExecutionReadProgress(pin, 0, 40, cursor));
+                return ScriptedRecord.Committed(request, admitted, CommandStage.Completed, result,
+                    UncertaintyKind.None, ContinuationKind.Continue, null);
+            };
+            LineContext context = a.Arrive();
+            Assert.Equal(LineStatus.Passed, a.Protocol.Run(context, line, CancellationToken.None).Status);
+            Assert.Equal(3, a.Record.Reads.Count);
+            Assert.Equal(ExecutionReadKind.CommandReference, a.Record.Reads[0].Selection.Kind);
+            Assert.Same(admitted.Reference, a.Record.Reads[0].Selection.Reference);
+            Assert.Same(cursor, a.Record.Reads[1].Continuation);
+            Assert.Equal(ExecutionReadKind.Summary, a.Record.Reads[2].Selection.Kind);
+            Assert.Equal(pin.TailDigest, a.Record.Reads[2].Expectation.ExactPin.TailDigest);
+            Assert.Equal(pin.Revision, a.Record.Reads[2].Expectation.ExactPin.Revision);
+            foreach (ReadExecutionRequest read in a.Record.Reads)
+            {
+                Assert.Equal(context.ArrivalTimestamp, read.Cut.EntryTimestamp);
+                Assert.Same(a.PageBudget, read.PageBudget);
+                Assert.Same(a.WorkBudget, read.WorkBudget);
+            }
+            Assert.Same(cursor, Assert.Single(a.Record.ReleasedReads));
+            Assert.Single(a.Browser.Performs);
+        }
+
+        [Fact]
+        public void ReadBack_ReaderCapacityKeepsFactsOwed_AndLaterScanningProgressSettlesWithoutReplay()
+        {
+            var a = new LineArrangement();
+            string attempt = null;
+            a.Browser.OnPerform = request =>
+            {
+                attempt = request.Attempt.AttemptId;
+                return LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.Uncertain, 0, false, LineInputs.At(6000));
+            };
+            a.Record.OnResult = request => request.AttemptId == null ? ScriptedRecord.Refused(RefusalExplanation.Foreign) : ScriptedRecord.Receipt(ContinuationKind.Stop, null);
+            a.Record.OnRead = request => new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.ReaderCapacity, RefusalExplanation.None);
+            Assert.Equal(LineStatus.Unestablished, a.Run(LineInputs.Line("capacity", CommandIntent.EnterText, "#name", "x")).Status);
+            Assert.Single(a.Record.Results);
+            var cursor = new ExecutionReadCursor("later-scan");
+            int calls = 0;
+            a.Record.OnRead = request => ++calls == 1 ? new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                new ExecutionReadProgress(ScriptedRecord.Pin(a.Record.LastAdmission, null), 0, 80, cursor))
+                : ScriptedRecord.Holding(request, a.Record.LastAdmission, CommandStage.Issued, attempt);
+            Assert.Equal(OwedLineFacts.None, a.Protocol.SettleOwed(a.LaterCut, CancellationToken.None));
+            Assert.Equal(attempt, a.Record.Results[1].AttemptId);
+            Assert.Same(cursor, Assert.Single(a.Record.ReleasedReads));
+            Assert.Single(a.Browser.Performs);
+            Assert.Equal(a.LaterCut, a.Record.Reads[2].Cut);
+        }
+
+        [Fact]
+        public void ReadBack_CancelledAfterScan_ReleasesItsCursorAndKeepsTheOriginalAttemptOwed()
+        {
+            var a = new LineArrangement();
+            a.Record.OnResult = request => ScriptedRecord.Refused(RefusalExplanation.Foreign);
+            a.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.Uncertain, 0, false, LineInputs.At(6000));
+            using (var cancelled = new CancellationTokenSource())
+            {
+                var cursor = new ExecutionReadCursor("cancelled-scan");
+                a.Record.OnRead = request =>
+                {
+                    cancelled.Cancel();
+                    return new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                        new ExecutionReadProgress(ScriptedRecord.Pin(a.Record.LastAdmission, null), 0, 80, cursor));
+                };
+                Assert.Equal(LineStatus.Unestablished, a.Protocol.Run(a.Arrive(), LineInputs.Line("cancel", CommandIntent.EnterText, "#name", "x"), cancelled.Token).Status);
+                Assert.Single(a.Record.Reads);
+                Assert.Same(cursor, Assert.Single(a.Record.ReleasedReads));
+                Assert.Single(a.Record.Results);
+                Assert.Equal(OwedLineFacts.Owed, a.Protocol.SettleOwed(a.LaterCut, cancelled.Token));
+                Assert.Single(a.Browser.Performs);
+            }
+        }
+
         // [Constraint] session protocol facts cross the same lossless line mapping as effects, including missing
         //   arrays, null entries/text, omission bytes and original time objects; success never manufactures coverage.
         [Fact]
@@ -712,7 +871,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandAdmission first = arrangement.Record.LastAdmission;
             ObjectiveResult committed = arrangement.Record.Results[0].Result;
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, first, RefusalExplanation.None);
-            arrangement.Record.OnRead = request => ScriptedRecord.Committed(first, CommandStage.Completed, committed, UncertaintyKind.None, ContinuationKind.Continue, null);
+            arrangement.Record.OnRead = request => ScriptedRecord.Committed(request, first, CommandStage.Completed, committed, UncertaintyKind.None, ContinuationKind.Continue, null);
             arrangement.Log.Clear();
 
             LineContext retryContext = arrangement.Arrive();
@@ -720,14 +879,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             Assert.Equal(LineStatus.Passed, retry.Status);
             Assert.Equal(ContinuationKind.Continue, retry.Continuation);
-            Assert.Equal(new[] { "record:admit", "record:read" }, arrangement.Log.Calls());
-            ReadExecutionRequest read = Assert.Single(arrangement.Record.Reads);
+            Assert.All(arrangement.Log.Calls(), call => Assert.True(call == "record:admit" || call == "record:read"));
+            ReadExecutionRequest read = Assert.Single(arrangement.Record.Reads.Where(request => request.Selection.Kind == ExecutionReadKind.CommandReference));
+            ReadExecutionRequest summary = Assert.Single(arrangement.Record.Reads.Where(request => request.Selection.Kind == ExecutionReadKind.Summary));
+            Assert.Same(first.Reference, read.Selection.Reference);
+            Assert.Equal(ScriptedRecord.Pin(first, null).TailDigest, summary.Expectation.ExactPin.TailDigest);
+            Assert.Equal(read.Cut, summary.Cut);
             Assert.Same(LineInputs.Binding, read.Binding);
-            Assert.Equal(first.Revision, read.ExpectedRevision);
+            Assert.Equal(first.Revision, read.Expectation.MinimumRevision);
             Assert.Equal(retryContext.ArrivalTimestamp, read.Cut.EntryTimestamp);
             Assert.Single(arrangement.Browser.Performs);
             Assert.Single(arrangement.Record.Results);
-            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None));
         }
 
         // [Constraint] a retried verification is not observed a second time, and a retried line whose command is
@@ -742,7 +905,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             verification.Run(verify);
             CommandAdmission checkedOnce = verification.Record.LastAdmission;
             verification.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, checkedOnce, RefusalExplanation.None);
-            verification.Record.OnRead = request => ScriptedRecord.Committed(checkedOnce, CommandStage.Completed, verification.Record.Results[0].Result, UncertaintyKind.None, ContinuationKind.Continue, null);
+            verification.Record.OnRead = request => ScriptedRecord.Committed(request, checkedOnce, CommandStage.Completed, verification.Record.Results[0].Result, UncertaintyKind.None, ContinuationKind.Continue, null);
             Assert.Equal(LineStatus.FailedContinue, verification.Run(verify).Status);
             Assert.Single(verification.Browser.Performs);
             Assert.Single(verification.Record.Results);
@@ -753,9 +916,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             uncertain.Run(action);
             CommandAdmission issued = uncertain.Record.LastAdmission;
             uncertain.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, issued, RefusalExplanation.None);
-            uncertain.Record.OnRead = request => ScriptedRecord.Committed(issued, CommandStage.Uncertain, null, UncertaintyKind.DeliveryUnconfirmed, ContinuationKind.Continue, null);
+            uncertain.Record.OnRead = request => ScriptedRecord.Committed(request, issued, CommandStage.Uncertain, null, UncertaintyKind.DeliveryUnconfirmed, ContinuationKind.Continue, null);
             Assert.Equal(LineStatus.Unestablished, uncertain.Run(action).Status);
-            uncertain.Record.OnRead = request => ScriptedRecord.Committed(issued, CommandStage.Issued, null, UncertaintyKind.None, ContinuationKind.Continue, null);
+            uncertain.Record.OnRead = request => ScriptedRecord.Committed(request, issued, CommandStage.Issued, null, UncertaintyKind.None, ContinuationKind.Continue, null);
             Assert.Equal(LineStatus.Unestablished, uncertain.Run(action).Status);
             uncertain.Record.OnRead = request => ScriptedRecord.Read(ReadExecutionStatus.Changing);
             Assert.Equal(LineStatus.Unestablished, uncertain.Run(action).Status);
@@ -885,7 +1048,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(result.Cut, arrangement.Capture.Boundaries[boundariesBefore + 1].Cut);
             Assert.Equal(TriggerClass.ContinuedFailure, arrangement.Capture.Boundaries[boundariesBefore + 1].TriggerClass);
             Assert.Empty(arrangement.Record.Reads);
-            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None));
             Assert.Equal(resultsBefore + 1, arrangement.Record.Results.Count);
             Assert.Single(arrangement.Browser.Performs);
         }
@@ -975,18 +1138,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return head;
         }
 
-        private static readonly MonotonicCut LaterCut = new MonotonicCut(424242, TimeSpan.FromSeconds(10));
-        private static readonly MonotonicCut LastCut = new MonotonicCut(434343, TimeSpan.FromSeconds(10));
+
+
 
         [Fact]
         public void SettleOwed_AnswersNone_WithoutACall_WhenNothingIsHeld()
         {
             var arrangement = new LineArrangement();
 
-            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None));
             arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", ""));
             arrangement.Log.Clear();
-            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None));
 
             Assert.Empty(arrangement.Log.Calls());
         }
@@ -1003,11 +1166,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             LineAnswer answer = arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""));
             LineAnswer blocked = arrangement.Run(LineInputs.Line("a-2", CommandIntent.ActivateTarget, "#go", ""));
-            OwedLineFacts stillOwed = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            OwedLineFacts stillOwed = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
             arrangement.Record.OnResult = null;
-            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+            arrangement.Time.Advance(TimeSpan.FromSeconds(1));
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None);
             arrangement.Log.Clear();
-            OwedLineFacts after = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+            OwedLineFacts after = arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None);
 
             Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(LineStatus.Refused, blocked.Status);
@@ -1027,12 +1191,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 Assert.Equal(first.AttemptId, resent.AttemptId);
                 Assert.Same(first.Grant, resent.Grant);
             }
-            Assert.Equal(LaterCut, arrangement.Record.Results[1].Cut);
-            Assert.Equal(LastCut, arrangement.Record.Results[2].Cut);
+            Assert.Equal(arrangement.LaterCut, arrangement.Record.Results[1].Cut);
+            Assert.Equal(arrangement.LastCut, arrangement.Record.Results[2].Cut);
             Assert.Equal(2, arrangement.Capture.Boundaries.Count);
             BoundaryRequest end = arrangement.Capture.Boundaries[1];
             Assert.Equal(BoundaryPhase.EndSucceeded, end.Phase);
-            Assert.Equal(LastCut, end.Cut);
+            Assert.Equal(arrangement.LastCut, end.Cut);
             Assert.Equal(6000, end.Observed.ReceiptTick);
         }
 
@@ -1055,9 +1219,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             arrangement.Record.OnLifecycle = request => request.Fact.Participant.Pid == 41
                 ? new LifecycleAnswer(LifecycleStatus.Refused, null, null, 0, RefusalExplanation.Invalid)
                 : new LifecycleAnswer(LifecycleStatus.Accepted, request.Fact, null, 51, RefusalExplanation.None);
-            OwedLineFacts refused = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            OwedLineFacts refused = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
             arrangement.Log.Clear();
-            OwedLineFacts again = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+            OwedLineFacts again = arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None);
             LineAnswer held = arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", ""));
 
             Assert.Equal(OwedLineFacts.RefusedParticipantOnly, refused);
@@ -1070,7 +1234,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Record.Admits);
 
             arrangement.Record.OnLifecycle = null;
-            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None));
             Assert.Same(arrangement.Record.Lifecycles[0].Fact, arrangement.Record.Lifecycles[4].Fact);
             Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", "")).Status);
         }
@@ -1084,7 +1248,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             var arrangement = new LineArrangement();
             arrangement.Record.OnResult = request => request.AttemptId == null ? ScriptedRecord.Refused(RefusalExplanation.Foreign) : ScriptedRecord.Receipt(ContinuationKind.Stop, null);
             string asked = null;
-            arrangement.Record.OnRead = request => ScriptedRecord.Holding(arrangement.Record.LastAdmission, CommandStage.Issued, asked);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(request, arrangement.Record.LastAdmission, CommandStage.Issued, asked);
 
             LineContext context = arrangement.Arrive();
             arrangement.Browser.OnPerform = request =>
@@ -1098,8 +1262,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(new[] { "record:admit", "capture:Start", "browser:perform", "record:result", "record:read", "record:result", "capture:EndFailed" }, arrangement.Log.Calls());
             ReadExecutionRequest read = Assert.Single(arrangement.Record.Reads);
             Assert.Same(LineInputs.Binding, read.Binding);
-            Assert.Equal(arrangement.Record.LastAdmission.Revision, read.ExpectedRevision);
-            Assert.Equal("", read.ExpectedTerminalIdentity);
+            Assert.Equal(arrangement.Record.LastAdmission.Revision, read.Expectation.MinimumRevision);
+            Assert.Null(read.Expectation.TerminalIdentity);
             Assert.Equal(arrangement.Record.Admits[0].Cut, read.Cut);
             Assert.Null(arrangement.Record.Results[0].AttemptId);
             Assert.Equal(asked, arrangement.Record.Results[1].AttemptId);
@@ -1113,23 +1277,23 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         [Fact]
         public void ForeignReadBack_ShowingAnotherAttemptOrNoCommand_KeepsTheRefusal()
         {
-            var other = ForeignReadBack(admission => ScriptedRecord.Holding(admission, CommandStage.Issued, "another-attempt"));
+            var other = ForeignReadBack((admission, request) => ScriptedRecord.Holding(request, admission, CommandStage.Issued, "another-attempt"));
             Assert.Equal(2, other.Record.Reads.Count);
             Assert.Null(Assert.Single(other.Record.Results).AttemptId);
 
-            var foreignReference = ForeignReadBack(admission => ScriptedRecord.Holding(new CommandAdmission(new CommandReference(LineInputs.ExecutionId, admission.Reference.AdmissionId, admission.Reference.Sequence + 1), admission.Meaning, admission.Classification, admission.Started, admission.Revision), CommandStage.Issued, "x"));
+            var foreignReference = ForeignReadBack((admission, request) => ScriptedRecord.Holding(request, new CommandAdmission(new CommandReference(LineInputs.ExecutionId, admission.Reference.AdmissionId, admission.Reference.Sequence + 1), admission.Meaning, admission.Classification, admission.Started, admission.Revision), CommandStage.Issued, "x"));
             foreach (ResultRequest result in foreignReference.Record.Results) Assert.Null(result.AttemptId);
         }
 
-        private static LineArrangement ForeignReadBack(Func<CommandAdmission, ReadExecutionResult> read)
+        private static LineArrangement ForeignReadBack(Func<CommandAdmission, ReadExecutionRequest, ReadExecutionResult> read)
         {
             var arrangement = new LineArrangement();
             arrangement.Browser.OnPerform = request => LineInputs.Effect(EffectStatus.Concluded, ObjectiveResultKind.Failed, IssueStatus.Uncertain, 0, false, LineInputs.At(6000));
             arrangement.Record.OnResult = request => ScriptedRecord.Refused(RefusalExplanation.Foreign);
-            arrangement.Record.OnRead = request => read(arrangement.Record.LastAdmission);
+            arrangement.Record.OnRead = request => read(arrangement.Record.LastAdmission, request);
 
             LineAnswer answer = arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"));
-            OwedLineFacts later = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            OwedLineFacts later = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
 
             Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(OwedLineFacts.Refused, later);
@@ -1157,25 +1321,25 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             LineAnswer answer = arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"));
             arrangement.Record.OnRead = request => ScriptedRecord.Read(ReadExecutionStatus.Expired);
-            OwedLineFacts expired = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
-            arrangement.Record.OnRead = request => ScriptedRecord.Holding(arrangement.Record.LastAdmission, CommandStage.Admitted, null);
-            OwedLineFacts admitted = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
-            arrangement.Record.OnRead = request => ScriptedRecord.Holding(arrangement.Record.LastAdmission, CommandStage.Issued, asked);
-            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+            OwedLineFacts expired = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(request, arrangement.Record.LastAdmission, CommandStage.Admitted, null);
+            OwedLineFacts admitted = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(request, arrangement.Record.LastAdmission, CommandStage.Issued, asked);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None);
 
             Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(OwedLineFacts.Owed, expired);
             Assert.Equal(OwedLineFacts.Owed, admitted);
             Assert.Equal(OwedLineFacts.None, settled);
             Assert.Equal(4, arrangement.Record.Reads.Count);
-            Assert.Equal(LastCut, arrangement.Record.Reads[3].Cut);
+            Assert.Equal(arrangement.LastCut, arrangement.Record.Reads[3].Cut);
             Assert.Equal(2, arrangement.Record.Results.Count);
             ResultRequest underAttempt = arrangement.Record.Results[1];
             Assert.Equal(asked, underAttempt.AttemptId);
-            Assert.Equal(LastCut, underAttempt.Cut);
+            Assert.Equal(arrangement.LastCut, underAttempt.Cut);
             Assert.Same(arrangement.Record.Results[0].Result, underAttempt.Result);
             Assert.Single(arrangement.Browser.Performs);
-            Assert.Equal(LastCut, arrangement.Capture.Boundaries[1].Cut);
+            Assert.Equal(arrangement.LastCut, arrangement.Capture.Boundaries[1].Cut);
         }
 
         // [Constraint] the attribution pair: null while the line is in progress, then the full reference its admission
@@ -1236,7 +1400,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 using (var line = new BackgroundLine(() => arrangement.Protocol.Run(arrangement.Arrive(), LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"), withdrawal.Token)))
                 {
                     hold.AwaitEntered();
-                    OwedLineFacts during = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+                    OwedLineFacts during = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
                     withdrawal.Cancel();
                     hold.Release();
                     LineAnswer answer = line.Join();
@@ -1267,7 +1431,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 using (var line = new BackgroundLine(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""))))
                 {
                     hold.AwaitEntered();
-                    during = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+                    during = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
                     hold.Release();
                     answer = line.Join();
                 }
@@ -1278,7 +1442,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Passed, answer.Status);
             Assert.Single(arrangement.Record.Results);
             Assert.Equal(2, arrangement.Capture.Boundaries.Count);
-            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None));
             Assert.Single(arrangement.Record.Results);
         }
 
@@ -1309,7 +1473,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 using (var line = new BackgroundLine(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.ActivateTarget, "#go", ""))))
                 {
                     hold.AwaitEntered();
-                    during = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+                    during = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
                     concurrent = arrangement.Run(LineInputs.Line("a-2", CommandIntent.ActivateTarget, "#go", ""));
                     callsDuring = arrangement.Log.Calls();
                     boundariesDuring = arrangement.Capture.Boundaries.Count;
@@ -1337,7 +1501,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Performs);
             Assert.Single(arrangement.Record.Results);
             Assert.Empty(arrangement.Record.Reads);
-            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None));
             Assert.Equal(2, arrangement.Capture.Boundaries.Count);
             Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-3", CommandIntent.ActivateTarget, "#go", "")).Status);
         }
@@ -1355,7 +1519,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(BoundaryPhase.EndFailed, arrangement.Capture.Boundaries[1].Phase);
-            Assert.Equal(OwedLineFacts.Refused, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.Refused, arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None));
             Assert.Equal(2, arrangement.Record.Uncertainties.Count);
             Assert.Same(arrangement.Record.Uncertainties[0].Observations, arrangement.Record.Uncertainties[1].Observations);
             Assert.Equal(2, arrangement.Capture.Boundaries.Count);
@@ -1375,7 +1539,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Record.Admits);
             Assert.Empty(arrangement.Capture.Boundaries);
             Assert.Empty(arrangement.Browser.Performs);
-            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None));
             arrangement.Record.OnAdmit = null;
             Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x")).Status);
             Assert.Single(arrangement.Browser.Performs);
@@ -1398,9 +1562,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"))));
             arrangement.Capture.OnBoundary = null;
             LineAnswer held = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
-            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
             LineAnswer after = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
-            OwedLineFacts again = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+            OwedLineFacts again = arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None);
 
             Assert.Equal(LineStatus.Refused, held.Status);
             Assert.Equal(OwedLineFacts.None, settled);
@@ -1413,7 +1577,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             BoundaryRequest closed = arrangement.Capture.Boundaries[1];
             Assert.Same(arrangement.Capture.Boundaries[0].Command, closed.Command);
             Assert.Equal(BoundaryPhase.NotPerformed, closed.Phase);
-            Assert.Equal(LaterCut, closed.Cut);
+            Assert.Equal(arrangement.LaterCut, closed.Cut);
             Assert.Empty(arrangement.Browser.Performs);
             Assert.Single(arrangement.Record.Admits);
         }
@@ -1436,7 +1600,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, unconfirmed.Kind);
             Assert.Null(unconfirmed.Observations);
             Assert.Equal(issued.Browser.Performs[0].Attempt.AttemptId, unconfirmed.AttemptId);
-            Assert.Equal(LaterCut, unconfirmed.Cut);
+            Assert.Equal(issued.LaterCut, unconfirmed.Cut);
             BoundaryRequest failedEnd = issued.Capture.Boundaries[1];
             Assert.Equal(BoundaryPhase.EndFailed, failedEnd.Phase);
             Assert.Null(failedEnd.TriggerClass);
@@ -1460,16 +1624,16 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandAdmission admission = arrangement.Record.LastAdmission;
             Assert.Null(arrangement.Protocol.AttributedCommand(1));
             arrangement.Record.OnRead = request => ScriptedRecord.Read(ReadExecutionStatus.Changing);
-            Assert.Equal(OwedLineFacts.Owed, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.Owed, arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None));
             Assert.Equal(LineStatus.Refused, arrangement.Run(line).Status);
-            arrangement.Record.OnRead = request => ScriptedRecord.Holding(admission, committed, issuedUnderAttempt ? asked : null);
-            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(request, admission, committed, issuedUnderAttempt ? asked : null);
+            Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None));
 
             Assert.Equal(2, arrangement.Record.Reads.Count);
             ReadExecutionRequest read = arrangement.Record.Reads[1];
             Assert.Same(LineInputs.Binding, read.Binding);
-            Assert.Equal(admission.Revision, read.ExpectedRevision);
-            Assert.Equal(LaterCut, read.Cut);
+            Assert.Equal(admission.Revision, read.Expectation.MinimumRevision);
+            Assert.Equal(arrangement.LaterCut, read.Cut);
             Assert.Empty(arrangement.Record.Results);
             Assert.Single(arrangement.Browser.Performs);
             Assert.Single(arrangement.Record.Admits);
@@ -1496,7 +1660,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Verify("v-1", CommandIntent.VerifyProperty, "e"))));
             arrangement.Browser.OnPerform = null;
-            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
             LineAnswer held = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
 
             Assert.Equal(OwedLineFacts.None, settled);
@@ -1527,7 +1691,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"))));
             LineAnswer blocked = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
             arrangement.Record.OnResult = null;
-            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
             LineAnswer next = arrangement.Run(LineInputs.Line("a-2", CommandIntent.EnterText, "#name", "y"));
 
             Assert.Equal(LineStatus.Refused, blocked.Status);
@@ -1538,9 +1702,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             ResultRequest resent = arrangement.Record.Results[1];
             Assert.Same(first.Result, resent.Result);
             Assert.Equal(arrangement.Browser.Performs[0].Attempt.AttemptId, resent.AttemptId);
-            Assert.Equal(LaterCut, resent.Cut);
+            Assert.Equal(arrangement.LaterCut, resent.Cut);
             Assert.Equal(BoundaryPhase.EndSucceeded, arrangement.Capture.Boundaries[1].Phase);
-            Assert.Equal(LaterCut, arrangement.Capture.Boundaries[1].Cut);
+            Assert.Equal(arrangement.LaterCut, arrangement.Capture.Boundaries[1].Cut);
 
             var closing = new LineArrangement();
             closing.Capture.OnBoundary = request =>
@@ -1550,7 +1714,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             };
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => closing.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"))));
             closing.Capture.OnBoundary = null;
-            Assert.Equal(OwedLineFacts.None, closing.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            Assert.Equal(OwedLineFacts.None, closing.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None));
             Assert.Single(closing.Record.Results);
             Assert.Equal(3, closing.Capture.Boundaries.Count);
             Assert.Equal(BoundaryPhase.EndSucceeded, closing.Capture.Boundaries[2].Phase);
@@ -1571,9 +1735,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             var other = new TerminalSnapshot("t-1", TerminalOutcome.Failed, 1, 101, LineInputs.At(7000), new TerminalBasis(BasisKind.Lifecycle, "deadline-1"));
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, first, RefusalExplanation.None);
 
-            arrangement.Record.OnRead = request => ScriptedRecord.Committed(first, CommandStage.Completed, failed, UncertaintyKind.None, ContinuationKind.Stop, own);
+            arrangement.Record.OnRead = request => ScriptedRecord.Committed(request, first, CommandStage.Completed, failed, UncertaintyKind.None, ContinuationKind.Stop, own);
             LineAnswer elected = arrangement.Run(line);
-            arrangement.Record.OnRead = request => ScriptedRecord.Committed(first, CommandStage.Completed, failed, UncertaintyKind.None, ContinuationKind.Stop, other);
+            arrangement.Record.OnRead = request => ScriptedRecord.Committed(request, first, CommandStage.Completed, failed, UncertaintyKind.None, ContinuationKind.Stop, other);
             LineAnswer notElected = arrangement.Run(line);
 
             Assert.Equal(LineStatus.Terminal, elected.Status);
@@ -1602,7 +1766,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             LineAnswer uncertain = arrangement.Run(line);
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, landed, RefusalExplanation.None);
-            arrangement.Record.OnRead = request => ScriptedRecord.Holding(landed, CommandStage.Admitted, null);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(request, landed, CommandStage.Admitted, null);
             LineAnswer retry = arrangement.Run(line);
 
             Assert.Equal(LineStatus.Unestablished, uncertain.Status);
@@ -1629,8 +1793,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => establish.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""))));
             string establishAttempt = establish.Browser.Establishes[0].Attempt.AttemptId;
             CommandAdmission establishAdmission = establish.Record.LastAdmission;
-            establish.Record.OnRead = request => ScriptedRecord.Holding(establishAdmission, CommandStage.Issued, establishAttempt);
-            Assert.Equal(OwedLineFacts.None, establish.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            establish.Record.OnRead = request => ScriptedRecord.Holding(request, establishAdmission, CommandStage.Issued, establishAttempt);
+            Assert.Equal(OwedLineFacts.None, establish.Protocol.SettleOwed(establish.LaterCut, CancellationToken.None));
             UncertaintyRequest established = Assert.Single(establish.Record.Uncertainties);
             Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, established.Kind);
             Assert.Null(established.Observations);
@@ -1648,8 +1812,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => end.Run(LineInputs.Line("x-1", CommandIntent.EndSession, "", ""))));
             string endAttempt = end.Browser.Ends[0].Attempt.AttemptId;
             CommandAdmission endAdmission = end.Record.LastAdmission;
-            end.Record.OnRead = request => ScriptedRecord.Holding(endAdmission, CommandStage.Issued, endAttempt);
-            Assert.Equal(OwedLineFacts.None, end.Protocol.SettleOwed(LaterCut, CancellationToken.None));
+            end.Record.OnRead = request => ScriptedRecord.Holding(request, endAdmission, CommandStage.Issued, endAttempt);
+            Assert.Equal(OwedLineFacts.None, end.Protocol.SettleOwed(end.LaterCut, CancellationToken.None));
             UncertaintyRequest ended = Assert.Single(end.Record.Uncertainties);
             Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, ended.Kind);
             Assert.Equal(endAttempt, ended.AttemptId);
@@ -1671,9 +1835,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
             Assert.Same(failure, Assert.Throws<InvalidOperationException>(() => arrangement.Run(LineInputs.Line("a-1", CommandIntent.EnterText, "#name", "x"))));
             CommandAdmission admission = arrangement.Record.LastAdmission;
-            arrangement.Record.OnRead = request => ScriptedRecord.Holding(admission, CommandStage.Issued, "another-attempt");
-            OwedLineFacts refused = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
-            OwedLineFacts again = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(request, admission, CommandStage.Issued, "another-attempt");
+            OwedLineFacts refused = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
+            OwedLineFacts again = arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None);
 
             Assert.Equal(OwedLineFacts.Refused, refused);
             Assert.Equal(OwedLineFacts.Refused, again);
@@ -1701,8 +1865,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             string asked = arrangement.Browser.Performs[0].Attempt.AttemptId;
             CommandAdmission admission = arrangement.Record.LastAdmission;
             Assert.Equal(new[] { "record:admit", "capture:Start", "browser:perform" }, arrangement.Log.Calls());
-            arrangement.Record.OnRead = request => ScriptedRecord.Holding(admission, CommandStage.Issued, asked);
-            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(request, admission, CommandStage.Issued, asked);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
 
             Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(ContinuationKind.Stop, answer.Continuation);
@@ -1732,9 +1896,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             LineAnswer answer = arrangement.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
             CommandAdmission admission = arrangement.Record.LastAdmission;
             arrangement.Record.OnRead = request => ScriptedRecord.Read(ReadExecutionStatus.Changing);
-            OwedLineFacts owed = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
-            arrangement.Record.OnRead = request => ScriptedRecord.Holding(admission, CommandStage.Admitted, null);
-            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+            OwedLineFacts owed = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(request, admission, CommandStage.Admitted, null);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None);
 
             Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(OwedLineFacts.Owed, owed);
@@ -1744,7 +1908,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Empty(arrangement.Record.Results);
             Assert.Empty(arrangement.Record.Uncertainties);
             Assert.Equal(BoundaryPhase.NotPerformed, arrangement.Capture.Boundaries[1].Phase);
-            Assert.Equal(LastCut, arrangement.Capture.Boundaries[1].Cut);
+            Assert.Equal(arrangement.LastCut, arrangement.Capture.Boundaries[1].Cut);
             Assert.Single(arrangement.Browser.Establishes);
         }
 
@@ -1760,8 +1924,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             LineAnswer answer = arrangement.Run(LineInputs.Line("x-1", CommandIntent.EndSession, "", ""));
             string asked = arrangement.Browser.Ends[0].Attempt.AttemptId;
             CommandAdmission admission = arrangement.Record.LastAdmission;
-            arrangement.Record.OnRead = request => ScriptedRecord.Holding(admission, CommandStage.Issued, asked);
-            OwedLineFacts settled = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            arrangement.Record.OnRead = request => ScriptedRecord.Holding(request, admission, CommandStage.Issued, asked);
+            OwedLineFacts settled = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
 
             Assert.Equal(LineStatus.Unestablished, answer.Status);
             Assert.Equal(OwedLineFacts.None, settled);
@@ -1787,9 +1951,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             arrangement.Record.OnResult = request => ScriptedRecord.Status(ResultStatus.Unavailable);
 
             arrangement.Run(LineInputs.Line("e-1", CommandIntent.EstablishSession, "u", ""));
-            OwedLineFacts owed = arrangement.Protocol.SettleOwed(LaterCut, CancellationToken.None);
+            OwedLineFacts owed = arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None);
             arrangement.Record.OnResult = null;
-            OwedLineFacts participantOnly = arrangement.Protocol.SettleOwed(LastCut, CancellationToken.None);
+            OwedLineFacts participantOnly = arrangement.Protocol.SettleOwed(arrangement.LastCut, CancellationToken.None);
 
             Assert.Equal(OwedLineFacts.Owed, owed);
             Assert.Equal(OwedLineFacts.RefusedParticipantOnly, participantOnly);

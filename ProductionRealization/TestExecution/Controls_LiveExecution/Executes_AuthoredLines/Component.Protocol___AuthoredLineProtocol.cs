@@ -6,6 +6,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
@@ -101,10 +102,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private readonly IBrowserEffects _effects;
         private readonly ICaptureControl _capture;
         private readonly TimeProvider _time;
+        private readonly ExecutionReadPageBudget _readPageBudget;
+        private readonly ExecutionReadWorkBudget _readWorkBudget;
         private readonly LineStanding _standing = new LineStanding();
         private readonly LineCustody _custody = new LineCustody();
 
-        internal AuthoredLineProtocol(IExecutionHistoryRecord history, IExecutionRead read, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time)
+        internal AuthoredLineProtocol(IExecutionHistoryRecord history, IExecutionRead read, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget)
         {
             _history = history;
             _read = read;
@@ -112,6 +115,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _effects = effects;
             _capture = capture;
             _time = time;
+            _readPageBudget = readPageBudget;
+            _readWorkBudget = readWorkBudget;
         }
 
         public LineAnswer Run(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CancellationToken cancellation)
@@ -308,7 +313,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 bool foreign = status == ResultStatus.Refused && first.Refusal == RefusalExplanation.Foreign && attempt == null && line.OriginalAttempt != null;
                 if (!foreign) return WithResult(line, attempt, false, Recorded(status), Recorded(status) == FactStanding.Durable ? first.Receipt : null);
             }
-            ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(line.Grant.Binding, line.AdmissionRevision, "", cut), cancellation);
+            ReadExecutionResult read = ReadSelected(line.Grant.Binding, line.AdmissionRevision, null, ExecutionReadSelection.ForCommandReference(line.Command), cut, cancellation);
             ReadBackVerdict verdict = OwedFactRules.ReadBack(read, line.Command, line.OriginalAttempt);
             if (verdict == ReadBackVerdict.Owed || verdict == ReadBackVerdict.NotIssued) return WithResult(line, attempt, true, FactStanding.Owed, null);
             if (verdict == ReadBackVerdict.Foreign) return WithResult(line, attempt, true, FactStanding.Refused, null);
@@ -327,7 +332,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private OwedLine SettleUnanswered(OwedLine line, MonotonicCut cut, CancellationToken cancellation)
         {
             if (line.OriginalAttempt == null) return WithConclusion(line, LineOutcomeRules.Unresolved());
-            ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(line.Grant.Binding, line.AdmissionRevision, "", cut), cancellation);
+            ReadExecutionResult read = ReadSelected(line.Grant.Binding, line.AdmissionRevision, null, ExecutionReadSelection.ForCommandReference(line.Command), cut, cancellation);
             ReadBackVerdict verdict = OwedFactRules.ReadBack(read, line.Command, line.OriginalAttempt);
             if (verdict == ReadBackVerdict.Owed) return WithResult(line, null, false, FactStanding.Owed, null);
             if (verdict == ReadBackVerdict.Foreign) return WithResult(line, null, false, FactStanding.Refused, null);
@@ -342,9 +347,97 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   (LineOutcomeRules.Retried), and holds or attributes nothing.
         private LineAnswer Retried(LineContext context, CommandAdmission admission, MonotonicCut cut, CancellationToken cancellation)
         {
-            ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(context.Binding, admission.Revision, "", cut), cancellation);
+            ReadExecutionResult read = ReadSelected(context.Binding, admission.Revision, null, ExecutionReadSelection.ForCommandReference(admission.Reference), cut, cancellation);
             CommandFact fact = OwedFactRules.Committed(read, admission.Reference);
-            return LineOutcomeRules.Retried(fact, fact == null ? null : read.Snapshot.Terminal);
+            if (fact == null) return LineOutcomeRules.Retried(null, null);
+            if (fact.Stage != CommandStage.Completed || fact.Result == null) return LineOutcomeRules.Retried(fact, null);
+            ReadExecutionResult summary = ReadSelected(context.Binding, admission.Revision, read.Page.Pin, ExecutionReadSelection.ForSummary(), cut, cancellation);
+            if (summary == null || summary.Status != ReadExecutionStatus.Ready || summary.Page == null || summary.Page.Summary == null)
+                return LineOutcomeRules.Retried(null, null);
+            return LineOutcomeRules.Retried(fact, summary.Page.Summary.Terminal);
+        }
+
+        // [Constraint] this line's exact read-back and same-pin terminal summary share the original call cut. Only
+        //   trusted advancing scan state is continued; all issued state is released even on withdrawal or failure.
+        private ReadExecutionResult ReadSelected(ExecutionBinding binding, long minimumRevision, ExecutionHistoryPin exactPin,
+            ExecutionReadSelection selection, MonotonicCut cut, CancellationToken cancellation)
+        {
+            ExecutionReadCursor cursor = null;
+            ExecutionHistoryPin captured = exactPin;
+            long passes = -1;
+            long offset = -1;
+            try
+            {
+                while (true)
+                {
+                    CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                    if (end != CutEnd.None) return ReadStopped(end == CutEnd.Expired ? ReadExecutionStatus.Expired : ReadExecutionStatus.Cancelled);
+                    var request = new ReadExecutionRequest(binding, new ExecutionReadExpectation(exactPin, minimumRevision, null),
+                        selection, _readPageBudget, _readWorkBudget, cursor, cut);
+                    ReadExecutionResult read = _read.ReadExecution(request, cancellation);
+                    ExecutionReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    if (read != null && read.Page != null && read.Page.Commands != null && read.Page.Commands.Continuation != null)
+                        cursor = read.Page.Commands.Continuation;
+                    end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                    if (end != CutEnd.None) return ReadStopped(end == CutEnd.Expired ? ReadExecutionStatus.Expired : ReadExecutionStatus.Cancelled);
+                    if (read == null) return ReadStopped(ReadExecutionStatus.Unavailable);
+                    if (read.Status == ReadExecutionStatus.Scanning)
+                    {
+                        if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token) || !PinFor(progress.CapturedPin, binding, 0)
+                            || captured != null && !SamePin(captured, progress.CapturedPin)
+                            || progress.CompletedPasses < 0 || progress.NextOffset < 0 || progress.NextOffset > progress.CapturedPin.CommittedEndOffset
+                            || progress.CompletedPasses < passes || progress.CompletedPasses == passes && progress.NextOffset <= offset)
+                            return ReadStopped(ReadExecutionStatus.Unavailable);
+                        captured = progress.CapturedPin;
+                        passes = progress.CompletedPasses;
+                        offset = progress.NextOffset;
+                        continue;
+                    }
+                    if (read.Status == ReadExecutionStatus.Ready)
+                    {
+                        ExecutionReadPage page = read.Page;
+                        if (page == null || !PinFor(page.Pin, binding, minimumRevision) || captured != null && !SamePin(captured, page.Pin)
+                            || !SameSelection(selection, page.Selection)) return ReadStopped(ReadExecutionStatus.Unavailable);
+                        if (selection.Kind == ExecutionReadKind.Summary && page.Summary == null) return ReadStopped(ReadExecutionStatus.Unavailable);
+                        if (selection.Kind == ExecutionReadKind.CommandReference && (page.Commands == null || page.Commands.Items.IsDefault
+                            || page.Commands.Items.Length != 1 || page.Commands.End != ExecutionPageEnd.Complete || page.Commands.Continuation != null))
+                            return ReadStopped(ReadExecutionStatus.Unavailable);
+                    }
+                    if (read.Status == ReadExecutionStatus.SelectionAbsent || read.Status == ReadExecutionStatus.SelectionUnknown)
+                    {
+                        ExecutionSelectionConclusion conclusion = read.Conclusion;
+                        if (conclusion == null || !PinFor(conclusion.Pin, binding, minimumRevision) || captured != null && !SamePin(captured, conclusion.Pin)
+                            || !SameSelection(selection, conclusion.Selection)) return ReadStopped(ReadExecutionStatus.Unavailable);
+                    }
+                    return read;
+                }
+            }
+            finally { if (cursor != null) _read.ReleaseRead(cursor); }
+        }
+
+        private static ReadExecutionResult ReadStopped(ReadExecutionStatus status)
+        { return new ReadExecutionResult(status, status == ReadExecutionStatus.Unavailable ? ReadUnavailableReason.Storage : ReadUnavailableReason.None, RefusalExplanation.None); }
+
+        private static bool PinFor(ExecutionHistoryPin pin, ExecutionBinding binding, long minimumRevision)
+        {
+            return pin != null && pin.Revision >= minimumRevision && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
+                && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
+                && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
+                && string.Equals(pin.Binding.ExecutionId, binding.ExecutionId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool SamePin(ExecutionHistoryPin a, ExecutionHistoryPin b)
+        { return PinFor(a, b == null ? null : b.Binding, 0) && a.Revision == b.Revision && a.CommittedEndOffset == b.CommittedEndOffset && string.Equals(a.TailDigest, b.TailDigest); }
+
+        private static bool SameSelection(ExecutionReadSelection a, ExecutionReadSelection b)
+        {
+            if (a == null || b == null || a.Kind != b.Kind) return false;
+            if (a.Kind == ExecutionReadKind.Summary) return true;
+            CommandReference x = a.Reference;
+            CommandReference y = b.Reference;
+            return a.Kind == ExecutionReadKind.CommandReference && x != null && y != null && x.Sequence == y.Sequence
+                && string.Equals(x.AdmissionId, y.AdmissionId) && string.Equals(x.ExecutionId, y.ExecutionId, StringComparison.OrdinalIgnoreCase);
         }
 
         // [Constraint] an admitted line's provisional owed line before its answer: its frozen terms and original
