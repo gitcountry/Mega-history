@@ -3,6 +3,7 @@ using System;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Settles_ExecutionObligations;
@@ -12,7 +13,7 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Owners are retired one at a time in the fixed order Server, Kick, Processes, Video, Qualification,
+    // [Constraint] Owners are retired one at a time in the fixed order Server, Browser, Kick, Processes, Video, Qualification,
     //   Output; an owner this root does not hold (null) is skipped, and a later owner is never asked before an earlier
     //   one answered Retired. Every attempt runs on the calling thread; between attempts the only held resource is
     //   one Delay on the supplied clock, waited to completion, so nothing of this activity outlives AwaitRetired.
@@ -25,6 +26,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private const int ReportEvery = 60;
         private readonly ProcessExitKind _kind;
         private readonly IScriptServer _server;
+        private readonly IBrowserRetirement _browser;
         private readonly IKickRetirement _kick;
         private readonly IOwnedProcessesRetirement _processes;
         private readonly IVideoRetirement _video;
@@ -34,12 +36,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private readonly TimeSpan _attemptBudget;
         private readonly Action<string> _report;
 
-        internal ProcessExit(ProcessExitKind kind, IScriptServer server, IKickRetirement kick,
+        internal ProcessExit(ProcessExitKind kind, IScriptServer server, IBrowserRetirement browser, IKickRetirement kick,
             IOwnedProcessesRetirement processes, IVideoRetirement video, IQualificationRetirement qualification,
             IOperatorOutputFile output, TimeProvider time, TimeSpan attemptBudget, Action<string> report)
         {
             _kind = kind;
             _server = server;
+            _browser = browser;
             _kick = kick;
             _processes = processes;
             _video = video;
@@ -52,7 +55,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         public void AwaitRetired()
         {
-            for (int owner = 0; owner < 6; owner++)
+            for (int owner = 0; owner < 7; owner++)
             {
                 if (!Held(owner)) continue;
                 int failed = 0;
@@ -74,10 +77,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             switch (owner)
             {
                 case 0: return _server != null;
-                case 1: return _kick != null;
-                case 2: return _processes != null;
-                case 3: return _video != null;
-                case 4: return _qualification != null;
+                case 1: return _browser != null;
+                case 2: return _kick != null;
+                case 3: return _processes != null;
+                case 4: return _video != null;
+                case 5: return _qualification != null;
                 default: return _output != null;
             }
         }
@@ -92,20 +96,32 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             switch (owner)
             {
                 case 1:
+                    BrowserRetireAnswer browser = _browser.Retire(cut, CancellationToken.None);
+                    if (browser == null) return "no answer";
+                    if (browser.Status != BrowserRetireStatus.Retired) return "" + browser.Status;
+                    if (browser.Profiles.IsDefault) return "profile facts unavailable";
+                    foreach (BrowserProfileCleanup profile in browser.Profiles)
+                    {
+                        if (profile == null || profile.Status == BrowserProfileCleanupStatus.Pending) return "profile attempt unfinished";
+                        if (profile.Status == BrowserProfileCleanupStatus.Retained)
+                            Report("browser profile retained: " + profile.LeafId + ", reason " + profile.Reason);
+                    }
+                    return null;
+                case 2:
                     KickRetireAnswer kick = _kick.Retire(cut, CancellationToken.None);
                     if (kick == null) return "no answer";
                     if (kick.Status != KickRetireStatus.Retired) return "" + kick.Status;
                     Report("kick retired: finished attempts " + kick.Finished.ToString(CultureInfo.InvariantCulture) + Last(kick.Last));
                     return null;
-                case 2:
+                case 3:
                     AcquisitionRetirementStatus processes = _processes.Retire(cut, CancellationToken.None);
                     return processes == AcquisitionRetirementStatus.Retired ? null : "" + processes;
-                case 3:
+                case 4:
                     VideoRetirement video = _video.Retire(cut, CancellationToken.None);
                     if (video == null) return "no answer";
                     if (video.Status == VideoRetirementStatus.Retired) return null;
                     return video.Acting == null ? "" + video.Status : video.Status + ", acting job " + video.Acting.ExecutionId + "/" + video.Acting.JobId;
-                case 4:
+                case 5:
                     QualificationRetirement qualification = _qualification.Retire(cut, CancellationToken.None);
                     return qualification == QualificationRetirement.Retired ? null : "" + qualification;
                 default:
@@ -125,10 +141,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             switch (owner)
             {
                 case 0: return _kind + " server";
-                case 1: return _kind + " kick";
-                case 2: return _kind + " owned-process acquisitions";
-                case 3: return _kind + " video";
-                case 4: return _kind + " qualification";
+                case 1: return _kind + " browser";
+                case 2: return _kind + " kick";
+                case 3: return _kind + " owned-process acquisitions";
+                case 4: return _kind + " video";
+                case 5: return _kind + " qualification";
                 default: return _kind + " operator output";
             }
         }

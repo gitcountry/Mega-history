@@ -1,0 +1,213 @@
+// ◆ Controlled retirement regressions over PageLifecycle and its real operation owner; no filesystem or browser run.
+using System;
+using System.Collections.Immutable;
+using System.Runtime.ExceptionServices;
+using System.Threading;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Xunit;
+
+namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
+{
+    public sealed class BrowserRetirementUnitTest : IDisposable
+    {
+        private readonly PageLifecycleCaseResources _resources = new PageLifecycleCaseResources();
+        private PageLifecycleWorld World() { return _resources.World(); }
+        public void Dispose() { _resources.Dispose(); }
+        [Fact]
+        public void RetireBrowser_RequestsEveryStop_WhenRetirementClockThrows()
+        {
+            var world = World();
+            world.Established();
+            world.Host.ThrowOnRead = true;
+            try { world.Pages.RetireBrowser(world.Retire(TimeSpan.Zero), CancellationToken.None); }
+            catch (InvalidOperationException) { }
+            Assert.True(world.Log.Count("Retire") > 0, "clock failure omitted the provider stop");
+            Assert.NotEmpty(world.Processes.Retires());
+        }
+
+        [Fact]
+        public void RetireBrowser_RemovesAutonomouslyAfterAllJoins_WhenFirstCallHasZeroBudget() { Autonomous(0); }
+
+        [Fact]
+        public void RetireBrowser_RemovesAutonomouslyAfterAllJoins_WhenFirstCallHadLapsed() { Autonomous(1); }
+
+        [Fact]
+        public void RetireBrowser_RemovesAutonomouslyAfterAllJoins_WhenFirstCallerWasCancelled() { Autonomous(2); }
+
+        private void Autonomous(int ending)
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "held-page");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var use = new Hold();
+            var cancellation = new Hold();
+            var deletion = new Hold();
+            var providerQuiet = new ManualResetEventSlim(false);
+            var processesQuiet = new ManualResetEventSlim(false);
+            var attempted = new ManualResetEventSlim(false);
+            var independentAttempt = new ManualResetEventSlim(false);
+            int caller = Thread.CurrentThread.ManagedThreadId;
+            world.Chrome.Profiles = ImmutableArray.Create(new BrowserProfileCleanup("owned-leaf", BrowserProfileCleanupStatus.Pending, null));
+            world.Chrome.OnRetire = (cut, token) => new ProviderCloseOutcome(providerQuiet.IsSet ? ProviderStatus.Done : ProviderStatus.Expired, providerQuiet.IsSet ? 0 : 1);
+            world.Processes.OnRetire = (request, token) =>
+            {
+                bool settled = processesQuiet.IsSet;
+                attempted.Set();
+                if (Thread.CurrentThread.ManagedThreadId != caller) independentAttempt.Set();
+                return new RetireOwnedResult(settled ? RetireOwnedStatus.Retired : RetireOwnedStatus.Owed, ImmutableArray<ProcessRef>.Empty);
+            };
+            world.Chrome.OnRemoveProfiles = () =>
+            {
+                deletion.Enter(CancellationToken.None, false);
+                return ImmutableArray.Create(new BrowserProfileCleanup("owned-leaf", BrowserProfileCleanupStatus.Removed, null));
+            };
+            page.OnExecute = call =>
+            {
+                call.Token.Register(() => cancellation.Enter(CancellationToken.None, false));
+                use.Enter(CancellationToken.None, false);
+                return ScriptedPage.Outcome(ProviderOperationStatus.CompletionUnknown, false);
+            };
+            var action = new Background<EffectFacts>(() => world.Pages.Perform(world.Action(session, CommandIntent.ActivateTarget, "#held", null, "held", PageLifecycleWorld.Budget), CancellationToken.None));
+            use.AwaitEntered();
+            Exception failure = null;
+            try
+            {
+                RetireBrowserRequest request = world.Retire(ending == 0 ? TimeSpan.Zero : PageLifecycleWorld.Budget);
+                if (ending == 1) world.Clock.Advance(PageLifecycleWorld.Budget);
+                using (var withdrawn = new CancellationTokenSource())
+                {
+                    if (ending == 2) withdrawn.Cancel();
+                    BrowserRetireAnswer answer = world.Pages.RetireBrowser(request, withdrawn.Token);
+                    Assert.Equal(ending == 2 ? BrowserRetireStatus.Cancelled : BrowserRetireStatus.Expired, answer.Status);
+                    Assert.Equal(1, answer.PageUsesActing);
+                    Assert.Equal(1, answer.OutstandingOperations);
+                    Assert.Equal(BrowserProfileCleanupStatus.Pending, Assert.Single(answer.Profiles).Status);
+                }
+                cancellation.AwaitEntered();
+                Assert.True(attempted.IsSet);
+                Assert.True(independentAttempt.Wait(ArmedTimerClock.Watchdog));
+                Assert.Equal(0, world.Log.Count("RemoveProfiles"));
+                processesQuiet.Set();
+                providerQuiet.Set();
+                use.Release();
+                // The real operation's cancellation tail still acts even after its provider use can return.
+                Assert.Equal(0, world.Log.Count("RemoveProfiles"));
+                cancellation.Release();
+                action.Result();
+                // Advance only the owner's named pause; no second retirement call can enable this progress.
+                world.Clock.AwaitArmed(TimeSpan.FromMilliseconds(100), 1);
+                world.Clock.Advance(TimeSpan.FromMilliseconds(100));
+                deletion.AwaitEntered();
+                Assert.Equal(1, world.Log.Count("RemoveProfiles"));
+                Assert.Equal(BrowserProfileCleanupStatus.Pending, Assert.Single(world.Chrome.ReadProfiles()).Status);
+                Assert.NotEqual(BrowserRetireStatus.Retired, world.Cleanup.Retire(world.Cut(TimeSpan.Zero), CancellationToken.None).Status);
+            }
+            catch (Exception primary) { failure = primary; }
+            finally
+            {
+                use.Release();
+                cancellation.Release();
+                deletion.Release();
+                processesQuiet.Set();
+                providerQuiet.Set();
+                try { action.Result(); }
+                catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("autonomous retirement assertion and cleanup failed", failure, cleanup); }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+            Assert.Equal(BrowserRetireStatus.Retired, world.Cleanup.Retire(world.Cut(PageLifecycleWorld.Budget), CancellationToken.None).Status);
+            Assert.Equal(BrowserProfileCleanupStatus.Removed, Assert.Single(world.Chrome.ReadProfiles()).Status);
+        }
+
+        [Fact]
+        public void BrowserRoot_RetiresAdmittedSetupWithoutAnyPublicRetirement_AndPreservesSettledRefusal()
+        {
+            var world = World();
+            world.Established();
+            world.Chrome.Profiles = ImmutableArray.Create(new BrowserProfileCleanup("retained-leaf", BrowserProfileCleanupStatus.Pending, null));
+            world.Chrome.OnRemoveProfiles = () => ImmutableArray.Create(new BrowserProfileCleanup("retained-leaf", BrowserProfileCleanupStatus.Retained, "filesystem-refused"));
+            BrowserRetireAnswer retired = world.Cleanup.Retire(world.Cut(PageLifecycleWorld.Budget), CancellationToken.None);
+            Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
+            Assert.Equal(BrowserProfileCleanupStatus.Retained, Assert.Single(retired.Profiles).Status);
+            Assert.Equal("filesystem-refused", retired.Profiles[0].Reason);
+            Assert.Equal(1, world.Log.Count("RemoveProfiles"));
+            Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(TimeSpan.Zero), CancellationToken.None).Status);
+            Assert.Equal(1, world.Log.Count("RemoveProfiles"));
+        }
+
+        [Fact]
+        public void BrowserRoot_IsInertWhenUnused_AndClosesSubsequentSetupAdmission()
+        {
+            var world = World();
+            BrowserRetireAnswer retired = world.Cleanup.Retire(world.Cut(TimeSpan.Zero), CancellationToken.None);
+            Assert.Equal(BrowserRetireStatus.Retired, retired.Status);
+            Assert.Empty(retired.Profiles);
+            Assert.Empty(world.Log.Calls());
+            Assert.Equal(SessionStatus.Refused, world.Pages.EstablishSession(world.Establish(PageLifecycleWorld.Budget), CancellationToken.None).Status);
+            Assert.Empty(world.Log.Calls());
+        }
+
+        [Fact]
+        public void RetireBrowser_ContinuesStopFanout_WhenPageUnsubscribeThrows()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "throwing-page");
+            world.Chrome.Prepare(page);
+            world.Established();
+            page.OnUnsubscribe = call => { throw new InvalidOperationException("scripted unsubscribe failure"); };
+            Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(PageLifecycleWorld.Budget), CancellationToken.None).Status);
+            Assert.True(world.Log.Count("throwing-page.Close") > 0);
+            Assert.True(world.Log.Count("Retire") > 0);
+            Assert.NotEmpty(world.Processes.Retires());
+        }
+
+        [Fact]
+        public void ChromeProvider_RetireKeepsWholeAdmittedSetupOwed_BeforeAnyFilesystemOrLaunch()
+        {
+            var clock = new HeldSetupClock();
+            var processes = new ScriptedOwnedProcessControl(clock);
+            var provider = new ChromeProvider(processes, new ScriptedHostObservation(clock), new RecordingIngress(), clock);
+            var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30));
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                clock.HoldNext();
+                var open = new Background<ProviderStatus>(() =>
+                {
+                    IProviderPage page;
+                    ImmutableArray<ProcessRef> members;
+                    string code;
+                    return provider.Open(PageLifecycleWorld.Launch, new OwnedScope("held-setup", OwnedScopeKind.Execution), cut, withdrawn.Token, out page, out members, out code);
+                });
+                clock.Reading.AwaitEntered();
+                Exception failure = null;
+                ProviderStatus opened = ProviderStatus.Unknown;
+                try
+                {
+                    ProviderCloseOutcome pending = provider.Retire(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)), CancellationToken.None);
+                    Assert.Equal(ProviderStatus.Expired, pending.Status);
+                    Assert.True(pending.CallbacksStillRunning > 0);
+                    Assert.False(open.Finished);
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    withdrawn.Cancel();
+                    clock.Reading.Release();
+                    try
+                    {
+                        opened = open.Result();
+                        Assert.Equal(ProviderStatus.Done, provider.Retire(new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None).Status);
+                    }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("setup assertion and cleanup failed", failure, cleanup); }
+                }
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+                Assert.Equal(ProviderStatus.Unknown, opened);
+                Assert.Empty(provider.ReadProfiles());
+            }
+        }
+    }
+}

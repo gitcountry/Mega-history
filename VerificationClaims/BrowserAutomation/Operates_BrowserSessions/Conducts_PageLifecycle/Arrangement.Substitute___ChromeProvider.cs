@@ -78,6 +78,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private readonly object _gate = new object();
         private readonly Queue<ScriptedPage> _prepared = new Queue<ScriptedPage>();
         private readonly List<ScriptedPage> _opened = new List<ScriptedPage>();
+        private readonly List<int> _retireThreads = new List<int>();
         private ProviderDisconnect _disconnect = new ProviderDisconnect(false, null);
 
         internal ScriptedChromeProvider(CallLog log)
@@ -97,6 +98,22 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //   RetireOutcome.
         internal Func<MonotonicCut, CancellationToken, ProviderCloseOutcome> OnRetire { get; set; }
         internal ProcessMembership Membership { get; set; }
+        internal int RetiresOn(int thread)
+        {
+            int count = 0;
+            lock (_gate) foreach (int caller in _retireThreads) if (caller == thread) count++;
+            return count;
+        }
+        internal ImmutableArray<BrowserProfileCleanup> Profiles { get; set; } = ImmutableArray<BrowserProfileCleanup>.Empty;
+        internal Func<ImmutableArray<BrowserProfileCleanup>> OnRemoveProfiles { get; set; }
+
+        public ImmutableArray<BrowserProfileCleanup> ReadProfiles() { return Profiles; }
+        public ImmutableArray<BrowserProfileCleanup> RemoveOwnedProfiles()
+        {
+            Log.Add("RemoveProfiles");
+            Profiles = OnRemoveProfiles == null ? ImmutableArray<BrowserProfileCleanup>.Empty : OnRemoveProfiles();
+            return Profiles;
+        }
 
         internal void Prepare(ScriptedPage page)
         {
@@ -133,6 +150,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Log.Add("Retire");
+            lock (_gate) _retireThreads.Add(Thread.CurrentThread.ManagedThreadId);
             return OnRetire == null ? RetireOutcome : OnRetire(cut, cancellation);
         }
 

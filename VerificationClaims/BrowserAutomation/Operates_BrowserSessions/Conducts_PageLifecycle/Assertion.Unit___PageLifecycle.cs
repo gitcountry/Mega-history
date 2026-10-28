@@ -15,12 +15,15 @@ using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    public sealed class PageLifecycleUnitTest
+    public sealed class PageLifecycleUnitTest : IDisposable
     {
+        private readonly PageLifecycleCaseResources _resources = new PageLifecycleCaseResources();
+        private PageLifecycleWorld World() { return _resources.World(); }
+        public void Dispose() { _resources.Dispose(); }
         [Fact]
         public void PageLifecycle_VisibilityComparesObservedFalseThenTrue_UnderOneOriginalCut()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
@@ -63,7 +66,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_VisibilityCaseJoinsItsHeldPoll_WhenItsArrangementFailsBeforeAdvancingTime()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "false");
             world.Chrome.Prepare(page);
@@ -113,7 +116,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_OpensBlankPageAndAttachesCaptureBeforeNavigate_WhenFramesAreActive()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.ActivateFrames();
             ProcessRef member = Member(world, 4242);
             world.Chrome.Members = ImmutableArray.Create(member);
@@ -146,7 +149,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_NavigatesWithoutSubscribing_WhenFramesAreNotConfigured()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             SessionAnswer answer = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Equal(SessionStatus.Established, answer.Status);
             Assert.Equal(CaptureAttachment.NotConfigured, answer.Capture);
@@ -156,7 +159,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_PerformsNothing_WhenEstablishmentIssuanceIsNotFresh()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.Record.Answer = IssueStatus.UncertainIssued;
             SessionAnswer answer = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Equal(SessionStatus.NotStarted, answer.Status);
@@ -171,7 +174,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_AnswersFailedWithCompletionObserved_WhenNavigateSettlesAfterTheCut()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             page.OnExecute = call =>
             {
@@ -189,7 +192,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_NamesTheDisconnectAsEndedByLoss_WhenOpenAnswersClosed()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.Chrome.OnOpen = (cut, token) =>
             {
                 world.Chrome.Disconnect(world.Host.Now());
@@ -211,7 +214,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RefusesASecondActiveSession_WithoutIssuanceOrOpen()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.Established();
             SessionAnswer second = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Equal(SessionStatus.Refused, second.Status);
@@ -223,7 +226,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_ActsOnceAndConcludesSucceeded_WhenTheProviderCompletesWithinTheCut()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             SessionRef session = world.Established();
             EffectFacts facts = world.Pages.Perform(world.Action(session, CommandIntent.EnterText, "#user", "alice", "type-1", Budget), CancellationToken.None);
             Assert.Equal(EffectStatus.Concluded, facts.Status);
@@ -247,7 +250,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_NeverReplaysAnEffect_WhoseCompletionIsUnknown()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
@@ -269,7 +272,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_IsCancelledWithoutIssuanceOrProviderWork_WhenTheCallerWithdrewFirst()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             SessionRef session = world.Established();
             var withdrawn = new CancellationTokenSource();
             withdrawn.Cancel();
@@ -284,7 +287,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_ConcludesFailedOrWaitExpiredWithZeroSamples_WhenTheCutLapsedBeforeProviderWork()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             SessionRef session = world.Established();
             EffectFacts action = world.Pages.Perform(world.Action(session, CommandIntent.EnterText, "#user", "alice", "type-1", TimeSpan.Zero), CancellationToken.None);
             Assert.Equal(EffectStatus.Concluded, action.Status);
@@ -301,7 +304,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_PollsAVerificationUntilSatisfied_WithoutIssuance()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
@@ -331,7 +334,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_ConcludesAVerificationFailedAtTheCut_KeepingItsLastObservation()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             page.OnObserve = call => ScriptedPage.Observation(ProviderOperationStatus.Completed, "loading");
             world.Chrome.Prepare(page);
@@ -351,7 +354,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_ConcludesAStandaloneWaitExpired_WhenItsConditionNeverHolds()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             page.OnObserve = call => new ProviderObservation(ProviderOperationStatus.Completed, ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.Observed, null);
             world.Chrome.Prepare(page);
@@ -369,7 +372,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_PublishesAndNamesTheDisconnect_WhenItsOwnCallLosesTheConnection()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
@@ -389,7 +392,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_NamesNoLoss_WhenTheProviderIsMerelyUnavailable()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
@@ -403,7 +406,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_InterveneReturnsUnknownAtOnce_WhileAnAdmittedCallActs_AndDeliversItsStop()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
@@ -431,7 +434,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_InterveneAnswersNothingOutstanding_AndLaterOperationsAreRefused()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             SessionRef session = world.Established();
             BrowserInterveneAnswer intervened = world.Pages.Intervene(new BrowserInterveneRequest(world.Binding, world.Cut(Budget)), CancellationToken.None);
             Assert.Equal(BrowserInterveneStatus.NothingOutstanding, intervened.Status);
@@ -446,7 +449,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RetireRequestsEveryCleanupAndIsRetired_WhenEveryOwnerJoined()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.ActivateFrames();
             SessionRef session = world.Established();
             BrowserRetireAnswer retired = world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None);
@@ -456,7 +459,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, retired.OutstandingOperations);
             Assert.True(world.Log.IndexOf("page1.Unsubscribe") < world.Log.IndexOf("page1.Close"));
             Assert.True(world.Log.IndexOf("page1.Close") < world.Log.IndexOf("Retire"));
-            Assert.Same(world.Scope, Assert.Single(world.Processes.Retires()).Scope);
+            Assert.Same(world.Scope, Assert.Single(world.Processes.RetiresOn(Thread.CurrentThread.ManagedThreadId)).Scope);
             Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
             Assert.Equal(1, world.Log.Count("page1.Close"));
             EffectFacts after = world.Pages.Perform(world.Action(session, CommandIntent.EnterText, "#user", "alice", "type-1", Budget), CancellationToken.None);
@@ -468,7 +471,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenProcessMembershipIsPartial()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.Chrome.Membership = ProcessMembership.Partial;
             world.Chrome.Members = ImmutableArray.Create(Member(world, 4242));
             world.Established();
@@ -482,7 +485,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RetireReportsTheProcessesStillOwned_WhenProcessRetirementIsOwed()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             ProcessRef member = Member(world, 4242);
             world.Chrome.Members = ImmutableArray.Create(member);
             world.Established();
@@ -500,7 +503,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenB1AnswersRetiredWithoutAPresentEmptyStillOwned()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             ProcessRef member = Member(world, 4242);
             world.Chrome.Members = ImmutableArray.Create(member);
             world.Established();
@@ -515,7 +518,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RetireKeepsTheOperationTailOwed_UntilItsHeldCancellationEnds()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
@@ -542,34 +545,37 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
 
         // [Constraint] containment course (a), F2(b) settled: a RetireBrowser whose caller had already lapsed, or had
-        //   withdrawn, still passes B1's Retire the caller's original cut and token, once and with no substitute cut or
-        //   fallback (B1 requests its cleanup whatever that cut); while B1 still owes the scope the answer is Expired or
+        //   withdrawn, still passes B1's Retire the caller's original cut and token, once on that caller thread with no
+        //   substitute cut or fallback; independent cleanup attempts have their own thread/cut. While B1 still owes the scope the answer is Expired or
         //   Cancelled, never Retired. The clock moves between each request and its call, so a substitute cut would differ.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheOriginalCut_WhenTheCallerHadAlreadyLapsedOrWithdrawn()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.Established();
             world.Processes.RetireResult = new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray<ProcessRef>.Empty);
+            int caller = Thread.CurrentThread.ManagedThreadId;
             RetireBrowserRequest lapsed = world.Retire(TimeSpan.Zero);
             world.Clock.Advance(TimeSpan.FromSeconds(1));
             Assert.Equal(BrowserRetireStatus.Expired, world.Pages.RetireBrowser(lapsed, CancellationToken.None).Status);
-            RetireOwnedRequest first = Assert.Single(world.Processes.Retires());
+            RetireOwnedRequest first = Assert.Single(world.Processes.RetiresOn(caller));
             Assert.Same(world.Scope, first.Scope);
             Assert.Equal(lapsed.Cut.EntryTimestamp, first.Cut.EntryTimestamp);
             Assert.Equal(lapsed.Cut.Bound, first.Cut.Bound);
-            Assert.False(Assert.Single(world.Processes.LiveAtRetire()));
+            Assert.False(Assert.Single(world.Processes.LiveOn(caller)));
+            Assert.Equal(CancellationToken.None, Assert.Single(world.Processes.TokensOn(caller)));
             using (var withdrawn = new CancellationTokenSource())
             {
                 withdrawn.Cancel();
                 RetireBrowserRequest later = world.Retire(Budget);
                 world.Clock.Advance(TimeSpan.FromSeconds(1));
                 Assert.Equal(BrowserRetireStatus.Cancelled, world.Pages.RetireBrowser(later, withdrawn.Token).Status);
-                RetireOwnedRequest second = world.Processes.Retires()[1];
+                RetireOwnedRequest second = world.Processes.RetiresOn(caller)[1];
                 Assert.Equal(later.Cut.EntryTimestamp, second.Cut.EntryTimestamp);
                 Assert.Equal(later.Cut.Bound, second.Cut.Bound);
-                Assert.Equal(2, world.Processes.Retires().Length);
-                Assert.False(world.Processes.LiveAtRetire()[1]);
+                Assert.Equal(2, world.Processes.RetiresOn(caller).Length);
+                Assert.False(world.Processes.LiveOn(caller)[1]);
+                Assert.Equal(withdrawn.Token, world.Processes.TokensOn(caller)[1]);
             }
         }
 
@@ -579,7 +585,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_StopsStreamItBegan_WhenStopSupersedesHeldStart()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.ActivateFrames();
             var page = new ScriptedPage(world.Log, "page1");
             var held = new Hold();
@@ -605,7 +611,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_ReportsEachMemberExitOnceWithItsSession_AndKeepsItAfterRetirement()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             ProcessRef member = Member(world, 4242);
             world.Chrome.Members = ImmutableArray.Create(member);
             SessionRef session = world.Established();
@@ -634,7 +640,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_EndsTheExactSession_AndTheNextSessionTakesTheNextOccurrence()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             SessionRef first = world.Established();
             SessionEndAnswer ended = world.Pages.EndSession(new EndSessionRequest(first, "#sign-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
             Assert.Equal(SessionEndStatus.Ended, ended.Status);
@@ -671,7 +677,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_BindsTheEmptyConsumedPayload_ForBothSessionLines_WhateverValueTheLineAuthored()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             string unconsumed = ValueDigest.Of(ImmutableArray.Create("remember-me"));
             world.Record.Admit(SessionLine(CommandIntent.EstablishSession, "", "https://start.example/login"));
             world.Record.Admit(SessionLine(CommandIntent.EndSession, "session-1", "#sign-out"));
@@ -694,7 +700,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_PreservesTheExactOriginalTargets_OfBothSessionLines()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             const string start = " HTTPS://Start.Example/Login?Next=%2F#Top ";
             const string target = "  #Sign-Out  ";
             world.Record.Admit(SessionLine(CommandIntent.EstablishSession, "", start));
@@ -723,7 +729,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_PerformsNothing_WhenTheConsumedStartLocationOrSessionChanged()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.Record.Admit(SessionLine(CommandIntent.EstablishSession, "", "https://start.example/login"));
             SessionAnswer moved = world.Pages.EstablishSession(EstablishAt(world, "https://start.example/elsewhere"), CancellationToken.None);
             Assert.Equal(SessionStatus.NotStarted, moved.Status);
@@ -744,7 +750,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_PerformsNothing_WhenTheEndSessionAuthoredTargetChanged()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             SessionRef session = world.Established();
             world.Record.Admit(SessionLine(CommandIntent.EndSession, "session-1", "#sign-out"));
             SessionEndAnswer changed = world.Pages.EndSession(new EndSessionRequest(session, "#log-out", world.Attempt("end-1"), world.Cut(Budget)), CancellationToken.None);
@@ -766,7 +772,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenAPageCloseWaitsItsWholeCut()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             page.OnClose = call =>
             {
@@ -776,7 +782,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             world.Chrome.Prepare(page);
             world.Established();
             world.Pages.RetireBrowser(world.Retire(TimeSpan.FromSeconds(5)), CancellationToken.None);
-            Assert.True(Assert.Single(world.Processes.LiveAtRetire()));
+            Assert.True(Assert.Single(world.Processes.LiveOn(Thread.CurrentThread.ManagedThreadId)));
             Assert.True(world.Log.IndexOf("page1.Close") < world.Log.IndexOf("Retire"));
         }
 
@@ -785,7 +791,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenTheProviderRetireWaitsItsWholeCut()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.Chrome.OnRetire = (cut, token) =>
             {
                 world.Clock.Advance(cut.Remaining(world.Clock.GetElapsedTime(cut.EntryTimestamp)));
@@ -793,8 +799,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             };
             world.Established();
             world.Pages.RetireBrowser(world.Retire(TimeSpan.FromSeconds(5)), CancellationToken.None);
-            Assert.True(Assert.Single(world.Processes.LiveAtRetire()));
-            Assert.Equal(2, world.Log.Count("Retire"));
+            Assert.True(Assert.Single(world.Processes.LiveOn(Thread.CurrentThread.ManagedThreadId)));
+            Assert.Equal(1, world.Chrome.RetiresOn(Thread.CurrentThread.ManagedThreadId));
         }
 
         // [Constraint] F4 regression: a page whose close does not join never keeps a later page from having its own
@@ -802,7 +808,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RequestsEveryIdlePageClose_WhenAnEarlierPageCloseDidNotJoin()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var first = new ScriptedPage(world.Log, "page1");
             first.OnClose = call => new ProviderCloseOutcome(ProviderStatus.Failed, 0);
             world.Chrome.Prepare(first);
@@ -820,7 +826,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_PublishesAndNamesAPollsConnectionLoss_WhenItsReadingFails()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
@@ -843,7 +849,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenTheProviderRetireIsNotDone()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.Established();
             world.Chrome.RetireOutcome = new ProviderCloseOutcome(ProviderStatus.Expired, 0);
             Assert.Equal(BrowserRetireStatus.Owed, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
@@ -858,7 +864,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_PublishesAndNamesThePageClosure_WhenItsOwnCallAnswersPageClosed()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
@@ -882,7 +888,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_TagsLossesWithWhatThisBoxHadBegunClosing()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             ProcessRef member = Member(world, 4242);
             world.Chrome.Members = ImmutableArray.Create(member);
             SessionRef session = world.Established();
@@ -909,7 +915,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_RefusesASecondOperationAsOwed_WhileTheFirstStillActs()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             world.Chrome.Prepare(page);
             SessionRef session = world.Established();
@@ -935,7 +941,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_AnswersEndFailed_WhenTheProviderCloseFails()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             var page = new ScriptedPage(world.Log, "page1");
             page.OnClose = call => new ProviderCloseOutcome(ProviderStatus.Failed, 0);
             world.Chrome.Prepare(page);
@@ -950,7 +956,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_DispatchesNothingAndAnswersUnknown_WhenTheStartReadingFails()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.Host.Unreadable = reading => reading == 1;
             SessionAnswer answer = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Equal(SessionStatus.Unknown, answer.Status);
@@ -963,7 +969,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         [Fact]
         public void PageLifecycle_KeepsKnownFactsWithNoObservedTime_WhenTheClosingReadingFails()
         {
-            var world = new PageLifecycleWorld();
+            var world = World();
             world.Host.Unreadable = reading => reading == 2;
             SessionAnswer answer = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Equal(SessionStatus.Unknown, answer.Status);
