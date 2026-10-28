@@ -18,6 +18,25 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
     //   InventoryDelta and InventoryHead Constraints; the expected record is written out in InventorySpecimen.
     public sealed class InventoryFormatUnitTest
     {
+        // [Constraint] opaque provider fields use the real codec; fixed historical specimens remain unchanged.
+        [Fact]
+        public void ProviderDiagnostics_RoundTripOpaquely_WithoutChangingHistoricalSpecimens()
+        {
+            SourceManifest basis = SealSpecimen.Manifest();
+            CommandFact command = basis.Execution.Commands[0];
+            CommandObservations old = command.Result.Observations;
+            var diagnostics = ImmutableArray.Create<ResultDiagnostic>(null,
+                new ResultDiagnostic("mega.http.response.v1", "{\"version\":1,\"status\":500}", 0, InventorySpecimen.Time(17)),
+                new ResultDiagnostic("mega.http.collection.v1", "{\"version\":1,\"phase\":\"end\"}", 0, null),
+                new ResultDiagnostic("mega.http.response.v999", null, 13, InventorySpecimen.Time(17)));
+            var observations = new CommandObservations(old.ProviderCode, old.Details, diagnostics, old.DiagnosticsCollection, old.Polls, old.Session, old.EffectStarted, old.EffectObserved, old.CompletionObserved, old.Elapsed, old.Observed);
+            CommandFact changed = Shaped(command, command.Stage, new ObjectiveResult(command.Result.Kind, observations), command.Observations);
+            SourceManifest expected = WithFirstCommand(basis, changed);
+            InventoryFold folded = FoldAll(Frames(Binding, SealSequence(expected)));
+            Assert.Equal(InventoryFrameStatus.Valid, folded.Status);
+            Assert.Equal(SealFieldView.Of(expected), SealFieldView.Of(folded.Record.Seal));
+        }
+
         private const string Root = "D:\\owned-root";
         private const int FrameHeader = 56;
         // [Constraint] the Version 3 digest of the canonical SealSpecimen.Manifest(session-9, occurrence 4), pinned

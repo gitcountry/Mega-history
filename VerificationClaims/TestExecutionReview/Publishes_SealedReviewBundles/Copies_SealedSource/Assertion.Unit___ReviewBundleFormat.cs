@@ -19,6 +19,26 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 {
     public sealed class ReviewBundleFormatUnitTest
     {
+        // [Constraint] opaque provider fields use the real codec; fixed historical specimens remain unchanged.
+        [Fact]
+        public void ProviderDiagnostics_RoundTripOpaquely_WithoutChangingHistoricalSpecimens()
+        {
+            ReviewFoundation basis = SealedSourceValues.Foundation("provider-facts", null, ImmutableArray<IndexEntry>.Empty);
+            CommandFact command = basis.Timeline[0].Command;
+            CommandObservations old = command.Result.Observations;
+            var diagnostics = ImmutableArray.Create<ResultDiagnostic>(null,
+                new ResultDiagnostic("mega.http.response.v1", "{\"version\":1,\"status\":500}", 0, SealedSourceValues.Time(17)),
+                new ResultDiagnostic("mega.http.collection.v1", "{\"version\":1,\"phase\":\"end\"}", 0, null),
+                new ResultDiagnostic("mega.http.response.v999", null, 13, SealedSourceValues.Time(17)));
+            var observations = new CommandObservations(old.ProviderCode, old.Details, diagnostics, old.DiagnosticsCollection, old.Polls, old.Session, old.EffectStarted, old.EffectObserved, old.CompletionObserved, old.Elapsed, old.Observed);
+            var changed = new CommandFact(command.Admission, command.Stage, command.Issuance, new ObjectiveResult(command.Result.Kind, observations), command.Uncertainty, command.Observations, command.Continuation, command.SoftFailureCount, command.Revision);
+            var expected = new ReviewFoundation(basis.Content, basis.Spine, basis.Timeline.SetItem(0, new TimelineEntry(basis.Timeline[0].Kind, changed, null)), basis.Index, basis.Jobs, basis.Triggers, basis.Gaps, basis.SourceManifestDigest);
+            byte[] encoded = ReviewBundleFormat.EncodeFoundation(expected);
+            ReviewFoundation decoded = ReviewBundleFormat.DecodeFoundation(encoded);
+            SameFoundation(expected, decoded);
+            Assert.Equal(encoded, ReviewBundleFormat.EncodeFoundation(decoded));
+        }
+
         [Fact]
         public void Foundation_ReadSelectionIsExplicitEvenForAZeroObservationExpiry_AndKeepsAllDescriptorFields()
         {

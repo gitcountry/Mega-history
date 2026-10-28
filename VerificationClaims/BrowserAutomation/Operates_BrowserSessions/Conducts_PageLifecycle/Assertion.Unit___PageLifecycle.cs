@@ -21,6 +21,40 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private PageLifecycleWorld World() { return _resources.World(); }
         public void Dispose() { _resources.Dispose(); }
         [Fact]
+        public void PageLifecycle_PartialOpenKeepsItsObservations_WithoutPublishingAPageOrBlockingANewSession()
+        {
+            var world = World();
+            var received = world.Host.Now();
+            var entry = new DiagnosticEntry("console.log", "partial setup", 3, received);
+            world.Chrome.OnOpen = (cut, token) => ProviderStatus.Failed;
+            world.Chrome.OpenDiagnostics = new ProviderDiagnostics(ImmutableArray.Create(entry), DiagnosticsCollection.Interrupted);
+            SessionAnswer failed = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
+            Assert.Equal(SessionStatus.Failed, failed.Status);
+            Assert.Equal(DiagnosticsCollection.Interrupted, failed.DiagnosticsCollection);
+            Assert.Same(entry, Assert.Single(failed.Diagnostics));
+            Assert.False(failed.DeliveryObserved);
+            EffectFacts absent = world.Pages.Perform(world.Action(failed.Session, CommandIntent.ActivateTarget, "#never", null, "failed-page", Budget), CancellationToken.None);
+            Assert.Equal(EffectStatus.Refused, absent.Status);
+            Assert.Equal(0, world.Log.Count("page1.Execute:ActivateTarget"));
+            world.Chrome.OnOpen = null;
+            world.Chrome.OpenDiagnostics = new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected);
+            SessionAnswer next = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
+            Assert.Equal(SessionStatus.Established, next.Status);
+            Assert.Equal(2, next.Session.Occurrence);
+        }
+
+        [Fact]
+        public void PageLifecycle_MissingOpenAttachmentObservation_PreservesAnUnansweredInvocation()
+        {
+            var world = World();
+            world.Chrome.OpenDiagnostics = null;
+            SessionAnswer missing = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
+            Assert.Null(missing);
+            Assert.Equal(0, world.Log.Count("page1.Execute:Navigate"));
+            // The arrangement's normal teardown still retires the actually returned page and operation activity.
+        }
+
+        [Fact]
         public void PageLifecycle_VisibilityComparesObservedFalseThenTrue_UnderOneOriginalCut()
         {
             var world = World();
@@ -221,6 +255,80 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRefusal.ActiveSessionExists, second.Refusal);
             Assert.Equal(1, world.Log.Count("Open"));
             Assert.Single(world.Record.Requests());
+        }
+
+        [Fact]
+        public void PageLifecycle_IdlePrefixAndFinalTailAreCarriedOnce_WithoutChangingTheEffectConclusion()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var idle = new DiagnosticEntry("mega.http.collection.v1", "idle-window", 0, world.Host.Now());
+            var tail = new DiagnosticEntry("mega.diagnostics.omitted.v1", "final-window-omissions", 0, null);
+            page.Prefix = ImmutableArray.Create(idle);
+            page.OnEndSpan = () => new ProviderDiagnostics(ImmutableArray.Create(tail), DiagnosticsCollection.Observed);
+            EffectFacts facts = world.Pages.Perform(world.Action(session, CommandIntent.EnterText, "#field", "value", "carry", Budget), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, facts.Conclusion);
+            Assert.Equal(DiagnosticsCollection.Observed, facts.DiagnosticsCollection);
+            Assert.Equal(3, facts.Diagnostics.Length);
+            Assert.Same(idle, facts.Diagnostics[0]);
+            Assert.Equal("log line", facts.Diagnostics[1].Message);
+            Assert.Same(tail, facts.Diagnostics[2]);
+            Assert.Equal(2, page.EndSpanCalls); // establishment had its own final snapshot.
+            Assert.Equal(IssueStatus.FreshIssued, facts.Issuance);
+            page.Prefix = ImmutableArray<DiagnosticEntry>.Empty;
+            page.OnEndSpan = null;
+            EffectFacts next = world.Pages.Perform(world.Action(session, CommandIntent.ActivateTarget, "#next", null, "after-carry", Budget), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, next.Conclusion);
+            Assert.Single(next.Diagnostics);
+        }
+
+        [Fact]
+        public void PageLifecycle_EndSessionCarriesItsActualFinalDiagnostics_AndAllowsTheNextSession()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            world.Chrome.Prepare(page);
+            SessionRef session = world.Established();
+            var tail = new DiagnosticEntry("mega.http.response.v1", "close-observation", 0, world.Host.Now());
+            page.OnEndSpan = () => new ProviderDiagnostics(ImmutableArray.Create(tail), DiagnosticsCollection.Interrupted);
+            SessionEndAnswer end = world.Pages.EndSession(new EndSessionRequest(session, "Logout", world.Attempt("end-carry"), world.Cut(Budget)), CancellationToken.None);
+            Assert.Equal(SessionEndStatus.Ended, end.Status);
+            Assert.Equal(DiagnosticsCollection.Interrupted, end.DiagnosticsCollection);
+            Assert.Same(tail, Assert.Single(end.Diagnostics));
+            Assert.True(end.CompletionObserved);
+            SessionAnswer next = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
+            Assert.Equal(SessionStatus.Established, next.Status);
+            Assert.Equal(2, next.Session.Occurrence);
+            Assert.NotEqual(session.SessionId, next.Session.SessionId);
+        }
+
+        // [Constraint] the actual establishment navigation's diagnostics survive its answer; partial collection
+        //   remains partial independently of a successful session and a later healthy operation still progresses.
+        [Fact]
+        public void PageLifecycle_EstablishCarriesActualDiagnostics_WithoutInferringCompleteCollection()
+        {
+            var world = World();
+            var page = new ScriptedPage(world.Log, "page1");
+            var received = world.Host.Now();
+            var first = new DiagnosticEntry("console.log", "login-observed", 7, received);
+            var entries = ImmutableArray.Create(first, null, new DiagnosticEntry(null, "", 0, null));
+            page.OnExecute = call => new ProviderOperationOutcome(ProviderOperationStatus.Completed, true, "login", entries, DiagnosticsCollection.Interrupted);
+            world.Chrome.Prepare(page);
+            SessionAnswer answer = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
+            Assert.Equal(SessionStatus.Established, answer.Status);
+            Assert.Equal(DiagnosticsCollection.Interrupted, answer.DiagnosticsCollection);
+            Assert.Equal(3, answer.Diagnostics.Length);
+            Assert.Same(first, answer.Diagnostics[0]);
+            Assert.Null(answer.Diagnostics[1]);
+            Assert.Null(answer.Diagnostics[2].Kind);
+            Assert.Equal("", answer.Diagnostics[2].Message);
+            Assert.Same(received, answer.Diagnostics[0].Observed);
+            page.OnExecute = call => ScriptedPage.Outcome(ProviderOperationStatus.Completed, true);
+            EffectFacts next = world.Pages.Perform(world.Action(answer.Session, CommandIntent.ActivateTarget, "#next", null, "next", Budget), CancellationToken.None);
+            Assert.Equal(ObjectiveResultKind.Succeeded, next.Conclusion);
+            Assert.Equal("log line", Assert.Single(next.Diagnostics).Message);
         }
 
         [Fact]

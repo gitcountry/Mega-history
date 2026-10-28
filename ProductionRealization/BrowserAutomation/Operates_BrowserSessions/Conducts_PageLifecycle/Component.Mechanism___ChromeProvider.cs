@@ -105,8 +105,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _time = time;
         }
 
-        public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode)
+        public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics)
         {
+            diagnostics = new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected);
             page = null;
             members = ImmutableArray<ProcessRef>.Empty;
             providerCode = null;
@@ -115,16 +116,17 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (_retired) { providerCode = "provider-retired"; return ProviderStatus.Failed; }
                 _opens++;
             }
-            try { return OpenAdmitted(launch, scope, cut, cancellation, out page, out members, out providerCode); }
+            try { return OpenAdmitted(launch, scope, session, cut, cancellation, out page, out members, out providerCode, out diagnostics); }
             finally { lock (_gate) _opens--; }
         }
 
-        private ProviderStatus OpenAdmitted(BrowserLaunchTerms launch, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode)
+        private ProviderStatus OpenAdmitted(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics)
         {
+            diagnostics = new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected);
             page = null;
             members = ImmutableArray<ProcessRef>.Empty;
             providerCode = null;
-            if (launch == null || scope == null || string.IsNullOrEmpty(launch.BrowserImage) || string.IsNullOrEmpty(launch.ProfileRoot))
+            if (launch == null || scope == null || session == null || string.IsNullOrEmpty(session.SessionId) || string.IsNullOrEmpty(launch.BrowserImage) || string.IsNullOrEmpty(launch.ProfileRoot))
             {
                 providerCode = "invalid-launch-terms";
                 return ProviderStatus.Failed;
@@ -159,7 +161,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 finally { lock (_gate) _startingBrowser = false; }
                 if (started != ProviderStatus.Done) return started;
             }
-            ProviderStatus opened = OpenPage(browser, launch, cut, cancellation, out page, ref providerCode);
+            ProviderStatus opened = OpenPage(browser, launch, session, cut, cancellation, out page, ref providerCode, out diagnostics);
             if (opened == ProviderStatus.Done) ObserveContained(cut);
             return opened;
         }
@@ -579,8 +581,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         // [Constraint] an Open that does not answer Done leaves nothing open behind it: a context it created is closed
         //   (at once, or when its late creation completes), and a page it already holds is listed and closed through
         //   its own close request, so Retire joins it.
-        private ProviderStatus OpenPage(IBrowser browser, BrowserLaunchTerms launch, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, ref string providerCode)
+        private ProviderStatus OpenPage(IBrowser browser, BrowserLaunchTerms launch, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, ref string providerCode, out ProviderDiagnostics diagnostics)
         {
+            diagnostics = new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected);
             page = null;
             Ended ended = Admitted(cut, cancellation);
             if (ended != Ended.Completed) return Unsettled(ended, "context-not-admitted", ref providerCode);
@@ -615,22 +618,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 providerCode = "page:" + Describe(created.Exception);
                 return Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed;
             }
-            var opened = new SdkPage(this, context.Result, created.Result);
+            if (Disconnected())
+            {
+                Abandon(context);
+                providerCode = "page:connection-lost-before-attachment";
+                return ProviderStatus.Closed;
+            }
+            var opened = new SdkPage(this, context.Result, created.Result, session);
             bool retired;
             lock (_gate)
             {
                 _pages.Add(opened);
                 retired = _retired;
             }
-            if (retired) return Withdrawn(opened, "provider-retired", ProviderStatus.Failed, ref providerCode);
+            if (retired) return Withdrawn(opened, "provider-retired", ProviderStatus.Failed, ref providerCode, out diagnostics);
             ended = Admitted(cut, cancellation);
-            if (ended != Ended.Completed) return Withdrawn(opened, "viewport-not-admitted:" + ended.ToString(), ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, ref providerCode);
+            if (ended != Ended.Completed) return Withdrawn(opened, "viewport-not-admitted:" + ended.ToString(), ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, ref providerCode, out diagnostics);
             Task viewport = Run(() => created.Result.SetViewportAsync(new ViewPortOptions { Width = launch.ViewportWidth, Height = launch.ViewportHeight }));
             ended = Await(viewport, cut, cancellation);
             lock (_gate) retired = _retired;
-            if (retired) return Withdrawn(opened, "provider-retired", ProviderStatus.Failed, ref providerCode);
-            if (ended != Ended.Completed) return Withdrawn(opened, "viewport:" + ended.ToString(), ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, ref providerCode);
-            if (viewport.Status != TaskStatus.RanToCompletion) return Withdrawn(opened, "viewport:" + Describe(viewport.Exception), Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, ref providerCode);
+            if (retired) return Withdrawn(opened, "provider-retired", ProviderStatus.Failed, ref providerCode, out diagnostics);
+            if (ended != Ended.Completed) return Withdrawn(opened, "viewport:" + ended.ToString(), ended == Ended.Expired ? ProviderStatus.Expired : ProviderStatus.Unknown, ref providerCode, out diagnostics);
+            if (viewport.Status != TaskStatus.RanToCompletion) return Withdrawn(opened, "viewport:" + Describe(viewport.Exception), Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed, ref providerCode, out diagnostics);
+            diagnostics = opened.OpeningDiagnostics();
             page = opened;
             providerCode = "opened";
             return ProviderStatus.Done;
@@ -646,9 +656,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default));
         }
 
-        private static ProviderStatus Withdrawn(SdkPage opened, string code, ProviderStatus status, ref string providerCode)
+        private static ProviderStatus Withdrawn(SdkPage opened, string code, ProviderStatus status, ref string providerCode, out ProviderDiagnostics diagnostics)
         {
             opened.RequestClose();
+            diagnostics = opened.EndOperationSpan();
             providerCode = code;
             return status;
         }
@@ -1012,13 +1023,30 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return failure;
         }
 
+        // [Constraint] Framework4.7.2 exposes a char-array slice, not a string slice. Bounded scratch and
+        //   surrogate-safe block boundaries preserve the existing Encoding.UTF8 count without copying the tail.
+        private static int CountOmittedUtf8(string text, int start)
+        {
+            var block = new char[256];
+            int total = 0;
+            while (start < text.Length)
+            {
+                int count = Math.Min(block.Length, text.Length - start);
+                if (start + count < text.Length && char.IsHighSurrogate(text[start + count - 1]) && char.IsLowSurrogate(text[start + count])) count--;
+                text.CopyTo(start, block, 0, count);
+                total = checked(total + Encoding.UTF8.GetByteCount(block, 0, count));
+                start += count;
+            }
+            return total;
+        }
+
         // [Constraint] the bounded text a diagnostic keeps and the UTF-8 bytes it omits.
         private static string Bounded(string text, out int omittedBytes)
         {
             omittedBytes = 0;
             if (text == null) return null;
             if (text.Length <= DiagnosticCharacters) return text;
-            omittedBytes = Encoding.UTF8.GetByteCount(text.Substring(DiagnosticCharacters));
+            omittedBytes = CountOmittedUtf8(text, DiagnosticCharacters);
             return text.Substring(0, DiagnosticCharacters);
         }
 
@@ -1082,14 +1110,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         // [Constraint] Holds the SDK context and page objects for one session. Its callbacks only record (console and
-        //   page-error entries, the page's closure, each with its receipt reading) or enqueue into ingress; the
+        //   page-error and actual server-error response entries, the page's closure, each with its receipt reading) or enqueue into ingress; the
         //   screencast callback also submits that frame's ack, held in the ledger. None calls back into the Protocol.
         // [Constraint] a call that returned unsettled (Expired or withdrawn) keeps its SDK task held; the next Execute
         //   or Observe on this page waits for it within its own cut and dispatches nothing while it acts (answering
         //   Expired or CompletionUnknown), then is re-admitted on its own cut and token before it dispatches. Close
         //   never waits for it: closing the context is how it is stopped. No call registers on an operation token
         //   beyond its own return.
-        // [Constraint] diagnostics: console and page-error entries since the operation's BeginOperationSpan, each call
+        // [Constraint] diagnostics: finite independent console/page-error and server-error windows. Console byte
+        //   quota is stored UTF16 Kind+Message bytes; each entry's OmittedBytes remains UTF8. Polls renew neither
+        //   quota. Idle console text is discarded; only marked HTTP windows carry into the next line. No final
+        //   undrained idle/crash tail is claimed durable. Each call returns entries since its previous cursor.
+        // [Constraint] console and page-error entries since the operation's BeginOperationSpan, each call
         //   returning those received since the previous call; Collection is Observed when the page and connection
         //   stayed attached through the call's span, Interrupted when a loss or closure fell inside it, NotCollected
         //   when nothing was attached.
@@ -1104,6 +1136,22 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private readonly List<DiagnosticEntry> _entries = new List<DiagnosticEntry>();
             private int _cursor;
             private int _spanLosses;
+            private int _operationLosses;
+            private bool _operationAttached;
+            private bool _operationEverAttached;
+            private readonly SessionRef _diagnosticSession;
+            private readonly BrowserDiagnosticWindow _diagnosticWindow;
+            private long _windowOrdinal;
+            private long _responseOrdinal;
+            private string _association;
+            private int _httpCallbacks;
+            private int _consoleCallbacks;
+            private bool _httpAttached;
+            private bool _windowAttachedAtStart;
+            private bool _identityExact = true;
+            private const string HttpResponseKind = "mega.http.response.v1";
+            private const string HttpCollectionKind = "mega.http.collection.v1";
+            private const string ConsoleOmissionKind = "mega.diagnostics.omitted.v1";
             private bool _attached = true;
             private ProviderPageClosure _closure = new ProviderPageClosure(false, null);
             private bool _closing;
@@ -1123,16 +1171,24 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             private Task _castDetach;
             private Task _unsettled;
 
-            internal SdkPage(ChromeProvider owner, IBrowserContext context, IPage page)
+            internal SdkPage(ChromeProvider owner, IBrowserContext context, IPage page, SessionRef session)
             {
                 _owner = owner;
                 _context = context;
                 _page = page;
+                _diagnosticSession = session;
+                _diagnosticWindow = new BrowserDiagnosticWindow();
+                StartDiagnosticWindow("establish", HttpTime());
+                page.Response += OnResponse;
                 page.Console += OnConsole;
                 page.PageError += OnPageError;
                 page.Close += OnClose;
                 page.Error += OnCrash;
+                _httpAttached = true;
+                _operationEverAttached = true;
                 _spanLosses = owner.Losses();
+                _operationLosses = _spanLosses;
+                _operationAttached = false; // page attachment occurs after establishment began.
             }
 
             public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
@@ -1374,13 +1430,52 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return new ScreencastOutcome(ProviderStatus.Done, "screencast");
             }
 
-            public void BeginOperationSpan()
+            public ImmutableArray<DiagnosticEntry> BeginOperationSpan()
             {
+                ObservationTime observed = HttpTime();
                 lock (_owner._gate)
                 {
+                    SealDiagnosticWindow(observed, "next-operation");
+                    var prefix = new List<DiagnosticEntry>();
+                    for (int at = _cursor; at < _entries.Count; at++)
+                    {
+                        DiagnosticEntry entry = _entries[at];
+                        if (entry.Kind == HttpResponseKind || entry.Kind == HttpCollectionKind) prefix.Add(entry);
+                    }
                     _entries.Clear();
                     _cursor = 0;
                     _spanLosses = _owner._losses;
+                    _operationLosses = _owner._losses;
+                    _operationAttached = _attached && !_owner._disconnect.Disconnected;
+                    _operationEverAttached = _operationAttached;
+                    StartDiagnosticWindow("operation", observed);
+                    return ImmutableArray.CreateRange(prefix);
+                }
+            }
+
+            // [Constraint] Open began before this page existed. Return the actual received prefix without sealing
+            //   its establishment window; late attachment is partial, never a certificate about later SDK work.
+            internal ProviderDiagnostics OpeningDiagnostics()
+            {
+                DiagnosticsCollection collection;
+                ImmutableArray<DiagnosticEntry> entries = TakeEntries(out collection);
+                return new ProviderDiagnostics(entries, _operationEverAttached ? DiagnosticsCollection.Interrupted : collection);
+            }
+
+            public ProviderDiagnostics EndOperationSpan()
+            {
+                ObservationTime observed = HttpTime();
+                lock (_owner._gate)
+                {
+                    SealDiagnosticWindow(observed, "returned-snapshot");
+                    DiagnosticsCollection collection = !_operationEverAttached ? DiagnosticsCollection.NotCollected
+                        : !_operationAttached || !_attached || _owner._disconnect.Disconnected || _owner._losses != _operationLosses ? DiagnosticsCollection.Interrupted : DiagnosticsCollection.Observed;
+                    var entries = new DiagnosticEntry[_entries.Count - _cursor];
+                    for (int at = 0; at < entries.Length; at++) entries[at] = _entries[_cursor + at];
+                    _entries.Clear();
+                    _cursor = 0;
+                    StartDiagnosticWindow("idle", observed);
+                    return new ProviderDiagnostics(ImmutableArray.Create(entries), collection);
                 }
             }
 
@@ -1632,6 +1727,179 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, default(ImmutableArray<byte>), 0, 0, null, "receipt-unread", loss);
             }
 
+            // [Constraint] actual SDK response metadata only; no body, headers or asynchronous callback work.
+            //   A callback crossing a snapshot is admitted to the subsequent window; the earlier cut discloses it.
+            private void OnResponse(object sender, ResponseCreatedEventArgs args)
+            {
+                lock (_owner._gate) { _owner.EnterCallback(); _httpCallbacks++; }
+                bool accounted = false;
+                try
+                {
+                    IResponse response = args == null ? null : args.Response;
+                    string url = response == null ? null : response.Url;
+                    int status = response == null ? 0 : (int)response.Status;
+                    IRequest request = response == null ? null : response.Request;
+                    string method = request == null ? null : Convert.ToString(request.Method, CultureInfo.InvariantCulture);
+                    string resource = request == null ? null : Convert.ToString(request.ResourceType, CultureInfo.InvariantCulture);
+                    string requestId = request == null ? null : request.Id;
+                    Uri address;
+                    bool parsed = url != null && Uri.TryCreate(url, UriKind.Absolute, out address);
+                    address = parsed ? new Uri(url, UriKind.Absolute) : null;
+                    bool http = address != null && (address.Scheme == "http" || address.Scheme == "https");
+                    string endpoint = http && status >= 500 && status <= 599 ? address.GetComponents(UriComponents.SchemeAndServer | UriComponents.Path, UriFormat.UriEscaped) : null;
+                    ObservationTime observed = HttpTime();
+                    lock (_owner._gate)
+                    {
+                        if (_responseOrdinal == long.MaxValue) _identityExact = false;
+                        else _responseOrdinal++;
+                        string message = http && status >= 500 && status <= 599 && _identityExact
+                            ? ResponseMessage(status, endpoint, method, resource, requestId) : null;
+                        bool malformed = response == null || !parsed || http && (status < 100 || status > 599) || http && status >= 500 && message == null;
+                        bool keep = _diagnosticWindow.Admit(http, status, malformed, message == null ? 0 : HttpResponseKind.Length + message.Length);
+                        accounted = true;
+                        if (keep) _entries.Add(new DiagnosticEntry(HttpResponseKind, message, 0, observed));
+                    }
+                }
+                catch (Exception)
+                {
+                    lock (_owner._gate)
+                    {
+                        if (!accounted) _diagnosticWindow.Admit(true, 0, true, 0);
+                        else _diagnosticWindow.MarkUncertain();
+                    }
+                }
+                finally
+                {
+                    lock (_owner._gate) { _httpCallbacks--; _owner.ExitCallback(); }
+                }
+            }
+
+            private ObservationTime HttpTime()
+            {
+                try { ClockReading reading = _owner._observation.ReadClock(); return reading == null ? null : reading.Observed; }
+                catch (Exception) { return null; }
+            }
+
+            // [Constraint] the owner gate serializes admission/cursors. Both finite quotas last for this whole
+            //   logical window, including every poll; begin/end marker space is reserved before any response.
+            private void StartDiagnosticWindow(string association, ObservationTime observed)
+            {
+                if (_windowOrdinal == long.MaxValue) _identityExact = false;
+                else _windowOrdinal++;
+                _association = association;
+                _windowAttachedAtStart = _httpAttached && _attached && !_owner._disconnect.Disconnected;
+                _diagnosticWindow.Reset();
+                _entries.Add(new DiagnosticEntry(HttpCollectionKind, CollectionMessage(false, "attached", observed), 0, observed));
+            }
+
+            private void SealDiagnosticWindow(ObservationTime observed, string reason)
+            {
+                ConsoleWindowCounts console = _diagnosticWindow.ReadConsole();
+                if (console.Dropped != 0 || _consoleCallbacks != 0) _entries.Add(new DiagnosticEntry(ConsoleOmissionKind, ConsoleOmissionMessage(console, observed), 0, observed));
+                _entries.Add(new DiagnosticEntry(HttpCollectionKind, CollectionMessage(true, reason, observed), 0, observed));
+            }
+
+            private void Identity(Utf8JsonWriter writer)
+            {
+                writer.WriteNumber("version", 1);
+                writer.WriteString("sessionId", _diagnosticSession.SessionId);
+                writer.WriteNumber("sessionOccurrence", _diagnosticSession.Occurrence);
+                writer.WriteNumber("windowOrdinal", _windowOrdinal);
+                writer.WriteString("association", _association);
+            }
+
+            private string ResponseMessage(int status, string endpoint, string method, string resource, string requestId)
+            {
+                int endpointOmitted, methodOmitted, idOmitted, resourceOmitted;
+                endpoint = HttpField(endpoint, 160, out endpointOmitted);
+                method = HttpField(method, 16, out methodOmitted);
+                resource = HttpField(resource, 16, out resourceOmitted);
+                requestId = HttpField(requestId, 32, out idOmitted);
+                using (var bytes = new MemoryStream())
+                {
+                    using (var writer = new Utf8JsonWriter(bytes))
+                    {
+                        writer.WriteStartObject(); Identity(writer);
+                        writer.WriteNumber("responseOrdinal", _responseOrdinal);
+                        writer.WriteNumber("status", status);
+                        writer.WriteString("endpoint", endpoint);
+                        writer.WriteNumber("endpointOmittedBytes", endpointOmitted);
+                        writer.WriteBoolean("endpointComplete", endpoint != null && endpointOmitted == 0);
+                        writer.WriteString("method", method); writer.WriteNumber("methodOmittedBytes", methodOmitted);
+                        writer.WriteString("resourceType", resource); writer.WriteNumber("resourceTypeOmittedBytes", resourceOmitted);
+                        writer.WriteString("requestId", requestId); writer.WriteNumber("requestIdOmittedBytes", idOmitted);
+                        writer.WriteEndObject(); writer.Flush();
+                    }
+                    return bytes.Length > DiagnosticCharacters ? null : Encoding.UTF8.GetString(bytes.ToArray());
+                }
+            }
+
+            private string CollectionMessage(bool end, string reason, ObservationTime observed)
+            {
+                HttpWindowCounts counts = _diagnosticWindow.Read();
+                using (var bytes = new MemoryStream())
+                {
+                    using (var writer = new Utf8JsonWriter(bytes))
+                    {
+                        writer.WriteStartObject(); Identity(writer);
+                        writer.WriteString("phase", end ? "end" : "begin");
+                        writer.WriteNumber("previousWindowOrdinal", _windowOrdinal - 1);
+                        writer.WriteNumber("limitResponses", BrowserDiagnosticWindow.MaximumResponses);
+                        writer.WriteNumber("limitBytes", BrowserDiagnosticWindow.MaximumBytes);
+                        writer.WriteString("byteUnit", "utf8");
+                        writer.WriteNumber("reservedMarkerBytes", BrowserDiagnosticWindow.MarkerReservationBytes);
+                        writer.WriteBoolean("attached", _windowAttachedAtStart);
+                        if (end)
+                        {
+                            writer.WriteNumber("receivedCallbacks", counts.Received); writer.WriteNumber("retained", counts.Retained);
+                            writer.WriteNumber("dropped", counts.Dropped); writer.WriteNumber("malformed", counts.Malformed);
+                            writer.WriteNumber("excludedNonHttp", counts.ExcludedNonHttp); writer.WriteNumber("excludedByStatus", counts.ExcludedByStatus);
+                            writer.WriteNumber("retainedBytes", counts.RetainedBytes); writer.WriteNumber("lastResponseOrdinal", _responseOrdinal);
+                            writer.WriteNumber("callbacksAtCut", _httpCallbacks);
+                            writer.WriteBoolean("countsExact", counts.Exact && _identityExact && _httpCallbacks == 0);
+                            writer.WriteBoolean("interrupted", !_windowAttachedAtStart || !_attached || _owner._disconnect.Disconnected || _owner._losses != _operationLosses || _httpCallbacks != 0);
+                            writer.WriteBoolean("timeKnown", observed != null); writer.WriteString("closeReason", reason);
+                        }
+                        writer.WriteEndObject(); writer.Flush();
+                    }
+                    if (bytes.Length > DiagnosticCharacters) throw new InvalidOperationException("HTTP marker exceeds reserved payload");
+                    return Encoding.UTF8.GetString(bytes.ToArray());
+                }
+            }
+
+            private string ConsoleOmissionMessage(ConsoleWindowCounts counts, ObservationTime observed)
+            {
+                using (var bytes = new MemoryStream())
+                {
+                    using (var writer = new Utf8JsonWriter(bytes))
+                    {
+                        writer.WriteStartObject(); Identity(writer);
+                        writer.WriteNumber("received", counts.Received); writer.WriteNumber("retained", counts.Retained);
+                        writer.WriteNumber("dropped", counts.Dropped); if (counts.Exact && _consoleCallbacks == 0) writer.WriteNumber("droppedBoundedBytes", counts.DroppedBoundedBytes);
+                        else writer.WriteNull("droppedBoundedBytes");
+                        writer.WriteString("byteUnit", "utf16-code-unit-bytes");
+                        writer.WriteNumber("retainedBytes", counts.RetainedBytes);
+                        writer.WriteNumber("limitEntries", BrowserDiagnosticWindow.MaximumConsoleEntries);
+                        writer.WriteNumber("limitBytes", BrowserDiagnosticWindow.MaximumConsoleBytes);
+                        writer.WriteBoolean("countsExact", counts.Exact && _consoleCallbacks == 0);
+                        writer.WriteNumber("pendingCallbacks", _consoleCallbacks);
+                        writer.WriteBoolean("timeKnown", observed != null); writer.WriteBoolean("finalSnapshot", _consoleCallbacks == 0);
+                        writer.WriteEndObject(); writer.Flush();
+                    }
+                    if (bytes.Length > DiagnosticCharacters) throw new InvalidOperationException("diagnostic omission exceeds reserved payload");
+                    return Encoding.UTF8.GetString(bytes.ToArray());
+                }
+            }
+
+            private static string HttpField(string text, int limit, out int omittedBytes)
+            {
+                omittedBytes = 0;
+                if (text == null || text.Length <= limit) return text;
+                if (char.IsHighSurrogate(text[limit - 1]) && char.IsLowSurrogate(text[limit])) limit--;
+                omittedBytes = CountOmittedUtf8(text, limit);
+                return text.Substring(0, limit);
+            }
+
             private void OnConsole(object sender, ConsoleEventArgs args)
             {
                 if (args == null || args.Message == null) return;
@@ -1646,18 +1914,33 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
             private void Record(string kind, string text)
             {
-                _owner.EnterCallback();
+                lock (_owner._gate) { _owner.EnterCallback(); _consoleCallbacks++; }
+                bool accounted = false;
                 try
                 {
                     int omitted;
                     string kept = Bounded(text, out omitted);
                     ClockReading reading = _owner._observation.ReadClock();
                     var entry = new DiagnosticEntry(kind, kept, omitted, reading == null ? null : reading.Observed);
-                    lock (_owner._gate) _entries.Add(entry);
+                    int bytes = 2 * (kind.Length + (kept == null ? 0 : kept.Length));
+                    lock (_owner._gate)
+                    {
+                        bool keep = _diagnosticWindow.AdmitConsole(bytes);
+                        accounted = true;
+                        if (keep) _entries.Add(entry);
+                    }
+                }
+                catch (Exception)
+                {
+                    lock (_owner._gate)
+                    {
+                        if (accounted) _diagnosticWindow.MarkUncertain();
+                        else _diagnosticWindow.ConsoleUnprocessed();
+                    }
                 }
                 finally
                 {
-                    _owner.ExitCallback();
+                    lock (_owner._gate) { _consoleCallbacks--; _owner.ExitCallback(); }
                 }
             }
 
@@ -1748,7 +2031,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     for (int at = 0; at < taken.Length; at++) taken[at] = _entries[_cursor + at];
                     _cursor = _entries.Count;
                     bool interrupted = _owner._losses != _spanLosses;
-                    collection = !_attached && !interrupted ? DiagnosticsCollection.NotCollected : interrupted ? DiagnosticsCollection.Interrupted : DiagnosticsCollection.Observed;
+                    bool attached = _attached && !_owner._disconnect.Disconnected;
+                    collection = !attached && !interrupted ? DiagnosticsCollection.NotCollected : interrupted ? DiagnosticsCollection.Interrupted : DiagnosticsCollection.Observed;
                     _spanLosses = _owner._losses;
                     return ImmutableArray.Create(taken);
                 }

@@ -60,7 +60,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     public sealed class SessionAnswer
     {
         public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
-        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
+            : this(status, session, members, capture, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issuance, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
+        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection)
+        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; }
+        // [Constraint] actual returned diagnostics, including marked idle carry; collection describes this operation,
+        //   not success, and retains the whole/partial/never-attached definitions.
+        public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
+        public DiagnosticsCollection DiagnosticsCollection { get; }
         public SessionStatus Status { get; }
         public SessionRef Session { get; }
         // [Constraint] exact members established by this attempt, on any status; not proof that no other process
@@ -116,7 +122,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     public sealed class SessionEndAnswer
     {
         public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
-        { Status = status; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
+            : this(status, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issuance, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
+        public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection)
+        { Status = status; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; }
+        // [Constraint] actual returned diagnostics, including marked idle carry; collection describes this operation,
+        //   not success, and retains the whole/partial/never-attached definitions.
+        public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
+        public DiagnosticsCollection DiagnosticsCollection { get; }
         public SessionEndStatus Status { get; }
         // [Constraint] the provider's own code for the end, as SessionAnswer.ProviderCode; null when it gave none.
         public string ProviderCode { get; }
