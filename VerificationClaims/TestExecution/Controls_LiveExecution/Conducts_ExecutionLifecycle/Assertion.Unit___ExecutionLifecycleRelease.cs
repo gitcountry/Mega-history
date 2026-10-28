@@ -3,6 +3,7 @@
 //   startup-failure delivery exit and host retirement, over scripted collaborators and the WakeClock.
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -23,6 +24,95 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //   over substitutes that answered Released or HandoffBound; it proves no real authority or handoff join.
     public sealed class ExecutionLifecycleReleaseUnitTest
     {
+        [Fact]
+        public void TerminalClass_CommandPagesScanAndAdvanceUnderOnePin_WithoutReassemblingHistory()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                Prepare(rig, EffectiveClassification.Blocking, 1);
+                CommandFact wanted = rig.Record.Commands[0];
+                CommandAdmission a = wanted.Admission;
+                var other = new CommandFact(new CommandAdmission(new CommandReference(a.Reference.ExecutionId, "other", 9),
+                    a.Meaning, a.Classification, a.Started, a.Revision), wanted.Stage, wanted.Issuance, wanted.Result,
+                    wanted.Uncertainty, wanted.Observations, wanted.Continuation, wanted.SoftFailureCount, wanted.Revision);
+                var cursor = new ExecutionReadCursor("command-basis-pages");
+                int reads = 0;
+                rig.Record.OnRead = request =>
+                {
+                    ReadExecutionResult model = rig.Record.ReadModel(request);
+                    if (request.Selection.Kind != ExecutionReadKind.CommandsPage) return model;
+                    reads++;
+                    if (reads == 1) return new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                        new ExecutionReadProgress(model.Page.Pin, 0, 80, cursor));
+                    return new ReadExecutionResult(new ExecutionReadPage(model.Page.Pin, request.Selection,
+                        new CommandReadPage(ImmutableArray.Create(reads == 2 ? other : wanted),
+                            reads == 2 ? ExecutionPageEnd.More : ExecutionPageEnd.Complete, reads == 2 ? cursor : null)));
+                };
+                EndAnswer ended = rig.End();
+                Assert.Equal(TriggerClass.BlockingFailure, Assert.Single(rig.Capture.RetireRequests).TerminalClass);
+                Assert.Same(cursor, Assert.Single(rig.Record.ReleasedReads));
+                Assert.All(rig.Record.ReadRequests, request =>
+                {
+                    Assert.Equal(ExecutionReadKind.CommandsPage, request.Selection.Kind);
+                    Assert.Equal(ended.Terminal.Identity, request.Expectation.TerminalIdentity);
+                    Assert.Same(rig.PageBudget, request.PageBudget);
+                    Assert.Same(rig.WorkBudget, request.WorkBudget);
+                    Assert.Equal(rig.Record.ReadRequests[0].Cut, request.Cut);
+                });
+                Assert.Same(cursor, rig.Record.ReadRequests[1].Continuation);
+                Assert.Same(cursor, rig.Record.ReadRequests[2].Continuation);
+            }
+        }
+
+        [Fact]
+        public void TerminalClass_LifecycleBasisKeepsTheFirstMatchingAppend_AndReleasesTheUnusedPageTail()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Admit();
+                rig.Record.NormalEndOutcome = TerminalOutcome.Failed;
+                var cursor = new ExecutionReadCursor("lifecycle-first-match");
+                int reads = 0;
+                rig.Record.OnRead = request =>
+                {
+                    ReadExecutionResult model = rig.Record.ReadModel(request);
+                    if (request.Selection.Kind != ExecutionReadKind.LifecyclePage) return model;
+                    reads++;
+                    LifecycleFact fact = reads == 1 ? rig.Record.Fact(LifecycleTranslation.NormalEndIdentity)
+                        : new LifecycleFact(LifecycleTranslation.NormalEndIdentity, LifecycleFactKind.Deadline, BoundaryKind.None,
+                            BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                            null, rig.Observed(), null, null, OwnClosureScope.None, null, null, null, 99);
+                    return new ReadExecutionResult(new ExecutionReadPage(model.Page.Pin, request.Selection,
+                        new LifecycleReadPage(ImmutableArray.Create(fact), reads == 1 ? ExecutionPageEnd.More : ExecutionPageEnd.Complete,
+                            reads == 1 ? cursor : null)));
+                };
+                rig.End();
+                Assert.Null(Assert.Single(rig.Capture.RetireRequests).TerminalClass);
+                Assert.Single(rig.Record.ReadRequests);
+                Assert.Equal(ExecutionReadKind.LifecyclePage, rig.Record.ReadRequests[0].Selection.Kind);
+                Assert.Same(cursor, Assert.Single(rig.Record.ReleasedReads));
+            }
+        }
+
+        [Fact]
+        public void D4_ReaderCapacityKeepsTheLiveTenureOwed_AndTheNextHealthySummaryCanFinish()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Record.OnRead = request => new ReadExecutionResult(ReadExecutionStatus.Unavailable,
+                    ReadUnavailableReason.ReaderCapacity, RefusalExplanation.None);
+                LapseDuringActivate(rig, ScriptedAuthority.GrantEpoch);
+                Assert.Empty(rig.Authority.ReleaseRequests);
+                Assert.Null(rig.Record.Fact(LifecycleTranslation.DeadlineIdentity));
+                rig.Record.OnRead = null;
+                rig.Wake();
+                EndAnswer ended = rig.End();
+                Assert.Equal(LifecycleTranslation.DeadlineIdentity, ended.Terminal.Basis.FactId);
+                Assert.NotNull(rig.Record.Fact(LifecycleTranslation.DeadlineIdentity));
+                Assert.Contains(rig.Record.ReadRequests, read => read.Selection.Kind == ExecutionReadKind.Summary);
+            }
+        }
+
         // [Constraint] Channel retirement/loss is only the old memory latch. An independent exact process finding
         //   on an owned ending turn is retained neutrally, with the port's full occurrence/finding and no adoption.
         [Fact]
@@ -495,7 +585,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal("admission-1", first.Terminal.Basis.FactId);
                 Assert.Equal(TriggerClass.BlockingFailure, first.TerminalClass);
                 Assert.Equal(TriggerClass.ContinuationThreshold, Assert.Single(threshold.Capture.RetireRequests).TerminalClass);
-                Assert.Equal(blocked.Terminal.Identity, Assert.Single(blocking.Record.ReadRequests).ExpectedTerminalIdentity);
+                Assert.Equal(blocked.Terminal.Identity, Assert.Single(blocking.Record.ReadRequests).Expectation.TerminalIdentity);
                 Assert.NotNull(blocking.Record.Fact(LifecycleTranslation.NormalEndIdentity));
                 Assert.Equal(EndStatus.TerminalReported, exceeded.Status);
             }

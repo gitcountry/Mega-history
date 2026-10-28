@@ -47,7 +47,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Stop = new RecordingStop(Journal);
             Deadline = new ExecutionDeadline(Clock);
             Progress = new OwedEndingProgress(Clock);
-            Run = new ExecutionLifecycle(Lines, Authority, Record, Record, Record, Policy, Browser, Browser, Capture, Obligations, Obligations, Processes, Processes, Host, Deadline, Progress, Holder, Clock);
+            Run = new ExecutionLifecycle(Lines, Authority, Record, Record, Record, Policy, Browser, Browser, Capture, Obligations, Obligations, Processes, Processes, Host, Deadline, Progress, Holder, Clock, PageBudget, WorkBudget);
         }
 
         internal WakeClock Clock { get; }
@@ -65,6 +65,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal ExecutionDeadline Deadline { get; }
         internal OwedEndingProgress Progress { get; }
         internal ExecutionLifecycle Run { get; }
+        internal ExecutionReadPageBudget PageBudget { get; } = new ExecutionReadPageBudget(128, 64 * 1024);
+        internal ExecutionReadWorkBudget WorkBudget { get; } = new ExecutionReadWorkBudget(1024 * 1024, 64);
 
         // [Constraint] the binding the scripted record's BindInvocation derives, built here without a journaled call.
         internal ExecutionBinding Binding { get { return new ExecutionBinding(ScriptedRecord.Root, "exec-" + Invocation, "act-" + Invocation); } }

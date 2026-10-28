@@ -36,6 +36,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         private TerminalSnapshot _terminal;
         private CommandRecordingClosure _closure;
         private long _revision;
+        private ImmutableArray<CommandFact> _commands;
+        private long _commandHighWater;
 
         internal ScriptedRecord(CallJournal journal)
         {
@@ -49,9 +51,21 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal bool ElectAttributedLoss { get; set; }
         internal RefusalExplanation ActivateRefusal { get; set; }
         internal long? ActivationEpoch { get; set; }
-        internal ImmutableArray<CommandFact> Commands { get; set; }
+        internal ImmutableArray<CommandFact> Commands
+        {
+            get { return _commands; }
+            set
+            {
+                _commands = value;
+                if (!value.IsDefault) foreach (CommandFact fact in value)
+                    if (fact != null && fact.Admission != null && fact.Admission.Reference != null)
+                        _commandHighWater = Math.Max(_commandHighWater, fact.Admission.Reference.Sequence);
+            }
+        }
         internal Hold ActivateHold { get; set; }
         internal Action<LifecycleRequest> BeforeLifecycle { get; set; }
+        internal Func<ReadExecutionRequest, ReadExecutionResult> OnRead { get; set; }
+        internal readonly List<ExecutionReadCursor> ReleasedReads = new List<ExecutionReadCursor>();
 
         internal ActivateRequest[] ActivateRequests { get { lock (_gate) return _activateRequests.ToArray(); } }
         internal LifecycleRequest[] LifecycleRequests { get { lock (_gate) return _lifecycleRequests.ToArray(); } }
@@ -227,16 +241,60 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             lock (_gate)
             {
                 _readRequests.Add(request);
+                if (OnRead != null) return OnRead(request);
                 if (_reads.Count > 0)
                 {
                     ReadExecutionStatus status = _reads.Dequeue();
-                    if (status != ReadExecutionStatus.Found) return new ReadExecutionResult(status, null, ReadUnavailableReason.Storage, RefusalExplanation.None);
+                    if (status != ReadExecutionStatus.Ready) return new ReadExecutionResult(status,
+                        status == ReadExecutionStatus.Unavailable ? ReadUnavailableReason.Storage : ReadUnavailableReason.None, RefusalExplanation.None);
                 }
-                if (_activation == null) return new ReadExecutionResult(ReadExecutionStatus.Absent, null, ReadUnavailableReason.None, RefusalExplanation.None);
-                var snapshot = new ExecutionSnapshot(_activation, _revision, Commands, ImmutableArray.CreateRange(_facts), _terminal, _closure);
-                return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+                return ReadModel(request);
             }
         }
+
+        // [Constraint] this small scripted source exposes only the actual closed selections used by the lifecycle.
+        //   Cases override individual replies for scan/page/failure boundaries; this is not the real ER engine.
+        internal ReadExecutionResult ReadModel(ReadExecutionRequest request)
+        {
+            lock (_gate)
+            {
+                if (_activation == null) return new ReadExecutionResult(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None, RefusalExplanation.None);
+                var pin = new ExecutionHistoryPin(request.Binding, _revision, 256, new string('a', 64));
+                if (request.Selection.Kind == ExecutionReadKind.Summary)
+                {
+                    LifecycleFact latest = null;
+                    bool delivered = false;
+                    foreach (LifecycleFact fact in _facts)
+                    {
+                        if (fact.Kind == LifecycleFactKind.Cleanup && (latest == null || fact.Revision > latest.Revision)) latest = fact;
+                        if (fact.Kind == LifecycleFactKind.TerminalDelivery && (fact.Delivery == TerminalDeliveryStanding.Delivered || fact.Delivery == TerminalDeliveryStanding.Undeliverable)) delivered = true;
+                    }
+                    bool keys = !Commands.IsDefault;
+                    if (keys) foreach (CommandFact command in Commands)
+                        if (command == null || command.Admission == null || command.Admission.Reference == null) keys = false;
+                    return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
+                        new ExecutionSummary(_activation, _terminal, _closure, keys ? (long?)Commands.Length : null,
+                            _commandHighWater, _facts.Count, latest == null ? (ObservedEffect?)null : latest.Effect, delivered)));
+                }
+                if (request.Selection.Kind == ExecutionReadKind.CommandsPage)
+                {
+                    if (Commands.IsDefault) return new ReadExecutionResult(new ExecutionSelectionConclusion(pin, request.Selection, ReadSelectionIssue.KeyUnavailable));
+                    foreach (CommandFact command in Commands)
+                        if (command == null || command.Admission == null || command.Admission.Reference == null)
+                            return new ReadExecutionResult(new ExecutionSelectionConclusion(pin, request.Selection, ReadSelectionIssue.KeyUnavailable));
+                    return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection, new CommandReadPage(Commands, ExecutionPageEnd.Complete, null)));
+                }
+                if (request.Selection.Kind == ExecutionReadKind.LifecyclePage)
+                {
+                    if (request.Selection.LifecycleFilter != null) throw new InvalidOperationException("fixture has no filtered lifecycle scenario");
+                    return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
+                        new LifecycleReadPage(ImmutableArray.CreateRange(_facts), ExecutionPageEnd.Complete, null)));
+                }
+                throw new InvalidOperationException("unsupported lifecycle history selection");
+            }
+        }
+
+        public void ReleaseRead(ExecutionReadCursor cursor) { lock (_gate) ReleasedReads.Add(cursor); }
 
         public AdmitResult AdmitCommand(AdmitRequest request, CancellationToken cancellation) { throw new NotSupportedException("the line owner admits commands, never the lifecycle"); }
         public ResultAnswer RecordCommandResult(ResultRequest request, CancellationToken cancellation) { throw new NotSupportedException("the line owner records results, never the lifecycle"); }

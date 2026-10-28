@@ -19,9 +19,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     {
         // [Constraint] the execution lifecycle, offered as the box's run control, with its two wake Lifetimes
         //   constructed here and received.
-        public static IRunControl Create(ILineExecution lines, IExecutionAuthority authority, IExecutionActivation activation, IExecutionHistoryRecord history, IExecutionRead read, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation, string holder, TimeProvider time)
+        public static IRunControl Create(ILineExecution lines, IExecutionAuthority authority, IExecutionActivation activation, IExecutionHistoryRecord history, IExecutionRead read, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation, string holder, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget)
         {
-            return new ExecutionLifecycle(lines, authority, activation, history, read, policy, sessions, effects, capture, handoff, kick, processes, processRead, observation, new ExecutionDeadline(time), new OwedEndingProgress(time), holder, time);
+            return new ExecutionLifecycle(lines, authority, activation, history, read, policy, sessions, effects, capture, handoff, kick, processes, processRead, observation, new ExecutionDeadline(time), new OwedEndingProgress(time), holder, time, readPageBudget, readWorkBudget);
         }
     }
 }

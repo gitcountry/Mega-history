@@ -379,9 +379,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private readonly IOwedEndingProgress _progress;
         private readonly string _holder;
         private readonly TimeProvider _time;
+        private readonly ExecutionReadPageBudget _readPageBudget;
+        private readonly ExecutionReadWorkBudget _readWorkBudget;
         private readonly RunStanding _standing;
 
-        internal ExecutionLifecycle(ILineExecution lines, IExecutionAuthority authority, IExecutionActivation activation, IExecutionHistoryRecord history, IExecutionRead read, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation, IExecutionDeadline deadline, IOwedEndingProgress progress, string holder, TimeProvider time)
+        internal ExecutionLifecycle(ILineExecution lines, IExecutionAuthority authority, IExecutionActivation activation, IExecutionHistoryRecord history, IExecutionRead read, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation, IExecutionDeadline deadline, IOwedEndingProgress progress, string holder, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget)
         {
             if (lines == null) throw new ArgumentNullException(nameof(lines));
             if (authority == null) throw new ArgumentNullException(nameof(authority));
@@ -419,6 +421,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             _progress = progress;
             _holder = holder;
             _time = time;
+            _readPageBudget = readPageBudget;
+            _readWorkBudget = readWorkBudget;
             _standing = new RunStanding(time);
         }
 
@@ -1170,19 +1174,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             {
                 if (held.Stage < StartupStage.ActivationDurable)
                 {
-                    ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(held.Binding, 0, "", attempt.Cut), attempt.Cancellation);
-                    bool absent = read != null && (read.Status == ReadExecutionStatus.Absent || read.Status == ReadExecutionStatus.Found && (read.Snapshot == null || read.Snapshot.Activation == null));
+                    ReadExecutionResult read = ReadActivationSummary(held, attempt);
+                    ExecutionSummary summary = read != null && read.Status == ReadExecutionStatus.Ready && read.Page != null ? read.Page.Summary : null;
+                    bool absent = read != null && (read.Status == ReadExecutionStatus.ExecutionAbsent || summary != null && summary.Activation == null
+                        && summary.Terminal == null && summary.RecordingClosure == null && summary.DistinctCommandCount == 0 && summary.LifecycleCount == 0);
                     if (absent)
                     {
                         if (_standing.TryEnterAbandoning(AbandonCause.NothingDurable)) attempt.Established = true;
                         return false;
                     }
-                    if (read == null || read.Status != ReadExecutionStatus.Found)
+                    if (summary == null || summary.Activation == null)
                     {
                         attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
                         return false;
                     }
-                    if (read.Snapshot.Activation.LiveEpoch != held.Grant.Epoch)
+                    if (summary.Activation.LiveEpoch != held.Grant.Epoch)
                     {
                         if (_standing.TryEnterAbandoning(AbandonCause.OtherTenure)) attempt.Established = true;
                         return false;
@@ -1324,30 +1330,126 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 _standing.ResolveClass(null);
                 return;
             }
-            ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(held.Binding, 0, terminal.Identity, attempt.Cut), attempt.Cancellation);
-            if (read == null || read.Status != ReadExecutionStatus.Found || read.Snapshot == null) return;
-            ExecutionSnapshot snapshot = read.Snapshot;
-            string fact = terminal.Basis.FactId;
-            if (terminal.Basis.Kind == BasisKind.Command)
+            bool commands = terminal.Basis.Kind == BasisKind.Command;
+            ExecutionReadSelection selection = commands ? ExecutionReadSelection.ForCommands() : ExecutionReadSelection.ForLifecycle(null);
+            ExecutionReadCursor cursor = null;
+            ExecutionHistoryPin captured = null;
+            long passes = -1, offset = -1;
+            try
             {
-                if (snapshot.Commands.IsDefault) return;
-                foreach (CommandFact command in snapshot.Commands)
+                while (attempt.Cut.End(_time.GetElapsedTime(attempt.Cut.EntryTimestamp), attempt.Cancellation.IsCancellationRequested) == CutEnd.None)
                 {
-                    if (command == null || command.Admission == null || command.Admission.Reference == null) continue;
-                    if (!string.Equals(command.Admission.Reference.AdmissionId, fact, StringComparison.Ordinal)) continue;
-                    _standing.ResolveClass(LifecycleTranslation.CommandClass(command));
-                    return;
+                    ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(held.Binding,
+                        new ExecutionReadExpectation(null, 0, terminal.Identity), selection, _readPageBudget, _readWorkBudget,
+                        cursor, attempt.Cut), attempt.Cancellation);
+                    ExecutionReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    ExecutionReadPage page = read == null ? null : read.Page;
+                    if (page != null && page.Commands != null && page.Commands.Continuation != null) cursor = page.Commands.Continuation;
+                    if (page != null && page.Lifecycle != null && page.Lifecycle.Continuation != null) cursor = page.Lifecycle.Continuation;
+                    if (attempt.Cut.End(_time.GetElapsedTime(attempt.Cut.EntryTimestamp), attempt.Cancellation.IsCancellationRequested) != CutEnd.None) return;
+                    if (read == null) return;
+                    if (read.Status == ReadExecutionStatus.Scanning)
+                    {
+                        if (!Progresses(progress, captured, held.Binding, passes, offset)) return;
+                        captured = progress.CapturedPin;
+                        passes = progress.CompletedPasses;
+                        offset = progress.NextOffset;
+                        continue;
+                    }
+                    if (read.Status != ReadExecutionStatus.Ready || page == null || page.Selection == null || page.Selection.Kind != selection.Kind
+                        || !ReadPinFor(page.Pin, held.Binding) || captured != null && !SameReadPin(captured, page.Pin)) return;
+                    captured = page.Pin;
+                    ExecutionPageEnd end;
+                    ExecutionReadCursor next;
+                    bool empty;
+                    if (commands)
+                    {
+                        CommandReadPage rows = page.Commands;
+                        if (rows == null || rows.Items.IsDefault) return;
+                        foreach (CommandFact command in rows.Items)
+                        {
+                            if (command == null || command.Admission == null || command.Admission.Reference == null
+                                || !string.Equals(command.Admission.Reference.AdmissionId, terminal.Basis.FactId, StringComparison.Ordinal)) continue;
+                            _standing.ResolveClass(LifecycleTranslation.CommandClass(command));
+                            return;
+                        }
+                        end = rows.End; next = rows.Continuation; empty = rows.Items.Length == 0;
+                    }
+                    else
+                    {
+                        LifecycleReadPage rows = page.Lifecycle;
+                        if (rows == null || rows.Items.IsDefault) return;
+                        foreach (LifecycleFact recorded in rows.Items)
+                        {
+                            if (recorded == null || !string.Equals(recorded.Identity, terminal.Basis.FactId, StringComparison.Ordinal)) continue;
+                            _standing.ResolveClass(LifecycleTranslation.LifecycleClass(recorded));
+                            return;
+                        }
+                        end = rows.End; next = rows.Continuation; empty = rows.Items.Length == 0;
+                    }
+                    if (end != ExecutionPageEnd.More || next == null || string.IsNullOrEmpty(next.Token) || empty) return;
+                    cursor = next;
+                    passes = -1; offset = -1;
                 }
-                return;
             }
-            if (snapshot.Events.IsDefault) return;
-            foreach (LifecycleFact recorded in snapshot.Events)
-            {
-                if (recorded == null || !string.Equals(recorded.Identity, fact, StringComparison.Ordinal)) continue;
-                _standing.ResolveClass(LifecycleTranslation.LifecycleClass(recorded));
-                return;
-            }
+            finally { if (cursor != null) _read.ReleaseRead(cursor); }
         }
+
+        // [Constraint] D4 may abandon only established activation absence. Scan state is local to this original
+        //   attempt; unknown, capacity, stale or ended reads cannot become absence or a different tenure.
+        private ReadExecutionResult ReadActivationSummary(StartupStanding held, Attempt attempt)
+        {
+            ExecutionReadCursor cursor = null;
+            ExecutionHistoryPin captured = null;
+            long passes = -1, offset = -1;
+            try
+            {
+                while (attempt.Cut.End(_time.GetElapsedTime(attempt.Cut.EntryTimestamp), attempt.Cancellation.IsCancellationRequested) == CutEnd.None)
+                {
+                    ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(held.Binding, null,
+                        ExecutionReadSelection.ForSummary(), _readPageBudget, _readWorkBudget, cursor, attempt.Cut), attempt.Cancellation);
+                    ExecutionReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    if (attempt.Cut.End(_time.GetElapsedTime(attempt.Cut.EntryTimestamp), attempt.Cancellation.IsCancellationRequested) != CutEnd.None) return null;
+                    if (read == null) return null;
+                    if (read.Status == ReadExecutionStatus.Scanning)
+                    {
+                        if (!Progresses(progress, captured, held.Binding, passes, offset)) return null;
+                        captured = progress.CapturedPin;
+                        passes = progress.CompletedPasses;
+                        offset = progress.NextOffset;
+                        continue;
+                    }
+                    if (read.Status == ReadExecutionStatus.Ready && (read.Page == null || read.Page.Summary == null
+                        || read.Page.Selection == null || read.Page.Selection.Kind != ExecutionReadKind.Summary || !ReadPinFor(read.Page.Pin, held.Binding)
+                        || captured != null && !SameReadPin(captured, read.Page.Pin))) return null;
+                    if (read.Status == ReadExecutionStatus.ExecutionAbsent && captured != null && captured.Revision != 0) return null;
+                    return read;
+                }
+                return null;
+            }
+            finally { if (cursor != null) _read.ReleaseRead(cursor); }
+        }
+
+        private static bool Progresses(ExecutionReadProgress progress, ExecutionHistoryPin captured, ExecutionBinding binding, long passes, long offset)
+        {
+            return progress != null && progress.Continuation != null && !string.IsNullOrEmpty(progress.Continuation.Token)
+                && ReadPinFor(progress.CapturedPin, binding) && (captured == null || SameReadPin(captured, progress.CapturedPin))
+                && progress.CompletedPasses >= 0 && progress.NextOffset >= 0 && progress.NextOffset <= progress.CapturedPin.CommittedEndOffset
+                && (progress.CompletedPasses > passes || progress.CompletedPasses == passes && progress.NextOffset > offset);
+        }
+
+        private static bool ReadPinFor(ExecutionHistoryPin pin, ExecutionBinding binding)
+        {
+            return pin != null && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
+                && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
+                && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
+                && string.Equals(pin.Binding.ExecutionId, binding.ExecutionId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool SameReadPin(ExecutionHistoryPin a, ExecutionHistoryPin b)
+        { return ReadPinFor(a, b == null ? null : b.Binding) && a.Revision == b.Revision && a.CommittedEndOffset == b.CommittedEndOffset && string.Equals(a.TailDigest, b.TailDigest); }
 
         // [Constraint] step 4: one Cleanup fact per change of effect (Observed once capture, browser and owned
         //   processes are all Retired, otherwise Unknown), each frozen and resent unchanged until durable. The later
