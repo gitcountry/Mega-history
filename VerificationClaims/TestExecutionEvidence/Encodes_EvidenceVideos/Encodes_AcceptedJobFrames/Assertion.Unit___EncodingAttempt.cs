@@ -10,6 +10,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
@@ -25,6 +26,73 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private readonly ITestOutputHelper _output;
         public EncodingAttemptUnitTest(ITestOutputHelper output) { _output = output; }
         private static readonly CancellationToken None = CancellationToken.None;
+
+        [Fact]
+        public void Terms_ScansToFrozenSummaryBeforePriming_AndReleasesAtTheOriginalCut()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "terms-scan");
+            parts.Accept(job);
+            ProcessVideoRequest request = parts.Request(job);
+            var cursor = new ExecutionReadCursor("encoder-terms-scan");
+            int reads = 0;
+            parts.History.OnRead = read => ++reads == 1 ? new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                new ExecutionReadProgress(ScriptedHistory.Pin(read.Binding), 0, 80, cursor)) : parts.History.ReadModel(read);
+            VideoProcessingAnswer answer = parts.Attempt.ProcessVideo(request, None);
+            Assert.Equal(VideoProcessingStatus.Pending, answer.Status);
+            Assert.Equal(PendingReason.NotStarted, answer.Pending);
+            Assert.Same(cursor, Assert.Single(parts.History.Released));
+            Assert.All(parts.History.Requests, read =>
+            {
+                Assert.Equal(ExecutionReadKind.Summary, read.Selection.Kind);
+                Assert.Same(request.Grant.Binding, read.Binding);
+                Assert.Equal(request.Cut, read.Cut);
+                Assert.Same(parts.PageBudget, read.PageBudget);
+                Assert.Same(parts.WorkBudget, read.WorkBudget);
+            });
+            Assert.Same(cursor, parts.History.Requests[1].Continuation);
+            Assert.Equal(0, parts.Encoder.Count("Begin"));
+            Assert.Empty(parts.Jobs.Requests());
+        }
+
+        [Fact]
+        public void Terms_ReaderPressureLeavesTheJobUntouched_AndHealthyRetryCanPrime()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "terms-capacity");
+            parts.Accept(job);
+            parts.History.Status = ReadExecutionStatus.Unavailable;
+            parts.History.Unavailable = ReadUnavailableReason.ReaderCapacity;
+            Assert.Equal(VideoProcessingStatus.Unavailable, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Empty(parts.Jobs.Requests());
+            Assert.Equal(0, parts.Encoder.Count("Begin"));
+            parts.History.Status = ReadExecutionStatus.Ready;
+            Assert.Equal(VideoProcessingStatus.Pending, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Empty(parts.Jobs.Requests());
+            Assert.Equal(0, parts.Encoder.Count("Begin"));
+        }
+
+        [Fact]
+        public void Terms_ScanLapseReleasesState_AndAFreshCallCanPrimeWithoutEncoding()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "terms-expiry");
+            parts.Accept(job);
+            var cursor = new ExecutionReadCursor("encoder-terms-expired");
+            parts.History.OnRead = read =>
+            {
+                ((ManualClock)parts.Clock).Advance(read.Cut.Bound);
+                return new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                    new ExecutionReadProgress(ScriptedHistory.Pin(read.Binding), 0, 80, cursor));
+            };
+            Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Same(cursor, Assert.Single(parts.History.Released));
+            Assert.Empty(parts.Jobs.Requests());
+            parts.History.OnRead = null;
+            Assert.Equal(VideoProcessingStatus.Pending, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
+            Assert.Null(parts.History.Requests[1].Continuation);
+            Assert.Equal(0, parts.Encoder.Count("Begin"));
+        }
 
         // [Constraint] The healthy course across two calls. The first call only primes its sample (no decision, commit
         //   or encoder call) and releases the exclusion it took. The second decides Start over the interval since that

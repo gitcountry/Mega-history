@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -39,7 +40,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Machine = new ScriptedMachine();
             Admission = new ScriptedAdmission();
             Self = new ScriptedSelf();
-            Attempt = new EncodingAttempt(Admission, Jobs, Read, History, encoder ?? Encoder, Machine, Self, scratchRoot, clock);
+            Attempt = new EncodingAttempt(Admission, Jobs, Read, History, encoder ?? Encoder, Machine, Self, scratchRoot, clock, PageBudget, WorkBudget);
         }
 
         internal TimeProvider Clock { get; }
@@ -53,6 +54,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal ScriptedAdmission Admission { get; }
         internal ScriptedSelf Self { get; }
         internal EncodingAttempt Attempt { get; }
+        internal ExecutionReadPageBudget PageBudget { get; } = new ExecutionReadPageBudget(1, 64 * 1024);
+        internal ExecutionReadWorkBudget WorkBudget { get; } = new ExecutionReadWorkBudget(1024 * 1024, 64);
 
         internal static JobRef Job(string executionId, string jobId)
         {
