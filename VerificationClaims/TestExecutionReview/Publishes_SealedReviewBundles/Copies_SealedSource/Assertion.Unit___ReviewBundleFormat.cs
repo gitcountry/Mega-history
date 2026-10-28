@@ -497,392 +497,50 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             return bytes;
         }
 
-        internal static void SameFoundation(ReviewFoundation e, ReviewFoundation a)
+        [Fact]
+        public void FieldView_DetectsANestedPayloadIdentityMismatch_AndKeepsMissingEmptyAndUnknownDistinct()
         {
-            if (Nulls(e, a)) return;
-            Assert.Equal(e.Content, a.Content);
-            SameSpine(e.Spine, a.Spine);
-            Each(e.Timeline, a.Timeline, SameTimeline);
-            Each(e.Index, a.Index, SameIndex);
-            Each(e.Jobs, a.Jobs, SameJob);
-            Each(e.Triggers, a.Triggers, SameTrigger);
-            Each(e.Gaps, a.Gaps, SameGap);
-            Assert.Equal(e.SourceManifestDigest, a.SourceManifestDigest);
+            EvidenceReference item = SealedSourceValues.Item("field-witness", new byte[] { 1, 2, 3 });
+            IndexEntry entry = SealedSourceValues.Entry(item, SealedPayload.Present, true);
+            ReviewFoundation expected = SealedSourceValues.Foundation("field-manifest", null, ImmutableArray.Create(entry));
+            ReviewFoundation decoded = ReviewBundleFormat.DecodeFoundation(ReviewBundleFormat.EncodeFoundation(expected));
+
+            SameFoundation(expected, decoded);
+            Assert.Equal(item.InventoryRevision, decoded.Index[0].Item.InventoryRevision);
+            Assert.Equal(item.Generation, decoded.Index[0].Item.Generation);
+            var otherItem = new EvidenceReference(item.ExecutionId, item.ItemId, item.InventoryRevision + 1,
+                item.Generation, item.Length, item.Sha256);
+            var otherEntry = new IndexEntry(otherItem, entry.Producer, entry.Occurrence, entry.Uses, entry.Payload, entry.ReviewCopy);
+            var changed = new ReviewFoundation(expected.Content, expected.Spine, expected.Timeline, ImmutableArray.Create(otherEntry),
+                expected.Jobs, expected.Triggers, expected.Gaps, expected.SourceManifestDigest);
+            Assert.Throws<Xunit.Sdk.EqualException>(() => SameFoundation(expected, changed));
+
+            var missing = new ReviewFoundation(expected.Content, expected.Spine, expected.Timeline, expected.Index,
+                default(ImmutableArray<SealedJob>), expected.Triggers, expected.Gaps, expected.SourceManifestDigest);
+            var empty = new ReviewFoundation(expected.Content, expected.Spine, expected.Timeline, expected.Index,
+                ImmutableArray<SealedJob>.Empty, expected.Triggers, expected.Gaps, expected.SourceManifestDigest);
+            Assert.Throws<Xunit.Sdk.EqualException>(() => SameFoundation(missing, empty));
+            MachineSample sample = SealedSourceValues.Sample(0);
+            var unavailable = new MachineSample(new Measured<double>(Disposition.Unavailable, sample.CpuPercent.Value),
+                sample.CpuBusyTime, sample.CpuCapacityTime, sample.MemoryInUseBytes, sample.MemoryAvailableBytes,
+                sample.FreeDiskBytes, sample.Own, sample.Observed);
+            Assert.Throws<Xunit.Sdk.EqualException>(() => SameSample(sample, unavailable));
+            Assert.Equal<string>(ReviewFieldView.Of(sample), ReviewFieldView.Of(SealedSourceValues.Sample(0)));
         }
 
-        private static void SameSpine(ExecutionSpine e, ExecutionSpine a)
+        private static void SameFoundation(ReviewFoundation expected, ReviewFoundation actual)
         {
-            if (Nulls(e, a)) return;
-            Assert.Equal(e.ExecutionId, a.ExecutionId);
-            if (!Nulls(e.ExternalReferences, a.ExternalReferences))
-            {
-                Assert.Equal(e.ExternalReferences.Run, a.ExternalReferences.Run);
-                Assert.Equal(e.ExternalReferences.Test, a.ExternalReferences.Test);
-                Assert.Equal(e.ExternalReferences.Attempt, a.ExternalReferences.Attempt);
-            }
-            if (!Nulls(e.Terminal, a.Terminal))
-            {
-                Assert.Equal(e.Terminal.Identity, a.Terminal.Identity);
-                Assert.Equal(e.Terminal.Outcome, a.Terminal.Outcome);
-                Assert.Equal(e.Terminal.AdmittedThroughSequence, a.Terminal.AdmittedThroughSequence);
-                Assert.Equal(e.Terminal.Revision, a.Terminal.Revision);
-                SameTime(e.Terminal.Observed, a.Terminal.Observed);
-                if (!Nulls(e.Terminal.Basis, a.Terminal.Basis))
-                {
-                    Assert.Equal(e.Terminal.Basis.Kind, a.Terminal.Basis.Kind);
-                    Assert.Equal(e.Terminal.Basis.FactId, a.Terminal.Basis.FactId);
-                }
-            }
-            if (!Nulls(e.Series, a.Series))
-            {
-                Assert.Equal(e.Series.Count, a.Series.Count);
-                Assert.Equal(e.Series.Sha256, a.Series.Sha256);
-                Assert.Equal(e.Series.Revision, a.Series.Revision);
-            }
-            SamePolicy(e.Policy, a.Policy);
-            Assert.Equal(e.Completeness, a.Completeness);
-            Each(e.CoverageLimits, a.CoverageLimits, (x, y) => Assert.Equal(x, y));
+            Assert.Equal<string>(ReviewFieldView.Of(expected), ReviewFieldView.Of(actual));
         }
 
-        private static void SamePolicy(FrozenPolicyResolution e, FrozenPolicyResolution a)
+        private static void SameReference(EvidenceReference expected, EvidenceReference actual)
         {
-            if (Nulls(e, a)) return;
-            Assert.Equal(e.Kind, a.Kind);
-            Assert.Equal(e.Digest, a.Digest);
-            Assert.Equal(e.InvalidReason, a.InvalidReason);
-            if (Nulls(e.Terms, a.Terms)) return;
-            Assert.Equal(e.Terms.SchemaVersion, a.Terms.SchemaVersion);
-            Each(e.Terms.Obligations, a.Terms.Obligations, SameObligation);
-            CaptureTerms c = e.Terms.Capture, d = a.Terms.Capture;
-            if (!Nulls(c, d))
-            {
-                Assert.Equal(new object[] { c.FrameCadence, c.FrameWidth, c.FrameHeight, c.JpegQuality, c.MaxJpegBytes, c.LeadIn, c.ActiveProtectionMaximum, c.MaxFramesPerWindow, c.MaxWindows, c.MaxExecutionFrames, c.EvidenceByteBound, c.RequiredReserveBytes, c.SampleCadence, c.MaxOwedRecords },
-                    new object[] { d.FrameCadence, d.FrameWidth, d.FrameHeight, d.JpegQuality, d.MaxJpegBytes, d.LeadIn, d.ActiveProtectionMaximum, d.MaxFramesPerWindow, d.MaxWindows, d.MaxExecutionFrames, d.EvidenceByteBound, d.RequiredReserveBytes, d.SampleCadence, d.MaxOwedRecords });
-            }
-            VideoSpecification v = e.Terms.Video, w = a.Terms.Video;
-            if (!Nulls(v, w))
-            {
-                Assert.Equal(new object[] { v.Width, v.Height, v.FramesPerSecond, v.TargetBitsPerSecond, v.MaxVideoBytes, v.QueueFrames, v.QueueBytes, v.MaxVideoJobs },
-                    new object[] { w.Width, w.Height, w.FramesPerSecond, w.TargetBitsPerSecond, w.MaxVideoBytes, w.QueueFrames, w.QueueBytes, w.MaxVideoJobs });
-            }
-            AdmissionTerms m = e.Terms.Admission, n = a.Terms.Admission;
-            if (!Nulls(m, n))
-            {
-                Assert.Equal(new object[] { m.StartBelowCpuPercent, m.PauseAtCpuPercent, m.ExclusionScope, m.WorkerIdleBound }, new object[] { n.StartBelowCpuPercent, n.PauseAtCpuPercent, n.ExclusionScope, n.WorkerIdleBound });
-            }
+            Assert.Equal<string>(ReviewFieldView.Of(expected), ReviewFieldView.Of(actual));
         }
 
-        private static void SameObligation(EvidenceObligation e, EvidenceObligation a)
+        private static void SameSample(MachineSample expected, MachineSample actual)
         {
-            if (Nulls(e, a)) return;
-            Assert.Equal(e.Source, a.Source);
-            Assert.Equal(e.Requirement, a.Requirement);
-            Assert.Equal(e.TriggerClass, a.TriggerClass);
-        }
-
-        private static void SameTimeline(TimelineEntry e, TimelineEntry a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(e.Kind, a.Kind);
-            SameCommand(e.Command, a.Command);
-            SameLifecycle(e.Lifecycle, a.Lifecycle);
-        }
-
-        private static void SameCommand(CommandFact e, CommandFact a)
-        {
-            if (Nulls(e, a)) return;
-            if (!Nulls(e.Admission, a.Admission))
-            {
-                SameCommandRef(e.Admission.Reference, a.Admission.Reference);
-                ProtectedCommandMeaning m = e.Admission.Meaning, n = a.Admission.Meaning;
-                if (!Nulls(m, n))
-                {
-                    Assert.Equal(new object[] { m.AuthoredId, m.Row, m.Intent, m.OriginalCommand, m.OriginalTarget, m.Group, m.SessionId, m.ProtectedInputDigest, m.WaitIntent, m.Page, m.CollectionRowKey, m.EffectiveTimeout, m.TimeoutSource },
-                        new object[] { n.AuthoredId, n.Row, n.Intent, n.OriginalCommand, n.OriginalTarget, n.Group, n.SessionId, n.ProtectedInputDigest, n.WaitIntent, n.Page, n.CollectionRowKey, n.EffectiveTimeout, n.TimeoutSource });
-                    if (m.ReadSelection == null) Assert.Null(n.ReadSelection);
-                    else
-                    {
-                        Assert.NotNull(n.ReadSelection);
-                        Assert.Equal(m.ReadSelection.Kind, n.ReadSelection.Kind);
-                        Assert.Equal(m.ReadSelection.KeyColumn, n.ReadSelection.KeyColumn);
-                        Assert.Equal(m.ReadSelection.RowKey, n.ReadSelection.RowKey);
-                        Assert.Equal(m.ReadSelection.Columns.IsDefault, n.ReadSelection.Columns.IsDefault);
-                        if (!m.ReadSelection.Columns.IsDefault) Assert.Equal(m.ReadSelection.Columns.ToArray(), n.ReadSelection.Columns.ToArray());
-                    }
-                    Each(m.OriginalFields, n.OriginalFields, (x, y) => Assert.Equal(x, y));
-                }
-                Assert.Equal(e.Admission.Classification, a.Admission.Classification);
-                SameTime(e.Admission.Started, a.Admission.Started);
-                Assert.Equal(e.Admission.Revision, a.Admission.Revision);
-            }
-            Assert.Equal(e.Stage, a.Stage);
-            if (!Nulls(e.Issuance, a.Issuance))
-            {
-                Assert.Equal(new object[] { e.Issuance.AttemptId, e.Issuance.Reason, e.Issuance.Justification, e.Issuance.IssuedRevision },
-                    new object[] { a.Issuance.AttemptId, a.Issuance.Reason, a.Issuance.Justification, a.Issuance.IssuedRevision });
-            }
-            if (!Nulls(e.Result, a.Result))
-            {
-                Assert.Equal(e.Result.Kind, a.Result.Kind);
-                SameObservations(e.Result.Observations, a.Result.Observations);
-            }
-            Assert.Equal(e.Uncertainty, a.Uncertainty);
-            SameObservations(e.Observations, a.Observations);
-            Assert.Equal(e.Continuation, a.Continuation);
-            Assert.Equal(e.SoftFailureCount, a.SoftFailureCount);
-            Assert.Equal(e.Revision, a.Revision);
-        }
-
-        private static void SameObservations(CommandObservations e, CommandObservations a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(e.ProviderCode, a.ProviderCode);
-            Each(e.Details, a.Details, (x, y) =>
-            {
-                if (Nulls(x, y)) return;
-                Assert.Equal(new object[] { x.Identity, x.ParentIdentity, x.Stage, x.Observation }, new object[] { y.Identity, y.ParentIdentity, y.Stage, y.Observation });
-                SameTime(x.Observed, y.Observed);
-                Each(x.Cells, y.Cells, (c, d) =>
-                {
-                    if (Nulls(c, d)) return;
-                    Assert.Equal(new object[] { c.Row, c.Column, c.ProtectedExpected, c.Observation, c.ProtectedObserved, c.Matcher, c.Matched },
-                        new object[] { d.Row, d.Column, d.ProtectedExpected, d.Observation, d.ProtectedObserved, d.Matcher, d.Matched });
-                });
-            });
-            Each(e.Diagnostics, a.Diagnostics, (x, y) =>
-            {
-                if (Nulls(x, y)) return;
-                Assert.Equal(new object[] { x.Kind, x.Message, x.OmittedBytes }, new object[] { y.Kind, y.Message, y.OmittedBytes });
-                SameTime(x.Observed, y.Observed);
-            });
-            Assert.Equal(e.DiagnosticsCollection, a.DiagnosticsCollection);
-            Each(e.Polls, a.Polls, (x, y) =>
-            {
-                if (Nulls(x, y)) return;
-                Assert.Equal(new object[] { x.Index, x.Satisfied }, new object[] { y.Index, y.Satisfied });
-                SameTime(x.Observed, y.Observed);
-            });
-            SameSession(e.Session, a.Session);
-            SameTime(e.EffectStarted, a.EffectStarted);
-            Assert.Equal(e.EffectObserved, a.EffectObserved);
-            Assert.Equal(e.CompletionObserved, a.CompletionObserved);
-            Assert.Equal(e.Elapsed, a.Elapsed);
-            SameTime(e.Observed, a.Observed);
-        }
-
-        private static void SameLifecycle(LifecycleFact e, LifecycleFact a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(new object[] { e.Identity, e.Kind, e.Boundary, e.Observation, e.Effect, e.Delivery, e.ParticipantId, e.ClosureScope, e.Revision },
-                new object[] { a.Identity, a.Kind, a.Boundary, a.Observation, a.Effect, a.Delivery, a.ParticipantId, a.ClosureScope, a.Revision });
-            if (!Nulls(e.Participant, a.Participant))
-            {
-                Assert.Equal(new object[] { e.Participant.Pid, e.Participant.StartTime, e.Participant.StartTime.Offset, e.Participant.Role },
-                    new object[] { a.Participant.Pid, a.Participant.StartTime, a.Participant.StartTime.Offset, a.Participant.Role });
-            }
-            SameCommandRef(e.Command, a.Command);
-            SameTime(e.Observed, a.Observed);
-            SameTime(e.Source, a.Source);
-            SameTime(e.OwnClosureBegan, a.OwnClosureBegan);
-            SameSession(e.ClosureTarget, a.ClosureTarget);
-            SameSession(e.Session, a.Session);
-            if (!Nulls(e.AuthorityEnd, a.AuthorityEnd))
-            {
-                Assert.Equal(e.AuthorityEnd.OriginalEpoch, a.AuthorityEnd.OriginalEpoch);
-                Assert.Equal(e.AuthorityEnd.SupersedingEpoch, a.AuthorityEnd.SupersedingEpoch);
-            }
-        }
-
-        internal static void SameIndex(IndexEntry e, IndexEntry a)
-        {
-            if (Nulls(e, a)) return;
-            SameReference(e.Item, a.Item);
-            SameProducer(e.Producer, a.Producer);
-            SameOccurrence(e.Occurrence, a.Occurrence);
-            Each(e.Uses, a.Uses, (x, y) =>
-            {
-                if (Nulls(x, y)) return;
-                Assert.Equal(new object[] { x.Role, x.Requirement, x.WindowId, x.TriggerClass }, new object[] { y.Role, y.Requirement, y.WindowId, y.TriggerClass });
-                SameCommandRef(x.Command, y.Command);
-            });
-            Assert.Equal(e.Payload, a.Payload);
-            Assert.Equal(e.ReviewCopy, a.ReviewCopy);
-        }
-
-        private static void SameJob(SealedJob e, SealedJob a)
-        {
-            if (Nulls(e, a)) return;
-            SameJobRef(e.Job, a.Job);
-            SameProducer(e.Producer, a.Producer);
-            Assert.Equal(e.TriggerClass, a.TriggerClass);
-            Assert.Equal(e.Disposition, a.Disposition);
-            SameReference(e.VerifiedOutput, a.VerifiedOutput);
-            if (!Nulls(e.Failure, a.Failure))
-            {
-                Assert.Equal(e.Failure.Reason, a.Failure.Reason);
-                Assert.Equal(e.Failure.OmittedBytes, a.Failure.OmittedBytes);
-                SameTime(e.Failure.Observed, a.Failure.Observed);
-            }
-            Each(e.Windows, a.Windows, (x, y) =>
-            {
-                if (Nulls(x, y)) return;
-                Assert.Equal(x.WindowId, y.WindowId);
-                SameTime(x.From, y.From);
-                SameTime(x.To, y.To);
-                Assert.Equal(x.Clamped, y.Clamped);
-                Each(x.Frames, y.Frames, (f, g) =>
-                {
-                    if (Nulls(f, g)) return;
-                    SameReference(f.Item, g.Item);
-                    SameOccurrence(f.Occurrence, g.Occurrence);
-                });
-                Each(x.Missing, y.Missing, SameGap);
-            });
-            SameAttempts(e.Attempts, a.Attempts);
-        }
-
-        // [Constraint] a null summary and a present one stay distinct, and each attempt's counts, identity, opening
-        //   process pid and birth, state and both instants compare on their own.
-        private static void SameAttempts(AttemptSummary e, AttemptSummary a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(new[] { e.AttemptsOpened, e.FoundUnclosedCount, e.DeferralsBeforeFirstAttempt },
-                new[] { a.AttemptsOpened, a.FoundUnclosedCount, a.DeferralsBeforeFirstAttempt });
-            SameAttempt(e.Latest, a.Latest);
-            SameAttempt(e.LastFoundUnclosed, a.LastFoundUnclosed);
-        }
-
-        private static void SameAttempt(AttemptFact e, AttemptFact a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(new object[] { e.Number, e.AttemptId, e.ProcessId, e.ProcessStart, e.State },
-                new object[] { a.Number, a.AttemptId, a.ProcessId, a.ProcessStart, a.State });
-            SameTime(e.Opened, a.Opened);
-            SameTime(e.FoundAt, a.FoundAt);
-        }
-
-        private static void SameTrigger(TriggerFact e, TriggerFact a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(new object[] { e.TriggerId, e.TriggerClass, e.Continuation, e.Terminal, e.Requirement, e.FootageGapId, e.CoverageGapId },
-                new object[] { a.TriggerId, a.TriggerClass, a.Continuation, a.Terminal, a.Requirement, a.FootageGapId, a.CoverageGapId });
-            if (!Nulls(e.Source, a.Source))
-            {
-                Assert.Equal(e.Source.Kind, a.Source.Kind);
-                Assert.Equal(e.Source.SourceId, a.Source.SourceId);
-            }
-            SameCommandRef(e.Command, a.Command);
-            SameTime(e.Observed, a.Observed);
-            Each(e.Jobs, a.Jobs, SameJobRef);
-        }
-
-        private static void SameGap(EvidenceGap e, EvidenceGap a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(new object[] { e.GapId, e.Requirement, e.Kind, e.Stage, e.Diagnostics }, new object[] { a.GapId, a.Requirement, a.Kind, a.Stage, a.Diagnostics });
-            SameObligation(e.Obligation, a.Obligation);
-            SameTime(e.From, a.From);
-            SameTime(e.To, a.To);
-        }
-
-        internal static void SameReference(EvidenceReference e, EvidenceReference a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(new object[] { e.ExecutionId, e.ItemId, e.InventoryRevision, e.Generation, e.Length, e.Sha256 },
-                new object[] { a.ExecutionId, a.ItemId, a.InventoryRevision, a.Generation, a.Length, a.Sha256 });
-        }
-
-        private static void SameProducer(ProducerRef e, ProducerRef a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(new object[] { e.ExecutionId, e.ProducerId, e.Source, e.Generation }, new object[] { a.ExecutionId, a.ProducerId, a.Source, a.Generation });
-        }
-
-        private static void SameJobRef(JobRef e, JobRef a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(new object[] { e.ExecutionId, e.JobId, e.TriggerId, e.AcceptedRevision }, new object[] { a.ExecutionId, a.JobId, a.TriggerId, a.AcceptedRevision });
-        }
-
-        private static void SameOccurrence(SourceOccurrence e, SourceOccurrence a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(e.OccurrenceId, a.OccurrenceId);
-            SameSession(e.Session, a.Session);
-            SameTime(e.Captured, a.Captured);
-            Assert.Equal(e.Held, a.Held);
-            if (!Nulls(e.Binding, a.Binding))
-            {
-                Assert.Equal(e.Binding.Length, a.Binding.Length);
-                Assert.Equal(e.Binding.Sha256, a.Binding.Sha256);
-            }
-        }
-
-        private static void SameCommandRef(CommandReference e, CommandReference a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(new object[] { e.ExecutionId, e.AdmissionId, e.Sequence }, new object[] { a.ExecutionId, a.AdmissionId, a.Sequence });
-        }
-
-        private static void SameSession(ObservedSession e, ObservedSession a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(e.SessionId, a.SessionId);
-            Assert.Equal(e.Occurrence, a.Occurrence);
-        }
-
-        internal static void SameSample(MachineSample e, MachineSample a)
-        {
-            if (Nulls(e, a)) return;
-            SameMeasured(e.CpuPercent, a.CpuPercent);
-            Assert.Equal(new object[] { e.CpuBusyTime.Disposition, e.CpuBusyTime.Value, e.CpuCapacityTime.Disposition, e.CpuCapacityTime.Value },
-                new object[] { a.CpuBusyTime.Disposition, a.CpuBusyTime.Value, a.CpuCapacityTime.Disposition, a.CpuCapacityTime.Value });
-            Assert.Equal(new object[] { e.MemoryInUseBytes.Disposition, e.MemoryInUseBytes.Value, e.MemoryAvailableBytes.Disposition, e.MemoryAvailableBytes.Value, e.FreeDiskBytes.Disposition, e.FreeDiskBytes.Value },
-                new object[] { a.MemoryInUseBytes.Disposition, a.MemoryInUseBytes.Value, a.MemoryAvailableBytes.Disposition, a.MemoryAvailableBytes.Value, a.FreeDiskBytes.Disposition, a.FreeDiskBytes.Value });
-            Each(e.Own, a.Own, (x, y) =>
-            {
-                if (Nulls(x, y)) return;
-                if (!Nulls(x.Process, y.Process))
-                {
-                    Assert.Equal(new object[] { x.Process.Pid, x.Process.StartTime, x.Process.StartTime.Offset }, new object[] { y.Process.Pid, y.Process.StartTime, y.Process.StartTime.Offset });
-                    if (!Nulls(x.Process.Scope, y.Process.Scope))
-                    {
-                        Assert.Equal(x.Process.Scope.ScopeId, y.Process.Scope.ScopeId);
-                        Assert.Equal(x.Process.Scope.Kind, y.Process.Scope.Kind);
-                    }
-                }
-                SameMeasured(x.CpuPercentOfMachine, y.CpuPercentOfMachine);
-                Assert.Equal(new object[] { x.ProcessorTime.Disposition, x.ProcessorTime.Value, x.PrivateBytes.Disposition, x.PrivateBytes.Value, x.IoReadBytes.Disposition, x.IoReadBytes.Value, x.IoWriteBytes.Disposition, x.IoWriteBytes.Value },
-                    new object[] { y.ProcessorTime.Disposition, y.ProcessorTime.Value, y.PrivateBytes.Disposition, y.PrivateBytes.Value, y.IoReadBytes.Disposition, y.IoReadBytes.Value, y.IoWriteBytes.Disposition, y.IoWriteBytes.Value });
-            });
-            SameTime(e.Observed, a.Observed);
-        }
-
-        private static void SameMeasured(Measured<double> e, Measured<double> a)
-        {
-            Assert.Equal(e.Disposition, a.Disposition);
-            Assert.Equal(BitConverter.DoubleToInt64Bits(e.Value), BitConverter.DoubleToInt64Bits(a.Value));
-        }
-
-        private static void SameTime(ObservationTime e, ObservationTime a)
-        {
-            if (Nulls(e, a)) return;
-            Assert.Equal(new object[] { e.ClockDomain, e.SourceKnown, e.SourceTick, e.ReceiptTick, e.UtcDisposition, e.UtcBefore, e.UtcBefore.Offset, e.UtcAfter, e.UtcAfter.Offset, e.Shape, e.Precision },
-                new object[] { a.ClockDomain, a.SourceKnown, a.SourceTick, a.ReceiptTick, a.UtcDisposition, a.UtcBefore, a.UtcBefore.Offset, a.UtcAfter, a.UtcAfter.Offset, a.Shape, a.Precision });
-        }
-
-        private static void Each<T>(ImmutableArray<T> e, ImmutableArray<T> a, Action<T, T> same)
-        {
-            Assert.Equal(e.IsDefault, a.IsDefault);
-            if (e.IsDefault) return;
-            Assert.Equal(e.Length, a.Length);
-            for (int i = 0; i < e.Length; i++) same(e[i], a[i]);
-        }
-
-        private static bool Nulls(object e, object a)
-        {
-            Assert.Equal(e == null, a == null);
-            return e == null;
+            Assert.Equal<string>(ReviewFieldView.Of(expected), ReviewFieldView.Of(actual));
         }
     }
 }

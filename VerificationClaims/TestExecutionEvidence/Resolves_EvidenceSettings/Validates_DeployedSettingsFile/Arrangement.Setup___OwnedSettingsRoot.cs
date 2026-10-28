@@ -37,6 +37,12 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             return file;
         }
 
+        // [Constraint] A successful exclusive open establishes that no earlier file handle remains.
+        internal void RequireExclusiveOpen(string file)
+        {
+            using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
+        }
+
         // [Constraint] a sparse file whose declared length is `length` with no allocated data.
         internal string WriteSparse(string name, long length)
         {

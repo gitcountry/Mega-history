@@ -12,7 +12,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
 {
     public sealed class SettingsFileUnitTest
     {
-        internal static readonly MonotonicCut Cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
+        private static readonly MonotonicCut Cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
 
         // [Constraint] 40 KiB is three read steps of SettingsFile.StepBytes (16, 16, 8 KiB), so a whole read takes five
         //   clock readings: before opening, before each step and before the end-of-file read.
@@ -31,7 +31,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 Assert.Equal(SettingsReadStatus.Read, read.Status);
                 Assert.Equal(content, read.Bytes);
                 Assert.Equal(SizedReadings, clock.Readings);
-                AssertClosed(file);
+                root.RequireExclusiveOpen(file);
                 SettingsSnapshot empty = new SettingsFile(root.Write("empty.settings", new byte[0]), new CountingClock(CountingClock.Never)).Read(Cut, CancellationToken.None);
                 Assert.Equal(SettingsReadStatus.Read, empty.Status);
                 Assert.Empty(empty.Bytes);
@@ -143,7 +143,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 Assert.Equal(SettingsReadStatus.Unavailable, refused.Status);
                 Assert.Null(refused.Bytes);
                 Assert.Equal(1, clock.Readings);
-                AssertClosed(over);
+                root.RequireExclusiveOpen(over);
                 string exact = root.Write("exact.settings", Pattern(SettingsFile.CeilingBytes));
                 Assert.Equal(SettingsFile.CeilingBytes, new SettingsFile(exact, new CountingClock(CountingClock.Never)).Read(Cut, CancellationToken.None).Bytes.Length);
             }
@@ -178,7 +178,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 {
                     SettingsSnapshot read = new SettingsFile(file, new CountingClock(lapseAfter)).Read(Cut, CancellationToken.None);
                     Assert.True(read.Status == SettingsReadStatus.Expired && read.Bytes == null, "lapse after reading " + lapseAfter + " answered " + read.Status);
-                    AssertClosed(file);
+                    root.RequireExclusiveOpen(file);
                 }
                 Assert.Equal(SettingsReadStatus.Read, new SettingsFile(file, new CountingClock(SizedReadings)).Read(Cut, CancellationToken.None).Status);
             }
@@ -204,7 +204,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                     SettingsSnapshot read = new SettingsFile(file, clock).Read(Cut, midway.Token);
                     Assert.Equal(SettingsReadStatus.Unavailable, read.Status);
                     Assert.Null(read.Bytes);
-                    AssertClosed(file);
+                    root.RequireExclusiveOpen(file);
                 }
             }
         }
@@ -226,7 +226,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 }
                 Assert.Equal(SettingsReadStatus.Unavailable, read.Status);
                 Assert.Null(read.Bytes);
-                AssertClosed(file);
+                root.RequireExclusiveOpen(file);
             }
         }
 
@@ -235,18 +235,13 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             return new SettingsFile(location, new CountingClock(CountingClock.Never)).Read(Cut, CancellationToken.None).Status;
         }
 
-        internal static byte[] Pattern(int length)
+        private static byte[] Pattern(int length)
         {
             byte[] bytes = new byte[length];
             for (int i = 0; i < length; i++) bytes[i] = (byte)(i * 29 + (i >> 9));
             return bytes;
         }
 
-        // [Constraint] an exclusive open succeeds only when no handle to the file remains.
-        internal static void AssertClosed(string file)
-        {
-            using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
-        }
     }
 
     // [Constraint] cases that measure this application domain's allocations run alone, never beside another case.
@@ -272,15 +267,16 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 string file = root.WriteSparse("declared.settings", 1536L << 20);
                 var clock = new CountingClock(CountingClock.Never);
                 var reader = new SettingsFile(file, clock);
-                Assert.Equal(SettingsReadStatus.Unavailable, reader.Read(SettingsFileUnitTest.Cut, CancellationToken.None).Status);
+                var cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
+                Assert.Equal(SettingsReadStatus.Unavailable, reader.Read(cut, CancellationToken.None).Status);
                 long before = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize;
-                SettingsSnapshot read = reader.Read(SettingsFileUnitTest.Cut, CancellationToken.None);
+                SettingsSnapshot read = reader.Read(cut, CancellationToken.None);
                 long allocated = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize - before;
                 Assert.Equal(SettingsReadStatus.Unavailable, read.Status);
                 Assert.Null(read.Bytes);
                 Assert.Equal(2, clock.Readings);
                 Assert.True(allocated < 1L << 20, "the over-bound read allocated " + allocated + " bytes");
-                SettingsFileUnitTest.AssertClosed(file);
+                root.RequireExclusiveOpen(file);
             }
         }
     }
