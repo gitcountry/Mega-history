@@ -30,8 +30,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private readonly ICatalogStore _catalog;
         private readonly TimeProvider _time;
         private readonly IChangingPause _pause;
+        private readonly ExecutionReadPageBudget _pageBudget;
+        private readonly ExecutionReadWorkBudget _workBudget;
 
-        internal ActivationCatalog(StorageRoot root, IActivationCommit commit, IExecutionRead history, ICatalogStore catalog, IChangingPause pause, TimeProvider time)
+        internal ActivationCatalog(StorageRoot root, IActivationCommit commit, IExecutionRead history, ICatalogStore catalog, IChangingPause pause, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget)
         {
             _root = root;
             _commit = commit;
@@ -39,6 +41,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             _catalog = catalog;
             _time = time;
             _pause = pause;
+            _pageBudget = pageBudget;
+            _workBudget = workBudget;
         }
 
         public ActivateResult Activate(ActivateRequest request, CancellationToken cancellation)
@@ -49,12 +53,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             CutEnd before = End(request.Cut, cancellation);
             if (before != CutEnd.None) return Answer(before == CutEnd.Expired ? ActivateStatus.Expired : ActivateStatus.Cancelled, null);
 
-            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, "", request.Cut), cancellation);
+            ReadExecutionResult read = ReadFrozenSummary(binding, request.Cut, cancellation);
             switch (read.Status)
             {
-                case ReadExecutionStatus.Found:
-                    return Decided(read.Snapshot.Activation, request);
-                case ReadExecutionStatus.Absent:
+                case ReadExecutionStatus.Ready:
+                    return Decided(read.Page.Summary.Activation, request);
+                case ReadExecutionStatus.ExecutionAbsent:
                 case ReadExecutionStatus.Changing:
                     break;
                 case ReadExecutionStatus.Refused: return Refused(null, read.Refusal);
@@ -106,17 +110,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
                 CutEnd end = End(request.Cut, cancellation);
                 if (end == CutEnd.Expired) return new ReadActivationResult(ReadActivationStatus.Expired, null, RefusalExplanation.None);
                 if (end == CutEnd.Withdrawn) return new ReadActivationResult(ReadActivationStatus.Cancelled, null, RefusalExplanation.None);
-                ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(request.Binding, 0, "", request.Cut), cancellation);
+                ReadExecutionResult read = ReadFrozenSummary(request.Binding, request.Cut, cancellation);
                 switch (read.Status)
                 {
                     case ReadExecutionStatus.Changing: _pause.Pause(request.Cut, cancellation); continue;
-                    case ReadExecutionStatus.Found:
-                        ActivationSnapshot activation = read.Snapshot.Activation;
+                    case ReadExecutionStatus.Ready:
+                        ActivationSnapshot activation = read.Page.Summary.Activation;
                         if (activation == null) return new ReadActivationResult(ReadActivationStatus.Refused, null, RefusalExplanation.Corrupt);
                         if (!string.IsNullOrEmpty(request.AssertedDigest) && !string.Equals(request.AssertedDigest, activation.MeaningDigest))
                             return new ReadActivationResult(ReadActivationStatus.Refused, null, RefusalExplanation.DigestMismatch);
                         return new ReadActivationResult(ReadActivationStatus.Found, activation, RefusalExplanation.None);
-                    case ReadExecutionStatus.Absent: return new ReadActivationResult(ReadActivationStatus.Absent, null, RefusalExplanation.None);
+                    case ReadExecutionStatus.ExecutionAbsent: return new ReadActivationResult(ReadActivationStatus.Absent, null, RefusalExplanation.None);
                     case ReadExecutionStatus.Refused: return new ReadActivationResult(ReadActivationStatus.Refused, null, read.Refusal);
                     case ReadExecutionStatus.Expired: return new ReadActivationResult(ReadActivationStatus.Expired, null, RefusalExplanation.None);
                     case ReadExecutionStatus.Cancelled: return new ReadActivationResult(ReadActivationStatus.Cancelled, null, RefusalExplanation.None);
@@ -140,6 +144,62 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
                 return new EnumerateResult(EnumerateStatus.Cancelled, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
             return CatalogPaging.Page(request, read);
         }
+
+        // [Constraint] an activation read uses Summary only. A scan neither permits a freeze nor certifies absence;
+        //   its target stays stable, its original call cut/token remain, and every issued cursor is released here.
+        private ReadExecutionResult ReadFrozenSummary(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            ExecutionReadCursor cursor = null;
+            ExecutionHistoryPin captured = null;
+            long passes = -1, offset = -1;
+            try
+            {
+                while (true)
+                {
+                    CutEnd end = End(cut, cancellation);
+                    if (end != CutEnd.None) return EndedRead(end);
+                    ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, null,
+                        ExecutionReadSelection.ForSummary(), _pageBudget, _workBudget, cursor, cut), cancellation);
+                    ExecutionReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    end = End(cut, cancellation);
+                    if (end != CutEnd.None) return EndedRead(end);
+                    if (read == null) return Unread();
+                    if (read.Status == ReadExecutionStatus.Scanning)
+                    {
+                        if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token) || !PinFor(progress.CapturedPin, binding)
+                            || captured != null && !SamePin(captured, progress.CapturedPin) || progress.CompletedPasses < 0
+                            || progress.NextOffset < 0 || progress.NextOffset > progress.CapturedPin.CommittedEndOffset
+                            || progress.CompletedPasses < passes || progress.CompletedPasses == passes && progress.NextOffset <= offset) return Unread();
+                        captured = progress.CapturedPin;
+                        passes = progress.CompletedPasses;
+                        offset = progress.NextOffset;
+                        continue;
+                    }
+                    if (read.Status == ReadExecutionStatus.Ready && (read.Page == null || read.Page.Summary == null
+                        || read.Page.Selection == null || read.Page.Selection.Kind != ExecutionReadKind.Summary || !PinFor(read.Page.Pin, binding)
+                        || captured != null && !SamePin(captured, read.Page.Pin))) return Unread();
+                    if (read.Status == ReadExecutionStatus.ExecutionAbsent && captured != null && captured.Revision != 0) return Unread();
+                    return read;
+                }
+            }
+            finally { if (cursor != null) _history.ReleaseRead(cursor); }
+        }
+
+        private static ReadExecutionResult EndedRead(CutEnd end)
+        { return new ReadExecutionResult(end == CutEnd.Expired ? ReadExecutionStatus.Expired : ReadExecutionStatus.Cancelled, ReadUnavailableReason.None, RefusalExplanation.None); }
+
+        private static ReadExecutionResult Unread()
+        { return new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.Storage, RefusalExplanation.None); }
+
+        private static bool PinFor(ExecutionHistoryPin pin, ExecutionBinding binding)
+        {
+            return pin != null && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
+                && SameBinding(pin.Binding, binding);
+        }
+
+        private static bool SamePin(ExecutionHistoryPin a, ExecutionHistoryPin b)
+        { return PinFor(a, b == null ? null : b.Binding) && a.Revision == b.Revision && a.CommittedEndOffset == b.CommittedEndOffset && string.Equals(a.TailDigest, b.TailDigest); }
 
         private static ActivateResult Decided(ActivationSnapshot existing, ActivateRequest request)
         {

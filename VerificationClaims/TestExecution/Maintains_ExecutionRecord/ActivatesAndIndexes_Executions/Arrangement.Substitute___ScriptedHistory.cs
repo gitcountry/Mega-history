@@ -23,6 +23,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         internal ScriptedHistory(List<string> calls) { _calls = calls; }
 
         internal Queue<ReadExecutionResult> Reads { get; } = new Queue<ReadExecutionResult>();
+        internal List<ReadExecutionRequest> Requests { get; } = new List<ReadExecutionRequest>();
+        internal List<ExecutionReadCursor> Released { get; } = new List<ExecutionReadCursor>();
         // [Constraint] runs on every read before it answers; lets a case move the controlled clock.
         internal Action OnRead { get; set; }
 
@@ -35,18 +37,26 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
         {
             _calls.Add("history.read");
+            Requests.Add(request);
+            if (request.Selection.Kind != ExecutionReadKind.Summary) throw new InvalidOperationException("catalog only reads Summary");
             OnRead?.Invoke();
-            return Reads.Count == 0 ? Status(ReadExecutionStatus.Absent, RefusalExplanation.None) : Reads.Dequeue();
+            return Reads.Count == 0 ? Status(ReadExecutionStatus.ExecutionAbsent, RefusalExplanation.None) : Reads.Dequeue();
         }
+
+        public void ReleaseRead(ExecutionReadCursor cursor) { Released.Add(cursor); }
+
+        internal static ExecutionHistoryPin Pin(ActivationSnapshot activation)
+        { return new ExecutionHistoryPin(activation.Binding, Math.Max(1, activation.Revision), 256, new string('a', 64)); }
 
         internal static ReadExecutionResult Found(ActivationSnapshot activation)
         {
-            return new ReadExecutionResult(ReadExecutionStatus.Found, new ExecutionSnapshot(activation, 1, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, null, null), ReadUnavailableReason.None, RefusalExplanation.None);
+            return new ReadExecutionResult(new ExecutionReadPage(Pin(activation), ExecutionReadSelection.ForSummary(),
+                new ExecutionSummary(activation, null, null, 0, 0, 0, null, false)));
         }
 
         internal static ReadExecutionResult Status(ReadExecutionStatus status, RefusalExplanation refusal)
         {
-            return new ReadExecutionResult(status, null, ReadUnavailableReason.None, refusal);
+            return new ReadExecutionResult(status, ReadUnavailableReason.None, refusal);
         }
     }
 }
