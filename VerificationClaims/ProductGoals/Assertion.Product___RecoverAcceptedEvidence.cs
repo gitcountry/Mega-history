@@ -160,12 +160,12 @@ namespace Mega.Tests.ProductGoals
             Assert.True(found.Fact["participant-id"].IsNone && found.Fact["command"].IsNone && found.Fact["authority-end"].IsNone);
             Assert.Equal(ValueDigest.Of(ImmutableArray.Create(execution.ToLowerInvariant(), "process-observation", "RuntimeHost",
                 pid.ToString(CultureInfo.InvariantCulture), birth.ToString(CultureInfo.InvariantCulture), observation)), found.Identity);
-            Assert.Equal(9, found.Fact["observed"].TimeFields.Length);
+            Assert.Equal(9, found.Observed.TimeFields.Length);
             Assert.Equal(9, found.Fact["source"].TimeFields.Length);
             if (observation != "ProcessIdentityObserved")
             {
-                Assert.Equal(found.Fact["observed"].TimeFields[0], found.Fact["source"].TimeFields[0]);
-                Assert.Equal(found.Fact["observed"].TimeFields[3], found.Fact["source"].TimeFields[3]);
+                Assert.Equal(found.Observed.TimeFields[0], found.Fact["source"].TimeFields[0]);
+                Assert.Equal(found.Observed.TimeFields[3], found.Fact["source"].TimeFields[3]);
             }
             return found;
         }

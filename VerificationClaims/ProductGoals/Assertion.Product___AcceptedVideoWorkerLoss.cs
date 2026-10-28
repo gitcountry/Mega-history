@@ -369,7 +369,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(ValueDigest.Of(ImmutableArray.Create(Folded(execution), "process-observation", "SharedVideoWorker",
                 loss["worker-pid"], loss["worker-birth"], "ProcessExitObserved")), exited.Identity);
             string[] source = exited.Fact["source"].TimeFields;
-            string[] observed = exited.Fact["observed"].TimeFields;
+            string[] observed = exited.Observed.TimeFields;
             Assert.Equal(9, source.Length);
             Assert.Equal(9, observed.Length);
             Assert.Equal("Observed", source[4]);
@@ -401,7 +401,7 @@ namespace Mega.Tests.ProductGoals
                 long.Parse(exited.Fact["participant"]["start-offset-ticks"].Value, CultureInfo.InvariantCulture),
                 ParseInstantTicks(source.GetProperty("participant").GetProperty("startTime").GetString()));
             AssertJsonTime(source.GetProperty("source"), exited.Fact["source"].TimeFields);
-            AssertJsonTime(source.GetProperty("observed"), exited.Fact["observed"].TimeFields);
+            AssertJsonTime(source.GetProperty("observed"), exited.Observed.TimeFields);
             string[] originalMap = PublicationFiles(publication);
             Assert.NotEmpty(originalMap);
             string copied = reads.PublicationRootOfLength(reads.PublicationRoot.Length);

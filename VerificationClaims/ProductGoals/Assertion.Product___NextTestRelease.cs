@@ -597,6 +597,32 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("Mega activation PredecessorUnsettled", refused);
         }
 
+        // [Constraint] Literal parser control only: no product/native principal is started. The display prefix's
+        //   unquoted domain and all nine finding values are separate from the fact's quoted source time. Keeping
+        //   the original line and refusing a synthetic fact-observed key preserves the real shipping grammar.
+        [global::Xunit.Fact]
+        public void LifecycleRowsParserControl_RetainsNinePrefixFindingFields_SeparateFromFactSource()
+        {
+            string[] finding = { "prefix-domain", "true", "41", "43", "Observed", "2026-10-28T21:02:25.0000001+00:00",
+                "2026-10-28T21:02:25.0000002+00:00", "Interval", "7" };
+            string[] source = { "source-domain", "false", "0", "53", "Unavailable", "0001-01-01T00:00:00.0000000+00:00",
+                "0001-01-01T00:00:00.0000000+00:00", "Point", "11" };
+            string line = "timeline lifecycle literal-prefix BoundaryObservation revision 3 observed " + string.Join(" ", finding) +
+                " identity \"literal-prefix\" boundary Runner observation ProcessExitObserved effect None delivery None" +
+                " participant-id none participant ( pid 123 start-ticks 639288181236010679 start-offset-ticks 0 role \"Runner\" )" +
+                " command none source \"source-domain\" " + string.Join(" ", source.Skip(1)) +
+                " own-closure-began none closure-scope None closure-target none session none authority-end none";
+            TimelineLifecycle parsed = Assert.Single(TimelineText.Lifecycles(line));
+            Assert.Equal("literal-prefix", parsed.Identity);
+            Assert.Equal("BoundaryObservation", parsed.Kind);
+            Assert.Equal("time", parsed.Observed.Kind);
+            Assert.Equal(finding, parsed.Observed.TimeFields);
+            Assert.Equal(source, parsed.Fact["source"].TimeFields);
+            Assert.Equal(line, parsed.Line);
+            Assert.False(parsed.Fact.Pairs.ContainsKey("observed"));
+            Assert.Throws<KeyNotFoundException>(() => parsed.Fact["observed"]);
+        }
+
         // [Constraint] The driver retains its existing runner Process handle at the marker, so the live private
         //   host can independently find that exact exited process. PrivateHostLaunch uses ProcessContainment.None;
         //   the surviving driver's outer Job still owns the host. No dead owner is asked to write its own finding.
@@ -679,12 +705,12 @@ namespace Mega.Tests.ProductGoals
                     Assert.Equal(ValueDigest.Of(ImmutableArray.Create(execution.ExecutionId.ToLowerInvariant(), "process-observation", "Runner",
                         process["pid"].Value, progress.RunnerCreatedTicks.ToString(CultureInfo.InvariantCulture), "ProcessExitObserved")), exited.Identity);
                     Assert.Equal(9, exited.Fact["source"].TimeFields.Length);
-                    Assert.Equal(9, exited.Fact["observed"].TimeFields.Length);
+                    Assert.Equal(9, exited.Observed.TimeFields.Length);
                     Assert.Equal("Observed", exited.Fact["source"].TimeFields[4]);
                     Assert.Equal("false", exited.Fact["source"].TimeFields[1]);
                     Assert.Equal("Interval", exited.Fact["source"].TimeFields[7]);
-                    Assert.Equal(exited.Fact["observed"].TimeFields[0], exited.Fact["source"].TimeFields[0]);
-                    Assert.Equal(exited.Fact["observed"].TimeFields[3], exited.Fact["source"].TimeFields[3]);
+                    Assert.Equal(exited.Observed.TimeFields[0], exited.Fact["source"].TimeFields[0]);
+                    Assert.Equal(exited.Observed.TimeFields[3], exited.Fact["source"].TimeFields[3]);
                     CommandRun overview = reads.Run(live.CompleteEnvironment(), 30000, "--mega-review", "overview", "--format", "json",
                         "--execution", execution.ExecutionId, execution.ActivationId);
                     Assert.True(overview.Launch.NormalCompletion && overview.Launch.ExitCode == 0, overview.Describe());

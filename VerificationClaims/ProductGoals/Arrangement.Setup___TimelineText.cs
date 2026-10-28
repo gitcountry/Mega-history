@@ -21,7 +21,8 @@ namespace Mega.Tests.ProductGoals
         // [Constraint] Lifecycle lines: the display prefix "timeline lifecycle <identity> <kind> revision <n>
         //   observed <nine time fields>" and then LifecycleFactText's key/value tokens, anchored on the first
         //   unquoted identity key after the prefix (as that grammar asks), whose time keys are source and
-        //   own-closure-began.
+        //   own-closure-began. Observed belongs to the display prefix, whose domain need not be quoted; retain its
+        //   nine token values separately, never invent an observed member in the printed fact.
         internal static List<TimelineLifecycle> Lifecycles(string rowsOutput)
         {
             var entries = new List<TimelineLifecycle>();
@@ -31,11 +32,13 @@ namespace Mega.Tests.ProductGoals
                 List<Token> tokens = Tokens(line);
                 if (tokens.Count < 17 || tokens[4].Text != "revision" || tokens[6].Text != "observed")
                     throw new FormatException("not a lifecycle timeline line: " + line);
+                var observed = new string[9];
+                for (int field = 0; field < observed.Length; field++) observed[field] = tokens[7 + field].Text;
                 int at = 16;
                 if (tokens[at].Quoted || tokens[at].Text != "identity") throw new FormatException("no identity key after the prefix: " + line);
                 TimelineNode fact = Pairs(tokens, ref at, null);
                 if (at != tokens.Count) throw new FormatException("trailing tokens at " + at + ": " + line);
-                entries.Add(new TimelineLifecycle(tokens[2].Text, tokens[3].Text, fact, line));
+                entries.Add(new TimelineLifecycle(tokens[2].Text, tokens[3].Text, TimelineNode.Time(observed), fact, line));
             }
             return entries;
         }
@@ -177,12 +180,14 @@ namespace Mega.Tests.ProductGoals
         internal string Line { get; }
     }
 
-    // [Constraint] One lifecycle line: the prefix's identity and kind, and the printed fact.
+    // [Constraint] One lifecycle line: the prefix's identity, kind and nine-field finding, and the separate printed fact.
     internal sealed class TimelineLifecycle
     {
-        internal TimelineLifecycle(string identity, string kind, TimelineNode fact, string line) { Identity = identity; Kind = kind; Fact = fact; Line = line; }
+        internal TimelineLifecycle(string identity, string kind, TimelineNode observed, TimelineNode fact, string line)
+        { Identity = identity; Kind = kind; Observed = observed; Fact = fact; Line = line; }
         internal string Identity { get; }
         internal string Kind { get; }
+        internal TimelineNode Observed { get; }
         internal TimelineNode Fact { get; }
         internal string Line { get; }
     }
