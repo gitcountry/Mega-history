@@ -178,7 +178,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         }
 
         // [Constraint] scans exactly the captured committed prefix, from genesis. A match never ends validation;
-        //   only after end-offset, revision and tail digest agree may a null selected value establish absence.
+        //   only after end-offset, revision and tail digest agree, and the required keys are readable, may a null
+        //   selected value establish absence. A codec-admitted keyless command leaves sequence lookup unestablished.
         //   Header retains scalars, CommandSequence the latest replacement, FactIdentity the last exact append.
         //   No record arrays or counts are built. This still receives whole bytes and decodes each whole revision.
         internal static HistorySelected Select(byte[] content, ExecutionBinding binding, HistoryHead head, HistorySelection selection)
@@ -193,6 +194,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             LifecycleFact fact = null;
             ExecutionBinding stored = null;
             long highWater = 0;
+            bool selectionEstablished = true;
             long revision = 0;
             string previous = GenesisDigest;
             int offset = 0;
@@ -207,14 +209,19 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 highWater = Math.Max(highWater, delta.HighWater);
                 if (delta.Terminal != null) terminal = delta.Terminal;
                 if (delta.Closure != null) closure = delta.Closure;
-                if (selection.Kind == HistorySelectionKind.CommandSequence && delta.Command != null && delta.Command.Admission.Reference.Sequence == selection.Sequence) command = delta.Command;
+                if (selection.Kind == HistorySelectionKind.CommandSequence && delta.Command != null)
+                {
+                    if (delta.Command.Admission == null || delta.Command.Admission.Reference == null) selectionEstablished = false;
+                    else if (delta.Command.Admission.Reference.Sequence == selection.Sequence) command = delta.Command;
+                }
                 if (selection.Kind == HistorySelectionKind.FactIdentity && delta.Appended != null && string.Equals(delta.Appended.Identity, selection.Identity)) fact = delta.Appended;
                 revision = decoded.Revision;
                 previous = decoded.TailDigest;
                 offset = decoded.NextOffset;
             }
             if (revision != head.Revision || !string.Equals(previous, head.TailDigest)) return SelectionBroken(HistoryFrameStatus.Corrupt);
-            return new HistorySelected(HistoryFrameStatus.Valid, head, stored, activation, highWater, terminal, closure, command, fact, true);
+            return new HistorySelected(HistoryFrameStatus.Valid, head, stored, activation, highWater, terminal, closure,
+                selectionEstablished ? command : null, fact, selectionEstablished);
         }
 
         // [Constraint] the sole chunk/revision/body decoder shared by Fold and Select. The three seen flags retain

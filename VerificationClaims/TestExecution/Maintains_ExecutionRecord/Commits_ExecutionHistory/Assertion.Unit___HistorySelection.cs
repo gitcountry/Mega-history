@@ -92,6 +92,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 new HistoryHead(sample.Head.Revision, sample.Log.Length, HistoryFormat.GenesisDigest) })
                 AssertFailure(sample.Log, sample.Binding, wrong, Selections()[0], HistoryFrameStatus.Corrupt);
             AssertFailure(sample.Log, HistorySpecimen.Binding("C:\\history-query", "foreign"), sample.Head, Selections()[0], HistoryFrameStatus.Foreign);
+            HistorySelected empty = HistoryFormat.Select(new byte[0], sample.Binding, new HistoryHead(0, 0, HistoryFormat.GenesisDigest), Selections()[0]);
+            Assert.Equal(HistoryFrameStatus.Valid, empty.Status);
+            Assert.True(empty.SelectionEstablished);
+            Assert.Null(empty.Activation);
         }
 
         [Fact]
