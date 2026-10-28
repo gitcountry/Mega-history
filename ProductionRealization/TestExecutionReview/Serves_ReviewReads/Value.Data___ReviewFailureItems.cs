@@ -30,6 +30,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     //   Empty with NextIndex null. A present NextIndex strictly advances FromIndex, never an empty nonterminal spin.
     //   Missing is an original encoded missing list, with no total/items; unreadable or unestablished is Unavailable.
     //   Page-fit pressure is temporary Unavailable, never truncation, permanent refusal or an invented zero count.
+    //   Failure echoes the qualified ORIGINAL record, never the caller's expectation. Its ItemCount and Total agree,
+    //   both null when complete enumeration was not retained; a caller-supplied zero establishes no count.
     public sealed class ReviewFailureItemsPage
     {
         public ReviewFailureItemsPage(ReviewFailureItemsStatus status, PublicationFailure failure, long fromIndex,
