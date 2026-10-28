@@ -3,7 +3,7 @@ param(
   [Parameter(Mandatory = $true)][string]$OutputDirectory,
   [string]$OwnedRoot = 'C:\MW\t\j28',
   [string]$JobName = 'cx28-route-probe',
-  [ValidatePattern('^[0-9]{2}$')][string]$RunId = '08',
+  [ValidatePattern('^[0-9]{2}$')][string]$RunId = '09',
   [ValidateRange(30,300)][int]$ServeSeconds = 120
 )
 $ErrorActionPreference = 'Stop'
@@ -106,12 +106,18 @@ j.setSecurityRealm(SecurityRealm.NO_AUTHENTICATION)
 def strategy = new FullControlOnceLoggedInAuthorizationStrategy()
 strategy.setAllowAnonymousRead(true)
 j.setAuthorizationStrategy(strategy)
-def security = [useSecurity:j.isUseSecurity(), realm:j.securityRealm.class.name, strategy:j.authorizationStrategy.class.name,
-  anonymousRead:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Jenkins.READ),
-  anonymousAdmin:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Jenkins.ADMINISTER),
-  anonymousConfigure:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Item.CONFIGURE),
-  csrf:j.isUseCrumbs(), defaultCsp:System.getProperty('hudson.model.DirectoryBrowserSupport.CSP') == null, signup:j.securityRealm.allowsSignup(), accounts:accounts]
-if (!security.useSecurity || !security.anonymousRead || security.anonymousAdmin || security.anonymousConfigure || !security.csrf || !security.defaultCsp || security.signup) { throw new IllegalStateException('unexpected security profile: ' + security) }
+def securitySnapshot = { observedAccounts ->
+  [useSecurity:j.isUseSecurity(), realm:j.securityRealm.class.name, strategy:j.authorizationStrategy.class.name,
+    anonymousRead:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Jenkins.READ),
+    anonymousAdmin:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Jenkins.ADMINISTER),
+    anonymousConfigure:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Item.CONFIGURE),
+    csrf:j.isUseCrumbs(), defaultCsp:System.getProperty('hudson.model.DirectoryBrowserSupport.CSP') == null, signup:j.securityRealm.allowsSignup(), accounts:observedAccounts]
+}
+def requireSecurity = { snapshot ->
+  if (!snapshot.useSecurity || !snapshot.anonymousRead || snapshot.anonymousAdmin || snapshot.anonymousConfigure || !snapshot.csrf || !snapshot.defaultCsp || snapshot.signup || snapshot.realm != SecurityRealm.NO_AUTHENTICATION.class.name || snapshot.strategy != FullControlOnceLoggedInAuthorizationStrategy.class.name) { throw new IllegalStateException('unexpected security profile: ' + snapshot) }
+}
+def security = securitySnapshot(accounts)
+requireSecurity(security)
 j.setNumExecutors(1)
 JenkinsLocationConfiguration.get().setUrl('http://127.0.0.1:4179/')
 def config = new File(__CONFIG__)
@@ -143,6 +149,8 @@ Thread.startDaemon('cx28-jenkins-route-probe') {
       if (observed != (expected == 0 ? 'SUCCESS' : 'FAILURE')) { throw new IllegalStateException('unexpected build result ' + observed) }
     }
     report.accountsAfterBuilds = accountSnapshot()
+    report.securityAfterBuilds = securitySnapshot(report.accountsAfterBuilds)
+    requireSecurity(report.securityAfterBuilds)
     Files.write(resultPath, JsonOutput.prettyPrint(JsonOutput.toJson(report)).getBytes('UTF-8'), StandardOpenOption.CREATE_NEW)
     println('CX28_ROUTE_PROBE_BUILDS_COMPLETE ' + resultPath)
     // Finite read window for direct URL/hash checks; the same owned thread ends the controller afterward.
