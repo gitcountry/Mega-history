@@ -777,7 +777,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             Text(w, v.Identity);
             Enum(w, (int)v.Kind, LifecycleFactKindMembers);
             Enum(w, (int)v.Boundary, BoundaryKindMembers);
-            Enum(w, (int)v.Observation, BoundaryObservationKindMembers);
+            Enum(w, (int)v.Observation, ObservationMembers(Version));
             Enum(w, (int)v.Effect, ObservedEffectMembers);
             Enum(w, (int)v.Delivery, TerminalDeliveryStandingMembers);
             Text(w, v.ParticipantId);
@@ -808,7 +808,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             string identity = Text(s, r);
             var kind = (LifecycleFactKind)Enum(r, LifecycleFactKindMembers);
             var boundary = (BoundaryKind)Enum(r, BoundaryKindMembers);
-            var observation = (BoundaryObservationKind)Enum(r, version >= 4 ? BoundaryObservationKindMembers : 6);
+            var observation = (BoundaryObservationKind)Enum(r, ObservationMembers(version));
             var effect = (ObservedEffect)Enum(r, ObservedEffectMembers);
             var delivery = (TerminalDeliveryStanding)Enum(r, TerminalDeliveryStandingMembers);
             string participantId = Text(s, r);
@@ -1419,6 +1419,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private static ImmutableArray<T> Of<T>(T[] values, bool missing)
         {
             return missing ? default(ImmutableArray<T>) : ImmutableArray.Create(values);
+        }
+
+        private static int ObservationMembers(int version)
+        {
+            return version >= 4 ? BoundaryObservationKindMembers : 6;
         }
 
         private static void Enum(BinaryWriter w, int value, int members)

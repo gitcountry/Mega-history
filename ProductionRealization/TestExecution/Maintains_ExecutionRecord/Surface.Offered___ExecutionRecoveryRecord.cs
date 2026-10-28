@@ -1,5 +1,5 @@
-// ◆ What a recovery grant may record: boundary loss, the closing of command recording, and the cleanup it observed
-//   itself.
+// ◆ What a recovery grant may record: boundary loss, command-recording closure, its observed cleanup and neutral
+//   process observations.
 using System.Threading;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord

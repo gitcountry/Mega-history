@@ -873,13 +873,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
 
             byte[] literal5 = WithDigest(Hex("454E56494E46524D 05000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
             // [Constraint] the writer's own current bytes, pinned as a literal rather than derived from the production
-            //   constant, so a version change must be written here deliberately. Versions 1 to 5 stay valid reads of
+            //   constant, so a version change must be written here deliberately. Versions 1 to 6 stay valid reads of
             //   the identical body.
             byte[] literal6 = WithDigest(Hex("454E56494E46524D 06000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
+            byte[] literal7 = WithDigest(Hex("454E56494E46524D 07000000 0100000000000000 " + new string('0', 64) + " 3D000000 " + body));
             byte[] encoded = InventoryFormat.EncodeFrame(binding, 1, InventorySpecimen.Delta(), InventoryFormat.GenesisDigest);
 
-            Assert.Equal(literal6, encoded);
-            foreach (byte[] prior in new[] { literal, literal2, literal3, literal4, literal5 })
+            Assert.Equal(literal7, encoded);
+            foreach (byte[] prior in new[] { literal, literal2, literal3, literal4, literal5, literal6 })
                 Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.Fold(null, Genesis, prior, new InventoryHead(1, prior.Length, InventoryFormat.FrameDigest(prior)), binding).Status);
         }
 
@@ -895,17 +896,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
 
             byte[] literal5 = WithDigest(Hex("454E564948454144 05000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
             // [Constraint] the writer's own current head bytes, pinned as a literal rather than derived from the
-            //   production constant. Versions 1 to 5 stay valid reads of the identical body.
+            //   production constant. Versions 1 to 6 stay valid reads of the identical body.
             byte[] literal6 = WithDigest(Hex("454E564948454144 06000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
+            byte[] literal7 = WithDigest(Hex("454E564948454144 07000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail));
             byte[] beyond = Hex("454E564948454144 00000000 " + BindingBytes + " 0200000000000000 3412000000000000 " + tail);
             PutInt32(beyond, 8, InventoryFormat.Version + 1);
             byte[] encoded = InventoryFormat.EncodeHead(binding, new InventoryHead(2, 0x1234, tail));
             HeadDecoding decoded = InventoryFormat.DecodeHead(literal, binding);
 
-            Assert.Equal(literal6, encoded);
+            Assert.Equal(literal7, encoded);
             Assert.Equal(InventoryFrameStatus.Valid, decoded.Status);
             Assert.True(InventoryFormat.SameHead(new InventoryHead(2, 0x1234, tail), decoded.Head));
-            foreach (byte[] prior in new[] { literal2, literal3, literal4, literal5 })
+            foreach (byte[] prior in new[] { literal2, literal3, literal4, literal5, literal6 })
                 Assert.Equal(InventoryFrameStatus.Valid, InventoryFormat.DecodeHead(prior, binding).Status);
             // [Constraint] one past the highest written version is unsupported whatever that version is, so this
             //   control cannot go stale into a Valid read when the writer advances.
