@@ -149,10 +149,50 @@ namespace Mega.Tests.CooperationGuarantees
             ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(acquired.Grant, empty,
                 ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
             if (retired.Status != ProducerStatus.Retired) throw new InvalidOperationException("public empty producer retirement failed: " + retired.Status);
-            EvidenceAnswer inventory = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, Cut()), CancellationToken.None);
-            if (inventory.Status != EvidenceReadStatus.Found || inventory.Snapshot == null)
-                throw new InvalidOperationException("public inventory setup did not establish a readable record: " + inventory.Status);
+            EvidenceReadPage inventory = InventoryPage(binding, null, EvidenceReadSelection.ForSummary(), 0, Cut());
+            if (inventory.Summary == null)
+                throw new InvalidOperationException("public inventory setup did not establish a readable summary");
             return acquired.Grant;
+        }
+
+        // [Constraint] These page/work budgets are requests for this finite authored test corpus, not claims about
+        //   producer transfer ceilings. Every qualification keeps its original cut and releases its actual cursor.
+        internal EvidenceReadPage InventoryPage(ExecutionBinding binding, InventoryReadExpectation expected,
+            EvidenceReadSelection selection, long fromIndex, MonotonicCut cut)
+        {
+            EvidenceReadCursor cursor = null;
+            long pass = -1, offset = -1;
+            try
+            {
+                while (!cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp)))
+                {
+                    EvidenceAnswer answer = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, expected, selection, fromIndex,
+                        new SourceReadPageBudget(1, 1048576), new SourceReadWorkBudget(8388608), cursor, cut), CancellationToken.None);
+                    if (answer != null && answer.Progress != null && answer.Progress.Continuation != null) cursor = answer.Progress.Continuation;
+                    if (answer != null && answer.Page != null && answer.Page.Continuation != null) cursor = answer.Page.Continuation;
+                    if (cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp))) throw new InvalidOperationException("public inventory read outlasted its cut");
+                    if (answer != null && answer.Status == EvidenceReadStatus.Ready)
+                    {
+                        EvidenceReadPage page = answer.Page;
+                        InventoryReadPin pin = page == null ? null : page.Pin;
+                        if (pin == null || pin.Binding == null || pin.Binding.Root == null ||
+                            pin.Binding.Root.Identity != binding.Root.Identity || pin.Binding.ExecutionId != binding.ExecutionId ||
+                            pin.Binding.ActivationId != binding.ActivationId || page.Selection == null || page.Selection.Kind != selection.Kind ||
+                            page.FromIndex != fromIndex || pin.Revision < 0 || pin.CommittedEndOffset < 0 || string.IsNullOrEmpty(pin.TailDigest) ||
+                            expected != null && expected.ExactPin != null && (pin.Revision != expected.ExactPin.Revision ||
+                                pin.CommittedEndOffset != expected.ExactPin.CommittedEndOffset || pin.TailDigest != expected.ExactPin.TailDigest))
+                            throw new InvalidOperationException("public inventory read returned a foreign selection or prefix");
+                        return page;
+                    }
+                    if (answer == null || answer.Status != EvidenceReadStatus.Scanning || answer.Progress == null || cursor == null ||
+                        string.IsNullOrEmpty(cursor.Token) || answer.Progress.CompletedPasses < pass ||
+                        answer.Progress.CompletedPasses == pass && answer.Progress.NextInputOffset <= offset)
+                        throw new InvalidOperationException("public inventory read failed or did not advance");
+                    pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
+                }
+                throw new InvalidOperationException("public inventory read outlasted its cut");
+            }
+            finally { if (cursor != null) Inventory.Read.ReleaseEvidenceRead(cursor); }
         }
 
         // [Constraint] These are explicit public producer input vectors. They establish record/read/format fidelity,
@@ -303,12 +343,27 @@ namespace Mega.Tests.CooperationGuarantees
                 throw new InvalidOperationException("public normal end did not retain terminal");
             CloseRecordingAnswer closed = Record.History.CloseCommandRecording(new CloseRecordingRequest(grant, At(BaseTick + 40000001), Cut()), CancellationToken.None);
             if (closed.Status != CloseRecordingStatus.Closed) throw new InvalidOperationException("public command closure failed: " + closed.Status);
-            EvidenceAnswer snapshot = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, Cut()), CancellationToken.None);
-            foreach (ProducerSummary producer in snapshot.Snapshot.Producers)
+            MonotonicCut readCut = Cut();
+            EvidenceReadPage summary = InventoryPage(grant.Binding, null, EvidenceReadSelection.ForSummary(), 0, readCut);
+            var expected = new InventoryReadExpectation(summary.Pin, 0);
+            long from = 0;
+            while (true)
             {
-                if (producer.Standing == ProducerStanding.Retired) continue;
-                ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(grant, producer.Producer, ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
-                if (retired.Status != ProducerStatus.Retired) throw new InvalidOperationException("public producer retirement failed: " + retired.Status);
+                EvidenceReadPage page = InventoryPage(grant.Binding, expected, EvidenceReadSelection.ForProducers(), from, readCut);
+                if (page.Producers.IsDefault || page.Producers.Length > 1 ||
+                    page.End != SourcePageEnd.Complete && page.End != SourcePageEnd.More)
+                    throw new InvalidOperationException("public producer page was not qualified");
+                foreach (ProducerSummary producer in page.Producers)
+                {
+                    if (producer == null) throw new InvalidOperationException("public producer page held an absent row");
+                    if (producer.Standing == ProducerStanding.Retired) continue;
+                    ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(grant, producer.Producer, ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
+                    if (retired.Status != ProducerStatus.Retired) throw new InvalidOperationException("public producer retirement failed: " + retired.Status);
+                }
+                if (page.End == SourcePageEnd.Complete) break;
+                if (page.Producers.Length == 0 || from > long.MaxValue - page.Producers.Length)
+                    throw new InvalidOperationException("public producer page did not advance");
+                from += page.Producers.Length;
             }
             // [Constraint] No capture-removal owner ran in this public producer fixture. Keep the auxiliary duty;
             //   never claim Finish/RemoveExecutionFrames established removal merely because no capture was started.

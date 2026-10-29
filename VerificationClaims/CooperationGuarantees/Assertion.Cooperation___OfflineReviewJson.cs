@@ -259,9 +259,24 @@ namespace Mega.Tests.CooperationGuarantees
                 owner.Gap(grant);
                 JobRef job = owner.FailedPreSubmitJob(grant, failed.Fact.Admission.Reference);
                 SourceManifest manifest = owner.Publish(grant);
-                EvidenceAnswer inventory = owner.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, owner.Cut()), CancellationToken.None);
-                Assert.Equal(EvidenceReadStatus.Found, inventory.Status);
-                Assert.Contains(inventory.Snapshot.OpenCleanup, duty => duty.Kind == CleanupKind.TemporaryFrames && !duty.Done);
+                var readCut = owner.Cut();
+                EvidenceReadPage summary = owner.InventoryPage(grant.Binding, null, EvidenceReadSelection.ForSummary(), 0, readCut);
+                var expectedInventory = new InventoryReadExpectation(summary.Pin, 0);
+                long cleanupFrom = 0;
+                bool temporaryFramesOwed = false;
+                while (true)
+                {
+                    EvidenceReadPage page = owner.InventoryPage(grant.Binding, expectedInventory, EvidenceReadSelection.ForOpenCleanup(), cleanupFrom, readCut);
+                    Assert.False(page.Cleanup.IsDefault);
+                    Assert.InRange(page.Cleanup.Length, 0, 1);
+                    Assert.True(page.End == SourcePageEnd.Complete || page.End == SourcePageEnd.More);
+                    foreach (CleanupDuty duty in page.Cleanup)
+                        temporaryFramesOwed |= duty != null && duty.Kind == CleanupKind.TemporaryFrames && !duty.Done;
+                    if (page.End == SourcePageEnd.Complete) break;
+                    Assert.NotEmpty(page.Cleanup);
+                    cleanupFrom = checked(cleanupFrom + page.Cleanup.Length);
+                }
+                Assert.True(temporaryFramesOwed);
                 using (JsonDocument overview = Json(owner.Read("overview", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId, "--format", "json")))
                 {
                     JsonElement answer = overview.RootElement.GetProperty("answer");
