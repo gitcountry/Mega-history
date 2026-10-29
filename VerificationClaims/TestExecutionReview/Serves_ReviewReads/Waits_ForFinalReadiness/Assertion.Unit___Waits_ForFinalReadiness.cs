@@ -15,6 +15,21 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 {
     public sealed class Waits_ForFinalReadinessUnitTest
     {
+        private static readonly ReviewReadLimits Limits = new ReviewReadLimits(2, 16000000, 128, 1048576,
+            8000000, 7, 65536, 65536, 65536, 65536, 262144);
+        // [Constraint] pure read-binding guard only, not admission of a durable non-ASCII execution id.
+        [Fact]
+        public void FinalWaitBinding_KeepsAsciiAliases_WithoutUnicodeRootOrActivationCaseWidening()
+        {
+            var root = new StorageRoot("root-key");
+            var key = new ExecutionBinding(root, "exec-k", "activation");
+            Assert.True(BoundedFinalWait.SameBinding(key, new ExecutionBinding(root, "EXEC-K", "activation")));
+            Assert.False(BoundedFinalWait.SameBinding(key, new ExecutionBinding(root, "exec-\u212A", "activation")));
+            Assert.False(BoundedFinalWait.SameBinding(key, new ExecutionBinding(new StorageRoot("ROOT-KEY"),
+                "exec-k", "activation")));
+            Assert.False(BoundedFinalWait.SameBinding(key, new ExecutionBinding(root, "exec-k", "ACTIVATION")));
+        }
+
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
         private static readonly ExecutionBinding A = RecordAnswers.Binding("exec-a1", "act-a");
         private static readonly ExecutionBinding B = RecordAnswers.Binding("exec-b2", "act-b");
@@ -28,6 +43,23 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             _reads = new ScriptedRecordReads(_clock);
         }
 
+        [Fact]
+        public void WaitForFinalization_TooSmallDeclaredProfileReadsNothing_AndASufficientProfileKeepsTheSameSelection()
+        {
+            _reads.Script(A, RecordAnswers.Published(A));
+            var small = new ReviewReadLimits(1, 1024, 128, 1048576, 8000000, 7,
+                65536, 65536, 65536, 65536, 262144);
+            var request = new FinalWaitRequest(ImmutableArray.Create(A), Seconds(10), Seconds(1));
+            FinalWaitAnswer pressure = UnitFactory.Create(_reads, _reads, _clock, small)
+                .WaitForFinalization(request, CancellationToken.None);
+            Assert.Equal(FinalWaitExit.InvalidOrReportFailure, pressure.Exit);
+            Assert.Empty(pressure.Readiness);
+            AssertNothingReadOrWaited();
+            FinalWaitAnswer healthy = Wait(request, CancellationToken.None);
+            Assert.Equal(FinalWaitExit.Ready, healthy.Exit);
+            Assert.Equal(ReadinessKind.Published, Assert.Single(healthy.Readiness).Kind);
+        }
+
         private FinalWaitAnswer Wait(TimeSpan budget, TimeSpan poll, params ExecutionBinding[] selection)
         {
             return Wait(new FinalWaitRequest(ImmutableArray.Create(selection), budget, poll), CancellationToken.None);
@@ -35,7 +67,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
         private FinalWaitAnswer Wait(FinalWaitRequest request, CancellationToken cancellation)
         {
-            IFinalWait wait = UnitFactory.Create(_reads, _reads, _clock);
+            IFinalWait wait = UnitFactory.Create(_reads, _reads, _clock, Limits);
             return wait.WaitForFinalization(request, cancellation);
         }
 
@@ -289,7 +321,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
                 var reads = new ScriptedRecordReads(clock);
                 reads.Script(A, RecordAnswers.Published(A));
                 reads.Catalog = request => listing;
-                IFinalWait wait = UnitFactory.Create(reads, reads, clock);
+                IFinalWait wait = UnitFactory.Create(reads, reads, clock, Limits);
 
                 FinalWaitAnswer answer = wait.WaitForFinalization(new FinalWaitRequest(ImmutableArray.Create(A), Seconds(2), Seconds(1)), CancellationToken.None);
 
@@ -435,7 +467,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             var clock = new SteppingClock();
             var reads = new ScriptedRecordReads(clock);
             reads.Script(A, RecordAnswers.Published(A));
-            IFinalWait wait = UnitFactory.Create(reads, reads, clock);
+            IFinalWait wait = UnitFactory.Create(reads, reads, clock, Limits);
             FinalWaitAnswer zero = wait.WaitForFinalization(new FinalWaitRequest(ImmutableArray.Create(A), TimeSpan.Zero, Seconds(1)), CancellationToken.None);
 
             Assert.Equal(FinalWaitExit.DeadlineUnresolved, zero.Exit);
@@ -448,8 +480,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         public void UnitFactoryCreate_BuildsANewWorkingWaitOnEachCall()
         {
             _reads.Script(A, RecordAnswers.Published(A));
-            IFinalWait first = UnitFactory.Create(_reads, _reads, _clock);
-            IFinalWait second = UnitFactory.Create(_reads, _reads, _clock);
+            IFinalWait first = UnitFactory.Create(_reads, _reads, _clock, Limits);
+            IFinalWait second = UnitFactory.Create(_reads, _reads, _clock, Limits);
 
             Assert.NotSame(first, second);
             Assert.Equal(FinalWaitExit.Ready, first.WaitForFinalization(new FinalWaitRequest(ImmutableArray.Create(A), Seconds(600), Seconds(1)), CancellationToken.None).Exit);

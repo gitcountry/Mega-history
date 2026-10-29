@@ -20,21 +20,42 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
     internal sealed class ExecutionDiscovery : ILocateExecutions
     {
         private readonly IInvocationRead _invocations;
-
-        
         private readonly IReadinessObservation _readiness;
+        private readonly ReviewReadLimits _limits;
+        private readonly LocationAdmission _admission;
 
-        internal ExecutionDiscovery(IInvocationRead invocations, IReadinessObservation readiness)
+        internal ExecutionDiscovery(IInvocationRead invocations, IReadinessObservation readiness, ReviewReadLimits limits)
         {
-            _invocations = invocations;
-
-
-            _readiness = readiness;
+            if (limits == null || limits.MaxConcurrentReads < 1 || limits.MaxRetainedBytesPerRead < 1 ||
+                limits.MaxPageItems < 1 || limits.CatalogTransferBytes < 1 || limits.ReadinessTransferBytes < 1)
+                throw new ArgumentException("positive matching location profile required", nameof(limits));
+            _invocations = invocations; _readiness = readiness; _limits = limits;
+            _admission = new LocationAdmission(limits.MaxConcurrentReads);
         }
 
         public LocateAnswer LocateExecutions(LocateRequest request, CancellationToken cancellation)
         {
             if (request == null) return Empty(LocateStatus.Refused);
+            if (!Fits(request.MaxItems) || !_admission.TryEnter()) return Empty(LocateStatus.Unavailable);
+            try { return LocateAdmitted(request, cancellation); }
+            finally { _admission.Leave(); }
+        }
+
+        // [Constraint] keep the complete catalog page and all returned readiness graphs, plus both output-array
+        //   copies/wrappers. Reservation exit transfers caller ownership; it does not reclaim those immutable graphs.
+        private bool Fits(int count)
+        {
+            if (count < 1) return true;
+            if (count > _limits.MaxPageItems) return false;
+            long remaining = _limits.MaxRetainedBytesPerRead - 8192;
+            if (remaining < _limits.CatalogTransferBytes) return false;
+            remaining -= _limits.CatalogTransferBytes;
+            return remaining / count >= _limits.ReadinessTransferBytes &&
+                remaining / count - _limits.ReadinessTransferBytes >= 128;
+        }
+
+        private LocateAnswer LocateAdmitted(LocateRequest request, CancellationToken cancellation)
+        {
             EnumerateResult page = _invocations.EnumerateExecutions(new EnumerateRequest(request.Root, request.Selector, request.MaxItems, request.MaxBytes, request.Continuation, request.Cut), cancellation);
             if (page == null) return Empty(LocateStatus.Unavailable);
             switch (page.Status)
@@ -49,6 +70,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             }
 
             int count = page.Items.IsDefault ? 0 : page.Items.Length;
+            if (count > request.MaxItems || !Fits(count)) return Empty(LocateStatus.Unavailable);
             var located = new LocatedExecution[count];
             for (int i = 0; i < count; i++)
             {

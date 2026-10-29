@@ -18,7 +18,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
     public sealed class ReadinessObservationUnitTest
     {
         private static readonly ReviewReadLimits Options = new ReviewReadLimits(2, 16000000, 1, 4000000,
-            8000000, 7, 65536, 65536, 65536);
+            8000000, 7, 65536, 65536, 65536, 65536, 16000000);
 
         private static ReadinessOwners Owners()
         {
@@ -120,7 +120,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(summary.Page.Pin, request.Selection,
                     0, ImmutableArray.Create(job), SourcePageEnd.Complete, null), null, null, SourceReadIssue.None);
             var small = new ReviewReadLimits(2, 4 * 65536 + 8192 + 80, 1, 4000000, 8000000, 7,
-                65536, 65536, 65536);
+                65536, 65536, 65536, 65536, 16000000);
             var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
             var narrow = new ReadinessReader(owners, owners, owners, new ReadinessRules(), clock, small);
             Assert.Equal(ReadinessKind.Unavailable, narrow.Observe(summary.Page.Pin.Binding, cut,

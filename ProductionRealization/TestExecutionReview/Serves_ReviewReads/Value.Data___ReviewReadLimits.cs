@@ -11,13 +11,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     {
         public ReviewReadLimits(int maxConcurrentReads, long maxRetainedBytesPerRead, int maxPageItems,
             long maxPagePayloadBytes, long sourceQuantumBytes, int sourceQuantumRevisions,
-            long historyTransferBytes, long inventoryTransferBytes, long publicationTransferBytes)
+            long historyTransferBytes, long inventoryTransferBytes, long publicationTransferBytes,
+            long catalogTransferBytes, long readinessTransferBytes)
         {
             MaxConcurrentReads = maxConcurrentReads; MaxRetainedBytesPerRead = maxRetainedBytesPerRead;
             MaxPageItems = maxPageItems; MaxPagePayloadBytes = maxPagePayloadBytes;
             SourceQuantumBytes = sourceQuantumBytes; SourceQuantumRevisions = sourceQuantumRevisions;
             HistoryTransferBytes = historyTransferBytes; InventoryTransferBytes = inventoryTransferBytes;
             PublicationTransferBytes = publicationTransferBytes;
+            CatalogTransferBytes = catalogTransferBytes; ReadinessTransferBytes = readinessTransferBytes;
         }
         public int MaxConcurrentReads { get; }
         public long MaxRetainedBytesPerRead { get; }
@@ -28,5 +30,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public long HistoryTransferBytes { get; }
         public long InventoryTransferBytes { get; }
         public long PublicationTransferBytes { get; }
+        public long CatalogTransferBytes { get; }
+        public long ReadinessTransferBytes { get; }
     }
 }
