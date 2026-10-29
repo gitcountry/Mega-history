@@ -29,14 +29,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private int _chunkReads;
         private int _acting;
         private int _maximumActing;
-        private int _readTokens;
 
         internal int Commits { get { lock (_sync) return _commits; } }
         internal int HeadReads { get { lock (_sync) return _headReads; } }
         internal int ChunkReads { get { lock (_sync) return _chunkReads; } }
         internal int MaximumConcurrentCommits { get { lock (_sync) return _maximumActing; } }
         internal HistoryHeadStatus? ReadAnswer { get; set; }
-        public string NewReadToken() { lock (_sync) return "read-" + (++_readTokens).ToString(System.Globalization.CultureInfo.InvariantCulture); }
+        public string NewReadToken() { return Guid.NewGuid().ToString("N"); }
 
         // [Constraint] controlled delivery: runs inside each head read, before it answers, so a case can move the clock
         //   or withdraw the call while the read is in progress; it never chooses the read's answer.
@@ -82,19 +81,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 if (ReadAnswer.HasValue) return new HistoryHeadRead(ReadAnswer.Value, null);
                 HistoryHead head;
                 return _heads.TryGetValue(Key(binding), out head) ? new HistoryHeadRead(HistoryHeadStatus.Found, head) : new HistoryHeadRead(HistoryHeadStatus.Absent, null);
-            }
-        }
-
-        public HistoryChunks ReadChunks(ExecutionBinding binding, HistoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
-        {
-            lock (_sync)
-            {
-                _chunkReads++;
-                byte[] log;
-                if (!_logs.TryGetValue(Key(binding), out log) || log.Length < head.EndOffset) return new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
-                byte[] content = new byte[head.EndOffset - fromOffset];
-                Array.Copy(log, fromOffset, content, 0, content.Length);
-                return new HistoryChunks(HistoryChunksStatus.Found, content, head.EndOffset);
             }
         }
 

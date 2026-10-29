@@ -15,10 +15,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     {
         HistoryHeadRead ReadHead(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] whole revisions of the committed region from fromOffset (a revision boundary) up to head's
-        //   EndOffset: at least one revision, then more while maxBytes allows; never a byte past EndOffset.
-        HistoryChunks ReadChunks(ExecutionBinding binding, HistoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
-
         // [Constraint] one whole bounded chunk frame, from a frame boundary, never beyond the captured end.
         //   Budget means the next frame cannot fit maxBytes; it is not damage and allocates no payload. All native
         //   reads join and honor the original cut before each submission. No whole-revision exception to maxBytes.
@@ -26,7 +22,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         // [Constraint] publishes revision expected.Revision + 1 from its chunk frames, chained to expected; a null
         //   expected means no head is published yet, and head(0) is published first. The grant's write tail covers this
-        //   admitted mutating operation and its cleanup only. ReadHead and ReadChunks need no write grant and may run
+        //   admitted mutating operation and its cleanup only. ReadHead and ReadFrames need no write grant and may run
         //   after release; a read never itself makes a new effect permission.
         HistoryCommit Commit(WriterGrant grant, ExecutionBinding binding, HistoryHead expected, byte[] chunks, MonotonicCut cut, CancellationToken cancellation);
 
@@ -53,7 +49,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     }
 
     // [Constraint] Corrupt: the log is shorter than the published end, or a chunk header there is not valid. Content
-    //   holds whole revisions only and ends at NextOffset.
+    //   holds one whole chunk frame and ends at NextOffset; Budget carries no Content or progress.
     internal enum HistoryChunksStatus { Found, Corrupt, Unavailable, Expired, Budget }
 
     internal sealed class HistoryChunks
