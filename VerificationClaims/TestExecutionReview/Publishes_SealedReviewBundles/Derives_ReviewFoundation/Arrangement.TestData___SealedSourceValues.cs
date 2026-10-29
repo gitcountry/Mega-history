@@ -57,7 +57,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Derives_R
 
         internal static SealedExecution Execution(TerminalSnapshot terminal, ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events, ExternalReferences references = null)
         {
-            return new SealedExecution(40, references ?? new ExternalReferences("run-12", "test-page-3", "attempt-2"), terminal, commands, events);
+            return new SealedExecution(new LegacySealedExecutionHeader(40, references ?? new ExternalReferences("run-12", "test-page-3", "attempt-2"), terminal));
         }
 
         internal static FrozenPolicyResolution ResolvedPolicy()
@@ -93,7 +93,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Derives_R
 
         internal static ManifestEntry Entry(string itemId, EvidenceSourceKind source, SealedPayload payload, bool reviewCopy, ObservationTime captured, params ItemUse[] uses)
         {
-            return new ManifestEntry(Item(itemId), Producer(source), Occurrence("occ-" + itemId, captured), ImmutableArray.Create(uses), payload, reviewCopy);
+            var item = Item(itemId);
+            return new ManifestEntry(item, Producer(source), Occurrence("occ-" + itemId, captured),
+                new ItemUseSummary(item, ItemUseSetStanding.Present, uses.Length, null, null), payload, reviewCopy);
         }
 
         internal static EvidenceGap Gap(string gapId, GapKind kind, EvidenceSourceKind source, EvidenceRequirement requirement, ObservationTime from, ObservationTime to, EvidenceRequirement? obligationRequirement = null)
@@ -130,7 +132,11 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Derives_R
         internal static SourceManifest Source(SealedExecution execution, ImmutableArray<ManifestEntry> entries, ImmutableArray<SealedJob> jobs, ImmutableArray<TriggerFact> triggers,
             FrozenPolicyResolution policy, Completeness completeness, ImmutableArray<EvidenceGap> gaps, string digest = ManifestDigest)
         {
-            return new SourceManifest(ExecutionId, digest, 41, entries, jobs, triggers, policy, new SampleSeriesReference(120, "series-chain-digest", 33), completeness, gaps, execution);
+            var binding = new Mega.TestExecution.Enforces_SingleExecutionWriter.ExecutionBinding(new Mega.TestExecution.Enforces_SingleExecutionWriter.StorageRoot("source"), ExecutionId, "activation");
+            return new SourceManifest(new SealedSourceReference(binding, digest, 41, 6),
+                new SealedSourceCounts(null, null, entries.IsDefault ? (long?)null : entries.Length,
+                    jobs.IsDefault ? (long?)null : jobs.Length, triggers.IsDefault ? (long?)null : triggers.Length,
+                    gaps.IsDefault ? (long?)null : gaps.Length), policy, new SampleSeriesReference(120, "series-chain-digest", 33), completeness, execution);
         }
 
         internal static SourceManifest Sealed(TerminalOutcome outcome, ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events)

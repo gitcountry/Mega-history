@@ -13,6 +13,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         internal readonly List<OpenSourceRequest> Opened = new List<OpenSourceRequest>();
         internal readonly List<PayloadRequest> Payloads = new List<PayloadRequest>();
         internal readonly List<ReadSeriesRequest> SeriesPages = new List<ReadSeriesRequest>();
+        internal readonly List<ReadSourcePageRequest> SourcePages = new List<ReadSourcePageRequest>();
+        internal readonly List<SourceReadCursor> Released = new List<SourceReadCursor>();
+        internal Func<ReadSourcePageRequest, SourcePageAnswer> OnReadSourcePage;
         internal Func<OpenSourceRequest, SourceAnswer> OnOpenSource;
         internal Func<PayloadRequest, PayloadAnswer> OnReadPayload;
         internal Func<ReadSeriesRequest, SeriesAnswer> OnReadSeries;
@@ -38,6 +41,16 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             if (OnOpenSource == null) throw new InvalidOperationException("OpenSource was not arranged.");
             return OnOpenSource(request);
         }
+
+        public SourcePageAnswer ReadSourcePage(ReadSourcePageRequest request, CancellationToken cancellation)
+        {
+            Calls.Add("ReadSourcePage"); SourcePages.Add(request);
+            if (OnReadSourcePage == null) throw new InvalidOperationException("ReadSourcePage was not arranged.");
+            return OnReadSourcePage(request);
+        }
+        public void ReleaseSourceRead(SourceReadCursor cursor) { Released.Add(cursor); }
+        public void ReleaseEvidenceRead(EvidenceReadCursor cursor)
+        { if (cursor != null) throw new InvalidOperationException("No evidence cursor was issued by this case."); }
 
         public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation)
         {

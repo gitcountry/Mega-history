@@ -202,7 +202,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
     }
 
     // [Constraint] only the selected source/array arms are present; unselected default arrays are not empty ledgers.
-    //   Original row order/content survives; More has a cursor, Complete none. No page is a whole foundation.
+    //   Original row order/content survives; More has a cursor bound to the NEXT ordinal (FromIndex plus selected
+    //   array length), and that length is positive. Scanning resumes its unchanged requested ordinal. Complete has no
+    //   cursor. Later pages keep source/parent/page limits/selector and the original lease; no page is a foundation.
     public sealed class PublicationPage
     {
         public PublicationPage(PublicationRef publication, long fromIndex, ImmutableArray<TimelineEntry> timeline,

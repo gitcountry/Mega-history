@@ -29,11 +29,15 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         void ReleasePublicationRead(PublicationReadCursor cursor);
 
         // [Constraint] ReadPublishedSeries [REQ-016, REQ-043]: Return a bounded page of the bundle's verified resource
-        //   series; Absent when nothing was published.
+        //   series; Absent when nothing was published. Qualification may examine the complete original files under
+        //   this call's adequate original Cut, with owner memory/concurrency admission and bounded retained output/
+        //   stream buffers; it promises no resumable fixed-input quantum. FromIndex selects output, not hash progress.
         SeriesAnswer ReadPublishedSeries(ReadSeriesRequest request, CancellationToken cancellation);
 
         // [Constraint] ReadPublishedPayload [REQ-011, REQ-043]: Return bounded bytes of the bundle's verified copy of
-        //   one sealed entry, checked against its sealed binding.
+        //   one sealed entry, checked against its sealed binding. The same proportional complete-file/original-Cut
+        //   qualification law applies; Offset selects output, never qualification progress. No bytes are usable before
+        //   full original digest qualification. Foundation/page operations retain their separate work/progress laws.
         PayloadAnswer ReadPublishedPayload(PayloadRequest request, CancellationToken cancellation);
     }
 }

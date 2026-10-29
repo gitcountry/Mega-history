@@ -19,12 +19,12 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             long maxTotalPublicationResidentBytes, int maxTimelineRunRows,
             out IReviewPublication publish, out IPublicationRead read)
         {
-            PublicationStore store = new PublicationStore(publicationRoot, writeTail, time, readAdmissionLimits,
+            PublicationStore store = new PublicationStore(publicationRoot, writeTail, time, projection, readAdmissionLimits,
                 maxActivePublications, maxPublicationResidentBytes, maxTotalPublicationResidentBytes);
             VerifiedSourceCopy copy = new VerifiedSourceCopy(evidence, projection, store, sourcePageBudget,
                 sourceWorkBudget, maxSourceReturnedDecodedBytes, maxTimelineRunRows);
             publish = copy;
-            read = copy;
+            read = store;
         }
     }
 }
