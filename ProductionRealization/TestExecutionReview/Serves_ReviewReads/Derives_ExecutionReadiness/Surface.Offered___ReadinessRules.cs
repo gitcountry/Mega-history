@@ -1,4 +1,5 @@
 // ◆ Pure readiness derivation from the three owners' read answers.
+using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
@@ -17,6 +18,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         //   history; Unavailable(ReadFailed) for a failed read; Unavailable(ExpectedRecordMissing) only for a record
         //   its own surviving reference pins: the history under a frozen activation, a payload under a sealed entry
         //   (O88).
-        Readiness Derive(ReadExecutionResult history, EvidenceAnswer evidence, PublicationAnswer publication);
+        // [Constraint] Ready inputs contain qualified summaries only. PendingJobs is the complete ordered set at
+        //   that inventory pin, with the qualified pending count unchanged; default or disagreement is unreadable,
+        //   never empty. This rule performs no read, clock observation or acquisition.
+        Readiness Derive(ReadExecutionResult history, EvidenceAnswer evidence, PublicationAnswer publication,
+            ImmutableArray<PendingJob> pendingJobs);
     }
 }

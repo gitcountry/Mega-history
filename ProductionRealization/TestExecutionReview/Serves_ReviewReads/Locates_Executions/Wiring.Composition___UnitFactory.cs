@@ -13,9 +13,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
     public static class UnitFactory
     {
         // [Constraint] the execution discovery.
-        public static ILocateExecutions Create(IInvocationRead invocations, IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, IReadinessRules readiness)
+        public static ILocateExecutions Create(IInvocationRead invocations, IReadinessObservation readiness, ReviewReadLimits limits)
         {
-            return new ExecutionDiscovery(invocations, history, evidence, publication, readiness);
+            return new ExecutionDiscovery(invocations, readiness, limits);
         }
     }
 }

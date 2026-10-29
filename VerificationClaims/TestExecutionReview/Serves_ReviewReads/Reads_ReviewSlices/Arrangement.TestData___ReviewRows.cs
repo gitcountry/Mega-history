@@ -2,6 +2,7 @@
 //   each field set only where a case constrains it, so an unknown field is exactly the one a case leaves null.
 using System;
 using System.Collections.Immutable;
+using System.Collections.Generic;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -11,6 +12,62 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
+    // [Constraint] Per-case original use rows are explicit owner input, separate from the compact public header.
+    //   Capture copies only test-owned membership; it does not derive a filter result or production qualification.
+    internal sealed class ReviewItemRows
+    {
+        private readonly List<KeyValuePair<EvidenceReference, ImmutableArray<ItemUse>>> _rows =
+            new List<KeyValuePair<EvidenceReference, ImmutableArray<ItemUse>>>();
+        internal IndexEntry Entry(string itemId, ItemUse[] uses, string producer = "producer-frames", string session = null,
+            long? capturedTick = 200, string domain = ReviewRows.Domain, SealedPayload payload = SealedPayload.Present)
+        {
+            EvidenceReference item = ReviewRows.Item(itemId);
+            var occurrence = new SourceOccurrence("occ-" + itemId, session == null ? null : new ObservedSession(session, 1),
+                capturedTick == null ? null : ReviewRows.At(capturedTick.Value, domain), false, new ContentBinding(item.Length, item.Sha256));
+            ImmutableArray<ItemUse> actual = uses == null ? default(ImmutableArray<ItemUse>) : ImmutableArray.Create(uses);
+            Set(item, actual);
+            return new IndexEntry(item, producer == null ? null : ReviewRows.Producer(producer), occurrence,
+                Summary(item, actual), payload, true);
+        }
+        internal static ItemUseSummary Summary(EvidenceReference item, ImmutableArray<ItemUse> uses)
+        {
+            bool still = false, video = !uses.IsDefaultOrEmpty;
+            if (!uses.IsDefault) foreach (ItemUse use in uses)
+            { still |= use != null && use.Role == ItemRole.AdmittedStill; video &= use != null && use.Role == ItemRole.VideoInput; }
+            return new ItemUseSummary(item, uses.IsDefault ? ItemUseSetStanding.Missing : ItemUseSetStanding.Present,
+                uses.IsDefault ? (long?)null : uses.Length, uses.IsDefault ? (bool?)null : still, uses.IsDefault ? (bool?)null : video);
+        }
+        internal void Set(EvidenceReference item, ImmutableArray<ItemUse> uses)
+        {
+            for (int at = 0; at < _rows.Count; at++)
+                if (Same(_rows[at].Key, item)) { _rows[at] = new KeyValuePair<EvidenceReference, ImmutableArray<ItemUse>>(item, uses); return; }
+            _rows.Add(new KeyValuePair<EvidenceReference, ImmutableArray<ItemUse>>(item, uses));
+        }
+        internal ImmutableArray<ItemUse> Get(EvidenceReference item)
+        {
+            foreach (var row in _rows) if (Same(row.Key, item)) return row.Value;
+            throw new InvalidOperationException("use rows were not scripted for this exact parent");
+        }
+        internal ReviewItemRows Capture()
+        {
+            var copy = new ReviewItemRows();
+            foreach (var row in _rows) copy._rows.Add(row);
+            return copy;
+        }
+        private static bool Same(EvidenceReference a, EvidenceReference b)
+        {
+            if (a == null || b == null || a.ExecutionId.Length != b.ExecutionId.Length) return false;
+            for (int at = 0; at < a.ExecutionId.Length; at++)
+            {
+                char x = a.ExecutionId[at], y = b.ExecutionId[at];
+                if (x >= 'A' && x <= 'Z') x = (char)(x + 32);
+                if (y >= 'A' && y <= 'Z') y = (char)(y + 32);
+                if (x != y) return false;
+            }
+            return a.ItemId == b.ItemId && a.InventoryRevision == b.InventoryRevision && a.Generation == b.Generation &&
+                a.Length == b.Length && a.Sha256 == b.Sha256;
+        }
+    }
     internal static class ReviewRows
     {
         internal const string ExecutionId = "exec-r7";
@@ -68,13 +125,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         internal static ItemUse Use(ItemRole role, long? commandSequence = null, string windowId = "")
         {
             return new ItemUse(role, EvidenceRequirement.Required, commandSequence == null ? null : CommandRef(commandSequence.Value), windowId, null);
-        }
-
-        internal static IndexEntry Entry(string itemId, ItemUse[] uses, string producer = "producer-frames", string session = null, long? capturedTick = 200, string domain = Domain, SealedPayload payload = SealedPayload.Present)
-        {
-            EvidenceReference item = Item(itemId);
-            var occurrence = new SourceOccurrence("occ-" + itemId, session == null ? null : new ObservedSession(session, 1), capturedTick == null ? null : At(capturedTick.Value, domain), false, new ContentBinding(item.Length, item.Sha256));
-            return new IndexEntry(item, producer == null ? null : Producer(producer), occurrence, ImmutableArray.Create(uses), payload, true);
         }
 
         internal static SealedJob Job(string jobId, string triggerId, EvidenceReference output, params EvidenceReference[] frames)

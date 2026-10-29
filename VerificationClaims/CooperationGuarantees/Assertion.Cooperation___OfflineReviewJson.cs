@@ -101,7 +101,13 @@ namespace Mega.Tests.CooperationGuarantees
         {
             OfflineReviewJsonCase.WithCase(owner =>
             {
-                string[] values = { null, "", "\"\\\t\r\n\u0000", "literal\\uD800", "\u00E9\U0001F680", "\uD800", "\uDC00" };
+                string[] values = { null, "", "\"\\\t\r\n\u0000", "literal\\uD800", "\u00E9\U0001F680", "\uD800", "\uDC00",
+                    new string('a', 1023) + "\U0001F680" + new string('\u0000', 4097),
+                    new string('\uD800', 3070), new string('\uD800', 3071), new string('\uD800', 3072) };
+                string[] tokens = { "none", "\"\"", "\"\\\"\\\\\\t\\r\\n\\u{0}\"", "\"literal\\\\uD800\"",
+                    "\"\\u{E9}\\u{1F680}\"", "\"\\u{D800}\"", "\"\\u{DC00}\"",
+                    "\"" + new string('a', 1023) + "\\u{1F680}" + Repeat("\\u{0}", 4097) + "\"",
+                    "\"" + Repeat("\\u{D800}", 3070) + "\"", "\"" + Repeat("\\u{D800}", 3071) + "\"", "\"" + Repeat("\\u{D800}", 3072) + "\"" };
                 for (int i = 0; i < values.Length; i++)
                 {
                     string text = values[i];
@@ -125,6 +131,76 @@ namespace Mega.Tests.CooperationGuarantees
                         Assert.Equal(JsonValueKind.Null, observations.GetProperty("details")[0].GetProperty("cells")[1].ValueKind);
                         Assert.False(meaning.TryGetProperty("protectedInputDigest", out JsonElement excluded));
                     }
+                    ReviewCommand plain = owner.Read("rows", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId,
+                        "--max-items", "100", "--format", "text");
+                    Assert.True(plain.Launch.NormalCompletion && plain.Launch.ExitCode == 0, plain.Describe());
+                    Assert.Contains(" fields [ \"\" " + tokens[i] + " none ]", plain.Output);
+                    Assert.Contains(" message " + tokens[i] + " omitted-bytes 19", plain.Output);
+                }
+            });
+        }
+
+        [Fact]
+        public void ReviewOutput_PreservesLongLifecycleQuotedFieldsAndRawClockDomainThroughThePublicRecord()
+        {
+            OfflineReviewJsonCase.WithCase(owner =>
+            {
+                WriterGrant grant = owner.Seed("lifecycle-text", new ExternalReferences("lifecycle", "long fields", "attempt"));
+                string value = new string('x', 1025) + "\u00E9\U0001F680\uD800";
+                string token = "\"" + new string('x', 1025) + "\\u{E9}\\u{1F680}\\u{D800}\"";
+                var at = OfflineReviewJsonCase.At(OfflineReviewJsonCase.BaseTick + 12);
+                var source = new Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime(value, at.SourceKnown, at.SourceTick,
+                    at.ReceiptTick, at.UtcDisposition, at.UtcBefore, at.UtcAfter, at.Shape, at.Precision);
+                var fact = new LifecycleFact("lifecycle-field-control", LifecycleFactKind.BoundaryObservation, BoundaryKind.Encoder,
+                    BoundaryObservationKind.Unknown, ObservedEffect.Unknown, TerminalDeliveryStanding.None, value, null, null,
+                    at, source, at, OwnClosureScope.Session, new ObservedSession(value, 9007199254740995),
+                    new ObservedSession(value, 7), null, 0);
+                LifecycleAnswer written = owner.Record.History.RecordLifecycle(new LifecycleRequest(grant, fact, owner.Cut()), CancellationToken.None);
+                Assert.Equal(LifecycleStatus.Accepted, written.Status);
+                ReviewCommand plain = owner.Read("rows", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId,
+                    "--max-items", "100", "--format", "text");
+                Assert.True(plain.Launch.NormalCompletion && plain.Launch.ExitCode == 0, plain.Describe());
+                Assert.Contains(" participant-id " + token + " participant none command none source " + token + " false ", plain.Output);
+                Assert.Contains(" closure-scope Session closure-target ( id " + token + " occurrence 9007199254740995 ) session ( id " + token + " occurrence 7 ) authority-end none", plain.Output);
+                using (JsonDocument document = Json(Rows(owner, grant)))
+                {
+                    JsonElement lifecycle = document.RootElement.GetProperty("answer").GetProperty("timeline")[0].GetProperty("lifecycle");
+                    Assert.Equal(value, Text(lifecycle.GetProperty("participantId")));
+                    Assert.Equal(value, Text(lifecycle.GetProperty("source").GetProperty("clockDomain")));
+                    Assert.Equal(value, Text(lifecycle.GetProperty("closureTarget").GetProperty("sessionId")));
+                    Assert.Equal("9007199254740995", lifecycle.GetProperty("closureTarget").GetProperty("occurrence").GetString());
+                    Assert.Equal(value, Text(lifecycle.GetProperty("session").GetProperty("sessionId")));
+                }
+                Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
+            });
+        }
+
+        [Fact]
+        public void ReviewOutput_RefusesAFailedStageCreationWithoutStdoutOrOverwritingItsParent_ThenProgresses()
+        {
+            OfflineReviewJsonCase.WithCase(owner =>
+            {
+                WriterGrant grant = owner.Seed("stage-parent-collision", new ExternalReferences("stage", "owned parent", "attempt"));
+                string blocked = Path.Combine(owner.Root, "occupied-stage-parent");
+                byte[] sentinel = { 13, 17, 23, 31 };
+                File.WriteAllBytes(blocked, sentinel);
+                foreach (string format in new[] { "json", "text" })
+                {
+                    ReviewCommand failed = owner.ReadWithTemporaryRoot(blocked, "overview", "--execution", grant.Binding.ExecutionId,
+                        grant.Binding.ActivationId, "--format", format);
+                    Assert.True(failed.Launch.NormalCompletion && failed.Launch.ExitCode == 2, failed.Describe());
+                    Assert.Empty(failed.RawOutput);
+                    Assert.Contains("mega: refused:", failed.Error);
+                    Assert.Contains(format == "json" ? "JSON error output failed" : "review rendering or output threw", failed.Error);
+                    Assert.Equal(sentinel, File.ReadAllBytes(blocked));
+                    Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
+                    ReviewCommand healthy = owner.Read("overview", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId,
+                        "--format", format);
+                    Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.ExitCode == 0, healthy.Describe());
+                    if (format == "json") using (JsonDocument document = Json(healthy))
+                        Assert.Equal("Found", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
+                    else Assert.Contains("overview: Found", healthy.Output);
+                    Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
                 }
             });
         }
@@ -413,6 +489,13 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(1, document.RootElement.GetProperty("schemaVersion").GetInt32());
             Assert.Equal(exit, document.RootElement.GetProperty("entryExit").GetInt32());
             return document;
+        }
+
+        private static string Repeat(string token, int count)
+        {
+            var text = new StringBuilder();
+            for (int i = 0; i < count; i++) text.Append(token);
+            return text.ToString();
         }
 
         private static ReviewCommand Rows(OfflineReviewJsonCase owner, WriterGrant grant)

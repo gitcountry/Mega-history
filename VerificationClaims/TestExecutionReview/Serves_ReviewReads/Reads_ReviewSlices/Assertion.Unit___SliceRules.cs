@@ -3,9 +3,13 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.Tests.TestFacilities.Controls_TestTime;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 using Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices;
@@ -15,7 +19,44 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
     public sealed class SliceRulesUnitTest
     {
-        private const string Source = "F:manifest-1";
+        private readonly ReviewItemRows _items = new ReviewItemRows();
+
+        // [Constraint] pure boundary vectors, not admission of durable non-ASCII identities or malformed source.
+        [Fact]
+        public void ExactReferences_KeepEveryQualifiedField_AndOnlyExecutionIdsFoldAsciiCase()
+        {
+            var item = new EvidenceReference("exec-k", "item", 7, "generation", 100, ReviewRows.Hex('a'));
+            Assert.True(ReviewBindings.Item(item, new EvidenceReference("EXEC-K", "item", 7, "generation", 100, ReviewRows.Hex('a'))));
+            Assert.False(ReviewBindings.Item(item, new EvidenceReference("exec-\u212A", "item", 7, "generation", 100, ReviewRows.Hex('a'))));
+            Assert.False(ReviewBindings.Item(item, new EvidenceReference("exec-k", "item", 7, "other", 100, ReviewRows.Hex('a'))));
+            Assert.False(ReviewBindings.Item(item, new EvidenceReference("exec-k", "item", 7, "generation", 101, ReviewRows.Hex('a'))));
+            Assert.False(ReviewBindings.Item(item, new EvidenceReference("exec-k", "item", 8, "generation", 100, ReviewRows.Hex('a'))));
+            Assert.False(ReviewBindings.Item(item, new EvidenceReference("exec-k", "item", 7, "generation", 100, ReviewRows.Hex('b'))));
+            Assert.False(ReviewBindings.Command(new CommandReference("exec-k", "admission", 3), new CommandReference("exec-k", "admission", 4)));
+            Assert.False(ReviewBindings.Job(new JobRef("exec-k", "job", "trigger", 7), new JobRef("exec-k", "job", "other-trigger", 7)));
+            var binding = new ExecutionBinding(new StorageRoot("root"), "exec-k", "activation");
+            Assert.True(ReviewBindings.Binding(binding, new ExecutionBinding(new StorageRoot("root"), "EXEC-K", "activation")));
+            Assert.False(ReviewBindings.Binding(binding, new ExecutionBinding(new StorageRoot("ROOT"), "exec-k", "activation")));
+            Assert.False(ReviewBindings.Binding(binding, new ExecutionBinding(new StorageRoot("root"), "exec-k", "ACTIVATION")));
+        }
+
+        [Fact]
+        public void Slice_MissingEmptyAndMalformedUsesStayDistinct_WhileCompleteUnknownHeaderPagesEstablishIndependentMatches()
+        {
+            var rows = new Rows(_items);
+            rows.Index.Add(_items.Entry("missing", null));
+            rows.Index.Add(_items.Entry("empty", new ItemUse[0]));
+            rows.Index.Add(_items.Entry("malformed", new ItemUse[] { null }));
+            IndexEntry actual = _items.Entry("actual", new[] { ReviewRows.Use(ItemRole.AdmittedStill),
+                ReviewRows.Use(ItemRole.VideoInput, 8, "window-hit") });
+            var unknown = new ItemUseSummary(actual.Item, ItemUseSetStanding.Unknown, null, null, null);
+            rows.Index.Add(new IndexEntry(actual.Item, actual.Producer, actual.Occurrence, unknown, actual.Payload, actual.ReviewCopy));
+            ReviewSlice slice = rows.Slice(ReviewRows.Filter(8, 8, roles: new[] { ItemRole.AdmittedStill }, windows: new[] { "window-hit" }));
+            Assert.Equal(ReviewStatus.Found, slice.Status);
+            Assert.Same(actual.Item, Assert.Single(slice.Index).Item);
+            Assert.Same(unknown, slice.Index[0].UseSummary); Assert.Null(unknown.Count);
+            Assert.Equal(2, slice.UnknownExcluded);
+        }
 
         private sealed class Rows
         {
@@ -24,14 +65,58 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             internal readonly List<SealedJob> Jobs = new List<SealedJob>();
             internal readonly List<TriggerFact> Triggers = new List<TriggerFact>();
             internal readonly List<EvidenceGap> Gaps = new List<EvidenceGap>();
-
-            internal ReviewSlice Slice(ReviewFilter filter, int maxItems = 1000, int list = 0, int row = 0, bool final = true)
+            internal ImmutableArray<ItemSummary> LiveItems;
+            internal ImmutableArray<JobSummary> LiveJobs;
+            internal readonly ExecutionBinding Binding = new ExecutionBinding(new StorageRoot("root-rules"), ReviewRows.ExecutionId, "act-rules");
+            private readonly ScriptedReviewOwners _owners;
+            private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
+            private int _version = 200;
+            private static readonly ReviewReadLimits Limits = new ReviewReadLimits(2, 32000000, 1000, 4000000,
+                8000000, 7, 65536, 65536, 65536, 65536, 65536);
+            internal Rows(ReviewItemRows items) { _owners = new ScriptedReviewOwners(items); }
+            internal ReviewItemUsesPage Uses(ReviewSlice slice, EvidenceReference item)
             {
-                return SliceRules.Slice(ReviewStatus.Found, final, Source, SliceRules.FilterDigest(filter), filter, maxItems, list, row,
-                    Timeline.ToImmutableArray(), Index.ToImmutableArray(), Jobs.ToImmutableArray(), Triggers.ToImmutableArray(), Gaps.ToImmutableArray());
+                return UnitFactory.Create(_owners, _owners, _owners, _owners, _clock, Limits).ReadItemUses(
+                    new ReadReviewItemUsesRequest(Binding, slice.ItemSource, item, 0, 1000, 4000000,
+                        new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30))), CancellationToken.None);
+            }            internal ReviewSlice Slice(ReviewFilter filter, int maxItems = 1000, string continuation = null, bool final = true)
+            {
+                long version = ++_version;
+                _owners.Timeline = Timeline.ToImmutableArray(); _owners.Index = Index.ToImmutableArray();
+                _owners.PublishedJobs = Jobs.ToImmutableArray(); _owners.Triggers = Triggers.ToImmutableArray(); _owners.PublishedGaps = Gaps.ToImmutableArray();
+                var commands = new List<CommandFact>(); var events = new List<LifecycleFact>();
+                foreach (TimelineEntry row in Timeline) if (row.Kind == TimelineEntryKind.Command) commands.Add(row.Command); else events.Add(row.Lifecycle);
+                _owners.Commands = commands.ToImmutableArray(); _owners.Events = events.ToImmutableArray();
+                var items = new List<ItemSummary>();
+                foreach (IndexEntry row in Index) items.Add(new ItemSummary(row.Item, row.Producer, row.Occurrence, row.UseSummary,
+                    row.Payload == SealedPayload.Retired, row.Payload == SealedPayload.Retired));
+                _owners.Items = LiveItems.IsDefault ? items.ToImmutableArray() : LiveItems;
+                var jobs = new List<JobSummary>();
+                foreach (SealedJob row in Jobs) jobs.Add(new JobSummary(row.Job, row.Producer, row.TriggerClass, row.Disposition,
+                    PendingReason.None, row.VerifiedOutput, row.Failure, row.Windows, null, row.Attempts));
+                _owners.Jobs = LiveJobs.IsDefault ? jobs.ToImmutableArray() : LiveJobs;
+                _owners.Gaps = Gaps.ToImmutableArray();
+                var historyPin = new ExecutionHistoryPin(Binding, version, 1000 + version,
+                    version.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
+                _owners.History = new ReadExecutionResult(new ExecutionReadPage(historyPin, ExecutionReadSelection.ForSummary(),
+                    new ExecutionSummary(null, null, null, commands.Count, commands.Count, events.Count, null, false)));
+                var inventoryPin = new InventoryReadPin(Binding, version, 2000 + version,
+                    (1000 + version).ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
+                _owners.Evidence = new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(inventoryPin, EvidenceReadSelection.ForSummary(),
+                    new EvidenceSummary(EvidenceStage.Open, null, null, null, Completeness.Unknown,
+                        new EvidenceReadCounts(0, _owners.Items.Length, Gaps.Count, _owners.Jobs.Length, null, 0))), null, null, SourceReadIssue.None);
+                var publication = new PublicationRef(ReviewRows.ExecutionId, "rules", "manifest-1", new PublishedFile("foundation", 900, ReviewRows.Hex('a')), 1, 4);
+                _owners.Publication = new PublicationAnswer(final ? PublicationReadStatus.Found : PublicationReadStatus.Absent,
+                    final ? publication : null, null, null, PublicationReadIssue.None);
+                _owners.Foundation = new FoundationAnswer(PublicationReadStatus.Found, new ReviewHeader(publication, ContentKind.Success,
+                    new ExecutionSpine(ReviewRows.ExecutionId, null, null, null, null, Completeness.Complete),
+                    new PublishedReviewCounts(Timeline.Count, Index.Count, Jobs.Count, Triggers.Count, Gaps.Count, 0), null, null), null, PublicationReadIssue.None);
+                _owners.Capture();
+                IReviewRead subject = UnitFactory.Create(_owners, _owners, _owners, _owners, _clock, Limits);
+                return subject.ReadReview(new ReadReviewRequest(Binding, filter, maxItems, continuation,
+                    new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30))), CancellationToken.None);
             }
         }
-
         private static string[] CommandIds(ReviewSlice slice)
         {
             var ids = new List<string>();
@@ -73,14 +158,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void Slice_MatchesEachListByItsCommandContext_AndCountsRowsWithNone_ForANarrowedSequenceRange()
         {
-            var rows = new Rows();
+            var rows = new Rows(_items);
             rows.Timeline.Add(ReviewRows.Command(5, 10));
             rows.Timeline.Add(ReviewRows.Command(9, 20));
             rows.Timeline.Add(ReviewRows.Lifecycle("life-5", 11, 5));
             rows.Timeline.Add(ReviewRows.Lifecycle("life-none", 12));
-            rows.Index.Add(ReviewRows.Entry("item-5", new[] { ReviewRows.Use(ItemRole.AdmittedStill, 5) }));
-            rows.Index.Add(ReviewRows.Entry("item-9", new[] { ReviewRows.Use(ItemRole.AdmittedStill, 9) }));
-            rows.Index.Add(ReviewRows.Entry("item-none", new[] { ReviewRows.Use(ItemRole.Diagnostic) }));
+            rows.Index.Add(_items.Entry("item-5", new[] { ReviewRows.Use(ItemRole.AdmittedStill, 5) }));
+            rows.Index.Add(_items.Entry("item-9", new[] { ReviewRows.Use(ItemRole.AdmittedStill, 9) }));
+            rows.Index.Add(_items.Entry("item-none", new[] { ReviewRows.Use(ItemRole.Diagnostic) }));
             rows.Jobs.Add(ReviewRows.Job("job-5", "trigger-x", null, ReviewRows.Item("item-5")));
             rows.Jobs.Add(ReviewRows.Job("job-9", "trigger-y", null, ReviewRows.Item("item-9")));
             rows.Triggers.Add(ReviewRows.Trigger("trigger-9", 9));
@@ -103,9 +188,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void Slice_ReturnsEveryRowCountingNothing_WhenTheFilterConstrainsNothing()
         {
-            var rows = new Rows();
+            var rows = new Rows(_items);
             rows.Timeline.Add(ReviewRows.Lifecycle("life-none", 12, null, null, null));
-            rows.Index.Add(ReviewRows.Entry("item-none", new[] { ReviewRows.Use(ItemRole.Diagnostic) }, null, null, null));
+            rows.Index.Add(_items.Entry("item-none", new[] { ReviewRows.Use(ItemRole.Diagnostic) }, null, null, null));
             rows.Triggers.Add(ReviewRows.Trigger("trigger-none", null, null));
             rows.Gaps.Add(ReviewRows.Gap("gap-1", null, null));
 
@@ -123,15 +208,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void Slice_SelectsRowsOfTheSession_AndCountsRowsWithNoKnownSession()
         {
-            var rows = new Rows();
+            var rows = new Rows(_items);
             rows.Timeline.Add(ReviewRows.Command(1, 1, "session-1"));
             rows.Timeline.Add(ReviewRows.Command(2, 2, "session-2"));
             rows.Timeline.Add(ReviewRows.Command(3, 3));
             rows.Timeline.Add(ReviewRows.Lifecycle("life-s1", 4, null, "session-1"));
             rows.Timeline.Add(ReviewRows.Lifecycle("life-none", 5));
-            rows.Index.Add(ReviewRows.Entry("item-s1", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", "session-1"));
-            rows.Index.Add(ReviewRows.Entry("item-s2", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", "session-2"));
-            rows.Index.Add(ReviewRows.Entry("item-none", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
+            rows.Index.Add(_items.Entry("item-s1", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", "session-1"));
+            rows.Index.Add(_items.Entry("item-s2", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", "session-2"));
+            rows.Index.Add(_items.Entry("item-none", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
             rows.Triggers.Add(ReviewRows.Trigger("trigger-2", 2));
             rows.Gaps.Add(ReviewRows.Gap("gap-1"));
 
@@ -149,14 +234,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void Slice_SelectsRowsWithinTheBoundsOfTheSameClockDomain_AndCountsOtherDomainsAndMissingTimes()
         {
-            var rows = new Rows();
+            var rows = new Rows(_items);
             rows.Timeline.Add(ReviewRows.Command(1, 1, null, 210));
             rows.Timeline.Add(ReviewRows.Command(2, 2, null, 410));
             rows.Timeline.Add(ReviewRows.Command(3, 3, null, 250, "clock-other"));
-            rows.Index.Add(ReviewRows.Entry("item-150", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", null, 150));
-            rows.Index.Add(ReviewRows.Entry("item-250", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", null, 250));
-            rows.Index.Add(ReviewRows.Entry("item-other", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", null, 250, "clock-other"));
-            rows.Index.Add(ReviewRows.Entry("item-none", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", null, null));
+            rows.Index.Add(_items.Entry("item-150", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", null, 150));
+            rows.Index.Add(_items.Entry("item-250", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", null, 250));
+            rows.Index.Add(_items.Entry("item-other", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", null, 250, "clock-other"));
+            rows.Index.Add(_items.Entry("item-none", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", null, null));
             rows.Triggers.Add(ReviewRows.Trigger("trigger-in", null, 290));
             rows.Gaps.Add(ReviewRows.Gap("gap-overlapping", 150, 220));
             rows.Gaps.Add(ReviewRows.Gap("gap-before", 100, 150));
@@ -173,9 +258,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void Slice_CountsEveryTimedRowAsUnknown_UnderABoundOfUnestablishedDomain()
         {
-            var rows = new Rows();
+            var rows = new Rows(_items);
             rows.Timeline.Add(ReviewRows.Command(1, 1, null, 210));
-            rows.Index.Add(ReviewRows.Entry("item-250", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", null, 250));
+            rows.Index.Add(_items.Entry("item-250", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, "producer-frames", null, 250));
 
             ReviewSlice slice = rows.Slice(ReviewRows.Filter(capturedFrom: ReviewRows.At(200, "")));
 
@@ -189,11 +274,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void Slice_ReturnsEntriesOfTheRole_WithTheirJobsAndTriggers_AndNoTimelineOrGaps()
         {
-            var rows = new Rows();
+            var rows = new Rows(_items);
             rows.Timeline.Add(ReviewRows.Command(1, 1));
-            rows.Index.Add(ReviewRows.Entry("still-1", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
-            rows.Index.Add(ReviewRows.Entry("frame-1", new[] { ReviewRows.Use(ItemRole.VideoInput) }));
-            rows.Index.Add(ReviewRows.Entry("no-uses", new ItemUse[0]));
+            rows.Index.Add(_items.Entry("still-1", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
+            rows.Index.Add(_items.Entry("frame-1", new[] { ReviewRows.Use(ItemRole.VideoInput) }));
+            rows.Index.Add(_items.Entry("no-uses", new ItemUse[0]));
             rows.Jobs.Add(ReviewRows.Job("job-still", "trigger-still", null, ReviewRows.Item("still-1")));
             rows.Jobs.Add(ReviewRows.Job("job-frame", "trigger-frame", null, ReviewRows.Item("frame-1")));
             rows.Triggers.Add(ReviewRows.Trigger("trigger-still", 1, 400, null, "job-still"));
@@ -207,20 +292,51 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(new[] { "job-still" }, JobIds(slice));
             Assert.Equal(new[] { "trigger-still" }, TriggerIds(slice));
             Assert.Empty(slice.Gaps);
-            Assert.Equal(1, slice.UnknownExcluded);
+            Assert.Equal(0, slice.UnknownExcluded);
+        }
+
+        // [Constraint] complete Empty has a known negative existential role/window result. Missing/Unknown or a
+        //   malformed use cannot establish that negative; a later matching use still satisfies the existential.
+        //   Sequence retains its separate no-command-context => Unknown rule.
+        [Fact]
+        public void Uses_RetainsMissingVersusEmptyAndMalformedKnowledge_AcrossBoundedPages()
+        {
+            ReviewFilter filter = ReviewRows.Filter(from: 2, to: 3, roles: new[] { ItemRole.AdmittedStill },
+                windows: new[] { "wanted-window" });
+            UseSelection empty = SliceRules.StartUses(ItemUseSetStanding.Present);
+            Assert.Equal(SliceRules.NoMatch, SliceRules.RoleState(empty));
+            Assert.Equal(SliceRules.NoMatch, SliceRules.WindowState(empty));
+            Assert.Equal(SliceRules.Unknown, SliceRules.UsesSequenceState(empty));
+            foreach (ItemUseSetStanding standing in new[] { ItemUseSetStanding.Missing, ItemUseSetStanding.Unknown })
+            {
+                UseSelection missing = SliceRules.StartUses(standing);
+                Assert.Equal(SliceRules.Unknown, SliceRules.RoleState(missing));
+                Assert.Equal(SliceRules.Unknown, SliceRules.WindowState(missing));
+            }
+            UseSelection malformed = SliceRules.AccumulateUses(filter, empty,
+                ImmutableArray.Create<ItemUse>(null, new ItemUse((ItemRole)99, EvidenceRequirement.Required, null, null, null)));
+            Assert.Equal(SliceRules.Unknown, SliceRules.RoleState(malformed));
+            Assert.Equal(SliceRules.Unknown, SliceRules.WindowState(malformed));
+            UseSelection rolePage = SliceRules.AccumulateUses(filter, malformed,
+                ImmutableArray.Create(ReviewRows.Use(ItemRole.AdmittedStill, 2, "other-window")));
+            UseSelection windowPage = SliceRules.AccumulateUses(filter, rolePage,
+                ImmutableArray.Create(ReviewRows.Use(ItemRole.Diagnostic, null, "wanted-window")));
+            Assert.Equal(SliceRules.Match, SliceRules.RoleState(windowPage));
+            Assert.Equal(SliceRules.Match, SliceRules.WindowState(windowPage));
+            Assert.Equal(SliceRules.Match, SliceRules.UsesSequenceState(windowPage));
         }
 
         [Fact]
         public void Slice_SelectsEntriesByProducerWindowAndSealedAvailability_AndCountsLiveAvailabilityAsUnknown()
         {
-            var rows = new Rows();
-            rows.Index.Add(ReviewRows.Entry("present-a", new[] { ReviewRows.Use(ItemRole.VideoInput, null, "window-1") }, "producer-a"));
-            rows.Index.Add(ReviewRows.Entry("retired-b", new[] { ReviewRows.Use(ItemRole.VideoInput, null, "window-2") }, "producer-b", null, 200, ReviewRows.Domain, SealedPayload.Retired));
+            var rows = new Rows(_items);
+            rows.Index.Add(_items.Entry("present-a", new[] { ReviewRows.Use(ItemRole.VideoInput, null, "window-1") }, "producer-a"));
+            rows.Index.Add(_items.Entry("retired-b", new[] { ReviewRows.Use(ItemRole.VideoInput, null, "window-2") }, "producer-b", null, 200, ReviewRows.Domain, SealedPayload.Retired));
 
             Assert.Equal(new[] { "present-a" }, ItemIds(rows.Slice(ReviewRows.Filter(producers: new[] { "producer-a" }))));
             Assert.Equal(new[] { "retired-b" }, ItemIds(rows.Slice(ReviewRows.Filter(windows: new[] { "window-2" }))));
             Assert.Equal(new[] { "retired-b" }, ItemIds(rows.Slice(ReviewRows.Filter(availability: new[] { SealedPayload.Retired }))));
-            ReviewSlice live = rows.Slice(ReviewRows.Filter(availability: new[] { SealedPayload.Retired }), 1000, 0, 0, false);
+            ReviewSlice live = rows.Slice(ReviewRows.Filter(availability: new[] { SealedPayload.Retired }), 1000, null, false);
             Assert.Empty(live.Index);
             Assert.Equal(2, live.UnknownExcluded);
         }
@@ -230,12 +346,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void Slice_ReturnsTheTriggersCommandEntriesJobsAndFootageGap_WhenTriggerIdsAreSet()
         {
-            var rows = new Rows();
+            var rows = new Rows(_items);
             rows.Timeline.Add(ReviewRows.Command(3, 3));
             rows.Timeline.Add(ReviewRows.Command(4, 4));
-            rows.Index.Add(ReviewRows.Entry("frame-1", new[] { ReviewRows.Use(ItemRole.VideoInput) }));
-            rows.Index.Add(ReviewRows.Entry("video-1", new[] { ReviewRows.Use(ItemRole.VideoOutput) }));
-            rows.Index.Add(ReviewRows.Entry("frame-2", new[] { ReviewRows.Use(ItemRole.VideoInput) }));
+            rows.Index.Add(_items.Entry("frame-1", new[] { ReviewRows.Use(ItemRole.VideoInput) }));
+            rows.Index.Add(_items.Entry("video-1", new[] { ReviewRows.Use(ItemRole.VideoOutput) }));
+            rows.Index.Add(_items.Entry("frame-2", new[] { ReviewRows.Use(ItemRole.VideoInput) }));
             rows.Jobs.Add(ReviewRows.Job("job-1", "trigger-1", ReviewRows.Item("video-1"), ReviewRows.Item("frame-1")));
             rows.Jobs.Add(ReviewRows.Job("job-2", "trigger-2", null, ReviewRows.Item("frame-2")));
             rows.Triggers.Add(ReviewRows.Trigger("trigger-1", 3, 400, "gap-footage-1", "job-1"));
@@ -257,7 +373,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void Slice_AddsATriggerRelatingToAReturnedCommand()
         {
-            var rows = new Rows();
+            var rows = new Rows(_items);
             rows.Timeline.Add(ReviewRows.Command(5, 5, "session-1"));
             rows.Triggers.Add(ReviewRows.Trigger("trigger-5", 5));
 
@@ -271,9 +387,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void Slice_ReturnsOnlyTheMatchingGaps_WhenGapsOnly()
         {
-            var rows = new Rows();
+            var rows = new Rows(_items);
             rows.Timeline.Add(ReviewRows.Command(1, 1));
-            rows.Index.Add(ReviewRows.Entry("item-1", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
+            rows.Index.Add(_items.Entry("item-1", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
             rows.Jobs.Add(ReviewRows.Job("job-1", "trigger-1", null, ReviewRows.Item("item-1")));
             rows.Triggers.Add(ReviewRows.Trigger("trigger-1", 1));
             rows.Gaps.Add(ReviewRows.Gap("gap-early", 100, 150));
@@ -298,12 +414,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void Slice_PagesEveryMatchingRowOnceInListOrder_AndCountsUnknownsAcrossPagesOnce()
         {
-            var rows = new Rows();
+            var rows = new Rows(_items);
             rows.Timeline.Add(ReviewRows.Command(1, 1));
             rows.Timeline.Add(ReviewRows.Lifecycle("life-none", 2));
             rows.Timeline.Add(ReviewRows.Command(2, 3));
-            rows.Index.Add(ReviewRows.Entry("item-1", new[] { ReviewRows.Use(ItemRole.AdmittedStill, 1) }));
-            rows.Index.Add(ReviewRows.Entry("item-none", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
+            rows.Index.Add(_items.Entry("item-1", new[] { ReviewRows.Use(ItemRole.AdmittedStill, 1) }));
+            rows.Index.Add(_items.Entry("item-none", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
             rows.Triggers.Add(ReviewRows.Trigger("trigger-2", 2));
             rows.Jobs.Add(ReviewRows.Job("job-1", "trigger-x", null, ReviewRows.Item("item-1")));
             rows.Gaps.Add(ReviewRows.Gap("gap-1"));
@@ -316,9 +432,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             string continuation = null;
             do
             {
-                int list = SliceRules.ResumeList(continuation);
-                int row = SliceRules.ResumeRow(continuation);
-                ReviewSlice page = rows.Slice(filter, 2, list, row);
+                ReviewSlice page = rows.Slice(filter, 2, continuation);
                 Assert.True(page.Timeline.Length + page.Index.Length + page.Triggers.Length + page.Jobs.Length + page.Gaps.Length <= 2);
                 seen.AddRange(CommandIds(page));
                 seen.AddRange(ItemIds(page));
@@ -327,7 +441,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 seen.AddRange(GapIds(page));
                 unknown += page.UnknownExcluded;
                 continuation = page.Continuation;
-                if (continuation != null) Assert.Equal(SliceRules.ContinuationCheck.Resume, SliceRules.Check(continuation, Source, SliceRules.FilterDigest(filter)));
+                if (continuation != null) Assert.True(ReviewContinuation.Parse(continuation, rows.Binding).Valid);
                 pages++;
             } while (continuation != null && pages < 10);
 
@@ -337,46 +451,52 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(3, unknown);
         }
 
-        // [Constraint] P4: the continuation names an unfiltered row position, so rows appended to the current or a
-        //   later list after a page was served are still reached, and no row is served twice. A row appended to an
-        //   earlier list than the continuation's is not revisited by that traversal.
+        // [Constraint] rr2 deliberately replaces append-visible continuation with the exact captured prefixes;
+        //   the append stimulus remains, and a fresh traversal separately observes the new rows.
         [Fact]
-        public void Slice_ResumesAtTheSameRow_AfterLiveListsAppend()
+        public void Slice_ResumesThePinnedPrefix_AfterLiveListsAppend()
         {
-            var rows = new Rows();
-            rows.Index.Add(ReviewRows.Entry("item-1", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
-            rows.Index.Add(ReviewRows.Entry("item-2", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
+            var rows = new Rows(_items);
+            rows.Index.Add(_items.Entry("item-1", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
+            rows.Index.Add(_items.Entry("item-2", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
             ReviewFilter filter = ReviewRows.Filter();
-            ReviewSlice first = rows.Slice(filter, 1, 0, 0, false);
-            rows.Index.Add(ReviewRows.Entry("item-3", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
+            ReviewSlice first = rows.Slice(filter, 1, null, false);
+            rows.Index.Add(_items.Entry("item-3", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }));
             rows.Gaps.Add(ReviewRows.Gap("gap-new"));
 
-            ReviewSlice second = rows.Slice(filter, 10, SliceRules.ResumeList(first.Continuation), SliceRules.ResumeRow(first.Continuation), false);
+            ReviewSlice second = rows.Slice(filter, 10, first.Continuation, false);
 
             Assert.Equal(new[] { "item-1" }, ItemIds(first));
-            Assert.Equal(new[] { "item-2", "item-3" }, ItemIds(second));
-            Assert.Equal(new[] { "gap-new" }, GapIds(second));
+            Assert.Equal(new[] { "item-2" }, ItemIds(second));
+            Assert.Empty(second.Gaps);
+            ReviewSlice fresh = rows.Slice(filter, 10, null, false);
+            Assert.Equal(new[] { "item-1", "item-2", "item-3" }, ItemIds(fresh));
+            Assert.Equal(new[] { "gap-new" }, GapIds(fresh));
         }
 
         // [Constraint] P4: a continuation is bound to its filter's digest and its source; anything else is not resumed.
         [Fact]
         public void Check_ResumesOnlyItsOwnSourceAndFilter_AndRejectsMalformedTokens()
         {
-            string digest = SliceRules.FilterDigest(ReviewRows.Filter(1, 9));
-            string other = SliceRules.FilterDigest(ReviewRows.Filter(1, 8));
-            string token = "rr1|" + Source + "|" + digest + "|1|7";
-
-            Assert.Equal(SliceRules.ContinuationCheck.Fresh, SliceRules.Check(null, Source, digest));
-            Assert.Equal(SliceRules.ContinuationCheck.Resume, SliceRules.Check(token, Source, digest));
-            Assert.Equal(1, SliceRules.ResumeList(token));
-            Assert.Equal(7, SliceRules.ResumeRow(token));
-            Assert.Equal(SliceRules.ContinuationCheck.ForeignFilter, SliceRules.Check(token, Source, other));
-            Assert.Equal(SliceRules.ContinuationCheck.ForeignSource, SliceRules.Check(token, SliceRules.LiveSource(new ExecutionBinding(new StorageRoot("root-s"), "exec-s", "act-s")), digest));
-            string[] malformed = { "rr2|" + Source + "|" + digest + "|1|7", "rr1|" + Source + "|" + digest + "|1", "rr1|" + Source + "|" + digest + "|x|7", "rr1|" + Source + "|" + digest + "|5|0", "rr1|" + Source + "|" + digest + "|1|-2", "garbage" };
+            var rows = new Rows(_items);
+            for (int at = 0; at < 9; at++) rows.Index.Add(_items.Entry("item-" + at, new[] { ReviewRows.Use(ItemRole.AdmittedStill, 3) }));
+            ReviewFilter filter = ReviewRows.Filter(1, 9);
+            ReviewSlice first = rows.Slice(filter, 7);
+            Assert.Equal(ReviewStatus.Found, first.Status);
+            string token = first.Continuation;
+            ReviewParseResult parsed = ReviewContinuation.Parse(token, rows.Binding);
+            Assert.True(ReviewContinuation.Parse(null, rows.Binding).Valid);
+            Assert.True(parsed.Valid);
+            Assert.Equal(1, parsed.Resume.Position.List);
+            Assert.Equal(7, parsed.Resume.Position.Ordinal);
+            Assert.Equal(ReviewStatus.Found, rows.Slice(filter, 7, token).Status);
+            Assert.Equal(ReviewStatus.Refused, rows.Slice(ReviewRows.Filter(1, 8), 7, token).Status);
+            Assert.Equal(ReviewStatus.Refused, rows.Slice(filter, 7, token.Replace(parsed.Resume.Source, ReviewRows.Hex('0'))).Status);
+            string[] malformed = { "rr1|F:manifest-1|" + SliceRules.FilterDigest(filter) + "|1|7", token + "|extra",
+                token.Replace("|1|0|0|7", "|5|0|0|7"), token.Replace("|1|0|0|7", "|1|0|0|-2"), "garbage" };
             foreach (string bad in malformed)
-                Assert.True(SliceRules.ContinuationCheck.Malformed == SliceRules.Check(bad, Source, digest), bad);
+            { Assert.False(ReviewContinuation.Parse(bad, rows.Binding).Valid); Assert.Equal(ReviewStatus.Refused, rows.Slice(filter, 7, bad).Status); }
         }
-
         // [Constraint] a live continuation names its execution: the same execution and activation always give the same
         //   source, another execution or another activation gives another, none equals a published source, and the
         //   source never holds the token separator.
@@ -384,14 +504,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         public void LiveSource_NamesItsExecutionAndActivation_AndNeverTheSeparator()
         {
             var root = new StorageRoot("root-s");
-            string a = SliceRules.LiveSource(new ExecutionBinding(root, "exec-a", "act-1"));
+            string a = ReviewContinuation.BindingKey(new ExecutionBinding(root, "exec-a", "act-1"));
 
-            Assert.Equal(a, SliceRules.LiveSource(new ExecutionBinding(root, "exec-a", "act-1")));
-            Assert.NotEqual(a, SliceRules.LiveSource(new ExecutionBinding(root, "exec-b", "act-1")));
-            Assert.NotEqual(a, SliceRules.LiveSource(new ExecutionBinding(root, "exec-a", "act-2")));
-            Assert.NotEqual(SliceRules.LiveSource(new ExecutionBinding(root, "exec-a|x", "act-1")), SliceRules.LiveSource(new ExecutionBinding(root, "exec-a", "x|act-1")));
-            Assert.DoesNotContain("|", SliceRules.LiveSource(new ExecutionBinding(root, "exec-a|x", "act|1")));
-            Assert.NotEqual(SliceRules.PublishedSource("manifest-1"), a);
+            Assert.Equal(a, ReviewContinuation.BindingKey(new ExecutionBinding(root, "exec-a", "act-1")));
+            Assert.NotEqual(a, ReviewContinuation.BindingKey(new ExecutionBinding(root, "exec-b", "act-1")));
+            Assert.NotEqual(a, ReviewContinuation.BindingKey(new ExecutionBinding(root, "exec-a", "act-2")));
+            Assert.NotEqual(ReviewContinuation.BindingKey(new ExecutionBinding(root, "exec-a|x", "act-1")), ReviewContinuation.BindingKey(new ExecutionBinding(root, "exec-a", "x|act-1")));
+            Assert.DoesNotContain("|", ReviewContinuation.BindingKey(new ExecutionBinding(root, "exec-a|x", "act|1")));
+            Assert.NotEqual(ReviewContinuation.PublicationKey(new PublicationRef("exec-a", "p", "manifest-1",
+                new PublishedFile("foundation", 1, ReviewRows.Hex('a')), 1, 4)), a);
         }
 
         // [Constraint] the canonical filter digest: list order and a null versus empty list do not change it; any
@@ -420,7 +541,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             var commands = ImmutableArray.Create(ReviewRows.Command(2, 30).Command, ReviewRows.Command(1, 10).Command, ReviewRows.Command(3, 20).Command);
             var events = ImmutableArray.Create(ReviewRows.Fact("life-20", 20), ReviewRows.Fact("life-5", 5), ReviewRows.Fact("life-20b", 20));
 
-            ImmutableArray<TimelineEntry> timeline = SliceRules.LiveTimeline(commands, events);
+                        var rows = new Rows(_items);
+            foreach (CommandFact command in commands) rows.Timeline.Add(new TimelineEntry(TimelineEntryKind.Command, command, null));
+            foreach (LifecycleFact fact in events) rows.Timeline.Add(new TimelineEntry(TimelineEntryKind.Lifecycle, null, fact));
+            ImmutableArray<TimelineEntry> timeline = rows.Slice(ReviewRows.Filter(), final: false).Timeline;
 
             var order = new List<string>();
             foreach (TimelineEntry entry in timeline) order.Add(entry.Kind == TimelineEntryKind.Command ? entry.Command.Admission.Reference.AdmissionId : entry.Lifecycle.Identity);
@@ -434,18 +558,24 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             EvidenceReference gone = ReviewRows.Item("gone");
             var occurrence = new SourceOccurrence("occ", null, ReviewRows.At(5), false, new ContentBinding(kept.Length, kept.Sha256));
             var uses = ImmutableArray.Create(ReviewRows.Use(ItemRole.VideoInput, 2, "window-1"));
-            var items = ImmutableArray.Create(new ItemSummary(kept, ReviewRows.Producer("p"), occurrence, uses, false, false), new ItemSummary(gone, ReviewRows.Producer("p"), occurrence, uses, true, true));
+            var items = ImmutableArray.Create(new ItemSummary(kept, ReviewRows.Producer("p"), occurrence, ReviewItemRows.Summary(kept, uses), false, false), new ItemSummary(gone, ReviewRows.Producer("p"), occurrence, ReviewItemRows.Summary(gone, uses), true, true));
             SealedJob sealedShape = ReviewRows.Job("job-1", "trigger-1", kept, gone);
             var summary = new JobSummary(sealedShape.Job, sealedShape.Producer, sealedShape.TriggerClass, JobDisposition.Completed, PendingReason.None, kept, null, sealedShape.Windows, null, new AttemptSummary(1, 0, 0, null, null));
 
-            ImmutableArray<IndexEntry> index = SliceRules.LiveIndex(items);
-            ImmutableArray<SealedJob> jobs = SliceRules.LiveJobs(ImmutableArray.Create(summary));
+            _items.Set(kept, uses); _items.Set(gone, uses);
+            var rows = new Rows(_items) { LiveItems = items, LiveJobs = ImmutableArray.Create(summary) };
+            ReviewSlice slice = rows.Slice(ReviewRows.Filter(), final: false);
+            ImmutableArray<IndexEntry> index = slice.Index;
+            ImmutableArray<SealedJob> jobs = slice.Jobs;
 
             Assert.Same(kept, index[0].Item);
             Assert.Equal(SealedPayload.Present, index[0].Payload);
             Assert.Equal(SealedPayload.Retired, index[1].Payload);
             Assert.False(index[0].ReviewCopy);
-            Assert.Equal(uses, index[0].Uses);
+            Assert.Same(items[0].UseSummary, index[0].UseSummary);
+            ReviewItemUsesPage actualUses = rows.Uses(slice, kept);
+            Assert.Equal(ReviewItemUsesStatus.Page, actualUses.Status);
+            Assert.Same(uses[0], Assert.Single(actualUses.ItemUses));
             Assert.Same(summary.Job, jobs[0].Job);
             Assert.Same(kept, jobs[0].VerifiedOutput);
             Assert.Equal(JobDisposition.Completed, jobs[0].Disposition);
@@ -465,7 +595,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             var attempts = new AttemptSummary(3, 2, 1, new AttemptFact(3, "attempt-3", 4242, new DateTimeOffset(2026, 10, 27, 22, 12, 35, 396, TimeSpan.Zero), ReviewRows.At(6), AttemptState.Open, null), found);
             JobSummary carried = Summary(shape, output, attempts), bare = Summary(shape, output, null);
 
-            ImmutableArray<SealedJob> jobs = SliceRules.LiveJobs(ImmutableArray.Create(carried, bare));
+            _items.Set(output, ImmutableArray<ItemUse>.Empty);
+            var row = new ItemSummary(output, shape.Producer, null, ReviewItemRows.Summary(output, ImmutableArray<ItemUse>.Empty), false, false);
+            var rows = new Rows(_items) { LiveItems = ImmutableArray.Create(row), LiveJobs = ImmutableArray.Create(carried, bare) };
+            ImmutableArray<SealedJob> jobs = rows.Slice(ReviewRows.Filter(), final: false).Jobs;
 
             Assert.Same(attempts, jobs[0].Attempts);
             Assert.Equal(3, jobs[0].Attempts.AttemptsOpened);

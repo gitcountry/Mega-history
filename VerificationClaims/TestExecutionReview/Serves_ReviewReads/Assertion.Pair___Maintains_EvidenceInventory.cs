@@ -54,9 +54,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             using (var pair = new InventoryPairSetup())
             {
                 JobRef job = pair.BindWithPendingVideo();
-                EvidenceAnswer before = pair.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(pair.Binding, null, pair.Cut()), CancellationToken.None);
-                Assert.Equal(EvidenceReadStatus.Found, before.Status);
-                PendingReason pendingBefore = before.Snapshot.Jobs[0].Pending;
+                PendingReason pendingBefore = pair.ReadJob(job).Pending;
                 int qualified = pair.Qualification.Calls;
                 int begun = pair.Tail.Begun;
                 long log = pair.LogLength;

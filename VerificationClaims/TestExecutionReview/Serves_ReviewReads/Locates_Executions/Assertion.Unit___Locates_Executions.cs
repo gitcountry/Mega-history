@@ -14,6 +14,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
     public sealed class Locates_ExecutionsUnitTest
     {
+        private static readonly ReviewReadLimits Limits = new ReviewReadLimits(2, 16000000, 128, 1048576,
+            8000000, 7, 65536, 65536, 65536, 65536, 262144);
         private static readonly ExecutionBinding A = RecordAnswers.Binding("exec-a1", "act-a");
         private static readonly ExecutionBinding B = RecordAnswers.Binding("exec-b2", "act-b");
         private static readonly ExecutionBinding C = RecordAnswers.Binding("exec-c3", "act-c");
@@ -39,7 +41,24 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
         private static LocateAnswer Locate(ListedRecordReads reads, LocateRequest request, CancellationToken cancellation)
         {
-            return UnitFactory.Create(reads, reads, reads, reads, reads.Rules).LocateExecutions(request, cancellation);
+            return UnitFactory.Create(reads, reads, Limits).LocateExecutions(request, cancellation);
+        }
+
+        [Fact]
+        public void LocateExecutions_TooSmallDeclaredProfileReadsNothing_AndASufficientProfileKeepsTheSamePage()
+        {
+            var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A));
+            reads.Answer(A, RecordAnswers.Published(A));
+            var small = new ReviewReadLimits(1, 1024, 128, 1048576, 8000000, 7,
+                65536, 65536, 65536, 65536, 262144);
+            AssertEmpty(LocateStatus.Unavailable,
+                UnitFactory.Create(reads, reads, small).LocateExecutions(Request(null), CancellationToken.None));
+            Assert.Empty(reads.Calls);
+            LocateAnswer healthy = Locate(reads, Request(null), CancellationToken.None);
+            Assert.Equal(LocateStatus.Page, healthy.Status);
+            Assert.True(healthy.TraversalComplete);
+            Assert.Same(A, Assert.Single(healthy.Items).Item.Binding);
+            Assert.Equal(ReadinessKind.Published, healthy.Items[0].Readiness.Kind);
         }
 
         private static void AssertEmpty(LocateStatus status, LocateAnswer answer)
@@ -93,7 +112,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                     Assert.Equal(caller.Token, call.Token);
                     if (call.Binding != null) Assert.Contains(call.Binding, new[] { A, B, C });
                 }
-                Assert.Equal(10, reads.Calls.Length);
+                Assert.Equal(4, reads.Calls.Length);
             }
         }
 
@@ -204,7 +223,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Equal(ReadinessKind.Unavailable, answer.Items[1].Readiness.Kind);
             Assert.Equal(ReadinessUnavailable.ReadFailed, answer.Items[1].Readiness.Unavailable);
             Assert.Same(published.Derived, answer.Items[2].Readiness);
-            Assert.Equal(7, reads.Calls.Length);
+            Assert.Equal(3, reads.Calls.Length);
         }
 
         [Fact]
@@ -212,8 +231,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         {
             var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A));
             reads.Answer(A, RecordAnswers.Running(A));
-            ILocateExecutions first = UnitFactory.Create(reads, reads, reads, reads, reads.Rules);
-            ILocateExecutions second = UnitFactory.Create(reads, reads, reads, reads, reads.Rules);
+            ILocateExecutions first = UnitFactory.Create(reads, reads, Limits);
+            ILocateExecutions second = UnitFactory.Create(reads, reads, Limits);
 
             Assert.NotSame(first, second);
             Assert.Equal(ReadinessKind.Running, first.LocateExecutions(Request(null), CancellationToken.None).Items[0].Readiness.Kind);

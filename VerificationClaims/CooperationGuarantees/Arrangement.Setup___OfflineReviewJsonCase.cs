@@ -328,13 +328,18 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal ReviewCommand Read(params string[] arguments)
         {
+            return ReadWithTemporaryRoot(Root, arguments);
+        }
+
+        internal ReviewCommand ReadWithTemporaryRoot(string temporaryRoot, params string[] arguments)
+        {
             string stem = Path.Combine(Root, "read-" + (++_runs).ToString("D3", CultureInfo.InvariantCulture));
             var command = new StringBuilder(Quote(Image)).Append(" --mega-review");
             foreach (string argument in arguments) command.Append(' ').Append(Quote(argument));
             var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
-                { "TEMP", Root }, { "TMP", Root },
+                { "TEMP", temporaryRoot }, { "TMP", temporaryRoot },
                 { "MEGA_DATA_ROOT", DataRoot }, { "MEGA_PUBLICATION_ROOT", PublicationRoot },
                 { "MEGA_OPERATOR_READ_TIMEOUT_MS", "10000" },
                 { "MEGA_REPORT_WRITE_TIMEOUT_MS", "10000" },

@@ -52,6 +52,44 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
+        internal JobSummary ReadJob(JobRef job)
+        {
+            MonotonicCut cut = Cut();
+            EvidenceAnswer summary = Read(EvidenceReadSelection.ForSummary(), null, cut);
+            if (summary.Page.Summary == null) throw new InvalidOperationException("inventory summary missing");
+            var expected = new InventoryReadExpectation(summary.Page.Pin, 0);
+            EvidenceAnswer selected = Read(EvidenceReadSelection.ForJob(job), expected, cut);
+            if (selected.Page.Jobs.IsDefault || selected.Page.Jobs.Length != 1 ||
+                selected.Page.Jobs[0] == null || selected.Page.Jobs[0].Job.JobId != job.JobId)
+                throw new InvalidOperationException("accepted job not read");
+            return selected.Page.Jobs[0];
+        }
+
+        private EvidenceAnswer Read(EvidenceReadSelection selection, InventoryReadExpectation expected, MonotonicCut cut)
+        {
+            EvidenceReadCursor cursor = null;
+            long pass = -1, offset = -1;
+            try
+            {
+                while (!cut.Lapsed(Clock.GetElapsedTime(cut.EntryTimestamp)))
+                {
+                    EvidenceAnswer answer = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(Binding, expected, selection, 0,
+                        new SourceReadPageBudget(1, 1048576), new SourceReadWorkBudget(8388608), cursor, cut), CancellationToken.None);
+                    if (answer != null && answer.Progress != null && answer.Progress.Continuation != null)
+                        cursor = answer.Progress.Continuation;
+                    if (answer != null && answer.Page != null && answer.Page.Continuation != null)
+                        cursor = answer.Page.Continuation;
+                    if (answer != null && answer.Status == EvidenceReadStatus.Ready) return answer;
+                    if (answer == null || answer.Status != EvidenceReadStatus.Scanning || answer.Progress == null || cursor == null ||
+                        answer.Progress.CompletedPasses < pass || answer.Progress.CompletedPasses == pass && answer.Progress.NextInputOffset <= offset)
+                        throw new InvalidOperationException("inventory selection failed or did not advance");
+                    pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
+                }
+                throw new InvalidOperationException("inventory selection outlasted its cut");
+            }
+            finally { if (cursor != null) Inventory.Read.ReleaseEvidenceRead(cursor); }
+        }
+
         internal static ObservationTime Time(long tick)
         {
             var utc = new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero);

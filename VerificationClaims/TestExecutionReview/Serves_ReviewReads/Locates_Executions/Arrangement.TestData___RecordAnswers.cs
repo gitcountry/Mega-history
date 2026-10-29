@@ -50,23 +50,27 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
         private static ReadExecutionResult HistoryRunning(ExecutionBinding binding)
         {
-            return new ReadExecutionResult(ReadExecutionStatus.Found, new ExecutionSnapshot(Activation(binding), 9, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, null, null), ReadUnavailableReason.None, RefusalExplanation.None);
+            return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(binding, 9, 900, Hex('9')),
+                ExecutionReadSelection.ForSummary(), new ExecutionSummary(Activation(binding), null, null, 0, 0, 0, null, false)));
         }
 
         private static ReadExecutionResult HistoryTerminal(ExecutionBinding binding)
         {
-            var terminal = new TerminalSnapshot("terminal-" + binding.ExecutionId, TerminalOutcome.Failed, 5, 33, At(800), new TerminalBasis(BasisKind.Lifecycle, "life-6"));
-            return new ReadExecutionResult(ReadExecutionStatus.Found, new ExecutionSnapshot(Activation(binding), 33, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, terminal, new CommandRecordingClosure(32, At(790))), ReadUnavailableReason.None, RefusalExplanation.None);
+            var terminal = new TerminalSnapshot("terminal-" + binding.ExecutionId, TerminalOutcome.Failed, 5, 33,
+                At(800), new TerminalBasis(BasisKind.Lifecycle, "life-6"));
+            return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(binding, 33, 1300, Hex('a')),
+                ExecutionReadSelection.ForSummary(), new ExecutionSummary(Activation(binding), terminal,
+                    new CommandRecordingClosure(32, At(790)), 5, 5, 3, null, false)));
         }
 
         private static ReadExecutionResult HistoryRead(ReadExecutionStatus status)
         {
-            return new ReadExecutionResult(status, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            return new ReadExecutionResult(status, ReadUnavailableReason.None, RefusalExplanation.None);
         }
 
         private static EvidenceAnswer EvidenceRead(EvidenceReadStatus status)
         {
-            return new EvidenceAnswer(status, null, EvidenceRefusal.None);
+            return new EvidenceAnswer(status, null, null, null, SourceReadIssue.None);
         }
 
         private static Readiness OfKind(ReadinessKind kind, PublicationFailure failure)
@@ -81,7 +85,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
         private static PublicationAnswer PublicationRead(PublicationReadStatus status)
         {
-            return new PublicationAnswer(status, null, null);
+            return new PublicationAnswer(status, null, null, null, PublicationReadIssue.None);
         }
 
         internal static OwnerAnswers Running(ExecutionBinding binding)
@@ -91,7 +95,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
         internal static OwnerAnswers ActivationAbsent(ExecutionBinding binding)
         {
-            return new OwnerAnswers(HistoryRead(ReadExecutionStatus.Absent), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), OfKind(ReadinessKind.ActivationAbsent, null));
+            return new OwnerAnswers(HistoryRead(ReadExecutionStatus.ExecutionAbsent), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), OfKind(ReadinessKind.ActivationAbsent, null));
         }
 
         // [Constraint] every owner read failed, as after the cut lapsed: the readiness is Unavailable(ReadFailed).
@@ -102,8 +106,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
         internal static OwnerAnswers Published(ExecutionBinding binding)
         {
-            var published = new PublicationRef(binding.ExecutionId, "ns-" + binding.ExecutionId, Hex('2'), Hex('3'), ImmutableArray.Create(new PublishedFile("foundation.json", 2048, Hex('4'))));
-            return new OwnerAnswers(HistoryTerminal(binding), EvidenceRead(EvidenceReadStatus.Absent), new PublicationAnswer(PublicationReadStatus.Found, published, null), OfKind(ReadinessKind.Published, null));
+            var published = new PublicationRef(binding.ExecutionId, "ns-" + binding.ExecutionId, Hex('2'), new PublishedFile("foundation.json", 2048, Hex('4')), 1, PublishedReviewEncoding.PagedBundle);
+            return new OwnerAnswers(HistoryTerminal(binding), EvidenceRead(EvidenceReadStatus.Absent), new PublicationAnswer(PublicationReadStatus.Found, published, null, null, PublicationReadIssue.None), OfKind(ReadinessKind.Published, null));
         }
     }
 }

@@ -13,7 +13,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
 {
     // [Constraint] Protocol: one MonotonicCut, stamped at entry from Budget, bounds every read and pause. Each round
     //   observes every unsettled binding in selection order, checking the cut first: catalog membership until
-    //   established (then kept), then history, inventory and publication reads derived by IReadinessRules. A Published
+    //   established (then kept), then the qualified readiness acquisition. Its separate pure rule derives the acquired facts. A Published
     //   or FinalizationFailed readiness is kept and never re-read, so a later failed read cannot degrade it. The wait
     //   ends after a round in which every binding is settled or one is NotIndexed (the exit is then 2 whatever else
     //   happens), or when the cut lapses or the caller withdraws; otherwise it pauses min(Poll, remainder).
@@ -32,26 +32,26 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
         private static readonly TimeSpan MaxBudget = TimeSpan.FromSeconds(86400);
         private static readonly TimeSpan MinPoll = TimeSpan.FromMilliseconds(50);
         private static readonly TimeSpan MaxPoll = TimeSpan.FromMilliseconds(10000);
-        private const int PageItems = 128;
-        private const long PageBytes = 1024 * 1024;
 
         private readonly IInvocationRead _invocations;
-        private readonly IExecutionRead _history;
-        private readonly IEvidenceRead _evidence;
-        private readonly IPublicationRead _publication;
-        private readonly IReadinessRules _readiness;
+        private readonly IReadinessObservation _readiness;
         private readonly IPollPause _pause;
         private readonly TimeProvider _time;
+        private readonly ReviewReadLimits _limits;
+        private readonly WaitAdmission _admission;
 
-        internal BoundedFinalWait(IInvocationRead invocations, IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, IReadinessRules readiness, IPollPause pause, TimeProvider time)
+        internal BoundedFinalWait(IInvocationRead invocations, IReadinessObservation readiness, IPollPause pause,
+            TimeProvider time, ReviewReadLimits limits)
         {
+            if (limits == null || limits.MaxConcurrentReads < 1 || limits.MaxRetainedBytesPerRead < 1 ||
+                limits.MaxPageItems < 1 || limits.MaxPagePayloadBytes < 1 ||
+                limits.CatalogTransferBytes < 1 || limits.ReadinessTransferBytes < 1)
+                throw new ArgumentException("positive matching final-wait profile required", nameof(limits));
             _invocations = invocations;
-            _history = history;
-            _evidence = evidence;
-            _publication = publication;
             _readiness = readiness;
             _pause = pause;
             _time = time;
+            _limits = limits; _admission = new WaitAdmission(limits.MaxConcurrentReads);
         }
 
         public FinalWaitAnswer WaitForFinalization(FinalWaitRequest request, CancellationToken cancellation)
@@ -59,6 +59,28 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             if (!Admissible(request)) return new FinalWaitAnswer(FinalWaitExit.InvalidOrReportFailure, ImmutableArray.Create<Readiness>());
             ImmutableArray<ExecutionBinding> selection = request.Selection;
             if (selection.Length == 0) return new FinalWaitAnswer(FinalWaitExit.Ready, ImmutableArray.Create<Readiness>());
+            if (!Fits(selection.Length) || !_admission.TryEnter())
+                return new FinalWaitAnswer(FinalWaitExit.InvalidOrReportFailure, ImmutableArray<Readiness>.Empty);
+            try { return WaitAdmitted(request, cancellation); }
+            finally { _admission.Leave(); }
+        }
+
+        // [Constraint] charge retained settled/unsettled readiness, a replacement observation, current catalog page
+        //   and both answer-array copies. Caller references remain owned after this operation's reservation ends.
+        private bool Fits(int count)
+        {
+            long remaining = _limits.MaxRetainedBytesPerRead - 8192;
+            if (remaining < _limits.CatalogTransferBytes) return false;
+            remaining -= _limits.CatalogTransferBytes;
+            if (remaining < _limits.ReadinessTransferBytes) return false;
+            remaining -= _limits.ReadinessTransferBytes;
+            return remaining / count >= _limits.ReadinessTransferBytes &&
+                remaining / count - _limits.ReadinessTransferBytes >= 128;
+        }
+
+        private FinalWaitAnswer WaitAdmitted(FinalWaitRequest request, CancellationToken cancellation)
+        {
+            ImmutableArray<ExecutionBinding> selection = request.Selection;
 
             var cut = new MonotonicCut(_time.GetTimestamp(), request.Budget);
             var readiness = new Readiness[selection.Length];
@@ -87,6 +109,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
                         }
                         listed[i] = true;
                     }
+                    if (Ended(cut, cancellation)) break;
                     readiness[i] = Observe(selection[i], cut, cancellation);
                 }
 
@@ -110,7 +133,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             CatalogContinuation continuation = null;
             while (true)
             {
-                EnumerateResult page = _invocations.EnumerateExecutions(new EnumerateRequest(binding.Root, selector, PageItems, PageBytes, continuation, cut), cancellation);
+                EnumerateResult page = _invocations.EnumerateExecutions(new EnumerateRequest(binding.Root, selector,
+                    _limits.MaxPageItems, _limits.MaxPagePayloadBytes, continuation, cut), cancellation);
                 if (page == null || (page.Status != EnumerateStatus.Page && page.Status != EnumerateStatus.Partial)) return Membership.Unestablished;
                 if (!page.Items.IsDefault)
                     foreach (CatalogItem item in page.Items)
@@ -123,13 +147,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
 
         private Readiness Observe(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
-            ReadExecutionResult history = _history.ReadExecution(new ReadExecutionRequest(binding, 0, "", cut), cancellation);
-            EvidenceAnswer evidence = _evidence.ReadEvidence(new ReadEvidenceRequest(binding, null, cut), cancellation);
-            PublicationAnswer publication = _publication.ReadPublication(new ReadPublicationRequest(binding, cut), cancellation);
-            if (history == null || evidence == null || publication == null) return Unavailable("a record owner answered nothing");
-            return _readiness.Derive(history, evidence, publication);
+            ReadinessObservation observed = _readiness.Observe(binding, cut, cancellation);
+            return observed == null || observed.Readiness == null ? Unavailable("readiness acquisition answered nothing") : observed.Readiness;
         }
-
         private bool Ended(MonotonicCut cut, CancellationToken cancellation)
         {
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) != CutEnd.None;
@@ -149,10 +169,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             return kind == ReadinessKind.Published || kind == ReadinessKind.FinalizationFailed || kind == ReadinessKind.NotIndexed;
         }
 
-        private static bool SameBinding(ExecutionBinding listed, ExecutionBinding selected)
+        internal static bool SameBinding(ExecutionBinding listed, ExecutionBinding selected)
         {
-            if (listed == null || listed.Root == null) return false;
-            return string.Equals(listed.Root.Identity, selected.Root.Identity) && string.Equals(listed.ExecutionId, selected.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(listed.ActivationId, selected.ActivationId);
+            if (listed == null || listed.Root == null || selected == null || selected.Root == null) return false;
+            return string.Equals(listed.Root.Identity, selected.Root.Identity, StringComparison.Ordinal) &&
+                SameExecution(listed.ExecutionId, selected.ExecutionId) &&
+                string.Equals(listed.ActivationId, selected.ActivationId, StringComparison.Ordinal);
         }
 
         private static FinalWaitAnswer Answer(Readiness[] readiness)
@@ -171,6 +193,18 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             return new FinalWaitAnswer(exit, ImmutableArray.Create(readiness));
         }
 
+        private static bool SameExecution(string a, string b)
+        {
+            if (a == null || b == null || a.Length != b.Length) return false;
+            for (int at = 0; at < a.Length; at++)
+            {
+                char left = a[at], right = b[at];
+                if (left >= 'A' && left <= 'Z') left = (char)(left + ('a' - 'A'));
+                if (right >= 'A' && right <= 'Z') right = (char)(right + ('a' - 'A'));
+                if (left != right) return false;
+            }
+            return true;
+        }
         private static Readiness Unavailable(string what)
         {
             return new Readiness(ReadinessKind.Unavailable, ImmutableArray.Create<PendingWorkReason>(), ImmutableArray.Create<PendingJob>(), null, ReadinessUnavailable.ReadFailed, what);

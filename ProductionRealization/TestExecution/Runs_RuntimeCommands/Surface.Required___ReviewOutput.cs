@@ -1,19 +1,42 @@
-// ◆ Internal fixed-schema encoding over this entry owner's existing typed review answers.
+// ◆ Internal text/V1 encoding and complete stage custody over this entry owner's typed review answers.
 using Mega.TestExecutionReview.Serves_ReviewReads;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] FORMAT-JSON-V1. Synchronous method-local encoding only: no I/O, retained activity or callbacks.
-    //   Values are the actual request/answer; cuts and input digests have the declared disclosure exclusions.
-    internal interface IReviewJson
+    // [Constraint] Preserve ReviewText's text grammar or FORMAT-JSON-V1. One synchronous document at a time, with
+    //   fixed encoding buffers. Begin(null,null)
+    //   measures the exact encoding; repeating the same typed writes with that length/digest owns one fresh stage.
+    //   Complete qualifies the full stage before Publish attempts stdout. Abandon reclaims only that owned stage.
+    //   After OutputAttempted, failure permits no second document. No background activity or retrieval callbacks.
+    //   Entry owns page acquisition/order/presence under the original source and cut; these operations only encode
+    //   the actual typed values. Cuts/input digests keep their declared disclosure exclusions.
+    internal interface IReviewOutput
     {
-        string Locate(LocateRequest request, LocateAnswer answer, int exit);
-        string Overview(OpenReviewRequest request, ReviewAnswer answer, int exit);
-        string Rows(ReadReviewRequest request, ReviewSlice answer, int exit);
-        string Series(Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ReadSeriesRequest request,
-            Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SeriesAnswer answer, int exit);
-        string Evidence(ReviewEvidenceRequest request, ReviewEvidenceAnswer answer, string outputPath,
+        bool IsJson { get; }
+        bool OutputAttempted { get; }
+        void Begin(long? measuredBytes, string measuredDigest);
+        void Complete(out long bytes, out string digest);
+        void Publish();
+        void Abandon();
+        void LocateStart(LocateRequest request, LocateAnswer answer, int exit);
+        void LocatedStart(LocatedExecution value, bool failureItemsPresent);
+        void LocatedEnd(LocatedExecution value, bool failureItemsPresent);
+        void LocateEnd(LocateAnswer answer);
+        void OverviewStart(OpenReviewRequest request, ReviewAnswer answer, int exit, bool failureItemsPresent);
+        void OverviewSpine(ReviewAnswer answer, bool failureItemsPresent, bool coveragePresent);
+        void OverviewEnd(ReviewAnswer answer, bool coveragePresent);
+        void FailureItems(ReviewFailureItemsPage page);
+        void Coverage(ReviewCoveragePage page);
+        void RowsStart(ReadReviewRequest request, ReviewSlice answer, int exit);
+        void IndexStart(IndexEntry value, bool usesPresent);
+        void ItemUses(ReviewItemUsesPage page);
+        void IndexEnd(IndexEntry value, bool usesPresent);
+        void RowsEnd(ReviewSlice answer);
+        void Series(ReadSeriesRequest request, SeriesAnswer answer, int exit);
+        void Evidence(ReviewEvidenceRequest request, ReviewEvidenceAnswer answer, string outputPath,
             bool? referenceMatched, bool? wholeItemDigestMatched, OperatorOutputWrite? written, int exit);
-        string Error(string view, string stage, string reason, int exit);
+        void Error(string view, string stage, string reason, int exit);
     }
 }

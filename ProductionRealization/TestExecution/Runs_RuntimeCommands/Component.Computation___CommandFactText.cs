@@ -1,4 +1,5 @@
 // ◆ The exact, machine-readable text of one recorded command fact: meaning, timing, result and uncertainty.
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
@@ -12,112 +13,172 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   UNESTABLISHED; None is an explicit kind, never a fill for historical absence. Input digests are not printed.
     internal static class CommandFactText
     {
-        internal static string Format(CommandFact fact)
+        internal static string Format(CommandFact fact) { return string.Concat(Parts(fact)); }
+
+        internal static IEnumerable<string> Parts(CommandFact fact)
         {
-            if (fact == null) return "";
+            if (fact == null) yield break;
             CommandAdmission admission = fact.Admission;
             CommandReference reference = admission == null ? null : admission.Reference;
-            string text = " execution " + (reference == null ? "none" : FactValueText.Quote(reference.ExecutionId)) + " admission " + (reference == null ? "none" : FactValueText.Quote(reference.AdmissionId));
-            text += " meaning " + Meaning(admission == null ? null : admission.Meaning);
-            text += " classification " + (admission == null ? "none" : "" + admission.Classification) + " started " + (admission == null ? "none" : FactValueText.Time(admission.Started));
-            text += " admission-revision " + (admission == null ? "none" : FactValueText.Number(admission.Revision)) + " issuance " + Issuance(fact.Issuance) + " result " + Result(fact.Result);
-            return text + " uncertainty " + fact.Uncertainty + " fact-observations " + Observations(fact.Observations) + " soft-failures " + FactValueText.Number(fact.SoftFailureCount);
+            yield return " execution ";
+            if (reference == null) yield return "none";
+            else foreach (string part in FactValueText.QuoteParts(reference.ExecutionId)) yield return part;
+            yield return " admission ";
+            if (reference == null) yield return "none";
+            else foreach (string part in FactValueText.QuoteParts(reference.AdmissionId)) yield return part;
+            yield return " meaning ";
+            foreach (string part in Meaning(admission == null ? null : admission.Meaning)) yield return part;
+            yield return " classification " + (admission == null ? "none" : "" + admission.Classification) + " started ";
+            foreach (string part in FactValueText.TimeParts(admission == null ? null : admission.Started)) yield return part;
+            yield return " admission-revision " + (admission == null ? "none" : FactValueText.Number(admission.Revision)) + " issuance ";
+            foreach (string part in Issuance(fact.Issuance)) yield return part;
+            yield return " result ";
+            foreach (string part in Result(fact.Result)) yield return part;
+            yield return " uncertainty " + fact.Uncertainty + " fact-observations ";
+            foreach (string part in Observations(fact.Observations)) yield return part;
+            yield return " soft-failures " + FactValueText.Number(fact.SoftFailureCount);
         }
 
-        private static string Meaning(ProtectedCommandMeaning meaning)
+        private static IEnumerable<string> Meaning(ProtectedCommandMeaning meaning)
         {
-            if (meaning == null) return "none";
-            return "( version 2 authored-id " + FactValueText.Quote(meaning.AuthoredId) + " row " + FactValueText.Number(meaning.Row) + " intent " + meaning.Intent + " command " + FactValueText.Quote(meaning.OriginalCommand) +
-                " target " + FactValueText.Quote(meaning.OriginalTarget) + " group " + FactValueText.Quote(meaning.Group) + " page " + FactValueText.Quote(meaning.Page) + " fields " + Strings(meaning.OriginalFields) +
-                " session " + FactValueText.Quote(meaning.SessionId) + " wait " + meaning.WaitIntent + " row-key " + FactValueText.Quote(meaning.CollectionRowKey) +
-                " read-selection " + Selection(meaning.ReadSelection) +
-                " timeout-ticks " + FactValueText.Number(meaning.EffectiveTimeout.Ticks) + " timeout-source " + FactValueText.Quote(meaning.TimeoutSource) + " )";
+            if (meaning == null) { yield return "none"; yield break; }
+            yield return "( version 2 authored-id ";
+            foreach (string part in FactValueText.QuoteParts(meaning.AuthoredId)) yield return part;
+            yield return " row " + FactValueText.Number(meaning.Row) + " intent " + meaning.Intent + " command ";
+            foreach (string part in FactValueText.QuoteParts(meaning.OriginalCommand)) yield return part;
+            yield return " target "; foreach (string part in FactValueText.QuoteParts(meaning.OriginalTarget)) yield return part;
+            yield return " group "; foreach (string part in FactValueText.QuoteParts(meaning.Group)) yield return part;
+            yield return " page "; foreach (string part in FactValueText.QuoteParts(meaning.Page)) yield return part;
+            yield return " fields "; foreach (string part in Strings(meaning.OriginalFields)) yield return part;
+            yield return " session "; foreach (string part in FactValueText.QuoteParts(meaning.SessionId)) yield return part;
+            yield return " wait " + meaning.WaitIntent + " row-key ";
+            foreach (string part in FactValueText.QuoteParts(meaning.CollectionRowKey)) yield return part;
+            yield return " read-selection "; foreach (string part in Selection(meaning.ReadSelection)) yield return part;
+            yield return " timeout-ticks " + FactValueText.Number(meaning.EffectiveTimeout.Ticks) + " timeout-source ";
+            foreach (string part in FactValueText.QuoteParts(meaning.TimeoutSource)) yield return part;
+            yield return " )";
         }
 
-        private static string Selection(BrowserReadSelection value)
+        private static IEnumerable<string> Selection(BrowserReadSelection value)
         {
-            if (value == null) return "UNESTABLISHED";
-            return "( kind " + value.Kind + " key-column " + FactValueText.Quote(value.KeyColumn)
-                + " row-key " + FactValueText.Quote(value.RowKey) + " columns " + Strings(value.Columns) + " )";
+            if (value == null) { yield return "UNESTABLISHED"; yield break; }
+            yield return "( kind " + value.Kind + " key-column ";
+            foreach (string part in FactValueText.QuoteParts(value.KeyColumn)) yield return part;
+            yield return " row-key "; foreach (string part in FactValueText.QuoteParts(value.RowKey)) yield return part;
+            yield return " columns "; foreach (string part in Strings(value.Columns)) yield return part;
+            yield return " )";
         }
 
-        private static string Issuance(EffectIssuance issuance)
+        private static IEnumerable<string> Issuance(EffectIssuance issuance)
         {
-            if (issuance == null) return "none";
-            return "( attempt " + FactValueText.Quote(issuance.AttemptId) + " reason " + issuance.Reason + " justification " + FactValueText.Quote(issuance.Justification) + " revision " + FactValueText.Number(issuance.IssuedRevision) + " )";
+            if (issuance == null) { yield return "none"; yield break; }
+            yield return "( attempt "; foreach (string part in FactValueText.QuoteParts(issuance.AttemptId)) yield return part;
+            yield return " reason " + issuance.Reason + " justification ";
+            foreach (string part in FactValueText.QuoteParts(issuance.Justification)) yield return part;
+            yield return " revision " + FactValueText.Number(issuance.IssuedRevision) + " )";
         }
 
-        private static string Result(ObjectiveResult result)
+        private static IEnumerable<string> Result(ObjectiveResult result)
         {
-            return result == null ? "none" : "( kind " + result.Kind + " observations " + Observations(result.Observations) + " )";
+            if (result == null) { yield return "none"; yield break; }
+            yield return "( kind " + result.Kind + " observations ";
+            foreach (string part in Observations(result.Observations)) yield return part;
+            yield return " )";
         }
 
-        private static string Observations(CommandObservations observations)
+        private static IEnumerable<string> Observations(CommandObservations observations)
         {
-            if (observations == null) return "none";
-            return "( provider-code " + FactValueText.Quote(observations.ProviderCode) + " details " + Details(observations.Details) + " diagnostics " + Diagnostics(observations.Diagnostics) +
-                " collection " + observations.DiagnosticsCollection + " polls " + Polls(observations.Polls) + " session " + FactValueText.Session(observations.Session) +
-                " effect-started " + FactValueText.Time(observations.EffectStarted) + " effect-observed " + FactValueText.Flag(observations.EffectObserved) +
-                " completion-observed " + FactValueText.Flag(observations.CompletionObserved) + " elapsed-ticks " + (observations.Elapsed.HasValue ? FactValueText.Number(observations.Elapsed.Value.Ticks) : "none") +
-                " observed " + FactValueText.Time(observations.Observed) + " )";
+            if (observations == null) { yield return "none"; yield break; }
+            yield return "( provider-code "; foreach (string part in FactValueText.QuoteParts(observations.ProviderCode)) yield return part;
+            yield return " details "; foreach (string part in Details(observations.Details)) yield return part;
+            yield return " diagnostics "; foreach (string part in Diagnostics(observations.Diagnostics)) yield return part;
+            yield return " collection " + observations.DiagnosticsCollection + " polls ";
+            foreach (string part in Polls(observations.Polls)) yield return part;
+            yield return " session "; foreach (string part in FactValueText.SessionParts(observations.Session)) yield return part;
+            yield return " effect-started "; foreach (string part in FactValueText.TimeParts(observations.EffectStarted)) yield return part;
+            yield return " effect-observed " + FactValueText.Flag(observations.EffectObserved) + " completion-observed " + FactValueText.Flag(observations.CompletionObserved)
+                + " elapsed-ticks " + (observations.Elapsed.HasValue ? FactValueText.Number(observations.Elapsed.Value.Ticks) : "none") + " observed ";
+            foreach (string part in FactValueText.TimeParts(observations.Observed)) yield return part;
+            yield return " )";
         }
 
-        private static string Details(ImmutableArray<CommandDetail> details)
+        private static IEnumerable<string> Details(ImmutableArray<CommandDetail> details)
         {
-            if (details.IsDefault) return "none";
-            var items = new string[details.Length];
-            for (int i = 0; i < items.Length; i++) items[i] = Detail(details[i]);
-            return FactValueText.List(items);
+            if (details.IsDefault) { yield return "none"; yield break; }
+            yield return "[";
+            foreach (CommandDetail detail in details) { yield return " "; foreach (string part in Detail(detail)) yield return part; }
+            yield return " ]";
         }
 
-        private static string Detail(CommandDetail detail)
+        private static IEnumerable<string> Detail(CommandDetail detail)
         {
-            if (detail == null) return "none";
-            string text = "( id " + FactValueText.Quote(detail.Identity) + " parent " + FactValueText.Quote(detail.ParentIdentity) + " stage " + FactValueText.Quote(detail.Stage) + " observation " + detail.Observation +
-                " observed " + FactValueText.Time(detail.Observed) + " cells ";
-            if (detail.Cells.IsDefault) return text + "none )";
-            var items = new string[detail.Cells.Length];
-            for (int i = 0; i < items.Length; i++) items[i] = Cell(detail.Cells[i]);
-            return text + FactValueText.List(items) + " )";
-        }
-
-        private static string Cell(ComparisonCell cell)
-        {
-            if (cell == null) return "none";
-            return "( row " + FactValueText.Number(cell.Row) + " column " + FactValueText.Quote(cell.Column) + " expected " + FactValueText.Quote(cell.ProtectedExpected) + " observation " + cell.Observation +
-                " actual " + FactValueText.Quote(cell.ProtectedObserved) + " matcher " + FactValueText.Quote(cell.Matcher) + " matched " + FactValueText.Flag(cell.Matched) + " )";
-        }
-
-        private static string Diagnostics(ImmutableArray<ResultDiagnostic> diagnostics)
-        {
-            if (diagnostics.IsDefault) return "none";
-            var items = new string[diagnostics.Length];
-            for (int i = 0; i < items.Length; i++)
+            if (detail == null) { yield return "none"; yield break; }
+            yield return "( id "; foreach (string part in FactValueText.QuoteParts(detail.Identity)) yield return part;
+            yield return " parent "; foreach (string part in FactValueText.QuoteParts(detail.ParentIdentity)) yield return part;
+            yield return " stage "; foreach (string part in FactValueText.QuoteParts(detail.Stage)) yield return part;
+            yield return " observation " + detail.Observation + " observed ";
+            foreach (string part in FactValueText.TimeParts(detail.Observed)) yield return part;
+            yield return " cells ";
+            if (detail.Cells.IsDefault) yield return "none";
+            else
             {
-                ResultDiagnostic item = diagnostics[i];
-                items[i] = item == null ? "none" : "( kind " + FactValueText.Quote(item.Kind) + " message " + FactValueText.Quote(item.Message) + " omitted-bytes " + FactValueText.Number(item.OmittedBytes) + " observed " + FactValueText.Time(item.Observed) + " )";
+                yield return "[";
+                foreach (ComparisonCell cell in detail.Cells) { yield return " "; foreach (string part in Cell(cell)) yield return part; }
+                yield return " ]";
             }
-            return FactValueText.List(items);
+            yield return " )";
         }
 
-        private static string Polls(ImmutableArray<ResultPoll> polls)
+        private static IEnumerable<string> Cell(ComparisonCell cell)
         {
-            if (polls.IsDefault) return "none";
-            var items = new string[polls.Length];
-            for (int i = 0; i < items.Length; i++)
+            if (cell == null) { yield return "none"; yield break; }
+            yield return "( row " + FactValueText.Number(cell.Row) + " column ";
+            foreach (string part in FactValueText.QuoteParts(cell.Column)) yield return part;
+            yield return " expected "; foreach (string part in FactValueText.QuoteParts(cell.ProtectedExpected)) yield return part;
+            yield return " observation " + cell.Observation + " actual ";
+            foreach (string part in FactValueText.QuoteParts(cell.ProtectedObserved)) yield return part;
+            yield return " matcher "; foreach (string part in FactValueText.QuoteParts(cell.Matcher)) yield return part;
+            yield return " matched " + FactValueText.Flag(cell.Matched) + " )";
+        }
+
+        private static IEnumerable<string> Diagnostics(ImmutableArray<ResultDiagnostic> diagnostics)
+        {
+            if (diagnostics.IsDefault) { yield return "none"; yield break; }
+            yield return "[";
+            foreach (ResultDiagnostic item in diagnostics)
             {
-                ResultPoll item = polls[i];
-                items[i] = item == null ? "none" : "( index " + FactValueText.Number(item.Index) + " satisfied " + FactValueText.Flag(item.Satisfied) + " observed " + FactValueText.Time(item.Observed) + " )";
+                yield return " ";
+                if (item == null) { yield return "none"; continue; }
+                yield return "( kind "; foreach (string part in FactValueText.QuoteParts(item.Kind)) yield return part;
+                yield return " message "; foreach (string part in FactValueText.QuoteParts(item.Message)) yield return part;
+                yield return " omitted-bytes " + FactValueText.Number(item.OmittedBytes) + " observed ";
+                foreach (string part in FactValueText.TimeParts(item.Observed)) yield return part;
+                yield return " )";
             }
-            return FactValueText.List(items);
+            yield return " ]";
         }
 
-        private static string Strings(ImmutableArray<string> values)
+        private static IEnumerable<string> Polls(ImmutableArray<ResultPoll> polls)
         {
-            if (values.IsDefault) return "none";
-            var items = new string[values.Length];
-            for (int i = 0; i < items.Length; i++) items[i] = FactValueText.Quote(values[i]);
-            return FactValueText.List(items);
+            if (polls.IsDefault) { yield return "none"; yield break; }
+            yield return "[";
+            foreach (ResultPoll item in polls)
+            {
+                yield return " ";
+                if (item == null) { yield return "none"; continue; }
+                yield return "( index " + FactValueText.Number(item.Index) + " satisfied " + FactValueText.Flag(item.Satisfied) + " observed ";
+                foreach (string part in FactValueText.TimeParts(item.Observed)) yield return part;
+                yield return " )";
+            }
+            yield return " ]";
+        }
+
+        private static IEnumerable<string> Strings(ImmutableArray<string> values)
+        {
+            if (values.IsDefault) { yield return "none"; yield break; }
+            yield return "[";
+            foreach (string value in values) { yield return " "; foreach (string part in FactValueText.QuoteParts(value)) yield return part; }
+            yield return " ]";
         }
     }
 }
