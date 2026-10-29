@@ -311,6 +311,30 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private static InventoryFold FoldAll(IList<byte[]> frames) { return InventoryFormat.Fold(null, Genesis, Join(frames), HeadOf(frames), Binding); }
 
         [Fact]
+        public void DescribeFrame_UsesOnlyTheHeader_AdmitsLengthBeforeBodyAllocation_AndDoesNotValidateTheFrame()
+        {
+            byte[] frame = OldSealFrame.Bytes();
+            byte[] header = new byte[InventoryFormat.FrameHeaderLength];
+            Array.Copy(frame, header, header.Length);
+            InventoryFrameMetadata metadata = InventoryFormat.DescribeFrame(header, frame.Length);
+            Assert.NotNull(metadata);
+            Assert.Equal(1, metadata.Version);
+            Assert.Equal(1, metadata.Revision);
+            Assert.Equal(InventoryFormat.GenesisDigest, metadata.PreviousDigest);
+            Assert.Equal(frame.Length - header.Length - 32, metadata.BodyLength);
+            Assert.Equal(frame.Length, metadata.FrameLength);
+            Assert.Null(InventoryFormat.DescribeFrame(header, frame.Length - 1));
+            Assert.Null(InventoryFormat.DescribeFrame(new byte[header.Length - 1], frame.Length));
+
+            header[52] = 255; header[53] = 255; header[54] = 255; header[55] = 127;
+            long large = (long)int.MaxValue + header.Length + 32;
+            Assert.Equal(large, InventoryFormat.DescribeFrame(header, large).FrameLength);
+            Assert.Null(InventoryFormat.DescribeFrame(header, large - 1));
+            header[55] = 128;
+            Assert.Null(InventoryFormat.DescribeFrame(header, large));
+        }
+
+        [Fact]
         public void Fold_OfEncodedFrames_ReproducesEveryFieldExactly()
         {
             InventoryFold fold = FoldAll(Frames(Binding, InventorySpecimen.Sequence()));

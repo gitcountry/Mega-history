@@ -16,7 +16,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             : this(producers, items, qualifications, gaps, samples, jobs, handoff, seal, cleanup, null) { }
 
         internal InventoryDelta(ImmutableArray<ProducerSummary> producers, ImmutableArray<ItemSummary> items, ImmutableArray<ItemQualification> qualifications, ImmutableArray<EvidenceGap> gaps, int samples, ImmutableArray<JobSummary> jobs, Handoff handoff, SourceManifest seal, ImmutableArray<CleanupDuty> cleanup, SeriesStep series)
-        { Producers = producers; Items = items; Qualifications = qualifications; Gaps = gaps; Samples = samples; Jobs = jobs; Handoff = handoff; Seal = seal; Cleanup = cleanup; Series = series; }
+            : this(producers, items, qualifications, gaps, samples, jobs, handoff, seal, cleanup, series,
+                ImmutableArray<InventoryUseAppend>.Empty, null) { }
+
+        internal InventoryDelta(ImmutableArray<ProducerSummary> producers, ImmutableArray<ItemSummary> items,
+            ImmutableArray<ItemQualification> qualifications, ImmutableArray<EvidenceGap> gaps, int samples,
+            ImmutableArray<JobSummary> jobs, Handoff handoff, SourceManifest seal, ImmutableArray<CleanupDuty> cleanup,
+            SeriesStep series, ImmutableArray<InventoryUseAppend> useAppends, InventoryHandoffBasis handoffBasis)
+        { Producers = producers; Items = items; Qualifications = qualifications; Gaps = gaps; Samples = samples;
+            Jobs = jobs; Handoff = handoff; Seal = seal; Cleanup = cleanup; Series = series;
+            UseAppends = useAppends; HandoffBasis = handoffBasis; }
         internal ImmutableArray<ProducerSummary> Producers { get; }
         internal ImmutableArray<ItemSummary> Items { get; }
         internal ImmutableArray<ItemQualification> Qualifications { get; }
@@ -27,6 +36,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal SourceManifest Seal { get; }
         internal ImmutableArray<CleanupDuty> Cleanup { get; }
         internal SeriesStep Series { get; }
+        internal ImmutableArray<InventoryUseAppend> UseAppends { get; }
+        internal InventoryHandoffBasis HandoffBasis { get; }
     }
 
     // [Constraint] one accepted batch of the private resource series: the series file's accepted end after its record
@@ -71,9 +82,27 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal string TailDigest { get; }
     }
 
-    // [Constraint] Valid: intact bytes of this version naming the expected binding. Corrupt: short, wrong magic,
-    //   digest or chain mismatch, malformed or trailing content, or a fold rule broken. Incompatible: an intact frame
-    //   of another version. Foreign: intact content of another binding.
+    // [Constraint] bounded header metadata only: length is admitted against the committed remainder. Version, binding,
+    //   digest/chain and fold validity still require full frame qualification; this value is not a source fact.
+    internal sealed class InventoryFrameMetadata
+    {
+        internal InventoryFrameMetadata(int version, long revision, string previousDigest, long bodyLength,
+            long frameLength, int headerLength = 56)
+        { Version = version; Revision = revision; PreviousDigest = previousDigest; BodyLength = bodyLength;
+            FrameLength = frameLength; HeaderLength = headerLength; }
+        internal int Version { get; }
+        internal long Revision { get; }
+        internal string PreviousDigest { get; }
+        internal long BodyLength { get; }
+        internal long FrameLength { get; }
+        internal int HeaderLength { get; }
+    }
+
+    // [Constraint] Valid: intact supported bytes naming the expected binding. Corrupt: a supported layout's short,
+    //   malformed, trailing, digest/chain mismatch or broken fold. Expected magic plus a readable unsupported raw
+    //   version is Incompatible without guessing its length/body grammar or certifying integrity. Known supported
+    //   layouts keep checksum/chain qualification before usable facts. Foreign: intact supported content of
+    //   another binding.
     internal enum InventoryFrameStatus { Valid, Corrupt, Incompatible, Foreign }
 
     internal sealed class HeadDecoding

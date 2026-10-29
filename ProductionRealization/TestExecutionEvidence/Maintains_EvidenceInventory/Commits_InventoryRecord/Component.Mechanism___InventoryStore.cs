@@ -21,13 +21,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     // [Constraint] the private resource series is the file "series" beside the log: records are appended past the
     //   accepted series end under an admitted write tail and flushed before the revision that pins them is committed;
     //   only bytes past that end are ever truncated. Readers read up to a pinned end only.
-    internal sealed class InventoryStore : IInventoryStore
+    internal sealed partial class InventoryStore : IInventoryStore
     {
         private const int MoveReplaceExisting = 0x1;
         private const int MoveWriteThrough = 0x8;
         private const int MaxIdLength = 96;
         // [Constraint] a mechanism value, not a product limit: the slice in which adopted bytes are copied and hashed.
         private const int CopyBufferBytes = 81920;
+        // [Constraint] maximum raw-read buffer, independent of frame length; a caller may request a smaller slice.
+        private const int ReadStepBytes = 64 * 1024;
 
         private readonly StorageRoot _root;
         private readonly IExecutionWriteTail _writeTail;
@@ -45,6 +47,56 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             CutEnd after = End(cut, cancellation);
             if (after != CutEnd.None) return new InventoryHeadRead(Late(after), null);
             return observed;
+        }
+
+        public InventoryRegion ReadBytes(ExecutionBinding binding, InventoryHead head, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            InventoryRegion observed = ReadBytesCore(binding, head, fromOffset, maxBytes, cut, cancellation);
+            return AfterRegion(cut, cancellation, observed);
+        }
+
+        private InventoryRegion ReadBytesCore(ExecutionBinding binding, InventoryHead head, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            Paths paths = Locate(binding);
+            if (paths == null || !InventoryFormat.ValidHead(head) || fromOffset < 0 || fromOffset > head.EndOffset
+                || maxBytes <= 0) return new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset);
+            if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+            int count = (int)Math.Min(ReadStepBytes, Math.Min((long)maxBytes, head.EndOffset - fromOffset));
+            if (count == 0) return new InventoryRegion(InventoryRegionStatus.Found, new byte[0], fromOffset);
+            try
+            {
+                using (var log = new FileStream(paths.Log, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete, 1))
+                {
+                    if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                    if (log.Length < head.EndOffset)
+                        return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
+                    if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                    log.Position = fromOffset;
+                    if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                    byte[] bytes = new byte[count];
+                    int at = 0;
+                    while (at < bytes.Length)
+                    {
+                        if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                        int read = log.Read(bytes, at, bytes.Length - at);
+                        if (read <= 0) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
+                        at += read;
+                    }
+                    if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                    return new InventoryRegion(InventoryRegionStatus.Found, bytes, fromOffset + bytes.Length);
+                }
+            }
+            catch (FileNotFoundException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset)); }
+            catch (DirectoryNotFoundException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+            catch (IOException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+            catch (UnauthorizedAccessException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
         }
 
         public InventoryRegion ReadRegion(ExecutionBinding binding, InventoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
@@ -275,6 +327,65 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 // [Constraint] every native call above has returned and every owned handle is closed.
                 admitted.Dispose();
             }
+        }
+
+        public StoredSeriesRegion ReadSeriesBytes(ExecutionBinding binding, long end, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            StoredSeriesRegion observed = ReadSeriesBytesCore(binding, end, fromOffset, maxBytes, cut, cancellation);
+            CutEnd late = End(cut, cancellation);
+            return late == CutEnd.None ? observed : new StoredSeriesRegion(
+                late == CutEnd.Expired ? StoredSeriesStatus.Expired : StoredSeriesStatus.Unavailable, null, fromOffset);
+        }
+
+        private StoredSeriesRegion ReadSeriesBytesCore(ExecutionBinding binding, long end, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            Paths paths = Locate(binding);
+            if (paths == null || end < 0 || fromOffset < 0 || fromOffset > end || maxBytes <= 0)
+                return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+            if (End(cut, cancellation) != CutEnd.None)
+                return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+            try
+            {
+                using (var file = new FileStream(paths.Series, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete, 1))
+                {
+                    if (End(cut, cancellation) != CutEnd.None)
+                        return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                    if (file.Length < end) return new StoredSeriesRegion(StoredSeriesStatus.Corrupt, null, fromOffset);
+                    if (End(cut, cancellation) != CutEnd.None)
+                        return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                    file.Position = fromOffset;
+                    if (End(cut, cancellation) != CutEnd.None)
+                        return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                    byte[] bytes = new byte[(int)Math.Min(ReadStepBytes, Math.Min((long)maxBytes, end - fromOffset))];
+                    int at = 0;
+                    while (at < bytes.Length)
+                    {
+                        if (End(cut, cancellation) != CutEnd.None)
+                            return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                        int read = file.Read(bytes, at, bytes.Length - at);
+                        if (read <= 0) return new StoredSeriesRegion(StoredSeriesStatus.Corrupt, null, fromOffset);
+                        at += read;
+                    }
+                    return new StoredSeriesRegion(StoredSeriesStatus.Found, bytes, fromOffset + bytes.Length);
+                }
+            }
+            catch (FileNotFoundException)
+            {
+                if (End(cut, cancellation) != CutEnd.None)
+                    return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                return new StoredSeriesRegion(MissingSeries(paths, fromOffset).Status, null, fromOffset);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                if (End(cut, cancellation) != CutEnd.None)
+                    return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                return new StoredSeriesRegion(MissingSeries(paths, fromOffset).Status, null, fromOffset);
+            }
+            catch (IOException) { return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset); }
+            catch (UnauthorizedAccessException) { return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset); }
         }
 
         public StoredSeries ReadSeries(ExecutionBinding binding, long end, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
@@ -802,20 +913,27 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             internal string Series;
         }
 
-        // [Constraint] null unless the binding names this store's root and a canonical execution id (the single-writer
-        //   authority's grammar, already folded to lower case: 1-96 of [a-z0-9._-], no leading or trailing '.', no
-        //   reserved device name before the first '.'); a non-canonical id is refused, never folded. A drive-relative
-        //   root "D:" is that volume's root.
+        // [Constraint] validate the existing authority grammar without allocating a folded id or paths. Its ASCII
+        //   aliases share one lowercase storage key; root identity stays exact. A drive-relative root "D:" is that
+        //   volume's root. Payload generations use the same grammar in canonical lowercase only.
+        private bool ValidStoreBinding(ExecutionBinding binding)
+        {
+            if (binding == null || binding.Root == null || _root == null ||
+                !string.Equals(binding.Root.Identity, _root.Identity, StringComparison.Ordinal)) return false;
+            string root = _root.Identity;
+            if (string.IsNullOrEmpty(root)) return false;
+            bool volume = root.Length == 2 && root[1] == ':' || root.Length >= 3 && root[1] == ':' &&
+                (root[2] == '\\' || root[2] == '/');
+            bool share = root.Length >= 2 && root[0] == '\\' && root[1] == '\\';
+            return (volume || share) && Canonical(binding.ExecutionId, true);
+        }
+
         private Paths Locate(ExecutionBinding binding)
         {
-            if (binding == null || binding.Root == null || _root == null || !string.Equals(binding.Root.Identity, _root.Identity)) return null;
+            if (!ValidStoreBinding(binding)) return null;
             string root = _root.Identity;
-            if (string.IsNullOrEmpty(root)) return null;
             if (root.Length == 2 && root[1] == ':') root += "\\";
-            bool volume = root.Length >= 3 && root[1] == ':' && (root[2] == '\\' || root[2] == '/');
-            bool share = root.StartsWith("\\\\", StringComparison.Ordinal);
             string execution = InventoryFormat.ExecutionKey(binding.ExecutionId);
-            if (!volume && !share || !Canonical(execution)) return null;
             string folder = Path.Combine(root, execution, "inventory");
             return new Paths
             {
@@ -825,16 +943,33 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         private static bool Canonical(string id)
+        { return Canonical(id, false); }
+
+        private static bool Canonical(string id, bool asciiAlias)
         {
             if (string.IsNullOrEmpty(id) || id.Length > MaxIdLength || id[0] == '.' || id[id.Length - 1] == '.') return false;
             int dot = id.IndexOf('.');
-            string stem = dot < 0 ? id : id.Substring(0, dot);
-            if (stem == "con" || stem == "prn" || stem == "aux" || stem == "nul") return false;
-            if (stem.Length == 4 && (stem.StartsWith("com", StringComparison.Ordinal) || stem.StartsWith("lpt", StringComparison.Ordinal)) && stem[3] >= '0' && stem[3] <= '9') return false;
+            int stem = dot < 0 ? id.Length : dot;
+            if (stem == 3 && (Stem(id, "con", asciiAlias) || Stem(id, "prn", asciiAlias) ||
+                Stem(id, "aux", asciiAlias) || Stem(id, "nul", asciiAlias))) return false;
+            if (stem == 4 && (Stem(id, "com", asciiAlias) || Stem(id, "lpt", asciiAlias)) &&
+                id[3] >= '0' && id[3] <= '9') return false;
             for (int i = 0; i < id.Length; i++)
             {
                 char c = id[i];
+                if (asciiAlias && c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
                 if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.')) return false;
+            }
+            return true;
+        }
+
+        private static bool Stem(string id, string prefix, bool asciiAlias)
+        {
+            for (int i = 0; i < prefix.Length; i++)
+            {
+                char c = id[i];
+                if (asciiAlias && c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+                if (c != prefix[i]) return false;
             }
             return true;
         }

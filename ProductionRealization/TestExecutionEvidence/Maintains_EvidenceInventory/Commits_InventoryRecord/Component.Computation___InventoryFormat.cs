@@ -55,18 +55,18 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   order, count, batch identity and the binding of that prefix. It is not the file's digest.
     // [Constraint] the series has its own version, SeriesVersion, in its genesis and every record header, independent
     //   of the frame Version: a frame format change never changes or orphans a stored series.
-    internal static class InventoryFormat
+    internal static partial class InventoryFormat
     {
         // [Constraint] Frame 7 writes manifest encoding 6 with the neutral process observation domain; frame 6 keeps
         //   encoding 5 with each sealed job's bounded attempt summary. An old frame
         //   5 seal keeps encoding 4 and a frame 4 seal encoding 3; set-once seals remain in their original log frame
         //   when later deltas change cleanup.
-        internal const int Version = 7;
+        internal const int Version = SealedSourceEncoding.PinnedInventoryFrame;
         // [Constraint] the manifest's own encoding/digest version. Frame 4 changed no sealed field, so its manifest
         //   remains encoding 3. Frame 5's manifest encoding 4 includes explicit requested ReadSelection. Frame 6's new
         //   manifest encoding 5 appends each sealed job's AttemptSummary after its windows; encoding 6 only extends
         //   the observation enum domain, without adding or moving fields.
-        internal const int ManifestVersion = 6;
+        internal const int ManifestVersion = SealedSourceEncoding.PinnedManifest;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
         // [Constraint] a mechanism value, not a product limit: the most bytes a head file may have.
         internal const int MaxHeadBytes = 8192;
@@ -101,7 +101,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 writer.Write(Version);
                 writer.Write(revision);
                 WriteDigest(writer, previousDigest);
-                writer.Write(body.Length);
+                writer.Write((long)body.Length);
                 writer.Write(body);
                 writer.Flush();
                 content = stream.ToArray();
@@ -111,14 +111,33 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         // [Constraint] the bytes of a frame header, which carries the whole frame's length.
         internal const int FrameHeaderLength = FrameHeaderBytes;
+        internal const int MaximumFrameHeaderLength = FrameHeaderBytes + 4;
+
+        internal static int FrameHeaderSize(byte[] prefix)
+        {
+            if (prefix == null || prefix.Length < 12 || ReadInt64(prefix, 0) != FrameMagic) return 0;
+            int version = ReadInt32(prefix, 8);
+            return version >= 1 && version <= 7 ? FrameHeaderBytes : version == 8 ? MaximumFrameHeaderLength : -1;
+        }
 
         // [Constraint] the whole length of the frame whose header starts `header`, or -1 when the header is too short,
         //   has another magic or a negative body length; nothing else of the frame is checked here.
         internal static long FrameLength(byte[] header)
         {
-            if (header == null || header.Length < FrameHeaderBytes || ReadInt64(header, 0) != FrameMagic) return -1;
-            int body = ReadInt32(header, 20 + DigestBytes);
-            return body < 0 ? -1 : (long)FrameHeaderBytes + body + DigestBytes;
+            int length = FrameHeaderSize(header);
+            if (length <= 0 || header.Length < length) return -1;
+            long body = length == FrameHeaderBytes ? ReadInt32(header, 20 + DigestBytes) : ReadInt64(header, 20 + DigestBytes);
+            return body < 0 || body > long.MaxValue - length - DigestBytes ? -1 : length + body + DigestBytes;
+        }
+
+        internal static InventoryFrameMetadata DescribeFrame(byte[] header, long committedRemaining)
+        {
+            long length = FrameLength(header);
+            if (length < 0 || length > committedRemaining) return null;
+            int headerLength = FrameHeaderSize(header);
+            long body = headerLength == FrameHeaderBytes ? ReadInt32(header, 20 + DigestBytes) : ReadInt64(header, 20 + DigestBytes);
+            return new InventoryFrameMetadata(ReadInt32(header, 8), ReadInt64(header, 12), HexOf(header, 20),
+                body, length, headerLength);
         }
 
         // [Constraint] the frame's own digest when `frame` is exactly one intact frame of this version for `revision`
@@ -133,7 +152,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             for (int i = 0; i < DigestBytes; i++) if (hash[i] != frame[frame.Length - DigestBytes + i]) return null;
             try
             {
-                using (var stream = new MemoryStream(frame, FrameHeaderBytes, frame.Length - FrameHeaderBytes - DigestBytes, false))
+                using (var stream = new MemoryStream(frame, FrameHeaderSize(frame),
+                    frame.Length - FrameHeaderSize(frame) - DigestBytes, false))
                 using (var reader = new BinaryReader(stream, new UTF8Encoding(false, true), true))
                 {
                     if (!SameBinding(ReadBinding(stream, reader), binding)) return null;
@@ -299,7 +319,22 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal static bool SameBinding(ExecutionBinding a, ExecutionBinding b)
         {
             if (a == null || b == null || a.Root == null || b.Root == null) return false;
-            return string.Equals(a.Root.Identity, b.Root.Identity) && string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.ActivationId, b.ActivationId);
+            return string.Equals(a.Root.Identity, b.Root.Identity, StringComparison.Ordinal) &&
+                SameExecution(a.ExecutionId, b.ExecutionId) && string.Equals(a.ActivationId, b.ActivationId, StringComparison.Ordinal);
+        }
+
+        internal static bool SameExecution(string a, string b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                char x = a[i], y = b[i];
+                if (x >= 'A' && x <= 'Z') x = (char)(x - 'A' + 'a');
+                if (y >= 'A' && y <= 'Z') y = (char)(y - 'A' + 'a');
+                if (x != y) return false;
+            }
+            return true;
         }
 
         // [Constraint] a lowercase 64-digit hex digest.
@@ -457,8 +492,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     ProducerRef producer = ReadProducer(stream, reader);
                     long sequence = reader.ReadInt64();
                     if (producer == null || sequence < 0 || reader.ReadInt32() != count || count > stream.Length - stream.Position) return null;
-                    MachineSample[] samples = new MachineSample[count];
-                    for (int i = 0; i < count; i++) samples[i] = ReadSample(stream, reader);
+                    MachineSample[] samples = new MachineSample[keep ? count : 0];
+                    for (int i = 0; i < count; i++)
+                    {
+                        MachineSample sample = ReadSample(stream, reader);
+                        if (keep) samples[i] = sample;
+                    }
                     if (stream.Position != stream.Length) return null;
                     return new BodyIdentity(producer, sequence, keep ? ImmutableArray.Create(samples) : default(ImmutableArray<MachineSample>));
                 }
@@ -488,13 +527,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private static void WriteDelta(BinaryWriter w, InventoryDelta d)
         {
-            WriteArrayFlag(w, d.Producers.IsDefault, d.Producers.IsDefault ? 0 : d.Producers.Length);
+            WriteWideFlag(w, d.Producers.IsDefault, d.Producers.IsDefault ? 0 : d.Producers.Length);
             if (!d.Producers.IsDefault) for (int i = 0; i < d.Producers.Length; i++) WriteProducerSummary(w, d.Producers[i]);
-            WriteArrayFlag(w, d.Items.IsDefault, d.Items.IsDefault ? 0 : d.Items.Length);
-            if (!d.Items.IsDefault) for (int i = 0; i < d.Items.Length; i++) WriteItem(w, d.Items[i]);
-            WriteArrayFlag(w, d.Qualifications.IsDefault, d.Qualifications.IsDefault ? 0 : d.Qualifications.Length);
+            WriteWideFlag(w, d.Items.IsDefault, d.Items.IsDefault ? 0 : d.Items.Length);
+            if (!d.Items.IsDefault) for (int i = 0; i < d.Items.Length; i++) WriteItemHeader(w, d.Items[i]);
+            WriteWideFlag(w, d.UseAppends.IsDefault, d.UseAppends.IsDefault ? 0 : d.UseAppends.Length);
+            if (!d.UseAppends.IsDefault) for (int i = 0; i < d.UseAppends.Length; i++) WriteUseAppend(w, d.UseAppends[i]);
+            WriteWideFlag(w, d.Qualifications.IsDefault, d.Qualifications.IsDefault ? 0 : d.Qualifications.Length);
             if (!d.Qualifications.IsDefault) for (int i = 0; i < d.Qualifications.Length; i++) WriteQualification(w, d.Qualifications[i]);
-            WriteGaps(w, d.Gaps);
+            WriteWideFlag(w, d.Gaps.IsDefault, d.Gaps.IsDefault ? 0 : d.Gaps.Length);
+            if (!d.Gaps.IsDefault) for (int i = 0; i < d.Gaps.Length; i++) WriteGap(w, d.Gaps[i]);
             w.Write(d.Samples);
             if (d.Samples > 0)
             {
@@ -502,10 +544,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 w.Write(d.Series.End);
                 WriteDigest(w, d.Series.Digest);
             }
-            WriteJobs(w, d.Jobs);
-            WriteHandoff(w, d.Handoff);
-            WriteSeal(w, d.Seal);
-            WriteArrayFlag(w, d.Cleanup.IsDefault, d.Cleanup.IsDefault ? 0 : d.Cleanup.Length);
+            WriteWideFlag(w, d.Jobs.IsDefault, d.Jobs.IsDefault ? 0 : d.Jobs.Length);
+            if (!d.Jobs.IsDefault) for (int i = 0; i < d.Jobs.Length; i++) WriteJob(w, d.Jobs[i]);
+            if ((d.Handoff != null) != (d.HandoffBasis != null) || d.Seal != null)
+                throw new ArgumentException("handoff basis or streamed seal required", nameof(d));
+            WriteHandoffBasis(w, d.HandoffBasis);
+            WriteFlag(w, false);
+            WriteWideFlag(w, d.Cleanup.IsDefault, d.Cleanup.IsDefault ? 0 : d.Cleanup.Length);
             if (!d.Cleanup.IsDefault) for (int i = 0; i < d.Cleanup.Length; i++) WriteCleanup(w, d.Cleanup[i]);
         }
 
@@ -973,7 +1018,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   frame's own version bounded at 3.
         internal static int ManifestEncodingOf(int version)
         {
-            return version >= 7 ? 6 : version == 6 ? 5 : version == 5 ? 4 : Math.Min(version, 3);
+            return version >= 8 ? 7 : version == 7 ? 6 : version == 6 ? 5 : version == 5 ? 4 : Math.Min(version, 3);
         }
 
         // [Constraint] the digest a manifest has under manifest encoding `version` (1 to 6): encoding 1 is the digest
@@ -1369,9 +1414,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   reader; Versions 1 and 2 are written and read as before, whatever shape they hold.
         private static bool Canonical(CommandStage stage, ObjectiveResult result, CommandObservations observations)
         {
-            if (stage == CommandStage.Completed) return result != null && observations == null;
-            if (stage == CommandStage.Uncertain) return result == null;
-            if (stage == CommandStage.Admitted || stage == CommandStage.Issued) return result == null && observations == null;
+            return CanonicalShape(stage, result != null, observations != null);
+        }
+
+        private static bool CanonicalShape(CommandStage stage, bool result, bool observations)
+        {
+            if (stage == CommandStage.Completed) return result && !observations;
+            if (stage == CommandStage.Uncertain) return !result;
+            if (stage == CommandStage.Admitted || stage == CommandStage.Issued) return !result && !observations;
             return false;
         }
 
