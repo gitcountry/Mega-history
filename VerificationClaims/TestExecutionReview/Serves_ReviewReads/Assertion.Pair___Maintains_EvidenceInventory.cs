@@ -22,12 +22,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         [Fact]
         public void WaitForFinalization_ReturnsAtTheBudgetReportingSealAndPublishOwed_OverABoundHandoffWithNoJobs()
         {
-            using (var pair = new InventoryPairSetup())
+            InventoryPairSetup.WithPair(pair =>
             {
                 pair.BindWithoutJobs();
+                EvidenceReadPage before = pair.ReadSummary();
                 int qualified = pair.Qualification.Calls;
                 int begun = pair.Tail.Begun;
-                long log = pair.LogLength;
+                ImmutableArray<string> storage = pair.StorageSnapshot();
                 TimeSpan start = pair.Clock.Elapsed;
 
                 FinalWaitAnswer answer = Wait(pair, TimeSpan.FromSeconds(3));
@@ -40,9 +41,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(0, qualified);
                 Assert.Equal(qualified, pair.Qualification.Calls);
                 Assert.Equal(begun, pair.Tail.Begun);
-                Assert.True(log > 0, "the handoff was committed to the inventory log");
-                Assert.Equal(log, pair.LogLength);
-            }
+                Assert.Equal(EvidenceStage.HandoffBound, before.Summary.Stage);
+                Assert.True(before.Pin.CommittedEndOffset > 0, "the handoff has an authenticated committed prefix");
+                Assert.NotEmpty(storage);
+                EvidenceReadPage after = pair.ReadSummary(new InventoryReadExpectation(before.Pin, 0));
+                Assert.Equal(before.Pin.Revision, after.Pin.Revision);
+                Assert.Equal(before.Pin.CommittedEndOffset, after.Pin.CommittedEndOffset);
+                Assert.Equal(before.Pin.TailDigest, after.Pin.TailDigest);
+                Assert.Equal<string>(storage, pair.StorageSnapshot());
+            });
         }
 
         // [Constraint] the inventory read is the one the encoder's acceptance wrote: the pending job and its own
@@ -51,13 +58,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         [Fact]
         public void WaitForFinalization_ReturnsAtTheBudgetReportingThePendingVideoJob_OverAcceptedVideoWork()
         {
-            using (var pair = new InventoryPairSetup())
+            InventoryPairSetup.WithPair(pair =>
             {
                 JobRef job = pair.BindWithPendingVideo();
                 PendingReason pendingBefore = pair.ReadJob(job).Pending;
+                EvidenceReadPage before = pair.ReadSummary();
                 int qualified = pair.Qualification.Calls;
                 int begun = pair.Tail.Begun;
-                long log = pair.LogLength;
+                ImmutableArray<string> storage = pair.StorageSnapshot();
                 TimeSpan start = pair.Clock.Elapsed;
 
                 FinalWaitAnswer answer = Wait(pair, TimeSpan.FromSeconds(3));
@@ -67,14 +75,21 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(ReadinessKind.TerminalPendingWork, readiness.Kind);
                 Assert.Equal(new[] { PendingWorkReason.JobsPending, PendingWorkReason.SealOwed, PendingWorkReason.PublishOwed }, readiness.Pending);
                 Assert.Single(readiness.PendingJobs);
-                Assert.Equal(job.JobId, readiness.PendingJobs[0].Job.JobId);
+                Assert.True(InventoryPairSetup.SameJob(job, readiness.PendingJobs[0].Job));
                 Assert.Equal(pendingBefore, readiness.PendingJobs[0].Reason);
                 Assert.Equal(TimeSpan.FromSeconds(3), pair.Clock.Elapsed - start);
                 Assert.True(qualified > 0, "the frame was qualified during setup");
                 Assert.Equal(qualified, pair.Qualification.Calls);
                 Assert.Equal(begun, pair.Tail.Begun);
-                Assert.Equal(log, pair.LogLength);
-            }
+                Assert.Equal(EvidenceStage.HandoffBound, before.Summary.Stage);
+                Assert.True(before.Pin.CommittedEndOffset > 0, "the handoff has an authenticated committed prefix");
+                Assert.NotEmpty(storage);
+                EvidenceReadPage after = pair.ReadSummary(new InventoryReadExpectation(before.Pin, 0));
+                Assert.Equal(before.Pin.Revision, after.Pin.Revision);
+                Assert.Equal(before.Pin.CommittedEndOffset, after.Pin.CommittedEndOffset);
+                Assert.Equal(before.Pin.TailDigest, after.Pin.TailDigest);
+                Assert.Equal<string>(storage, pair.StorageSnapshot());
+            });
         }
     }
 }

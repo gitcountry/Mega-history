@@ -51,7 +51,9 @@ namespace Mega.Tests.CooperationGuarantees
             Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Storage, _time));
             Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, _time), Writer.WriteTail);
             Qualification = EvidenceBytesBox.Create(new EvidenceBytesOptions(Path.Combine(Root, "scratch"), _time));
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, _time), Record.Read, Writer.WriteTail, Qualification.Qualification);
+            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, _time,
+                new SourceReadAdmissionLimits(4, 16777216, 67108864, 1048576, TimeSpan.FromSeconds(30))),
+                Record.Read, Writer.WriteTail, Qualification.Qualification);
             Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time), Inventory.Read, Writer.WriteTail);
         }
 
@@ -161,38 +163,98 @@ namespace Mega.Tests.CooperationGuarantees
             EvidenceReadSelection selection, long fromIndex, MonotonicCut cut)
         {
             EvidenceReadCursor cursor = null;
-            long pass = -1, offset = -1;
+            Exception failure = null;
+            try { return ReadInventoryPage(binding, expected, selection, fromIndex, cut, ref cursor); }
+            catch (Exception primary) { failure = primary; throw; }
+            finally { ReleaseInventoryCursor(cursor, failure); }
+        }
+
+        // [Constraint] OpenCleanup is filtered; its returned row count is not the next physical ordinal. Keep the
+        //   owner's actual More cursor and original request start through the complete same-pin traversal.
+        internal bool HasOpenTemporaryFrames(ExecutionBinding binding, InventoryReadExpectation expected, MonotonicCut cut)
+        {
+            EvidenceReadCursor cursor = null;
+            Exception failure = null;
+            bool found = false;
+            long previousFrom = -1;
             try
             {
-                while (!cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp)))
+                while (true)
                 {
-                    EvidenceAnswer answer = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, expected, selection, fromIndex,
-                        new SourceReadPageBudget(1, 1048576), new SourceReadWorkBudget(8388608), cursor, cut), CancellationToken.None);
-                    if (answer != null && answer.Progress != null && answer.Progress.Continuation != null) cursor = answer.Progress.Continuation;
-                    if (answer != null && answer.Page != null && answer.Page.Continuation != null) cursor = answer.Page.Continuation;
-                    if (cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp))) throw new InvalidOperationException("public inventory read outlasted its cut");
-                    if (answer != null && answer.Status == EvidenceReadStatus.Ready)
-                    {
-                        EvidenceReadPage page = answer.Page;
-                        InventoryReadPin pin = page == null ? null : page.Pin;
-                        if (pin == null || pin.Binding == null || pin.Binding.Root == null ||
-                            pin.Binding.Root.Identity != binding.Root.Identity || pin.Binding.ExecutionId != binding.ExecutionId ||
-                            pin.Binding.ActivationId != binding.ActivationId || page.Selection == null || page.Selection.Kind != selection.Kind ||
-                            page.FromIndex != fromIndex || pin.Revision < 0 || pin.CommittedEndOffset < 0 || string.IsNullOrEmpty(pin.TailDigest) ||
-                            expected != null && expected.ExactPin != null && (pin.Revision != expected.ExactPin.Revision ||
-                                pin.CommittedEndOffset != expected.ExactPin.CommittedEndOffset || pin.TailDigest != expected.ExactPin.TailDigest))
-                            throw new InvalidOperationException("public inventory read returned a foreign selection or prefix");
-                        return page;
-                    }
-                    if (answer == null || answer.Status != EvidenceReadStatus.Scanning || answer.Progress == null || cursor == null ||
-                        string.IsNullOrEmpty(cursor.Token) || answer.Progress.CompletedPasses < pass ||
-                        answer.Progress.CompletedPasses == pass && answer.Progress.NextInputOffset <= offset)
-                        throw new InvalidOperationException("public inventory read failed or did not advance");
-                    pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
+                    EvidenceReadPage page = ReadInventoryPage(binding, expected, EvidenceReadSelection.ForOpenCleanup(), 0, cut, ref cursor);
+                    if (page.Cleanup.IsDefault || page.Cleanup.Length > 1 || page.FromIndex <= previousFrom)
+                        throw new InvalidOperationException("public cleanup page was missing or did not advance");
+                    foreach (CleanupDuty duty in page.Cleanup)
+                        found |= duty != null && duty.Kind == CleanupKind.TemporaryFrames && !duty.Done;
+                    if (page.End == SourcePageEnd.Complete) return found;
+                    previousFrom = page.FromIndex;
                 }
-                throw new InvalidOperationException("public inventory read outlasted its cut");
             }
-            finally { if (cursor != null) Inventory.Read.ReleaseEvidenceRead(cursor); }
+            catch (Exception primary) { failure = primary; throw; }
+            finally { ReleaseInventoryCursor(cursor, failure); }
+        }
+
+        private EvidenceReadPage ReadInventoryPage(ExecutionBinding binding, InventoryReadExpectation expected,
+            EvidenceReadSelection selection, long fromIndex, MonotonicCut cut, ref EvidenceReadCursor cursor)
+        {
+            long pass = -1, offset = -1;
+            while (!cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp)))
+            {
+                EvidenceAnswer answer = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, expected, selection, fromIndex,
+                    new SourceReadPageBudget(1, 1048576), new SourceReadWorkBudget(8388608), cursor, cut), CancellationToken.None);
+                if (answer != null && answer.Progress != null && answer.Progress.Continuation != null) cursor = answer.Progress.Continuation;
+                if (answer != null && answer.Page != null && answer.Page.Continuation != null) cursor = answer.Page.Continuation;
+                if (cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp))) throw new InvalidOperationException("public inventory read outlasted its cut");
+                if (answer != null && answer.Status == EvidenceReadStatus.Ready)
+                {
+                    EvidenceReadPage page = answer.Page;
+                    InventoryReadPin pin = page == null ? null : page.Pin;
+                    if (pin == null || !SameBinding(pin.Binding, binding) || page.Selection == null || page.Selection.Kind != selection.Kind ||
+                        page.Selection.Job != null || page.Selection.Item != null ||
+                        (selection.Kind == EvidenceReadKind.OpenCleanupPage ? page.FromIndex < fromIndex : page.FromIndex != fromIndex) ||
+                        pin.Revision < 0 || pin.CommittedEndOffset < 0 || string.IsNullOrEmpty(pin.TailDigest) ||
+                        page.End != SourcePageEnd.Complete && page.End != SourcePageEnd.More ||
+                        page.End == SourcePageEnd.Complete && page.Continuation != null ||
+                        page.End == SourcePageEnd.More && (page.Continuation == null || string.IsNullOrEmpty(page.Continuation.Token)) ||
+                        selection.Kind == EvidenceReadKind.Summary && (page.Summary == null || page.End != SourcePageEnd.Complete) ||
+                        expected != null && (pin.Revision < expected.MinimumRevision || expected.ExactPin != null &&
+                            (!SameBinding(pin.Binding, expected.ExactPin.Binding) || pin.Revision != expected.ExactPin.Revision ||
+                            pin.CommittedEndOffset != expected.ExactPin.CommittedEndOffset || pin.TailDigest != expected.ExactPin.TailDigest)))
+                        throw new InvalidOperationException("public inventory read returned a foreign selection or prefix");
+                    return page;
+                }
+                if (answer == null || answer.Status != EvidenceReadStatus.Scanning || answer.Progress == null || cursor == null ||
+                    string.IsNullOrEmpty(cursor.Token) || answer.Progress.CompletedPasses < 0 || answer.Progress.NextInputOffset < 0 ||
+                    answer.Progress.CompletedPasses < pass || answer.Progress.CompletedPasses == pass && answer.Progress.NextInputOffset <= offset)
+                    throw new InvalidOperationException("public inventory read failed or did not advance");
+                pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
+            }
+            throw new InvalidOperationException("public inventory read outlasted its cut");
+        }
+
+        private void ReleaseInventoryCursor(EvidenceReadCursor cursor, Exception primary)
+        {
+            try { if (cursor != null) Inventory.Read.ReleaseEvidenceRead(cursor); }
+            catch (Exception cleanup)
+            {
+                if (primary != null) throw new AggregateException("public inventory read and cursor cleanup failed", primary, cleanup);
+                throw;
+            }
+        }
+
+        private static bool SameBinding(ExecutionBinding left, ExecutionBinding right)
+        {
+            if (left == null || right == null || left.Root == null || right.Root == null ||
+                left.Root.Identity != right.Root.Identity || left.ActivationId != right.ActivationId ||
+                left.ExecutionId == null || right.ExecutionId == null || left.ExecutionId.Length != right.ExecutionId.Length) return false;
+            for (int i = 0; i < left.ExecutionId.Length; i++)
+            {
+                char a = left.ExecutionId[i], b = right.ExecutionId[i];
+                if (a >= 'A' && a <= 'Z') a = (char)(a + ('a' - 'A'));
+                if (b >= 'A' && b <= 'Z') b = (char)(b + ('a' - 'A'));
+                if (a != b) return false;
+            }
+            return true;
         }
 
         // [Constraint] These are explicit public producer input vectors. They establish record/read/format fidelity,

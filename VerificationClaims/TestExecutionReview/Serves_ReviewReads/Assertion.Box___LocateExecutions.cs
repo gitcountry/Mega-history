@@ -22,7 +22,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             owners.Add(published, OwnerStates.Published(published));
             owners.Add(pending, OwnerStates.PendingWork(pending));
             owners.Add(absent, OwnerStates.NeverActivated(absent));
-            ILocateExecutions locate = ServesReviewReadsSetup.Compose(owners, owners, owners, owners, new SteppingClock()).Locate;
+            ILocateExecutions locate = ServesReviewReadsSetup.ComposeBox(owners, new SteppingClock()).Locate;
 
             LocateAnswer answer = locate.LocateExecutions(new LocateRequest(OwnerStates.Root, new ExecutionSelector(null, null), 10, 1024 * 1024, null, new MonotonicCut(0, TimeSpan.FromSeconds(30))), CancellationToken.None);
 

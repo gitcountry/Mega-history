@@ -16,7 +16,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         private FinalWaitAnswer Wait(TimeSpan budget, params ExecutionBinding[] selection)
         {
-            IFinalWait wait = ServesReviewReadsSetup.Compose(_owners, _owners, _owners, _owners, _clock).FinalWait;
+            IFinalWait wait = ServesReviewReadsSetup.ComposeBox(_owners, _clock).FinalWait;
             return wait.WaitForFinalization(new FinalWaitRequest(ImmutableArray.Create(selection), budget, TimeSpan.FromSeconds(1)), CancellationToken.None);
         }
 

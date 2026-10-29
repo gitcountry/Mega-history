@@ -15,6 +15,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
     //   closure the case sets; read by both the inventory and the review reads.
     internal sealed class PairHistory : IExecutionRead
     {
+        internal const long TransferBytes = 65536;
         private readonly ExecutionBinding _binding;
         private readonly FrozenPolicyResolution _policy;
 
@@ -47,6 +48,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
     // [Constraint] not the record's catalog: one complete clean page listing the one binding.
     internal sealed class PairCatalog : IInvocationRead
     {
+        internal const long TransferBytes = 65536;
         private readonly ExecutionBinding _binding;
 
         internal PairCatalog(ExecutionBinding binding) { _binding = binding; }
@@ -63,6 +65,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
     //   answers Absent and every other publication read throws.
     internal sealed class AbsentPublication : IPublicationRead
     {
+        internal const long TransferBytes = 65536;
         public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation)
         { return new PublicationAnswer(PublicationReadStatus.Absent, null, null, null, PublicationReadIssue.None); }
         public FoundationAnswer ReadFoundation(ReadPublicationRequest request, CancellationToken cancellation) { throw new InvalidOperationException("nothing was published"); }

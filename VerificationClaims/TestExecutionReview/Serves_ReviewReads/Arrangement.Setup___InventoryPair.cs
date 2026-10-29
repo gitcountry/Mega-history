@@ -2,7 +2,9 @@
 //   handoff (with or without accepted video work), and composes the review reads box over its real read.
 using System;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -22,17 +24,44 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal const string ExecutionId = "exec-pair";
         internal const string TerminalIdentity = "terminal-pair";
         private static readonly byte[] FrameBytes = { 0xFF, 0xD8, 9, 8, 7, 0xFF, 0xD9 };
+        private bool _ownsRoot;
 
         internal InventoryPairSetup()
         {
-            RootPath = Path.Combine(Path.GetTempPath(), "mega-rr-pair-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(RootPath);
-            Root = new StorageRoot(RootPath);
-            Binding = new ExecutionBinding(Root, ExecutionId, "act-pair");
-            Grant = new WriterGrant(Binding, "live-holder", 3, "fence-3", GrantPurpose.Live);
-            Tail = new AdmittingWriteTail(Grant);
-            History = new PairHistory(Binding, new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-pair", Terms(), InvalidSettingsReason.None));
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock), History, Tail, Qualification);
+            RootPath = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "mega-rr-pair-" + Guid.NewGuid().ToString("N")));
+            try
+            {
+                if (Directory.Exists(RootPath)) throw new InvalidOperationException("fresh pair root already exists");
+                _ownsRoot = true;
+                Directory.CreateDirectory(RootPath);
+                Root = new StorageRoot(RootPath);
+                Binding = new ExecutionBinding(Root, ExecutionId, "act-pair");
+                Grant = new WriterGrant(Binding, "live-holder", 3, "fence-3", GrantPurpose.Live);
+                Tail = new AdmittingWriteTail(Grant);
+                History = new PairHistory(Binding, new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-pair", Terms(), InvalidSettingsReason.None));
+                Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock, ReadLimits), History, Tail, Qualification);
+            }
+            catch (Exception primary)
+            {
+                try { Dispose(); }
+                catch (Exception cleanup) { throw new AggregateException("pair construction and cleanup failed", primary, cleanup); }
+                throw;
+            }
+        }
+
+        internal static void WithPair(Action<InventoryPairSetup> body)
+        {
+            var pair = new InventoryPairSetup();
+            Exception failure = null;
+            try { body(pair); }
+            catch (Exception primary) { failure = primary; }
+            finally
+            {
+                try { pair.Dispose(); }
+                catch (Exception cleanup)
+                { failure = failure == null ? cleanup : new AggregateException("pair assertion/setup and cleanup failed", failure, cleanup); }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
         internal string RootPath { get; }
@@ -44,10 +73,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal PairHistory History { get; }
         internal SwitchedQualification Qualification { get; } = new SwitchedQualification();
         internal EvidenceInventoryOffer Inventory { get; }
+        // [Constraint] this finite fixture passes the same producer profile to EI and the review composition;
+        //   encoded page/work budgets are separate from its decoded state allowance.
+        internal SourceReadAdmissionLimits ReadLimits { get; } = new SourceReadAdmissionLimits(4, 1048576, 4194304, 262144, TimeSpan.FromSeconds(30));
 
         internal ReviewReadsOffer Reads()
         {
-            return ServesReviewReadsSetup.Compose(new PairCatalog(Binding), History, Inventory.Read, new AbsentPublication(), Clock);
+            return ServesReviewReadsSetup.ComposePair(new PairCatalog(Binding), History, Inventory.Read, new AbsentPublication(), Clock, ReadLimits);
         }
 
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
@@ -60,15 +92,19 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             var expected = new InventoryReadExpectation(summary.Page.Pin, 0);
             EvidenceAnswer selected = Read(EvidenceReadSelection.ForJob(job), expected, cut);
             if (selected.Page.Jobs.IsDefault || selected.Page.Jobs.Length != 1 ||
-                selected.Page.Jobs[0] == null || selected.Page.Jobs[0].Job.JobId != job.JobId)
+                selected.Page.Jobs[0] == null || !SameJob(selected.Page.Jobs[0].Job, job))
                 throw new InvalidOperationException("accepted job not read");
             return selected.Page.Jobs[0];
         }
+
+        internal EvidenceReadPage ReadSummary(InventoryReadExpectation expected = null)
+        { return Read(EvidenceReadSelection.ForSummary(), expected, Cut()).Page; }
 
         private EvidenceAnswer Read(EvidenceReadSelection selection, InventoryReadExpectation expected, MonotonicCut cut)
         {
             EvidenceReadCursor cursor = null;
             long pass = -1, offset = -1;
+            Exception failure = null;
             try
             {
                 while (!cut.Lapsed(Clock.GetElapsedTime(cut.EntryTimestamp)))
@@ -79,15 +115,68 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                         cursor = answer.Progress.Continuation;
                     if (answer != null && answer.Page != null && answer.Page.Continuation != null)
                         cursor = answer.Page.Continuation;
-                    if (answer != null && answer.Status == EvidenceReadStatus.Ready) return answer;
+                    if (cut.Lapsed(Clock.GetElapsedTime(cut.EntryTimestamp)))
+                        throw new InvalidOperationException("inventory selection outlasted its cut");
+                    if (answer != null && answer.Status == EvidenceReadStatus.Ready)
+                    {
+                        EvidenceReadPage page = answer.Page;
+                        InventoryReadPin pin = page == null ? null : page.Pin;
+                        if (pin == null || !SameBinding(pin.Binding, Binding) || pin.Revision < 0 || pin.CommittedEndOffset < 0 ||
+                            string.IsNullOrEmpty(pin.TailDigest) || page.Selection == null || page.Selection.Kind != selection.Kind ||
+                            !SameJob(page.Selection.Job, selection.Job) || page.Selection.Item != null || page.FromIndex != 0 ||
+                            page.End != SourcePageEnd.Complete || page.Continuation != null ||
+                            selection.Kind == EvidenceReadKind.Summary && page.Summary == null ||
+                            expected != null && (pin.Revision < expected.MinimumRevision || expected.ExactPin != null &&
+                                (!SameBinding(pin.Binding, expected.ExactPin.Binding) || pin.Revision != expected.ExactPin.Revision ||
+                                pin.CommittedEndOffset != expected.ExactPin.CommittedEndOffset || pin.TailDigest != expected.ExactPin.TailDigest)))
+                            throw new InvalidOperationException("inventory selection returned a foreign row or prefix");
+                        return answer;
+                    }
                     if (answer == null || answer.Status != EvidenceReadStatus.Scanning || answer.Progress == null || cursor == null ||
+                        string.IsNullOrEmpty(cursor.Token) || answer.Progress.CompletedPasses < 0 || answer.Progress.NextInputOffset < 0 ||
                         answer.Progress.CompletedPasses < pass || answer.Progress.CompletedPasses == pass && answer.Progress.NextInputOffset <= offset)
                         throw new InvalidOperationException("inventory selection failed or did not advance");
                     pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
                 }
                 throw new InvalidOperationException("inventory selection outlasted its cut");
             }
-            finally { if (cursor != null) Inventory.Read.ReleaseEvidenceRead(cursor); }
+            catch (Exception primary) { failure = primary; throw; }
+            finally
+            {
+                try { if (cursor != null) Inventory.Read.ReleaseEvidenceRead(cursor); }
+                catch (Exception cleanup)
+                {
+                    if (failure != null) throw new AggregateException("inventory selection and cursor cleanup failed", failure, cleanup);
+                    throw;
+                }
+            }
+        }
+
+        private static bool SameExecution(string left, string right)
+        {
+            if (left == null || right == null) return left == right;
+            if (left.Length != right.Length) return false;
+            for (int i = 0; i < left.Length; i++)
+            {
+                char a = left[i], b = right[i];
+                if (a >= 'A' && a <= 'Z') a = (char)(a + ('a' - 'A'));
+                if (b >= 'A' && b <= 'Z') b = (char)(b + ('a' - 'A'));
+                if (a != b) return false;
+            }
+            return true;
+        }
+
+        private static bool SameBinding(ExecutionBinding left, ExecutionBinding right)
+        {
+            return left != null && right != null && left.Root != null && right.Root != null &&
+                left.Root.Identity == right.Root.Identity && SameExecution(left.ExecutionId, right.ExecutionId) && left.ActivationId == right.ActivationId;
+        }
+
+        internal static bool SameJob(JobRef left, JobRef right)
+        {
+            if (left == null || right == null) return left == right;
+            return SameExecution(left.ExecutionId, right.ExecutionId) && left.JobId == right.JobId &&
+                left.TriggerId == right.TriggerId && left.AcceptedRevision == right.AcceptedRevision;
         }
 
         internal static ObservationTime Time(long tick)
@@ -107,9 +196,24 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         private ProducerRef Producer() { return new ProducerRef(ExecutionId, "capture", EvidenceSourceKind.BrowserFrames, 1); }
 
-        internal long LogLength
+        // [Constraint] the small case-owned tree is observed as physical bytes, without knowing the provider's
+        //   filenames or parsing its format. Read-only review must preserve every file's name, length and content.
+        internal ImmutableArray<string> StorageSnapshot()
         {
-            get { string log = Path.Combine(RootPath, ExecutionId, "inventory", "log"); return File.Exists(log) ? new FileInfo(log).Length : -1; }
+            string[] files = Directory.GetFiles(RootPath, "*", SearchOption.AllDirectories);
+            Array.Sort(files, StringComparer.Ordinal);
+            var snapshot = ImmutableArray.CreateBuilder<string>(files.Length);
+            foreach (string file in files)
+            {
+                using (var input = File.OpenRead(file))
+                using (var sha = System.Security.Cryptography.SHA256.Create())
+                {
+                    long length = input.Length;
+                    string digest = BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
+                    snapshot.Add(file.Substring(RootPath.Length + 1) + "|" + length.ToString(CultureInfo.InvariantCulture) + "|" + digest);
+                }
+            }
+            return snapshot.ToImmutable();
         }
 
         // [Constraint] a producer that registered and retired with nothing accepted, then the handoff bound for the
@@ -171,7 +275,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         public void Dispose()
         {
-            if (!Directory.Exists(RootPath)) return;
+            if (!_ownsRoot || !Directory.Exists(RootPath)) return;
             Exception last = null;
             for (int attempt = 0; attempt < 5; attempt++)
             {

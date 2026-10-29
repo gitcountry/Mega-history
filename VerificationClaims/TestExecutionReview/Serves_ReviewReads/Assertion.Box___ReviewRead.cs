@@ -19,7 +19,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             var owners = new RecordOwners();
             ExecutionBinding running = OwnerStates.Binding("exec-live");
             owners.Add(running, OwnerStates.Running(running));
-            IReviewRead review = ServesReviewReadsSetup.Compose(owners, owners, owners, owners, new SteppingClock()).Review;
+            IReviewRead review = ServesReviewReadsSetup.ComposeBox(owners, new SteppingClock()).Review;
 
             ReviewAnswer answer = review.OpenReview(new OpenReviewRequest(running, Cut), CancellationToken.None);
 
@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             var owners = new RecordOwners();
             ExecutionBinding published = OwnerStates.Binding("exec-pub");
             owners.Add(published, OwnerStates.Published(published));
-            IReviewRead review = ServesReviewReadsSetup.Compose(owners, owners, owners, owners, new SteppingClock()).Review;
+            IReviewRead review = ServesReviewReadsSetup.ComposeBox(owners, new SteppingClock()).Review;
             var filter = new ReviewFilter(0, long.MaxValue, default(System.Collections.Immutable.ImmutableArray<Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ItemRole>), false, null, null,
                 default(System.Collections.Immutable.ImmutableArray<string>), default(System.Collections.Immutable.ImmutableArray<Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SealedPayload>),
                 default(System.Collections.Immutable.ImmutableArray<string>), default(System.Collections.Immutable.ImmutableArray<string>), default(System.Collections.Immutable.ImmutableArray<string>));
