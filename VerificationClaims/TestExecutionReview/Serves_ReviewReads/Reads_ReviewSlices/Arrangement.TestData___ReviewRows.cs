@@ -19,11 +19,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private readonly List<KeyValuePair<EvidenceReference, ImmutableArray<ItemUse>>> _rows =
             new List<KeyValuePair<EvidenceReference, ImmutableArray<ItemUse>>>();
         internal IndexEntry Entry(string itemId, ItemUse[] uses, string producer = "producer-frames", string session = null,
-            long? capturedTick = 200, string domain = ReviewRows.Domain, SealedPayload payload = SealedPayload.Present)
+            long? capturedTick = 200, string domain = ReviewRows.Domain, SealedPayload payload = SealedPayload.Present, long? receiptTick = null)
         {
             EvidenceReference item = ReviewRows.Item(itemId);
             var occurrence = new SourceOccurrence("occ-" + itemId, session == null ? null : new ObservedSession(session, 1),
-                capturedTick == null ? null : ReviewRows.At(capturedTick.Value, domain), false, new ContentBinding(item.Length, item.Sha256));
+                capturedTick == null ? null : ReviewRows.At(capturedTick.Value, domain, receiptTick), false, new ContentBinding(item.Length, item.Sha256));
             ImmutableArray<ItemUse> actual = uses == null ? default(ImmutableArray<ItemUse>) : ImmutableArray.Create(uses);
             Set(item, actual);
             return new IndexEntry(item, producer == null ? null : ReviewRows.Producer(producer), occurrence,
@@ -75,9 +75,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         private static readonly DateTimeOffset Utc = new DateTimeOffset(2026, 10, 26, 10, 0, 0, TimeSpan.Zero);
 
-        internal static ObservationTime At(long tick, string domain = Domain)
+        internal static ObservationTime At(long tick, string domain = Domain, long? receiptTick = null)
         {
-            return new ObservationTime(domain, true, tick, tick, Disposition.Observed, Utc, Utc, TimeShape.Point, TimeSpan.FromTicks(1));
+            return new ObservationTime(domain, true, tick, receiptTick ?? tick, Disposition.Observed, Utc, Utc, TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
         internal static string Hex(char digit)

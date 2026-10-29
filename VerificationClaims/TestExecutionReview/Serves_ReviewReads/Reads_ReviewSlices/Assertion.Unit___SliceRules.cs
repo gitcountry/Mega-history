@@ -256,6 +256,26 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         [Fact]
+        public void Slice_SelectsReceiptCoordinatesForDelayedPointsAndOverlappingGaps()
+        {
+            var rows = new Rows(_items);
+            rows.Index.Add(_items.Entry("receipt-in", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, capturedTick: 100, receiptTick: 250));
+            rows.Index.Add(_items.Entry("receipt-after", new[] { ReviewRows.Use(ItemRole.AdmittedStill) }, capturedTick: 250, receiptTick: 400));
+            rows.Gaps.Add(new EvidenceGap("receipt-overlap", null, EvidenceRequirement.Required, GapKind.CaptureMissing, "stage",
+                ReviewRows.At(100, receiptTick: 150), ReviewRows.At(180, receiptTick: 220), ""));
+            rows.Gaps.Add(new EvidenceGap("source-overlap-only", null, EvidenceRequirement.Required, GapKind.CaptureMissing, "stage",
+                ReviewRows.At(220, receiptTick: 400), ReviewRows.At(250, receiptTick: 450), ""));
+
+            ReviewSlice slice = rows.Slice(ReviewRows.Filter(capturedFrom: ReviewRows.At(200), capturedTo: ReviewRows.At(300)));
+
+            Assert.Equal(ReviewStatus.Found, slice.Status);
+            Assert.Equal(new[] { "receipt-in" }, ItemIds(slice));
+            Assert.Equal(new[] { "receipt-overlap" }, GapIds(slice));
+            Assert.Equal(0, slice.UnknownExcluded);
+            Assert.True(slice.Final); Assert.Null(slice.Continuation);
+        }
+
+        [Fact]
         public void Slice_CountsEveryTimedRowAsUnknown_UnderABoundOfUnestablishedDomain()
         {
             var rows = new Rows(_items);

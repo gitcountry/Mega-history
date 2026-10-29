@@ -261,7 +261,17 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private static PublicationReadCursor Cursor<T>(ImmutableArray<T> all, long from, int count)
         { return End(all, from, count) == PublicationPageEnd.More ? new PublicationReadCursor("p:" + (from + count)) : null; }
         private static bool Same(EvidenceReference a, EvidenceReference b)
-        { return a != null && b != null && a.ExecutionId == b.ExecutionId && a.ItemId == b.ItemId &&
-            a.InventoryRevision == b.InventoryRevision && a.Generation == b.Generation && a.Length == b.Length && a.Sha256 == b.Sha256; }
+        {
+            if (a == null || b == null || a.ExecutionId == null || b.ExecutionId == null || a.ExecutionId.Length != b.ExecutionId.Length) return false;
+            for (int at = 0; at < a.ExecutionId.Length; at++)
+            {
+                char x = a.ExecutionId[at], y = b.ExecutionId[at];
+                if (x >= 'A' && x <= 'Z') x = (char)(x + 32);
+                if (y >= 'A' && y <= 'Z') y = (char)(y + 32);
+                if (x != y) return false;
+            }
+            return a.ItemId == b.ItemId && a.InventoryRevision == b.InventoryRevision && a.Generation == b.Generation &&
+                a.Length == b.Length && a.Sha256 == b.Sha256;
+        }
     }
 }
