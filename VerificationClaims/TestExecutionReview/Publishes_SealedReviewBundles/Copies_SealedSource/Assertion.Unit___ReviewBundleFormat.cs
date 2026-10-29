@@ -148,12 +148,40 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         {
             using (var s = new SourceCopy(true))
             {
+                s.Gaps = ImmutableArray.Create(s.Gaps[0],
+                    new EvidenceGap("gap-2", new EvidenceObligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional, null), EvidenceRequirement.Optional,
+                        GapKind.CaptureMissing, "second-stage", null, null, "second diagnostic"),
+                    new EvidenceGap("gap-3", new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.ExecutionTimeout), EvidenceRequirement.Required,
+                        GapKind.ProducerLost, "third-stage", SealedSourceValues.Time(8), null, "third diagnostic \uD800"));
+                var gapLimits = new[]
+                {
+                    "Gap ProducerLost source=FailureVideo requirement=Required from=clock-10\uD800/source=1010/receipt=2010/utc=Absent to=unavailable",
+                    "Gap CaptureMissing source=BrowserFrames requirement=Optional from=unavailable to=unavailable",
+                    "Gap ProducerLost source=FailureVideo requirement=Required from=clock-8\uD800/source=1008/receipt=2008/utc=Unavailable to=unavailable"
+                };
+                s.Projection.OnGap = gap => gap.GapId == "gap-1" ? gapLimits[0] : gap.GapId == "gap-2" ? gapLimits[1]
+                    : gap.GapId == "gap-3" ? gapLimits[2] : throw new InvalidOperationException("The case did not arrange this gap.");
+                SourceManifest source = s.Manifest;
+                s.Manifest = new SourceManifest(source.Reference, new SealedSourceCounts(s.Commands.Length, s.Lifecycle.Length, s.Index.Length, s.Jobs.Length, s.Triggers.Length, s.Gaps.Length),
+                    source.Policy, source.Series, source.Completeness, source.Execution);
+                Assert.NotNull(s.Lifecycle[0].OwnClosureBegan); Assert.Null(s.Lifecycle[1].OwnClosureBegan);
                 PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None); Assert.Equal(PublicationStatus.Completed, result.Status);
+                ReviewHeader header = s.Header().Header;
+                Assert.Equal((long)s.Jobs.Length, header.Counts.Jobs); Assert.Equal((long)s.Triggers.Length, header.Counts.Triggers); Assert.Equal(3L, header.Counts.Gaps); Assert.Equal(4L, header.Counts.CoverageLimits);
+                PublicationPageAnswer coverage = s.Page(result.Publication, PublishedReviewList.CoverageLimits);
+                Assert.Equal(PublicationPageStatus.Page, coverage.Status); Assert.Equal(PublicationPageEnd.Complete, coverage.Page.End); Assert.Null(coverage.Page.Continuation);
+                Assert.Equal<string>(new[] { "Policy Invalid reason=OldFormat", gapLimits[0], gapLimits[1], gapLimits[2] }, coverage.Page.CoverageLimits);
                 PublicationPageAnswer timeline = s.Page(result.Publication, PublishedReviewList.Timeline); Assert.Equal(PublicationPageStatus.Page, timeline.Status); Assert.Equal(3, timeline.Page.Timeline.Length);
                 for (int at = 0; at < 3; at++) Assert.Equal<string>(ReviewFieldView.Of(s.Expected.Timeline[at]), ReviewFieldView.Of(timeline.Page.Timeline[at]));
-                PublicationPageAnswer jobs = s.Page(result.Publication, PublishedReviewList.Jobs); for (int at = 0; at < s.Jobs.Length; at++) Assert.Equal<string>(ReviewFieldView.Of(s.Jobs[at]), ReviewFieldView.Of(jobs.Page.Jobs[at]));
-                PublicationPageAnswer triggers = s.Page(result.Publication, PublishedReviewList.Triggers); for (int at = 0; at < s.Triggers.Length; at++) Assert.Equal<string>(ReviewFieldView.Of(s.Triggers[at]), ReviewFieldView.Of(triggers.Page.Triggers[at]));
-                Assert.Equal<string>(ReviewFieldView.Of(s.Gaps[0]), ReviewFieldView.Of(s.Page(result.Publication, PublishedReviewList.Gaps).Page.Gaps[0]));
+                PublicationPageAnswer jobs = s.Page(result.Publication, PublishedReviewList.Jobs);
+                Assert.Equal(PublicationPageStatus.Page, jobs.Status); Assert.Equal(PublicationPageEnd.Complete, jobs.Page.End); Assert.Null(jobs.Page.Continuation); Assert.Equal(s.Jobs.Length, jobs.Page.Jobs.Length);
+                for (int at = 0; at < s.Jobs.Length; at++) Assert.Equal<string>(ReviewFieldView.Of(s.Jobs[at]), ReviewFieldView.Of(jobs.Page.Jobs[at]));
+                PublicationPageAnswer triggers = s.Page(result.Publication, PublishedReviewList.Triggers);
+                Assert.Equal(PublicationPageStatus.Page, triggers.Status); Assert.Equal(PublicationPageEnd.Complete, triggers.Page.End); Assert.Null(triggers.Page.Continuation); Assert.Equal(s.Triggers.Length, triggers.Page.Triggers.Length);
+                for (int at = 0; at < s.Triggers.Length; at++) Assert.Equal<string>(ReviewFieldView.Of(s.Triggers[at]), ReviewFieldView.Of(triggers.Page.Triggers[at]));
+                PublicationPageAnswer gaps = s.Page(result.Publication, PublishedReviewList.Gaps);
+                Assert.Equal(PublicationPageStatus.Page, gaps.Status); Assert.Equal(PublicationPageEnd.Complete, gaps.Page.End); Assert.Null(gaps.Page.Continuation); Assert.Equal(3, gaps.Page.Gaps.Length);
+                for (int at = 0; at < s.Gaps.Length; at++) Assert.Equal<string>(ReviewFieldView.Of(s.Gaps[at]), ReviewFieldView.Of(gaps.Page.Gaps[at]));
                 PublicationPageAnswer uses = s.Page(result.Publication, PublishedReviewList.ItemUses, parent: s.A); Assert.Equal(PublicationPageStatus.Page, uses.Status);
                 for (int at = 0; at < 3; at++) Assert.Equal<string>(ReviewFieldView.Of(SourceCopy.Uses()[at]), ReviewFieldView.Of(uses.Page.ItemUses[at]));
             }
@@ -167,6 +195,10 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None); Assert.Equal(PublicationStatus.Completed, result.Status);
                 var rows = s.Page(result.Publication, PublishedReviewList.Timeline).Page.Timeline;
                 Assert.Equal(321, rows[1].Lifecycle.Participant.Pid); Assert.Equal(s.Lifecycle[0].Participant.StartTime.Ticks, rows[1].Lifecycle.Participant.StartTime.Ticks); Assert.Equal(s.Lifecycle[0].Participant.StartTime.Offset, rows[1].Lifecycle.Participant.StartTime.Offset); Assert.Null(rows[2].Lifecycle.Participant);
+                Assert.NotNull(rows[1].Lifecycle.OwnClosureBegan); Assert.Equal(OwnClosureScope.Session, rows[1].Lifecycle.ClosureScope);
+                Assert.Equal("session-1", rows[1].Lifecycle.ClosureTarget.SessionId); Assert.Equal(2, rows[1].Lifecycle.ClosureTarget.Occurrence);
+                Assert.Equal<string>(ReviewFieldView.Of(s.Expected.Timeline[1]), ReviewFieldView.Of(rows[1]));
+                Assert.Null(rows[2].Lifecycle.OwnClosureBegan);
             }
         }
 

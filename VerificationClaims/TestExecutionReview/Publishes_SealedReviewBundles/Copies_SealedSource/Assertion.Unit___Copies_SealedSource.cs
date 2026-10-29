@@ -10,6 +10,7 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource;
+using TimelineOrderKey = Mega.TestExecutionReview.Publishes_SealedReviewBundles.Derives_ReviewFoundation.TimelineOrderKey;
 using Xunit;
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
@@ -414,8 +415,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         {
             using (var s = new SourceCopy())
             {
-                var commandRevisions = new[] { 8, 2, 14, 4, 18, 6, 12, 16, 10 };
-                var lifecycleRevisions = new[] { 9, 1, 17, 3, 15, 5, 13, 7, 11 };
+                var commandRevisions = new[] { 8, 2, 8, 4, 18, 6, 2, 16, 10 };
+                var lifecycleRevisions = new[] { 8, 1, 8, 3, 15, 5, 2, 7, 11 };
                 var commands = new CommandFact[commandRevisions.Length]; var events = new LifecycleFact[lifecycleRevisions.Length];
                 CommandFact c = s.Commands[0]; LifecycleFact l = s.Lifecycle[0];
                 for (int at = 0; at < commands.Length; at++)
@@ -427,16 +428,40 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 s.Commands = ImmutableArray.Create(commands); s.Lifecycle = ImmutableArray.Create(events);
                 SourceManifest source = s.Manifest;
                 s.Manifest = new SourceManifest(source.Reference, new SealedSourceCounts(9, 9, s.Index.Length, s.Jobs.Length, s.Triggers.Length, s.Gaps.Length), source.Policy, source.Series, source.Completeness, source.Execution);
-                s.Projection.OnCompare = (first, second) => first.Revision.CompareTo(second.Revision);
-                s.Projection.OnOrder = keys => Enumerable.Range(0, keys.Length).OrderBy(at => keys[at].Revision).ToImmutableArray();
+                var expectedKeys = new[]
+                {
+                    new TimelineOrderKey(1, TimelineEntryKind.Lifecycle, 1),
+                    new TimelineOrderKey(2, TimelineEntryKind.Command, 1), new TimelineOrderKey(2, TimelineEntryKind.Command, 6), new TimelineOrderKey(2, TimelineEntryKind.Lifecycle, 6),
+                    new TimelineOrderKey(3, TimelineEntryKind.Lifecycle, 3), new TimelineOrderKey(4, TimelineEntryKind.Command, 3),
+                    new TimelineOrderKey(5, TimelineEntryKind.Lifecycle, 5), new TimelineOrderKey(6, TimelineEntryKind.Command, 5), new TimelineOrderKey(7, TimelineEntryKind.Lifecycle, 7),
+                    new TimelineOrderKey(8, TimelineEntryKind.Command, 0), new TimelineOrderKey(8, TimelineEntryKind.Command, 2),
+                    new TimelineOrderKey(8, TimelineEntryKind.Lifecycle, 0), new TimelineOrderKey(8, TimelineEntryKind.Lifecycle, 2),
+                    new TimelineOrderKey(10, TimelineEntryKind.Command, 8), new TimelineOrderKey(11, TimelineEntryKind.Lifecycle, 8),
+                    new TimelineOrderKey(15, TimelineEntryKind.Lifecycle, 4), new TimelineOrderKey(16, TimelineEntryKind.Command, 7), new TimelineOrderKey(18, TimelineEntryKind.Command, 4)
+                };
+                Func<TimelineOrderKey, int> rank = key =>
+                {
+                    for (int at = 0; at < expectedKeys.Length; at++)
+                        if (key.Revision == expectedKeys[at].Revision && key.Kind == expectedKeys[at].Kind && key.SourceOrdinal == expectedKeys[at].SourceOrdinal) return at;
+                    throw new InvalidOperationException("The case did not arrange this key.");
+                };
+                s.Projection.OnCompare = (first, second) => rank(first).CompareTo(rank(second));
+                s.Projection.OnOrder = keys => Enumerable.Range(0, keys.Length).OrderBy(at => rank(keys[at])).ToImmutableArray();
                 PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None); Assert.Equal(PublicationStatus.Completed, result.Status);
                 PublicationPageAnswer page = s.Page(result.Publication, PublishedReviewList.Timeline, items: 32);
                 Assert.Equal(PublicationPageStatus.Page, page.Status); Assert.Equal(18, page.Page.Timeline.Length);
+                Assert.Equal(PublicationPageEnd.Complete, page.Page.End); Assert.Null(page.Page.Continuation);
+                var expectedIds = new[] { "life-1", "command-1", "command-6", "life-6", "life-3", "command-3", "life-5", "command-5", "life-7", "command-0", "command-2", "life-0", "life-2", "command-8", "life-8", "life-4", "command-7", "command-4" };
                 for (int at = 0; at < 18; at++)
                 {
                     TimelineEntry row = page.Page.Timeline[at];
-                    Assert.Equal((at + 1) % 2 == 0 ? TimelineEntryKind.Command : TimelineEntryKind.Lifecycle, row.Kind);
-                    Assert.Equal(at + 1, row.Kind == TimelineEntryKind.Command ? row.Command.Admission.Revision : row.Lifecycle.Revision);
+                    Assert.Equal(expectedKeys[at].Kind, row.Kind);
+                    Assert.Equal(expectedKeys[at].Revision, row.Kind == TimelineEntryKind.Command ? row.Command.Admission.Revision : row.Lifecycle.Revision);
+                    Assert.Equal(expectedIds[at], row.Kind == TimelineEntryKind.Command ? row.Command.Admission.Reference.AdmissionId : row.Lifecycle.Identity);
+                    int ordinal = (int)expectedKeys[at].SourceOrdinal;
+                    var expected = row.Kind == TimelineEntryKind.Command ? new TimelineEntry(TimelineEntryKind.Command, commands[ordinal], null)
+                        : new TimelineEntry(TimelineEntryKind.Lifecycle, null, events[ordinal]);
+                    Assert.Equal<string>(ReviewFieldView.Of(expected), ReviewFieldView.Of(row));
                 }
                 Assert.Equal(10, s.Evidence.SourcePages.Count(request => request.List == SealedSourceList.Commands));
                 Assert.Equal(10, s.Evidence.SourcePages.Count(request => request.List == SealedSourceList.Lifecycle));

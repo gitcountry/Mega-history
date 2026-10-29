@@ -89,7 +89,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 UncertaintyKind.ProviderLost, bare, ContinuationKind.Stop, 3, 19);
             var lifecycle = new LifecycleFact("life-1", LifecycleFactKind.Participant, BoundaryKind.Encoder, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown,
                 TerminalDeliveryStanding.Undeliverable, "participant-1", new ParticipantIdentity(321, new DateTimeOffset(630822816000000000, TimeSpan.FromHours(-5)), "role"),
-                command, Time(7), Time(8), null, OwnClosureScope.Execution, session, null, new LiveAuthorityEnd(2, 3), 20);
+                command, Time(7), Time(8), Time(16), OwnClosureScope.Session, session, null, new LiveAuthorityEnd(2, 3), 20);
             var bareLifecycle = new LifecycleFact(null, LifecycleFactKind.NormalEnd, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None,
                 TerminalDeliveryStanding.None, null, null, null, null, null, null, OwnClosureScope.None, null, null, null, 21);
             var timeline = ImmutableArray.Create(new TimelineEntry(TimelineEntryKind.Command, fact, null), new TimelineEntry(TimelineEntryKind.Lifecycle, null, lifecycle),
