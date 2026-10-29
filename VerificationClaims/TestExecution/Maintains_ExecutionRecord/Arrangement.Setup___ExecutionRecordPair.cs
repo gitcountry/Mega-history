@@ -36,7 +36,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         internal ExecutionRecordOffer ComposeRecord(SingleExecutionWriterOffer writer) { return ExecutionRecordBox.Create(MaintainsExecutionRecordSetup.Options(Root, Clock), writer.WriteTail); }
 
         // [Constraint] a record over a decorated tail that forwards to the real writer (controlled delivery only).
-        internal ExecutionRecordOffer ComposeRecord(IExecutionWriteTail tail) { return ExecutionRecordBox.Create(MaintainsExecutionRecordSetup.Options(Root, Clock), tail); }
+        internal ExecutionRecordOffer ComposeRecord(IExecutionWriteTail tail, long writerScratchBytes = 128L * 1024 * 1024)
+        { return ExecutionRecordBox.Create(MaintainsExecutionRecordSetup.Options(Root, Clock, 32L * 1024 * 1024, writerScratchBytes), tail); }
 
         // [Constraint] finish only scan quanta under one original cut. Return the actual status and one selected
         //   page without merging payloads; callers assert completion for their known small fixture pages.

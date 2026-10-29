@@ -284,7 +284,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             SingleExecutionWriterOffer writer = _setup.ComposeWriter();
             using (var delivery = new AdmissionDeliveryTail(writer.WriteTail))
             {
-                ExecutionRecordOffer record = _setup.ComposeRecord(delivery);
+                // [Constraint] two simultaneous writer calls require both worst-case decode/derived reservations.
+                //   This explicit fixture allowance is not a shipping profile or a measured process peak.
+                ExecutionRecordOffer record = _setup.ComposeRecord(delivery, 256L * 1024 * 1024);
                 ExecutionBinding stalledExecution = record.Activation.BindInvocation("inv-1");
                 ExecutionBinding otherExecution = record.Activation.BindInvocation("inv-2");
                 WriterGrant stalledGrant = Live(writer, record, stalledExecution, "inv-1");
