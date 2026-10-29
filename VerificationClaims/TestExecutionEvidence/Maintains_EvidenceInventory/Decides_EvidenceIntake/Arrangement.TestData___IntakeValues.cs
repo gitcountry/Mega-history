@@ -82,10 +82,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             return new ProducerSummary(producer ?? Producer(), ProducerStanding.Retired, by);
         }
 
-        internal static ItemSummary Item(string itemId, SourceOccurrence occurrence, ImmutableArray<ItemUse> uses, bool marked = false, bool deleted = false, ProducerRef producer = null)
+        internal static IntakeItem Item(string itemId, SourceOccurrence occurrence, ImmutableArray<ItemUse> uses, bool marked = false, bool deleted = false, ProducerRef producer = null)
         {
             EvidenceReference reference = new EvidenceReference(ExecutionId, itemId, 2, itemId + "-r2", occurrence.Binding.Length, occurrence.Binding.Sha256);
-            return new ItemSummary(reference, producer ?? Producer(), occurrence, uses, marked, deleted);
+            return new IntakeItem(reference, producer ?? Producer(), occurrence, uses, marked, deleted);
         }
 
         internal static ItemUse Owned(ItemUse use, EvidenceRequirement requirement)
@@ -93,10 +93,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             return new ItemUse(use.Role, requirement, use.Command, use.WindowId, use.TriggerClass);
         }
 
-        internal static IntakeView View(ImmutableArray<ProducerSummary> producers, ImmutableArray<ItemSummary> items = default(ImmutableArray<ItemSummary>),
+        internal static IntakeCase View(ImmutableArray<ProducerSummary> producers, ImmutableArray<IntakeItem> items = default(ImmutableArray<IntakeItem>),
             long acceptedBytes = 0, int acceptedFrames = 0, bool handoffBound = false, ImmutableArray<EvidenceGap> gaps = default(ImmutableArray<EvidenceGap>), long revision = 5)
         {
-            return new IntakeView(ExecutionId, revision, producers, items.IsDefault ? ImmutableArray<ItemSummary>.Empty : items, acceptedBytes, acceptedFrames, handoffBound,
+            return new IntakeCase(ExecutionId, revision, producers, items.IsDefault ? ImmutableArray<IntakeItem>.Empty : items, acceptedBytes, acceptedFrames, handoffBound,
                 gaps.IsDefault ? ImmutableArray<EvidenceGap>.Empty : gaps);
         }
 
@@ -104,6 +104,99 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
         {
             return new EvidenceGap(gapId, new EvidenceObligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional, null), EvidenceRequirement.Optional, kind,
                 "Provider", Time(1), Time(2), diagnostics);
+        }
+    }
+
+    internal sealed class IntakeItem
+    {
+        internal IntakeItem(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence,
+            ImmutableArray<ItemUse> uses, bool marked, bool deleted)
+        {
+            Uses = uses;
+            bool still = false, video = !uses.IsDefault && uses.Length > 0;
+            if (!uses.IsDefault) for (int i = 0; i < uses.Length; i++)
+            {
+                still |= uses[i] != null && uses[i].Role == ItemRole.AdmittedStill;
+                video &= uses[i] != null && uses[i].Role == ItemRole.VideoInput;
+            }
+            Header = new ItemSummary(item, producer, occurrence,
+                new ItemUseSummary(item, uses.IsDefault ? ItemUseSetStanding.Missing : ItemUseSetStanding.Present,
+                    uses.IsDefault ? (long?)null : uses.Length, uses.IsDefault ? (bool?)null : still,
+                    uses.IsDefault ? (bool?)null : video), marked, deleted);
+        }
+        internal readonly ItemSummary Header;
+        internal readonly ImmutableArray<ItemUse> Uses;
+        internal EvidenceReference Item { get { return Header.Item; } }
+    }
+
+    internal sealed class IntakeCase
+    {
+        internal IntakeCase(string execution, long revision, ImmutableArray<ProducerSummary> producers,
+            ImmutableArray<IntakeItem> items, long bytes, int frames, bool handoff, ImmutableArray<EvidenceGap> gaps)
+        { Execution = execution; Revision = revision; Producers = producers; Items = items; Bytes = bytes;
+            Frames = frames; Handoff = handoff; Gaps = gaps; }
+        internal readonly string Execution;
+        internal readonly long Revision;
+        internal readonly ImmutableArray<ProducerSummary> Producers;
+        internal readonly ImmutableArray<IntakeItem> Items;
+        internal readonly long Bytes;
+        internal readonly int Frames;
+        internal readonly bool Handoff;
+        internal readonly ImmutableArray<EvidenceGap> Gaps;
+
+        internal IntakeView Input(CandidateRequest request = null)
+        {
+            ItemSummary[] headers = new ItemSummary[Items.Length];
+            OccurrenceUseFacts facts = null;
+            bool nextExists = false;
+            string next = "item-" + (Items.Length + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            for (int i = 0; i < Items.Length; i++)
+            {
+                IntakeItem row = Items[i];
+                headers[i] = row.Header;
+                nextExists |= row.Item.ItemId == next;
+                if (request == null || request.Occurrence == null || request.Producer == null || request.Use == null ||
+                    row.Header.Occurrence.OccurrenceId != request.Occurrence.OccurrenceId ||
+                    !SameExecution(row.Header.Producer.ExecutionId, request.Producer.ExecutionId) ||
+                    row.Header.Producer.ProducerId != request.Producer.ProducerId ||
+                    row.Header.Producer.Generation != request.Producer.Generation ||
+                    row.Header.Producer.Source != request.Producer.Source) continue;
+                long windows = 0;
+                bool window = false;
+                ItemUse matched = null;
+                for (int u = 0; u < row.Uses.Length; u++)
+                {
+                    ItemUse use = row.Uses[u];
+                    if (use.Role == ItemRole.VideoInput)
+                    { windows++; window |= use.WindowId == request.Use.WindowId; }
+                    var a = use.Command;
+                    var b = request.Use.Command;
+                    bool command = a == null || b == null ? a == null && b == null :
+                        SameExecution(a.ExecutionId, b.ExecutionId) &&
+                        a.AdmissionId == b.AdmissionId && a.Sequence == b.Sequence;
+                    string requestedWindow = request.Use.Role == ItemRole.AdmittedStill &&
+                        string.IsNullOrEmpty(request.Use.WindowId) ? "" : request.Use.WindowId;
+                    if (command && use.Role == request.Use.Role && use.WindowId == requestedWindow &&
+                        use.TriggerClass == request.Use.TriggerClass) matched = use;
+                }
+                facts = new OccurrenceUseFacts(row.Item, matched, windows, window, row.Uses.Length);
+            }
+            return new IntakeView(Execution, Revision, Producers, ImmutableArray.Create(headers), Bytes, Frames,
+                Handoff, Gaps, Items.Length, nextExists, facts);
+        }
+
+        private static bool SameExecution(string a, string b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                char left = a[i], right = b[i];
+                if (left >= 'A' && left <= 'Z') left = (char)(left - 'A' + 'a');
+                if (right >= 'A' && right <= 'Z') right = (char)(right - 'A' + 'a');
+                if (left != right) return false;
+            }
+            return true;
         }
     }
 }
