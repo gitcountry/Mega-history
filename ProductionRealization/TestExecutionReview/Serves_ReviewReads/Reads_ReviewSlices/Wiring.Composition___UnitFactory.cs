@@ -13,9 +13,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     public static class UnitFactory
     {
         // [Constraint] the review retrieval.
-        public static IReviewRead Create(IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, IReadinessRules readiness)
+        public static IReviewRead Create(IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication,
+            IReadinessObservation readiness, TimeProvider time, ReviewReadLimits limits)
         {
-            return new ReviewRetrieval(history, evidence, publication, readiness);
+            return new ReviewRetrieval(history, evidence, publication, readiness, time, limits);
         }
     }
 }

@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
+using Mega.Tests.TestFacilities.Controls_TestTime;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -20,13 +21,42 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     {
         private const string Manifest = "manifest-m1";
         private static readonly ExecutionBinding Binding = new ExecutionBinding(new StorageRoot("root-rv"), ReviewRows.ExecutionId, "act-r");
-        private static readonly MonotonicCut Cut = new MonotonicCut(77, TimeSpan.FromSeconds(30));
+        private MonotonicCut Cut { get { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); } }
 
-        private readonly ScriptedReviewOwners _owners = new ScriptedReviewOwners();
+        private readonly ReviewItemRows _items = new ReviewItemRows();
+        private readonly ScriptedReviewOwners _owners;
+        private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
+        private int _version = 100;
+        private static readonly ReviewReadLimits Limits = new ReviewReadLimits(2, 32000000, 1000, 4000000,
+            8000000, 7, 65536, 65536, 65536, 65536, 65536);
+        public Reads_ReviewSlicesUnitTest()
+        { _owners = new ScriptedReviewOwners(_items); }
 
         private IReviewRead Review()
         {
-            return UnitFactory.Create(_owners, _owners, _owners, _owners);
+            _owners.Capture();
+            return UnitFactory.Create(_owners, _owners, _owners, _owners, _clock, Limits);
+        }
+
+        [Fact]
+        public void ReadReview_ReleasesAReadyMoreCursorReturnedAfterTheCut_AndAFreshReadStillProgresses()
+        {
+            ScriptLive();
+            int histories = 0;
+            _owners.OnRead = call =>
+            {
+                if (call.Read == "history" && ++histories == 2) _clock.Advance(TimeSpan.FromSeconds(31));
+            };
+            IReviewRead subject = Review();
+            ReviewSlice expired = subject.ReadReview(Slice(ReviewRows.Filter(), 1, null), CancellationToken.None);
+            AssertNoRows(ReviewStatus.Expired, expired);
+            Assert.Equal(2, histories);
+            Assert.Contains(_owners.ReleasedHistory, cursor => cursor.Token == "h:1");
+            _owners.OnRead = null;
+            ReviewSlice healthy = subject.ReadReview(Slice(ReviewRows.Filter(), 1, null), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Found, healthy.Status);
+            Assert.Single(healthy.Timeline);
+            Assert.NotNull(healthy.Continuation);
         }
 
         private static Readiness Kind(ReadinessKind kind)
@@ -34,35 +64,39 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new Readiness(kind, ImmutableArray<PendingWorkReason>.Empty, ImmutableArray<PendingJob>.Empty, null, ReadinessUnavailable.None, "");
         }
 
-        private static ReadExecutionResult HistoryFound(int commands, int events)
+        private ReadExecutionResult HistoryFound(int commands, int events)
         {
             var commandFacts = new CommandFact[commands];
             for (int i = 0; i < commands; i++) commandFacts[i] = ReviewRows.Command(i + 1, 10 * (i + 1)).Command;
             var eventFacts = new LifecycleFact[events];
             for (int i = 0; i < events; i++) eventFacts[i] = ReviewRows.Fact("life-" + i, 10 * i + 5);
             var terminal = new TerminalSnapshot("terminal-r", TerminalOutcome.Failed, 3, 40, ReviewRows.At(900), new TerminalBasis(BasisKind.Lifecycle, "life-0"));
-            return new ReadExecutionResult(ReadExecutionStatus.Found, new ExecutionSnapshot(null, 40, ImmutableArray.Create(commandFacts), ImmutableArray.Create(eventFacts), terminal, null), ReadUnavailableReason.None, RefusalExplanation.None);
+            _owners.Commands = ImmutableArray.Create(commandFacts); _owners.Events = ImmutableArray.Create(eventFacts);
+            long version = ++_version;
+            return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(Binding, version, 1000 + version,
+                version.ToString("x64", System.Globalization.CultureInfo.InvariantCulture)), ExecutionReadSelection.ForSummary(),
+                new ExecutionSummary(null, terminal, null, commands, commands, events, null, false)));
         }
 
         // [Constraint] the source is gone: the record contract answers a missing expected record Unavailable (Absent means
         //   no activation was frozen yet).
         private static ReadExecutionResult HistoryGone()
         {
-            return new ReadExecutionResult(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None);
+            return new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None);
         }
 
         private static ReadExecutionResult HistoryRead(ReadExecutionStatus status)
         {
-            return new ReadExecutionResult(status, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            return new ReadExecutionResult(status, ReadUnavailableReason.None, RefusalExplanation.None);
         }
 
-        private static EvidenceAnswer EvidenceFound(int items, int jobs, int gaps)
+        private EvidenceAnswer EvidenceFound(int items, int jobs, int gaps)
         {
             var itemSummaries = new ItemSummary[items];
             for (int i = 0; i < items; i++)
             {
-                IndexEntry entry = ReviewRows.Entry("item-" + i, new[] { ReviewRows.Use(ItemRole.AdmittedStill, 1) });
-                itemSummaries[i] = new ItemSummary(entry.Item, entry.Producer, entry.Occurrence, entry.Uses, false, false);
+                IndexEntry entry = _items.Entry("item-" + i, new[] { ReviewRows.Use(ItemRole.AdmittedStill, 1) });
+                itemSummaries[i] = new ItemSummary(entry.Item, entry.Producer, entry.Occurrence, entry.UseSummary, false, false);
             }
             var jobSummaries = new JobSummary[jobs];
             for (int i = 0; i < jobs; i++)
@@ -72,47 +106,57 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
             var gapList = new EvidenceGap[gaps];
             for (int i = 0; i < gaps; i++) gapList[i] = ReviewRows.Gap("gap-" + i);
-            var snapshot = new EvidenceSnapshot(12, EvidenceStage.HandoffBound, ImmutableArray<ProducerSummary>.Empty, ImmutableArray.Create(itemSummaries), ImmutableArray.Create(gapList),
-                null, ImmutableArray.Create(jobSummaries), null, null, Completeness.Unknown, ImmutableArray<string>.Empty, ImmutableArray<CleanupDuty>.Empty);
-            return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
+            _owners.Items = ImmutableArray.Create(itemSummaries); _owners.Jobs = ImmutableArray.Create(jobSummaries); _owners.Gaps = ImmutableArray.Create(gapList);
+            long version = ++_version;
+            var pin = new InventoryReadPin(Binding, version, 2000 + version, version.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
+            return new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(pin, EvidenceReadSelection.ForSummary(),
+                new EvidenceSummary(EvidenceStage.HandoffBound, null, null, null, Completeness.Unknown,
+                    new EvidenceReadCounts(0, items, gaps, jobs, jobs, 0))), null, null, SourceReadIssue.None);
         }
 
         private static EvidenceAnswer EvidenceRead(EvidenceReadStatus status)
         {
-            return new EvidenceAnswer(status, null, EvidenceRefusal.None);
+            return new EvidenceAnswer(status, null, null, null, SourceReadIssue.None);
         }
 
         private static PublicationAnswer Published()
         {
-            return new PublicationAnswer(PublicationReadStatus.Found, new PublicationRef(ReviewRows.ExecutionId, "ns-r", Manifest, "foundation-f1", ImmutableArray<PublishedFile>.Empty), null);
+            return new PublicationAnswer(PublicationReadStatus.Found, Reference(Manifest), null, null, PublicationReadIssue.None);
         }
 
         private static PublicationAnswer PublicationRead(PublicationReadStatus status)
         {
-            return new PublicationAnswer(status, null, null);
+            return new PublicationAnswer(status, null, null, null, PublicationReadIssue.None);
         }
+
+        private static PublicationRef Reference(string manifest)
+        { return new PublicationRef(ReviewRows.ExecutionId, "ns-r", manifest,
+            new PublishedFile("foundation", 900, "foundation-f1"), 1, 4); }
 
         private static readonly SampleSeriesReference SealedSeries = new SampleSeriesReference(60, ReviewRows.Hex('6'), 30);
 
-        private static FoundationAnswer FoundationOf(string manifest, params IndexEntry[] index)
+        private FoundationAnswer FoundationOf(string manifest, params IndexEntry[] index)
         {
             return FoundationOf(SealedSeries, manifest, index);
         }
 
-        private static FoundationAnswer FoundationOf(SampleSeriesReference series, string manifest, params IndexEntry[] index)
+        private FoundationAnswer FoundationOf(SampleSeriesReference series, string manifest, params IndexEntry[] index)
         {
-            var spine = new ExecutionSpine(ReviewRows.ExecutionId, null, null, series, null, Completeness.Complete, ImmutableArray<string>.Empty);
-            var foundation = new ReviewFoundation(ContentKind.FailureOrInterruption, spine,
-                ImmutableArray.Create(ReviewRows.Command(1, 10), ReviewRows.Command(2, 20), ReviewRows.Lifecycle("life-1", 15, 1)), ImmutableArray.Create(index),
-                ImmutableArray.Create(ReviewRows.Job("job-1", "trigger-1", null, ReviewRows.Item("item-a"))), ImmutableArray.Create(ReviewRows.Trigger("trigger-1", 1, 400, null, "job-1")),
-                ImmutableArray.Create(ReviewRows.Gap("gap-1"), ReviewRows.Gap("gap-2")), manifest);
-            return new FoundationAnswer(PublicationReadStatus.Found, foundation);
+            var spine = new ExecutionSpine(ReviewRows.ExecutionId, null, null, series, null, Completeness.Complete);
+            _owners.Timeline = ImmutableArray.Create(ReviewRows.Command(1, 10), ReviewRows.Command(2, 20), ReviewRows.Lifecycle("life-1", 15, 1));
+            _owners.Index = ImmutableArray.Create(index);
+            _owners.PublishedJobs = ImmutableArray.Create(ReviewRows.Job("job-1", "trigger-1", null, ReviewRows.Item("item-a")));
+            _owners.Triggers = ImmutableArray.Create(ReviewRows.Trigger("trigger-1", 1, 400, null, "job-1"));
+            _owners.PublishedGaps = ImmutableArray.Create(ReviewRows.Gap("gap-1"), ReviewRows.Gap("gap-2"));
+            return new FoundationAnswer(PublicationReadStatus.Found,
+                new ReviewHeader(Reference(manifest), ContentKind.FailureOrInterruption, spine,
+                    new PublishedReviewCounts(3, index.Length, 1, 1, 2, 0), null, null), null, PublicationReadIssue.None);
         }
 
-        private static IndexEntry Sealed(string itemId, SealedPayload payload, bool reviewCopy)
+        private IndexEntry Sealed(string itemId, SealedPayload payload, bool reviewCopy)
         {
-            IndexEntry entry = ReviewRows.Entry(itemId, new[] { ReviewRows.Use(ItemRole.AdmittedStill, 1) }, "producer-frames", null, 200, ReviewRows.Domain, payload);
-            return new IndexEntry(entry.Item, entry.Producer, entry.Occurrence, entry.Uses, payload, reviewCopy);
+            IndexEntry entry = _items.Entry(itemId, new[] { ReviewRows.Use(ItemRole.AdmittedStill, 1) }, "producer-frames", null, 200, ReviewRows.Domain, payload);
+            return new IndexEntry(entry.Item, entry.Producer, entry.Occurrence, entry.UseSummary, payload, reviewCopy);
         }
 
         private void ScriptPublished()
@@ -132,7 +176,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             _owners.Derived = Kind(ReadinessKind.Running);
         }
 
-        private static ReadReviewRequest Slice(ReviewFilter filter, int maxItems, string continuation)
+        private ReadReviewRequest Slice(ReviewFilter filter, int maxItems, string continuation)
         {
             return new ReadReviewRequest(Binding, filter, maxItems, continuation, Cut);
         }
@@ -162,11 +206,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.True(answer.Final);
             Assert.Null(answer.Live);
             Assert.Same(_owners.Derived, answer.Readiness);
-            Assert.Same(_owners.Foundation.Foundation.Spine, answer.Overview.Spine);
+            Assert.Same(_owners.Foundation.Header.Spine, answer.Overview.Spine);
             Assert.Equal(Manifest, answer.Overview.SourceManifestDigest);
             Assert.Equal("foundation-f1", answer.Overview.FoundationDigest);
             ReviewCounts counts = answer.Overview.Counts;
-            Assert.Equal(new long[] { 3, 2, 1, 1, 2 }, new[] { counts.Timeline, counts.Index, counts.Jobs, counts.Triggers, counts.Gaps });
+            Assert.Equal(new long?[] { 3, 2, 1, 1, 2 }, new[] { counts.Timeline, counts.Index, counts.Jobs, counts.Triggers, counts.Gaps });
         }
 
         [Fact]
@@ -175,7 +219,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             ScriptPublished();
             _owners.Foundation = FoundationOf("manifest-other", Sealed("item-a", SealedPayload.Present, true));
             ReviewAnswer unbound = Review().OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None);
-            _owners.Foundation = new FoundationAnswer(PublicationReadStatus.Expired, null);
+            _owners.Foundation = new FoundationAnswer(PublicationReadStatus.Expired, null, null, PublicationReadIssue.None);
             ReviewAnswer expired = Review().OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None);
 
             Assert.Equal(ReviewStatus.Unavailable, unbound.Status);
@@ -199,10 +243,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Null(answer.Overview);
             Assert.Same(_owners.Derived, answer.Readiness);
             Assert.Equal(ReviewRows.ExecutionId, answer.Live.ExecutionId);
-            Assert.Same(_owners.History.Snapshot.Terminal, answer.Live.Terminal);
+            Assert.Same(_owners.History.Page.Summary.Terminal, answer.Live.Terminal);
             Assert.Equal(Completeness.Unknown, answer.Live.Completeness);
             ReviewCounts counts = answer.Live.Counts;
-            Assert.Equal(new long[] { 3, 3, 1, 0, 2 }, new[] { counts.Timeline, counts.Index, counts.Jobs, counts.Triggers, counts.Gaps });
+            Assert.Equal(new long?[] { 3, 3, 1, 0, 2 }, new[] { counts.Timeline, counts.Index, counts.Jobs, counts.Triggers, counts.Gaps });
         }
 
         // [Constraint] P6: an absent, changing or unreadable inventory never becomes zero counts: Unavailable (or its
@@ -227,7 +271,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void OpenReview_AnswersAbsent_ForAnUnpublishedExecutionWithNoHistory()
         {
-            _owners.History = HistoryRead(ReadExecutionStatus.Absent);
+            _owners.History = HistoryRead(ReadExecutionStatus.ExecutionAbsent);
             _owners.Evidence = EvidenceRead(EvidenceReadStatus.Absent);
             _owners.Publication = PublicationRead(PublicationReadStatus.Absent);
             _owners.Derived = Kind(ReadinessKind.ActivationAbsent);
@@ -296,9 +340,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
             AssertNoRows(ReviewStatus.Refused, Review().ReadReview(Slice(ReviewRows.Filter(1, 3), 1, first.Continuation), CancellationToken.None));
             AssertNoRows(ReviewStatus.Refused, Review().ReadReview(Slice(filter, 1, "rr1|nonsense"), CancellationToken.None));
-            string liveToken = "rr1|" + SliceRules.LiveSource(Binding) + "|" + SliceRules.FilterDigest(filter) + "|0|1";
+            ScriptLive();
+            string liveToken = Review().ReadReview(Slice(filter, 1, null), CancellationToken.None).Continuation;
+            ScriptPublished();
             AssertNoRows(ReviewStatus.Refused, Review().ReadReview(Slice(filter, 1, liveToken), CancellationToken.None));
-            string otherManifest = "rr1|" + SliceRules.PublishedSource("manifest-other") + "|" + SliceRules.FilterDigest(filter) + "|0|1";
+            string sourceKey = ReviewContinuation.Parse(first.Continuation, Binding).Resume.Source;
+            string otherManifest = first.Continuation.Replace(sourceKey, ReviewContinuation.PublicationKey(Reference("manifest-other")));
             AssertNoRows(ReviewStatus.Refused, Review().ReadReview(Slice(filter, 1, otherManifest), CancellationToken.None));
             Assert.Equal(1, Review().ReadReview(Slice(filter, 1, first.Continuation), CancellationToken.None).Timeline.Length);
         }
@@ -313,7 +360,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             ReviewFilter filter = ReviewRows.Filter();
             ReviewSlice first = Review().ReadReview(Slice(filter, 1, null), CancellationToken.None);
             Assert.NotNull(first.Continuation);
-            string publishedToken = "rr1|" + SliceRules.PublishedSource(Manifest) + "|" + SliceRules.FilterDigest(filter) + "|0|1";
+            ScriptPublished();
+            string publishedToken = Review().ReadReview(Slice(filter, 1, null), CancellationToken.None).Continuation;
+            ScriptLive();
             var otherExecution = new ExecutionBinding(Binding.Root, "exec-other", Binding.ActivationId);
             var otherActivation = new ExecutionBinding(Binding.Root, Binding.ExecutionId, "act-other");
 
@@ -355,7 +404,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             AssertNoRows(ReviewStatus.Unavailable, Review().ReadReview(Slice(ReviewRows.Filter(), 10, null), CancellationToken.None));
             _owners.Evidence = EvidenceRead(EvidenceReadStatus.Unavailable);
             AssertNoRows(ReviewStatus.Unavailable, Review().ReadReview(Slice(ReviewRows.Filter(), 10, null), CancellationToken.None));
-            _owners.History = HistoryRead(ReadExecutionStatus.Absent);
+            _owners.History = HistoryRead(ReadExecutionStatus.ExecutionAbsent);
             AssertNoRows(ReviewStatus.Absent, Review().ReadReview(Slice(ReviewRows.Filter(), 10, null), CancellationToken.None));
         }
 
@@ -506,6 +555,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 Assert.Equal(new[] { "publication" }, _owners.Calls.Skip(before).ToArray());
             }
             _owners.Silence("publication");
+            _owners.Silence("readiness");
             ReviewAnswer unanswered = Review().OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None);
             AssertNoRows(ReviewStatus.Unavailable, Review().ReadReview(Slice(ReviewRows.Filter(), 10, null), CancellationToken.None));
             Assert.Equal(ReviewStatus.Unavailable, unanswered.Status);
@@ -590,9 +640,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             int[] kinds = { 0, 1, 2, 0 };
             FoundationAnswer[] unread =
             {
-                new FoundationAnswer(PublicationReadStatus.Unavailable, null),
-                new FoundationAnswer(PublicationReadStatus.Expired, null),
-                new FoundationAnswer(PublicationReadStatus.Cancelled, null),
+                new FoundationAnswer(PublicationReadStatus.Unavailable, null, null, PublicationReadIssue.None),
+                new FoundationAnswer(PublicationReadStatus.Expired, null, null, PublicationReadIssue.None),
+                new FoundationAnswer(PublicationReadStatus.Cancelled, null, null, PublicationReadIssue.None),
                 FoundationOf("manifest-other", Sealed("copied", SealedPayload.Present, true)),
             };
             for (int i = 0; i < unread.Length; i++)
@@ -680,13 +730,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(5, _owners.InventorySeriesRequest.FromIndex);
             Assert.Equal(10, _owners.InventorySeriesRequest.MaxItems);
 
-            var sealedWithoutSeries = new ScriptedReviewOwners { Publication = Published(), Foundation = FoundationOf((SampleSeriesReference)null, Manifest) };
-            SeriesAnswer none = UnitFactory.Create(sealedWithoutSeries, sealedWithoutSeries, sealedWithoutSeries, sealedWithoutSeries).ReadSeries(new ReadSeriesRequest(Binding, null, 0, 10, Cut), CancellationToken.None);
+            var sealedWithoutSeries = new ScriptedReviewOwners(_items) { Publication = Published(), Foundation = FoundationOf((SampleSeriesReference)null, Manifest) };
+            SeriesAnswer none = UnitFactory.Create(sealedWithoutSeries, sealedWithoutSeries, sealedWithoutSeries, sealedWithoutSeries,
+                _clock, Limits).ReadSeries(new ReadSeriesRequest(Binding, null, 0, 10, Cut), CancellationToken.None);
             Assert.Equal(SeriesReadStatus.Missing, none.Status);
             Assert.Equal(new[] { "publication", "foundation" }, sealedWithoutSeries.Calls);
         }
 
-        private static readonly MonotonicCut OwnCut = new MonotonicCut(913, TimeSpan.FromSeconds(7));
+        private MonotonicCut OwnCut { get { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(7)); } }
 
         // [Constraint] L2: every owner read an operation makes carries the request's own cut and the caller's
         //   cancellation token, never a default or None; each named read was in fact made.
@@ -708,10 +759,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             {
                 ScriptPublished();
                 Review().OpenReview(new OpenReviewRequest(Binding, OwnCut), source.Token);
-                AssertForwarded(source.Token, "history", "evidence", "publication", "foundation");
+                AssertForwarded(source.Token, "readiness", "foundation");
                 ScriptLive();
                 Review().OpenReview(new OpenReviewRequest(Binding, OwnCut), source.Token);
-                AssertForwarded(source.Token, "history", "evidence", "publication");
+                AssertForwarded(source.Token, "readiness");
             }
         }
 
@@ -765,8 +816,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         public void UnitFactoryCreate_BuildsANewWorkingRetrievalOnEachCall()
         {
             ScriptLive();
-            IReviewRead first = UnitFactory.Create(_owners, _owners, _owners, _owners);
-            IReviewRead second = UnitFactory.Create(_owners, _owners, _owners, _owners);
+            IReviewRead first = UnitFactory.Create(_owners, _owners, _owners, _owners, _clock, Limits);
+            IReviewRead second = UnitFactory.Create(_owners, _owners, _owners, _owners, _clock, Limits);
 
             Assert.NotSame(first, second);
             Assert.Equal(ReviewStatus.Found, first.OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None).Status);

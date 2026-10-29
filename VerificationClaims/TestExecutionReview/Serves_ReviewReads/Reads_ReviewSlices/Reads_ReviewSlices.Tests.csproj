@@ -4,6 +4,7 @@
     <AssemblyName>Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\TestFacilities\Controls_TestTime\Controls_TestTime.Tests.csproj" />
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>

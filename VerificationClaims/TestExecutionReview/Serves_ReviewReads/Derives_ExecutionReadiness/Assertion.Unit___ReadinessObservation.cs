@@ -109,6 +109,42 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         }
 
         [Fact]
+        public void Observe_ReleasesAReadyPendingPageReturnedAfterTheCut_AndAFreshReadKeepsBothJobs()
+        {
+            var clock = new UndeliveredTimerClock();
+            var owners = Owners();
+            JobSummary first = ReadAnswers.Job("ready-first", 7, JobDisposition.Pending, PendingReason.CpuBusy);
+            JobSummary second = ReadAnswers.Job("ready-second", 8, JobDisposition.Pending, PendingReason.DiskInsufficient);
+            EvidenceAnswer summary = ReadAnswers.EvidenceFound(EvidenceStage.HandoffBound, first, second).Answer;
+            owners.History = (request, token) => ReadAnswers.HistoryTerminal();
+            bool late = true;
+            owners.Evidence = (request, token) =>
+            {
+                if (request.Selection.Kind == EvidenceReadKind.Summary) return summary;
+                bool held = late;
+                if (late) { clock.Advance(TimeSpan.FromSeconds(2)); late = false; }
+                bool more = request.FromIndex == 0;
+                return new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(summary.Page.Pin,
+                    request.Selection, request.FromIndex, ImmutableArray.Create(more ? first : second),
+                    more ? SourcePageEnd.More : SourcePageEnd.Complete,
+                    more ? new EvidenceReadCursor(held ? "held-ready" : "healthy-ready") : null), null, null, SourceReadIssue.None);
+            };
+            var subject = new ReadinessReader(owners, owners, owners, new ReadinessRules(), clock, Options);
+            ReadinessObservation expired = subject.Observe(summary.Page.Pin.Binding,
+                new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)), CancellationToken.None);
+            Assert.Equal(ReadinessKind.Unavailable, expired.Readiness.Kind);
+            Assert.True(expired.PendingJobs.IsDefault);
+            Assert.Contains("held-ready", owners.ReleasedEvidence);
+            ReadinessObservation healthy = subject.Observe(summary.Page.Pin.Binding,
+                new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)), CancellationToken.None);
+            Assert.Equal(ReadinessKind.TerminalPendingWork, healthy.Readiness.Kind);
+            Assert.Equal(2, healthy.PendingJobs.Length);
+            Assert.Same(first.Job, healthy.PendingJobs[0].Job);
+            Assert.Same(second.Job, healthy.PendingJobs[1].Job);
+            Assert.Contains("healthy-ready", owners.ReleasedEvidence);
+        }
+
+        [Fact]
         public void Observe_PendingBytePressureIsTemporary_AndASufficientDeclaredProfileKeepsTheSameJob()
         {
             var clock = new UndeliveredTimerClock();

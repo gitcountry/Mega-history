@@ -115,6 +115,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                         new ExecutionReadWorkBudget(_limits.SourceQuantumBytes, _limits.SourceQuantumRevisions),
                         cursor, cut), cancellation);
                     if (answer == null) break;
+                    if (answer.Page != null)
+                    {
+                        ExecutionReadCursor returned = answer.Page.Commands != null ? answer.Page.Commands.Continuation :
+                            answer.Page.Lifecycle == null ? null : answer.Page.Lifecycle.Continuation;
+                        if (returned != null) held = returned;
+                    }
                     if (answer.Progress != null)
                     {
                         cursor = answer.Progress.Continuation;
@@ -144,6 +150,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                         EvidenceReadSelection.ForSummary(), 0, new SourceReadPageBudget(1, _limits.MaxPagePayloadBytes),
                         new SourceReadWorkBudget(_limits.SourceQuantumBytes), cursor, cut), cancellation);
                     if (answer == null) break;
+                    if (answer.Page != null && answer.Page.Continuation != null) held = answer.Page.Continuation;
                     if (answer.Progress != null)
                     {
                         cursor = answer.Progress.Continuation;
@@ -181,6 +188,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                         new SourceReadPageBudget(1, _limits.MaxPagePayloadBytes),
                         new SourceReadWorkBudget(_limits.SourceQuantumBytes), cursor, cut), cancellation);
                     if (answer == null) break;
+                    // [Constraint] a late/unusable Ready page still issued an owner cursor. Keep cleanup custody
+                    //   before the cut/shape decision; no page fact becomes usable because its cursor is retained.
+                    if (answer.Page != null && answer.Page.Continuation != null) held = answer.Page.Continuation;
                     if (answer.Progress != null)
                     {
                         cursor = answer.Progress.Continuation;

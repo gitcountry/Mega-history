@@ -180,8 +180,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //   clock domain); counted, never silently treated as matching or as absent.
         public int UnknownExcluded { get; }
         // [Constraint] null when the selection has no further row; it resumes only under the same filter and the same
-        //   source: the live lists of the same execution, or the same published manifest (another filter or source is
-        //   Refused, so the caller restarts the selection and never mistakes a changed source for its end).
+        //   source: the exact captured immutable ER/EI prefixes or the same qualified publication. Later appends need
+        //   a fresh traversal. Another filter/source or obsolete token without those pins is Refused; an unavailable
+        //   original prefix stays non-success, never a newer replacement or a falsely complete empty selection.
         public string Continuation { get; }
     }
 
