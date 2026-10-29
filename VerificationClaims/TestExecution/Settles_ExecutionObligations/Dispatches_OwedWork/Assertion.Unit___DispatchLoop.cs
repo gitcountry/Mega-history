@@ -30,6 +30,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private readonly ScriptedRecovery _recovery;
         private readonly ScriptedExclusion _exclusion;
         private readonly Dictionary<string, string> _state = new Dictionary<string, string>();
+        private readonly SourceReadPageBudget _inventoryPages = new SourceReadPageBudget(1, 64 * 1024);
+        private readonly SourceReadWorkBudget _inventoryWork = new SourceReadWorkBudget(1024 * 1024);
+        private readonly PublicationReadWorkBudget _publicationWork = new PublicationReadWorkBudget(1024 * 1024);
 
         public DispatchLoopUnitTest()
         {
@@ -40,12 +43,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _exclusion = new ScriptedExclusion(_journal);
             _exclusion.OnTake = which => DispatchHoldStatus.Held;
             _catalog.OnEnumerate = r => Page(_state.Keys.ToArray(), null);
-            _inventory.OnRead = r => Inventory(_state.ContainsKey(r.Binding.ExecutionId.ToLowerInvariant()) ? _state[r.Binding.ExecutionId.ToLowerInvariant()] : "absent");
-            _publication.OnRead = r => new PublicationAnswer(PublicationReadStatus.Found, null, null);
+            _inventory.OnRead = r => Inventory(r, _state.ContainsKey(r.Binding.ExecutionId.ToLowerInvariant()) ? _state[r.Binding.ExecutionId.ToLowerInvariant()] : "absent");
+            _publication.OnRead = r => Published(r.Binding, "manifest-1");
             _recovery.OnReconcile = r => Answer(ReconcileStatus.Settled);
         }
 
-        private DispatchLoop Loop() { return new DispatchLoop(_recovery, _catalog, _inventory, _publication, _exclusion, new DispatchRun(), new CensusTally(), _clock); }
+        private DispatchLoop Loop() { return new DispatchLoop(_recovery, _catalog, _inventory, _publication, _exclusion, new DispatchRun(), new CensusTally(), _clock, _inventoryPages, _inventoryWork, _publicationWork); }
 
         private static ExecutionBinding Binding(string executionId) { return new ExecutionBinding(Root, executionId, "activation-1"); }
 
@@ -64,14 +67,128 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         // [Constraint] "owed": a bound handoff naming Seal and Publish, not sealed; "done": sealed and (per the
         //   publication substitute) published; "cleanup": done with one open auxiliary duty; "absent": no inventory
         //   record.
-        private static EvidenceAnswer Inventory(string state)
+        private static EvidenceAnswer Inventory(ReadEvidenceRequest request, string state)
         {
-            if (state == "absent") return new EvidenceAnswer(EvidenceReadStatus.Absent, null, EvidenceRefusal.None);
-            var handoff = new Handoff("terminal-1", 0, ImmutableArray.Create(new OwedWork(OwedWorkKind.Seal, null, ImmutableArray<EvidenceReference>.Empty), new OwedWork(OwedWorkKind.Publish, null, ImmutableArray<EvidenceReference>.Empty)), 1, 5);
+            if (request.Selection.Kind != EvidenceReadKind.Summary) throw new InvalidOperationException("dispatch selects only inventory Summary");
+            if (state == "absent") return new EvidenceAnswer(EvidenceReadStatus.Absent, null, null, null, SourceReadIssue.None);
+            var handoff = new Handoff("terminal-1", 0, 1, 5);
             string digest = state == "owed" ? null : "manifest-1";
-            var duties = state == "cleanup" ? ImmutableArray.Create(new CleanupDuty("duty-1", CleanupKind.TemporaryFrames, null, "frames", false)) : ImmutableArray<CleanupDuty>.Empty;
-            var snapshot = new EvidenceSnapshot(3, EvidenceStage.HandoffBound, ImmutableArray<ProducerSummary>.Empty, ImmutableArray<ItemSummary>.Empty, ImmutableArray<EvidenceGap>.Empty, null, ImmutableArray<JobSummary>.Empty, handoff, digest, Completeness.Unknown, ImmutableArray<string>.Empty, duties);
-            return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
+            var summary = new EvidenceSummary(digest == null ? EvidenceStage.HandoffBound : EvidenceStage.Sealed, null, handoff, digest, Completeness.Unknown,
+                new EvidenceReadCounts(0, 0, 0, 0, state == "unknown" ? (long?)null : 0, state == "unknown" ? (long?)null : state == "cleanup" ? 1 : 0));
+            return new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(
+                new InventoryReadPin(request.Binding, 3, 256, new string('a', 64)), request.Selection, summary), null, null, SourceReadIssue.None);
+        }
+
+        private static PublicationAnswer Published(ExecutionBinding binding, string digest)
+        { return new PublicationAnswer(PublicationReadStatus.Found, new PublicationRef(binding.ExecutionId, "namespace-1", digest,
+            new PublishedFile("foundation", 1, new string('a', 64)), 1, 4), null, null, PublicationReadIssue.None); }
+
+        [Fact]
+        public void InventoryScan_KeepsItsOriginalCutAndBudgets_ReleasesBeforeCleanIdle()
+        {
+            _state["exec-a"] = "done";
+            var cursor = new EvidenceReadCursor("dispatch-inventory-scan");
+            int reads = 0;
+            _inventory.OnRead = read =>
+            {
+                if (++reads != 1) return Inventory(read, "done");
+                _clock.Advance(TimeSpan.FromSeconds(1));
+                return new EvidenceAnswer(EvidenceReadStatus.Scanning, null, null, new EvidenceReadProgress(0, 80, cursor), SourceReadIssue.None);
+            };
+            Assert.Equal(DispatchExit.Idle, Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null).Exit);
+            Assert.Equal(_inventory.Requests[0].Cut, _inventory.Requests[1].Cut);
+            Assert.Same(cursor, _inventory.Requests[1].Continuation);
+            Assert.Contains(cursor, _inventory.Released);
+            Assert.All(_inventory.Requests, read =>
+            {
+                Assert.Equal(EvidenceReadKind.Summary, read.Selection.Kind);
+                Assert.Equal(0, read.FromIndex);
+                Assert.Same(_inventoryPages, read.PageBudget);
+                Assert.Same(_inventoryWork, read.WorkBudget);
+            });
+            Assert.Empty(Reconciled());
+            Assert.Equal(new[] { Idle }, _clock.Waits.ToArray());
+        }
+
+        [Fact]
+        public void UnknownCountsOrReaderPressure_NeverStartIdle_UntilAHealthyCompleteHeader()
+        {
+            foreach (bool pressure in new[] { false, true })
+            {
+                var test = new DispatchLoopUnitTest();
+                test._state["exec-a"] = "done";
+                bool healthy = false;
+                test._inventory.OnRead = read => healthy ? Inventory(read, "done") : pressure
+                    ? new EvidenceAnswer(EvidenceReadStatus.Unavailable, null, null, null, SourceReadIssue.ReaderCapacity)
+                    : Inventory(read, "unknown");
+                DispatchSummary answer = test.Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None,
+                    due => { healthy = true; return true; });
+                Assert.Equal(DispatchExit.Idle, answer.Exit);
+                Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, test._clock.Waits.ToArray());
+                Assert.Empty(test.Reconciled());
+                Assert.Equal("Close Run", test._journal.Entries.Last());
+            }
+        }
+
+        [Fact]
+        public void PublicationScan_IsSameCut_AndAnotherManifestCannotDischargeThisSeal()
+        {
+            _state["exec-a"] = "done";
+            var cursor = new PublicationReadCursor("dispatch-publication-scan");
+            int reads = 0;
+            bool matching = false;
+            _publication.OnRead = read => ++reads == 1
+                ? new PublicationAnswer(PublicationReadStatus.Scanning, null, null, new PublicationReadProgress(0, 80, cursor), PublicationReadIssue.None)
+                : Published(read.Binding, matching ? "manifest-1" : "other-manifest");
+            DispatchSummary answer = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None,
+                due => { matching = true; return true; });
+            Assert.Equal(DispatchExit.Idle, answer.Exit);
+            Assert.Equal(_publication.Requests[0].Cut, _publication.Requests[1].Cut);
+            Assert.Same(cursor, _publication.Requests[1].Continuation);
+            Assert.All(_publication.Requests, read => Assert.Same(_publicationWork, read.WorkBudget));
+            Assert.Contains(cursor, _publication.Released);
+            Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
+            Assert.Empty(Reconciled());
+        }
+
+        [Fact]
+        public void QualifiedFailureDischargesPublication_WithoutBorrowingAnotherOrMissingFailure()
+        {
+            foreach (string first in new[] { "matching", "other-manifest", "missing" })
+            {
+                var test = new DispatchLoopUnitTest();
+                test._state["exec-a"] = "done";
+                bool healthy = first == "matching";
+                test._publication.OnRead = read => new PublicationAnswer(PublicationReadStatus.Failed, null,
+                    first == "missing" && !healthy ? null : new PublicationFailure(PublicationFailureReason.SourcePayloadLost,
+                        healthy ? "manifest-1" : "other-manifest", null, new PublishedFile("failure.record", 1, new string('a', 64)), 1), null, PublicationReadIssue.None);
+                DispatchSummary answer = test.Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None,
+                    due => { healthy = true; return true; });
+                Assert.Equal(DispatchExit.Idle, answer.Exit);
+                Assert.Equal(first == "matching" ? new[] { Idle } : new[] { TimeSpan.FromSeconds(5), Idle }, test._clock.Waits.ToArray());
+                Assert.Empty(test.Reconciled());
+                Assert.Equal("Close Run", test._journal.Entries.Last());
+            }
+        }
+
+        [Fact]
+        public void InventoryScanExpiry_ReleasesAndKeepsTheCensusUnclean_WithoutRenewingTheRead()
+        {
+            _state["exec-a"] = "done";
+            var cursor = new EvidenceReadCursor("dispatch-expired-inventory");
+            int reads = 0;
+            _inventory.OnRead = read =>
+            {
+                if (++reads != 1) return Inventory(read, "done");
+                _clock.Advance(read.Cut.Bound);
+                return new EvidenceAnswer(EvidenceReadStatus.Scanning, null, null, new EvidenceReadProgress(0, 80, cursor), SourceReadIssue.None);
+            };
+            Assert.Equal(DispatchExit.Idle, Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null).Exit);
+            Assert.Contains(cursor, _inventory.Released);
+            Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
+            Assert.Null(_inventory.Requests[1].Continuation);
+            Assert.NotEqual(_inventory.Requests[0].Cut, _inventory.Requests[1].Cut);
+            Assert.Empty(Reconciled());
         }
 
         // [Constraint] runs the loop on its own thread and releases each wait it arms by advancing the clock past it,
@@ -174,7 +291,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _catalog.OnEnumerate = r => ++pages == 1
                 ? new EnumerateResult(EnumerateStatus.Partial, ImmutableArray.Create(new CatalogItem(Binding("exec-a"), null)), false, null, ImmutableArray.Create("damaged"))
                 : Page(new[] { "exec-a" }, null);
-            _inventory.OnRead = r => ++reads == 2 ? new EvidenceAnswer(EvidenceReadStatus.Expired, null, EvidenceRefusal.None) : Inventory("done");
+            _inventory.OnRead = r => ++reads == 2 ? new EvidenceAnswer(EvidenceReadStatus.Expired, null, null, null, SourceReadIssue.None) : Inventory(r, "done");
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
             Assert.Equal(DispatchExit.Idle, summary.Exit);
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
@@ -381,7 +498,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 bool listedDone = false;
                 int kicked = 0;
                 test._catalog.OnEnumerate = r => new EnumerateResult(EnumerateStatus.Page, listedDone ? ImmutableArray<CatalogItem>.Empty : ImmutableArray.Create(new CatalogItem(listed, null)), true, null, ImmutableArray<string>.Empty);
-                test._inventory.OnRead = r => Inventory("owed");
+                test._inventory.OnRead = r => Inventory(r, "owed");
                 test._recovery.OnReconcile = r =>
                 {
                     if (ReferenceEquals(r.Binding, listed)) { listedDone = true; return Answer(ReconcileStatus.Settled); }

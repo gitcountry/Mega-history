@@ -19,8 +19,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         // [Constraint] The data root reaches dispatch through RunDispatchRequest and the worker launch terms, not
         //   through construction.
-        public ExecutionObligationsOptions(WorkerLaunchTerms worker, string dispatchExclusionDirectory, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget)
-        { Worker = worker; DispatchExclusionDirectory = dispatchExclusionDirectory; Time = time; ReadPageBudget = readPageBudget; ReadWorkBudget = readWorkBudget; InventoryPageBudget = inventoryPageBudget; InventoryWorkBudget = inventoryWorkBudget; }
+        public ExecutionObligationsOptions(WorkerLaunchTerms worker, string dispatchExclusionDirectory, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget)
+        { Worker = worker; DispatchExclusionDirectory = dispatchExclusionDirectory; Time = time; ReadPageBudget = readPageBudget; ReadWorkBudget = readWorkBudget; InventoryPageBudget = inventoryPageBudget; InventoryWorkBudget = inventoryWorkBudget; PublicationWorkBudget = publicationWorkBudget; }
         public WorkerLaunchTerms Worker { get; }
         public string DispatchExclusionDirectory { get; }
         public TimeProvider Time { get; }
@@ -28,6 +28,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public ExecutionReadWorkBudget ReadWorkBudget { get; }
         public SourceReadPageBudget InventoryPageBudget { get; }
         public SourceReadWorkBudget InventoryWorkBudget { get; }
+        public PublicationReadWorkBudget PublicationWorkBudget { get; }
     }
 
     // [Constraint] Kick goes to the live control and the operator entry; KickRetirement only to the entry that called
@@ -53,7 +54,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
                 evidence.Intake, evidence.Jobs, evidence.Finalization, evidence.Read, video, publication.Publish, temporaryFrames, processes, observation, time, options.ReadPageBudget, options.ReadWorkBudget, options.InventoryPageBudget, options.InventoryWorkBudget);
             Dispatches_OwedWork.UnitFactory.Create(
                 reconcile, record.Invocations, evidence.Read, publication.Read, independentLaunch,
-                options.DispatchExclusionDirectory, options.Worker, time, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch);
+                options.DispatchExclusionDirectory, options.Worker, time, options.InventoryPageBudget, options.InventoryWorkBudget, options.PublicationWorkBudget, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch);
             return new ExecutionObligationsOffer(handoff, reconcile, kick, kickRetirement, dispatch);
         }
     }

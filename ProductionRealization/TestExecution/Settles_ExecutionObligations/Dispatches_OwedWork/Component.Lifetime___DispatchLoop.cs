@@ -18,7 +18,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     //   discovering every handoff that coalesced on it. Holding Run: close Waiter; reconcile the kicked execution
     //   (RunDispatchRequest.Kicked) once first, whether or not a handoff names it; then census (an execution whose
     //   handoff names owed product work (Publish is no longer owed once ReadPublication reads Found or Failed), or
-    //   whose EvidenceSnapshot.OpenCleanup is not empty, also after seal and publication); reconcile each; repeat after
+    //   whose complete header records open cleanup, also after seal and publication); reconcile each; repeat after
     //   a bounded backoff while product work is pending or CPU-paused; after a complete clean census with none, wait
     //   the idle bound and census again; with still none, close Run and exit Idle. Each ReconcileRequest carries only
     //   the binding and a cut stamped for it; the reconciliation owns its own Holder. Cleanup still owed after its
@@ -57,7 +57,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     //   route for such an execution is an exact-binding kick (the kicked execution is reconciled first, and the
     //   reconciliation re-adopts the participants its durable history records, by exact PID and start time, into a
     //   new scope of its own epoch); the census selects an execution only for owed product work or an open
-    //   EvidenceSnapshot.OpenCleanup duty, never for the history's Cleanup Unknown alone.
+    //   inventory cleanup duty, never for the history's Cleanup Unknown alone. Unknown census counts never establish
+    //   a clean idle census.
     // [Constraint] Bindings are keyed by their ASCII-lower ExecutionId with the exact root and activation ids
     //   (ExecutionIds differing only in ASCII case name one execution).
     internal sealed class DispatchLoop : IWorkDispatch
@@ -76,8 +77,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         private readonly TimeProvider _time;
         private readonly DispatchRun _run;
         private readonly CensusTally _census;
+        private readonly SourceReadPageBudget _inventoryPageBudget;
+        private readonly SourceReadWorkBudget _inventoryWorkBudget;
+        private readonly PublicationReadWorkBudget _publicationWorkBudget;
 
-        internal DispatchLoop(IRecovery recovery, IInvocationRead invocations, IEvidenceRead evidence, IPublicationRead publication, IDispatchExclusion exclusion, DispatchRun run, CensusTally census, TimeProvider time)
+        internal DispatchLoop(IRecovery recovery, IInvocationRead invocations, IEvidenceRead evidence, IPublicationRead publication, IDispatchExclusion exclusion, DispatchRun run, CensusTally census, TimeProvider time, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget)
         {
             _run = run;
             _census = census;
@@ -87,6 +91,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             _publication = publication;
             _exclusion = exclusion;
             _time = time;
+            _inventoryPageBudget = inventoryPageBudget;
+            _inventoryWorkBudget = inventoryWorkBudget;
+            _publicationWorkBudget = publicationWorkBudget;
         }
 
         public DispatchSummary RunDispatch(RunDispatchRequest request, CancellationToken cancellation)
@@ -249,15 +256,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 
         private void Classify(ExecutionBinding binding, DispatchRun run, CensusTally census, CancellationToken cancellation)
         {
-            EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(binding, null, Cut(ReadBudget)), cancellation);
+            EvidenceAnswer read = ReadInventorySummary(binding, cancellation);
             if (read == null) { census.Unclean(); return; }
             if (read.Status == EvidenceReadStatus.Cancelled) { census.Cancel(); return; }
             if (read.Status == EvidenceReadStatus.Absent) return;
-            if (read.Status != EvidenceReadStatus.Found || read.Snapshot == null) { census.Unclean(); return; }
-            EvidenceSnapshot snapshot = read.Snapshot;
-            bool cleanup = false;
-            ImmutableArray<CleanupDuty> duties = snapshot.OpenCleanup;
-            for (int i = 0; i < duties.Length; i++) if (duties[i] != null && !duties[i].Done) cleanup = true;
+            if (read.Status != EvidenceReadStatus.Ready || read.Page == null || read.Page.Summary == null) { census.Unclean(); return; }
+            EvidenceSummary snapshot = read.Page.Summary;
+            if (snapshot.Counts == null || !snapshot.Counts.OpenCleanup.HasValue || snapshot.Counts.OpenCleanup < 0) census.Unclean();
+            bool cleanup = snapshot.Counts != null && snapshot.Counts.OpenCleanup > 0;
             bool product = ProductOwed(binding, snapshot, census, cancellation);
             if (census.Cancelled) return;
             string key = Key(binding);
@@ -266,40 +272,93 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             if (product || cleanup) census.Select(key, binding);
         }
 
-        private bool ProductOwed(ExecutionBinding binding, EvidenceSnapshot snapshot, CensusTally census, CancellationToken cancellation)
+        private bool ProductOwed(ExecutionBinding binding, EvidenceSummary snapshot, CensusTally census, CancellationToken cancellation)
         {
             Handoff handoff = snapshot.Handoff;
             if (handoff == null) return false;
-            bool owed = false;
-            ImmutableArray<OwedWork> work = handoff.Work;
-            for (int i = 0; i < work.Length; i++)
-            {
-                OwedWork item = work[i];
-                if (item == null) continue;
-                if (item.Kind == OwedWorkKind.Job && JobOpen(snapshot.Jobs, item.Job)) owed = true;
-                if (item.Kind == OwedWorkKind.Seal && string.IsNullOrEmpty(snapshot.SealedManifestDigest)) owed = true;
-                if (item.Kind == OwedWorkKind.Publish)
-                {
-                    if (string.IsNullOrEmpty(snapshot.SealedManifestDigest)) { owed = true; continue; }
-                    PublicationAnswer published = _publication.ReadPublication(new ReadPublicationRequest(binding, Cut(ReadBudget)), cancellation);
-                    if (published == null) { census.Unclean(); continue; }
-                    if (published.Status == PublicationReadStatus.Cancelled) { census.Cancel(); return false; }
-                    if (published.Status == PublicationReadStatus.Absent || published.Status == PublicationReadStatus.Incomplete) owed = true;
-                    else if (published.Status != PublicationReadStatus.Found && published.Status != PublicationReadStatus.Failed) census.Unclean();
-                }
-            }
+            bool owed = snapshot.Counts != null && snapshot.Counts.PendingJobs > 0;
+            if (snapshot.Counts == null || !snapshot.Counts.PendingJobs.HasValue || snapshot.Counts.PendingJobs < 0) census.Unclean();
+            if (string.IsNullOrEmpty(snapshot.SealedManifestDigest)) return true;
+            PublicationAnswer published = ReadPublication(binding, cancellation);
+            if (published == null) { census.Unclean(); return owed; }
+            if (published.Status == PublicationReadStatus.Cancelled) { census.Cancel(); return false; }
+            if (published.Status == PublicationReadStatus.Absent || published.Status == PublicationReadStatus.Incomplete) return true;
+            bool established = published.Status == PublicationReadStatus.Found && published.Publication != null
+                && string.Equals(published.Publication.ManifestDigest, snapshot.SealedManifestDigest)
+                || published.Status == PublicationReadStatus.Failed && published.Failure != null
+                && string.Equals(published.Failure.ManifestDigest, snapshot.SealedManifestDigest);
+            if (!established) census.Unclean();
             return owed;
         }
 
-        private static bool JobOpen(ImmutableArray<JobSummary> jobs, JobRef job)
+        private EvidenceAnswer ReadInventorySummary(ExecutionBinding binding, CancellationToken cancellation)
         {
-            if (job == null) return false;
-            for (int i = 0; i < jobs.Length; i++)
+            MonotonicCut cut = Cut(ReadBudget);
+            EvidenceReadCursor cursor = null;
+            long passes = -1, offset = -1;
+            try
             {
-                JobSummary summary = jobs[i];
-                if (summary == null || summary.Job == null || !string.Equals(summary.Job.JobId, job.JobId)) continue;
-                return summary.Disposition == JobDisposition.Pending || summary.Disposition == JobDisposition.Processing;
+                while (true)
+                {
+                    CutEnd end = EndRead(cut, cancellation);
+                    if (end != CutEnd.None) return new EvidenceAnswer(end == CutEnd.Withdrawn ? EvidenceReadStatus.Cancelled : EvidenceReadStatus.Expired, null, null, null, SourceReadIssue.None);
+                    EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(binding, null, EvidenceReadSelection.ForSummary(), 0,
+                        _inventoryPageBudget, _inventoryWorkBudget, cursor, cut), cancellation);
+                    EvidenceReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    if (read != null && read.Page != null && read.Page.Continuation != null) cursor = read.Page.Continuation;
+                    end = EndRead(cut, cancellation);
+                    if (end != CutEnd.None) return new EvidenceAnswer(end == CutEnd.Withdrawn ? EvidenceReadStatus.Cancelled : EvidenceReadStatus.Expired, null, null, null, SourceReadIssue.None);
+                    if (read == null) return null;
+                    if (read.Status == EvidenceReadStatus.Scanning)
+                    {
+                        if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token)
+                            || !Progresses(progress.CompletedPasses, progress.NextInputOffset, ref passes, ref offset)) return null;
+                        continue;
+                    }
+                    if (read.Status != EvidenceReadStatus.Ready) return read;
+                    EvidenceReadPage page = read.Page;
+                    InventoryReadPin pin = page == null ? null : page.Pin;
+                    return page != null && page.Summary != null && page.Selection != null && page.Selection.Kind == EvidenceReadKind.Summary
+                        && page.End == SourcePageEnd.Complete && page.Continuation == null && pin != null && pin.Binding != null
+                        && Key(pin.Binding) == Key(binding) && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest) ? read : null;
+                }
             }
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
+        }
+
+        private PublicationAnswer ReadPublication(ExecutionBinding binding, CancellationToken cancellation)
+        {
+            MonotonicCut cut = Cut(ReadBudget);
+            PublicationReadCursor cursor = null;
+            long passes = -1, offset = -1;
+            try
+            {
+                while (true)
+                {
+                    CutEnd end = EndRead(cut, cancellation);
+                    if (end != CutEnd.None) return new PublicationAnswer(end == CutEnd.Withdrawn ? PublicationReadStatus.Cancelled : PublicationReadStatus.Expired, null, null, null, PublicationReadIssue.None);
+                    PublicationAnswer read = _publication.ReadPublication(new ReadPublicationRequest(binding, _publicationWorkBudget, cursor, cut), cancellation);
+                    PublicationReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    end = EndRead(cut, cancellation);
+                    if (end != CutEnd.None) return new PublicationAnswer(end == CutEnd.Withdrawn ? PublicationReadStatus.Cancelled : PublicationReadStatus.Expired, null, null, null, PublicationReadIssue.None);
+                    if (read == null || read.Status != PublicationReadStatus.Scanning) return read;
+                    if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token)
+                        || !Progresses(progress.CompletedPasses, progress.NextInputOffset, ref passes, ref offset)) return null;
+                }
+            }
+            finally { if (cursor != null) _publication.ReleasePublicationRead(cursor); }
+        }
+
+        private CutEnd EndRead(MonotonicCut cut, CancellationToken cancellation)
+        { return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested); }
+
+        private static bool Progresses(long nextPasses, long nextOffset, ref long passes, ref long offset)
+        {
+            if (nextPasses < 0 || nextOffset < 0 || nextPasses < passes || nextPasses == passes && nextOffset <= offset) return false;
+            passes = nextPasses;
+            offset = nextOffset;
             return true;
         }
 
