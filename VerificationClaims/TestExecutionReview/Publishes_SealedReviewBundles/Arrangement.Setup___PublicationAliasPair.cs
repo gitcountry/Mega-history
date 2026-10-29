@@ -28,6 +28,10 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
         private readonly List<Acquisition> _acquisitions = new List<Acquisition>();
         private readonly List<AcquireResult> _reconciliations = new List<AcquireResult>();
         private readonly TimeProvider _time;
+        // [Constraint] One finite case profile is shared with actual EI construction. The SRB receiving ceiling
+        //   uses that same per-read state allowance; encoded page sizes do not establish a decoded graph bound.
+        private readonly SourceReadAdmissionLimits _sourceReadLimits = new SourceReadAdmissionLimits(
+            4, 8L * 1024 * 1024, 32L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
         private bool _ownsRoot;
 
         private PublicationAliasPairSetup(TimeProvider time)
@@ -137,7 +141,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 
         internal EvidenceInventoryOffer Inventory(ExecutionBinding original, long liveEpoch)
         {
-            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, _time),
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, _time, _sourceReadLimits),
                 new FrozenEmptyHistory(original, liveEpoch, _time), Writer.WriteTail, new NoPayloadQualification());
         }
 
@@ -146,7 +150,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             return SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time,
                 new PublicationReadAdmissionLimits(4, 16 * 1024 * 1024, 64 * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2)),
                 new SourceReadPageBudget(4, 81920), new SourceReadWorkBudget(8 * 1024 * 1024),
-                1024 * 1024, 1, 16 * 1024 * 1024, 16 * 1024 * 1024, 4), evidence, Writer.WriteTail);
+                _sourceReadLimits.MaxStateBytesPerRead, 1, 64L * 1024 * 1024, 64L * 1024 * 1024, 4), evidence, Writer.WriteTail);
         }
 
         // [Constraint] Whole actual source-root files, with no knowledge of inventory framing or private filenames.
