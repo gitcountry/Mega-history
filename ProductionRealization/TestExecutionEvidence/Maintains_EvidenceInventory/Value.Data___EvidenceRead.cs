@@ -161,7 +161,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     // [Constraint] why retained payload or pinned-series data could not be established. Storage is transient
     //   uncertainty; ExpectedDataMissing and DigestMismatch require a successful definitive observation of the expected
     //   data.
-    public enum RetainedDataUnavailableReason { None, Storage, ExpectedDataMissing, DigestMismatch }
+    // [Constraint] ReaderCapacity is reader-slot or decoded-output admission failure, without a storage/absence conclusion.
+    public enum RetainedDataUnavailableReason { None, Storage, ExpectedDataMissing, DigestMismatch, ReaderCapacity }
 
     public sealed class PayloadAnswer
     {
