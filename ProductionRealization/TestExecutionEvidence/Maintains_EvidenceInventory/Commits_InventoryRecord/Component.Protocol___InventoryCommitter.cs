@@ -95,8 +95,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   its Job and NewGaps in one commit (plus existing output/duty fields when present); no separate gap-write race.
     //   Preserve original Producer/TriggerClass/Missing across progress.
     // [Constraint] Protocol: AcceptCandidate admits JPEG candidates only (IIntakeRules.Accept admits only JPEG uses):
-    //   another kind is refused Invalid before any read, qualification or write. The frozen terms come from one
-    //   IExecutionRead read per activation (FrozenTerms); a policy that is not Resolved admits no media and is refused
+    //   another kind is refused Invalid before any read, qualification or write. Kind/digest/terms/reason retain the
+    //   SAME immutable activation policy, also after memo eviction; never re-resolve current settings. A policy that
+    //   is not Resolved admits no media and is refused
     //   Invalid unqualified. The request carries Qualifies_EvidenceBytes's own JPEG v1 version and rule identity and
     //   the frozen capture bounds; a Qualified answer counts only when its kind, exact length, digest and RuleId equal
     //   the request's, and that RuleId is committed with the new item unchanged. A lapse after the history read or the
@@ -130,7 +131,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   because of the gate, which other compositions and activations do not share), and a removal it cannot
     //   establish leaves that unnamed file without blocking the seal.
     //   Collection immutability is not assumed: InventoryCommitter relies only on its own snapshot.
-    internal sealed class InventoryCommitter : IEvidenceIntake, IVideoJobs, IEvidenceFinalization, IEvidenceRead
+    internal sealed partial class InventoryCommitter : IEvidenceIntake, IVideoJobs, IEvidenceFinalization, IEvidenceRead
     {
         // [Constraint] a mechanism value, not a product limit: the most log bytes one region read asks for while
         //   folding (always at least one whole frame).
@@ -147,10 +148,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private readonly TimeProvider _time;
         private readonly InventoryGate _gate;
         private readonly WriterRecords _records = new WriterRecords();
-        private readonly FrozenTerms _terms = new FrozenTerms();
+        private readonly InventoryReadMemory _terms;
+        private readonly SourceReadAdmissionLimits _readLimits;
         private readonly SeriesIndex _series = new SeriesIndex();
 
-        internal InventoryCommitter(IExecutionRead history, IRepresentationQualification qualification, IIntakeRules intake, IJobRules jobs, IRetentionRules retention, IObligationRules obligations, IInventoryStore store, TimeProvider time)
+        internal InventoryCommitter(IExecutionRead history, IRepresentationQualification qualification, IIntakeRules intake, IJobRules jobs, IRetentionRules retention, IObligationRules obligations, IInventoryStore store, TimeProvider time, SourceReadAdmissionLimits readLimits)
         {
             _history = history;
             _qualification = qualification;
@@ -161,6 +163,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             _store = store;
             _time = time;
             _gate = new InventoryGate(time);
+            _readLimits = readLimits;
+            _terms = new InventoryReadMemory(readLimits, time);
         }
 
         public ProducerAnswer RegisterProducer(RegisterProducerRequest request, CancellationToken cancellation)
@@ -220,52 +224,54 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ImmutableArray<byte> snapshot = request.Bytes;
             AcceptAnswer recorded = RecordedRetry(request, binding, snapshot, cancellation);
             if (recorded != null) return recorded;
-            FrozenPolicyResolution policy = _terms.Find(binding);
-            if (policy == null)
-            {
-                ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, null, request.Cut), cancellation);
-                if (Late(request.Cut, cancellation) != Outcome.Done) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation)), null, EvidenceRequirement.Required);
-                if (read == null || read.Status != ReadExecutionStatus.Found || read.Snapshot == null || read.Snapshot.Activation == null || read.Snapshot.Activation.Policy == null) return Accepted(HistoryFailure(read), null, EvidenceRequirement.Required);
-                policy = read.Snapshot.Activation.Policy;
-                _terms.Remember(binding, policy);
-            }
-            PolicyTerms terms = policy.Kind == FrozenPolicyKind.Resolved ? policy.Terms : null;
-            if (terms == null || terms.Capture == null) return Refused(EvidenceRefusal.Invalid, CandidateRejection.None);
-            ContentBinding expected = request.Occurrence.Binding;
-            var qualify = new QualificationRequest(new CandidateSource(CandidateSourceKind.InlineBytes, snapshot, null), RepresentationKind.Jpeg, RepresentationRules.JpegV1Version, RepresentationRules.JpegV1RuleId,
-                new ProducerBinding(expected.Length, expected.Sha256), new RepresentationBounds(terms.Capture.MaxJpegBytes, terms.Capture.FrameWidth, terms.Capture.FrameHeight), request.Cut);
-            QualificationResult result = _qualification.QualifyRepresentation(qualify, cancellation);
-            if (Late(request.Cut, cancellation) != Outcome.Done) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation)), null, EvidenceRequirement.Required);
-            if (result == null) return Accepted(AcceptStatus.Unavailable, null, EvidenceRequirement.Required);
-            if (result.Status == QualificationStatus.Refused) return Refused(EvidenceRefusal.QualificationRefused, RejectionOf(result.Refusal));
-            if (result.Status != QualificationStatus.Qualified) return Accepted(QualificationFailure(result.Status), null, EvidenceRequirement.Required);
-            QualifiedRepresentation qualified = result.Qualified;
-            if (qualified == null || qualified.Kind != RepresentationKind.Jpeg || qualified.Length != expected.Length || !string.Equals(qualified.Sha256, expected.Sha256)
-                || !string.Equals(qualified.RuleId, RepresentationRules.JpegV1RuleId)) return Refused(EvidenceRefusal.QualificationRefused, CandidateRejection.BindingMismatch);
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired), null, EvidenceRequirement.Required);
+            AcceptStatus policyFailure;
+            FrozenPolicyRead policyRead = FrozenPolicy(binding, request.Cut, cancellation, out policyFailure);
+            if (policyRead == null) return Accepted(policyFailure, null, EvidenceRequirement.Required);
             try
             {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return new AcceptAnswer(AcceptStatusOf(loaded.Failure), null, EvidenceRequirement.Required, CandidateRejection.None, loaded.Refusal);
-                IntakeDecision decision = _intake.Accept(IntakeViewOf(loaded, binding), terms, request, qualified);
-                if (decision.Kind == IntakeDecisionKind.Refused) return Refused(decision.Refusal, CandidateRejection.None);
-                ItemSummary item = decision.Proposal.Item;
-                if (decision.Kind == IntakeDecisionKind.NoChange) { Outcome late = Late(request.Cut, cancellation); return late == Outcome.Done ? new AcceptAnswer(AcceptStatus.Existing, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None) : Accepted(AcceptStatusOf(late), null, EvidenceRequirement.Required); }
-                ImmutableArray<ItemQualification> identity = Qualifications();
-                if (decision.Proposal.NewPayload)
+                FrozenPolicyResolution policy = policyRead.Policy;
+                PolicyTerms terms = policy.Kind == FrozenPolicyKind.Resolved ? policy.Terms : null;
+                if (terms == null || terms.Capture == null) return Refused(EvidenceRefusal.Invalid, CandidateRejection.None);
+                ContentBinding expected = request.Occurrence.Binding;
+                var qualify = new QualificationRequest(new CandidateSource(CandidateSourceKind.InlineBytes, snapshot, null), RepresentationKind.Jpeg, RepresentationRules.JpegV1Version, RepresentationRules.JpegV1RuleId,
+                    new ProducerBinding(expected.Length, expected.Sha256), new RepresentationBounds(terms.Capture.MaxJpegBytes, terms.Capture.FrameWidth, terms.Capture.FrameHeight), request.Cut);
+                QualificationResult result = _qualification.QualifyRepresentation(qualify, cancellation);
+                if (Late(request.Cut, cancellation) != Outcome.Done) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation)), null, EvidenceRequirement.Required);
+                if (result == null) return Accepted(AcceptStatus.Unavailable, null, EvidenceRequirement.Required);
+                if (result.Status == QualificationStatus.Refused) return Refused(EvidenceRefusal.QualificationRefused, RejectionOf(result.Refusal));
+                if (result.Status != QualificationStatus.Qualified) return Accepted(QualificationFailure(result.Status), null, EvidenceRequirement.Required);
+                QualifiedRepresentation qualified = result.Qualified;
+                if (qualified == null || qualified.Kind != RepresentationKind.Jpeg || qualified.Length != expected.Length || !string.Equals(qualified.Sha256, expected.Sha256)
+                    || !string.Equals(qualified.RuleId, RepresentationRules.JpegV1RuleId)) return Refused(EvidenceRefusal.QualificationRefused, CandidateRejection.BindingMismatch);
+                if (!_gate.Enter(binding, request.Cut, cancellation)) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired), null, EvidenceRequirement.Required);
+                try
                 {
-                    StoreOutcome payload = _store.WritePayload(request.Grant, binding, item.Item.Generation, snapshot, request.Cut, cancellation);
-                    if (payload.Status != StoreOutcomeStatus.Committed) return Accepted(AcceptStatusOf(PayloadFailure(payload.Status, request.Cut, cancellation)), null, EvidenceRequirement.Required);
-                    identity = ImmutableArray.Create(new ItemQualification(item.Item.ItemId, CandidateKind.Jpeg, qualified.RuleId));
+                    Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
+                    if (loaded.Failure != Outcome.Done) return new AcceptAnswer(AcceptStatusOf(loaded.Failure), null, EvidenceRequirement.Required, CandidateRejection.None, loaded.Refusal);
+                    IntakeDecision decision = _intake.Accept(IntakeViewOf(loaded, binding), terms, request, qualified);
+                    if (decision.Kind == IntakeDecisionKind.Refused) return Refused(decision.Refusal, CandidateRejection.None);
+                    ItemSummary item = decision.Proposal.Item;
+                    if (decision.Kind == IntakeDecisionKind.NoChange) { Outcome late = Late(request.Cut, cancellation); return late == Outcome.Done ? new AcceptAnswer(AcceptStatus.Existing, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None) : Accepted(AcceptStatusOf(late), null, EvidenceRequirement.Required); }
+                    ImmutableArray<ItemQualification> identity = Qualifications();
+                    if (decision.Proposal.NewPayload)
+                    {
+                        StoreOutcome payload = _store.WritePayload(request.Grant, binding, item.Item.Generation, snapshot, request.Cut, cancellation);
+                        if (payload.Status != StoreOutcomeStatus.Committed) return Accepted(AcceptStatusOf(PayloadFailure(payload.Status, request.Cut, cancellation)), null, EvidenceRequirement.Required);
+                        identity = ImmutableArray.Create(new ItemQualification(item.Item.ItemId, CandidateKind.Jpeg, qualified.RuleId));
+                    }
+                    InventoryDelta delta = Delta(Producers(), ImmutableArray.Create(item), identity, Gaps());
+                    Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
+                    if (written != Outcome.Done) return Accepted(AcceptStatusOf(written), null, EvidenceRequirement.Required);
+                    return new AcceptAnswer(decision.Proposal.NewPayload ? AcceptStatus.Accepted : AcceptStatus.Existing, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
                 }
-                InventoryDelta delta = Delta(Producers(), ImmutableArray.Create(item), identity, Gaps());
-                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                if (written != Outcome.Done) return Accepted(AcceptStatusOf(written), null, EvidenceRequirement.Required);
-                return new AcceptAnswer(decision.Proposal.NewPayload ? AcceptStatus.Accepted : AcceptStatus.Existing, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
+                finally
+                {
+                    _gate.Exit(binding);
+                }
             }
             finally
             {
-                _gate.Exit(binding);
+                _terms.Release(policyRead);
             }
         }
 
@@ -479,15 +485,23 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ExecutionBinding binding = request.Grant.Binding;
             Outcome late = Late(request.Cut, cancellation);
             if (late != Outcome.Done) return JobOf(AcceptStatusOf(late), null, EvidenceRefusal.None);
-            if (_terms.Find(binding) == null)
+            if (!_terms.HasResident(binding))
             {
                 JobAnswer recorded = AdmitJob(request, binding, null, true, cancellation);
                 if (recorded != null) return recorded;
             }
             AcceptStatus failed;
-            FrozenPolicyResolution policy = FrozenPolicy(binding, request.Cut, cancellation, out failed);
-            if (policy == null) return JobOf(failed, null, EvidenceRefusal.None);
-            return AdmitJob(request, binding, policy.Kind == FrozenPolicyKind.Resolved ? policy.Terms : null, false, cancellation);
+            FrozenPolicyRead policyRead = FrozenPolicy(binding, request.Cut, cancellation, out failed);
+            if (policyRead == null) return JobOf(failed, null, EvidenceRefusal.None);
+            try
+            {
+                FrozenPolicyResolution policy = policyRead.Policy;
+                return AdmitJob(request, binding, policy.Kind == FrozenPolicyKind.Resolved ? policy.Terms : null, false, cancellation);
+            }
+            finally
+            {
+                _terms.Release(policyRead);
+            }
         }
 
         // [Constraint] under the own gate, IJobRules.Accept on the current record; with `recordedOnly`, null (not a
@@ -539,22 +553,30 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ProgressAnswer recorded = Progress(request, binding, null, true, cancellation);
             if (recorded != null) return recorded;
             AcceptStatus failed;
-            FrozenPolicyResolution policy = FrozenPolicy(binding, request.Cut, cancellation, out failed);
-            if (policy == null) return ProgressOf(failed, null, CandidateRejection.None, EvidenceRefusal.None, 0);
-            VideoSpecification video = policy.Kind == FrozenPolicyKind.Resolved && policy.Terms != null ? policy.Terms.Video : null;
-            if (video == null) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.None, EvidenceRefusal.Invalid, 0);
-            var qualify = new QualificationRequest(new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), candidate.ScratchLocator), RepresentationKind.Mp4, RepresentationRules.Mp4V1Version,
-                RepresentationRules.Mp4V1RuleId, new ProducerBinding(candidate.Binding.Length, candidate.Binding.Sha256), new RepresentationBounds(video.MaxVideoBytes, video.Width, video.Height), request.Cut);
-            QualificationResult result = _qualification.QualifyRepresentation(qualify, cancellation);
-            late = Late(request.Cut, cancellation);
-            if (late != Outcome.Done) return ProgressOf(AcceptStatusOf(late), null, CandidateRejection.None, EvidenceRefusal.None, 0);
-            if (result == null) return ProgressOf(AcceptStatus.Unavailable, null, CandidateRejection.None, EvidenceRefusal.None, 0);
-            if (result.Status == QualificationStatus.Refused) return ProgressOf(AcceptStatus.Refused, null, RejectionOf(result.Refusal), EvidenceRefusal.QualificationRefused, 0);
-            if (result.Status != QualificationStatus.Qualified) return ProgressOf(QualificationFailure(result.Status), null, CandidateRejection.None, EvidenceRefusal.None, 0);
-            QualifiedRepresentation qualified = result.Qualified;
-            if (qualified == null || qualified.Kind != RepresentationKind.Mp4 || qualified.Length != candidate.Binding.Length || !string.Equals(qualified.Sha256, candidate.Binding.Sha256)
-                || !string.Equals(qualified.RuleId, RepresentationRules.Mp4V1RuleId)) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.BindingMismatch, EvidenceRefusal.QualificationRefused, 0);
-            return Progress(request, binding, qualified, false, cancellation);
+            FrozenPolicyRead policyRead = FrozenPolicy(binding, request.Cut, cancellation, out failed);
+            if (policyRead == null) return ProgressOf(failed, null, CandidateRejection.None, EvidenceRefusal.None, 0);
+            try
+            {
+                FrozenPolicyResolution policy = policyRead.Policy;
+                VideoSpecification video = policy.Kind == FrozenPolicyKind.Resolved && policy.Terms != null ? policy.Terms.Video : null;
+                if (video == null) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.None, EvidenceRefusal.Invalid, 0);
+                var qualify = new QualificationRequest(new CandidateSource(CandidateSourceKind.Locator, default(ImmutableArray<byte>), candidate.ScratchLocator), RepresentationKind.Mp4, RepresentationRules.Mp4V1Version,
+                    RepresentationRules.Mp4V1RuleId, new ProducerBinding(candidate.Binding.Length, candidate.Binding.Sha256), new RepresentationBounds(video.MaxVideoBytes, video.Width, video.Height), request.Cut);
+                QualificationResult result = _qualification.QualifyRepresentation(qualify, cancellation);
+                late = Late(request.Cut, cancellation);
+                if (late != Outcome.Done) return ProgressOf(AcceptStatusOf(late), null, CandidateRejection.None, EvidenceRefusal.None, 0);
+                if (result == null) return ProgressOf(AcceptStatus.Unavailable, null, CandidateRejection.None, EvidenceRefusal.None, 0);
+                if (result.Status == QualificationStatus.Refused) return ProgressOf(AcceptStatus.Refused, null, RejectionOf(result.Refusal), EvidenceRefusal.QualificationRefused, 0);
+                if (result.Status != QualificationStatus.Qualified) return ProgressOf(QualificationFailure(result.Status), null, CandidateRejection.None, EvidenceRefusal.None, 0);
+                QualifiedRepresentation qualified = result.Qualified;
+                if (qualified == null || qualified.Kind != RepresentationKind.Mp4 || qualified.Length != candidate.Binding.Length || !string.Equals(qualified.Sha256, candidate.Binding.Sha256)
+                    || !string.Equals(qualified.RuleId, RepresentationRules.Mp4V1RuleId)) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.BindingMismatch, EvidenceRefusal.QualificationRefused, 0);
+                return Progress(request, binding, qualified, false, cancellation);
+            }
+            finally
+            {
+                _terms.Release(policyRead);
+            }
         }
 
         // [Constraint] under the own gate, IJobRules.Progress on the current record; with `recordedOnly` (Completed
@@ -670,28 +692,81 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        // [Constraint] the activation's frozen policy: FrozenTerms, else one IExecutionRead read of this binding,
-        //   remembered once Found with a policy. Null, with `failed` set, when the cut lapsed (Expired or Cancelled) or
-        //   no Found snapshot gave a policy (HistoryFailure); never re-resolved.
-        private FrozenPolicyResolution FrozenPolicy(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation, out AcceptStatus failed)
+        // [Constraint] policy only from this exact activation's verified Summary or the recent memo. Continue scans
+        //   under the original cut; every exit releases owner progress. Failed/unestablished reads are not remembered.
+        private FrozenPolicyRead FrozenPolicy(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation, out AcceptStatus failed)
         {
             failed = AcceptStatus.Unavailable;
-            FrozenPolicyResolution policy = _terms.Find(binding);
-            if (policy != null) return policy;
-            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, null, cut), cancellation);
-            Outcome late = Late(cut, cancellation);
-            if (late != Outcome.Done)
+            DrainReadMemory();
+            Outcome before = Late(cut, cancellation);
+            if (before != Outcome.Done) { failed = AcceptStatusOf(before); return null; }
+            FrozenPolicyRead resident = _terms.BorrowResident(binding);
+            if (resident != null)
             {
-                failed = AcceptStatusOf(late);
+                Outcome after = Late(cut, cancellation);
+                if (after == Outcome.Done) return resident;
+                _terms.Release(resident);
+                failed = AcceptStatusOf(after);
                 return null;
             }
-            if (read == null || read.Status != ReadExecutionStatus.Found || read.Snapshot == null || read.Snapshot.Activation == null || read.Snapshot.Activation.Policy == null)
+            if (_terms.HasResident(binding)) return null;
+            if (_readLimits == null || _readLimits.MaxStateBytesPerRead <= 0 || _readLimits.MaxDecodedRowBytes <= 0) return null;
+            FrozenPolicyReadAdmission admission = _terms.BeginRead(binding);
+            if (admission == null) return null;
+            ExecutionReadCursor cursor = null;
+            ExecutionHistoryPin captured = null;
+            long completedPasses = -1;
+            long nextOffset = -1;
+            try
             {
-                failed = HistoryFailure(read);
-                return null;
+                while (true)
+                {
+                    var request = new ReadExecutionRequest(binding, new ExecutionReadExpectation(null, 0, null),
+                        ExecutionReadSelection.ForSummary(), new ExecutionReadPageBudget(1, _readLimits.MaxDecodedRowBytes),
+                        new ExecutionReadWorkBudget(_readLimits.MaxStateBytesPerRead, int.MaxValue), cursor, cut);
+                    ReadExecutionResult read = _history.ReadExecution(request, cancellation);
+                    ExecutionReadCursor returned = read != null && read.Progress != null ? read.Progress.Continuation : null;
+                    if (cursor != null && (returned == null || !string.Equals(cursor.Token, returned.Token, StringComparison.Ordinal))) _history.ReleaseRead(cursor);
+                    cursor = returned;
+                    Outcome late = Late(cut, cancellation);
+                    if (late != Outcome.Done) { failed = AcceptStatusOf(late); return null; }
+                    if (read != null && read.Status == ReadExecutionStatus.Scanning)
+                    {
+                        if (cursor == null || read.Progress.CapturedPin == null ||
+                            !InventoryFormat.SameBinding(binding, read.Progress.CapturedPin.Binding)) return null;
+                        if (captured != null && (!SameHistoryPin(captured, read.Progress.CapturedPin) ||
+                            read.Progress.CompletedPasses < completedPasses ||
+                            (read.Progress.CompletedPasses == completedPasses && read.Progress.NextOffset <= nextOffset))) return null;
+                        captured = read.Progress.CapturedPin;
+                        completedPasses = read.Progress.CompletedPasses;
+                        nextOffset = read.Progress.NextOffset;
+                        continue;
+                    }
+                    ActivationSnapshot activation = read != null && read.Status == ReadExecutionStatus.Ready &&
+                        read.Page != null && read.Page.Summary != null ? read.Page.Summary.Activation : null;
+                    if (activation == null || activation.Policy == null || read.Page.Pin == null ||
+                        read.Page.Selection == null || read.Page.Selection.Kind != ExecutionReadKind.Summary ||
+                        !InventoryFormat.SameBinding(binding, read.Page.Pin.Binding) || !InventoryFormat.SameBinding(binding, activation.Binding) ||
+                        (captured != null && !SameHistoryPin(captured, read.Page.Pin)))
+                    {
+                        failed = HistoryFailure(read);
+                        return null;
+                    }
+                    return _terms.CompleteRead(admission, activation.Policy);
+                }
             }
-            _terms.Remember(binding, read.Snapshot.Activation.Policy);
-            return read.Snapshot.Activation.Policy;
+            finally
+            {
+                try { if (cursor != null) _history.ReleaseRead(cursor); }
+                finally { _terms.AbandonRead(admission); }
+            }
+        }
+
+        private static bool SameHistoryPin(ExecutionHistoryPin a, ExecutionHistoryPin b)
+        {
+            return a != null && b != null && InventoryFormat.SameBinding(a.Binding, b.Binding) &&
+                a.Revision == b.Revision && a.CommittedEndOffset == b.CommittedEndOffset &&
+                string.Equals(a.TailDigest, b.TailDigest, StringComparison.Ordinal);
         }
 
         // [Constraint] the record as the job rules see it, under the execution id spelled as recorded.
@@ -880,93 +955,51 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidBinding(request.Binding)) return new EvidenceAnswer(EvidenceReadStatus.Refused, null, EvidenceRefusal.Invalid);
-            ExecutionBinding binding = request.Binding;
-            if (_gate.Acting(binding)) return new EvidenceAnswer(EvidenceReadStatus.Changing, null, EvidenceRefusal.None);
-            Loaded loaded = Load(null, binding, request.Cut, cancellation);
-            if (loaded.Failure != Outcome.Done) return new EvidenceAnswer(EvidenceReadStatusOf(loaded.Failure), null, loaded.Refusal);
-            EvidenceExpectation expected = request.Expected;
-            if (loaded.Record == null)
-            {
-                bool expectsRecords = expected != null && (expected.InventoryRevision > 0 || !expected.Items.IsDefault && expected.Items.Length > 0 || !expected.Jobs.IsDefault && expected.Jobs.Length > 0);
-                return new EvidenceAnswer(expectsRecords ? EvidenceReadStatus.Unavailable : EvidenceReadStatus.Absent, null, EvidenceRefusal.None);
-            }
-            InventoryRecord record = loaded.Record;
-            if (expected != null && expected.InventoryRevision > record.Revision) return new EvidenceAnswer(EvidenceReadStatus.Unavailable, null, EvidenceRefusal.None);
-            var snapshot = new EvidenceSnapshot(record.Revision, record.Seal != null ? EvidenceStage.Sealed : record.Handoff != null ? EvidenceStage.HandoffBound : EvidenceStage.Open,
-                record.Producers, record.Items, record.Gaps, Reference(record), record.Jobs, record.Handoff, record.Seal == null ? null : record.Seal.ManifestDigest,
-                record.Seal == null ? Completeness.Unknown : record.Seal.Completeness, Missing(record, expected), OpenCleanup(record));
-            return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
-        }
+        { return ReadEvidenceRows(request, cancellation); }
 
         public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidBinding(request.Binding) || request.FromIndex < 0 || request.MaxItems <= 0 || !ValidReference(request.Expected)) return SeriesOf(SeriesReadStatus.Refused, RetainedDataUnavailableReason.None);
-            ExecutionBinding binding = request.Binding;
-            if (_gate.Acting(binding)) return SeriesOf(SeriesReadStatus.Changing, RetainedDataUnavailableReason.None);
-            Loaded loaded = Load(null, binding, request.Cut, cancellation);
-            if (loaded.Failure == Outcome.Refused) return SeriesOf(SeriesReadStatus.Refused, RetainedDataUnavailableReason.None);
-            if (loaded.Failure != Outcome.Done) return SeriesOf(SeriesStatusOf(loaded.Failure), loaded.Failure == Outcome.Unavailable ? RetainedDataUnavailableReason.Storage : RetainedDataUnavailableReason.None);
-            InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
-            SampleSeriesReference expected = request.Expected;
-            if (expected == null && record.Series == null) return SeriesOf(SeriesReadStatus.Missing, RetainedDataUnavailableReason.None);
-            if (expected != null && expected.Count > record.Samples) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
-            return Scan(binding, record, expected ?? Reference(record), expected == null, request.FromIndex, request.MaxItems, request.Cut, cancellation);
-        }
+        { return ReadSeriesRows(request, cancellation); }
 
         // [Constraint] one page of the pinned prefix. Every record from the series start is read, hashed and chained
         //   from SeriesGenesis (batch index, first sample index and increasing revision checked) up to the record where
         //   the pinned count is reached, whose chain digest and revision must equal the pinned ones; a live read also
         //   ends exactly at the record's series end. Anything else is Unavailable(DigestMismatch), a missing file
         //   Unavailable(ExpectedDataMissing) and a failed read Unavailable(Storage), never a shorter or empty series.
-        //   Cost: each page reads and hashes the whole pinned prefix (about 1MB per hour of execution, an estimate),
-        //   holding at most ReadPageBytes or one record, and decodes only the records the page overlaps; the returned
-        //   samples are at most `maxItems`.
+        //   The same owner allowance as frozen policy reads admits encoded buffers, nested decoded rows and output;
+        //   it stays held until all actual native work and output assembly have returned.
         private SeriesAnswer Scan(ExecutionBinding binding, InventoryRecord record, SampleSeriesReference pinned, bool live, long fromIndex, int maxItems, MonotonicCut cut, CancellationToken cancellation)
         {
-            long total = pinned.Count;
-            long from = Math.Min(fromIndex, total);
-            MachineSample[] page = new MachineSample[(int)Math.Min(maxItems, total - from)];
-            int filled = 0;
-            string previous = InventoryFormat.SeriesGenesis(binding);
-            long revision = 0;
-            long batch = 0;
-            long count = 0;
-            long offset = 0;
-            long end = record.Series == null ? 0 : record.Series.End;
-            while (count < total)
+            InventoryReadAdmission admission = _terms.BeginOperation(binding);
+            if (admission == null)
             {
-                if (offset >= end) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
-                StoredSeries region = _store.ReadSeries(binding, end, offset, ReadPageBytes, cut, cancellation);
-                if (region.Status != StoredSeriesStatus.Found) return SeriesFailure(region.Status, cut, cancellation);
-                int at = 0;
-                while (at < region.Content.Length && count < total)
+                Outcome ended = Late(cut, cancellation);
+                return ended == Outcome.Done ? SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ReaderCapacity)
+                    : SeriesOf(SeriesStatusOf(ended), RetainedDataUnavailableReason.None);
+            }
+            try
+            {
+                StoredSeriesPage page = _store.ReadSeriesPage(binding, record.Series == null ? 0 : record.Series.End,
+                    pinned, live, fromIndex, maxItems, _readLimits.MaxStateBytesPerRead,
+                    _readLimits.MaxDecodedRowBytes, cut, cancellation);
+                Outcome late = Late(cut, cancellation);
+                if (late != Outcome.Done) return SeriesOf(SeriesStatusOf(late), RetainedDataUnavailableReason.None);
+                switch (page.Status)
                 {
-                    SeriesRecord found = InventoryFormat.InspectSeriesRecord(region.Content, at, previous, batch, count, revision);
-                    if (found == null) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
-                    if (count + found.Count > from && count < from + page.Length)
-                    {
-                        ImmutableArray<MachineSample> samples = InventoryFormat.SeriesSamples(region.Content, at, found);
-                        if (samples.IsDefault) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
-                        for (int i = 0; i < samples.Length; i++)
-                        {
-                            long index = count + i;
-                            if (index >= from && index < from + page.Length) page[filled++] = samples[i];
-                        }
-                    }
-                    previous = found.Digest;
-                    revision = found.Revision;
-                    batch++;
-                    count += found.Count;
-                    at += found.Length;
-                    offset += found.Length;
+                    case StoredSeriesPageStatus.Found:
+                        return new SeriesAnswer(SeriesReadStatus.Read, page.Samples, page.Total, page.Exhausted,
+                            RetainedDataUnavailableReason.None);
+                    case StoredSeriesPageStatus.Absent:
+                        return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
+                    case StoredSeriesPageStatus.Corrupt:
+                        return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
+                    case StoredSeriesPageStatus.Capacity:
+                        return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ReaderCapacity);
+                    case StoredSeriesPageStatus.Expired: return SeriesOf(SeriesReadStatus.Expired, RetainedDataUnavailableReason.None);
+                    case StoredSeriesPageStatus.Cancelled: return SeriesOf(SeriesReadStatus.Cancelled, RetainedDataUnavailableReason.None);
+                    default: return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
                 }
             }
-            if (count != total || !string.Equals(previous, pinned.Sha256) || revision != pinned.Revision || live && offset != end) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
-            Outcome late = Late(cut, cancellation);
-            if (late != Outcome.Done) return SeriesOf(SeriesStatusOf(late), RetainedDataUnavailableReason.None);
-            return new SeriesAnswer(SeriesReadStatus.Read, ImmutableArray.Create(page), total, from + filled >= total, RetainedDataUnavailableReason.None);
+            finally { _terms.EndOperation(admission); }
         }
 
         // [Constraint] a series read that found no records: a lapse or withdrawal is Expired or Cancelled (elapsed
@@ -1017,38 +1050,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidBinding(request.Binding) || string.IsNullOrEmpty(request.ManifestDigest)) return new SourceAnswer(SourceStatus.Refused, null);
-            Loaded loaded = Load(null, request.Binding, request.Cut, cancellation);
-            if (loaded.Failure != Outcome.Done) return new SourceAnswer(SourceStatusOf(loaded.Failure), null);
-            SourceManifest seal = loaded.Record == null ? null : loaded.Record.Seal;
-            if (seal == null) return new SourceAnswer(SourceStatus.NotSealed, null);
-            return string.Equals(seal.ManifestDigest, request.ManifestDigest) ? new SourceAnswer(SourceStatus.Opened, seal) : new SourceAnswer(SourceStatus.Refused, null);
-        }
+        { return OpenSourceRows(request, cancellation); }
 
         public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidBinding(request.Binding) || request.Item == null || request.Offset < 0 || request.MaxBytes <= 0) return Payload(PayloadStatus.Refused, RetainedDataUnavailableReason.None);
-            ExecutionBinding binding = request.Binding;
-            Loaded loaded = Load(null, binding, request.Cut, cancellation);
-            if (loaded.Failure != Outcome.Done) return Payload(PayloadStatusOf(loaded.Failure), loaded.Failure == Outcome.Unavailable ? RetainedDataUnavailableReason.Storage : RetainedDataUnavailableReason.None);
-            ItemSummary item = loaded.Record == null ? null : FindItem(loaded.Record, request.Item);
-            if (item == null) return Payload(PayloadStatus.Missing, RetainedDataUnavailableReason.None);
-            if (item.DeletionEstablished) return Payload(PayloadStatus.Retired, RetainedDataUnavailableReason.None);
-            EvidenceReference reference = item.Item;
-            if (reference.Length < 0 || reference.Length >= int.MaxValue) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
-            StoredPayload stored = _store.ReadPayload(binding, reference.Generation, 0, reference.Length + 1, request.Cut, cancellation);
-            Outcome end = Late(request.Cut, cancellation);
-            if (end != Outcome.Done) return Payload(PayloadStatusOf(end), RetainedDataUnavailableReason.None);
-            if (stored.Status == StoredPayloadStatus.Absent) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
-            if (stored.Status != StoredPayloadStatus.Read) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
-            if (stored.TotalLength != reference.Length || stored.Bytes.Length != reference.Length || !string.Equals(InventoryFormat.Sha256Hex(stored.Bytes), reference.Sha256)) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
-            long from = Math.Min(request.Offset, reference.Length);
-            long count = Math.Min(request.MaxBytes, reference.Length - from);
-            byte[] page = new byte[count];
-            for (long i = 0; i < count; i++) page[i] = stored.Bytes[from + i];
-            return new PayloadAnswer(PayloadStatus.Bytes, ImmutableArray.Create(page), reference.Length, reference.Sha256, RetainedDataUnavailableReason.None);
-        }
+        { return ReadPayloadRows(request, cancellation); }
 
         // [Constraint] the published head and the record folded to it. A writer (grant given) reuses its own record
         //   only when WriterRecords matches the exact grant and that head; a reader always folds [0, head.EndOffset).
@@ -1176,7 +1181,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             for (int i = 0; i < record.Producers.Length; i++)
             {
                 ProducerRef p = record.Producers[i].Producer;
-                if (string.Equals(p.ExecutionId, producer.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(p.ProducerId, producer.ProducerId) && p.Source == producer.Source && p.Generation == producer.Generation) return record.Producers[i];
+                if (InventoryFormat.SameExecution(p.ExecutionId, producer.ExecutionId) && string.Equals(p.ProducerId, producer.ProducerId) && p.Source == producer.Source && p.Generation == producer.Generation) return record.Producers[i];
             }
             return null;
         }
@@ -1205,38 +1210,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             for (int i = 0; i < record.Items.Length; i++)
             {
                 EvidenceReference e = record.Items[i].Item;
-                if (string.Equals(e.ExecutionId, wanted.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(e.ItemId, wanted.ItemId) && e.InventoryRevision == wanted.InventoryRevision
+                if (InventoryFormat.SameExecution(e.ExecutionId, wanted.ExecutionId) && string.Equals(e.ItemId, wanted.ItemId) && e.InventoryRevision == wanted.InventoryRevision
                     && string.Equals(e.Generation, wanted.Generation) && e.Length == wanted.Length && string.Equals(e.Sha256, wanted.Sha256)) return record.Items[i];
             }
             return null;
         }
 
-        // [Constraint] the expected items and jobs this record does not hold exactly, by id: Unavailable expected
-        //   records, never silently empty.
-        private static ImmutableArray<string> Missing(InventoryRecord record, EvidenceExpectation expected)
-        {
-            if (expected == null) return ImmutableArray<string>.Empty;
-            int items = expected.Items.IsDefault ? 0 : expected.Items.Length;
-            int jobs = expected.Jobs.IsDefault ? 0 : expected.Jobs.Length;
-            string[] missing = new string[items + jobs];
-            int count = 0;
-            for (int i = 0; i < items; i++)
-            {
-                EvidenceReference e = expected.Items[i];
-                if (e != null && FindItem(record, e) == null) missing[count++] = e.ItemId;
-            }
-            for (int i = 0; i < jobs; i++)
-            {
-                JobRef job = expected.Jobs[i];
-                if (job == null) continue;
-                bool found = false;
-                for (int j = 0; j < record.Jobs.Length && !found; j++) found = string.Equals(record.Jobs[j].Job.JobId, job.JobId);
-                if (!found) missing[count++] = job.JobId;
-            }
-            string[] exact = new string[count];
-            for (int i = 0; i < count; i++) exact[i] = missing[i];
-            return ImmutableArray.Create(exact);
-        }
+
 
         private static ImmutableArray<CleanupDuty> OpenCleanup(InventoryRecord record)
         {
@@ -1252,7 +1232,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private static bool ValidBinding(ExecutionBinding binding)
         {
-            return binding != null && binding.Root != null && !string.IsNullOrEmpty(binding.ExecutionId);
+            return InventoryReadQueries.Binding(binding);
         }
 
         private static InventoryDelta Delta(ImmutableArray<ProducerSummary> producers, ImmutableArray<ItemSummary> items, ImmutableArray<ItemQualification> qualifications, ImmutableArray<EvidenceGap> gaps)
@@ -1495,13 +1475,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ImmutableArray.Create(exact);
         }
 
-        // [Constraint] the record as the obligation rules see it, under the execution id spelled as recorded (an alias
-        //   caller never respells a derived or sealed fact), with the series it pins (null before the first accepted
-        //   batch, so the O75 baseline reads as never started). The seal verifies the series separately (SeriesCheck).
-        private static ObligationView ObligationViewOf(InventoryRecord record)
-        {
-            return new ObligationView(record.Binding.ExecutionId, record.Revision, record.Producers, record.Items, record.Gaps, record.Jobs, record.Handoff, Reference(record));
-        }
+
 
         private static CleanupDuty FindDuty(InventoryRecord record, string dutyId)
         {
