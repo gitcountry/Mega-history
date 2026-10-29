@@ -34,6 +34,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                         PublicationPageAnswer answer = course.Reader.ReadPublicationPage(new ReadPublicationPageRequest(course.Source.Binding,
                             course.Publication, PublishedReviewList.Index, from, new PublicationReadPageBudget(3, 65536),
                             new PublicationReadWorkBudget(quantum), cursor, cut), CancellationToken.None);
+                        if (answer.Progress?.Continuation != null) lastIssued = answer.Progress.Continuation;
+                        if (answer.Page?.Continuation != null) lastIssued = answer.Page.Continuation;
                         if (answer.Status == PublicationPageStatus.Scanning)
                         {
                             Assert.Null(answer.Page); AssertProgress(answer.Progress, ref priorPass, ref priorOffset);
@@ -53,6 +55,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                     PublicationPageAnswer stale = course.Reader.ReadPublicationPage(new ReadPublicationPageRequest(course.Source.Binding,
                         course.Publication, PublishedReviewList.Index, from, new PublicationReadPageBudget(3, 65536),
                         new PublicationReadWorkBudget(quantum), lastIssued, cut), CancellationToken.None);
+                    if (stale.Progress?.Continuation != null) lastIssued = stale.Progress.Continuation;
+                    if (stale.Page?.Continuation != null) lastIssued = stale.Page.Continuation;
                     calls++; Assert.Equal(PublicationPageStatus.StaleContinuation, stale.Status);
                     cursor = null; PublicationAnswer healthy = null;
                     do
@@ -60,6 +64,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                         Assert.True(++calls <= 256, "The declared read-call ceiling was exhausted.");
                         healthy = course.Reader.ReadPublication(new ReadPublicationRequest(course.Source.Binding,
                             new PublicationReadWorkBudget(quantum), cursor, cut), CancellationToken.None);
+                        if (healthy.Progress?.Continuation != null) lastIssued = healthy.Progress.Continuation;
                         if (healthy.Status == PublicationReadStatus.Scanning) { cursor = healthy.Progress.Continuation; lastIssued = cursor; scans++; }
                     } while (healthy.Status == PublicationReadStatus.Scanning);
                     Assert.Equal(PublicationReadStatus.Found, healthy.Status);
@@ -96,6 +101,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                         Assert.True(++calls <= 256, "The declared read-call ceiling was exhausted.");
                         answer = course.Reader.ReadPublication(new ReadPublicationRequest(course.Source.Binding,
                             new PublicationReadWorkBudget(quantum), cursor, cut), CancellationToken.None);
+                        if (answer.Progress?.Continuation != null) lastIssued = answer.Progress.Continuation;
                         if (answer.Status == PublicationReadStatus.Scanning)
                         {
                             Assert.Null(answer.Publication); Assert.Null(answer.Failure);
@@ -111,6 +117,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                     Assert.True(scans > 0);
                     PublicationAnswer stale = course.Reader.ReadPublication(new ReadPublicationRequest(course.Source.Binding,
                         new PublicationReadWorkBudget(quantum), lastIssued, cut), CancellationToken.None);
+                    if (stale.Progress?.Continuation != null) lastIssued = stale.Progress.Continuation;
                     calls++; Assert.Equal(PublicationReadStatus.StaleContinuation, stale.Status);
                     cursor = null;
                     do
@@ -118,6 +125,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                         Assert.True(++calls <= 256, "The declared read-call ceiling was exhausted.");
                         answer = course.Reader.ReadPublication(new ReadPublicationRequest(course.Source.Binding,
                             new PublicationReadWorkBudget(quantum), cursor, cut), CancellationToken.None);
+                        if (answer.Progress?.Continuation != null) lastIssued = answer.Progress.Continuation;
                         if (answer.Status == PublicationReadStatus.Scanning) { cursor = answer.Progress.Continuation; lastIssued = cursor; scans++; }
                     } while (answer.Status == PublicationReadStatus.Scanning);
                     Assert.Equal(PublicationReadStatus.Found, answer.Status);
