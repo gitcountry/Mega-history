@@ -49,10 +49,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             { result = Result(PublicationStatus.Unavailable); }
             finally { closed = stage.Close(); }
             if (result == null) result = Result(PublicationStatus.Unavailable);
+            bool uncertainCommit = result.Status == PublicationStatus.Uncertain;
             if (!closed && (result.Status == PublicationStatus.Completed || result.Status == PublicationStatus.Existing))
                 result = new PublicationResult(PublicationStatus.Uncertain, result.Publication, null);
             PublicationStatus? ended = stage.Checkpoint();
-            return ended.HasValue ? Result(ended.Value) : result;
+            return ended.HasValue && !uncertainCommit ? Result(ended.Value) : result;
         }
 
         private PublicationResult Copy(PublishRequest request, IPublicationStage stage, CancellationToken cancellation)

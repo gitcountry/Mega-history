@@ -37,6 +37,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                         foundation, fileCount, PublishedReviewEncoding.PagedBundle);
                     result = RenameNamespace(publication, null);
                 });
+                if (_commitAttempted && (_stopped == PublicationStatus.Expired || _stopped == PublicationStatus.Cancelled))
+                    return new PublicationResult(PublicationStatus.Uncertain, result == null ? null : result.Publication, null);
                 return _stopped.HasValue ? new PublicationResult(_stopped.Value, null, null) : result;
             }
 
@@ -153,12 +155,14 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
             // [Constraint] durable files were flushed and read back before this one no-replacement rename. There is
             //   no directory-flush promise; rename metadata durability follows the declared filesystem profile. An
-            //   unobserved effect is Uncertain. Caller cut/cleanup still gate the final public result after this method.
+            //   unobserved or cut-crossing commit is Uncertain. A known publication remains a positive fact; cleanup
+            //   alone ending after the cut still follows the caller's final cut gate.
             private PublicationResult RenameNamespace(PublicationRef publication, PublicationFailure failure)
             {
                 if (!Continue()) return null;
                 try
                 {
+                    _commitAttempted = true;
                     Directory.Move(_staging, Path.Combine(_owner._root, _key)); _committed = true;
                     return new PublicationResult(failure == null ? PublicationStatus.Completed : PublicationStatus.Failed, publication, failure);
                 }

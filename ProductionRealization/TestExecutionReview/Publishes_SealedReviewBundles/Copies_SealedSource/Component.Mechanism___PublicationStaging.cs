@@ -109,6 +109,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             private bool _closed;
             private bool _closing;
             private bool _closeEstablished;
+            private bool _commitAttempted;
             private bool _committed;
             private string _staging;
             private IWriteTail _tail;
@@ -162,6 +163,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 if (end != CutEnd.None) _stopped = end == CutEnd.Expired ? PublicationStatus.Expired : PublicationStatus.Cancelled;
                 return _stopped;
             }
+            // [Constraint] once stopped, never permits more work; a null stage handle cannot pass a later guard.
             private bool Continue() { return !Checkpoint().HasValue; }
             private PublicationStatus? Guard(Action operation)
             {

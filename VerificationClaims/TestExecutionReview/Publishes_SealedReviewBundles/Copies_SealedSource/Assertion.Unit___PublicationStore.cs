@@ -32,6 +32,79 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         }
 
         [Fact]
+        public void RenameCrossingTheCut_AnswersUncertainWithTheKnownPublication_AndAHealthyRetryFindsIt()
+        {
+            using (var s = new SourceCopy())
+            {
+                bool landed = false;
+                s.Clock.OnRead = n =>
+                {
+                    if (!landed && Directory.Exists(s.Root.Namespace(SealedSourceValues.ExecutionId)))
+                    { landed = true; s.Clock.LapseAtRead = n; }
+                };
+                PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+                Assert.True(landed); Assert.Equal(PublicationStatus.Uncertain, result.Status);
+                Assert.NotNull(result.Publication); Assert.Null(result.Failure);
+                Assert.Equal(s.Manifest.Reference.ManifestDigest, result.Publication.ManifestDigest);
+                Assert.Equal(0, s.Tail.Open); Assert.Equal(1, s.Tail.Disposed);
+                Assert.Empty(Directory.GetDirectories(s.Root.Path, ".staging-*"));
+                s.Clock.OnRead = null; s.Clock.LapseAtRead = 0;
+                Assert.Equal(PublicationReadStatus.Found, s.Read().Status);
+                PublicationResult retry = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+                Assert.Equal(PublicationStatus.Existing, retry.Status);
+                Assert.Equal(result.Publication.ManifestDigest, retry.Publication.ManifestDigest);
+                Assert.Single(s.Tail.Begun);
+            }
+        }
+
+        [Fact]
+        public void FailureRenameCrossingTheCut_AnswersUncertainWithoutClaimingFailed_AndAHealthyRetryReadsTheRecord()
+        {
+            using (var s = new SourceCopy())
+            {
+                s.PayloadScripts[s.A.ItemId] = request => new PayloadAnswer(PayloadStatus.Missing,
+                    default(ImmutableArray<byte>), 0, null, RetainedDataUnavailableReason.None);
+                bool landed = false;
+                s.Clock.OnRead = n =>
+                {
+                    if (!landed && Directory.Exists(s.Root.Namespace(SealedSourceValues.ExecutionId)))
+                    { landed = true; s.Clock.LapseAtRead = n; }
+                };
+                PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+                Assert.True(landed); Assert.Equal(PublicationStatus.Uncertain, result.Status);
+                Assert.Null(result.Publication); Assert.Null(result.Failure);
+                Assert.Equal(0, s.Tail.Open); Assert.Equal(1, s.Tail.Disposed);
+                Assert.Equal(new[] { "exec-1", "exec-1/.failure-record" }, s.Root.Entries());
+                s.Clock.OnRead = null; s.Clock.LapseAtRead = 0;
+                Assert.Equal(PublicationReadStatus.Failed, s.Read().Status);
+                PublicationResult retry = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+                Assert.Equal(PublicationStatus.Failed, retry.Status);
+                Assert.Equal(s.Manifest.Reference.ManifestDigest, retry.Failure.ManifestDigest);
+                Assert.Equal(PublicationFailureReason.SourcePayloadLost, retry.Failure.Reason);
+                Assert.Single(s.Tail.Begun);
+            }
+        }
+
+        [Fact]
+        public void ExpiryOnlyAtTheFinalAnswerAfterSuccessfulClose_KeepsTheCutAnswer_AndThePublicationRemainsReadable()
+        {
+            using (var s = new SourceCopy())
+            {
+                bool closed = false; bool lapsed = false;
+                s.Tail.OnDisposing = () => closed = true;
+                s.Clock.OnRead = n => { if (closed) { lapsed = true; s.Clock.LapseAtRead = n; } };
+                PublicationResult result = s.Copy.PublishReview(s.Request(), CancellationToken.None);
+                Assert.True(lapsed); Assert.Equal(PublicationStatus.Expired, result.Status);
+                Assert.Null(result.Publication); Assert.Null(result.Failure);
+                Assert.Equal(0, s.Tail.Open); Assert.Equal(1, s.Tail.Disposed);
+                s.Tail.OnDisposing = null; s.Clock.OnRead = null; s.Clock.LapseAtRead = 0;
+                Assert.Equal(PublicationReadStatus.Found, s.Read().Status);
+                Assert.Equal(PublicationStatus.Existing, s.Copy.PublishReview(s.Request(), CancellationToken.None).Status);
+                Assert.Single(s.Tail.Begun);
+            }
+        }
+
+        [Fact]
         public void StageVerifyRename_AnswersExpiredAndLeavesNothing_WhenTheCutLapsesAtAnyCheck()
         {
             using (var s = new SourceCopy())

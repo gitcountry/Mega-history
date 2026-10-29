@@ -50,6 +50,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         PublicationStatus? LostPayload(EvidenceReference item, PublicationFailureReason reason);
         PublicationStatus? LostSeries(PublicationFailureReason reason);
         PublicationStatus? BeginWrite();
+        // [Constraint] a rename attempted within the cut but answered after it is Uncertain, retaining a known
+        //   publication, never a Failure outside Failed. This commit fact survives the final post-Close cut gate;
+        //   expiry arising only in cleanup still follows that original cut gate.
         PublicationResult Complete(bool sourceTransient);
         // [Constraint] all owned staging cleanup/tail completion/capacity release precede the caller's final result.
         //   false means cleanup/join was not established; it cannot be hidden by an earlier successful result.
