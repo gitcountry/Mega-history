@@ -415,7 +415,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                                     if (answer.ItemSource == null) throw new System.IO.InvalidDataException("index has no original source");
                                     page = review.Review.ReadItemUses(new ReadReviewItemUsesRequest(request.Binding,
                                         answer.ItemSource, entry.Item, 0, 1, maxPayloadBytes, request.Cut), CancellationToken.None);
-                                    if (page == null || page.Status != ReviewItemUsesStatus.Page && page.Status != ReviewItemUsesStatus.Missing && page.Status != ReviewItemUsesStatus.Unknown)
+                                    // [Constraint] V1 can encode a qualified array or Missing; Unknown has no lossless representation.
+                                    if (page == null || page.Status != ReviewItemUsesStatus.Page && page.Status != ReviewItemUsesStatus.Missing)
                                         throw new System.IO.InvalidDataException("item uses were not qualified");
                                 }
                                 bool present = page != null && page.Status == ReviewItemUsesStatus.Page;
