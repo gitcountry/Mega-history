@@ -21,6 +21,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   and disclose the selection origin/reason. Never reread the deployed policy, select an arbitrary census row,
         //   override a frozen term, or create a second environment knob. This is process linger, not any job's expiry;
         //   pending/unknown or CPU-paused work still prevents idle exit and dispatch still performs its final census.
+        //   A memory-only cursor release failure is disclosed separately and never overrides an established term.
         //   Pass the required positive finite ReconciliationBudget unchanged to RunDispatchRequest, with configured
         //   WaiterBound and that selection. After the one RunDispatch returns, retain its summary and enter the
         //   arranged Processes, Video, Qualification exit. Summary/Idle is not physical retirement or settlement.
@@ -103,7 +104,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                                 captured = progress.CapturedPin;
                             }
                             passes = progress.CompletedPasses; offset = progress.NextOffset;
-                            if (cursor != null && !SameCursor(cursor, progressCursor)) execution.ReleaseRead(cursor);
+                            if (cursor != null && !SameCursor(cursor, progressCursor) && !ReleaseCursor(execution, cursor))
+                            { reason = "the kicked binding's policy read stopped when releasing its previous cursor threw"; break; }
                             cursor = progressCursor; progressCursor = null;
                             continue;
                         }
@@ -119,26 +121,32 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                         else if (policy.Kind != FrozenPolicyKind.Resolved) reason = "the kicked binding's frozen policy is " + policy.Kind;
                         else if (policy.Terms == null || policy.Terms.Admission == null) reason = "the kicked binding's frozen policy has no admission terms";
                         else if (policy.Terms.Admission.WorkerIdleBound < TimeSpan.Zero || policy.Terms.Admission.WorkerIdleBound == TimeSpan.MaxValue) reason = "the kicked binding's frozen WorkerIdleBound is not a nonnegative finite span";
-                        else selected = new WorkerLingerSelection(policy.Terms.Admission.WorkerIdleBound,
-                            WorkerLingerOrigin.KickedFrozenPolicy, "the kicked binding's frozen admission terms");
+                        else
+                        {
+                            reason = "the kicked binding's frozen admission terms";
+                            selected = new WorkerLingerSelection(policy.Terms.Admission.WorkerIdleBound,
+                                WorkerLingerOrigin.KickedFrozenPolicy, reason);
+                        }
                         break;
                     }
                 }
                 catch (Exception) { reason = "the kicked binding's read threw"; }
                 finally
                 {
-                    bool cleared = ReleaseCursor(execution, cursor);
-                    if (!SameCursor(cursor, progressCursor)) cleared &= ReleaseCursor(execution, progressCursor);
-                    if (!SameCursor(cursor, commandCursor) && !SameCursor(progressCursor, commandCursor)) cleared &= ReleaseCursor(execution, commandCursor);
-                    if (!SameCursor(cursor, lifecycleCursor) && !SameCursor(progressCursor, lifecycleCursor)
-                        && !SameCursor(commandCursor, lifecycleCursor)) cleared &= ReleaseCursor(execution, lifecycleCursor);
-                    if (!cleared) { selected = null; reason += "; cursor release threw"; }
+                    ReleaseCursor(execution, cursor);
+                    ReleaseCursor(execution, progressCursor);
+                    ReleaseCursor(execution, commandCursor);
+                    ReleaseCursor(execution, lifecycleCursor);
                 }
                 return selected ?? new WorkerLingerSelection(Milliseconds(WorkerLingerSelection.OperationalDefaultMilliseconds), WorkerLingerOrigin.OperationalDefault, reason);
             }
 
             private static bool ReleaseCursor(IExecutionRead execution, ExecutionReadCursor cursor)
-            { if (cursor == null) return true; try { execution.ReleaseRead(cursor); return true; } catch (Exception) { return false; } }
+            {
+                if (cursor == null) return true;
+                try { execution.ReleaseRead(cursor); return true; }
+                catch (Exception) { Report("worker linger cursor release threw; that call did not confirm cleanup"); return false; }
+            }
             private static bool SameCursor(ExecutionReadCursor a, ExecutionReadCursor b)
             { return a != null && b != null && string.Equals(a.Token, b.Token, StringComparison.Ordinal); }
             private static bool SamePin(ExecutionHistoryPin a, ExecutionHistoryPin b)
