@@ -86,6 +86,54 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
+        public string NewReadToken() { return Guid.NewGuid().ToString("N"); }
+
+        public HistoryChunks ReadFrames(ExecutionBinding binding, HistoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Paths paths = Locate(binding);
+            if (paths == null || head == null || fromOffset < 0 || fromOffset > head.EndOffset) return new HistoryChunks(HistoryChunksStatus.Unavailable, null, fromOffset);
+            if (End(cut, cancellation) != CutEnd.None) return Late(cut, cancellation, fromOffset);
+            if (fromOffset == head.EndOffset) return new HistoryChunks(HistoryChunksStatus.Found, new byte[0], fromOffset);
+            if (maxBytes < HistoryFormat.ChunkHeaderBytes) return new HistoryChunks(HistoryChunksStatus.Budget, null, fromOffset);
+            try
+            {
+                using (var log = new FileStream(paths.Log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (End(cut, cancellation) != CutEnd.None) return Late(cut, cancellation, fromOffset);
+                    if (log.Length < head.EndOffset || head.EndOffset - fromOffset < HistoryFormat.ChunkHeaderBytes) return new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
+                    if (End(cut, cancellation) != CutEnd.None) return Late(cut, cancellation, fromOffset);
+                    log.Position = fromOffset;
+                    byte[] header = new byte[HistoryFormat.ChunkHeaderBytes];
+                    if (!FillBounded(log, header, 0, header.Length, cut, cancellation)) return End(cut, cancellation) != CutEnd.None ? Late(cut, cancellation, fromOffset) : new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
+                    ChunkHeader parsed = HistoryFormat.ReadChunkHeader(header);
+                    if (!parsed.Valid || head.EndOffset - fromOffset - header.Length < parsed.PayloadLength) return new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
+                    int length = header.Length + parsed.PayloadLength;
+                    if (length > maxBytes) return After(cut, cancellation, new HistoryChunks(HistoryChunksStatus.Budget, null, fromOffset));
+                    byte[] frame = new byte[length];
+                    Array.Copy(header, frame, header.Length);
+                    if (!FillBounded(log, frame, header.Length, parsed.PayloadLength, cut, cancellation)) return End(cut, cancellation) != CutEnd.None ? Late(cut, cancellation, fromOffset) : new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
+                    return After(cut, cancellation, new HistoryChunks(HistoryChunksStatus.Found, frame, fromOffset + length));
+                }
+            }
+            catch (FileNotFoundException) { return After(cut, cancellation, new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset)); }
+            catch (DirectoryNotFoundException) { return After(cut, cancellation, new HistoryChunks(HistoryChunksStatus.Unavailable, null, fromOffset)); }
+            catch (IOException) { return After(cut, cancellation, new HistoryChunks(HistoryChunksStatus.Unavailable, null, fromOffset)); }
+            catch (UnauthorizedAccessException) { return After(cut, cancellation, new HistoryChunks(HistoryChunksStatus.Unavailable, null, fromOffset)); }
+        }
+
+        private bool FillBounded(FileStream stream, byte[] buffer, int offset, int count, MonotonicCut cut, CancellationToken cancellation)
+        {
+            int filled = 0;
+            while (filled < count)
+            {
+                if (End(cut, cancellation) != CutEnd.None) return false;
+                int read = stream.Read(buffer, offset + filled, count - filled);
+                if (read == 0) return false;
+                filled += read;
+            }
+            return true;
+        }
+
         public HistoryCommit Commit(WriterGrant grant, ExecutionBinding binding, HistoryHead expected, byte[] chunks, MonotonicCut cut, CancellationToken cancellation)
         {
             if (End(cut, cancellation) != CutEnd.None) return Answer(HistoryCommitStatus.NotPublished);
