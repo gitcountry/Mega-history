@@ -73,12 +73,20 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private readonly IEvidenceRead _evidence;
         private readonly IProjectionRules _projection;
         private readonly IPublicationStore _store;
+        private readonly SourceReadPageBudget _sourcePageBudget;
+        private readonly SourceReadWorkBudget _sourceWorkBudget;
+        private readonly long _maxSourceReturnedDecodedBytes;
+        private readonly int _maxTimelineRunRows;
 
-        internal VerifiedSourceCopy(IEvidenceRead evidence, IProjectionRules projection, IPublicationStore store)
+        internal VerifiedSourceCopy(IEvidenceRead evidence, IProjectionRules projection, IPublicationStore store,
+            SourceReadPageBudget sourcePageBudget, SourceReadWorkBudget sourceWorkBudget,
+            long maxSourceReturnedDecodedBytes, int maxTimelineRunRows)
         {
             _evidence = evidence;
             _projection = projection;
             _store = store;
+            _sourcePageBudget = sourcePageBudget; _sourceWorkBudget = sourceWorkBudget;
+            _maxSourceReturnedDecodedBytes = maxSourceReturnedDecodedBytes; _maxTimelineRunRows = maxTimelineRunRows;
         }
 
         public PublicationResult PublishReview(PublishRequest request, CancellationToken cancellation)

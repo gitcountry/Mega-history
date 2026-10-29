@@ -35,7 +35,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   from before the first native write until after the last native call of the operation returned.
     // [Constraint] Limit: Published and FailureRecorded rest on the files' FlushFileBuffers, their read-back and the
     //   rename's success; the rename's own metadata durability is NTFS journaling, not a directory flush.
-    internal sealed class PublicationStore : IPublicationStore
+    internal sealed partial class PublicationStore : IPublicationStore
     {
         private const string IndexName = ".bundle-index";
         private const string FailureName = ".failure-record";
@@ -54,12 +54,21 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private readonly string _root;
         private readonly IExecutionWriteTail _writeTail;
         private readonly TimeProvider _time;
+        private readonly PublicationReadAdmissionLimits _readAdmission;
+        private readonly int _maxActivePublications;
+        private readonly long _maxPublicationResidentBytes;
+        private readonly long _maxTotalPublicationResidentBytes;
 
-        internal PublicationStore(string publicationRoot, IExecutionWriteTail writeTail, TimeProvider time)
+        internal PublicationStore(string publicationRoot, IExecutionWriteTail writeTail, TimeProvider time,
+            PublicationReadAdmissionLimits readAdmission, int maxActivePublications,
+            long maxPublicationResidentBytes, long maxTotalPublicationResidentBytes)
         {
             _root = publicationRoot;
             _writeTail = writeTail;
             _time = time;
+            _readAdmission = readAdmission; _maxActivePublications = maxActivePublications;
+            _maxPublicationResidentBytes = maxPublicationResidentBytes;
+            _maxTotalPublicationResidentBytes = maxTotalPublicationResidentBytes;
         }
 
         public PublishOutcome StageVerifyRename(WriterGrant grant, string executionId, ImmutableArray<StagedFile> files, MonotonicCut cut, CancellationToken cancellation)
