@@ -42,7 +42,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private readonly HeldHistoryStore _store = new HeldHistoryStore();
         private readonly ExecutionBinding _binding = HistorySpecimen.Binding("C:\\history-root", "exec-1");
 
-        private HistoryCommitter NewCommitter() { return new HistoryCommitter(null, null, null, _store, _clock, TestCommitBytes); }
+        private HistoryCommitter NewCommitter() { return new HistoryCommitter(null, null, null, _store, _clock, TestCommitBytes, HistoryReadBudgets.Small()); }
         private MonotonicCut Cut(double seconds) { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
 
         private ActivationFreeze Freeze(ExecutionBinding binding, string meaning, double seconds, long epoch = 7)
@@ -52,7 +52,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
         private ReadExecutionResult Read(HistoryCommitter committer, long expectedRevision, string expectedTerminal)
         {
-            return committer.ReadExecution(new ReadExecutionRequest(_binding, expectedRevision, expectedTerminal, Cut(30)), CancellationToken.None);
+            return committer.ReadExecution(new ReadExecutionRequest(_binding, new ExecutionReadExpectation(null, expectedRevision, expectedTerminal), ExecutionReadSelection.ForSummary(), HistoryReadBudgets.Page(), HistoryReadBudgets.Work(), null, Cut(30)), CancellationToken.None);
         }
 
         // [Constraint] every held arrangement owns its started tasks on every exit: Held releases the held commit, then
@@ -118,13 +118,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(1, _store.Head(_binding).Revision);
 
             ReadExecutionResult read = Read(committer, 0, "");
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Equal(1, read.Snapshot.Revision);
-            Assert.Equal(HistoryFieldView.Of(first.Existing), HistoryFieldView.Of(read.Snapshot.Activation));
-            Assert.Empty(read.Snapshot.Commands);
-            Assert.Empty(read.Snapshot.Events);
-            Assert.Null(read.Snapshot.Terminal);
-            Assert.Null(read.Snapshot.RecordingClosure);
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(1, read.Page.Pin.Revision);
+            Assert.Equal(HistoryFieldView.Of(first.Existing), HistoryFieldView.Of(read.Page.Summary.Activation));
+            Assert.Equal(0, read.Page.Summary.DistinctCommandCount);
+            Assert.Equal(0, read.Page.Summary.LifecycleCount);
+            Assert.Null(read.Page.Summary.Terminal);
+            Assert.Null(read.Page.Summary.RecordingClosure);
 
             Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
             ActivationCommitAnswer other = committer.Freeze(Freeze(_binding, "meaning-b", 30), CancellationToken.None);
@@ -163,7 +163,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Null(_store.Head(_binding));
             Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
             Assert.Equal(2, _store.Commits);
-            Assert.Equal(ReadExecutionStatus.Found, Read(committer, 1, "").Status);
+            Assert.Equal(ReadExecutionStatus.Ready, Read(committer, 1, "").Status);
         }
 
         // [Constraint] PRODUCT invariant 7: a publication after the cut lapsed is reported Uncertain, never as success,
@@ -216,10 +216,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         {
             HistoryCommitter committer = NewCommitter();
             _store.Replace(_binding, new HistoryHead(0, 0, HistoryFormat.GenesisDigest), new byte[0]);
-            Assert.Equal(ReadExecutionStatus.Absent, Read(committer, 0, "").Status);
+            Assert.Equal(ReadExecutionStatus.ExecutionAbsent, Read(committer, 0, "").Status);
             Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
             Assert.Equal(1, _store.Head(_binding).Revision);
-            Assert.Equal(ReadExecutionStatus.Found, Read(committer, 1, "").Status);
+            Assert.Equal(ReadExecutionStatus.Ready, Read(committer, 1, "").Status);
         }
 
         // [Constraint] elapsed first at the actual end: a store call that stalled past the cut and then failed answers
@@ -259,7 +259,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 Assert.Equal(reads, _store.HeadReads);
             });
             Assert.Equal(ActivationCommitStatus.Committed, freeze.Result.Status);
-            Assert.Equal(ReadExecutionStatus.Found, Read(committer, 1, "").Status);
+            Assert.Equal(ReadExecutionStatus.Ready, Read(committer, 1, "").Status);
         }
 
         // [Constraint] the gate is held across the store call: a second freeze of one execution reads nothing until the
@@ -352,14 +352,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         public void ReadExecution_AnswersPinnedRecordMissing_AndTypedRefusals_NeverAnInventedRecord()
         {
             HistoryCommitter committer = NewCommitter();
-            Assert.Equal(ReadExecutionStatus.Absent, Read(committer, 0, "").Status);
+            Assert.Equal(ReadExecutionStatus.ExecutionAbsent, Read(committer, 0, "").Status);
             Assert.Equal(ReadUnavailableReason.ExpectedRecordMissing, Read(committer, 1, "").Unavailable);
             Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
             Assert.Equal(ReadUnavailableReason.ExpectedRecordMissing, Read(committer, 2, "").Unavailable);
             ReadExecutionResult terminal = Read(committer, 1, "terminal-1");
             Assert.Equal(ReadExecutionStatus.Unavailable, terminal.Status);
             Assert.Equal(ReadUnavailableReason.ExpectedRecordMissing, terminal.Unavailable);
-            Assert.Null(terminal.Snapshot);
+            Assert.Null(terminal.Page);
 
             _store.ReadAnswer = HistoryHeadStatus.Corrupt;
             Assert.Equal(RefusalExplanation.Corrupt, Read(committer, 0, "").Refusal);
@@ -450,13 +450,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
             foreach (HistoryCommitter reader in new[] { committer, NewCommitter() })
             {
-                ReadExecutionResult read = reader.ReadExecution(new ReadExecutionRequest(alias, 0, "", Cut(30)), CancellationToken.None);
-                Assert.Equal(ReadExecutionStatus.Found, read.Status);
-                Assert.Equal("exec-1", read.Snapshot.Activation.Binding.ExecutionId);
+                ReadExecutionResult read = reader.ReadExecution(new ReadExecutionRequest(alias, null, ExecutionReadSelection.ForSummary(), HistoryReadBudgets.Page(), HistoryReadBudgets.Work(), null, Cut(30)), CancellationToken.None);
+                Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+                Assert.Equal("exec-1", read.Page.Summary.Activation.Binding.ExecutionId);
                 Assert.Equal(ActivationCommitStatus.Existing, reader.Freeze(new ActivationFreeze(HistorySpecimen.Grant(alias, 7), HistorySpecimen.Activation(alias, "meaning-a", 7), Cut(30)), CancellationToken.None).Status);
             }
             Assert.Equal(1, _store.Commits);
-            Assert.NotEqual(ReadExecutionStatus.Found, committer.ReadExecution(new ReadExecutionRequest(otherActivation, 0, "", Cut(30)), CancellationToken.None).Status);
+            Assert.NotEqual(ReadExecutionStatus.Ready, committer.ReadExecution(new ReadExecutionRequest(otherActivation, null, ExecutionReadSelection.ForSummary(), HistoryReadBudgets.Page(), HistoryReadBudgets.Work(), null, Cut(30)), CancellationToken.None).Status);
             Assert.NotEqual(ActivationCommitStatus.Existing, committer.Freeze(new ActivationFreeze(HistorySpecimen.Grant(otherActivation, 7), HistorySpecimen.Activation(otherActivation, "meaning-a", 7), Cut(30)), CancellationToken.None).Status);
             Assert.Equal(1, _store.Commits);
         }
@@ -469,7 +469,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         public void Freeze_UnderAnAliasSpelling_WaitsBehindTheSameExecutionGate()
         {
             var clock = new PollingClock();
-            HistoryCommitter committer = new HistoryCommitter(null, null, null, _store, clock, TestCommitBytes);
+            HistoryCommitter committer = new HistoryCommitter(null, null, null, _store, clock, TestCommitBytes, HistoryReadBudgets.Small());
             var alias = new ExecutionBinding(_binding.Root, "Exec-1", _binding.ActivationId);
             Task<ActivationCommitAnswer> first = null;
             Held(() =>
@@ -592,7 +592,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 Line(9, CommandIntent.Navigate, CommandStage.Uncertain, null, null, UncertaintyKind.DeliveryUnconfirmed));
             var record = new HistoryRecord(_binding, 9, HistorySpecimen.Activation(_binding, "meaning-a", 7), lines, 7, ImmutableArray<LifecycleFact>.Empty, null, null);
 
-            ImmutableArray<CommandOutcome> outcomes = HistoryRevision.Outcomes(record).Commands;
+            CommandOutcome[] outcomes = new CommandOutcome[lines.Length];
+            for (int i = 0; i < lines.Length; i++) outcomes[i] = HistoryRevision.Outcome(lines[i]);
 
             Assert.Equal(9, outcomes.Length);
             Assert.Same(main2, outcomes[0].EndedSession);
@@ -621,7 +622,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 Line(7, CommandIntent.VerifyProperty, CommandStage.Completed, ObjectiveResultKind.Unobservable, null));
             var record = new HistoryRecord(_binding, 7, HistorySpecimen.Activation(_binding, "meaning-a", 7), lines, 7, ImmutableArray<LifecycleFact>.Empty, null, null);
 
-            ImmutableArray<CommandOutcome> outcomes = HistoryRevision.Outcomes(record).Commands;
+            CommandOutcome[] outcomes = new CommandOutcome[lines.Length];
+            for (int i = 0; i < lines.Length; i++) outcomes[i] = HistoryRevision.Outcome(lines[i]);
 
             var expected = new ObjectiveResultKind?[] { null, null, null, ObjectiveResultKind.Succeeded, ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Unobservable };
             Assert.Equal(expected.Length, outcomes.Length);

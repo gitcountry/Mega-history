@@ -19,6 +19,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   EndOffset: at least one revision, then more while maxBytes allows; never a byte past EndOffset.
         HistoryChunks ReadChunks(ExecutionBinding binding, HistoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] one whole bounded chunk frame, from a frame boundary, never beyond the captured end.
+        //   Budget means the next frame cannot fit maxBytes; it is not damage and allocates no payload. All native
+        //   reads join and honor the original cut before each submission. No whole-revision exception to maxBytes.
+        HistoryChunks ReadFrames(ExecutionBinding binding, HistoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
+
         // [Constraint] publishes revision expected.Revision + 1 from its chunk frames, chained to expected; a null
         //   expected means no head is published yet, and head(0) is published first. The grant's write tail covers this
         //   admitted mutating operation and its cleanup only. ReadHead and ReadChunks need no write grant and may run
@@ -29,6 +34,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   tail before returning (Admitted, Stale or Closed): the current-grant admission for a settlement that
         //   commits nothing but returns a permission.
         BeginTailStatus AdmitGrant(WriterGrant grant);
+
+        // [Constraint] fresh opaque process/restart-distinct cursor text for this owner's memory; no storage,
+        //   activity, handle or authority is issued. Unknown copied text is never a source fact.
+        string NewReadToken();
     }
 
     // [Constraint] Found carries a valid head of the binding. Absent only when the history root is observed present and
@@ -45,7 +54,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
     // [Constraint] Corrupt: the log is shorter than the published end, or a chunk header there is not valid. Content
     //   holds whole revisions only and ends at NextOffset.
-    internal enum HistoryChunksStatus { Found, Corrupt, Unavailable, Expired }
+    internal enum HistoryChunksStatus { Found, Corrupt, Unavailable, Expired, Budget }
 
     internal sealed class HistoryChunks
     {
