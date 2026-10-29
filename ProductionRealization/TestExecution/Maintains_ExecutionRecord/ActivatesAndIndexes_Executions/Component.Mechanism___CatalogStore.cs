@@ -96,11 +96,16 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
                 try { length = new FileInfo(path).Length; }
                 catch (IOException) { observed.Add(new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Unreadable, null)); continue; }
                 catch (UnauthorizedAccessException) { observed.Add(new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Unreadable, null)); continue; }
+                end = End(cut, cancellation);
+                if (end != CutEnd.None) return Listing(end == CutEnd.Expired ? CatalogListingStatus.Expired : CatalogListingStatus.Unavailable);
                 if (length > CatalogEntryFormat.MaxEntryBytes) { observed.Add(new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Oversize, null)); continue; }
                 if (length > budget) break;
-                byte[] bytes = ReadEntry(path);
+                bool exceedsBudget;
+                long admittedBytes;
+                byte[] bytes = ReadEntry(path, budget, out exceedsBudget, out admittedBytes);
+                if (exceedsBudget) break;
                 observed.Add(bytes == null ? new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Unreadable, null) : new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Read, bytes));
-                budget -= length;
+                budget -= Math.Max(length, admittedBytes);
             }
             return After(cut, cancellation, new CatalogRead(CatalogListingStatus.Listed, ImmutableArray.Create(observed.ToArray()), index >= keys.Count));
         }
@@ -174,8 +179,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             {
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
                 {
-                    if (stream.Length > CatalogEntryFormat.MaxEntryBytes) return CatalogWriteStatus.Unavailable;
-                    existing = new byte[stream.Length];
+                    long length = stream.Length;
+                    if (length > CatalogEntryFormat.MaxEntryBytes) return CatalogWriteStatus.Unavailable;
+                    existing = new byte[length];
                     int filled = 0;
                     while (filled < existing.Length)
                     {
@@ -204,14 +210,19 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             catch (UnauthorizedAccessException) { return false; }
         }
 
-        private static byte[] ReadEntry(string path)
+        private static byte[] ReadEntry(string path, long remainingBytes, out bool exceedsBudget, out long admittedBytes)
         {
+            exceedsBudget = false;
+            admittedBytes = 0;
             try
             {
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
                 {
-                    if (stream.Length > CatalogEntryFormat.MaxEntryBytes) return null;
-                    byte[] bytes = new byte[stream.Length];
+                    long length = stream.Length;
+                    if (length > CatalogEntryFormat.MaxEntryBytes) return null;
+                    if (length > remainingBytes) { exceedsBudget = true; return null; }
+                    admittedBytes = length;
+                    byte[] bytes = new byte[length];
                     int filled = 0;
                     while (filled < bytes.Length)
                     {
