@@ -25,6 +25,22 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         private readonly ExecutionReadWorkBudget _workBudget = new ExecutionReadWorkBudget(1024 * 1024, 64);
 
         [Fact]
+        public void ReadActivation_QualifiesOnlyAsciiAliases_AndRejectsAnotherUnicodeCasePin()
+        {
+            _catalog.MustNotBeUsed = true;
+            foreach (bool ascii in new[] { true, false })
+            {
+                var binding = new ExecutionBinding(Root, ascii ? "exec-1" : "\u00c9xec-1", "act-1");
+                var other = new ExecutionBinding(Root, ascii ? "EXEC-1" : "\u00e9xec-1", "act-1");
+                var activation = new ActivationSnapshot(binding, "invocation-1", null, null, null, null, null, 1, "digest", 3);
+                _history.Reads.Enqueue(new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(other, 1, 256, new string('a', 64)),
+                    ExecutionReadSelection.ForSummary(), new ExecutionSummary(activation, null, null, 0, 0, 0, null, false))));
+                Assert.Equal(ascii ? ReadActivationStatus.Found : ReadActivationStatus.Unavailable,
+                    _subject.ReadActivation(new ReadActivationRequest(binding, "digest", Cut()), CancellationToken.None).Status);
+            }
+        }
+
+        [Fact]
         public void ReadActivation_AdvancesSummaryScanAtTheOriginalCut_AndReleasesItsCursor()
         {
             _catalog.MustNotBeUsed = true;

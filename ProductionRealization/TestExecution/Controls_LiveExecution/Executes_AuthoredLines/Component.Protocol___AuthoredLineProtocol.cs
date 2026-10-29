@@ -424,7 +424,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return pin != null && pin.Revision >= minimumRevision && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
                 && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
                 && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
-                && string.Equals(pin.Binding.ExecutionId, binding.ExecutionId, StringComparison.OrdinalIgnoreCase);
+                && OwedFactRules.SameExecutionId(pin.Binding.ExecutionId, binding.ExecutionId);
         }
 
         private static bool SamePin(ExecutionHistoryPin a, ExecutionHistoryPin b)
@@ -437,7 +437,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandReference x = a.Reference;
             CommandReference y = b.Reference;
             return a.Kind == ExecutionReadKind.CommandReference && x != null && y != null && x.Sequence == y.Sequence
-                && string.Equals(x.AdmissionId, y.AdmissionId) && string.Equals(x.ExecutionId, y.ExecutionId, StringComparison.OrdinalIgnoreCase);
+                && string.Equals(x.AdmissionId, y.AdmissionId) && OwedFactRules.SameExecutionId(x.ExecutionId, y.ExecutionId);
         }
 
         // [Constraint] an admitted line's provisional owed line before its answer: its frozen terms and original

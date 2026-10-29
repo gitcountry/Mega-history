@@ -29,6 +29,44 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         public Binds_LiveHandoffUnitTest() { _cut = new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(10)); }
 
         [Fact]
+        public void HistoryAndInventoryPins_FoldOnlyAscii_BeforeBindingOrReadingTenure()
+        {
+            foreach (bool inventory in new[] { false, true })
+            foreach (bool ascii in new[] { true, false })
+            {
+                string requested = ascii ? "execution-1" : "\u00c9xecution-1";
+                string returned = ascii ? "EXECUTION-1" : "\u00e9xecution-1";
+                var binding = new ExecutionBinding(ReleaseFacts.Binding().Root, requested, "activation-1");
+                var other = new ExecutionBinding(binding.Root, returned, binding.ActivationId);
+                var activation = new ActivationSnapshot(binding, "invocation-1", null, null, null, null, null, 1, "meaning-1", ReleaseFacts.LiveEpoch);
+                ExecutionSummary summary = ReleaseFacts.Summary(activation, ReleaseFacts.Terminal(ReleaseFacts.TerminalId), ReleaseFacts.Closure(),
+                    ReleaseFacts.Cleanup(ObservedEffect.Observed, 9), ReleaseFacts.Delivery(TerminalDeliveryStanding.Delivered, 10));
+                var history = new ScriptedExecutionRead(new ReadExecutionResult(new ExecutionReadPage(
+                    new ExecutionHistoryPin(inventory ? binding : other, 11, 256, new string('a', 64)), ExecutionReadSelection.ForSummary(), summary)));
+                var inventoryHeader = new EvidenceSummary(EvidenceStage.HandoffBound, null, ReleaseFacts.ZeroVideoHandoff(ReleaseFacts.TerminalId, BoundEpoch),
+                    null, Completeness.Unknown, new EvidenceReadCounts(0, 0, 0, 0, 0, 0));
+                var evidence = new ScriptedEvidenceRead(new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(
+                    new InventoryReadPin(inventory ? other : binding, 4, 256, new string('b', 64)), EvidenceReadSelection.ForSummary(), inventoryHeader), null, null, SourceReadIssue.None));
+                var finalization = new ScriptedEvidenceFinalization(_finalization.Answer);
+                var authority = new ScriptedAuthorityRead(TenureStanding.Held);
+                LiveHandoff unit = Create(history, authority, finalization, evidence, _observation);
+                if (inventory)
+                {
+                    SettlementAnswer answer = unit.ReadSettlement(new SettlementRequest(binding, ReleaseFacts.TerminalId, false, null, _cut), CancellationToken.None);
+                    Assert.Equal(ascii ? SettlementStatus.Owed : SettlementStatus.Unavailable, answer.Status);
+                    Assert.Equal(ascii ? 1 : 0, authority.Requests.Count);
+                }
+                else
+                {
+                    var grant = new WriterGrant(binding, "holder-1", ReleaseFacts.LiveEpoch, "fence-1", GrantPurpose.Live);
+                    Assert.Equal(ascii ? LiveHandoffStatus.HandoffBound : LiveHandoffStatus.Unavailable,
+                        unit.OfferLiveHandoff(new LiveHandoffRequest(grant, true, _cut), CancellationToken.None).Status);
+                    Assert.Equal(ascii ? 1 : 0, finalization.Requests.Count);
+                }
+            }
+        }
+
+        [Fact]
         public void ReadSettlement_InventoryScanReadsOnlySummary_AndReleasesBeforeTenureDecision()
         {
             var cursor = new EvidenceReadCursor("handoff-inventory");
