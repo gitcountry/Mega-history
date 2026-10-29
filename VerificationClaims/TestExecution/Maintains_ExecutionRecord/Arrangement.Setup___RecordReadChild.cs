@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -26,6 +27,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         private static int Main(string[] args)
         {
+            if (args.Length == 5 && args[0] == "read-measure") return MeasureStored(args);
             if (args.Length != 4 || args[0] != "read-record") return Usage;
             var root = new StorageRoot(args[1]);
             ExecutionRecordOffer offer = ExecutionRecordBox.Create(MaintainsExecutionRecordSetup.Options(root, TimeProvider.System), new ScriptedWriteAuthority());
@@ -76,27 +78,123 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             throw new InvalidOperationException("child read exceeded its scan watchdog");
         }
 
+        // [Constraint] separate process baseline over the same admitted bytes: no producer input array is received.
+        //   Startup/watchdog is outside one original ten-second child cut shared by Summary and the pinned exact row.
+        //   Metrics are nonforcing process/domain observations, not live-object sizes or another clock's coordinates.
+        private static int MeasureStored(string[] args)
+        {
+            long sequence;
+            if (!long.TryParse(args[4], NumberStyles.None, CultureInfo.InvariantCulture, out sequence) || sequence <= 0) return Usage;
+            AppDomain.MonitoringIsEnabled = true;
+            long began = Stopwatch.GetTimestamp();
+            ExecutionReadCursor cursor = null;
+            IExecutionRead reader = null;
+            using (var output = new StreamWriter(args[3]))
+            {
+                WriteMeasure(output, "before", began);
+                var root = new StorageRoot(args[1]);
+                ExecutionRecordOffer offer = ExecutionRecordBox.Create(MaintainsExecutionRecordSetup.Options(root,
+                    TimeProvider.System, 64L * 1024 * 1024, 160L * 1024 * 1024), new ScriptedWriteAuthority());
+                reader = offer.Read;
+                ExecutionBinding binding = offer.Activation.BindInvocation(args[2]);
+                var original = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(10));
+                try
+                {
+                    ReadExecutionResult summary = Read(reader, binding, ExecutionReadSelection.ForSummary(), null, original, ref cursor);
+                    output.WriteLine("summary.status=" + summary.Status);
+                    output.WriteLine("summary.unavailable=" + summary.Unavailable);
+                    output.WriteLine("summary.refusal=" + summary.Refusal);
+                    WriteMeasure(output, "summary-returned", began);
+                    if (summary.Status != ReadExecutionStatus.Ready) return NotFound;
+                    output.WriteLine("pin.revision=" + summary.Page.Pin.Revision.ToString(CultureInfo.InvariantCulture));
+                    output.WriteLine("pin.end=" + summary.Page.Pin.CommittedEndOffset.ToString(CultureInfo.InvariantCulture));
+                    output.WriteLine("pin.tailDigest=" + summary.Page.Pin.TailDigest);
+                    ReadExecutionResult exact = Read(reader, binding, ExecutionReadSelection.ForCommandSequence(sequence), summary.Page.Pin, original, ref cursor);
+                    output.WriteLine("exact.status=" + exact.Status);
+                    output.WriteLine("exact.unavailable=" + exact.Unavailable);
+                    output.WriteLine("exact.refusal=" + exact.Refusal);
+                    WriteMeasure(output, "exact-returned-before-oracle", began);
+                    if (exact.Status != ReadExecutionStatus.Ready || exact.Page.Commands.End != ExecutionPageEnd.Complete || exact.Page.Commands.Items.Length != 1) return NotFound;
+                    CommandFact row = exact.Page.Commands.Items[0];
+                    output.WriteLine("command.admissionId=" + row.Admission.Reference.AdmissionId);
+                    output.WriteLine("command.sequence=" + row.Admission.Reference.Sequence.ToString(CultureInfo.InvariantCulture));
+                    output.WriteLine("command.fields=" + row.Admission.Meaning.OriginalFields.Length.ToString(CultureInfo.InvariantCulture));
+                    int firstMismatch = -1;
+                    for (int i = 0; i < row.Admission.Meaning.OriginalFields.Length; i++)
+                        if (row.Admission.Meaning.OriginalFields[i] != null && firstMismatch < 0) firstMismatch = i;
+                    bool values = firstMismatch < 0 && row.Stage == CommandStage.Completed && row.Issuance != null
+                        && row.Issuance.AttemptId == "attempt" && row.Admission.Meaning.OriginalTarget == "target\uD800\0\uDC00"
+                        && row.Result != null && row.Result.Kind == ObjectiveResultKind.Succeeded
+                        && row.Result.Observations.ProviderCode == "result\uD800\0\uDC00";
+                    output.WriteLine("command.firstNonNull=" + firstMismatch.ToString(CultureInfo.InvariantCulture));
+                    output.WriteLine("command.rawFidelity=" + values.ToString());
+                    WriteMeasure(output, "oracle-complete", began);
+                    return values ? 0 : NotFound;
+                }
+                finally { reader.ReleaseRead(cursor); }
+            }
+        }
+
+        private static void WriteMeasure(StreamWriter output, string stage, long began)
+        {
+            using (Process process = Process.GetCurrentProcess())
+            {
+                process.Refresh();
+                output.WriteLine(stage + ".pid=" + process.Id.ToString(CultureInfo.InvariantCulture));
+                output.WriteLine(stage + ".birthUtcTicks=" + process.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture));
+                output.WriteLine(stage + ".allocatedDomainBytes=" + AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize.ToString(CultureInfo.InvariantCulture));
+                output.WriteLine(stage + ".privateBytes=" + process.PrivateMemorySize64.ToString(CultureInfo.InvariantCulture));
+                output.WriteLine(stage + ".peakPagefileBytes=" + process.PeakPagedMemorySize64.ToString(CultureInfo.InvariantCulture));
+                output.WriteLine(stage + ".workingSetBytes=" + process.WorkingSet64.ToString(CultureInfo.InvariantCulture));
+                output.WriteLine(stage + ".cpuTicks=" + process.TotalProcessorTime.Ticks.ToString(CultureInfo.InvariantCulture));
+                output.WriteLine(stage + ".wallTicks=" + (Stopwatch.GetTimestamp() - began).ToString(CultureInfo.InvariantCulture));
+                output.WriteLine(stage + ".stopwatchFrequency=" + Stopwatch.Frequency.ToString(CultureInfo.InvariantCulture));
+                output.WriteLine(stage + ".gcHeapEstimateBytes=" + GC.GetTotalMemory(false).ToString(CultureInfo.InvariantCulture));
+                output.WriteLine(stage + ".collections=" + GC.CollectionCount(0) + "," + GC.CollectionCount(1) + "," + GC.CollectionCount(2));
+                output.WriteLine(stage + ".forcedGc=False");
+            }
+        }
+
         internal static Dictionary<string, string> Run(string root, string invocationId)
+        { return RunChild(root, invocationId, null); }
+
+        internal static Dictionary<string, string> Measure(string root, string invocationId, long sequence)
+        { return RunChild(root, invocationId, sequence); }
+
+        private static Dictionary<string, string> RunChild(string root, string invocationId, long? sequence)
         {
             string control = Path.Combine(Path.GetTempPath(), "d1-read-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(control);
             try
             {
                 string output = Path.Combine(control, "record.txt");
-                string command = "\"" + BoundEntry() + "\" read-record \"" + root + "\" " + invocationId + " \"" + output + "\"";
+                string command = "\"" + BoundEntry() + "\" " + (sequence.HasValue ? "read-measure" : "read-record") + " \"" + root + "\" " + invocationId + " \"" + output + "\""
+                    + (sequence.HasValue ? " " + sequence.Value.ToString(CultureInfo.InvariantCulture) : "");
                 JobLaunchResult result = JobLaunch.Run(command, control, Path.Combine(control, "stdout.txt"), Path.Combine(control, "stderr.txt"), 60000, IntPtr.Zero);
-                if (!result.NormalCompletion || result.ExitCode != 0 || !File.Exists(output)) return null;
+                if (!sequence.HasValue && (!result.NormalCompletion || result.ExitCode != 0 || !File.Exists(output))) return null;
                 var values = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (string line in File.ReadAllLines(output))
+                foreach (string line in File.Exists(output) ? File.ReadAllLines(output) : new string[0])
                 {
                     int split = line.IndexOf('=');
                     values[line.Substring(0, split)] = line.Substring(split + 1);
+                }
+                if (sequence.HasValue)
+                {
+                    values["launch.actual"] = result.Describe();
+                    values["launch.normal"] = result.NormalCompletion.ToString();
+                    values["launch.exitCode"] = result.RootExitEstablished ? result.ExitCode.ToString(CultureInfo.InvariantCulture) : "unknown";
+                    values["launch.pid"] = result.ChildPid.ToString(CultureInfo.InvariantCulture);
+                    values["launch.birthUtcTicks"] = result.ChildCreatedUtc.HasValue ? result.ChildCreatedUtc.Value.Ticks.ToString(CultureInfo.InvariantCulture) : "unknown";
+                    values["launch.stdout"] = File.ReadAllText(Path.Combine(control, "stdout.txt"));
+                    values["launch.stderr"] = File.ReadAllText(Path.Combine(control, "stderr.txt"));
                 }
                 return values;
             }
             finally
             {
-                try { Directory.Delete(control, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                try { Directory.Delete(control, true); }
+                catch (IOException) { if (sequence.HasValue) throw; }
+                catch (UnauthorizedAccessException) { if (sequence.HasValue) throw; }
             }
         }
 

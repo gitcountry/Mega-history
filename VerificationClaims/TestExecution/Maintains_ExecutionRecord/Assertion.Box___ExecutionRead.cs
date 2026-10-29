@@ -87,8 +87,24 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(1, header.Page.Summary.DistinctCommandCount);
             Assert.Equal(reference.Sequence, header.Page.Summary.CommandHighWater);
             ReadExecutionResult exact = ReadMeasured(reopened, binding, ExecutionReadSelection.ForCommandReference(reference), header.Page.Pin, original);
+            Measure("wide-query-returned-before-oracle", began);
             AssertNearBoundRow(exact, reference, fields, meaning);
             Measure("wide-complete", began);
+            Dictionary<string, string> child = RecordReadChildSetup.Measure(_setup.RootPath, "near-bound", reference.Sequence);
+            Assert.NotNull(child);
+            foreach (KeyValuePair<string, string> reading in child) _output.WriteLine("read-child {0}={1}", reading.Key, reading.Value);
+            Assert.Equal("True", child["launch.normal"]);
+            Assert.Equal("0", child["launch.exitCode"]);
+            Assert.Equal(child["launch.pid"], child["before.pid"]);
+            Assert.Equal(child["launch.birthUtcTicks"], child["before.birthUtcTicks"]);
+            Assert.Equal("Ready", child["summary.status"]);
+            Assert.Equal("Ready", child["exact.status"]);
+            Assert.Equal(header.Page.Pin.TailDigest, child["pin.tailDigest"]);
+            Assert.Equal(reference.AdmissionId, child["command.admissionId"]);
+            Assert.Equal(reference.Sequence.ToString(System.Globalization.CultureInfo.InvariantCulture), child["command.sequence"]);
+            Assert.Equal(fields.ToString(System.Globalization.CultureInfo.InvariantCulture), child["command.fields"]);
+            Assert.Equal("-1", child["command.firstNonNull"]);
+            Assert.Equal("True", child["command.rawFidelity"]);
             Assert.Equal(0, _setup.Authority.Held);
         }
 
@@ -144,6 +160,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
                     stage, Environment.Is64BitProcess, AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize,
                     process.PrivateMemorySize64, process.PeakPagedMemorySize64, process.WorkingSet64,
                     process.TotalProcessorTime.Ticks, Stopwatch.GetTimestamp() - began, Stopwatch.Frequency);
+                _output.WriteLine("stage={0}; gcHeapEstimateBytes={1}; collectionsGen0={2}; collectionsGen1={3}; collectionsGen2={4}; forcedGc=false",
+                    stage, GC.GetTotalMemory(false), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2));
             }
         }
 

@@ -11,6 +11,35 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 {
     public sealed class BoundedHistoryReadUnitTest
     {
+        [Fact]
+        public void ForeignOwnerCursors_CannotResumeOrReleaseAnOriginalOwnersScan_AndBothOwnersStillFinish()
+        {
+            using (var first = new BoundedReadCase(scans: 1))
+            using (var second = new BoundedReadCase(scans: 1))
+            {
+                CommandFact row = ReadHistoryValues.Command(first.Binding, 1, "line", 2, new string('x', 400000));
+                HistoryDelta command = new HistoryDelta(null, row, 1, null, null, null);
+                first.Seed(HistorySpecimen.ActivationDelta(first.Binding, "one-prefix"), command);
+                second.Seed(HistorySpecimen.ActivationDelta(second.Binding, "one-prefix"), command);
+                ExecutionReadSelection selection = ExecutionReadSelection.ForCommandSequence(1);
+                var quantum = new ExecutionReadWorkBudget(HistoryFormat.ChunkPayloadMax + HistoryFormat.ChunkHeaderBytes, 1);
+                ReadExecutionResult heldFirst = first.Read(selection, work: quantum);
+                Assert.Equal(ReadExecutionStatus.Scanning, heldFirst.Status);
+                ReadExecutionResult foreign = second.Read(selection, new ExecutionReadCursor(heldFirst.Progress.Continuation.Token), work: quantum);
+                Assert.Equal(ReadExecutionStatus.StaleContinuation, foreign.Status);
+                Assert.Null(foreign.Page); Assert.Null(foreign.Conclusion);
+                ReadExecutionResult heldSecond = second.Read(selection, work: quantum);
+                Assert.Equal(ReadExecutionStatus.Scanning, heldSecond.Status);
+                Assert.NotEqual(heldFirst.Progress.Continuation.Token, heldSecond.Progress.Continuation.Token);
+                first.Reader.ReleaseRead(heldSecond.Progress.Continuation);
+                second.Reader.ReleaseRead(heldFirst.Progress.Continuation);
+                Assert.Equal(ReadExecutionStatus.Ready, first.Finish(selection, heldFirst.Progress.Continuation, work: quantum).Status);
+                Assert.Equal(ReadExecutionStatus.Ready, second.Finish(selection, heldSecond.Progress.Continuation, work: quantum).Status);
+                Assert.Equal(ReadExecutionStatus.StaleContinuation, first.Read(selection, heldFirst.Progress.Continuation).Status);
+                Assert.Equal(ReadExecutionStatus.Ready, first.Finish(selection).Status);
+            }
+        }
+
         // [Constraint] an authentic exact genesis pin is an as-of-prefix answer, never current nonacceptance and
         //   never a source of activation/effect facts. Stronger expectations and unsupported pins stay unavailable.
         [Fact]
