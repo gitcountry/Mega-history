@@ -138,12 +138,15 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
         internal EvidenceInventoryOffer Inventory(ExecutionBinding original, long liveEpoch)
         {
             return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, _time),
-                new FrozenEmptyHistory(original, liveEpoch), Writer.WriteTail, new NoPayloadQualification());
+                new FrozenEmptyHistory(original, liveEpoch, _time), Writer.WriteTail, new NoPayloadQualification());
         }
 
         internal SealedReviewBundlesOffer Publication(IEvidenceRead evidence)
         {
-            return SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time), evidence, Writer.WriteTail);
+            return SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time,
+                new PublicationReadAdmissionLimits(4, 16 * 1024 * 1024, 64 * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2)),
+                new SourceReadPageBudget(4, 81920), new SourceReadWorkBudget(8 * 1024 * 1024),
+                1024 * 1024, 1, 16 * 1024 * 1024, 16 * 1024 * 1024, 4), evidence, Writer.WriteTail);
         }
 
         // [Constraint] Whole actual source-root files, with no knowledge of inventory framing or private filenames.
@@ -157,35 +160,72 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             return files;
         }
 
-        private sealed class NoPayloadQualification : IRepresentationQualification
+        internal SourceAnswer OpenSource(IEvidenceRead evidence, ExecutionBinding binding, string digest)
         {
-            public QualificationResult QualifyRepresentation(QualificationRequest request, CancellationToken cancellation)
+            SourceReadCursor cursor = null; SourceReadProgress prior = null; MonotonicCut cut = Cut();
+            try
             {
-                throw new InvalidOperationException("The empty-source Pair must not qualify a payload");
+                for (int call = 0; call < 128; call++)
+                {
+                    SourceAnswer answer = evidence.OpenSource(new OpenSourceRequest(binding, digest,
+                        new SourceReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer == null || answer.Status != SourceStatus.Scanning) return answer;
+                    if (answer.Manifest != null || answer.Progress == null || answer.Progress.Continuation == null
+                        || answer.Progress.CompletedPasses < 0 || answer.Progress.NextInputOffset < 0
+                        || prior == null && answer.Progress.CompletedPasses == 0 && answer.Progress.NextInputOffset == 0
+                        || prior != null && (answer.Progress.CompletedPasses < prior.CompletedPasses
+                            || answer.Progress.CompletedPasses == prior.CompletedPasses && answer.Progress.NextInputOffset <= prior.NextInputOffset))
+                        throw new InvalidOperationException("The actual source did not make progress-only monotone scans.");
+                    prior = answer.Progress;
+                }
+                throw new InvalidOperationException("The Pair watchdog exhausted its source-call bound.");
             }
+            finally { evidence.ReleaseSourceRead(cursor); }
         }
 
-        // [Constraint] Supplies only this named closed empty history. It is not the execution-record implementation
-        //   and proves no ER/qualification join; the actual inventory owns and persists its seal unchanged.
-        private sealed class FrozenEmptyHistory : IExecutionRead
+        internal PublicationAnswer ReadPublication(IPublicationRead read, ExecutionBinding binding)
         {
-            private readonly ExecutionSnapshot _snapshot;
-            internal FrozenEmptyHistory(ExecutionBinding binding, long liveEpoch)
+            PublicationReadCursor cursor = null; PublicationReadProgress prior = null; MonotonicCut cut = Cut();
+            try
             {
-                var observed = new ObservationTime("alias-history-clock", false, 0, 1, Disposition.Unavailable,
-                    default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.Zero);
-                var activation = new ActivationSnapshot(binding, "invocation-alias", new ExternalReferences("run", "script", "attempt"),
-                    new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false),
-                    new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
-                    null, observed, 1, "meaning-alias", liveEpoch);
-                var terminal = new TerminalSnapshot("normal-end", TerminalOutcome.Succeeded, 0, 2, observed, null);
-                _snapshot = new ExecutionSnapshot(activation, 3, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty,
-                    terminal, new CommandRecordingClosure(3, observed));
+                for (int call = 0; call < 128; call++)
+                {
+                    PublicationAnswer answer = read.ReadPublication(new ReadPublicationRequest(binding,
+                        new PublicationReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer == null || answer.Status != PublicationReadStatus.Scanning) return answer;
+                    if (answer.Publication != null || answer.Failure != null || !Advances(answer.Progress, prior))
+                        throw new InvalidOperationException("The actual publication did not make progress-only monotone scans.");
+                    prior = answer.Progress;
+                }
+                throw new InvalidOperationException("The Pair watchdog exhausted its publication-call bound.");
             }
-            public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
-            {
-                return new ReadExecutionResult(ReadExecutionStatus.Found, _snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
-            }
+            finally { read.ReleasePublicationRead(cursor); }
         }
+
+        internal FoundationAnswer ReadFoundation(IPublicationRead read, ExecutionBinding binding)
+        {
+            PublicationReadCursor cursor = null; PublicationReadProgress prior = null; MonotonicCut cut = Cut();
+            try
+            {
+                for (int call = 0; call < 128; call++)
+                {
+                    FoundationAnswer answer = read.ReadFoundation(new ReadPublicationRequest(binding,
+                        new PublicationReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer == null || answer.Status != PublicationReadStatus.Scanning) return answer;
+                    if (answer.Header != null || !Advances(answer.Progress, prior))
+                        throw new InvalidOperationException("The actual header did not make progress-only monotone scans.");
+                    prior = answer.Progress;
+                }
+                throw new InvalidOperationException("The Pair watchdog exhausted its header-call bound.");
+            }
+            finally { read.ReleasePublicationRead(cursor); }
+        }
+        private static bool Advances(PublicationReadProgress next, PublicationReadProgress prior)
+        { return next != null && next.Continuation != null && next.CompletedPasses >= 0 && next.NextInputOffset >= 0
+            && (prior == null ? next.CompletedPasses > 0 || next.NextInputOffset > 0
+                : next.CompletedPasses > prior.CompletedPasses || next.CompletedPasses == prior.CompletedPasses && next.NextInputOffset > prior.NextInputOffset); }
     }
 }
