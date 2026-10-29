@@ -34,9 +34,18 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
                 if (item == null) return Refuse(EvidenceRefusal.Invalid);
                 if (!SameReference(item.Item, input)) return Refuse(EvidenceRefusal.Conflict);
                 if (item.DeletionEstablished) { established = Append(established, item.Item); continue; }
-                bool invalidPinFacts;
-                KeepReason? reason = Keep(view, recorded, item, out invalidPinFacts);
-                if (invalidPinFacts) return Refuse(EvidenceRefusal.Invalid);
+                KeepReason? reason = KeepBeforeOtherPins(recorded, item);
+                if (!reason.HasValue)
+                {
+                    bool? pinned = NonterminalPin(view, item.Item);
+                    if (!pinned.HasValue) return Refuse(EvidenceRefusal.Invalid);
+                    if (pinned.Value) reason = KeepReason.PinnedByNonTerminalJob;
+                    else
+                    {
+                        ProducerSummary producer = FindProducer(view.Producers, item.Producer);
+                        if (producer == null || producer.Standing != ProducerStanding.Retired) reason = KeepReason.ProducerNotRetired;
+                    }
+                }
                 if (reason.HasValue) kept = Append(kept, new KeptInput(item.Item, reason.Value));
                 else marked = Append(marked, item.Item);
             }
@@ -62,43 +71,33 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
             return new RetentionDecision(new RetirementProposal(absent ? none : one, absent ? one : none), ImmutableArray<KeptInput>.Empty, EvidenceRefusal.None);
         }
 
-        private static KeepReason? Keep(RetentionView view, JobSummary job, ItemSummary item, out bool invalidPinFacts)
+        private static KeepReason? KeepBeforeOtherPins(JobSummary job, ItemSummary item)
         {
-            invalidPinFacts = false;
             ItemUseSummary uses = item.UseSummary;
             if (uses == null || uses.Item == null || !SameReference(uses.Item, item.Item) ||
                 uses.Standing != ItemUseSetStanding.Present || !uses.Count.HasValue || uses.Count.Value <= 0) return KeepReason.NotEncodingOwned;
             if (uses.HasAdmittedStill == true) return KeepReason.AdmittedStill;
             if (uses.HasAdmittedStill != false || uses.AllVideoInput != true) return KeepReason.NotEncodingOwned;
             if (!Pins(job, item.Item.ItemId)) return KeepReason.NoMatchingVerifiedOutput;
-            bool pinned;
-            if (!TryPinFacts(view, item.Item, out pinned))
-            {
-                invalidPinFacts = true;
-                return null;
-            }
-            if (pinned) return KeepReason.PinnedByNonTerminalJob;
-            ProducerSummary producer = FindProducer(view.Producers, item.Producer);
-            if (producer == null || producer.Standing != ProducerStanding.Retired) return KeepReason.ProducerNotRetired;
             return null;
         }
 
-        private static bool TryPinFacts(RetentionView view, EvidenceReference input, out bool anyNonterminalPin)
+        private static bool? NonterminalPin(RetentionView view, EvidenceReference input)
         {
-            anyNonterminalPin = false;
-            if (view.PinFacts.IsDefault) return false;
+            if (view.PinFacts.IsDefault) return null;
             bool found = false;
+            bool? anyNonterminalPin = null;
             for (int i = 0; i < view.PinFacts.Length; i++)
             {
                 InputPinFacts facts = view.PinFacts[i];
-                if (facts == null || facts.Input == null) return false;
+                if (facts == null || facts.Input == null) return null;
                 if (!string.Equals(facts.Input.ItemId, input.ItemId)) continue;
                 if (found || !SameReference(facts.Input, input) || !SameExecution(facts.Input.ExecutionId, view.ExecutionId) ||
-                    !facts.AnyNonterminalPin.HasValue) return false;
+                    !facts.AnyNonterminalPin.HasValue) return null;
                 found = true;
                 anyNonterminalPin = facts.AnyNonterminalPin.Value;
             }
-            return found;
+            return anyNonterminalPin;
         }
 
         private static bool Pins(JobSummary job, string itemId)

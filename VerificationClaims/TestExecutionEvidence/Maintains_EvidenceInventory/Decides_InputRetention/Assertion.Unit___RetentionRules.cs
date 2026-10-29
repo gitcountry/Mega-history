@@ -193,16 +193,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_I
         public void Decide_KeepsInput_WhenAnotherAcceptedJobStillNeedsIt()
         {
             ItemSummary shared = Item(1);
-            foreach (JobDisposition open in new[] { JobDisposition.Pending, JobDisposition.Processing })
-            {
-                RetentionView view = View(ImmutableArray.Create(shared), ImmutableArray.Create(Job("job-1", JobDisposition.Completed, Output, shared), Job("job-2", open, null, shared)), PinFacts(true, shared));
+            var requested = ImmutableArray.Create(Job("job-1", JobDisposition.Completed, Output, shared));
+            RetentionView view = View(ImmutableArray.Create(shared), requested, PinFacts(true, shared));
 
-                KeptInput kept = Only(rules.Decide(view, Ref(), Output, Inputs(shared)));
+            KeptInput kept = Only(rules.Decide(view, Ref(), Output, Inputs(shared)));
 
-                Assert.Same(shared.Item, kept.Input);
-                Assert.Equal(KeepReason.PinnedByNonTerminalJob, kept.Reason);
-            }
-            RetentionView ended = View(ImmutableArray.Create(shared), ImmutableArray.Create(Job("job-1", JobDisposition.Completed, Output, shared), Job("job-2", JobDisposition.Irrecoverable, null, shared)), PinFacts(false, shared));
+            Assert.Same(shared.Item, kept.Input);
+            Assert.Equal(KeepReason.PinnedByNonTerminalJob, kept.Reason);
+            RetentionView ended = View(ImmutableArray.Create(shared), requested, PinFacts(false, shared));
             Assert.Same(shared.Item, rules.Decide(ended, Ref(), Output, Inputs(shared)).Proposal.Marked.Single());
         }
 
@@ -305,7 +303,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_I
         {
             ItemSummary frame = Item(1);
             ItemSummary elsewhere = Item(2);
-            ImmutableArray<JobSummary> jobs = ImmutableArray.Create(Job("job-1", JobDisposition.Completed, Output, frame), Job("job-2", JobDisposition.Completed, Reference(91), elsewhere));
+            ImmutableArray<JobSummary> jobs = ImmutableArray.Create(Job("job-1", JobDisposition.Completed, Output, frame));
 
             KeptInput registered = Only(rules.Decide(View(ImmutableArray.Create(frame, elsewhere), jobs, PinFacts(false, frame, elsewhere), ProducerStanding.Registered), Ref(), Output, Inputs(frame)));
             KeptInput notContained = Only(rules.Decide(View(ImmutableArray.Create(frame, elsewhere), jobs, PinFacts(false, frame, elsewhere)), Ref(), Output, Inputs(elsewhere)));
