@@ -30,57 +30,57 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 SealAnswer seal = inventory.Finalization.SealEvidenceSource(new SealRequest(live, s.Cut()), CancellationToken.None);
                 Assert.Equal(SealStatus.Sealed, seal.Status);
                 SourceManifest source = seal.Manifest;
-                Assert.Equal("exec-alias", source.ExecutionId);
-                Assert.False(string.IsNullOrEmpty(source.ManifestDigest));
-                _output.WriteLine("Actual case root: " + s.CaseRoot + "; stored execution: " + source.ExecutionId + "; source digest: " + source.ManifestDigest);
+                Assert.Equal("exec-alias", source.Reference.Binding.ExecutionId);
+                Assert.False(string.IsNullOrEmpty(source.Reference.ManifestDigest));
+                _output.WriteLine("Actual case root: " + s.CaseRoot + "; stored execution: " + source.Reference.Binding.ExecutionId + "; source digest: " + source.Reference.ManifestDigest);
                 s.Release(live);
 
                 SealedReviewBundlesOffer publication = s.Publication(inventory.Read);
                 var foreignActivation = s.Binding("EXEC-ALIAS", "activation-2");
                 WriterGrant foreign = s.Acquire(foreignActivation, "foreign-activation", GrantPurpose.Recovery);
-                Assert.Equal(SourceStatus.Refused, inventory.Read.OpenSource(new OpenSourceRequest(foreignActivation, source.ManifestDigest, s.Cut()), CancellationToken.None).Status);
-                Assert.Equal(PublicationStatus.Unavailable, publication.Publish.PublishReview(new PublishRequest(foreign, source.ManifestDigest, s.Cut()), CancellationToken.None).Status);
+                Assert.Equal(SourceStatus.Refused, s.OpenSource(inventory.Read, foreignActivation, source.Reference.ManifestDigest).Status);
+                Assert.Equal(PublicationStatus.Unavailable, publication.Publish.PublishReview(new PublishRequest(foreign, source.Reference.ManifestDigest, s.Cut()), CancellationToken.None).Status);
                 Assert.Empty(Directory.GetFileSystemEntries(s.PublicationRoot));
                 s.Release(foreign);
 
                 ExecutionBinding different = s.Binding("other-execution");
                 WriterGrant other = s.Acquire(different, "different-execution", GrantPurpose.Recovery);
-                Assert.Equal(SourceStatus.NotSealed, inventory.Read.OpenSource(new OpenSourceRequest(different, source.ManifestDigest, s.Cut()), CancellationToken.None).Status);
-                Assert.Equal(PublicationStatus.Unavailable, publication.Publish.PublishReview(new PublishRequest(other, source.ManifestDigest, s.Cut()), CancellationToken.None).Status);
+                Assert.Equal(SourceStatus.NotSealed, s.OpenSource(inventory.Read, different, source.Reference.ManifestDigest).Status);
+                Assert.Equal(PublicationStatus.Unavailable, publication.Publish.PublishReview(new PublishRequest(other, source.Reference.ManifestDigest, s.Cut()), CancellationToken.None).Status);
                 Assert.Empty(Directory.GetFileSystemEntries(s.PublicationRoot));
                 s.Release(other);
 
                 ExecutionBinding alias = s.Binding("EXEC-ALIAS");
                 WriterGrant recovery = s.Acquire(alias, "publish-alias", GrantPurpose.Recovery);
                 Assert.Equal("EXEC-ALIAS", recovery.Binding.ExecutionId);
-                Assert.NotEqual(source.ExecutionId, recovery.Binding.ExecutionId);
-                Assert.Equal(PublicationReadStatus.Absent, publication.Read.ReadPublication(new ReadPublicationRequest(alias, s.Cut()), CancellationToken.None).Status);
-                SourceAnswer opened = inventory.Read.OpenSource(new OpenSourceRequest(alias, source.ManifestDigest, s.Cut()), CancellationToken.None);
+                Assert.NotEqual(source.Reference.Binding.ExecutionId, recovery.Binding.ExecutionId);
+                Assert.Equal(PublicationReadStatus.Absent, s.ReadPublication(publication.Read, alias).Status);
+                SourceAnswer opened = s.OpenSource(inventory.Read, alias, source.Reference.ManifestDigest);
                 Assert.Equal(SourceStatus.Opened, opened.Status);
-                Assert.Equal(source.ExecutionId, opened.Manifest.ExecutionId);
-                Assert.Equal(source.ManifestDigest, opened.Manifest.ManifestDigest);
+                Assert.Equal(source.Reference.Binding.ExecutionId, opened.Manifest.Reference.Binding.ExecutionId);
+                Assert.Equal(source.Reference.ManifestDigest, opened.Manifest.Reference.ManifestDigest);
                 SortedDictionary<string, byte[]> before = s.SourceFiles();
 
-                PublicationResult result = publication.Publish.PublishReview(new PublishRequest(recovery, source.ManifestDigest, s.Cut()), CancellationToken.None);
+                PublicationResult result = publication.Publish.PublishReview(new PublishRequest(recovery, source.Reference.ManifestDigest, s.Cut()), CancellationToken.None);
                 Assert.Equal(PublicationStatus.Completed, result.Status);
-                Assert.Equal(source.ManifestDigest, result.Publication.ManifestDigest);
-                Assert.False(string.IsNullOrEmpty(result.Publication.FoundationDigest));
-                _output.WriteLine("First publication: " + result.Status + "; grant execution: " + recovery.Binding.ExecutionId + "; foundation digest: " + result.Publication.FoundationDigest);
+                Assert.Equal(source.Reference.ManifestDigest, result.Publication.ManifestDigest);
+                Assert.False(string.IsNullOrEmpty(result.Publication.FoundationFile.Sha256));
+                _output.WriteLine("First publication: " + result.Status + "; grant execution: " + recovery.Binding.ExecutionId + "; foundation digest: " + result.Publication.FoundationFile.Sha256);
                 SealedReviewBundlesOffer fresh = s.Publication(s.Inventory(original, live.Epoch).Read);
                 foreach (ExecutionBinding binding in new[] { original, alias })
                 {
-                    PublicationAnswer read = fresh.Read.ReadPublication(new ReadPublicationRequest(binding, s.Cut()), CancellationToken.None);
+                    PublicationAnswer read = s.ReadPublication(fresh.Read, binding);
                     Assert.Equal(PublicationReadStatus.Found, read.Status);
-                    Assert.Equal(result.Publication.FoundationDigest, read.Publication.FoundationDigest);
-                    FoundationAnswer foundation = fresh.Read.ReadFoundation(new ReadPublicationRequest(binding, s.Cut()), CancellationToken.None);
+                    Assert.Equal(result.Publication.FoundationFile.Sha256, read.Publication.FoundationFile.Sha256);
+                    FoundationAnswer foundation = s.ReadFoundation(fresh.Read, binding);
                     Assert.Equal(PublicationReadStatus.Found, foundation.Status);
-                    Assert.Equal(source.ManifestDigest, foundation.Foundation.SourceManifestDigest);
+                    Assert.Equal(source.Reference.ManifestDigest, foundation.Header.Publication.ManifestDigest);
                 }
-                Assert.Equal(PublicationStatus.Existing, fresh.Publish.PublishReview(new PublishRequest(recovery, source.ManifestDigest, s.Cut()), CancellationToken.None).Status);
-                SourceAnswer reopened = s.Inventory(original, live.Epoch).Read.OpenSource(new OpenSourceRequest(alias, source.ManifestDigest, s.Cut()), CancellationToken.None);
+                Assert.Equal(PublicationStatus.Existing, fresh.Publish.PublishReview(new PublishRequest(recovery, source.Reference.ManifestDigest, s.Cut()), CancellationToken.None).Status);
+                SourceAnswer reopened = s.OpenSource(s.Inventory(original, live.Epoch).Read, alias, source.Reference.ManifestDigest);
                 Assert.Equal(SourceStatus.Opened, reopened.Status);
-                Assert.Equal("exec-alias", reopened.Manifest.ExecutionId);
-                Assert.Equal(source.ManifestDigest, reopened.Manifest.ManifestDigest);
+                Assert.Equal("exec-alias", reopened.Manifest.Reference.Binding.ExecutionId);
+                Assert.Equal(source.Reference.ManifestDigest, reopened.Manifest.Reference.ManifestDigest);
                 SortedDictionary<string, byte[]> after = s.SourceFiles();
                 Assert.Equal<string>(before.Keys, after.Keys);
                 foreach (KeyValuePair<string, byte[]> file in before) Assert.Equal(file.Value, after[file.Key]);
