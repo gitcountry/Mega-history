@@ -18,14 +18,20 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
         public long ObservedRevision { get; }
     }
 
+    // [Constraint] these are the operation's requested identities, qualified at ExecutionId/Revision; Jobs is the
+    //   requested completed-job subset, not a global census. PinFacts names each exact full input parent at that
+    //   same revision. True is a qualified current nonterminal witness; false requires the complete unfiltered
+    //   current job family and no relevant same-ItemId/full-reference contradiction. Omitted/null/unknown,
+    //   duplicate or conflicting facts establish no negative. Pin membership retains the original ItemId law.
     public sealed class RetentionView
     {
-        public RetentionView(string executionId, long revision, ImmutableArray<ItemSummary> items, ImmutableArray<JobSummary> jobs, ImmutableArray<ProducerSummary> producers)
-        { ExecutionId = executionId; Revision = revision; Items = items; Jobs = jobs; Producers = producers; }
+        public RetentionView(string executionId, long revision, ImmutableArray<ItemSummary> items, ImmutableArray<JobSummary> jobs, ImmutableArray<ProducerSummary> producers, ImmutableArray<InputPinFacts> pinFacts)
+        { ExecutionId = executionId; Revision = revision; Items = items; Jobs = jobs; Producers = producers; PinFacts = pinFacts; }
         public string ExecutionId { get; }
         public long Revision { get; }
         public ImmutableArray<ItemSummary> Items { get; }
         public ImmutableArray<JobSummary> Jobs { get; }
         public ImmutableArray<ProducerSummary> Producers { get; }
+        public ImmutableArray<InputPinFacts> PinFacts { get; }
     }
 }
