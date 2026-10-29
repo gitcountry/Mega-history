@@ -11,6 +11,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines;
 using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -20,6 +21,43 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     public sealed class AuthoredLineProtocolUnitTest
     {
+        [Fact]
+        public void ExactReadBindingAndReference_FoldOnlyAscii_WithoutReplayingTheLine()
+        {
+            foreach (bool rowMismatch in new[] { false, true })
+            foreach (bool ascii in new[] { true, false })
+            {
+                var a = new LineArrangement();
+                string requested = ascii ? "exec-1" : "\u00c9xec-1";
+                string returned = ascii ? "EXEC-1" : "\u00e9xec-1";
+                var binding = new ExecutionBinding(LineInputs.Binding.Root, requested, LineInputs.Binding.ActivationId);
+                var grant = new WriterGrant(binding, "holder-1", 3, "fence-1", GrantPurpose.Live);
+                var settings = new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false);
+                var context = new LineContext(binding, grant, LineInputs.Scope, settings, a.Time.GetTimestamp(), LineInputs.At(0));
+                a.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Existing, new CommandAdmission(new CommandReference(requested, "admission", 1),
+                    request.Meaning, EffectiveClassification.Blocking, request.Started, 10), RefusalExplanation.None);
+                a.Record.OnRead = read =>
+                {
+                    var pinOwner = new ExecutionBinding(binding.Root, rowMismatch ? requested : returned, binding.ActivationId);
+                    var pin = new ExecutionHistoryPin(pinOwner, 11, 256, new string('a', 64));
+                    if (read.Selection.Kind == ExecutionReadKind.Summary)
+                    {
+                        var activation = new ActivationSnapshot(binding, "invocation", null, settings, null, null, null, 1, "meaning", 3);
+                        return new ReadExecutionResult(new ExecutionReadPage(pin, read.Selection, new ExecutionSummary(activation, null, null, 1, 1, 0, null, false)));
+                    }
+                    CommandAdmission admitted = a.Record.LastAdmission;
+                    var stored = new CommandAdmission(new CommandReference(rowMismatch ? returned : requested, admitted.Reference.AdmissionId, admitted.Reference.Sequence),
+                        admitted.Meaning, admitted.Classification, admitted.Started, admitted.Revision);
+                    var fact = new CommandFact(stored, CommandStage.Completed, null, new ObjectiveResult(ObjectiveResultKind.Succeeded, null), UncertaintyKind.None, null, ContinuationKind.Continue, 0, 11);
+                    return new ReadExecutionResult(new ExecutionReadPage(pin, read.Selection, new CommandReadPage(ImmutableArray.Create(fact), ExecutionPageEnd.Complete, null)));
+                };
+                LineAnswer answer = a.Protocol.Run(context, LineInputs.SetTimeout("ascii-binding", TimeSpan.FromSeconds(5)), CancellationToken.None);
+                Assert.Equal(ascii ? LineStatus.Passed : LineStatus.Unestablished, answer.Status);
+                Assert.Empty(a.Browser.Performs);
+                Assert.Empty(a.Record.Results);
+            }
+        }
+
         [Fact]
         public void ReadBack_ScanReachingItsOriginalCut_ReleasesStateAndAllowsAFreshLaterCaller()
         {

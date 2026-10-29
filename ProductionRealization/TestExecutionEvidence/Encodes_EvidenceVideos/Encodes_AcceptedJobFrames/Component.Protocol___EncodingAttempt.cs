@@ -132,7 +132,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Job == null || request.Grant == null || request.Grant.Binding == null || request.Job.ExecutionId == null || request.Job.JobId == null) return Plain(VideoProcessingStatus.Refused);
-            if (!string.Equals(request.Grant.Binding.ExecutionId, request.Job.ExecutionId, StringComparison.OrdinalIgnoreCase)) return Plain(VideoProcessingStatus.Refused);
+            if (!SameExecutionId(request.Grant.Binding.ExecutionId, request.Job.ExecutionId)) return Plain(VideoProcessingStatus.Refused);
             VideoProcessingStatus? ended = Ended(request.Cut, cancellation);
             if (ended.HasValue) return Plain(ended.Value);
             OwedSettlement owed;
@@ -632,7 +632,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         {
             return pin != null && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
                 && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
-                && string.Equals(pin.Binding.ExecutionId, binding.ExecutionId, StringComparison.OrdinalIgnoreCase)
+                && SameExecutionId(pin.Binding.ExecutionId, binding.ExecutionId)
                 && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
                 && (expected == null || pin.Revision == expected.Revision && pin.CommittedEndOffset == expected.CommittedEndOffset
                     && string.Equals(pin.TailDigest, expected.TailDigest));
@@ -697,7 +697,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return pin != null && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
                 && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
                 && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
-                && string.Equals(pin.Binding.ExecutionId, binding.ExecutionId, StringComparison.OrdinalIgnoreCase);
+                && SameExecutionId(pin.Binding.ExecutionId, binding.ExecutionId);
         }
 
         private static bool SameTermsPin(ExecutionHistoryPin a, ExecutionHistoryPin b)
@@ -749,7 +749,21 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private static bool Same(JobRef first, JobRef second)
         {
             if (first == null || second == null) return false;
-            return string.Equals(first.ExecutionId, second.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(first.JobId, second.JobId) && string.Equals(first.TriggerId, second.TriggerId) && first.AcceptedRevision == second.AcceptedRevision;
+            return SameExecutionId(first.ExecutionId, second.ExecutionId) && string.Equals(first.JobId, second.JobId) && string.Equals(first.TriggerId, second.TriggerId) && first.AcceptedRevision == second.AcceptedRevision;
+        }
+
+        private static bool SameExecutionId(string a, string b)
+        {
+            if (a == null || b == null) return a == b;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                char x = a[i], y = b[i];
+                if (x >= 'A' && x <= 'Z') x = (char)(x + ('a' - 'A'));
+                if (y >= 'A' && y <= 'Z') y = (char)(y + ('a' - 'A'));
+                if (x != y) return false;
+            }
+            return true;
         }
 
         // [Constraint] Ends the call and the attempt: the exclusion is released only after the slot let go of the job,

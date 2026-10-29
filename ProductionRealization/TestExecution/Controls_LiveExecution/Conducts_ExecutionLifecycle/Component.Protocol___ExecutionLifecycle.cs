@@ -1445,7 +1445,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return pin != null && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
                 && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
                 && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
-                && string.Equals(pin.Binding.ExecutionId, binding.ExecutionId, StringComparison.OrdinalIgnoreCase);
+                && SameExecutionId(pin.Binding.ExecutionId, binding.ExecutionId);
+        }
+
+        private static bool SameExecutionId(string a, string b)
+        {
+            if (a == null || b == null) return a == b;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                char x = a[i], y = b[i];
+                if (x >= 'A' && x <= 'Z') x = (char)(x + ('a' - 'A'));
+                if (y >= 'A' && y <= 'Z') y = (char)(y + ('a' - 'A'));
+                if (x != y) return false;
+            }
+            return true;
         }
 
         private static bool SameReadPin(ExecutionHistoryPin a, ExecutionHistoryPin b)

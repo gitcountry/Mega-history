@@ -67,7 +67,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private static bool SameReference(CommandReference a, CommandReference b)
         {
             if (a == null || b == null) return false;
-            return string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+            return SameExecutionId(a.ExecutionId, b.ExecutionId) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+        }
+
+        internal static bool SameExecutionId(string a, string b)
+        {
+            if (a == null || b == null) return a == b;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                char x = a[i], y = b[i];
+                if (x >= 'A' && x <= 'Z') x = (char)(x + ('a' - 'A'));
+                if (y >= 'A' && y <= 'Z') y = (char)(y + ('a' - 'A'));
+                if (x != y) return false;
+            }
+            return true;
         }
     }
 }

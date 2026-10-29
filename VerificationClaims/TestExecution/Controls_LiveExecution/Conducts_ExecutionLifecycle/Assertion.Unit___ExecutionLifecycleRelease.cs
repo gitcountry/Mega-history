@@ -25,6 +25,45 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     public sealed class ExecutionLifecycleReleaseUnitTest
     {
         [Fact]
+        public void TerminalClass_ReadPinUsesOnlyAsciiAliases_NotAnotherUnicodeCaseBinding()
+        {
+            foreach (bool ascii in new[] { true, false })
+            using (var rig = new LifecycleRig())
+            {
+                RunActivationRequest normal = rig.Activation();
+                string invocation = ascii ? "ascii-inv" : "\u00c9inv";
+                var request = new RunActivationRequest(invocation, normal.ExternalReferences, normal.DurationOverridden, normal.Duration,
+                    normal.SoftMaximumOverridden, normal.SoftMaximum, normal.Runner, normal.Predecessor, normal.Cut);
+                RunActivationAnswer activated = rig.Run.Activate(request, rig.Stop, CancellationToken.None);
+                Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                ExecutionBinding binding = activated.Binding;
+                rig.Run.Execute(new ExecuteRequest(binding, "line-1", rig.Line("line-1").Line), CancellationToken.None);
+                var admission = new CommandAdmission(new CommandReference(binding.ExecutionId, "admission-1", 1), null, EffectiveClassification.Blocking, rig.Observed(), 1);
+                rig.Record.Commands = ImmutableArray.Create(new CommandFact(admission, CommandStage.Completed, null, new ObjectiveResult(ObjectiveResultKind.Failed, null),
+                    UncertaintyKind.None, null, ContinuationKind.Stop, 1, 2));
+                rig.Record.ElectFromCommand("admission-1", TerminalOutcome.Failed, rig.Observed());
+                rig.Record.OnRead = read =>
+                {
+                    ReadExecutionResult model = rig.Record.ReadModel(read);
+                    var other = new ExecutionBinding(binding.Root, ascii ? "EXEC-ASCII-INV" : "exec-\u00e9inv", binding.ActivationId);
+                    var pin = new ExecutionHistoryPin(other, model.Page.Pin.Revision, model.Page.Pin.CommittedEndOffset, model.Page.Pin.TailDigest);
+                    if (model.Page.Summary != null) return new ReadExecutionResult(new ExecutionReadPage(pin, read.Selection, model.Page.Summary));
+                    if (model.Page.Commands != null) return new ReadExecutionResult(new ExecutionReadPage(pin, read.Selection, model.Page.Commands));
+                    return new ReadExecutionResult(new ExecutionReadPage(pin, read.Selection, model.Page.Lifecycle));
+                };
+                rig.Run.End(new EndRequest(binding, "ascii-end", rig.Cut()), CancellationToken.None);
+                if (!ascii)
+                {
+                    Assert.Empty(rig.Capture.RetireRequests);
+                    Assert.Empty(rig.Authority.ReleaseRequests);
+                    rig.Record.OnRead = null;
+                    rig.Run.End(new EndRequest(binding, "qualified-retry", rig.Cut()), CancellationToken.None);
+                }
+                Assert.Equal(TriggerClass.BlockingFailure, Assert.Single(rig.Capture.RetireRequests).TerminalClass);
+            }
+        }
+
+        [Fact]
         public void TerminalClass_CommandPagesScanAndAdvanceUnderOnePin_WithoutReassemblingHistory()
         {
             using (var rig = new LifecycleRig())

@@ -28,6 +28,44 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private static readonly CancellationToken None = CancellationToken.None;
 
         [Fact]
+        public void TermsAndInventoryPins_AllowAsciiAliases_WithoutUnicodeCaseBorrowing()
+        {
+            foreach (bool inventory in new[] { false, true })
+            foreach (bool ascii in new[] { true, false })
+            {
+                var p = new AttemptParts();
+                string requested = ascii ? "exec-a" : "\u00c9xec-a";
+                string returned = ascii ? "EXEC-A" : "\u00e9xec-a";
+                JobRef job = AttemptParts.Job(requested, "ascii-pin");
+                p.Accept(job);
+                if (inventory)
+                {
+                    p.Read.OnRead = read =>
+                    {
+                        EvidenceAnswer model = p.Read.ReadModel(read);
+                        var owner = new ExecutionBinding(read.Binding.Root, returned, read.Binding.ActivationId);
+                        return new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(
+                            new InventoryReadPin(owner, model.Page.Pin.Revision, model.Page.Pin.CommittedEndOffset, model.Page.Pin.TailDigest),
+                            read.Selection, 0, model.Page.Jobs, SourcePageEnd.Complete, null), null, null, SourceReadIssue.None);
+                    };
+                }
+                else
+                {
+                    p.History.OnRead = read =>
+                    {
+                        ReadExecutionResult model = p.History.ReadModel(read);
+                        var owner = new ExecutionBinding(read.Binding.Root, returned, read.Binding.ActivationId);
+                        return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(owner, model.Page.Pin.Revision,
+                            model.Page.Pin.CommittedEndOffset, model.Page.Pin.TailDigest), read.Selection, model.Page.Summary));
+                    };
+                }
+                Assert.Equal(ascii ? VideoProcessingStatus.Pending : VideoProcessingStatus.Unavailable, p.Attempt.ProcessVideo(p.Request(job), None).Status);
+                Assert.Equal(0, p.Encoder.Count("Begin"));
+                Assert.Empty(p.Jobs.Requests());
+            }
+        }
+
+        [Fact]
         public void InventoryJobScan_UsesTheFullQualifiedReference_AndReleasesBeforePriming()
         {
             var p = new AttemptParts();
