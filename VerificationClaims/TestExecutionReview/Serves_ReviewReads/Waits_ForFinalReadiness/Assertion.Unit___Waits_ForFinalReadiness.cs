@@ -1,6 +1,7 @@
 // ◆ Unit cases for the bounded final wait over scripted record reads and readiness, and the real poll pause on a
 //   stepping clock: exits and their precedence, polling progress, the cut, withdrawal and refusals.
 using System;
+using System.Runtime.ExceptionServices;
 using System.Collections.Immutable;
 using System.Threading;
 using System.Threading.Tasks;
@@ -412,16 +413,29 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             using (var withdraw = new CancellationTokenSource())
             {
                 Task<FinalWaitAnswer> running = Task.Run(() => Wait(new FinalWaitRequest(ImmutableArray.Create(A), Seconds(600), Seconds(1)), withdraw.Token));
-                DateTime giveUp = DateTime.UtcNow + Watchdog;
-                while (_clock.Armed.Length == 0 && DateTime.UtcNow < giveUp) Thread.Sleep(5);
-                Assert.Single(_clock.Armed);
-                Assert.False(running.Wait(100), "the wait returned although its pause never ended");
-                withdraw.Cancel();
+                Exception failure = null;
+                try
+                {
+                    DateTime giveUp = DateTime.UtcNow + Watchdog;
+                    while (_clock.Armed.Length == 0 && DateTime.UtcNow < giveUp) Thread.Sleep(5);
+                    Assert.Single(_clock.Armed);
+                    Assert.False(running.Wait(100), "the wait returned although its pause never ended");
+                    withdraw.Cancel();
 
-                Assert.True(running.Wait(Watchdog), "the wait ignored the withdrawal during its pause");
-                Assert.Equal(FinalWaitExit.DeadlineUnresolved, running.Result.Exit);
-                Assert.Equal(ReadinessKind.Running, running.Result.Readiness[0].Kind);
-                Assert.Equal(1, _reads.Count("readiness", A.ExecutionId));
+                    Assert.True(running.Wait(Watchdog), "the wait ignored the withdrawal during its pause");
+                    Assert.Equal(FinalWaitExit.DeadlineUnresolved, running.Result.Exit);
+                    Assert.Equal(ReadinessKind.Running, running.Result.Readiness[0].Kind);
+                    Assert.Equal(1, _reads.Count("readiness", A.ExecutionId));
+                }
+                catch (Exception primary) { failure = primary; }
+                finally
+                {
+                    try { withdraw.Cancel(); }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("final-wait assertion and cancellation failed", failure, cleanup); }
+                    try { Assert.True(running.Wait(Watchdog), "the owned final wait did not join during cleanup"); }
+                    catch (Exception cleanup) { failure = failure == null ? cleanup : new AggregateException("final-wait assertion and join failed", failure, cleanup); }
+                }
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
             }
         }
 
