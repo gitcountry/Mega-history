@@ -18,7 +18,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
     // [Constraint] the Pair's real participants are this box and the inventory box; every other neighbour is a
     //   consumer-local substitute (PairNeighbours). Setup validates its own preconditions (an answer that is not the
-    //   expected one throws); the assertions keep the oracle. Dispose removes the owned root or reports it left.
+    //   expected one throws); the assertions keep the oracle. Read owns cursor release in finally; construction is
+    //   inert. WithPair removes successful inputs, but retains available failed inputs with their exact root.
     internal sealed class InventoryPairSetup : IDisposable
     {
         internal const string ExecutionId = "exec-pair";
@@ -43,8 +44,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             }
             catch (Exception primary)
             {
-                try { Dispose(); }
-                catch (Exception cleanup) { throw new AggregateException("pair construction and cleanup failed", primary, cleanup); }
+                RetainInputs(primary);
                 throw;
             }
         }
@@ -57,11 +57,19 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             catch (Exception primary) { failure = primary; }
             finally
             {
-                try { pair.Dispose(); }
-                catch (Exception cleanup)
-                { failure = failure == null ? cleanup : new AggregateException("pair assertion/setup and cleanup failed", failure, cleanup); }
+                if (failure == null)
+                {
+                    try { pair.Dispose(); }
+                    catch (Exception cleanup) { failure = cleanup; }
+                }
+                if (failure != null) pair.RetainInputs(failure);
             }
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        private void RetainInputs(Exception failure)
+        {
+            if (_ownsRoot) failure.Data["InventoryPairRetainedRoot"] = RootPath;
         }
 
         internal string RootPath { get; }
