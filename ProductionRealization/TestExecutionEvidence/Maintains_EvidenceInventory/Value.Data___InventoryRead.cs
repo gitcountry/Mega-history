@@ -125,6 +125,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public ExecutionBinding Binding { get; }
         public InventoryReadExpectation Expected { get; }
         public EvidenceReadSelection Selection { get; }
+        // [Constraint] original traversal start, retained unchanged while a cursor is used.
         public long FromIndex { get; }
         public SourceReadPageBudget PageBudget { get; }
         public SourceReadWorkBudget WorkBudget { get; }
@@ -166,6 +167,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
             Continuation = continuation; }
         public InventoryReadPin Pin { get; }
         public EvidenceReadSelection Selection { get; }
+        // [Constraint] start of this page's current unfiltered source interval, possibly before its first returned
+        //   OpenCleanup row. The cursor carries the next position; never infer it from filtered row count.
         public long FromIndex { get; }
         public SourcePageEnd End { get; }
         public EvidenceReadCursor Continuation { get; }
