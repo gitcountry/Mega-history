@@ -160,8 +160,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                             if (_payloadWritten != _payload.Length) { StopStage(); return; }
                             string digest = FinishDigest(_payloadDigest);
                             if (!string.Equals(digest, _payload.Sha256, StringComparison.Ordinal))
+                            {
                                 LostPayload(_payload, PublicationFailureReason.SourcePayloadMismatch); if (!Continue()) return;
-                            else FinishPayloadFile(); if (!Continue()) return;
+                            }
+                            else { FinishPayloadFile(); if (!Continue()) return; }
                         }
                         if (!sourceComplete || _payloadLost) { RemoveStageFile(_payloadPath); if (!Continue()) return; }
                         _payloadDigest.Dispose(); _payloadDigest = null;

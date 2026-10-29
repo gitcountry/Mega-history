@@ -253,6 +253,39 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         }
 
         [Fact]
+        public void RawReceivedPayloadHashMismatch_PublishesOnlyTheNamedFailure_WhileMatchingBytesComplete()
+        {
+            using (var source = new SourceCopy())
+            {
+                PublicationResult result = RawPayloadStage.Complete(source, true);
+                Assert.Equal(PublicationStatus.Failed, result.Status); Assert.Null(result.Publication);
+                Assert.Equal(PublicationFailureReason.SourcePayloadMismatch, result.Failure.Reason); Assert.Equal(1L, result.Failure.ItemCount);
+                Assert.Empty(source.Evidence.Calls); Assert.Equal(0, source.Tail.Open);
+                Assert.Equal(new[] { "exec-1", "exec-1/.failure-record" }, source.Root.Entries());
+                PublicationAnswer read = source.Read(); Assert.Equal(PublicationReadStatus.Failed, read.Status);
+                PublicationPageAnswer items = source.RealStore.ReadPublicationPage(new ReadPublicationPageRequest(source.Binding, read.Failure, 0,
+                    new PublicationReadPageBudget(2, 8192), new PublicationReadWorkBudget(32768), null, source.Cut()), CancellationToken.None);
+                try
+                {
+                    Assert.Equal(PublicationPageStatus.Page, items.Status); Assert.Equal(PublicationPageEnd.Complete, items.Page.End);
+                    Assert.Equal<string>(ReviewFieldView.Of(source.A), ReviewFieldView.Of(Assert.Single(items.Page.FailureItems)));
+                }
+                finally { source.RealStore.ReleasePublicationRead(items.Progress == null ? items.Page?.Continuation : items.Progress.Continuation); }
+                Assert.Equal(PublicationStatus.Failed, source.Copy.PublishReview(source.Request(), CancellationToken.None).Status);
+                Assert.Single(source.Tail.Begun);
+            }
+            using (var healthy = new SourceCopy())
+            {
+                PublicationResult result = RawPayloadStage.Complete(healthy, false);
+                Assert.Equal(PublicationStatus.Completed, result.Status); Assert.Equal(0, healthy.Tail.Open);
+                Assert.Equal(PublicationReadStatus.Found, healthy.Read().Status);
+                PayloadAnswer payload = healthy.RealStore.ReadPublishedPayload(new PayloadRequest(healthy.Binding, healthy.A, 0, SourceCopy.PayloadA.Length, healthy.Cut()), CancellationToken.None);
+                Assert.Equal(PayloadStatus.Bytes, payload.Status); Assert.Equal<byte>(SourceCopy.PayloadA, payload.Bytes);
+                Assert.Empty(healthy.Evidence.Calls);
+            }
+        }
+
+        [Fact]
         public void RecordFailure_RecordsOnce_ReadsBackExactly_AndNeverMixesWithABundle()
         {
             using (var s = new SourceCopy())
