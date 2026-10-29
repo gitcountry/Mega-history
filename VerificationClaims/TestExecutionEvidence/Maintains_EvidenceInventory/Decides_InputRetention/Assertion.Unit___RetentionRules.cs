@@ -42,7 +42,16 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_I
 
         private static ItemSummary Item(int ordinal, bool marked = false, bool deleted = false, ProducerRef producer = null, params ItemUse[] uses)
         {
-            return new ItemSummary(Reference(ordinal), producer ?? Producer(), null, uses.Length == 0 ? ImmutableArray.Create(Use(ItemRole.VideoInput)) : ImmutableArray.Create(uses), marked, deleted);
+            EvidenceReference item = Reference(ordinal);
+            ItemUse[] actual = uses.Length == 0 ? new[] { Use(ItemRole.VideoInput) } : uses;
+            var summary = new ItemUseSummary(item, ItemUseSetStanding.Present, actual.Length,
+                actual.Any(u => u != null && u.Role == ItemRole.AdmittedStill), actual.All(u => u != null && u.Role == ItemRole.VideoInput));
+            return new ItemSummary(item, producer ?? Producer(), null, summary, marked, deleted);
+        }
+
+        private static ItemSummary WithSummary(ItemSummary item, ItemUseSummary summary)
+        {
+            return new ItemSummary(item.Item, item.Producer, item.Occurrence, summary, item.RetirementMarked, item.DeletionEstablished);
         }
 
         private static readonly EvidenceReference Output = new EvidenceReference(ExecutionId, "item-90", 20, "item-90-r20", 4096, "cc33");
@@ -77,6 +86,88 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_I
             Assert.Empty(decision.Proposal.Marked);
             Assert.Empty(decision.Proposal.Established);
             return decision.Kept.Single();
+        }
+
+        private RetentionDecision DecideForParentExecution(string execution, string parentExecution)
+        {
+            var reference = new EvidenceReference(execution, "item-1", 1, "item-1-r1", 100, "aa1");
+            var parent = new EvidenceReference(parentExecution, reference.ItemId, reference.InventoryRevision,
+                reference.Generation, reference.Length, reference.Sha256);
+            var producer = new ProducerRef(execution, "capture", EvidenceSourceKind.BrowserFrames, 1);
+            var item = new ItemSummary(reference, producer, null,
+                new ItemUseSummary(parent, ItemUseSetStanding.Present, 1, false, true), false, false);
+            var output = new EvidenceReference(execution, "output", 2, "output-r2", 4096, "cc33");
+            var window = new JobWindow("w-1", Time(0), Time(1000), false,
+                ImmutableArray.Create(new JobFrame(reference, null)), ImmutableArray<EvidenceGap>.Empty);
+            var job = new JobSummary(new JobRef(execution, "job-1", "trigger-1", 3), producer,
+                TriggerClass.BlockingFailure, JobDisposition.Completed, PendingReason.None, output, null,
+                ImmutableArray.Create(window), null, null);
+            var view = new RetentionView(execution, 4, ImmutableArray.Create(item), ImmutableArray.Create(job),
+                ImmutableArray.Create(new ProducerSummary(producer, ProducerStanding.Retired, GrantPurpose.Live)));
+            return rules.Decide(view, job.Job, output, ImmutableArray.Create(reference));
+        }
+
+        // [Constraint] pure boundary values: the store does not admit non-ASCII execution directory identities.
+        [Fact]
+        public void Decide_DistinguishesNonAsciiParentExecutions_AndAnAsciiAliasStillRetiresTheExactInput()
+        {
+            RetentionDecision distinct = DecideForParentExecution("exec-\u00C4", "exec-\u00E4");
+            Assert.Equal(KeepReason.NotEncodingOwned, Only(distinct).Reason);
+            RetentionDecision alias = DecideForParentExecution("Exec-A", "exec-a");
+            Assert.Equal(EvidenceRefusal.None, alias.Refusal);
+            EvidenceReference marked = Assert.Single(alias.Proposal.Marked);
+            Assert.Equal("Exec-A", marked.ExecutionId);
+            Assert.Equal("item-1", marked.ItemId);
+            Assert.Equal(1, marked.InventoryRevision);
+            Assert.Equal("item-1-r1", marked.Generation);
+            Assert.Equal(100, marked.Length);
+            Assert.Equal("aa1", marked.Sha256);
+            Assert.Empty(alias.Proposal.Established);
+            Assert.Empty(alias.Kept);
+        }
+
+        [Fact]
+        public void Decide_RequiresTheCompleteUseSummaryOfTheExactParent_AndTheExactParentStillProgresses()
+        {
+            ItemSummary frame = Item(1);
+            EvidenceReference r = frame.Item;
+            EvidenceReference[] different = {
+                new EvidenceReference("other-exec", r.ItemId, r.InventoryRevision, r.Generation, r.Length, r.Sha256),
+                new EvidenceReference(r.ExecutionId, "other-item", r.InventoryRevision, r.Generation, r.Length, r.Sha256),
+                new EvidenceReference(r.ExecutionId, r.ItemId, r.InventoryRevision + 1, r.Generation, r.Length, r.Sha256),
+                new EvidenceReference(r.ExecutionId, r.ItemId, r.InventoryRevision, "other-generation", r.Length, r.Sha256),
+                new EvidenceReference(r.ExecutionId, r.ItemId, r.InventoryRevision, r.Generation, r.Length + 1, r.Sha256),
+                new EvidenceReference(r.ExecutionId, r.ItemId, r.InventoryRevision, r.Generation, r.Length, "other-digest") };
+            foreach (EvidenceReference parent in different)
+            {
+                ItemSummary crossed = WithSummary(frame, new ItemUseSummary(parent, ItemUseSetStanding.Present, 1, false, true));
+                RetentionView view = View(ImmutableArray.Create(crossed), ImmutableArray.Create(Job("job-1", JobDisposition.Completed, Output, crossed)));
+                Assert.Equal(KeepReason.NotEncodingOwned, Only(rules.Decide(view, Ref(), Output, Inputs(crossed))).Reason);
+            }
+            RetentionView healthy = View(ImmutableArray.Create(frame), ImmutableArray.Create(Job("job-1", JobDisposition.Completed, Output, frame)));
+            Assert.Equal(frame.Item, Assert.Single(rules.Decide(healthy, Ref(), Output, Inputs(frame)).Proposal.Marked));
+        }
+
+        [Fact]
+        public void Decide_KeepsMissingUnknownEmptyOrUnclassifiedUses_AndAcceptsAKnownUncappedVideoOnlyCount()
+        {
+            ItemSummary frame = Item(1);
+            ItemUseSummary[] unestablished = { null,
+                new ItemUseSummary(frame.Item, ItemUseSetStanding.Missing, null, null, null),
+                new ItemUseSummary(frame.Item, ItemUseSetStanding.Unknown, null, null, null),
+                new ItemUseSummary(frame.Item, ItemUseSetStanding.Present, 0, false, false),
+                new ItemUseSummary(frame.Item, ItemUseSetStanding.Present, null, false, true),
+                new ItemUseSummary(frame.Item, ItemUseSetStanding.Present, 1, null, true),
+                new ItemUseSummary(frame.Item, ItemUseSetStanding.Present, 1, false, null) };
+            foreach (ItemUseSummary summary in unestablished)
+            {
+                ItemSummary item = WithSummary(frame, summary);
+                RetentionView view = View(ImmutableArray.Create(item), ImmutableArray.Create(Job("job-1", JobDisposition.Completed, Output, item)));
+                Assert.Equal(KeepReason.NotEncodingOwned, Only(rules.Decide(view, Ref(), Output, Inputs(item))).Reason);
+            }
+            ItemSummary many = WithSummary(frame, new ItemUseSummary(frame.Item, ItemUseSetStanding.Present, (long)int.MaxValue + 1, false, true));
+            RetentionView healthy = View(ImmutableArray.Create(many), ImmutableArray.Create(Job("job-1", JobDisposition.Completed, Output, many)));
+            Assert.Equal(many.Item, Assert.Single(rules.Decide(healthy, Ref(), Output, Inputs(many)).Proposal.Marked));
         }
 
         [Fact]
