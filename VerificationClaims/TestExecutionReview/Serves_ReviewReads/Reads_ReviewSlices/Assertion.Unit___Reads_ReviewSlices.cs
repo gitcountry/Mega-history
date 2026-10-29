@@ -253,6 +253,90 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         [Fact]
+        public void ReadItemUses_KeepsQualifiedMissingUnknownAndConcreteEmptyDistinct_WithoutChangingTheOriginalSummary()
+        {
+            foreach (bool published in new[] { true, false })
+            {
+                if (published) ScriptPublished(); else ScriptLive();
+                IndexEntry missing = _items.Entry("missing-use-state", null);
+                IndexEntry unestablished = _items.Entry("unknown-use-state", null);
+                var unknown = new ItemUseSummary(unestablished.Item, ItemUseSetStanding.Unknown, null, null, null);
+                unestablished = new IndexEntry(unestablished.Item, unestablished.Producer, unestablished.Occurrence,
+                    unknown, unestablished.Payload, unestablished.ReviewCopy);
+                IndexEntry empty = _items.Entry("empty-use-state", new ItemUse[0]);
+                var unknownWithRows = new ItemUseSummary(empty.Item, ItemUseSetStanding.Unknown, null, null, null);
+                empty = new IndexEntry(empty.Item, empty.Producer, empty.Occurrence, unknownWithRows, empty.Payload, empty.ReviewCopy);
+                IndexEntry contradictory = _items.Entry("contradictory-use-state", null);
+                contradictory = new IndexEntry(contradictory.Item, contradictory.Producer, contradictory.Occurrence,
+                    new ItemUseSummary(contradictory.Item, ItemUseSetStanding.Present, 0, false, false),
+                    contradictory.Payload, contradictory.ReviewCopy);
+                if (published) _owners.Foundation = FoundationOf(Manifest, missing, unestablished, empty, contradictory);
+                else
+                {
+                    _owners.Evidence = EvidenceFound(4, 0, 0);
+                    _owners.Items = ImmutableArray.Create(
+                        new ItemSummary(missing.Item, missing.Producer, missing.Occurrence, missing.UseSummary, false, false),
+                        new ItemSummary(unestablished.Item, unestablished.Producer, unestablished.Occurrence, unknown, false, false),
+                        new ItemSummary(empty.Item, empty.Producer, empty.Occurrence, unknownWithRows, false, false),
+                        new ItemSummary(contradictory.Item, contradictory.Producer, contradictory.Occurrence, contradictory.UseSummary, false, false));
+                }
+                IReviewRead subject = Review();
+                ReviewItemSource source = published ? new ReviewItemSource(Reference(Manifest)) : new ReviewItemSource(_owners.Evidence.Page.Pin);
+                ReviewItemUsesPage absent = subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
+                    missing.Item, 0, 1, 4000000, Cut), CancellationToken.None);
+                Assert.Equal(ReviewItemUsesStatus.Missing, absent.Status); Assert.True(absent.ItemUses.IsDefault); Assert.Null(absent.Total);
+                Assert.Same(missing.Item, absent.ParentItem);
+                ReviewItemUsesPage uncertain = subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
+                    unestablished.Item, 0, 1, 4000000, Cut), CancellationToken.None);
+                Assert.Equal(ReviewItemUsesStatus.Unknown, uncertain.Status); Assert.True(uncertain.ItemUses.IsDefault); Assert.Null(uncertain.Total);
+                Assert.Same(unestablished.Item, uncertain.ParentItem); Assert.Equal(0, uncertain.FromIndex); Assert.Null(uncertain.NextIndex);
+                if (published) Assert.Same(_owners.Foundation.Header.Publication, uncertain.Source.Publication);
+                else Assert.Same(_owners.Evidence.Page.Pin, uncertain.Source.Inventory);
+                ReviewItemUsesPage knownEmpty = subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
+                    empty.Item, 0, 1, 4000000, Cut), CancellationToken.None);
+                Assert.Equal(ReviewItemUsesStatus.Page, knownEmpty.Status); Assert.False(knownEmpty.ItemUses.IsDefault);
+                Assert.Empty(knownEmpty.ItemUses); Assert.Equal(0, knownEmpty.Total); Assert.Null(knownEmpty.NextIndex);
+                Assert.Equal(ItemUseSetStanding.Unknown, unknown.Standing); Assert.Null(unknown.Count);
+                Assert.Equal(ItemUseSetStanding.Unknown, unknownWithRows.Standing); Assert.Null(unknownWithRows.Count);
+                Assert.Equal(ReviewItemUsesStatus.Unavailable, subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
+                    contradictory.Item, 0, 1, 4000000, Cut), CancellationToken.None).Status);
+            }
+        }
+
+        [Fact]
+        public void ReadItemUses_KeepsUnreadAndCapacityFailuresSeparateFromUnknown_ThenTheSameQualifiedEmptyBlockProgresses()
+        {
+            ScriptPublished();
+            IndexEntry entry = _items.Entry("retry-empty-use-state", new ItemUse[0]);
+            var original = new ItemUseSummary(entry.Item, ItemUseSetStanding.Unknown, null, null, null);
+            _owners.Foundation = FoundationOf(Manifest, new IndexEntry(entry.Item, entry.Producer, entry.Occurrence,
+                original, entry.Payload, entry.ReviewCopy));
+            IReviewRead subject = Review();
+            var request = new ReadReviewItemUsesRequest(Binding, new ReviewItemSource(Reference(Manifest)), entry.Item, 0, 1, 4000000, Cut);
+            foreach (PublicationPageStatus failure in new[] { PublicationPageStatus.Unavailable, PublicationPageStatus.Incomplete, PublicationPageStatus.Refused })
+            {
+                int entered = 0;
+                _owners.PublicationPageOverride = read =>
+                {
+                    if (read.List != PublishedReviewList.ItemUses) return null;
+                    entered++;
+                    return new PublicationPageAnswer(failure, null, null,
+                        failure == PublicationPageStatus.Unavailable ? PublicationReadIssue.ReaderCapacity : PublicationReadIssue.None);
+                };
+                try
+                {
+                    Assert.Equal(ReviewItemUsesStatus.Unavailable, subject.ReadItemUses(request, CancellationToken.None).Status);
+                    Assert.Equal(1, entered);
+                }
+                finally { _owners.PublicationPageOverride = null; }
+                ReviewItemUsesPage healthy = subject.ReadItemUses(request, CancellationToken.None);
+                Assert.Equal(ReviewItemUsesStatus.Page, healthy.Status); Assert.False(healthy.ItemUses.IsDefault);
+                Assert.Empty(healthy.ItemUses); Assert.Equal(0, healthy.Total); Assert.Same(entry.Item, healthy.ParentItem);
+                Assert.Equal(ItemUseSetStanding.Unknown, original.Standing); Assert.Null(original.Count);
+            }
+        }
+
+        [Fact]
         public void ReadReview_DoesNotTurnALaterMissingUsePageIntoAKnownNegative_AndItsHealthyTwinFindsTheRole()
         {
             ScriptPublished();
