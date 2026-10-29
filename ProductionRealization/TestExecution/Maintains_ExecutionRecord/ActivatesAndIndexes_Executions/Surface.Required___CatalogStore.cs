@@ -10,7 +10,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
     {
         // [Constraint] lists entry files in ordinal key order strictly after afterKey (null = from the first key),
         //   reading at most maxItems entries and maxBytes of entry bytes, and stops early on a bound or a fault. Each
-        //   listed key is reported once with its own outcome. ReachedEnd means this listing observed no key after its
+        //   listed key is reported once with its own outcome. The configured owner window can return fewer than the
+        //   requested maximum without limiting stored membership. ReachedEnd means this listing observed no key after its
         //   last reported one. It is an observation of this call only: entries created or removed while a traversal
         //   pages are neither guaranteed nor excluded. Never repairs.
         CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, MonotonicCut cut, CancellationToken cancellation);

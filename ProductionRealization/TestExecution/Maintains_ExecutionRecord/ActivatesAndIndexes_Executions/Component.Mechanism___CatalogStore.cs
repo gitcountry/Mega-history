@@ -27,14 +27,22 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private readonly StorageRoot _root;
         private readonly IExecutionWriteTail _writeTail;
         private readonly TimeProvider _time;
+        private readonly int _windowItems;
 
-        internal CatalogStore(StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time) { _root = root; _writeTail = writeTail; _time = time; }
+        internal CatalogStore(StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time, int catalogWindowItems)
+        {
+            if (catalogWindowItems <= 0) throw new ArgumentOutOfRangeException(nameof(catalogWindowItems));
+            _root = root; _writeTail = writeTail; _time = time; _windowItems = catalogWindowItems;
+        }
 
         // [Constraint] never infers absence from an error: IndexAbsent only when the root is observed to be a directory
         //   and listing the catalog folder reports that folder missing; a missing or unreachable root, or any other
         //   fault, is Unavailable. Entries stop the page when the next one would exceed the remaining byte budget, so a
         //   listing reads at most maxBytes of entry bytes; an entry over MaxEntryBytes is reported Oversize unread.
         //   Every outcome is classified after the native work returned: a lapsed cut answers Expired, faults included.
+        // [Constraint] retain only the K+1 smallest eligible keys, K=min(requested items, configured owner window).
+        //   Finish the name scan before reporting its ordinal window; the extra key prevents a false ReachedEnd.
+        //   This bounds retained names, not total directory membership or the time a complete name scan needs.
         public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = End(cut, cancellation);
@@ -43,21 +51,32 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             string rootPath = RootPath(root);
             if (rootPath == null || maxItems <= 0 || maxBytes <= 0) return Listing(CatalogListingStatus.Unavailable);
             string folder = Path.Combine(rootPath, CatalogFolder);
-            string[] keys;
+            int windowItems = Math.Min(maxItems, _windowItems);
+            var keys = new List<string>();
             try
             {
-                string[] files = Directory.GetFiles(folder, "*" + EntrySuffix);
-                var names = new List<string>();
-                foreach (string file in files)
+                using (IEnumerator<string> files = Directory.EnumerateFiles(folder, "*" + EntrySuffix).GetEnumerator())
                 {
-                    string name = Path.GetFileName(file);
-                    if (!name.EndsWith(EntrySuffix, StringComparison.Ordinal)) continue;
-                    string key = name.Substring(0, name.Length - EntrySuffix.Length);
-                    if (afterKey != null && string.CompareOrdinal(key, afterKey) <= 0) continue;
-                    names.Add(key);
+                    while (true)
+                    {
+                        CutEnd end = End(cut, cancellation);
+                        if (end != CutEnd.None) return Listing(end == CutEnd.Expired ? CatalogListingStatus.Expired : CatalogListingStatus.Unavailable);
+                        bool present = files.MoveNext();
+                        end = End(cut, cancellation);
+                        if (end != CutEnd.None) return Listing(end == CutEnd.Expired ? CatalogListingStatus.Expired : CatalogListingStatus.Unavailable);
+                        if (!present) break;
+                        string name = Path.GetFileName(files.Current);
+                        if (!name.EndsWith(EntrySuffix, StringComparison.Ordinal)) continue;
+                        string key = name.Substring(0, name.Length - EntrySuffix.Length);
+                        if (afterKey != null && string.CompareOrdinal(key, afterKey) <= 0) continue;
+                        int position = keys.BinarySearch(key, StringComparer.Ordinal);
+                        if (position >= 0) continue;
+                        position = ~position;
+                        if (position >= keys.Count && keys.Count > windowItems) continue;
+                        if (keys.Count > windowItems) keys.RemoveAt(keys.Count - 1);
+                        keys.Insert(position, key);
+                    }
                 }
-                names.Sort(StringComparer.Ordinal);
-                keys = names.ToArray();
             }
             catch (DirectoryNotFoundException)
             {
@@ -68,8 +87,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             var observed = new List<CatalogEntryObservation>();
             long budget = maxBytes;
             int index = 0;
-            for (; index < keys.Length && observed.Count < maxItems; index++)
+            for (; index < keys.Count && observed.Count < windowItems; index++)
             {
+                CutEnd end = End(cut, cancellation);
+                if (end != CutEnd.None) return Listing(end == CutEnd.Expired ? CatalogListingStatus.Expired : CatalogListingStatus.Unavailable);
                 string path = Path.Combine(folder, keys[index] + EntrySuffix);
                 long length;
                 try { length = new FileInfo(path).Length; }
@@ -81,7 +102,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
                 observed.Add(bytes == null ? new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Unreadable, null) : new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Read, bytes));
                 budget -= length;
             }
-            return After(cut, cancellation, new CatalogRead(CatalogListingStatus.Listed, ImmutableArray.Create(observed.ToArray()), index >= keys.Length));
+            return After(cut, cancellation, new CatalogRead(CatalogListingStatus.Listed, ImmutableArray.Create(observed.ToArray()), index >= keys.Count));
         }
 
         // [Constraint] an entry is written only below a root observed to be a directory (a missing root is never
