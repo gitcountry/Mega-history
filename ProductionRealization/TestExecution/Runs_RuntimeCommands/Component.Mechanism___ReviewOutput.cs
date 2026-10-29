@@ -39,6 +39,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         internal ReviewOutput(bool json, int segmentCharacters, int copyBufferBytes)
         {
+            // [Constraint] segmentCharacters>=3 keeps base64 parts nonempty; copyBufferBytes>=4 lets surrogate
+            //   backoff advance. The 6*segment buffers cover escaped text and UTF16LE/base64 parts.
             if (segmentCharacters < 3 || copyBufferBytes < 4)
                 throw new ArgumentException("positive fixed output buffers required");
             int escaped = checked(segmentCharacters * 6);
