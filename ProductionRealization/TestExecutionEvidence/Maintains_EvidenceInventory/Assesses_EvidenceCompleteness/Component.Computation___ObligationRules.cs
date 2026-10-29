@@ -275,7 +275,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
             return new SealEntryDecision(new ManifestEntry(item.Item, item.Producer, item.Occurrence, item.UseSummary, payload, copy), defect, ImmutableArray<SealNotReadyReason>.Empty);
         }
 
-        public SealDecision SealReadiness(SealCensus view, SealedExecution execution, FrozenPolicyResolution policy)
+        public SealDecision SealReadiness(SealCensus view, SealedExecution execution)
         {
             if (view == null || !view.Complete || !Pins(view.Inventory, view.History) || execution == null ||
                 execution.Storage != SealedExecutionStorage.PinnedHistory || !Same(execution.Pin, view.History) || execution.Summary == null ||

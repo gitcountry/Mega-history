@@ -202,7 +202,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         {
             var p = Video(); var a = Verified("a", TriggerId("Command", "adm-1"), Window("w", Missing("m", 120, 130))); var b = Verified("b", a.Job.TriggerId, Window("w"));
             var t = Triggered(Source(Failed()), p, a, b); Assert.Null(t.CoverageGap); Assert.Null(t.Trigger.FootageGapId);
-            Assert.Equal(Completeness.Incomplete, rules.SealReadiness(Census(required: true), Sealed(p, Settings()), p).Completeness);
+            Assert.Equal(Completeness.Incomplete, rules.SealReadiness(Census(required: true), Sealed(p, Settings())).Completeness);
         }
         [Fact]
         public void Assess_TheCoverageGap_HasTheTriggersOwnRequirement_AndItsRepresentativeIsDeterministic()
@@ -247,7 +247,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         {
             var p = Video(); var j = Verified("j", TriggerId("Command", "adm-1"), Window("w", Missing("m", 120, 130))); var t = Triggered(Source(Failed()), p, j);
             Assert.Same(t.CoverageGap, rules.Assess(One(p.Terms.Obligations[0], Failed(), t), p).Gap); Assert.Equal(t.CoverageGap.GapId, t.Trigger.CoverageGapId);
-            Assert.Equal(Completeness.Incomplete, rules.SealReadiness(Census(required: true), Sealed(p, Settings()), p).Completeness);
+            Assert.Equal(Completeness.Incomplete, rules.SealReadiness(Census(required: true), Sealed(p, Settings())).Completeness);
             Assert.Null(Triggered(Source(Failed()), p, Verified("healthy", j.Job.TriggerId, Window("w"))).CoverageGap);
         }
         [Fact]
@@ -264,8 +264,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         public void SealReadiness_AnswersEveryUnmetPrerequisite_ThenPayloadUnverified_BeforeProposingAnything()
         {
             var p = Video(); Assert.Equal(new[] { SealNotReadyReason.HandoffNotBound, SealNotReadyReason.JobsNotTerminal, SealNotReadyReason.ProducersNotRetired },
-                rules.SealReadiness(Census(bound: false, jobs: false, producers: false, payloads: false), Sealed(p, Settings()), p).NotReady);
-            var payload = rules.SealReadiness(Census(payloads: false), Sealed(p, Settings()), p); Assert.Null(payload.Completeness);
+                rules.SealReadiness(Census(bound: false, jobs: false, producers: false, payloads: false), Sealed(p, Settings())).NotReady);
+            var payload = rules.SealReadiness(Census(payloads: false), Sealed(p, Settings())); Assert.Null(payload.Completeness);
             Assert.Equal(SealNotReadyReason.PayloadUnverified, Assert.Single(payload.NotReady));
         }
         [Fact]
@@ -276,7 +276,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             Assert.Equal(Digest(Execution, "expected-record-missing", "missing"), absent.DefectGap.GapId);
             Assert.Equal(SealedPayload.Retired, Entry(Item("retired", true), PayloadAssessment.ConfirmedAbsent).Entry.Payload);
             Assert.Equal(SealNotReadyReason.PayloadUnverified, Assert.Single(Entry(item, PayloadAssessment.Unreadable).NotReady));
-            var p = Unresolved(FrozenPolicyKind.Unavailable); var decision = rules.SealReadiness(Census(), Sealed(p, Settings()), p);
+            var p = Unresolved(FrozenPolicyKind.Unavailable); var decision = rules.SealReadiness(Census(), Sealed(p, Settings()));
             Assert.Equal(Completeness.Complete, decision.Completeness); Assert.Empty(decision.NotReady); Assert.Null(decision.SeriesDefectGap);
         }
         [Fact]
@@ -292,9 +292,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         [Fact]
         public void Assess_IsIncomplete_ForARecordedRequiredGap_AndCompleteWhenTheRecordedGapIsOptional()
         {
-            var p = Resolved(); Assert.Equal(Completeness.Incomplete, rules.SealReadiness(Census(required: true), Sealed(p, Settings()), p).Completeness);
-            Assert.Equal(Completeness.Complete, rules.SealReadiness(Census(required: false), Sealed(p, Settings()), p).Completeness);
-            Assert.Null(rules.SealReadiness(Census(required: null), Sealed(p, Settings()), p).Completeness);
+            var p = Resolved(); Assert.Equal(Completeness.Incomplete, rules.SealReadiness(Census(required: true), Sealed(p, Settings())).Completeness);
+            Assert.Equal(Completeness.Complete, rules.SealReadiness(Census(required: false), Sealed(p, Settings())).Completeness);
+            Assert.Null(rules.SealReadiness(Census(required: null), Sealed(p, Settings())).Completeness);
         }
         [Fact]
         public void Triggers_LeaveOutASupportedFailureOrLifecycleLossOfAClassTheTermsDoNotName()
@@ -314,9 +314,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         [Fact]
         public void SealReadiness_WaitsForTheFrozenSettings_AndNeverGuessesAnAllowance()
         {
-            var p = Resolved(); var result = rules.SealReadiness(Census(), Sealed(p, null), p);
+            var p = Resolved(); var result = rules.SealReadiness(Census(), Sealed(p, null));
             Assert.Equal(SealNotReadyReason.SourceUnread, Assert.Single(result.NotReady)); Assert.Null(result.Completeness);
-            Assert.Equal(Completeness.Complete, rules.SealReadiness(Census(), Sealed(p, Settings()), p).Completeness);
+            Assert.Equal(Completeness.Complete, rules.SealReadiness(Census(), Sealed(p, Settings())).Completeness);
         }
         [Fact]
         public void Assess_DisclosesEachClassedTriggerWithoutAnEstablishedCommand_AsItsOwnStableGapOfTheObligationRequirement()
@@ -352,7 +352,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             var o = Obligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required);
             Assert.Equal(Digest(Execution, "source-never-started", "ResourceSeries"), rules.Assess(One(o, producer: false, inventory: ip, history: hp), p).Gap.GapId);
             Assert.Equal(Digest(Execution, "lifecycle", "run"), rules.Assess(One(Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional), inventory: ip, history: hp), p).Gap.GapId);
-            Assert.Equal(Digest(Execution, "series-unavailable", "ResourceSeries"), rules.SealReadiness(Census(inventory: ip, history: hp, series: Series(1), assessment: SeriesAssessment.ConfirmedAbsent), Sealed(p, Settings()), p).SeriesDefectGap.GapId);
+            Assert.Equal(Digest(Execution, "series-unavailable", "ResourceSeries"), rules.SealReadiness(Census(inventory: ip, history: hp, series: Series(1), assessment: SeriesAssessment.ConfirmedAbsent), Sealed(p, Settings())).SeriesDefectGap.GapId);
         }
         [Fact]
         public void Assess_ClassedDiagnosticsAndStills_ApplyOnlyToTheirOwnClassesCommands_UnderTheClassScope()
@@ -400,11 +400,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         public void SealReadiness_JudgesThePinnedSeries_UnreadableNotReady_ConfirmedDefectsOneRequiredGap_AndIgnoresItWithoutAPin()
         {
             var p = Resolved(); var execution = Sealed(p, Settings());
-            Assert.Equal(SealNotReadyReason.SourceUnread, Assert.Single(rules.SealReadiness(Census(series: Series(2), assessment: SeriesAssessment.Unreadable), execution, p).NotReady));
+            Assert.Equal(SealNotReadyReason.SourceUnread, Assert.Single(rules.SealReadiness(Census(series: Series(2), assessment: SeriesAssessment.Unreadable), execution).NotReady));
             foreach (var assessment in new[] { SeriesAssessment.ConfirmedAbsent, SeriesAssessment.ConfirmedMismatch })
-            { var decision = rules.SealReadiness(Census(series: Series(2), assessment: assessment), execution, p); Assert.Equal(Completeness.Incomplete, decision.Completeness);
+            { var decision = rules.SealReadiness(Census(series: Series(2), assessment: assessment), execution); Assert.Equal(Completeness.Incomplete, decision.Completeness);
                 Assert.Equal(EvidenceRequirement.Required, decision.SeriesDefectGap.Requirement); Assert.Equal(GapKind.ExpectedRecordMissing, decision.SeriesDefectGap.Kind); }
-            Assert.Null(rules.SealReadiness(Census(assessment: SeriesAssessment.ConfirmedAbsent), execution, p).SeriesDefectGap);
+            Assert.Null(rules.SealReadiness(Census(assessment: SeriesAssessment.ConfirmedAbsent), execution).SeriesDefectGap);
         }
         [Fact]
         public void RelatesJob_NeutralLifecycleContextConnectsAdequateJobWithoutCreatingATrigger()
@@ -422,9 +422,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             Assert.False(rules.Trigger(s, new TriggerRelations(foreign, History, ImmutableArray<JobRef>.Empty, true, null), p).Established);
             Assert.False(rules.Trigger(s, new TriggerRelations(Inventory, History, ImmutableArray<JobRef>.Empty, false, null), p).Established);
             Assert.False(rules.Assess(One(Diagnostics(), Failed(), complete: false), p).Established);
-            Assert.Null(rules.SealReadiness(Census(inventory: foreign, complete: false), Sealed(p, Settings()), p).Completeness);
-            var foreignHistory = new ExecutionHistoryPin(Binding, 10, 901, "other"); Assert.Null(rules.SealReadiness(Census(history: foreignHistory), Sealed(p, Settings()), p).Completeness);
-            Assert.Equal(Completeness.Complete, rules.SealReadiness(Census(), Sealed(p, Settings(), null), p).Completeness);
+            Assert.Null(rules.SealReadiness(Census(inventory: foreign, complete: false), Sealed(p, Settings())).Completeness);
+            var foreignHistory = new ExecutionHistoryPin(Binding, 10, 901, "other"); Assert.Null(rules.SealReadiness(Census(history: foreignHistory), Sealed(p, Settings())).Completeness);
+            Assert.Equal(Completeness.Complete, rules.SealReadiness(Census(), Sealed(p, Settings(), null)).Completeness);
         }
         [Fact]
         public void Identity_ExecutionFoldsAsciiOnly_AndAdmissionAndSequenceRemainExact()
