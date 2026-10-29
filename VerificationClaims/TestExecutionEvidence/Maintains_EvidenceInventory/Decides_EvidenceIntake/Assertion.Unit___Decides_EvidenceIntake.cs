@@ -762,5 +762,66 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             Assert.Equal(long.MaxValue - 1, accepted.Proposal.AddedUseOrdinal);
             Assert.Null(accepted.Proposal.Item.UseSummary.Count);
         }
+
+        [Fact]
+        public void Accept_AppendsToAQualifiedLegacyMissingParent_AndOnlyTheNewHeaderBecomesUnknown()
+        {
+            IIntakeRules actual = new IntakeRules();
+            IntakeItem original = IntakeValues.Item("item-1", IntakeValues.Occurrence(), default(ImmutableArray<ItemUse>));
+            ItemUseSummary missing = original.Header.UseSummary;
+            Assert.Equal(ItemUseSetStanding.Missing, missing.Standing);
+            var qualified = new OccurrenceUseFacts(original.Item, null, 0, false, 0);
+            var request = IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still(command: 9));
+
+            IntakeDecision accepted = actual.Accept(UseInput(original.Header, qualified), IntakeValues.Terms(),
+                request, IntakeValues.Qualified());
+
+            Assert.Equal(IntakeDecisionKind.Proposed, accepted.Kind);
+            Assert.False(accepted.Proposal.NewPayload);
+            Assert.Equal(0L, accepted.Proposal.AddedUseOrdinal);
+            Assert.Equal(9L, accepted.Proposal.AddedUse.Command.Sequence);
+            Assert.Same(original.Item, accepted.Proposal.Item.Item);
+            ItemUseSummary current = accepted.Proposal.Item.UseSummary;
+            Assert.Equal(ItemUseSetStanding.Unknown, current.Standing);
+            Assert.Null(current.Count);
+            Assert.Null(current.HasAdmittedStill);
+            Assert.Null(current.AllVideoInput);
+            Assert.Same(missing, original.Header.UseSummary);
+            Assert.Equal(ItemUseSetStanding.Missing, missing.Standing);
+            Assert.Null(missing.Count);
+
+            var next = new OccurrenceUseFacts(original.Item, null, 0, false, 1);
+            IntakeDecision subsequent = actual.Accept(UseInput(accepted.Proposal.Item, next), IntakeValues.Terms(),
+                IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still(command: 10)), IntakeValues.Qualified());
+            Assert.Equal(IntakeDecisionKind.Proposed, subsequent.Kind);
+            Assert.Equal(1L, subsequent.Proposal.AddedUseOrdinal);
+            Assert.Equal(ItemUseSetStanding.Unknown, subsequent.Proposal.Item.UseSummary.Standing);
+            Assert.Null(subsequent.Proposal.Item.UseSummary.Count);
+        }
+
+        [Fact]
+        public void Accept_RequiresTheExactCompletePhysicalExtentBeforeBridgingALegacyMissingParent()
+        {
+            IIntakeRules actual = new IntakeRules();
+            IntakeItem original = IntakeValues.Item("item-1", IntakeValues.Occurrence(), default(ImmutableArray<ItemUse>));
+            var request = IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still());
+            var incomplete = new OccurrenceUseFacts(original.Item, null, 0, false, null);
+            var existingSlots = new OccurrenceUseFacts(original.Item, null, 0, false, 1);
+            var other = new EvidenceReference(original.Item.ExecutionId, original.Item.ItemId,
+                original.Item.InventoryRevision, "other-generation", original.Item.Length, original.Item.Sha256);
+            var foreign = new OccurrenceUseFacts(other, null, 0, false, 0);
+            AssertRefused(actual.Accept(UseInput(original.Header, incomplete), IntakeValues.Terms(), request,
+                IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            AssertRefused(actual.Accept(UseInput(original.Header, existingSlots), IntakeValues.Terms(), request,
+                IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            AssertRefused(actual.Accept(UseInput(original.Header, foreign), IntakeValues.Terms(), request,
+                IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            Assert.Null(actual.Recorded(UseInput(original.Header, incomplete), request));
+
+            IntakeDecision healthy = actual.Accept(UseInput(original.Header,
+                new OccurrenceUseFacts(original.Item, null, 0, false, 0)), IntakeValues.Terms(), request, IntakeValues.Qualified());
+            Assert.Equal(IntakeDecisionKind.Proposed, healthy.Kind);
+            Assert.Equal(ItemUseSetStanding.Unknown, healthy.Proposal.Item.UseSummary.Standing);
+        }
     }
 }
