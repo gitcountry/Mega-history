@@ -134,6 +134,34 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         }
 
         [Fact]
+        public void Freeze_KeepsTheMatchingOriginalProof_AcrossChangedGrantsAndDerivedLeaseExpiry()
+        {
+            HistoryCommitter committer = NewCommitter();
+            ActivationFreeze original = Freeze(_binding, "meaning-a", 30);
+            WriterGrant grant = original.Grant;
+            _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
+            Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(original, CancellationToken.None).Status);
+            HistoryHead landed = _store.Head(_binding);
+            foreach (WriterGrant changed in new[]
+            {
+                new WriterGrant(_binding, grant.Holder + "-other", grant.Epoch, grant.Fence, grant.Purpose),
+                new WriterGrant(_binding, grant.Holder, grant.Epoch + 1, grant.Fence, grant.Purpose),
+                new WriterGrant(_binding, grant.Holder, grant.Epoch, grant.Fence + "-other", grant.Purpose),
+                new WriterGrant(_binding, grant.Holder, grant.Epoch, grant.Fence, GrantPurpose.Recovery)
+            })
+            {
+                Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(new ActivationFreeze(changed,
+                    original.Activation, Cut(30)), CancellationToken.None).Status);
+                Assert.True(HistoryFormat.SameHead(landed, _store.Head(_binding)));
+                Assert.Equal(1, _store.Commits);
+            }
+            _clock.Advance(TimeSpan.FromMinutes(3));
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+        }
+
+        [Fact]
         public void Freeze_AnswersUncertain_ThenCommittedOnRetry_WhenUnestablishedPublicationLanded()
         {
             HistoryCommitter committer = NewCommitter();
