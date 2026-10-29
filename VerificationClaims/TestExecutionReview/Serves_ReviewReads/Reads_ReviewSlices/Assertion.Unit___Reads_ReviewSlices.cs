@@ -666,12 +666,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         [Fact]
         public void ReadSeries_KeepsTheInventorysUnavailability_WhenNothingWasPublished()
         {
-            _owners.InventorySeries = SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
             _owners.Publication = PublicationRead(PublicationReadStatus.Absent);
-
-            SeriesAnswer answer = Review().ReadSeries(new ReadSeriesRequest(Binding, SealedSeries, 0, 10, Cut), CancellationToken.None);
-
-            Assert.Same(_owners.InventorySeries, answer);
+            foreach (RetainedDataUnavailableReason reason in new[] { RetainedDataUnavailableReason.ExpectedDataMissing, RetainedDataUnavailableReason.ReaderCapacity })
+            {
+                _owners.InventorySeries = SeriesOf(SeriesReadStatus.Unavailable, reason);
+                SeriesAnswer answer = Review().ReadSeries(new ReadSeriesRequest(Binding, SealedSeries, 0, 10, Cut), CancellationToken.None);
+                Assert.Same(_owners.InventorySeries, answer);
+                Assert.Equal(reason, answer.Unavailable);
+            }
             Assert.DoesNotContain("published-series", _owners.Calls);
         }
 
@@ -838,13 +840,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             ScriptPublished();
             EvidenceReference item = ReviewRows.Item("item-a");
-            _owners.InventoryPayload = PayloadOf(PayloadStatus.Unavailable, item, RetainedDataUnavailableReason.ExpectedDataMissing);
             _owners.Publication = PublicationRead(PublicationReadStatus.Unavailable);
-
-            ReviewEvidenceAnswer answer = ReadPayload(item);
-
-            Assert.Equal(PayloadStatus.Unavailable, answer.Status);
-            Assert.Equal(RetainedDataUnavailableReason.ExpectedDataMissing, answer.Unavailable);
+            foreach (RetainedDataUnavailableReason reason in new[] { RetainedDataUnavailableReason.ExpectedDataMissing, RetainedDataUnavailableReason.ReaderCapacity })
+            {
+                _owners.InventoryPayload = PayloadOf(PayloadStatus.Unavailable, item, reason);
+                ReviewEvidenceAnswer answer = ReadPayload(item);
+                Assert.Equal(PayloadStatus.Unavailable, answer.Status);
+                Assert.Equal(reason, answer.Unavailable);
+            }
         }
 
         // [Constraint] M1: a published execution whose foundation cannot be read or is not bound to the publication is
