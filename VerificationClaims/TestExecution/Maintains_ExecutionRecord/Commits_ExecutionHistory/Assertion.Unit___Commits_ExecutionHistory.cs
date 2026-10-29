@@ -162,6 +162,41 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         }
 
         [Fact]
+        public void PendingProofCapacity_StopsBeforeSubmission_AndOnlyAQualifiedDifferentHeadReleasesIt()
+        {
+            HistoryMemoryLimits basis = HistoryReadBudgets.Small();
+            var limits = new HistoryMemoryLimits(basis.Read, basis.CommandCapacity, 1, basis.UnsettledBytes,
+                basis.ReadScratchBytes, basis.WriterScratchBytes);
+            var committer = new HistoryCommitter(null, null, null, _store, _clock, TestCommitBytes, limits);
+            _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
+            Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            HistoryHead first = _store.Head(_binding);
+            ExecutionBinding other = HistorySpecimen.Binding(_binding.Root.Identity, "exec-other");
+            Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(Freeze(other, "meaning-b", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+            Assert.Null(_store.Head(other));
+            _clock.Advance(TimeSpan.FromMinutes(3));
+            Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(Freeze(other, "meaning-b", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+            Assert.True(HistoryFormat.SameHead(first, _store.Head(_binding)));
+
+            // [Constraint] a genuinely qualified newer prefix, not a timeout, pressure eviction or foreign grant,
+            //   proves the old exact publication is no longer the head whose permission could be settled.
+            byte[] prefix = _store.ReadFrames(_binding, first, 0, TestCommitBytes, Cut(30), CancellationToken.None).Content;
+            byte[] suffix = HistoryFormat.EncodeRevision(_binding, 2, HistorySpecimen.FactDelta("later", 2), first.TailDigest);
+            byte[] combined = new byte[prefix.Length + suffix.Length];
+            Array.Copy(prefix, combined, prefix.Length);
+            Array.Copy(suffix, 0, combined, prefix.Length, suffix.Length);
+            HistoryFold qualified = HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, combined, _binding);
+            Assert.Equal(HistoryFrameStatus.Valid, qualified.Status);
+            _store.Replace(_binding, new HistoryHead(2, combined.Length, qualified.TailDigest), combined);
+            Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(other, "meaning-b", 30), CancellationToken.None).Status);
+            Assert.Equal(2, _store.Commits);
+            Assert.NotNull(_store.Head(other));
+        }
+
+        [Fact]
         public void Freeze_AnswersUncertain_ThenCommittedOnRetry_WhenUnestablishedPublicationLanded()
         {
             HistoryCommitter committer = NewCommitter();
