@@ -36,8 +36,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
         private readonly TimeProvider _time;
         private readonly ExecutionReadPageBudget _pageBudget;
         private readonly ExecutionReadWorkBudget _workBudget;
+        private readonly SourceReadPageBudget _inventoryPageBudget;
+        private readonly SourceReadWorkBudget _inventoryWorkBudget;
 
-        internal LiveHandoff(IExecutionRead history, IAuthorityRead authority, IEvidenceFinalization finalization, IEvidenceRead evidence, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget)
+        internal LiveHandoff(IExecutionRead history, IAuthorityRead authority, IEvidenceFinalization finalization, IEvidenceRead evidence, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget)
         {
             _history = history;
             _authority = authority;
@@ -47,6 +49,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             _time = time;
             _pageBudget = pageBudget;
             _workBudget = workBudget;
+            _inventoryPageBudget = inventoryPageBudget;
+            _inventoryWorkBudget = inventoryWorkBudget;
         }
 
         // [Constraint] Protocol: Absent, or Found without an activation and without any other fact, is an absent
@@ -90,14 +94,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             bool handoffMissing = false, tenureHeld = false;
             if (!terminalMissing && !mismatch)
             {
-                EvidenceAnswer evidence = _evidence.ReadEvidence(new ReadEvidenceRequest(request.Execution, null, request.Cut), cancellation);
+                EvidenceAnswer evidence = ReadInventorySummary(request.Execution, request.Cut, cancellation);
                 if (evidence.Status == EvidenceReadStatus.Expired) return Settlement(SettlementStatus.Expired, SettlementBasis.None);
                 if (evidence.Status == EvidenceReadStatus.Cancelled) return Settlement(SettlementStatus.Cancelled, SettlementBasis.None);
                 if (evidence.Status == EvidenceReadStatus.Absent) handoffMissing = true;
-                else if (evidence.Status != EvidenceReadStatus.Found || evidence.Snapshot == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
+                else if (evidence.Status != EvidenceReadStatus.Ready || evidence.Page == null || evidence.Page.Summary == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
                 else
                 {
-                    Handoff handoff = evidence.Snapshot.Handoff;
+                    Handoff handoff = evidence.Page.Summary.Handoff;
                     handoffMissing = handoff == null || !string.Equals(handoff.TerminalIdentity, terminal.Identity);
                     if (!handoffMissing)
                     {
@@ -263,6 +267,56 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
 
         private static bool SamePin(ExecutionHistoryPin a, ExecutionHistoryPin b)
         { return PinFor(a, b == null ? null : b.Binding) && a.Revision == b.Revision && a.CommittedEndOffset == b.CommittedEndOffset && string.Equals(a.TailDigest, b.TailDigest); }
+
+        // [Constraint] only the qualified inventory header is needed for the terminal-bound handoff/tenure. An
+        //   incomplete/pressured inventory read cannot discharge anything, and holds no cursor across this call.
+        private EvidenceAnswer ReadInventorySummary(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            EvidenceReadCursor cursor = null;
+            long passes = -1, offset = -1;
+            try
+            {
+                while (true)
+                {
+                    CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                    if (end != CutEnd.None) return EndedInventory(end);
+                    EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(binding, null, EvidenceReadSelection.ForSummary(),
+                        0, _inventoryPageBudget, _inventoryWorkBudget, cursor, cut), cancellation);
+                    EvidenceReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                    if (end != CutEnd.None) return EndedInventory(end);
+                    if (read == null) return UnreadInventory();
+                    if (read.Status == EvidenceReadStatus.Scanning)
+                    {
+                        if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token) || progress.CompletedPasses < 0
+                            || progress.NextInputOffset < 0 || progress.CompletedPasses < passes
+                            || progress.CompletedPasses == passes && progress.NextInputOffset <= offset) return UnreadInventory();
+                        passes = progress.CompletedPasses;
+                        offset = progress.NextInputOffset;
+                        continue;
+                    }
+                    if (read.Status == EvidenceReadStatus.Ready && (read.Page == null || read.Page.Summary == null || read.Page.Selection == null
+                        || read.Page.Selection.Kind != EvidenceReadKind.Summary || !InventoryPinFor(read.Page.Pin, binding))) return UnreadInventory();
+                    return read;
+                }
+            }
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
+        }
+
+        private static bool InventoryPinFor(InventoryReadPin pin, ExecutionBinding binding)
+        {
+            return pin != null && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
+                && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
+                && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
+                && string.Equals(pin.Binding.ExecutionId, binding.ExecutionId, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static EvidenceAnswer EndedInventory(CutEnd end)
+        { return new EvidenceAnswer(end == CutEnd.Expired ? EvidenceReadStatus.Expired : EvidenceReadStatus.Cancelled, null, null, null, SourceReadIssue.None); }
+
+        private static EvidenceAnswer UnreadInventory()
+        { return new EvidenceAnswer(EvidenceReadStatus.Unavailable, null, null, null, SourceReadIssue.Storage); }
 
         private static bool ActivationAbsent(ReadExecutionResult read)
         {

@@ -63,7 +63,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         // [Constraint] a zero-video handoff: no frozen job, finite Seal and Publish work.
         internal static Handoff ZeroVideoHandoff(string terminal, long boundEpoch)
         {
-            return new Handoff(terminal, 0, ImmutableArray.Create(new OwedWork(OwedWorkKind.Seal, null, ImmutableArray<EvidenceReference>.Empty), new OwedWork(OwedWorkKind.Publish, null, ImmutableArray<EvidenceReference>.Empty)), 4, boundEpoch);
+            return new Handoff(terminal, 0, 4, boundEpoch);
         }
 
         internal static HandoffAnswer Bind(HandoffStatus status, Handoff handoff, HandoffOwedReason owed)
@@ -73,11 +73,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
 
         internal static EvidenceAnswer Inventory(Handoff handoff)
         {
-            var snapshot = new EvidenceSnapshot(4, handoff == null ? EvidenceStage.Open : EvidenceStage.HandoffBound, ImmutableArray<ProducerSummary>.Empty, ImmutableArray<ItemSummary>.Empty, ImmutableArray<EvidenceGap>.Empty, null, ImmutableArray<JobSummary>.Empty, handoff, null, Completeness.Unknown, ImmutableArray<string>.Empty, ImmutableArray<CleanupDuty>.Empty);
-            return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
+            var summary = new EvidenceSummary(handoff == null ? EvidenceStage.Open : EvidenceStage.HandoffBound,
+                null, handoff, null, Completeness.Unknown, new EvidenceReadCounts(0, 0, 0, 0, 0, 0));
+            return new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(
+                new InventoryReadPin(Binding(), 4, 256, new string('b', 64)), EvidenceReadSelection.ForSummary(), summary), null, null, SourceReadIssue.None);
         }
 
-        internal static EvidenceAnswer Inventory(EvidenceReadStatus status) { return new EvidenceAnswer(status, null, EvidenceRefusal.None); }
+        internal static EvidenceAnswer Inventory(EvidenceReadStatus status) { return new EvidenceAnswer(status, null, null, null, SourceReadIssue.None); }
 
         internal static ProcessRef Host() { return new ProcessRef(4100, new DateTimeOffset(2026, 10, 25, 6, 0, 0, TimeSpan.Zero), new OwnedScope("runtime-host", OwnedScopeKind.Execution)); }
 

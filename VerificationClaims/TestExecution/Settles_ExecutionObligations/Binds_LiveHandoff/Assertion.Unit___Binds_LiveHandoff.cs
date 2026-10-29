@@ -23,8 +23,56 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         private readonly ExecutionReadPageBudget _pageBudget = new ExecutionReadPageBudget(1, 64 * 1024);
         private readonly ExecutionReadWorkBudget _workBudget = new ExecutionReadWorkBudget(1024 * 1024, 64);
         private readonly MonotonicCut _cut;
+        private readonly SourceReadPageBudget _inventoryPageBudget = new SourceReadPageBudget(1, 64 * 1024);
+        private readonly SourceReadWorkBudget _inventoryWorkBudget = new SourceReadWorkBudget(1024 * 1024);
 
         public Binds_LiveHandoffUnitTest() { _cut = new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(10)); }
+
+        [Fact]
+        public void ReadSettlement_InventoryScanReadsOnlySummary_AndReleasesBeforeTenureDecision()
+        {
+            var cursor = new EvidenceReadCursor("handoff-inventory");
+            _evidence.Answer = new EvidenceAnswer(EvidenceReadStatus.Scanning, null, null,
+                new EvidenceReadProgress(0, 80, cursor), SourceReadIssue.None);
+            _evidence.Then(ReleaseFacts.Inventory(ReleaseFacts.ZeroVideoHandoff(ReleaseFacts.TerminalId, BoundEpoch)));
+            SettlementAnswer answer = Subject().ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None);
+            Assert.Equal(SettlementStatus.Owed, answer.Status);
+            Assert.Contains(SettlementBlocker.BindingTenureActive, answer.Blockers);
+            Assert.Same(cursor, Assert.Single(_evidence.Released));
+            Assert.All(_evidence.Requests, read =>
+            {
+                Assert.Equal(EvidenceReadKind.Summary, read.Selection.Kind);
+                Assert.Equal(0, read.FromIndex);
+                Assert.Equal(_cut, read.Cut);
+                Assert.Same(_inventoryPageBudget, read.PageBudget);
+                Assert.Same(_inventoryWorkBudget, read.WorkBudget);
+            });
+            Assert.Same(cursor, _evidence.Requests[1].Continuation);
+            Assert.Single(_authority.Requests);
+        }
+
+        [Fact]
+        public void ReadSettlement_InventoryPressureDoesNotDischarge_AndHealthyRetryCanReadTenure()
+        {
+            _evidence.Answer = new EvidenceAnswer(EvidenceReadStatus.Unavailable, null, null, null, SourceReadIssue.ReaderCapacity);
+            Assert.Equal(SettlementStatus.Unavailable, Subject().ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None).Status);
+            Assert.Empty(_authority.Requests);
+            _evidence.Answer = ReleaseFacts.Inventory(ReleaseFacts.ZeroVideoHandoff(ReleaseFacts.TerminalId, BoundEpoch));
+            Assert.Equal(SettlementStatus.Owed, Subject().ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None).Status);
+            Assert.Single(_authority.Requests);
+        }
+
+        [Fact]
+        public void ReadSettlement_InventoryScanLapseReleasesState_AndNeverReadsTenure()
+        {
+            var cursor = new EvidenceReadCursor("handoff-inventory-expired");
+            _evidence.Answer = new EvidenceAnswer(EvidenceReadStatus.Scanning, null, null,
+                new EvidenceReadProgress(0, 80, cursor), SourceReadIssue.None);
+            _evidence.OnRead = () => _clock.Advance(_cut.Bound);
+            Assert.Equal(SettlementStatus.Expired, Subject().ReadSettlement(Settle("", ReleaseFacts.Host()), CancellationToken.None).Status);
+            Assert.Same(cursor, Assert.Single(_evidence.Released));
+            Assert.Empty(_authority.Requests);
+        }
 
         [Fact]
         public void ReadSettlement_PostHostScanStartsFresh_AndCannotReuseTheEarlierAbsence()
@@ -117,7 +165,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         private readonly ScriptedHostObservation _observation = new ScriptedHostObservation(ReleaseFacts.Observed(ReadingStatus.Unavailable));
 
         private LiveHandoff Create(IExecutionRead history, IAuthorityRead authority, IEvidenceFinalization finalization, IEvidenceRead evidence, IHostObservation observation)
-        { return new LiveHandoff(history, authority, finalization, evidence, observation, _clock, _pageBudget, _workBudget); }
+        { return new LiveHandoff(history, authority, finalization, evidence, observation, _clock, _pageBudget, _workBudget, _inventoryPageBudget, _inventoryWorkBudget); }
         private LiveHandoff Subject() { return Create(_history, _authority, _finalization, _evidence, _observation); }
 
         private LiveHandoffRequest Offer(bool temporaryFramesRemoved) { return new LiveHandoffRequest(ReleaseFacts.Grant(), temporaryFramesRemoved, _cut); }
