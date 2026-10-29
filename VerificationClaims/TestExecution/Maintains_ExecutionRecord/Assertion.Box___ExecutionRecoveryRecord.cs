@@ -52,13 +52,19 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(LifecycleStatus.AppendedAfterTerminal, cleanup.Status);
             Assert.Equal(LifecycleStatus.ExistingFact, recovery.RecordRecoveredCleanup(new LifecycleRequest(later, ExecutionRecordSpecimen.Fact("cleanup-2", LifecycleFactKind.Cleanup, ObservedEffect.Observed, 9600), _setup.Cut()), CancellationToken.None).Status);
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, elected.Terminal.Identity, _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            LifecycleFact ended = read.Snapshot.Events.First(e => e.Observation == BoundaryObservationKind.LiveAuthorityEnded);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), 0, elected.Terminal.Identity);
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            ReadExecutionResult header = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForSummary(), 0, elected.Terminal.Identity, read.Page.Pin);
+            Assert.Equal(ReadExecutionStatus.Ready, header.Status);
+            ReadExecutionResult events = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForLifecycle(null), 0, elected.Terminal.Identity, read.Page.Pin);
+            Assert.Equal(ReadExecutionStatus.Ready, events.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, events.Page.Lifecycle.End);
+            LifecycleFact ended = events.Page.Lifecycle.Items.First(e => e.Observation == BoundaryObservationKind.LiveAuthorityEnded);
             Assert.Equal(2, ended.AuthorityEnd.OriginalEpoch);
             Assert.Equal(3, ended.AuthorityEnd.SupersedingEpoch);
-            Assert.Equal(CommandStage.Issued, read.Snapshot.Commands[0].Stage);
-            Assert.NotNull(read.Snapshot.RecordingClosure);
+            Assert.Equal(CommandStage.Issued, read.Page.Commands.Items[0].Stage);
+            Assert.NotNull(header.Page.Summary.RecordingClosure);
         }
 
         // [Constraint] neutral observations append after the already durable terminal, preserve exact association
@@ -88,11 +94,15 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
                 Assert.Equal(TimeFields(fact.Source), TimeFields(repeated.Fact.Source));
                 Assert.Equal(TimeFields(fact.Observed), TimeFields(repeated.Fact.Observed));
             }
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, terminal.Identity, _setup.Cut()), CancellationToken.None);
-            Assert.Equal(10, read.Snapshot.Events.Length);
-            Assert.DoesNotContain(read.Snapshot.Events, f => f.Kind == LifecycleFactKind.Participant || f.Kind == LifecycleFactKind.Cleanup);
-            Assert.Equal(terminal.Outcome, read.Snapshot.Terminal.Outcome);
-            Assert.Equal(terminal.Basis.FactId, read.Snapshot.Terminal.Basis.FactId);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForLifecycle(null), 0, terminal.Identity);
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Lifecycle.End);
+            ReadExecutionResult header = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForSummary(), 0, terminal.Identity, read.Page.Pin);
+            Assert.Equal(ReadExecutionStatus.Ready, header.Status);
+            Assert.Equal(10, read.Page.Lifecycle.Items.Length);
+            Assert.DoesNotContain(read.Page.Lifecycle.Items, f => f.Kind == LifecycleFactKind.Participant || f.Kind == LifecycleFactKind.Cleanup);
+            Assert.Equal(terminal.Outcome, header.Page.Summary.Terminal.Outcome);
+            Assert.Equal(terminal.Basis.FactId, header.Page.Summary.Terminal.Basis.FactId);
         }
 
         // [Constraint] no live/same-epoch/stale grant, missing terminal, control-loss or mismatched neutral shape is
@@ -107,7 +117,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             LifecycleFact fact = ProcessFact(binding.ExecutionId, BoundaryObservationKind.ProcessExitObserved, BoundaryKind.RuntimeHost, "RuntimeHost");
             WriterGrant recovery = _setup.Grant(binding, 3, GrantPurpose.Recovery);
             Assert.Equal(LifecycleStatus.Refused, box.Recovery.RecordRecoveredProcessObservation(new LifecycleRequest(recovery, fact, _setup.Cut()), CancellationToken.None).Status);
-            Assert.Null(box.Read.ReadExecution(new ReadExecutionRequest(binding, 0, null, _setup.Cut()), CancellationToken.None).Snapshot.Terminal);
+            Assert.Null(_setup.Read(box.Read, binding, ExecutionReadSelection.ForSummary()).Page.Summary.Terminal);
             box.Recovery.RecordBoundaryLoss(new BoundaryLossRequest(recovery, ExecutionRecordSpecimen.Time(9000), _setup.Cut()), CancellationToken.None);
             foreach (LifecycleFact invalid in new[] {
                 ExecutionRecordSpecimen.Fact("normal", LifecycleFactKind.NormalEnd, ObservedEffect.None, 9001),
@@ -144,7 +154,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             LifecycleFact fact = ProcessFact(binding.ExecutionId, BoundaryObservationKind.ProcessExitObserved, BoundaryKind.RuntimeHost, "RuntimeHost", knownSource: false, unavailableClock: true);
             LifecycleAnswer appended = box.Recovery.RecordRecoveredProcessObservation(new LifecycleRequest(recovery, fact, _setup.Cut()), CancellationToken.None);
             Assert.Equal(LifecycleStatus.AppendedAfterTerminal, appended.Status);
-            LifecycleFact found = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, terminal.Identity, _setup.Cut()), CancellationToken.None).Snapshot.Events.Single(f => f.Identity == fact.Identity);
+            LifecycleFact found = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForLifecycleIdentity(fact.Identity), 0, terminal.Identity).Page.Lifecycle.Items.Single();
             Assert.Equal(BoundaryObservationKind.ProcessExitObserved, found.Observation);
             Assert.Equal(fact.Participant.Pid, found.Participant.Pid);
             Assert.Equal(TimeFields(fact.Observed), TimeFields(found.Observed));

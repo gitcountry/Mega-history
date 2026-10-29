@@ -17,6 +17,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
     //   real-time watchdog; every other call is synchronous and a hang there is bounded by the acceptance launcher.
     internal sealed class ExecutionRecordPairSetup : IDisposable
     {
+        private readonly List<KeyValuePair<IExecutionRead, ExecutionReadCursor>> _reads = new List<KeyValuePair<IExecutionRead, ExecutionReadCursor>>();
         private readonly List<KeyValuePair<SingleExecutionWriterOffer, WriterGrant>> _grants = new List<KeyValuePair<SingleExecutionWriterOffer, WriterGrant>>();
 
         internal ExecutionRecordPairSetup()
@@ -32,10 +33,33 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal SingleExecutionWriterOffer ComposeWriter() { return SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Root, Clock)); }
 
-        internal ExecutionRecordOffer ComposeRecord(SingleExecutionWriterOffer writer) { return ExecutionRecordBox.Create(new ExecutionRecordOptions(Root, Clock), writer.WriteTail); }
+        internal ExecutionRecordOffer ComposeRecord(SingleExecutionWriterOffer writer) { return ExecutionRecordBox.Create(MaintainsExecutionRecordSetup.Options(Root, Clock), writer.WriteTail); }
 
         // [Constraint] a record over a decorated tail that forwards to the real writer (controlled delivery only).
-        internal ExecutionRecordOffer ComposeRecord(IExecutionWriteTail tail) { return ExecutionRecordBox.Create(new ExecutionRecordOptions(Root, Clock), tail); }
+        internal ExecutionRecordOffer ComposeRecord(IExecutionWriteTail tail) { return ExecutionRecordBox.Create(MaintainsExecutionRecordSetup.Options(Root, Clock), tail); }
+
+        // [Constraint] finish only scan quanta under one original cut. Return the actual status and one selected
+        //   page without merging payloads; callers assert completion for their known small fixture pages.
+        internal ReadExecutionResult Read(IExecutionRead reader, ExecutionBinding binding, ExecutionReadSelection selection,
+            long minimum = 0, string terminal = "", ExecutionHistoryPin pin = null, MonotonicCut? cut = null)
+        {
+            MonotonicCut original = cut ?? Cut();
+            ExecutionReadCursor cursor = null;
+            for (int step = 0; step < 256; step++)
+            {
+                ReadExecutionResult answer = reader.ReadExecution(new ReadExecutionRequest(binding,
+                    new ExecutionReadExpectation(pin, minimum, terminal), selection,
+                    new ExecutionReadPageBudget(128, 4L * 1024 * 1024), new ExecutionReadWorkBudget(1024 * 1024, 64), cursor, original), CancellationToken.None);
+                cursor = answer.Progress == null ? null : answer.Progress.Continuation;
+                if (cursor != null) _reads.Add(new KeyValuePair<IExecutionRead, ExecutionReadCursor>(reader, cursor));
+                if (answer.Page != null && answer.Page.Commands != null && answer.Page.Commands.Continuation != null)
+                    _reads.Add(new KeyValuePair<IExecutionRead, ExecutionReadCursor>(reader, answer.Page.Commands.Continuation));
+                if (answer.Page != null && answer.Page.Lifecycle != null && answer.Page.Lifecycle.Continuation != null)
+                    _reads.Add(new KeyValuePair<IExecutionRead, ExecutionReadCursor>(reader, answer.Page.Lifecycle.Continuation));
+                if (answer.Status != ReadExecutionStatus.Scanning) return answer;
+            }
+            throw new InvalidOperationException("fixture read exceeded its bounded scan watchdog");
+        }
 
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
@@ -60,6 +84,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         //   or Retained, or a root that cannot be removed, fails the case.
         public void Dispose()
         {
+            foreach (KeyValuePair<IExecutionRead, ExecutionReadCursor> read in _reads) read.Key.ReleaseRead(read.Value);
+            _reads.Clear();
             var problems = new List<string>();
             foreach (KeyValuePair<SingleExecutionWriterOffer, WriterGrant> grant in _grants)
             {

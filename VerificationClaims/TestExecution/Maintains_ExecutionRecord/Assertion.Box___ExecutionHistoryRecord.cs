@@ -69,11 +69,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(LifecycleStatus.Refused, backfill.Status);
             Assert.Equal(RefusalExplanation.Conflict, backfill.Refusal);
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(
-                new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Equal(3, read.Snapshot.Events.Length);
-            LifecycleFact found = read.Snapshot.Events.Single(fact => fact.Identity == "loss:1");
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForLifecycle(null), 0, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Lifecycle.End);
+            Assert.Equal(3, read.Page.Lifecycle.Items.Length);
+            LifecycleFact found = read.Page.Lifecycle.Items.Single(fact => fact.Identity == "loss:1");
             Assert.Equal(recorded.Revision, found.Revision);
             Assert.Equal(LifecycleFactKind.BoundaryObservation, found.Kind);
             Assert.Equal(7001, found.Participant.Pid);
@@ -81,7 +81,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(birth.Offset, found.Participant.StartTime.Offset);
             Assert.Equal("BrowserMember", found.Participant.Role);
             Assert.Null(found.ParticipantId);
-            Assert.Null(read.Snapshot.Events.Single(fact => fact.Identity == "loss:2").Participant);
+            Assert.Null(read.Page.Lifecycle.Items.Single(fact => fact.Identity == "loss:2").Participant);
             Assert.Equal(0, _setup.Authority.Held);
         }
 
@@ -116,14 +116,15 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(AdmitStatus.Refused, late.Status);
             Assert.Equal(RefusalExplanation.RecordingClosed, late.Refusal);
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, closed.Closure.Revision, end.Terminal.Identity, _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Single(read.Snapshot.Commands);
-            Assert.Equal(CommandStage.Completed, read.Snapshot.Commands[0].Stage);
-            Assert.Equal("attempt-1", read.Snapshot.Commands[0].Issuance.AttemptId);
-            Assert.True(read.Snapshot.Commands[0].Issuance.IssuedRevision < read.Snapshot.Commands[0].Revision);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), closed.Closure.Revision, end.Terminal.Identity);
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            Assert.Single(read.Page.Commands.Items);
+            Assert.Equal(CommandStage.Completed, read.Page.Commands.Items[0].Stage);
+            Assert.Equal("attempt-1", read.Page.Commands.Items[0].Issuance.AttemptId);
+            Assert.True(read.Page.Commands.Items[0].Issuance.IssuedRevision < read.Page.Commands.Items[0].Revision);
             Assert.True(end.Terminal.Revision < closed.Closure.Revision);
-            Assert.Equal(closed.Closure.Revision, read.Snapshot.Revision);
+            Assert.Equal(closed.Closure.Revision, read.Page.Pin.Revision);
             Assert.Equal(0, _setup.Authority.Held);
         }
 
@@ -149,11 +150,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(LifecycleStatus.Accepted, end.Status);
             Assert.Equal(TerminalOutcome.Failed, end.Terminal.Outcome);
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, end.Revision, end.Terminal.Identity, _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Equal(CommandStage.Uncertain, read.Snapshot.Commands[0].Stage);
-            Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, read.Snapshot.Commands[0].Uncertainty);
-            Assert.Null(read.Snapshot.Commands[0].Result);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), end.Revision, end.Terminal.Identity);
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            Assert.Equal(CommandStage.Uncertain, read.Page.Commands.Items[0].Stage);
+            Assert.Equal(UncertaintyKind.DeliveryUnconfirmed, read.Page.Commands.Items[0].Uncertainty);
+            Assert.Null(read.Page.Commands.Items[0].Result);
             Assert.Equal(0, _setup.Authority.Held);
         }
 
@@ -178,10 +180,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(AdmitStatus.Refused, next.Status);
             Assert.Equal(RefusalExplanation.Closed, next.Refusal);
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, failed.Receipt.Revision, failed.Receipt.Terminal.Identity, _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Single(read.Snapshot.Commands);
-            Assert.Equal(TerminalOutcome.Failed, read.Snapshot.Terminal.Outcome);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), failed.Receipt.Revision, failed.Receipt.Terminal.Identity);
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            ReadExecutionResult header = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForSummary(), failed.Receipt.Revision, failed.Receipt.Terminal.Identity, read.Page.Pin);
+            Assert.Equal(ReadExecutionStatus.Ready, header.Status);
+            Assert.Single(read.Page.Commands.Items);
+            Assert.Equal(TerminalOutcome.Failed, header.Page.Summary.Terminal.Outcome);
         }
 
         // [Constraint] a result whose committed revision would exceed the admitted commit bound (4 MiB) answers
@@ -202,10 +207,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(ResultStatus.Refused, refused.Status);
             Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, issued.Issuance.IssuedRevision, "", _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Equal(issued.Issuance.IssuedRevision, read.Snapshot.Revision);
-            Assert.Equal(CommandStage.Issued, read.Snapshot.Commands[0].Stage);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), issued.Issuance.IssuedRevision, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            Assert.Equal(issued.Issuance.IssuedRevision, read.Page.Pin.Revision);
+            Assert.Equal(CommandStage.Issued, read.Page.Commands.Items[0].Stage);
             Assert.Equal(0, _setup.Authority.Held);
         }
 
@@ -227,7 +233,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             AdmitResult admitted = fresh.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(3000), _setup.Cut()), CancellationToken.None);
             Assert.Equal(AdmitStatus.Refused, admitted.Status);
             Assert.Equal(RefusalExplanation.Corrupt, admitted.Refusal);
-            ReadExecutionResult read = fresh.Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            ReadExecutionResult read = _setup.Read(fresh.Read, binding, ExecutionReadSelection.ForSummary(), 0, "");
             Assert.Equal(ReadExecutionStatus.Refused, read.Status);
             Assert.Equal(RefusalExplanation.Corrupt, read.Refusal);
             Assert.Equal(CloseRecordingStatus.Refused, fresh.History.CloseCommandRecording(new CloseRecordingRequest(grant, ExecutionRecordSpecimen.Time(4000), _setup.Cut()), CancellationToken.None).Status);
@@ -249,7 +255,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             SortedDictionary<string, byte[]> shortened = _setup.HistoryFiles();
 
             ExecutionRecordOffer fresh = _setup.Compose();
-            ReadExecutionResult read = fresh.Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            ReadExecutionResult read = _setup.Read(fresh.Read, binding, ExecutionReadSelection.ForSummary(), 0, "");
             Assert.Equal(ReadExecutionStatus.Refused, read.Status);
             Assert.Equal(RefusalExplanation.Corrupt, read.Refusal);
             AdmitResult admitted = fresh.History.AdmitCommand(new AdmitRequest(grant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(3000), _setup.Cut()), CancellationToken.None);
@@ -300,9 +306,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
             Assert.Equal(ResultStatus.Accepted, later.Status);
             Assert.Equal(AdmitStatus.Refused, afterTerminal.Status);
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, deadline.Terminal.Identity, _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Equal(2, read.Snapshot.Terminal.AdmittedThroughSequence);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForSummary(), 0, deadline.Terminal.Identity);
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(2, read.Page.Summary.Terminal.AdmittedThroughSequence);
             Assert.Equal(0, _setup.Authority.Held);
         }
 
@@ -349,10 +355,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
             foreach (ExecutionRecordOffer reader in new[] { offer, _setup.Compose() })
             {
-                ReadExecutionResult read = reader.Read.ReadExecution(new ReadExecutionRequest(alias, 0, "", _setup.Cut()), CancellationToken.None);
-                Assert.Equal(ReadExecutionStatus.Found, read.Status);
-                Assert.Equal(CommandStage.Completed, read.Snapshot.Commands.Single().Stage);
-                Assert.Equal(binding.ExecutionId, read.Snapshot.Commands.Single().Admission.Reference.ExecutionId);
+                ReadExecutionResult read = _setup.Read(reader.Read, alias, ExecutionReadSelection.ForCommands(), 0, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+                Assert.Equal(CommandStage.Completed, read.Page.Commands.Items.Single().Stage);
+                Assert.Equal(binding.ExecutionId, read.Page.Commands.Items.Single().Admission.Reference.ExecutionId);
                 Assert.Equal(ReadActivationStatus.Found, reader.Invocations.ReadActivation(new ReadActivationRequest(alias, "", _setup.Cut()), CancellationToken.None).Status);
                 Assert.Equal(binding.ExecutionId, reader.Invocations.EnumerateExecutions(new EnumerateRequest(_setup.Root, new ExecutionSelector(alias.ExecutionId, null), 10, 1 << 20, null, _setup.Cut()), CancellationToken.None).Items.Single().Binding.ExecutionId);
             }
@@ -377,7 +384,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             CommandReference command = offer.History.AdmitCommand(new AdmitRequest(grant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None).Admission.Reference;
             SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
 
-            Assert.NotEqual(ReadExecutionStatus.Found, offer.Read.ReadExecution(new ReadExecutionRequest(otherActivation, 0, "", _setup.Cut()), CancellationToken.None).Status);
+            Assert.NotEqual(ReadExecutionStatus.Ready, _setup.Read(offer.Read, otherActivation, ExecutionReadSelection.ForSummary(), 0, "").Status);
             AdmitResult otherAnswer = offer.History.AdmitCommand(new AdmitRequest(new WriterGrant(otherActivation, grant.Holder, grant.Epoch, grant.Fence, grant.Purpose), meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
             Assert.Equal(AdmitStatus.Refused, otherAnswer.Status);
             Assert.Equal(RefusalExplanation.Foreign, otherAnswer.Refusal);
@@ -417,9 +424,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(LifecycleStatus.Accepted, first.Status);
             SortedDictionary<string, byte[]> committed = _setup.HistoryFiles();
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            LifecycleFact stored = read.Snapshot.Events.Single(e => e.Identity == "loss-1");
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForLifecycle(null), 0, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Lifecycle.End);
+            LifecycleFact stored = read.Page.Lifecycle.Items.Single(e => e.Identity == "loss-1");
             Assert.Equal("other", stored.Session.SessionId);
             Assert.Equal(2, stored.Session.Occurrence);
             Assert.Equal("main", stored.ClosureTarget.SessionId);
@@ -500,13 +508,15 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(ResultStatus.Refused, offer.History.RecordCommandResult(new ResultRequest(grant, verify, null, ExecutionRecordSpecimen.Result(ObjectiveResultKind.Succeeded, 3000), _setup.Cut()), CancellationToken.None).Status);
             AssertUnchanged(committed, _setup.HistoryFiles());
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
-            CommandFact stored = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == verify.Sequence);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), 0, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            CommandFact stored = read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == verify.Sequence);
             Assert.Equal(CommandStage.Uncertain, stored.Stage);
             Assert.Equal(UncertaintyKind.ProviderLost, stored.Uncertainty);
             Assert.Null(stored.Issuance);
             Assert.Null(stored.Result);
-            Assert.Equal(CommandStage.Admitted, read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == timeout.Sequence).Stage);
+            Assert.Equal(CommandStage.Admitted, read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == timeout.Sequence).Stage);
         }
 
         // [Constraint] the election through the real record: the command's own ProviderLost makes NormalEnd
@@ -607,16 +617,20 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Null(afterCompletion.Issuance);
             AssertUnchanged(committed, _setup.HistoryFiles());
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
-            CommandFact stored = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == lapsed.Sequence);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), 0, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            ReadExecutionResult header = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForSummary(), 0, "", read.Page.Pin);
+            Assert.Equal(ReadExecutionStatus.Ready, header.Status);
+            CommandFact stored = read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == lapsed.Sequence);
             Assert.Equal(CommandStage.Completed, stored.Stage);
             Assert.Null(stored.Issuance);
             Assert.Null(stored.Observations);
             Assert.Equal(ObjectiveResultKind.Failed, stored.Result.Kind);
             AssertSameObservations(ExecutionRecordSpecimen.PreIssuanceFailure(5000, false).Observations, stored.Result.Observations);
-            Assert.Equal(CommandStage.Admitted, read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == claimed.Sequence).Stage);
-            Assert.Equal("attempt-1", read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == landed.Sequence).Issuance.AttemptId);
-            Assert.Equal(TerminalOutcome.Failed, read.Snapshot.Terminal.Outcome);
+            Assert.Equal(CommandStage.Admitted, read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == claimed.Sequence).Stage);
+            Assert.Equal("attempt-1", read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == landed.Sequence).Issuance.AttemptId);
+            Assert.Equal(TerminalOutcome.Failed, header.Page.Summary.Terminal.Outcome);
         }
 
         // [Constraint] decisions 5 and 6 through the real record and its codec: an issued line's uncertainty and a
@@ -658,10 +672,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(RefusalExplanation.Conflict, Uncertain(fresh, grant, verify, null, UncertaintyKind.CompletionUnobserved, ExecutionRecordSpecimen.Observations("withdrawn", 7001)).Refusal);
             AssertUnchanged(committed, _setup.HistoryFiles());
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
-            CommandFact storedIssued = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == navigate.Sequence);
-            CommandFact storedReadOnly = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == verify.Sequence);
-            CommandFact storedSilent = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == silent.Sequence);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), 0, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            CommandFact storedIssued = read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == navigate.Sequence);
+            CommandFact storedReadOnly = read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == verify.Sequence);
+            CommandFact storedSilent = read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == silent.Sequence);
             Assert.Equal(UncertaintyKind.CompletionUnobserved, storedIssued.Uncertainty);
             AssertSameObservations(ExecutionRecordSpecimen.Observations("issued", 6000), storedIssued.Observations);
             Assert.True(storedIssued.Observations.Details.IsDefault);
@@ -711,9 +727,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(RefusalExplanation.Conflict, Uncertain(fresh, grant, zero, null, UncertaintyKind.CompletionUnobserved, zeroWithAbsent).Refusal);
             AssertUnchanged(committed, _setup.HistoryFiles());
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
-            CommandObservations storedUnclosed = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == unclosed.Sequence).Observations;
-            CommandObservations storedZero = read.Snapshot.Commands.Single(c => c.Admission.Reference.Sequence == zero.Sequence).Observations;
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), 0, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            CommandObservations storedUnclosed = read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == unclosed.Sequence).Observations;
+            CommandObservations storedZero = read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == zero.Sequence).Observations;
             Assert.Null(storedUnclosed.Elapsed);
             Assert.Null(storedUnclosed.Observed);
             Assert.Equal("reply-9000", storedUnclosed.ProviderCode);

@@ -13,12 +13,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
     {
         public ExecutionRecordOptions(StorageRoot root, TimeProvider time, ExecutionReadAdmissionLimits readLimits,
             int compactCommandCapacity, int maxUnsettledBindings, long maxUnsettledBytes, long readScratchBytes, long writerScratchBytes,
-            ExecutionReadPageBudget catalogPageBudget, ExecutionReadWorkBudget catalogWorkBudget)
+            ExecutionReadPageBudget catalogPageBudget, ExecutionReadWorkBudget catalogWorkBudget, int catalogWindowItems)
         {
             Root = root; Time = time; ReadLimits = readLimits; CompactCommandCapacity = compactCommandCapacity;
             MaxUnsettledBindings = maxUnsettledBindings; MaxUnsettledBytes = maxUnsettledBytes;
             ReadScratchBytes = readScratchBytes; WriterScratchBytes = writerScratchBytes;
-            CatalogPageBudget = catalogPageBudget; CatalogWorkBudget = catalogWorkBudget;
+            CatalogPageBudget = catalogPageBudget; CatalogWorkBudget = catalogWorkBudget; CatalogWindowItems = catalogWindowItems;
         }
         public StorageRoot Root { get; }
         public TimeProvider Time { get; }
@@ -30,6 +30,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public long WriterScratchBytes { get; }
         public ExecutionReadPageBudget CatalogPageBudget { get; }
         public ExecutionReadWorkBudget CatalogWorkBudget { get; }
+        public int CatalogWindowItems { get; }
     }
 
     public sealed class ExecutionRecordOffer
@@ -55,7 +56,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
             Commits_ExecutionHistory.UnitFactory.Create(Decides_CommandTransitions.UnitFactory.Create(), classification, outcomes, root, writeTail, time,
                 options.ReadLimits, options.CompactCommandCapacity, options.MaxUnsettledBindings, options.MaxUnsettledBytes, options.ReadScratchBytes, options.WriterScratchBytes,
                 out Commits_ExecutionHistory.IActivationCommit commit, out IExecutionHistoryRecord history, out IEffectAuthorization effects, out IExecutionRecoveryRecord recovery, out IExecutionRead read);
-            ActivatesAndIndexes_Executions.UnitFactory.Create(root, commit, read, writeTail, time, options.CatalogPageBudget, options.CatalogWorkBudget,
+            ActivatesAndIndexes_Executions.UnitFactory.Create(root, commit, read, writeTail, time, options.CatalogPageBudget, options.CatalogWorkBudget, options.CatalogWindowItems,
                 out IExecutionActivation activation, out IInvocationRead invocations);
             return new ExecutionRecordOffer(activation, invocations, history, effects, recovery, read);
         }

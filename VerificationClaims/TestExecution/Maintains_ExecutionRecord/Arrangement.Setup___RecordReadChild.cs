@@ -28,24 +28,52 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         {
             if (args.Length != 4 || args[0] != "read-record") return Usage;
             var root = new StorageRoot(args[1]);
-            ExecutionRecordOffer offer = ExecutionRecordBox.Create(new ExecutionRecordOptions(root, TimeProvider.System), new ScriptedWriteAuthority());
+            ExecutionRecordOffer offer = ExecutionRecordBox.Create(MaintainsExecutionRecordSetup.Options(root, TimeProvider.System), new ScriptedWriteAuthority());
             ExecutionBinding binding = offer.Activation.BindInvocation(args[2]);
-            ReadExecutionResult read = offer.Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30))), CancellationToken.None);
-            if (read.Status != ReadExecutionStatus.Found) return NotFound;
-            var lines = new List<string>();
-            lines.Add("deadline.tick=" + read.Snapshot.Activation.Deadline.ArmedMonotonicTick.ToString(CultureInfo.InvariantCulture));
-            lines.Add("deadline.domain=" + read.Snapshot.Activation.Deadline.ClockDomain);
-            for (int i = 0; i < read.Snapshot.Commands.Length; i++)
+            var cut = new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30));
+            ExecutionReadCursor cursor = null;
+            try
             {
-                ObservationTime started = read.Snapshot.Commands[i].Admission.Started;
-                string key = "command." + read.Snapshot.Commands[i].Admission.Reference.Sequence.ToString(CultureInfo.InvariantCulture);
-                lines.Add(key + ".domain=" + started.ClockDomain);
-                lines.Add(key + ".source=" + started.SourceTick.ToString(CultureInfo.InvariantCulture));
-                lines.Add(key + ".receipt=" + started.ReceiptTick.ToString(CultureInfo.InvariantCulture));
-                lines.Add(key + ".utc=" + started.UtcBefore.UtcTicks.ToString(CultureInfo.InvariantCulture) + "," + started.UtcAfter.UtcTicks.ToString(CultureInfo.InvariantCulture));
+                ReadExecutionResult summary = Read(offer.Read, binding, ExecutionReadSelection.ForSummary(), null, cut, ref cursor);
+                if (summary.Status != ReadExecutionStatus.Ready) return NotFound;
+                using (var output = new StreamWriter(args[3]))
+                {
+                    output.WriteLine("deadline.tick=" + summary.Page.Summary.Activation.Deadline.ArmedMonotonicTick.ToString(CultureInfo.InvariantCulture));
+                    output.WriteLine("deadline.domain=" + summary.Page.Summary.Activation.Deadline.ClockDomain);
+                    do
+                    {
+                        ReadExecutionResult page = Read(offer.Read, binding, ExecutionReadSelection.ForCommands(), summary.Page.Pin, cut, ref cursor);
+                        if (page.Status != ReadExecutionStatus.Ready) return NotFound;
+                        foreach (CommandFact command in page.Page.Commands.Items)
+                        {
+                            ObservationTime started = command.Admission.Started;
+                            string key = "command." + command.Admission.Reference.Sequence.ToString(CultureInfo.InvariantCulture);
+                            output.WriteLine(key + ".domain=" + started.ClockDomain);
+                            output.WriteLine(key + ".source=" + started.SourceTick.ToString(CultureInfo.InvariantCulture));
+                            output.WriteLine(key + ".receipt=" + started.ReceiptTick.ToString(CultureInfo.InvariantCulture));
+                            output.WriteLine(key + ".utc=" + started.UtcBefore.UtcTicks.ToString(CultureInfo.InvariantCulture) + "," + started.UtcAfter.UtcTicks.ToString(CultureInfo.InvariantCulture));
+                        }
+                    } while (cursor != null);
+                }
             }
-            File.WriteAllLines(args[3], lines);
+            finally { offer.Read.ReleaseRead(cursor); }
             return 0;
+        }
+
+        private static ReadExecutionResult Read(IExecutionRead reader, ExecutionBinding binding,
+            ExecutionReadSelection selection, ExecutionHistoryPin pin, MonotonicCut cut, ref ExecutionReadCursor cursor)
+        {
+            for (int step = 0; step < 256; step++)
+            {
+                ReadExecutionResult answer = reader.ReadExecution(new ReadExecutionRequest(binding,
+                    new ExecutionReadExpectation(pin, 0, ""), selection, new ExecutionReadPageBudget(128, 4L * 1024 * 1024),
+                    new ExecutionReadWorkBudget(1024 * 1024, 64), cursor, cut), CancellationToken.None);
+                if (answer.Status == ReadExecutionStatus.Scanning) { cursor = answer.Progress.Continuation; continue; }
+                if (answer.Page != null && answer.Page.Commands != null) cursor = answer.Page.Commands.Continuation;
+                else if (answer.Status == ReadExecutionStatus.Ready) cursor = null;
+                return answer;
+            }
+            throw new InvalidOperationException("child read exceeded its scan watchdog");
         }
 
         internal static Dictionary<string, string> Run(string root, string invocationId)
