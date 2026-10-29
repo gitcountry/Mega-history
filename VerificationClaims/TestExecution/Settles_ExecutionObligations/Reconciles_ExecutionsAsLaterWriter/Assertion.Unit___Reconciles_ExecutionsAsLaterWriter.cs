@@ -1103,7 +1103,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(later.Status == ReconcileStatus.Settled, later.Status + ": " + string.Join(",", later.Pending));
             Assert.Equal("Retire,Acquire", string.Join(",", world.Calls.Operations.Take(2)));
             Assert.Equal("execution-1/recovery-7-1", world.Calls.Requests<RetireOwnedRequest>("Retire").First().Scope.ScopeId);
-            Assert.True(world.Calls.Requests<RegisterRequest>("Register").All(r => r.Scope.ScopeId == "execution-1/recovery-8-2"), "the new cohort reused a scope");
+            Assert.True(world.Calls.Requests<RegisterRequest>("Register").All(r => r.Scope.ScopeId == "execution-1/recovery-8-1"), "the later grant did not start a distinct scope");
             Assert.Equal(ObservedEffect.Observed, world.Calls.Requests<LifecycleRequest>("RecordRecoveredCleanup").Single().Fact.Effect);
         }
 

@@ -23,7 +23,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ownership.ClearGrant("a", held);
             Assert.Null(ownership.Grant("a"));
 
-            OwnedScope scope = ownership.OpenScope("a", "execution-1", 7);
+            ownership.HoldGrant("a", RecoveryFacts.Grant("later-holder", 8));
+            OwnedScope scope = ownership.OpenScope("a", "execution-1", 8);
             ownership.ClearScope("a", new OwnedScope(scope.ScopeId, scope.Kind));
             Assert.Same(scope, ownership.Scope("a"));
             ownership.ClearScope("a", scope);
@@ -36,6 +37,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public void OpenScope_RefusesWhileOneIsRetained_AndNeverReusesARetiredScope()
         {
             var ownership = new RetainedOwnership();
+            ownership.HoldGrant("a", RecoveryFacts.Grant("holder", 7));
+            ownership.HoldGrant("b", new WriterGrant(new ExecutionBinding(RecoveryFacts.Binding().Root, "execution-2", "activation-2"), "other-holder", 7, "other-fence", GrantPurpose.Recovery));
             OwnedScope first = ownership.OpenScope("a", "execution-1", 7);
             Assert.Equal("execution-1/recovery-7-1", first.ScopeId);
             Assert.Null(ownership.OpenScope("a", "execution-1", 7));
@@ -43,6 +46,57 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ownership.ClearScope("a", first);
             OwnedScope second = ownership.OpenScope("a", "execution-1", 7);
             Assert.Equal("execution-1/recovery-7-2", second.ScopeId);
+        }
+
+        [Fact]
+        public void ConfirmedRelease_DropsOnlyFullyClearedBindings_InEitherClearOrder()
+        {
+            var ownership = new RetainedOwnership();
+            WriterGrant grant = RecoveryFacts.Grant("holder", 7);
+            ownership.HoldGrant("a", grant);
+            Assert.Equal(1, ownership.RetainedBindingCount);
+            ownership.ClearGrant("a", grant);
+            Assert.Equal(0, ownership.RetainedBindingCount);
+
+            foreach (bool scopeFirst in new[] { true, false })
+            {
+                ownership.HoldGrant("a", grant);
+                OwnedScope scope = ownership.OpenScope("a", "execution-1", 7);
+                if (scopeFirst) ownership.ClearScope("a", scope);
+                else ownership.ClearGrant("a", grant);
+                Assert.Equal(1, ownership.RetainedBindingCount);
+                if (scopeFirst) Assert.Same(grant, ownership.Grant("a"));
+                else Assert.Same(scope, ownership.Scope("a"));
+                if (scopeFirst) ownership.ClearGrant("a", grant);
+                else ownership.ClearScope("a", scope);
+                Assert.Equal(0, ownership.RetainedBindingCount);
+            }
+        }
+
+        [Fact]
+        public void ScopeCohorts_RequireTheHeldEpoch_AndDoNotReuseWithinOrAfterAGrant()
+        {
+            var ownership = new RetainedOwnership();
+            Assert.Null(ownership.OpenScope("a", "execution-1", 7));
+            Assert.Equal(0, ownership.RetainedBindingCount);
+            WriterGrant firstGrant = RecoveryFacts.Grant("holder", 7);
+            ownership.HoldGrant("a", firstGrant);
+            Assert.Null(ownership.OpenScope("a", "execution-1", 8));
+            OwnedScope first = ownership.OpenScope("a", "execution-1", 7);
+            ownership.ClearScope("a", first);
+            OwnedScope second = ownership.OpenScope("a", "execution-1", 7);
+            Assert.Equal("execution-1/recovery-7-1", first.ScopeId);
+            Assert.Equal("execution-1/recovery-7-2", second.ScopeId);
+            ownership.ClearGrant("a", firstGrant);
+            Assert.Equal(1, ownership.RetainedBindingCount);
+            Assert.Null(ownership.OpenScope("a", "execution-1", 7));
+            ownership.ClearScope("a", second);
+            Assert.Equal(0, ownership.RetainedBindingCount);
+            ownership.HoldGrant("a", RecoveryFacts.Grant("later-holder", 8));
+            OwnedScope later = ownership.OpenScope("a", "execution-1", 8);
+            Assert.StartsWith("execution-1/recovery-8-", later.ScopeId);
+            Assert.NotEqual(first.ScopeId, later.ScopeId);
+            Assert.NotEqual(second.ScopeId, later.ScopeId);
         }
     }
 }
