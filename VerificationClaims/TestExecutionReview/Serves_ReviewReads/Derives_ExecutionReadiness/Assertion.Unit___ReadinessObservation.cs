@@ -1,0 +1,137 @@
+// ◆ Original-cut qualification, pinned pending details, no-progress refusal and owner exits with healthy twins.
+using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
+using Mega.TestExecutionReview.Serves_ReviewReads;
+using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
+using Mega.Tests.TestFacilities.Controls_TestTime;
+using Xunit;
+
+namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
+{
+    public sealed class ReadinessObservationUnitTest
+    {
+        private static readonly ReadinessReadOptions Options = new ReadinessReadOptions(8000000, 7, 4000000, 16000000);
+
+        private static ReadinessOwners Owners()
+        {
+            return new ReadinessOwners
+            {
+                Publication = (request, token) => ReadAnswers.PublicationRead(PublicationReadStatus.Absent),
+                History = (request, token) => ReadAnswers.HistoryRunning(),
+                Evidence = (request, token) => ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent).Answer,
+            };
+        }
+
+        [Fact]
+        public void Observe_QualifiesAcrossQuanta_WithTheOriginalCutAndEveryCursorReleased()
+        {
+            var clock = new UndeliveredTimerClock();
+            var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10));
+            var owners = Owners();
+            JobSummary job = ReadAnswers.Job("queued", 7, JobDisposition.Pending, PendingReason.CpuBusy);
+            EvidenceAnswer summary = ReadAnswers.EvidenceFound(EvidenceStage.HandoffBound, job).Answer;
+            owners.Publication = (request, token) => owners.Publications.Count == 1 ?
+                new PublicationAnswer(PublicationReadStatus.Scanning, null, null,
+                    new PublicationReadProgress(0, 19, new PublicationReadCursor("publication-progress")), PublicationReadIssue.None) :
+                ReadAnswers.PublicationRead(PublicationReadStatus.Absent);
+            owners.History = (request, token) => owners.Histories.Count == 1 ?
+                new ReadExecutionResult(ReadExecutionStatus.Scanning, new ExecutionReadProgress(null, 0, 23,
+                    new ExecutionReadCursor("history-progress"))) : ReadAnswers.HistoryTerminal();
+            owners.Evidence = (request, token) =>
+            {
+                Assert.Equal(cut.EntryTimestamp, request.Cut.EntryTimestamp);
+                Assert.Equal(cut.Bound, request.Cut.Bound);
+                Assert.Equal(CancellationToken.None, token);
+                if (request.Selection.Kind == EvidenceReadKind.Summary)
+                    return request.Continuation == null ? new EvidenceAnswer(EvidenceReadStatus.Scanning, null, null,
+                        new EvidenceReadProgress(0, 29, new EvidenceReadCursor("inventory-progress")), SourceReadIssue.None) : summary;
+                Assert.Same(summary.Page.Pin, request.Expected.ExactPin);
+                return request.Continuation == null ? new EvidenceAnswer(EvidenceReadStatus.Scanning, null, null,
+                    new EvidenceReadProgress(0, 31, new EvidenceReadCursor("jobs-progress")), SourceReadIssue.None) :
+                    new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(summary.Page.Pin,
+                        request.Selection, 0, ImmutableArray.Create(job), SourcePageEnd.Complete, null), null, null, SourceReadIssue.None);
+            };
+            var subject = new ReadinessReader(owners, owners, owners, new ReadinessRules(), clock, Options);
+            ReadinessObservation found = subject.Observe(summary.Page.Pin.Binding, cut, CancellationToken.None);
+            Assert.Equal(ReadinessKind.TerminalPendingWork, found.Readiness.Kind);
+            Assert.Equal("job-queued", Assert.Single(found.Readiness.PendingJobs).Job.JobId);
+            Assert.Equal(PendingReason.CpuBusy, found.Readiness.PendingJobs[0].Reason);
+            Assert.Equal(new[] { "publication-progress" }, owners.ReleasedPublication);
+            Assert.Equal(new[] { "history-progress" }, owners.ReleasedHistory);
+            Assert.Equal(new[] { "inventory-progress", "jobs-progress" }, owners.ReleasedEvidence);
+            Assert.All(owners.Histories, request => Assert.Equal(cut.Bound, request.Cut.Bound));
+            Assert.All(owners.Publications, request => Assert.Equal(cut.EntryTimestamp, request.Cut.EntryTimestamp));
+        }
+
+        [Fact]
+        public void Observe_LapsedDuringScanning_ReleasesProgress_AndANewHealthyReadStillCompletes()
+        {
+            var clock = new UndeliveredTimerClock();
+            var owners = Owners();
+            owners.History = (request, token) =>
+            {
+                clock.Advance(TimeSpan.FromSeconds(2));
+                return new ReadExecutionResult(ReadExecutionStatus.Scanning, new ExecutionReadProgress(null, 0, 17,
+                    new ExecutionReadCursor("expired-progress")));
+            };
+            var subject = new ReadinessReader(owners, owners, owners, new ReadinessRules(), clock, Options);
+            var binding = ReadAnswers.HistoryRunning().Page.Pin.Binding;
+            ReadinessObservation expired = subject.Observe(binding,
+                new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)), CancellationToken.None);
+            Assert.Equal(ReadinessKind.Unavailable, expired.Readiness.Kind);
+            Assert.Equal(new[] { "expired-progress" }, owners.ReleasedHistory);
+            Assert.Empty(owners.Inventories);
+            owners.History = (request, token) => ReadAnswers.HistoryRunning();
+            ReadinessObservation healthy = subject.Observe(binding,
+                new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)), CancellationToken.None);
+            Assert.Equal(ReadinessKind.Running, healthy.Readiness.Kind);
+        }
+
+        [Fact]
+        public void Observe_NonadvancingProgressCannotSpinOrBecomeReadiness_AndItsCursorIsReleased()
+        {
+            var clock = new UndeliveredTimerClock();
+            var owners = Owners();
+            owners.History = (request, token) => new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                new ExecutionReadProgress(null, 0, 17, new ExecutionReadCursor("stalled-progress")));
+            var subject = new ReadinessReader(owners, owners, owners, new ReadinessRules(), clock, Options);
+            ReadinessObservation result = subject.Observe(ReadAnswers.HistoryRunning().Page.Pin.Binding,
+                new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1)), CancellationToken.None);
+            Assert.Equal(ReadinessKind.Unavailable, result.Readiness.Kind);
+            Assert.Equal(2, owners.Histories.Count);
+            Assert.Equal(new[] { "stalled-progress" }, owners.ReleasedHistory);
+        }
+
+        [Fact]
+        public void Observe_PendingDetailsCannotBorrowANewerPin_WhileTheExactPinRemainsUsable()
+        {
+            var clock = new UndeliveredTimerClock();
+            var owners = Owners();
+            var job = ReadAnswers.Job("pin", 7, JobDisposition.Pending, PendingReason.DiskInsufficient);
+            EvidenceAnswer summary = ReadAnswers.EvidenceFound(EvidenceStage.HandoffBound, job).Answer;
+            owners.History = (request, token) => ReadAnswers.HistoryTerminal();
+            bool replacement = true;
+            owners.Evidence = (request, token) =>
+            {
+                if (request.Selection.Kind == EvidenceReadKind.Summary) return summary;
+                Assert.Same(summary.Page.Pin, request.Expected.ExactPin);
+                InventoryReadPin pin = replacement ? new InventoryReadPin(summary.Page.Pin.Binding,
+                    summary.Page.Pin.Revision + 1, summary.Page.Pin.CommittedEndOffset, summary.Page.Pin.TailDigest) : summary.Page.Pin;
+                return new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(pin, request.Selection, 0,
+                    ImmutableArray.Create(job), SourcePageEnd.Complete, null), null, null, SourceReadIssue.None);
+            };
+            var subject = new ReadinessReader(owners, owners, owners, new ReadinessRules(), clock, Options);
+            var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+            Assert.Equal(ReadinessKind.Unavailable, subject.Observe(summary.Page.Pin.Binding, cut, CancellationToken.None).Readiness.Kind);
+            replacement = false;
+            Readiness readiness = subject.Observe(summary.Page.Pin.Binding, cut, CancellationToken.None).Readiness;
+            Assert.Equal(ReadinessKind.TerminalPendingWork, readiness.Kind);
+            Assert.Equal(PendingReason.DiskInsufficient, Assert.Single(readiness.PendingJobs).Reason);
+        }
+    }
+}

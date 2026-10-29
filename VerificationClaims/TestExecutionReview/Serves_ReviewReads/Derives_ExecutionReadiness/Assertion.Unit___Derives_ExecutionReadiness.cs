@@ -16,9 +16,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
     {
         private static readonly TerminalOutcome[] Outcomes = { TerminalOutcome.Succeeded, TerminalOutcome.Failed, TerminalOutcome.Interrupted };
 
-        private static Readiness Derive(ReadExecutionResult history, EvidenceAnswer evidence, PublicationAnswer publication)
+        private static Readiness Derive(ReadExecutionResult history, ReadAnswers.InventoryRead evidence, PublicationAnswer publication)
         {
-            return new ReadinessRules().Derive(history, evidence, publication);
+            return new ReadinessRules().Derive(history, evidence == null ? null : evidence.Answer, publication,
+                evidence == null ? default(ImmutableArray<PendingJob>) : evidence.PendingJobs);
         }
 
         private static void AssertKind(string label, ReadinessKind kind, Readiness actual)
@@ -65,13 +66,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             {
                 ReadAnswers.HistoryRunning(),
                 ReadAnswers.HistoryTerminal(TerminalOutcome.Interrupted),
-                ReadAnswers.HistoryRead(ReadExecutionStatus.Absent),
+                ReadAnswers.HistoryRead(ReadExecutionStatus.ExecutionAbsent),
                 ReadAnswers.HistoryRead(ReadExecutionStatus.Changing),
                 ReadAnswers.HistoryRead(ReadExecutionStatus.Unavailable, ReadUnavailableReason.ExpectedRecordMissing),
                 ReadAnswers.HistoryRead(ReadExecutionStatus.Refused, ReadUnavailableReason.None, RefusalExplanation.Corrupt),
                 ReadAnswers.HistoryTerminal(TerminalOutcome.Failed, FrozenPolicyKind.Invalid),
             };
-            EvidenceAnswer[] evidences =
+            ReadAnswers.InventoryRead[] evidences =
             {
                 ReadAnswers.EvidenceRead(EvidenceReadStatus.Changing),
                 ReadAnswers.EvidenceRead(EvidenceReadStatus.Unavailable),
@@ -108,7 +109,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         {
             PublicationFailure failure = ReadAnswers.Failure();
 
-            Readiness noHistory = Derive(ReadAnswers.HistoryRead(ReadExecutionStatus.Absent), ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent), ReadAnswers.PublicationFailed(failure));
+            Readiness noHistory = Derive(ReadAnswers.HistoryRead(ReadExecutionStatus.ExecutionAbsent), ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent), ReadAnswers.PublicationFailed(failure));
             Readiness noInventory = Derive(ReadAnswers.HistoryTerminal(), ReadAnswers.EvidenceRead(EvidenceReadStatus.Unavailable), ReadAnswers.PublicationFailed(failure));
 
             Assert.Equal(ReadinessKind.FinalizationFailed, noHistory.Kind);
@@ -123,14 +124,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         [Fact]
         public void Derive_AnswersActivationAbsent_WhenHistoryAbsent_RegardlessOfInventory()
         {
-            EvidenceAnswer[] evidences =
+            ReadAnswers.InventoryRead[] evidences =
             {
                 ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent),
                 ReadAnswers.EvidenceFound(EvidenceStage.HandoffBound, ReadAnswers.Job("p", 7, JobDisposition.Pending, PendingReason.CpuBusy)),
             };
 
-            foreach (EvidenceAnswer evidence in evidences)
-                AssertKind("absent history", ReadinessKind.ActivationAbsent, Derive(ReadAnswers.HistoryRead(ReadExecutionStatus.Absent), evidence, ReadAnswers.PublicationRead(PublicationReadStatus.Absent)));
+            foreach (ReadAnswers.InventoryRead evidence in evidences)
+                AssertKind("absent history", ReadinessKind.ActivationAbsent, Derive(ReadAnswers.HistoryRead(ReadExecutionStatus.ExecutionAbsent), evidence, ReadAnswers.PublicationRead(PublicationReadStatus.Absent)));
         }
 
         // [Constraint] Running means a read history with no terminal, from the history alone: an absent or unreadable
@@ -139,14 +140,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         [Fact]
         public void Derive_AnswersRunning_WhenHistoryHasNoTerminal_WhateverTheInventoryAndPublicationReads()
         {
-            EvidenceAnswer[] evidences =
+            ReadAnswers.InventoryRead[] evidences =
             {
                 ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent),
                 ReadAnswers.EvidenceRead(EvidenceReadStatus.Unavailable),
                 ReadAnswers.EvidenceFound(EvidenceStage.Open, ReadAnswers.Job("p", 7, JobDisposition.Pending, PendingReason.NotStarted)),
             };
 
-            foreach (EvidenceAnswer evidence in evidences)
+            foreach (ReadAnswers.InventoryRead evidence in evidences)
                 AssertKind("running", ReadinessKind.Running, Derive(ReadAnswers.HistoryRunning(), evidence, ReadAnswers.PublicationRead(PublicationReadStatus.Absent)));
             Readiness terminal = Derive(ReadAnswers.HistoryTerminal(), evidences[2], ReadAnswers.PublicationRead(PublicationReadStatus.Absent));
             Assert.NotEqual(ReadinessKind.Running, terminal.Kind);
@@ -249,7 +250,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             var answers = new Dictionary<string, Readiness>
             {
                 { "running", Derive(ReadAnswers.HistoryRunning(), ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent), none) },
-                { "activation absent", Derive(ReadAnswers.HistoryRead(ReadExecutionStatus.Absent), ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent), none) },
+                { "activation absent", Derive(ReadAnswers.HistoryRead(ReadExecutionStatus.ExecutionAbsent), ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent), none) },
                 { "pending work", Derive(ReadAnswers.HistoryTerminal(), ReadAnswers.EvidenceFound(EvidenceStage.Sealed), none) },
                 { "published", Derive(ReadAnswers.HistoryTerminal(), ReadAnswers.EvidenceFound(EvidenceStage.Sealed), ReadAnswers.PublicationFound()) },
                 { "finalization failed", Derive(ReadAnswers.HistoryTerminal(), ReadAnswers.EvidenceFound(EvidenceStage.Sealed), ReadAnswers.PublicationFailed(ReadAnswers.Failure())) },
@@ -288,7 +289,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
 
             foreach (EvidenceReadStatus status in failed)
                 AssertUnavailable("inventory " + status, ReadinessUnavailable.ReadFailed,
-                    Derive(ReadAnswers.HistoryTerminal(), ReadAnswers.EvidenceRead(status, status == EvidenceReadStatus.Refused ? EvidenceRefusal.Foreign : EvidenceRefusal.None), ReadAnswers.PublicationRead(PublicationReadStatus.Absent)));
+                    Derive(ReadAnswers.HistoryTerminal(), ReadAnswers.EvidenceRead(status, status == EvidenceReadStatus.Refused ? SourceReadIssue.Foreign : SourceReadIssue.None), ReadAnswers.PublicationRead(PublicationReadStatus.Absent)));
         }
 
         // [Constraint] a publication that could not be read may be the record that outranks everything below it, so a
@@ -442,14 +443,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             IReadinessRules second = UnitFactory.Create();
 
             Assert.NotSame(first, second);
-            Assert.Equal(ReadinessKind.Running, first.Derive(ReadAnswers.HistoryRunning(), ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent), ReadAnswers.PublicationRead(PublicationReadStatus.Absent)).Kind);
+            Assert.Equal(ReadinessKind.Running, first.Derive(ReadAnswers.HistoryRunning(), ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent).Answer, ReadAnswers.PublicationRead(PublicationReadStatus.Absent), ImmutableArray<PendingJob>.Empty).Kind);
         }
 
         [Fact]
         public void Derive_RefusesAMissingAnswer_InsteadOfInventingReadiness()
         {
             ReadExecutionResult history = ReadAnswers.HistoryRunning();
-            EvidenceAnswer evidence = ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent);
+            ReadAnswers.InventoryRead evidence = ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent);
             PublicationAnswer publication = ReadAnswers.PublicationRead(PublicationReadStatus.Absent);
 
             Assert.Throws<System.ArgumentNullException>(() => Derive(null, evidence, publication));
