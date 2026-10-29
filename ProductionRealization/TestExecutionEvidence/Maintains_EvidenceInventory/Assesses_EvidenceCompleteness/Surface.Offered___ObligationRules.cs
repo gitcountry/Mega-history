@@ -105,6 +105,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         //   separate complete row census may establish its own count. Native owner builds the authenticated final
         //   descriptor only at actual commit. Final row order/first-id winner: retained gaps, series, entries,
         //   assessed instances. No generic effect, storage authority or whole ledger is returned.
-        SealDecision SealReadiness(SealCensus view, SealedExecution execution, FrozenPolicyResolution policy);
+        SealDecision SealReadiness(SealCensus view, SealedExecution execution);
     }
 }
