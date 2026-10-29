@@ -22,7 +22,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     //   answers0. An earlier mark alone proves neither coverage nor provider quiescence. A sink receives each queued
     //   Sequence even when its own store refuses.
     // [Constraint] StartFrames order: Invalid (missing binding/root/execution id/sink, or a non-positive bound or
-    //   cadence), then the cut elapsed-first (Expired, else Cancelled), then Bind: once closing latched
+    //   cadence, or JPEG quality outside1..100), then the cut elapsed-first (Expired, else Cancelled), then Bind: once closing latched
     //   SessionClosed; the exact bound binding again ActiveSessionExists; another binding Foreign. Then delivery
     //   Start: only Started activates ingress, so when retirement stopped delivery first (SessionClosed) nothing was
     //   or will be admitted. Between Bind and activation Read already answers Active and ingress answers NotStarted.
@@ -134,7 +134,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         private static bool Valid(FrameBounds bounds)
         {
-            return bounds != null && bounds.MaxBytes > 0 && bounds.MaxWidth > 0 && bounds.MaxHeight > 0 && bounds.Cadence > TimeSpan.Zero;
+            return bounds != null && bounds.MaxBytes > 0 && bounds.MaxWidth > 0 && bounds.MaxHeight > 0 && bounds.Cadence > TimeSpan.Zero &&
+                bounds.JpegQuality >= 1 && bounds.JpegQuality <= 100;
         }
     }
 }

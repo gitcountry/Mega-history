@@ -10,11 +10,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
     public sealed class FrameBounds
     {
-        public FrameBounds(long maxBytes, int maxWidth, int maxHeight, TimeSpan cadence) { MaxBytes = maxBytes; MaxWidth = maxWidth; MaxHeight = maxHeight; Cadence = cadence; }
+        public FrameBounds(long maxBytes, int maxWidth, int maxHeight, TimeSpan cadence, int jpegQuality) { MaxBytes = maxBytes; MaxWidth = maxWidth; MaxHeight = maxHeight; Cadence = cadence; JpegQuality = jpegQuality; }
         public long MaxBytes { get; }
         public int MaxWidth { get; }
         public int MaxHeight { get; }
         public TimeSpan Cadence { get; }
+        public int JpegQuality { get; }
     }
 
     public sealed class StartFramesRequest

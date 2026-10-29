@@ -1411,7 +1411,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Task started = null;
                 if (!stopped)
                 {
-                    var start = new Dictionary<string, object> { { "format", "jpeg" }, { "quality", 60 }, { "maxWidth", bounds.MaxWidth }, { "maxHeight", bounds.MaxHeight }, { "everyNthFrame", 1 } };
+                    var start = new Dictionary<string, object> { { "format", "jpeg" }, { "quality", bounds.JpegQuality }, { "maxWidth", bounds.MaxWidth }, { "maxHeight", bounds.MaxHeight }, { "everyNthFrame", 1 } };
                     started = _owner.Run(() => cast.SendAsync("Page.startScreencast", start, true, null));
                 }
                 lock (_owner._gate)

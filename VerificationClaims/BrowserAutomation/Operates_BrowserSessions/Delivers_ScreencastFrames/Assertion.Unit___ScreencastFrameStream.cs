@@ -54,8 +54,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock), null, CancellationToken.None));
             AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, null, bounds), _sink, CancellationToken.None));
             AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(null, FrameSamples.Execution, FrameSamples.Activation), bounds), _sink, CancellationToken.None));
-            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), new FrameBounds(0, 640, 480, TimeSpan.FromMilliseconds(100))), _sink, CancellationToken.None));
-            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), new FrameBounds(64, 640, 480, TimeSpan.Zero)), _sink, CancellationToken.None));
+            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), new FrameBounds(0, 640, 480, TimeSpan.FromMilliseconds(100), 60)), _sink, CancellationToken.None));
+            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), new FrameBounds(64, 640, 480, TimeSpan.Zero, 60)), _sink, CancellationToken.None));
 
             var lapsing = new StartFramesRequest(FrameSamples.Binding(), bounds, new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(5)));
             _clock.Advance(TimeSpan.FromSeconds(5));
@@ -70,6 +70,45 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
             Started();
             Assert.Same(_sink, Assert.Single(_delivery.Sinks));
+        }
+
+        [Fact]
+        public void StartFrames_RefusesQualityOutsideTheInclusivePolicyRange_BeforeBindingOrDelivery_ThenStarts()
+        {
+            foreach (int quality in new[] { 0, 101 })
+            {
+                var bounds = new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), quality);
+                AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), bounds), _sink, CancellationToken.None));
+                Assert.Equal(FrameSubscriptionStatus.NotConfigured, _stream.Read(FrameSamples.Execution).Status);
+                Assert.Empty(_delivery.Sinks);
+            }
+            var accepted = new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), 73);
+            Assert.Equal(FrameControlStatus.Started, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), accepted), _sink, CancellationToken.None).Status);
+            Assert.Same(accepted, _stream.Read(FrameSamples.Execution).Bounds);
+            Assert.Equal(73, _stream.Read(FrameSamples.Execution).Bounds.JpegQuality);
+            Assert.Same(_sink, Assert.Single(_delivery.Sinks));
+        }
+
+        [Fact]
+        public void StartFrames_AcceptsBothInclusiveQualityBounds_AndPreservesTheExactBounds()
+        {
+            foreach (int quality in new[] { 1, 100 })
+            {
+                var queue = new FrameIngressQueue();
+                using (var delivery = new ScriptedFrameDelivery(queue))
+                using (var sink = new RecordingFrameSink())
+                {
+                    var stream = new ScreencastFrameStream(queue, delivery, _clock);
+                    var bounds = new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), quality);
+                    Assert.Equal(FrameControlStatus.Started, stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), bounds), sink, CancellationToken.None).Status);
+                    FrameSubscriptionReading active = stream.Read(FrameSamples.Execution);
+                    Assert.Equal(FrameSubscriptionStatus.Active, active.Status);
+                    Assert.Same(bounds, active.Bounds);
+                    Assert.Equal(quality, active.Bounds.JpegQuality);
+                    Assert.Same(sink, Assert.Single(delivery.Sinks));
+                    Assert.Equal(FrameRetireStatus.Retired, stream.RetireFrames(FrameSamples.Retire(1000)).Status);
+                }
+            }
         }
 
         // [Constraint] one binding: another execution's StartFrames is Foreign, a repeat of the exact binding with

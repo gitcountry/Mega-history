@@ -35,7 +35,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
             Binding = new ExecutionBinding(new StorageRoot("frame-root-" + id), "frame-" + id, "activation-" + id);
             Other = new ExecutionBinding(Binding.Root, "other-" + id, "other-activation-" + id);
             long stamp = Clock.GetTimestamp();
-            StartRequest = new StartFramesRequest(Binding, new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100)), new MonotonicCut(stamp, CallBudget));
+            StartRequest = new StartFramesRequest(Binding, new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), 60), new MonotonicCut(stamp, CallBudget));
             var cutoff = new ObservationTime("frame-clock-" + id, true, stamp, stamp, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
             Retirement = new RetireFramesRequest(Binding, cutoff);
             ForeignRetirement = new RetireFramesRequest(Other, cutoff);
