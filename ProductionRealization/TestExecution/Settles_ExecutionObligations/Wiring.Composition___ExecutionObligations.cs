@@ -19,8 +19,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         // [Constraint] The data root reaches dispatch through RunDispatchRequest and the worker launch terms, not
         //   through construction.
-        public ExecutionObligationsOptions(WorkerLaunchTerms worker, string dispatchExclusionDirectory, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget)
-        { Worker = worker; DispatchExclusionDirectory = dispatchExclusionDirectory; Time = time; ReadPageBudget = readPageBudget; ReadWorkBudget = readWorkBudget; InventoryPageBudget = inventoryPageBudget; InventoryWorkBudget = inventoryWorkBudget; }
+        public ExecutionObligationsOptions(WorkerLaunchTerms worker, string dispatchExclusionDirectory, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget, int dispatchWindowItems, int activeBindingCapacity)
+        { Worker = worker; DispatchExclusionDirectory = dispatchExclusionDirectory; Time = time; ReadPageBudget = readPageBudget; ReadWorkBudget = readWorkBudget; InventoryPageBudget = inventoryPageBudget; InventoryWorkBudget = inventoryWorkBudget; PublicationWorkBudget = publicationWorkBudget; DispatchWindowItems = dispatchWindowItems; ActiveBindingCapacity = activeBindingCapacity; }
         public WorkerLaunchTerms Worker { get; }
         public string DispatchExclusionDirectory { get; }
         public TimeProvider Time { get; }
@@ -28,6 +28,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public ExecutionReadWorkBudget ReadWorkBudget { get; }
         public SourceReadPageBudget InventoryPageBudget { get; }
         public SourceReadWorkBudget InventoryWorkBudget { get; }
+        public PublicationReadWorkBudget PublicationWorkBudget { get; }
+        // [Constraint] mandatory positive finite number of catalog items retained in one dispatcher window; no
+        //   membership limit and no default shipping profile.
+        public int DispatchWindowItems { get; }
+        // [Constraint] mandatory positive finite capacity over this recovery owner's union of retained grant/scope,
+        //   job continuation and frozen process-finding bindings, admitted before acquisition or new effects.
+        public int ActiveBindingCapacity { get; }
     }
 
     // [Constraint] Kick goes to the live control and the operator entry; KickRetirement only to the entry that called
@@ -50,10 +57,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
             ILiveHandoff handoff = Binds_LiveHandoff.UnitFactory.Create(record.Read, writer.Read, evidence.Finalization, evidence.Read, observation, time, options.ReadPageBudget, options.ReadWorkBudget, options.InventoryPageBudget, options.InventoryWorkBudget);
             IRecovery reconcile = Reconciles_ExecutionsAsLaterWriter.UnitFactory.Create(
                 writer.Authority, record.Recovery, record.Read,
-                evidence.Intake, evidence.Jobs, evidence.Finalization, evidence.Read, video, publication.Publish, temporaryFrames, processes, observation, time, options.ReadPageBudget, options.ReadWorkBudget, options.InventoryPageBudget, options.InventoryWorkBudget);
+                evidence.Intake, evidence.Jobs, evidence.Finalization, evidence.Read, video, publication.Publish, temporaryFrames, processes, observation, time, options.ReadPageBudget, options.ReadWorkBudget, options.InventoryPageBudget, options.InventoryWorkBudget, options.ActiveBindingCapacity);
             Dispatches_OwedWork.UnitFactory.Create(
                 reconcile, record.Invocations, evidence.Read, publication.Read, independentLaunch,
-                options.DispatchExclusionDirectory, options.Worker, time, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch);
+                options.DispatchExclusionDirectory, options.Worker, time, options.InventoryPageBudget, options.InventoryWorkBudget, options.PublicationWorkBudget, options.DispatchWindowItems, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch);
             return new ExecutionObligationsOffer(handoff, reconcile, kick, kickRetirement, dispatch);
         }
     }

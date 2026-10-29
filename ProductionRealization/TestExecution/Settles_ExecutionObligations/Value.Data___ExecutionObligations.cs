@@ -100,9 +100,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     }
 
     public enum ReconcileStatus { Settled, Pending, Busy, Refused, Unavailable, Expired, Cancelled }
-    // [Constraint] CleanupOwed is auxiliary (an open temporary-frame or scratch duty): reported, selected again by the
-    //   next census, but it never keeps a shared worker from its idle exit; every other member is product work that
-    //   does.
+    // [Constraint] CleanupOwed is auxiliary and alone never keeps the shared worker alive. ReleaseOwed observes an
+    //   unresolved release or handoff duty, not proof of held memory; it counts as observed duty but alone is not a
+    //   keep reason. Other members positively keep retrying product work; actual holdings come from their owner.
     public enum ReconcilePending { JobsPending, SealNotReady, PublishIncomplete, ReleaseOwed, UncertainCommit, CleanupOwed }
 
     public sealed class ReconcileAnswer
@@ -138,8 +138,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public sealed class RunDispatchRequest
     {
         // [Constraint] Kicked is the execution named by the kick that launched this worker (decoded from the
-        //   WorkerLaunchTerms vector), reconciled once before the census; null only for a directly composed census-only
-        //   run, never a fallback for a malformed vector.
+        //   WorkerLaunchTerms vector), initially attempted before the census; IWorkDispatch governs this one target's
+        //   call-owned retry and clearance. Null only for a directly composed census-only run, never a malformed-vector
+        //   fallback.
         public RunDispatchRequest(StorageRoot root, TimeSpan idleBound, TimeSpan waiterBound, TimeSpan reconciliationBudget, ExecutionBinding kicked) { Root = root; IdleBound = idleBound; WaiterBound = waiterBound; ReconciliationBudget = reconciliationBudget; Kicked = kicked; }
         public StorageRoot Root { get; }
         public ExecutionBinding Kicked { get; }
@@ -160,13 +161,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public sealed class DispatchSummary
     {
-        public DispatchSummary(DispatchExit exit, int reconciled, int stillPending) { Exit = exit; Reconciled = reconciled; StillPending = stillPending; }
+        public DispatchSummary(DispatchExit exit, long? reconciled, long? lastSweepPending) { Exit = exit; Reconciled = reconciled; LastSweepPending = lastSweepPending; }
         public DispatchExit Exit { get; }
-        public int Reconciled { get; }
-        // [Constraint] bindings for which ownership or work remains: the latest answer still kept the worker, a
-        //   retained route (ReleaseOwed) is still known in this process (also from an earlier call), or the attempt
-        //   threw. Never Settled and never Cleanup Observed; cleanup owed alone is not counted (the next census
-        //   selects it).
-        public int StillPending { get; }
+        // [Constraint] cumulative actual reconciliation attempts in this call, including null or thrown replies;
+        //   null once the checked long count overflows. Never a backlog or settlement count.
+        public long? Reconciled { get; }
+        // [Constraint] observed remaining-duty bindings from the latest complete monotone catalog sweep and service
+        //   of all held routes, each once; refused/failed product work and genuinely retained routes count, auxiliary
+        //   cleanup alone does not. Unknown before a sweep completes, while discovery is incomplete or after overflow.
+        //   This observation over time is neither an atomic backlog nor a proof that durable work is settled.
+        public long? LastSweepPending { get; }
     }
 }

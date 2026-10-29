@@ -16,8 +16,8 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    // [Constraint] Owns: the order of one reconciliation attempt, its own grant from acquisition to release, and per
-    //   binding the job its last unfinished job pass stopped at (JobContinuation).
+    // [Constraint] Owns one attempt's order and finite admission over its grant/scope, unfinished job position and
+    //   frozen process finding. Reservation precedes acquisition; only the last actual route's clearance frees it.
     // [Constraint] Excludes: encode (Encodes_EvidenceVideos), decide retention, completeness or terminal election
     //   (Maintains_EvidenceInventory and Maintains_ExecutionRecord rules), store anything itself, or count, limit or
     //   dead-letter a job's attempts; it never replays a browser effect.
@@ -98,6 +98,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private readonly RetainedOwnership _ownership = new RetainedOwnership();
         private readonly JobContinuation _continuation = new JobContinuation();
         private readonly PendingProcessObservation _processObservation = new PendingProcessObservation();
+        private readonly ActiveBindings _active;
 
         private readonly IExecutionAuthority _authority;
         private readonly IExecutionRecoveryRecord _recovery;
@@ -117,8 +118,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private readonly SourceReadPageBudget _inventoryPageBudget;
         private readonly SourceReadWorkBudget _inventoryWorkBudget;
 
-        internal LaterWriterReconciliation(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget)
+        internal LaterWriterReconciliation(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, int activeBindingCapacity)
         {
+            _active = new ActiveBindings(activeBindingCapacity);
             _authority = authority;
             _recovery = recovery;
             _history = history;
@@ -142,6 +144,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         {
             if (request == null || request.Binding == null) return Answer(ReconcileStatus.Refused, 0, null);
             string key = RecoveryIdentities.BindingKey(request.Binding);
+            if (!_active.Admit(key, request.Binding)) return Answer(ReconcileStatus.Unavailable, 0, null);
+            try { return ReconcileAdmitted(key, request, cancellation); }
+            finally
+            {
+                _active.Complete(key, _ownership.Grant(key) != null || _ownership.Scope(key) != null
+                    || _continuation.Held(key) != null || _processObservation.Held(key) != null);
+            }
+        }
+
+        public ImmutableArray<ExecutionBinding> ReadRetainedBindings() { return _active.Snapshot(); }
+
+        private ReconcileAnswer ReconcileAdmitted(string key, ReconcileRequest request, CancellationToken cancellation)
+        {
             int pending = 0;
             if (!DrainRetained(key, ref pending)) return Answer(ReconcileStatus.Pending, pending, null);
             AcquireResult acquired = _authority.Acquire(new AcquireRequest(request.Binding, RecoveryHolder, GrantPurpose.Recovery, request.Cut), cancellation);

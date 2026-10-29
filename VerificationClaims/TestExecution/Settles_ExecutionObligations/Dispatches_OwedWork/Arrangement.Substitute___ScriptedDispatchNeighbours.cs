@@ -3,8 +3,10 @@
 //   wait the loop arms so a case can release it.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork;
@@ -45,6 +47,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         internal ScriptedInventory(DispatchJournal journal) { _journal = journal; }
         internal Func<ReadEvidenceRequest, EvidenceAnswer> OnRead { get; set; }
         internal List<ReadEvidenceRequest> Requests { get; } = new List<ReadEvidenceRequest>();
+        internal List<EvidenceReadCursor> Released { get; } = new List<EvidenceReadCursor>();
 
         public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation)
         {
@@ -54,6 +57,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not part of the dispatch loop"); }
+        public void ReleaseEvidenceRead(EvidenceReadCursor cursor) { Released.Add(cursor); }
+        public SourcePageAnswer ReadSourcePage(ReadSourcePageRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not part of the dispatch loop"); }
+        public void ReleaseSourceRead(SourceReadCursor cursor) { throw new InvalidOperationException("not part of the dispatch loop"); }
         public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not part of the dispatch loop"); }
         public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not part of the dispatch loop"); }
     }
@@ -63,14 +69,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private readonly DispatchJournal _journal;
         internal ScriptedPublicationRead(DispatchJournal journal) { _journal = journal; }
         internal Func<ReadPublicationRequest, PublicationAnswer> OnRead { get; set; }
+        internal List<ReadPublicationRequest> Requests { get; } = new List<ReadPublicationRequest>();
+        internal List<PublicationReadCursor> Released { get; } = new List<PublicationReadCursor>();
 
         public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation)
         {
+            Requests.Add(request);
             _journal.Add("ReadPublication " + request.Binding.ExecutionId);
             return OnRead(request);
         }
 
         public FoundationAnswer ReadFoundation(ReadPublicationRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not part of the dispatch loop"); }
+        public PublicationPageAnswer ReadPublicationPage(ReadPublicationPageRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not part of the dispatch loop"); }
+        public void ReleasePublicationRead(PublicationReadCursor cursor) { Released.Add(cursor); }
         public SeriesAnswer ReadPublishedSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not part of the dispatch loop"); }
         public PayloadAnswer ReadPublishedPayload(PayloadRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not part of the dispatch loop"); }
     }
@@ -80,6 +91,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private readonly DispatchJournal _journal;
         internal ScriptedRecovery(DispatchJournal journal) { _journal = journal; }
         internal Func<ReconcileRequest, ReconcileAnswer> OnReconcile { get; set; }
+        internal Func<ImmutableArray<ExecutionBinding>> OnReadRetained { get; set; }
+        internal ImmutableArray<ExecutionBinding> Retained { get; set; } = ImmutableArray<ExecutionBinding>.Empty;
         internal List<ReconcileRequest> Requests { get; } = new List<ReconcileRequest>();
 
         public ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation)
@@ -88,6 +101,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _journal.Add("Reconcile " + request.Binding.ExecutionId);
             return OnReconcile(request);
         }
+
+        public ImmutableArray<ExecutionBinding> ReadRetainedBindings() { return OnReadRetained == null ? Retained : OnReadRetained(); }
     }
 
     internal sealed class ScriptedExclusion : IDispatchExclusion
