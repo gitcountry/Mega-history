@@ -60,15 +60,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public ReviewCounts Counts { get; }
     }
 
-    // [Constraint] how many rows each list holds, so a reader pages them with ReadReview; never the rows themselves.
+    // [Constraint] how many rows each qualified list holds, so a reader pages them with ReadReview; never the rows
+    //   themselves. Null preserves missing or unestablished legacy knowledge, never an invented zero.
     public sealed class ReviewCounts
     {
-        public ReviewCounts(long timeline, long index, long jobs, long triggers, long gaps) { Timeline = timeline; Index = index; Jobs = jobs; Triggers = triggers; Gaps = gaps; }
-        public long Timeline { get; }
-        public long Index { get; }
-        public long Jobs { get; }
-        public long Triggers { get; }
-        public long Gaps { get; }
+        public ReviewCounts(long? timeline, long? index, long? jobs, long? triggers, long? gaps) { Timeline = timeline; Index = index; Jobs = jobs; Triggers = triggers; Gaps = gaps; }
+        public long? Timeline { get; }
+        public long? Index { get; }
+        public long? Jobs { get; }
+        public long? Triggers { get; }
+        public long? Gaps { get; }
     }
 
     // [Constraint] the compact published overview: the spine (terminal and its typed basis, policy, completeness,
