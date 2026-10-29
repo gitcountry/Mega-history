@@ -71,6 +71,8 @@ Overview retains readiness, final, published overview or live summary, spine,
 terminal and typed basis, all frozen policy terms, counts and source/foundation
 digests. Live trigger count0 is the existing not-yet-derived ledger count,
 not proof that no trigger occurred.
+Qualified list counts that legacy data leaves missing or unestablished are JSON
+null; known Int64 counts remain decimal strings, including the known value "0".
 
 Rows retain the requested filter and actual Applied filter, Final,
 UnknownExcluded, continuation and every returned timeline/index/job/trigger/gap

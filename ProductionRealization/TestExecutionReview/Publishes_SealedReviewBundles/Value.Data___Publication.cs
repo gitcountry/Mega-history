@@ -124,11 +124,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
     //   keyed by Item).
     public sealed class IndexEntry
     {
-        public IndexEntry(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence, ImmutableArray<ItemUse> uses, SealedPayload payload, bool reviewCopy) { Item = item; Producer = producer; Occurrence = occurrence; Uses = uses; Payload = payload; ReviewCopy = reviewCopy; }
+        public IndexEntry(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence, ItemUseSummary useSummary, SealedPayload payload, bool reviewCopy) { Item = item; Producer = producer; Occurrence = occurrence; UseSummary = useSummary; Payload = payload; ReviewCopy = reviewCopy; }
         public EvidenceReference Item { get; }
         public ProducerRef Producer { get; }
         public SourceOccurrence Occurrence { get; }
-        public ImmutableArray<ItemUse> Uses { get; }
+        // [Constraint] complete-parent meaning under this qualified publication; uses remain original-ordinal pages,
+        //   not a reconstructed array or independent retention permission.
+        public ItemUseSummary UseSummary { get; }
         public SealedPayload Payload { get; }
         // [Constraint] ManifestEntry.ReviewCopy: true when the bundle holds a verified copy; false for a transient
         //   video input whose later retirement the reviewer should expect (it is covered by the verified video).

@@ -60,15 +60,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public ReviewCounts Counts { get; }
     }
 
-    // [Constraint] how many rows each list holds, so a reader pages them with ReadReview; never the rows themselves.
+    // [Constraint] how many rows each qualified list holds, so a reader pages them with ReadReview; never the rows
+    //   themselves. Null preserves missing or unestablished legacy knowledge, never an invented zero.
     public sealed class ReviewCounts
     {
-        public ReviewCounts(long timeline, long index, long jobs, long triggers, long gaps) { Timeline = timeline; Index = index; Jobs = jobs; Triggers = triggers; Gaps = gaps; }
-        public long Timeline { get; }
-        public long Index { get; }
-        public long Jobs { get; }
-        public long Triggers { get; }
-        public long Gaps { get; }
+        public ReviewCounts(long? timeline, long? index, long? jobs, long? triggers, long? gaps) { Timeline = timeline; Index = index; Jobs = jobs; Triggers = triggers; Gaps = gaps; }
+        public long? Timeline { get; }
+        public long? Index { get; }
+        public long? Jobs { get; }
+        public long? Triggers { get; }
+        public long? Gaps { get; }
     }
 
     // [Constraint] the compact published overview: the spine (terminal and its typed basis, policy, completeness,
@@ -148,6 +149,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     {
         public ReviewSlice(ReviewStatus status, ReviewFilter applied, bool final, ImmutableArray<TimelineEntry> timeline, ImmutableArray<IndexEntry> index, ImmutableArray<SealedJob> jobs, ImmutableArray<TriggerFact> triggers, ImmutableArray<EvidenceGap> gaps, int unknownExcluded, string continuation)
         { Status = status; Applied = applied; Final = final; Timeline = timeline; Index = index; Jobs = jobs; Triggers = triggers; Gaps = gaps; UnknownExcluded = unknownExcluded; Continuation = continuation; }
+        public ReviewSlice(ReviewStatus status, ReviewFilter applied, bool final, ImmutableArray<TimelineEntry> timeline,
+            ImmutableArray<IndexEntry> index, ImmutableArray<SealedJob> jobs, ImmutableArray<TriggerFact> triggers,
+            ImmutableArray<EvidenceGap> gaps, int unknownExcluded, string continuation, ReviewItemSource itemSource)
+        { Status = status; Applied = applied; Final = final; Timeline = timeline; Index = index; Jobs = jobs;
+            Triggers = triggers; Gaps = gaps; UnknownExcluded = unknownExcluded; Continuation = continuation;
+            ItemSource = itemSource; }
         public ReviewStatus Status { get; }
         // [Constraint] the selection actually applied, echoed as data (the disclosed selection); with Continuation it
         //   says this is a bounded slice, never the whole case.
@@ -157,6 +164,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public bool Final { get; }
         public ImmutableArray<TimelineEntry> Timeline { get; }
         public ImmutableArray<IndexEntry> Index { get; }
+        // [Constraint] for usable index headers, the exact source their complete parent/use summaries came from;
+        //   follow-up uses must use this context. It is retrieval context, not another V1 wire field or authority.
+        public ReviewItemSource ItemSource { get; }
         // [Constraint] the sealed jobs that pin any returned index entry (or match a trigger constraint), so job,
         //   trigger, window and frame links are traversable from the slice.
         public ImmutableArray<SealedJob> Jobs { get; }
