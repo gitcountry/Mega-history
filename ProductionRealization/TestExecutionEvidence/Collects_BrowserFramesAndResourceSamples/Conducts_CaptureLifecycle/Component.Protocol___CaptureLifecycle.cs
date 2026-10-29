@@ -403,6 +403,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     _standing.EndStep(CaptureStartSteps.Registered, reached);
                 }
             }
+            if (stale) return "authority";
             if (media && _standing.TryBeginStep(CaptureStartSteps.FramesStarted))
             {
                 bool reached = false;
