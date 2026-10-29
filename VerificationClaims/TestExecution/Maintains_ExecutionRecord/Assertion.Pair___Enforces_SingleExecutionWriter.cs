@@ -282,48 +282,59 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         {
             TimeSpan watchdog = TimeSpan.FromSeconds(20);
             SingleExecutionWriterOffer writer = _setup.ComposeWriter();
-            ExecutionRecordOffer record = _setup.ComposeRecord(writer);
-            ExecutionBinding stalledExecution = record.Activation.BindInvocation("inv-1");
-            ExecutionBinding otherExecution = record.Activation.BindInvocation("inv-2");
-            WriterGrant stalledGrant = Live(writer, record, stalledExecution, "inv-1");
-            WriterGrant otherGrant = Live(writer, record, otherExecution, "inv-2");
-            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
-            AdmitResult admitted = record.History.AdmitCommand(new AdmitRequest(stalledGrant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
-            Assert.Equal(AdmitStatus.Accepted, admitted.Status);
-
-            Task<IssueResult> stalled;
-            AdmitResult progressed;
-            using (FileOpenOplock oplock = FileOpenOplock.Open(_setup.HistoryFile(stalledExecution, "log")))
+            using (var delivery = new AdmissionDeliveryTail(writer.WriteTail))
             {
-                stalled = Task.Run(() => record.Effects.AuthorizeEffect(new IssueRequest(stalledGrant, admitted.Admission.Reference, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None));
-                Assert.True(oplock.WaitBreak(watchdog), "the commit's open of its log never reached the held file");
-                ReleaseResult owed = _setup.Release(writer, stalledGrant);
-                Assert.Equal(AuthorityReleaseStatus.Owed, owed.Status);
-                Assert.Equal(1, owed.Acting);
-                progressed = record.History.AdmitCommand(new AdmitRequest(otherGrant, ExecutionRecordSpecimen.Navigate("other-1", 3), ExecutionRecordSpecimen.Time(2100), _setup.Cut()), CancellationToken.None);
-                Assert.Equal(AdmitStatus.Accepted, progressed.Status);
-                Assert.False(stalled.IsCompleted, "the stalled commit returned while its native open was held");
-                oplock.Close();
-                Assert.True(stalled.Wait(watchdog), "the stalled commit did not return after the stall ended");
+                ExecutionRecordOffer record = _setup.ComposeRecord(delivery);
+                ExecutionBinding stalledExecution = record.Activation.BindInvocation("inv-1");
+                ExecutionBinding otherExecution = record.Activation.BindInvocation("inv-2");
+                WriterGrant stalledGrant = Live(writer, record, stalledExecution, "inv-1");
+                WriterGrant otherGrant = Live(writer, record, otherExecution, "inv-2");
+                ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+                AdmitResult admitted = record.History.AdmitCommand(new AdmitRequest(stalledGrant, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
+                Assert.Equal(AdmitStatus.Accepted, admitted.Status);
+
+                Task<IssueResult> stalled = null;
+                AdmitResult progressed;
+                delivery.ArmOplockAfterNextAdmission(_setup.HistoryFile(stalledExecution, "log"));
+                Exception primary = null;
+                try
+                {
+                    stalled = Task.Run(() => record.Effects.AuthorizeEffect(new IssueRequest(stalledGrant, admitted.Admission.Reference, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None));
+                    Assert.True(delivery.WaitOplockBreak(watchdog), "the commit's open of its log never reached the held file");
+                    ReleaseResult owed = _setup.Release(writer, stalledGrant);
+                    Assert.Equal(AuthorityReleaseStatus.Owed, owed.Status);
+                    Assert.Equal(1, owed.Acting);
+                    progressed = record.History.AdmitCommand(new AdmitRequest(otherGrant, ExecutionRecordSpecimen.Navigate("other-1", 3), ExecutionRecordSpecimen.Time(2100), _setup.Cut()), CancellationToken.None);
+                    Assert.Equal(AdmitStatus.Accepted, progressed.Status);
+                    Assert.False(stalled.IsCompleted, "the stalled commit returned while its native open was held");
+                    delivery.CloseOplock();
+                    Assert.True(stalled.Wait(watchdog), "the stalled commit did not return after the stall ended");
+                }
+                catch (Exception failure) { primary = failure; throw; }
+                finally
+                {
+                    delivery.CloseOplock();
+                    JoinIssue(stalled, watchdog, primary);
+                }
+                Assert.Equal(IssueStatus.FreshIssued, stalled.Result.Status);
+
+                IWriteTail tail;
+                Assert.Equal(BeginTailStatus.Closed, writer.WriteTail.BeginTail(new BeginTailRequest(stalledGrant), out tail));
+                Assert.Null(tail);
+                long revision = stalled.Result.Issuance.IssuedRevision;
+                Assert.Equal(AdmitStatus.StaleAuthority, record.History.AdmitCommand(new AdmitRequest(stalledGrant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(3000), _setup.Cut()), CancellationToken.None).Status);
+                Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, stalledGrant).Status);
+                Assert.Equal(BeginTailStatus.Closed, writer.WriteTail.BeginTail(new BeginTailRequest(stalledGrant), out tail));
+                Assert.Equal(AdmitStatus.StaleAuthority, record.History.AdmitCommand(new AdmitRequest(stalledGrant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(3100), _setup.Cut()), CancellationToken.None).Status);
+
+                ReadExecutionResult read = _setup.Read(_setup.ComposeRecord(_setup.ComposeWriter()).Read, stalledExecution, ExecutionReadSelection.ForCommands(), revision, "");
+                Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+                Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+                Assert.Equal(revision, read.Page.Pin.Revision);
+                Assert.Single(read.Page.Commands.Items);
+                Assert.Equal(CommandStage.Issued, read.Page.Commands.Items[0].Stage);
+                Assert.Equal(ReadExecutionStatus.Ready, _setup.Read(record.Read, otherExecution, ExecutionReadSelection.ForSummary(), progressed.Admission.Revision, "").Status);
             }
-            Assert.Equal(IssueStatus.FreshIssued, stalled.Result.Status);
-
-            IWriteTail tail;
-            Assert.Equal(BeginTailStatus.Closed, writer.WriteTail.BeginTail(new BeginTailRequest(stalledGrant), out tail));
-            Assert.Null(tail);
-            long revision = stalled.Result.Issuance.IssuedRevision;
-            Assert.Equal(AdmitStatus.StaleAuthority, record.History.AdmitCommand(new AdmitRequest(stalledGrant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(3000), _setup.Cut()), CancellationToken.None).Status);
-            Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, stalledGrant).Status);
-            Assert.Equal(BeginTailStatus.Closed, writer.WriteTail.BeginTail(new BeginTailRequest(stalledGrant), out tail));
-            Assert.Equal(AdmitStatus.StaleAuthority, record.History.AdmitCommand(new AdmitRequest(stalledGrant, ExecutionRecordSpecimen.Navigate("line-2", 4), ExecutionRecordSpecimen.Time(3100), _setup.Cut()), CancellationToken.None).Status);
-
-            ReadExecutionResult read = _setup.Read(_setup.ComposeRecord(_setup.ComposeWriter()).Read, stalledExecution, ExecutionReadSelection.ForCommands(), revision, "");
-            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
-            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
-            Assert.Equal(revision, read.Page.Pin.Revision);
-            Assert.Single(read.Page.Commands.Items);
-            Assert.Equal(CommandStage.Issued, read.Page.Commands.Items[0].Stage);
-            Assert.Equal(ReadExecutionStatus.Ready, _setup.Read(record.Read, otherExecution, ExecutionReadSelection.ForSummary(), progressed.Admission.Revision, "").Status);
         }
 
         // [Constraint] 248 case 1: a landed lost reply leaves this record instance remembering an own unsettled
@@ -523,63 +534,89 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         public void PreIssuanceFailure_AfterAnUnestablishedIssuanceThatDidNotLand_CompletesWithNoIssuance()
         {
             SingleExecutionWriterOffer writer = _setup.ComposeWriter();
-            ExecutionRecordOffer record = _setup.ComposeRecord(writer);
-            ExecutionBinding binding = record.Activation.BindInvocation("inv-1");
-            WriterGrant live = Live(writer, record, binding);
-            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
-            AdmitResult admitted = record.History.AdmitCommand(new AdmitRequest(live, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
-            Assert.Equal(AdmitStatus.Accepted, admitted.Status);
-            var lost = new LostReply(_setup, binding, live, admitted.Admission.Reference, meaning);
-            string head = _setup.HistoryFile(binding, "head");
-            byte[] prior = File.ReadAllBytes(head);
-            var noIssuance = new ResultRequest(live, lost.Command, null, ExecutionRecordSpecimen.PreIssuanceFailure(5000, false), _setup.Cut());
+            using (var delivery = new AdmissionDeliveryTail(writer.WriteTail))
+            {
+                ExecutionRecordOffer record = _setup.ComposeRecord(delivery);
+                ExecutionBinding binding = record.Activation.BindInvocation("inv-1");
+                WriterGrant live = Live(writer, record, binding);
+                ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+                AdmitResult admitted = record.History.AdmitCommand(new AdmitRequest(live, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
+                Assert.Equal(AdmitStatus.Accepted, admitted.Status);
+                var lost = new LostReply(_setup, binding, live, admitted.Admission.Reference, meaning);
+                string head = _setup.HistoryFile(binding, "head");
+                byte[] prior = File.ReadAllBytes(head);
+                var noIssuance = new ResultRequest(live, lost.Command, null, ExecutionRecordSpecimen.PreIssuanceFailure(5000, false), _setup.Cut());
 
-            IssueResult unestablished;
-            ResultAnswer unreadable;
-            FileStream holder = null;
+                IssueResult unestablished;
+                ResultAnswer unreadable;
+                FileStream holder = null;
+                try
+                {
+                    delivery.ArmOplockAfterNextAdmission(_setup.HistoryFile(binding, "log"));
+                    Task<IssueResult> issuing = null;
+                    Exception primary = null;
+                    try
+                    {
+                        issuing = Task.Run(() => record.Effects.AuthorizeEffect(lost.Request(live, _setup.Cut()), CancellationToken.None));
+                        Assert.True(delivery.WaitOplockBreak(Watchdog), "the issuing commit never opened its log");
+                        holder = new FileStream(head, FileMode.Open, FileAccess.Read, FileShare.None);
+                        delivery.CloseOplock();
+                        Assert.True(issuing.Wait(Watchdog), "the issuing commit did not return");
+                        unestablished = issuing.Result;
+                    }
+                    catch (Exception failure) { primary = failure; throw; }
+                    finally
+                    {
+                        delivery.CloseOplock();
+                        JoinIssue(issuing, Watchdog, primary);
+                    }
+                    unreadable = record.History.RecordCommandResult(noIssuance, CancellationToken.None);
+                }
+                finally
+                {
+                    if (holder != null) holder.Dispose();
+                }
+                Assert.Equal(IssueStatus.Uncertain, unestablished.Status);
+                Assert.Null(unestablished.Issuance);
+                Assert.True(File.Exists(_setup.HistoryFile(binding, "head.tmp")), "the rename did not fail, so nothing was unestablished");
+                Assert.Equal(ResultStatus.Unavailable, unreadable.Status);
+                Assert.Null(unreadable.Receipt);
+                Assert.True(prior.SequenceEqual(File.ReadAllBytes(head)), "the issuance's head was published");
+
+                ResultAnswer failed = record.History.RecordCommandResult(noIssuance, CancellationToken.None);
+                Assert.Equal(ResultStatus.Accepted, failed.Status);
+                Assert.Equal(CommandStage.Completed, failed.Receipt.Fact.Stage);
+                Assert.Null(failed.Receipt.Fact.Issuance);
+                Assert.Equal(ObjectiveResultKind.Failed, failed.Receipt.Fact.Result.Kind);
+                Assert.True(failed.Receipt.TerminalElected);
+                IssueResult later = record.Effects.AuthorizeEffect(lost.Request(live, _setup.Cut()), CancellationToken.None);
+                Assert.Equal(IssueStatus.Refused, later.Status);
+                Assert.Equal(RefusalExplanation.Closed, later.Refusal);
+
+                ReadExecutionResult read = _setup.Read(_setup.ComposeRecord(_setup.ComposeWriter()).Read, binding, ExecutionReadSelection.ForCommands(), 0, "");
+                Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+                Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+                ReadExecutionResult readHeader = _setup.Read(_setup.ComposeRecord(_setup.ComposeWriter()).Read, binding, ExecutionReadSelection.ForSummary(), 0, "", read.Page.Pin);
+                Assert.Equal(ReadExecutionStatus.Ready, readHeader.Status);
+                CommandFact stored = read.Page.Commands.Items.Single();
+                Assert.Equal(CommandStage.Completed, stored.Stage);
+                Assert.Null(stored.Issuance);
+                Assert.Equal(TerminalOutcome.Failed, readHeader.Page.Summary.Terminal.Outcome);
+            }
+        }
+
+        private static void JoinIssue(Task<IssueResult> task, TimeSpan watchdog, Exception primary)
+        {
+            if (task == null) return;
             try
             {
-                using (FileOpenOplock oplock = FileOpenOplock.Open(_setup.HistoryFile(binding, "log")))
-                {
-                    Task<IssueResult> issuing = Task.Run(() => record.Effects.AuthorizeEffect(lost.Request(live, _setup.Cut()), CancellationToken.None));
-                    Assert.True(oplock.WaitBreak(Watchdog), "the issuing commit never opened its log");
-                    holder = new FileStream(head, FileMode.Open, FileAccess.Read, FileShare.None);
-                    oplock.Close();
-                    Assert.True(issuing.Wait(Watchdog), "the issuing commit did not return");
-                    unestablished = issuing.Result;
-                }
-                unreadable = record.History.RecordCommandResult(noIssuance, CancellationToken.None);
+                if (!task.Wait(watchdog)) throw new InvalidOperationException("owned issue task did not join after its oplock closed");
             }
-            finally
+            catch (Exception cleanup)
             {
-                if (holder != null) holder.Dispose();
+                if (primary != null) throw new AggregateException("owned issue cleanup failed beside the original assertion", primary, cleanup);
+                throw;
             }
-            Assert.Equal(IssueStatus.Uncertain, unestablished.Status);
-            Assert.Null(unestablished.Issuance);
-            Assert.True(File.Exists(_setup.HistoryFile(binding, "head.tmp")), "the rename did not fail, so nothing was unestablished");
-            Assert.Equal(ResultStatus.Unavailable, unreadable.Status);
-            Assert.Null(unreadable.Receipt);
-            Assert.True(prior.SequenceEqual(File.ReadAllBytes(head)), "the issuance's head was published");
-
-            ResultAnswer failed = record.History.RecordCommandResult(noIssuance, CancellationToken.None);
-            Assert.Equal(ResultStatus.Accepted, failed.Status);
-            Assert.Equal(CommandStage.Completed, failed.Receipt.Fact.Stage);
-            Assert.Null(failed.Receipt.Fact.Issuance);
-            Assert.Equal(ObjectiveResultKind.Failed, failed.Receipt.Fact.Result.Kind);
-            Assert.True(failed.Receipt.TerminalElected);
-            IssueResult later = record.Effects.AuthorizeEffect(lost.Request(live, _setup.Cut()), CancellationToken.None);
-            Assert.Equal(IssueStatus.Refused, later.Status);
-            Assert.Equal(RefusalExplanation.Closed, later.Refusal);
-
-            ReadExecutionResult read = _setup.Read(_setup.ComposeRecord(_setup.ComposeWriter()).Read, binding, ExecutionReadSelection.ForCommands(), 0, "");
-            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
-            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
-            ReadExecutionResult readHeader = _setup.Read(_setup.ComposeRecord(_setup.ComposeWriter()).Read, binding, ExecutionReadSelection.ForSummary(), 0, "", read.Page.Pin);
-            Assert.Equal(ReadExecutionStatus.Ready, readHeader.Status);
-            CommandFact stored = read.Page.Commands.Items.Single();
-            Assert.Equal(CommandStage.Completed, stored.Stage);
-            Assert.Null(stored.Issuance);
-            Assert.Equal(TerminalOutcome.Failed, readHeader.Page.Summary.Terminal.Outcome);
         }
 
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
