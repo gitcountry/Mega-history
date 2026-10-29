@@ -40,7 +40,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Machine = new ScriptedMachine();
             Admission = new ScriptedAdmission();
             Self = new ScriptedSelf();
-            Attempt = new EncodingAttempt(Admission, Jobs, Read, History, encoder ?? Encoder, Machine, Self, scratchRoot, clock, PageBudget, WorkBudget);
+            Attempt = new EncodingAttempt(Admission, Jobs, Read, History, encoder ?? Encoder, Machine, Self, scratchRoot, clock, PageBudget, WorkBudget, InventoryPageBudget, InventoryWorkBudget);
         }
 
         internal TimeProvider Clock { get; }
@@ -56,6 +56,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal EncodingAttempt Attempt { get; }
         internal ExecutionReadPageBudget PageBudget { get; } = new ExecutionReadPageBudget(1, 64 * 1024);
         internal ExecutionReadWorkBudget WorkBudget { get; } = new ExecutionReadWorkBudget(1024 * 1024, 64);
+        internal SourceReadPageBudget InventoryPageBudget { get; } = new SourceReadPageBudget(1, 64 * 1024);
+        internal SourceReadWorkBudget InventoryWorkBudget { get; } = new SourceReadWorkBudget(1024 * 1024);
 
         internal static JobRef Job(string executionId, string jobId)
         {

@@ -15,9 +15,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     {
         // [Constraint] the encoding attempt with its Media Foundation encoder Mechanism, offered as the box's video
         //   processing and, to the box composition only, as the retirement of the encoder's native tail.
-        public static void Create(IEncodingAdmission admission, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IHostObservation observation, IOwnedProcessRead owned, string scratchRoot, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, out IVideoProcessing processing, out IVideoRetirement retirement)
+        public static void Create(IEncodingAdmission admission, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IHostObservation observation, IOwnedProcessRead owned, string scratchRoot, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, out IVideoProcessing processing, out IVideoRetirement retirement)
         {
-            EncodingAttempt unit = new EncodingAttempt(admission, jobs, evidence, history, new MediaFoundationEncoder(scratchRoot, evidence, time), observation, owned, scratchRoot, time, readPageBudget, readWorkBudget);
+            EncodingAttempt unit = new EncodingAttempt(admission, jobs, evidence, history, new MediaFoundationEncoder(scratchRoot, evidence, time), observation, owned, scratchRoot, time, readPageBudget, readWorkBudget, inventoryPageBudget, inventoryWorkBudget);
             processing = unit;
             retirement = unit;
         }

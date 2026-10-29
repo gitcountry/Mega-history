@@ -11,13 +11,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public sealed class EvidenceVideosOptions
     {
-        public EvidenceVideosOptions(string scratchRoot, string exclusionDirectory, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget)
-        { ScratchRoot = scratchRoot; ExclusionDirectory = exclusionDirectory; Time = time; ReadPageBudget = readPageBudget; ReadWorkBudget = readWorkBudget; }
+        public EvidenceVideosOptions(string scratchRoot, string exclusionDirectory, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget)
+        { ScratchRoot = scratchRoot; ExclusionDirectory = exclusionDirectory; Time = time; ReadPageBudget = readPageBudget; ReadWorkBudget = readWorkBudget; InventoryPageBudget = inventoryPageBudget; InventoryWorkBudget = inventoryWorkBudget; }
         public string ScratchRoot { get; }
         public string ExclusionDirectory { get; }
         public TimeProvider Time { get; }
         public ExecutionReadPageBudget ReadPageBudget { get; }
         public ExecutionReadWorkBudget ReadWorkBudget { get; }
+        public SourceReadPageBudget InventoryPageBudget { get; }
+        public SourceReadWorkBudget InventoryWorkBudget { get; }
     }
 
     // [Constraint] video processing for the obligations owner, and the retirement of its native tail for the process
@@ -40,7 +42,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
             Admits_EncodingByHostCapacity.IEncodingAdmission admission = Admits_EncodingByHostCapacity.UnitFactory.Create(options.ExclusionDirectory, time);
             IVideoProcessing processing;
             IVideoRetirement retirement;
-            Encodes_AcceptedJobFrames.UnitFactory.Create(admission, jobs, evidence, history, observation, owned, options.ScratchRoot, time, options.ReadPageBudget, options.ReadWorkBudget, out processing, out retirement);
+            Encodes_AcceptedJobFrames.UnitFactory.Create(admission, jobs, evidence, history, observation, owned, options.ScratchRoot, time, options.ReadPageBudget, options.ReadWorkBudget, options.InventoryPageBudget, options.InventoryWorkBudget, out processing, out retirement);
             return new EvidenceVideosOffer(processing, retirement);
         }
     }
