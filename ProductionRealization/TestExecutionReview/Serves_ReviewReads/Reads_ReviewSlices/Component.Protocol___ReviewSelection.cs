@@ -223,8 +223,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 bool began = false;
                 while (!Ended(cut, cancellation))
                 {
-                    ReviewItemUsesPage page = ItemUsesAdmitted(new ReadReviewItemUsesRequest(source.Binding, origin,
-                        entry.Item, from, 1, _limits.MaxPagePayloadBytes, cut), cancellation);
+                    ReviewItemUsesPage page = KnownItemUsesPage(new ReadReviewItemUsesRequest(source.Binding, origin,
+                        entry.Item, from, 1, _limits.MaxPagePayloadBytes, cut), summary, entry.Item, origin, cancellation);
                     if (page.Status == ReviewItemUsesStatus.Missing || page.Status == ReviewItemUsesStatus.Unknown)
                     {
                         if (began) return ReviewStatus.Unavailable;

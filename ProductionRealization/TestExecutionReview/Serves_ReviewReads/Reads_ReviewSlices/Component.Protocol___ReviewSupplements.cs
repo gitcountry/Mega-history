@@ -126,6 +126,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     page.Items[0] == null || !ReviewBindings.Item(page.Items[0].Item, request.ParentItem)) return Uses(ReviewItemUsesStatus.Unavailable);
                 summary = page.Items[0].UseSummary; parent = page.Items[0].Item; source = new ReviewItemSource(page.Pin);
             }
+            return KnownItemUsesPage(request, summary, parent, source, cancellation);
+        }
+
+        private ReviewItemUsesPage KnownItemUsesPage(ReadReviewItemUsesRequest request, ItemUseSummary summary,
+            EvidenceReference parent, ReviewItemSource source, CancellationToken cancellation)
+        {
             if (summary == null || !ReviewBindings.Item(summary.Item, parent) || summary.Count < 0) return Uses(ReviewItemUsesStatus.Unavailable);
             // [Constraint] preserve the original header's Unknown/null knowledge. A separately qualified exact
             //   use block may still establish actual rows; its enumeration never rewrites that original summary.

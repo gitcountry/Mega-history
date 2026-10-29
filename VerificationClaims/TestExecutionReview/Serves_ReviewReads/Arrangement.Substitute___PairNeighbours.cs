@@ -28,9 +28,20 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         {
             var activation = new ActivationSnapshot(_binding, "invocation-pair", new ExternalReferences("run-p", "test-p", null), new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), _policy, null,
                 InventoryPairSetup.Time(1), 1, "meaning-pair", 3);
-            var snapshot = new ExecutionSnapshot(activation, Revision, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, Terminal, Closure);
-            return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+            var pin = new ExecutionHistoryPin(_binding, Revision, Revision * 100,
+                Revision.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
+            if (request.Selection.Kind == ExecutionReadKind.Summary)
+                return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
+                    new ExecutionSummary(activation, Terminal, Closure, 0, 0, 0, null, false)));
+            if (request.Selection.Kind == ExecutionReadKind.CommandsPage)
+                return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
+                    new CommandReadPage(ImmutableArray<CommandFact>.Empty, ExecutionPageEnd.Complete, null)));
+            if (request.Selection.Kind == ExecutionReadKind.LifecyclePage)
+                return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
+                    new LifecycleReadPage(ImmutableArray<LifecycleFact>.Empty, ExecutionPageEnd.Complete, null)));
+            throw new InvalidOperationException("pair history selection not scripted");
         }
+        public void ReleaseRead(ExecutionReadCursor cursor) { }
     }
 
     // [Constraint] not the record's catalog: one complete clean page listing the one binding.
@@ -52,8 +63,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
     //   answers Absent and every other publication read throws.
     internal sealed class AbsentPublication : IPublicationRead
     {
-        public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation) { return new PublicationAnswer(PublicationReadStatus.Absent, null, null); }
+        public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation)
+        { return new PublicationAnswer(PublicationReadStatus.Absent, null, null, null, PublicationReadIssue.None); }
         public FoundationAnswer ReadFoundation(ReadPublicationRequest request, CancellationToken cancellation) { throw new InvalidOperationException("nothing was published"); }
+        public PublicationPageAnswer ReadPublicationPage(ReadPublicationPageRequest request, CancellationToken cancellation)
+        { throw new InvalidOperationException("nothing was published"); }
+        public void ReleasePublicationRead(PublicationReadCursor cursor) { }
         public SeriesAnswer ReadPublishedSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new InvalidOperationException("nothing was published"); }
         public PayloadAnswer ReadPublishedPayload(PayloadRequest request, CancellationToken cancellation) { throw new InvalidOperationException("nothing was published"); }
     }
