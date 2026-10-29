@@ -1,151 +1,380 @@
-// ◆ Explicit V1 JSON over the existing typed offline-read values; no object discovery or new fact authority.
+// ◆ Explicit V1 encoding and exclusive complete-document staging; retrieval stays with Entry.
 using System;
+using System.Buffers;
 using System.Collections.Immutable;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Text;
-using System.Text.Json;
+using System.Security.Cryptography;
+using System.Text.Encodings.Web;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] FORMAT-JSON-V1 is the representation contract. Each known shape is written explicitly from
-    //   the original value. Recorded measurements keep raw values for every disposition; arrays keep default,
-    //   empty and null entries. Control cuts/input digests are excluded as declared; payload bytes use the actual
-    //   checked operator file, never a second inline identity. This technology owns only method-local memory;
-    //   it performs no filesystem/native submission, starts no activity and retains no caller capability.
-    // [Constraint] Keep Utf8JsonWriter's default ASCII-escaping encoder. Console uses the inherited encoding;
-    //   ASCII bytes preserve V1 text under supported Windows OEM output encodings without changing text mode.
-    internal sealed class ReviewJson : IReviewJson
+    // [Constraint] FORMAT-JSON-V1 is written from the original typed values, without object discovery or a
+    //   document-sized string/array. One instance owns at most one measurement or one fresh exclusive stage.
+    //   The same encoding establishes the exact stage length/digest, rather than a separate size estimator.
+    //   Buffer sizes are explicit composition inputs; source DTOs retained by Entry are additional caller state.
+    //   The default BCL JavaScript encoder receives bounded spans only. ASCII escapes preserve JSON under inherited
+    //   Windows console encodings; malformed UTF16 keeps the whole original value's exact LE base64 representation.
+    internal sealed class ReviewOutput : IReviewOutput
     {
-        public string Locate(Mega.TestExecutionReview.Serves_ReviewReads.LocateRequest request, Mega.TestExecutionReview.Serves_ReviewReads.LocateAnswer answer, int exit)
+        private readonly int _segmentCharacters;
+        private readonly int _copyBufferBytes;
+        private readonly char[] _characters;
+        private readonly byte[] _bytes;
+        private JsonTokens _writer;
+        private FileStream _stage;
+        private SHA256 _hash;
+        private long _length;
+        private long? _expectedBytes;
+        private string _expectedDigest;
+        private bool _complete;
+        private bool _outputAttempted;
+        private bool _active;
+        private readonly bool _json;
+
+        internal ReviewOutput(bool json, int segmentCharacters, int copyBufferBytes)
         {
-            using (var stream = new MemoryStream())
+            if (segmentCharacters < 3 || copyBufferBytes < 4)
+                throw new ArgumentException("positive fixed output buffers required");
+            int escaped = checked(segmentCharacters * 6);
+            _segmentCharacters = segmentCharacters; _copyBufferBytes = copyBufferBytes;
+            _json = json;
+            _characters = new char[escaped]; _bytes = new byte[Math.Max(escaped, copyBufferBytes)];
+        }
+
+        public bool OutputAttempted { get { return _outputAttempted; } }
+        public bool IsJson { get { return _json; } }
+
+        public void Begin(long? measuredBytes, string measuredDigest)
+        {
+            if (_active || _stage != null || _hash != null || _outputAttempted)
+                throw new InvalidOperationException("a document is already owned or stdout was attempted");
+            if (measuredBytes.HasValue != (measuredDigest != null) || measuredBytes < 0)
+                throw new ArgumentException("measurement length and digest must be supplied together");
+            _expectedBytes = measuredBytes; _expectedDigest = measuredDigest; _length = 0; _complete = false;
+            try
             {
-                using (var writer = new Utf8JsonWriter(stream))
+                _hash = SHA256.Create();
+                if (measuredBytes.HasValue)
                 {
-                    Begin(writer, "locate");
-                    writer.WritePropertyName("request"); WriteLocateRequest(writer, request);
-                    writer.WriteNumber("entryExit", exit);
-                    writer.WritePropertyName("answer"); WriteLocateAnswer(writer, answer);
-                    writer.WriteEndObject(); writer.Flush();
+                    string path = Path.Combine(Path.GetTempPath(), "mega-review-" + Guid.NewGuid().ToString("N") + ".json");
+                    _stage = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
+                        _copyBufferBytes, FileOptions.SequentialScan | FileOptions.DeleteOnClose);
                 }
-                return new UTF8Encoding(false, true).GetString(stream.ToArray());
+                _writer = _json ? new JsonTokens(this) : null; _active = true;
+            }
+            catch { Abandon(); throw; }
+        }
+
+        public void Complete(out long bytes, out string digest)
+        {
+            if (!_active || _json && (_writer == null || !_writer.IsComplete)) throw new InvalidOperationException("incomplete review document");
+            if (_json) WriteAscii("\r\n"); else WriteText("\r\n");
+            _hash.TransformFinalBlock(new byte[0], 0, 0);
+            digest = BitConverter.ToString(_hash.Hash).Replace("-", "").ToLowerInvariant(); bytes = _length;
+            _hash.Dispose(); _hash = null; _writer = null; _active = false;
+            if (_expectedBytes.HasValue && (bytes != _expectedBytes.Value || !string.Equals(digest, _expectedDigest, StringComparison.Ordinal)))
+                throw new InvalidDataException("the measured source encoding changed before publication");
+            if (_stage != null) { _stage.Flush(); _complete = true; }
+        }
+
+        public void Publish()
+        {
+            if (_stage == null || !_complete || _outputAttempted) throw new InvalidOperationException("no complete staged document");
+            _stage.Position = 0;
+            if (!_json) { PublishText(); return; }
+            Stream output = Console.OpenStandardOutput();
+            int read;
+            while ((read = _stage.Read(_bytes, 0, _copyBufferBytes)) != 0)
+            {
+                // [Constraint] Write may publish a prefix before throwing. Set this before the first attempt.
+                _outputAttempted = true;
+                output.Write(_bytes, 0, read);
+            }
+            output.Flush();
+        }
+
+        private void PublishText()
+        {
+            int held = 0;
+            int chunk = (int)Math.Min(_copyBufferBytes, 2L * _characters.Length);
+            while (true)
+            {
+                int read = _stage.Read(_bytes, held, chunk - held);
+                if (read == 0) { if (held != 0) throw new InvalidDataException("odd UTF16 stage"); break; }
+                int total = held + read, completeBytes = total - total % 2;
+                if (completeBytes >= 2 && _stage.Position < _stage.Length &&
+                    char.IsHighSurrogate((char)(_bytes[completeBytes - 2] | _bytes[completeBytes - 1] << 8)))
+                    completeBytes -= 2;
+                int count = completeBytes / 2;
+                for (int i = 0; i < count; i++) _characters[i] = (char)(_bytes[2 * i] | _bytes[2 * i + 1] << 8);
+                held = total - completeBytes;
+                for (int i = 0; i < held; i++) _bytes[i] = _bytes[completeBytes + i];
+                if (count != 0) { _outputAttempted = true; Console.Out.Write(_characters, 0, count); }
+            }
+            Console.Out.Flush();
+        }
+
+        public void Abandon()
+        {
+            _writer = null; _complete = false; _active = false;
+            try { if (_hash != null) { _hash.Dispose(); _hash = null; } }
+            finally { if (_stage != null) { _stage.Dispose(); _stage = null; } }
+        }
+
+        private void WriteAscii(string text)
+        {
+            for (int from = 0; from < text.Length;)
+            {
+                int count = Math.Min(text.Length - from, _bytes.Length);
+                for (int i = 0; i < count; i++)
+                { char c = text[from + i]; if (c > 127) throw new InvalidDataException("non-ASCII token"); _bytes[i] = (byte)c; }
+                WriteBytes(count); from += count;
+            }
+        }
+        private void WriteCharacters(int count)
+        {
+            for (int i = 0; i < count; i++)
+            { char c = _characters[i]; if (c > 127) throw new InvalidDataException("encoder did not escape Unicode"); _bytes[i] = (byte)c; }
+            WriteBytes(count);
+        }
+        private void WriteBytes(int count)
+        {
+            long next = checked(_length + count);
+            if (_expectedBytes.HasValue && next > _expectedBytes.Value) throw new IOException("document exceeds its measured stage reservation");
+            if (_stage != null) _stage.Write(_bytes, 0, count);
+            _hash.TransformBlock(_bytes, 0, count, null, 0); _length = next;
+        }
+
+        private void WriteText(IEnumerable<string> parts)
+        { foreach (string part in parts) WriteText(part); }
+        private void WriteText(string text)
+        {
+            if (text == null) return;
+            for (int from = 0; from < text.Length;)
+            {
+                int count = Math.Min(_segmentCharacters, text.Length - from);
+                for (int i = 0; i < count; i++) { char c = text[from + i]; _bytes[2 * i] = (byte)c; _bytes[2 * i + 1] = (byte)(c >> 8); }
+                WriteBytes(count * 2); from += count;
             }
         }
 
-        public string Overview(Mega.TestExecutionReview.Serves_ReviewReads.OpenReviewRequest request, Mega.TestExecutionReview.Serves_ReviewReads.ReviewAnswer answer, int exit)
+        public void LocateStart(LocateRequest request, LocateAnswer answer, int exit)
         {
-            using (var stream = new MemoryStream())
-            {
-                using (var writer = new Utf8JsonWriter(stream))
-                {
-                    Begin(writer, "overview");
-                    writer.WritePropertyName("request"); WriteOpenReviewRequest(writer, request);
-                    writer.WriteNumber("entryExit", exit);
-                    writer.WritePropertyName("answer"); WriteReviewAnswer(writer, answer);
-                    writer.WriteEndObject(); writer.Flush();
-                }
-                return new UTF8Encoding(false, true).GetString(stream.ToArray());
-            }
+            if (!_json) { WriteText(ReviewText.LocateStart(answer)); return; }
+            JsonTokens writer = _writer; Begin(writer, "locate");
+            writer.WritePropertyName("request"); WriteLocateRequest(writer, request); writer.WriteNumber("entryExit", exit);
+            writer.WritePropertyName("answer");
+            if (answer == null) { writer.WriteNullValue(); return; }
+            writer.WriteStartObject(); writer.WriteString("status", answer.Status.ToString()); writer.WritePropertyName("items");
+            if (answer.Items.IsDefault) writer.WriteNullValue(); else writer.WriteStartArray();
         }
-
-        public string Rows(Mega.TestExecutionReview.Serves_ReviewReads.ReadReviewRequest request, Mega.TestExecutionReview.Serves_ReviewReads.ReviewSlice answer, int exit)
+        public void LocatedStart(LocatedExecution value, bool failureItemsPresent)
         {
-            using (var stream = new MemoryStream())
-            {
-                using (var writer = new Utf8JsonWriter(stream))
-                {
-                    Begin(writer, "rows");
-                    writer.WritePropertyName("request"); WriteReadReviewRequest(writer, request);
-                    writer.WriteNumber("entryExit", exit);
-                    writer.WritePropertyName("answer"); WriteReviewSlice(writer, answer);
-                    writer.WriteEndObject(); writer.Flush();
-                }
-                return new UTF8Encoding(false, true).GetString(stream.ToArray());
-            }
+            if (!_json) { WriteText(ReviewText.Located(value)); return; }
+            JsonTokens writer = _writer;
+            if (value == null) { writer.WriteNullValue(); return; }
+            writer.WriteStartObject(); writer.WritePropertyName("item"); WriteCatalogItem(writer, value.Item);
+            writer.WritePropertyName("readiness"); ReadinessStart(writer, value.Readiness, failureItemsPresent);
         }
-
-        public string Series(Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ReadSeriesRequest request, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SeriesAnswer answer, int exit)
+        public void LocatedEnd(LocatedExecution value, bool failureItemsPresent)
         {
-            using (var stream = new MemoryStream())
-            {
-                using (var writer = new Utf8JsonWriter(stream))
-                {
-                    Begin(writer, "series");
-                    writer.WritePropertyName("request"); WriteReadSeriesRequest(writer, request);
-                    writer.WriteNumber("entryExit", exit);
-                    writer.WritePropertyName("answer"); WriteSeriesAnswer(writer, answer);
-                    writer.WriteEndObject(); writer.Flush();
-                }
-                return new UTF8Encoding(false, true).GetString(stream.ToArray());
-            }
+            if (!_json) return;
+            if (value == null) return;
+            ReadinessEnd(_writer, value.Readiness, failureItemsPresent); _writer.WriteEndObject();
         }
-
-        public string Evidence(ReviewEvidenceRequest request, ReviewEvidenceAnswer answer, string outputPath,
+        public void LocateEnd(LocateAnswer answer)
+        {
+            if (!_json) { WriteText(ReviewText.LocateEnd(answer)); return; }
+            if (answer != null)
+            {
+                if (!answer.Items.IsDefault) _writer.WriteEndArray();
+                _writer.WritePropertyName("traversalComplete"); _writer.WriteBooleanValue(answer.TraversalComplete);
+                _writer.WritePropertyName("continuation"); WriteCatalogContinuation(_writer, answer.Continuation); _writer.WriteEndObject();
+            }
+            _writer.WriteEndObject();
+        }
+        public void OverviewStart(OpenReviewRequest request, ReviewAnswer answer, int exit, bool failureItemsPresent)
+        {
+            if (!_json) { WriteText(ReviewText.OverviewStart(answer)); return; }
+            JsonTokens writer = _writer; Begin(writer, "overview");
+            writer.WritePropertyName("request"); WriteOpenReviewRequest(writer, request); writer.WriteNumber("entryExit", exit);
+            writer.WritePropertyName("answer");
+            if (answer == null) { writer.WriteNullValue(); return; }
+            writer.WriteStartObject(); writer.WriteString("status", answer.Status.ToString()); writer.WritePropertyName("readiness");
+            ReadinessStart(writer, answer.Readiness, failureItemsPresent);
+        }
+        public void OverviewSpine(ReviewAnswer answer, bool failureItemsPresent, bool coveragePresent)
+        {
+            if (!_json) { WriteText(ReviewText.OverviewSpine(answer)); return; }
+            if (answer == null) return;
+            JsonTokens writer = _writer; ReadinessEnd(writer, answer.Readiness, failureItemsPresent);
+            writer.WritePropertyName("overview");
+            ReviewOverview value = answer.Overview;
+            if (value == null) { writer.WriteNullValue(); return; }
+            writer.WriteStartObject(); writer.WritePropertyName("spine");
+            ExecutionSpine spine = value.Spine;
+            if (spine == null) { writer.WriteNullValue(); return; }
+            writer.WriteStartObject(); writer.WritePropertyName("executionId"); WriteText(writer, spine.ExecutionId);
+            writer.WritePropertyName("externalReferences"); WriteExternalReferences(writer, spine.ExternalReferences);
+            writer.WritePropertyName("terminal"); WriteTerminalSnapshot(writer, spine.Terminal);
+            writer.WritePropertyName("series"); WriteSampleSeriesReference(writer, spine.Series);
+            writer.WritePropertyName("policy"); WriteFrozenPolicyResolution(writer, spine.Policy);
+            writer.WriteString("completeness", spine.Completeness.ToString()); writer.WritePropertyName("coverageLimits");
+            if (coveragePresent) writer.WriteStartArray(); else writer.WriteNullValue();
+        }
+        public void OverviewEnd(ReviewAnswer answer, bool coveragePresent)
+        {
+            if (!_json) { WriteText(ReviewText.OverviewEnd(answer)); return; }
+            JsonTokens writer = _writer;
+            if (answer != null)
+            {
+                ReviewOverview value = answer.Overview;
+                if (value != null)
+                {
+                    if (value.Spine != null) { if (coveragePresent) writer.WriteEndArray(); writer.WriteEndObject(); }
+                    writer.WritePropertyName("counts"); WriteReviewCounts(writer, value.Counts);
+                    writer.WritePropertyName("sourceManifestDigest"); WriteText(writer, value.SourceManifestDigest);
+                    writer.WritePropertyName("foundationDigest"); WriteText(writer, value.FoundationDigest); writer.WriteEndObject();
+                }
+                writer.WritePropertyName("live"); WriteLiveSummary(writer, answer.Live);
+                writer.WritePropertyName("final"); writer.WriteBooleanValue(answer.Final); writer.WriteEndObject();
+            }
+            writer.WriteEndObject();
+        }
+        public void FailureItems(ReviewFailureItemsPage page)
+        { if (_json) foreach (EvidenceReference item in page.Items) WriteEvidenceReference(_writer, item); }
+        public void Coverage(ReviewCoveragePage page)
+        { if (_json) foreach (string limit in page.CoverageLimits) WriteText(_writer, limit); else WriteText(ReviewText.Coverage(page)); }
+        public void RowsStart(ReadReviewRequest request, ReviewSlice answer, int exit)
+        {
+            if (!_json) { WriteText(ReviewText.RowsStart(answer)); return; }
+            JsonTokens writer = _writer; Begin(writer, "rows");
+            writer.WritePropertyName("request"); WriteReadReviewRequest(writer, request); writer.WriteNumber("entryExit", exit);
+            writer.WritePropertyName("answer");
+            if (answer == null) { writer.WriteNullValue(); return; }
+            writer.WriteStartObject(); writer.WriteString("status", answer.Status.ToString());
+            writer.WritePropertyName("applied"); WriteReviewFilter(writer, answer.Applied);
+            writer.WritePropertyName("final"); writer.WriteBooleanValue(answer.Final); writer.WritePropertyName("timeline");
+            if (answer.Timeline.IsDefault) writer.WriteNullValue();
+            else { writer.WriteStartArray(); foreach (TimelineEntry row in answer.Timeline) WriteTimelineEntry(writer, row); writer.WriteEndArray(); }
+            writer.WritePropertyName("index"); if (answer.Index.IsDefault) writer.WriteNullValue(); else writer.WriteStartArray();
+        }
+        public void IndexStart(IndexEntry value, bool usesPresent)
+        {
+            if (!_json) { WriteText(ReviewText.IndexStart(value)); return; }
+            JsonTokens writer = _writer;
+            if (value == null) { writer.WriteNullValue(); return; }
+            writer.WriteStartObject(); writer.WritePropertyName("item"); WriteEvidenceReference(writer, value.Item);
+            writer.WritePropertyName("producer"); WriteProducerRef(writer, value.Producer);
+            writer.WritePropertyName("occurrence"); WriteSourceOccurrence(writer, value.Occurrence);
+            writer.WritePropertyName("uses"); if (usesPresent) writer.WriteStartArray(); else writer.WriteNullValue();
+        }
+        public void ItemUses(ReviewItemUsesPage page)
+        { if (_json) foreach (ItemUse use in page.ItemUses) WriteItemUse(_writer, use); else WriteText(ReviewText.ItemUses(page)); }
+        public void IndexEnd(IndexEntry value, bool usesPresent)
+        {
+            if (!_json) { WriteText("\r\n"); return; }
+            if (value == null) return;
+            if (usesPresent) _writer.WriteEndArray();
+            _writer.WriteString("payload", value.Payload.ToString()); _writer.WritePropertyName("reviewCopy");
+            _writer.WriteBooleanValue(value.ReviewCopy); _writer.WriteEndObject();
+        }
+        public void RowsEnd(ReviewSlice answer)
+        {
+            if (!_json) { WriteText(ReviewText.RowsEnd(answer)); return; }
+            JsonTokens writer = _writer;
+            if (answer != null)
+            {
+                if (!answer.Index.IsDefault) writer.WriteEndArray();
+                writer.WritePropertyName("jobs");
+                if (answer.Jobs.IsDefault) writer.WriteNullValue();
+                else { writer.WriteStartArray(); foreach (SealedJob row in answer.Jobs) WriteSealedJob(writer, row); writer.WriteEndArray(); }
+                writer.WritePropertyName("triggers");
+                if (answer.Triggers.IsDefault) writer.WriteNullValue();
+                else { writer.WriteStartArray(); foreach (TriggerFact row in answer.Triggers) WriteTriggerFact(writer, row); writer.WriteEndArray(); }
+                writer.WritePropertyName("gaps");
+                if (answer.Gaps.IsDefault) writer.WriteNullValue();
+                else { writer.WriteStartArray(); foreach (EvidenceGap row in answer.Gaps) WriteEvidenceGap(writer, row); writer.WriteEndArray(); }
+                writer.WriteNumber("unknownExcluded", answer.UnknownExcluded); writer.WritePropertyName("continuation");
+                WriteText(writer, answer.Continuation); writer.WriteEndObject();
+            }
+            writer.WriteEndObject();
+        }
+        public void Series(ReadSeriesRequest request, SeriesAnswer answer, int exit)
+        {
+            if (!_json) { WriteText(ReviewText.SeriesPage(answer, request.FromIndex)); return; }
+            Begin(_writer, "series"); _writer.WritePropertyName("request"); WriteReadSeriesRequest(_writer, request);
+            _writer.WriteNumber("entryExit", exit); _writer.WritePropertyName("answer"); WriteSeriesAnswer(_writer, answer); _writer.WriteEndObject();
+        }
+        public void Evidence(ReviewEvidenceRequest request, ReviewEvidenceAnswer answer, string outputPath,
             bool? referenceMatched, bool? wholeItemDigestMatched, OperatorOutputWrite? written, int exit)
         {
-            using (var stream = new MemoryStream())
+            if (!_json) { WriteText(ReviewText.Evidence(answer)); return; }
+            JsonTokens writer = _writer; Begin(writer, "evidence"); writer.WritePropertyName("request"); WriteReviewEvidenceRequest(writer, request);
+            writer.WriteNumber("entryExit", exit); writer.WritePropertyName("answer");
+            if (answer == null) writer.WriteNullValue();
+            else
             {
-                using (var writer = new Utf8JsonWriter(stream))
+                writer.WriteStartObject(); writer.WriteString("status", answer.Status.ToString()); writer.WritePropertyName("bytes");
+                if (answer.Bytes.IsDefault) writer.WriteNullValue();
+                else
                 {
-                    Begin(writer, "evidence");
-                    writer.WritePropertyName("request"); WriteReviewEvidenceRequest(writer, request);
-                    writer.WriteNumber("entryExit", exit);
-                    writer.WritePropertyName("answer");
-                    if (answer == null) writer.WriteNullValue();
-                    else
-                    {
-                        writer.WriteStartObject();
-                        writer.WriteString("status", answer.Status.ToString());
-                        writer.WritePropertyName("bytes");
-                        if (answer.Bytes.IsDefault) writer.WriteNullValue();
-                        else
-                        {
-                            writer.WriteStartObject();
-                            writer.WritePropertyName("length"); WriteLong(writer, answer.Bytes.Length);
-                            writer.WritePropertyName("file"); WriteText(writer, written == OperatorOutputWrite.Written ? outputPath : null);
-                            writer.WriteEndObject();
-                        }
-                        writer.WritePropertyName("sha256"); WriteText(writer, answer.Sha256);
-                        writer.WriteString("unavailable", answer.Unavailable.ToString());
-                        writer.WriteEndObject();
-                    }
-                    writer.WritePropertyName("output"); writer.WriteStartObject();
-                    writer.WritePropertyName("requestedPath"); WriteText(writer, outputPath);
-                    writer.WritePropertyName("referenceMatched"); WriteNullableFlag(writer, referenceMatched);
-                    writer.WritePropertyName("wholeItemDigestMatched"); WriteNullableFlag(writer, wholeItemDigestMatched);
-                    writer.WritePropertyName("write");
-                    if (written.HasValue) writer.WriteStringValue(written.Value.ToString()); else writer.WriteNullValue();
-                    writer.WriteEndObject(); writer.WriteEndObject(); writer.Flush();
+                    writer.WriteStartObject(); writer.WritePropertyName("length"); WriteLong(writer, answer.Bytes.Length);
+                    writer.WritePropertyName("file"); WriteText(writer, written == OperatorOutputWrite.Written ? outputPath : null); writer.WriteEndObject();
                 }
-                return new UTF8Encoding(false, true).GetString(stream.ToArray());
+                writer.WritePropertyName("sha256"); WriteText(writer, answer.Sha256); writer.WriteString("unavailable", answer.Unavailable.ToString()); writer.WriteEndObject();
             }
+            writer.WritePropertyName("output"); writer.WriteStartObject(); writer.WritePropertyName("requestedPath"); WriteText(writer, outputPath);
+            writer.WritePropertyName("referenceMatched"); WriteNullableFlag(writer, referenceMatched);
+            writer.WritePropertyName("wholeItemDigestMatched"); WriteNullableFlag(writer, wholeItemDigestMatched);
+            writer.WritePropertyName("write"); if (written.HasValue) writer.WriteStringValue(written.Value.ToString()); else writer.WriteNullValue();
+            writer.WriteEndObject(); writer.WriteEndObject();
         }
-
-        public string Error(string view, string stage, string reason, int exit)
+        public void Error(string view, string stage, string reason, int exit)
         {
-            using (var stream = new MemoryStream())
+            Begin(_writer, view); _writer.WriteNull("request"); _writer.WriteNumber("entryExit", exit); _writer.WriteNull("answer");
+            _writer.WritePropertyName("error"); _writer.WriteStartObject(); _writer.WriteString("stage", stage); _writer.WriteString("reason", reason);
+            _writer.WriteEndObject(); _writer.WriteEndObject();
+        }
+        private static void ReadinessStart(JsonTokens writer, Readiness value, bool failureItemsPresent)
+        {
+            if (value == null) { writer.WriteNullValue(); return; }
+            writer.WriteStartObject(); writer.WriteString("kind", value.Kind.ToString()); writer.WritePropertyName("pending");
+            if (value.Pending.IsDefault) writer.WriteNullValue();
+            else { writer.WriteStartArray(); foreach (PendingWorkReason pending in value.Pending) writer.WriteStringValue(pending.ToString()); writer.WriteEndArray(); }
+            writer.WritePropertyName("pendingJobs");
+            if (value.PendingJobs.IsDefault) writer.WriteNullValue();
+            else { writer.WriteStartArray(); foreach (PendingJob job in value.PendingJobs) WritePendingJob(writer, job); writer.WriteEndArray(); }
+            writer.WritePropertyName("failure");
+            if (value.Failure == null) { writer.WriteNullValue(); return; }
+            writer.WriteStartObject(); writer.WriteString("reason", value.Failure.Reason.ToString()); writer.WritePropertyName("items");
+            if (failureItemsPresent) writer.WriteStartArray(); else writer.WriteNullValue();
+        }
+        private static void ReadinessEnd(JsonTokens writer, Readiness value, bool failureItemsPresent)
+        {
+            if (value == null) return;
+            if (value.Failure != null)
             {
-                using (var writer = new Utf8JsonWriter(stream))
-                {
-                    Begin(writer, view); writer.WriteNull("request"); writer.WriteNumber("entryExit", exit);
-                    writer.WriteNull("answer"); writer.WritePropertyName("error"); writer.WriteStartObject();
-                    writer.WriteString("stage", stage); writer.WriteString("reason", reason);
-                    writer.WriteEndObject(); writer.WriteEndObject(); writer.Flush();
-                }
-                return new UTF8Encoding(false, true).GetString(stream.ToArray());
+                if (failureItemsPresent) writer.WriteEndArray();
+                writer.WritePropertyName("manifestDigest"); WriteText(writer, value.Failure.ManifestDigest); writer.WriteEndObject();
             }
+            writer.WriteString("unavailable", value.Unavailable.ToString()); writer.WritePropertyName("unavailableWhat");
+            WriteText(writer, value.UnavailableWhat); writer.WriteEndObject();
         }
 
-        private static void Begin(Utf8JsonWriter writer, string view)
+        private static void Begin(JsonTokens writer, string view)
         {
             writer.WriteStartObject(); writer.WriteString("schema", "mega.offline-review");
             writer.WriteNumber("schemaVersion", 1); writer.WriteString("view", view);
         }
 
-        private static void WriteJobWindow(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.JobWindow value)
+        private static void WriteJobWindow(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.JobWindow value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -182,7 +411,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteSealedJob(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SealedJob value)
+        private static void WriteSealedJob(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SealedJob value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -214,7 +443,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteLocateRequest(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.LocateRequest value)
+        private static void WriteLocateRequest(JsonTokens writer, Mega.TestExecutionReview.Serves_ReviewReads.LocateRequest value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -231,7 +460,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteTriggerFact(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.TriggerFact value)
+        private static void WriteTriggerFact(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.TriggerFact value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -277,18 +506,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteLocatedExecution(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.LocatedExecution value)
-        {
-            if (value == null) { writer.WriteNullValue(); return; }
-            writer.WriteStartObject();
-            writer.WritePropertyName("item");
-            WriteCatalogItem(writer, value.Item);
-            writer.WritePropertyName("readiness");
-            WriteReadiness(writer, value.Readiness);
-            writer.WriteEndObject();
-        }
 
-        private static void WriteCatalogItem(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.CatalogItem value)
+
+        private static void WriteCatalogItem(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.CatalogItem value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -299,7 +519,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteBrowserReadSelection(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.BrowserReadSelection value)
+        private static void WriteBrowserReadSelection(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.BrowserReadSelection value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -323,7 +543,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteObjectiveResult(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.ObjectiveResult value)
+        private static void WriteObjectiveResult(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.ObjectiveResult value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -334,7 +554,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteFrozenPolicyResolution(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.FrozenPolicyResolution value)
+        private static void WriteFrozenPolicyResolution(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.FrozenPolicyResolution value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -349,7 +569,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteJobFailure(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.JobFailure value)
+        private static void WriteJobFailure(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.JobFailure value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -362,7 +582,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteReadSeriesRequest(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ReadSeriesRequest value)
+        private static void WriteReadSeriesRequest(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ReadSeriesRequest value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -377,7 +597,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteTerminalBasis(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.TerminalBasis value)
+        private static void WriteTerminalBasis(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.TerminalBasis value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -388,7 +608,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteTerminalSnapshot(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.TerminalSnapshot value)
+        private static void WriteTerminalSnapshot(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.TerminalSnapshot value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -407,7 +627,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteReviewFilter(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.ReviewFilter value)
+        private static void WriteReviewFilter(JsonTokens writer, Mega.TestExecutionReview.Serves_ReviewReads.ReviewFilter value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -490,29 +710,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WritePublicationFailure(Utf8JsonWriter writer, Mega.TestExecutionReview.Publishes_SealedReviewBundles.PublicationFailure value)
-        {
-            if (value == null) { writer.WriteNullValue(); return; }
-            writer.WriteStartObject();
-            writer.WritePropertyName("reason");
-            writer.WriteStringValue(value.Reason.ToString());
-            writer.WritePropertyName("items");
-            if (value.Items.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.Items.Length; i++)
-                {
-                    WriteEvidenceReference(writer, value.Items[i]);
-                }
-                writer.WriteEndArray();
-            }
-            writer.WritePropertyName("manifestDigest");
-            WriteText(writer, value.ManifestDigest);
-            writer.WriteEndObject();
-        }
 
-        private static void WriteSeriesAnswer(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SeriesAnswer value)
+
+        private static void WriteSeriesAnswer(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SeriesAnswer value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -538,7 +738,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteSampleSeriesReference(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SampleSeriesReference value)
+        private static void WriteSampleSeriesReference(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SampleSeriesReference value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -551,22 +751,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteReviewOverview(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.ReviewOverview value)
-        {
-            if (value == null) { writer.WriteNullValue(); return; }
-            writer.WriteStartObject();
-            writer.WritePropertyName("spine");
-            WriteExecutionSpine(writer, value.Spine);
-            writer.WritePropertyName("counts");
-            WriteReviewCounts(writer, value.Counts);
-            writer.WritePropertyName("sourceManifestDigest");
-            WriteText(writer, value.SourceManifestDigest);
-            writer.WritePropertyName("foundationDigest");
-            WriteText(writer, value.FoundationDigest);
-            writer.WriteEndObject();
-        }
 
-        private static void WriteCaptureTerms(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.CaptureTerms value)
+
+        private static void WriteCaptureTerms(JsonTokens writer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.CaptureTerms value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -601,7 +788,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteTimelineEntry(Utf8JsonWriter writer, Mega.TestExecutionReview.Publishes_SealedReviewBundles.TimelineEntry value)
+        private static void WriteTimelineEntry(JsonTokens writer, Mega.TestExecutionReview.Publishes_SealedReviewBundles.TimelineEntry value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -614,7 +801,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteJobFrame(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.JobFrame value)
+        private static void WriteJobFrame(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.JobFrame value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -625,35 +812,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteIndexEntry(Utf8JsonWriter writer, Mega.TestExecutionReview.Publishes_SealedReviewBundles.IndexEntry value)
-        {
-            if (value == null) { writer.WriteNullValue(); return; }
-            writer.WriteStartObject();
-            writer.WritePropertyName("item");
-            WriteEvidenceReference(writer, value.Item);
-            writer.WritePropertyName("producer");
-            WriteProducerRef(writer, value.Producer);
-            writer.WritePropertyName("occurrence");
-            WriteSourceOccurrence(writer, value.Occurrence);
-            writer.WritePropertyName("uses");
-            if (value.Uses.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.Uses.Length; i++)
-                {
-                    WriteItemUse(writer, value.Uses[i]);
-                }
-                writer.WriteEndArray();
-            }
-            writer.WritePropertyName("payload");
-            writer.WriteStringValue(value.Payload.ToString());
-            writer.WritePropertyName("reviewCopy");
-            writer.WriteBooleanValue(value.ReviewCopy);
-            writer.WriteEndObject();
-        }
 
-        private static void WriteReviewCounts(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.ReviewCounts value)
+
+        private static void WriteReviewCounts(JsonTokens writer, Mega.TestExecutionReview.Serves_ReviewReads.ReviewCounts value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -670,7 +831,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteLifecycleFact(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.LifecycleFact value)
+        private static void WriteLifecycleFact(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.LifecycleFact value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -711,7 +872,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteCatalogContinuation(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.CatalogContinuation value)
+        private static void WriteCatalogContinuation(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.CatalogContinuation value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -732,7 +893,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteCommandFact(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.CommandFact value)
+        private static void WriteCommandFact(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.CommandFact value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -757,79 +918,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteReviewSlice(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.ReviewSlice value)
-        {
-            if (value == null) { writer.WriteNullValue(); return; }
-            writer.WriteStartObject();
-            writer.WritePropertyName("status");
-            writer.WriteStringValue(value.Status.ToString());
-            writer.WritePropertyName("applied");
-            WriteReviewFilter(writer, value.Applied);
-            writer.WritePropertyName("final");
-            writer.WriteBooleanValue(value.Final);
-            writer.WritePropertyName("timeline");
-            if (value.Timeline.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.Timeline.Length; i++)
-                {
-                    WriteTimelineEntry(writer, value.Timeline[i]);
-                }
-                writer.WriteEndArray();
-            }
-            writer.WritePropertyName("index");
-            if (value.Index.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.Index.Length; i++)
-                {
-                    WriteIndexEntry(writer, value.Index[i]);
-                }
-                writer.WriteEndArray();
-            }
-            writer.WritePropertyName("jobs");
-            if (value.Jobs.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.Jobs.Length; i++)
-                {
-                    WriteSealedJob(writer, value.Jobs[i]);
-                }
-                writer.WriteEndArray();
-            }
-            writer.WritePropertyName("triggers");
-            if (value.Triggers.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.Triggers.Length; i++)
-                {
-                    WriteTriggerFact(writer, value.Triggers[i]);
-                }
-                writer.WriteEndArray();
-            }
-            writer.WritePropertyName("gaps");
-            if (value.Gaps.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.Gaps.Length; i++)
-                {
-                    WriteEvidenceGap(writer, value.Gaps[i]);
-                }
-                writer.WriteEndArray();
-            }
-            writer.WritePropertyName("unknownExcluded");
-            writer.WriteNumberValue(value.UnknownExcluded);
-            writer.WritePropertyName("continuation");
-            WriteText(writer, value.Continuation);
-            writer.WriteEndObject();
-        }
 
-        private static void WriteOpenReviewRequest(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.OpenReviewRequest value)
+
+        private static void WriteOpenReviewRequest(JsonTokens writer, Mega.TestExecutionReview.Serves_ReviewReads.OpenReviewRequest value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -838,7 +929,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteEvidenceReference(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.EvidenceReference value)
+        private static void WriteEvidenceReference(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.EvidenceReference value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -857,7 +948,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteOwnedScope(Utf8JsonWriter writer, Mega.TestExecution.Controls_OwnedProcesses.OwnedScope value)
+        private static void WriteOwnedScope(JsonTokens writer, Mega.TestExecution.Controls_OwnedProcesses.OwnedScope value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -868,7 +959,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteSourceOccurrence(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SourceOccurrence value)
+        private static void WriteSourceOccurrence(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.SourceOccurrence value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -885,7 +976,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteProducerRef(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ProducerRef value)
+        private static void WriteProducerRef(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ProducerRef value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -900,7 +991,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteEvidenceGap(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.EvidenceGap value)
+        private static void WriteEvidenceGap(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.EvidenceGap value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -923,7 +1014,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteObservedSession(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.ObservedSession value)
+        private static void WriteObservedSession(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.ObservedSession value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -934,7 +1025,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WritePolicyTerms(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.PolicyTerms value)
+        private static void WritePolicyTerms(JsonTokens writer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.PolicyTerms value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -960,7 +1051,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteContentBinding(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ContentBinding value)
+        private static void WriteContentBinding(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ContentBinding value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -971,7 +1062,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteExternalReferences(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.ExternalReferences value)
+        private static void WriteExternalReferences(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.ExternalReferences value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -984,7 +1075,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteAttemptSummary(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.AttemptSummary value)
+        private static void WriteAttemptSummary(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.AttemptSummary value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1001,7 +1092,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteTriggerSource(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.TriggerSource value)
+        private static void WriteTriggerSource(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.TriggerSource value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1012,7 +1103,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteCommandReference(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.CommandReference value)
+        private static void WriteCommandReference(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.CommandReference value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1025,7 +1116,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteProtectedCommandMeaning(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.ProtectedCommandMeaning value)
+        private static void WriteProtectedCommandMeaning(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.ProtectedCommandMeaning value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1069,24 +1160,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteReviewAnswer(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.ReviewAnswer value)
-        {
-            if (value == null) { writer.WriteNullValue(); return; }
-            writer.WriteStartObject();
-            writer.WritePropertyName("status");
-            writer.WriteStringValue(value.Status.ToString());
-            writer.WritePropertyName("readiness");
-            WriteReadiness(writer, value.Readiness);
-            writer.WritePropertyName("overview");
-            WriteReviewOverview(writer, value.Overview);
-            writer.WritePropertyName("live");
-            WriteLiveSummary(writer, value.Live);
-            writer.WritePropertyName("final");
-            writer.WriteBooleanValue(value.Final);
-            writer.WriteEndObject();
-        }
 
-        private static void WriteItemUse(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ItemUse value)
+
+        private static void WriteItemUse(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.ItemUse value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1107,44 +1183,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteReadiness(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.Readiness value)
-        {
-            if (value == null) { writer.WriteNullValue(); return; }
-            writer.WriteStartObject();
-            writer.WritePropertyName("kind");
-            writer.WriteStringValue(value.Kind.ToString());
-            writer.WritePropertyName("pending");
-            if (value.Pending.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.Pending.Length; i++)
-                {
-                    writer.WriteStringValue(value.Pending[i].ToString());
-                }
-                writer.WriteEndArray();
-            }
-            writer.WritePropertyName("pendingJobs");
-            if (value.PendingJobs.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.PendingJobs.Length; i++)
-                {
-                    WritePendingJob(writer, value.PendingJobs[i]);
-                }
-                writer.WriteEndArray();
-            }
-            writer.WritePropertyName("failure");
-            WritePublicationFailure(writer, value.Failure);
-            writer.WritePropertyName("unavailable");
-            writer.WriteStringValue(value.Unavailable.ToString());
-            writer.WritePropertyName("unavailableWhat");
-            WriteText(writer, value.UnavailableWhat);
-            writer.WriteEndObject();
-        }
 
-        private static void WriteCommandAdmission(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.CommandAdmission value)
+
+        private static void WriteCommandAdmission(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.CommandAdmission value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1161,31 +1202,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteLocateAnswer(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.LocateAnswer value)
-        {
-            if (value == null) { writer.WriteNullValue(); return; }
-            writer.WriteStartObject();
-            writer.WritePropertyName("status");
-            writer.WriteStringValue(value.Status.ToString());
-            writer.WritePropertyName("items");
-            if (value.Items.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.Items.Length; i++)
-                {
-                    WriteLocatedExecution(writer, value.Items[i]);
-                }
-                writer.WriteEndArray();
-            }
-            writer.WritePropertyName("traversalComplete");
-            writer.WriteBooleanValue(value.TraversalComplete);
-            writer.WritePropertyName("continuation");
-            WriteCatalogContinuation(writer, value.Continuation);
-            writer.WriteEndObject();
-        }
 
-        private static void WriteExecutionBinding(Utf8JsonWriter writer, Mega.TestExecution.Enforces_SingleExecutionWriter.ExecutionBinding value)
+
+        private static void WriteExecutionBinding(JsonTokens writer, Mega.TestExecution.Enforces_SingleExecutionWriter.ExecutionBinding value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1198,7 +1217,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteObservationTime(Utf8JsonWriter writer, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime value)
+        private static void WriteObservationTime(JsonTokens writer, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1223,7 +1242,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteProcessRef(Utf8JsonWriter writer, Mega.TestExecution.Controls_OwnedProcesses.ProcessRef value)
+        private static void WriteProcessRef(JsonTokens writer, Mega.TestExecution.Controls_OwnedProcesses.ProcessRef value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1236,7 +1255,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteJobRef(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.JobRef value)
+        private static void WriteJobRef(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.JobRef value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1251,7 +1270,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteResultPoll(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.ResultPoll value)
+        private static void WriteResultPoll(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.ResultPoll value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1264,37 +1283,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteExecutionSpine(Utf8JsonWriter writer, Mega.TestExecutionReview.Publishes_SealedReviewBundles.ExecutionSpine value)
-        {
-            if (value == null) { writer.WriteNullValue(); return; }
-            writer.WriteStartObject();
-            writer.WritePropertyName("executionId");
-            WriteText(writer, value.ExecutionId);
-            writer.WritePropertyName("externalReferences");
-            WriteExternalReferences(writer, value.ExternalReferences);
-            writer.WritePropertyName("terminal");
-            WriteTerminalSnapshot(writer, value.Terminal);
-            writer.WritePropertyName("series");
-            WriteSampleSeriesReference(writer, value.Series);
-            writer.WritePropertyName("policy");
-            WriteFrozenPolicyResolution(writer, value.Policy);
-            writer.WritePropertyName("completeness");
-            writer.WriteStringValue(value.Completeness.ToString());
-            writer.WritePropertyName("coverageLimits");
-            if (value.CoverageLimits.IsDefault) writer.WriteNullValue();
-            else
-            {
-                writer.WriteStartArray();
-                for (int i = 0; i < value.CoverageLimits.Length; i++)
-                {
-                    WriteText(writer, value.CoverageLimits[i]);
-                }
-                writer.WriteEndArray();
-            }
-            writer.WriteEndObject();
-        }
 
-        private static void WritePendingJob(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.PendingJob value)
+
+        private static void WritePendingJob(JsonTokens writer, Mega.TestExecutionReview.Serves_ReviewReads.PendingJob value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1305,7 +1296,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteAttemptFact(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.AttemptFact value)
+        private static void WriteAttemptFact(JsonTokens writer, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.AttemptFact value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1326,7 +1317,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteParticipantIdentity(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.ParticipantIdentity value)
+        private static void WriteParticipantIdentity(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.ParticipantIdentity value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1339,7 +1330,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteVideoSpecification(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.VideoSpecification value)
+        private static void WriteVideoSpecification(JsonTokens writer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.VideoSpecification value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1362,7 +1353,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteStorageRoot(Utf8JsonWriter writer, Mega.TestExecution.Enforces_SingleExecutionWriter.StorageRoot value)
+        private static void WriteStorageRoot(JsonTokens writer, Mega.TestExecution.Enforces_SingleExecutionWriter.StorageRoot value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1371,7 +1362,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteLiveSummary(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.LiveSummary value)
+        private static void WriteLiveSummary(JsonTokens writer, Mega.TestExecutionReview.Serves_ReviewReads.LiveSummary value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1386,7 +1377,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteReadReviewRequest(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.ReadReviewRequest value)
+        private static void WriteReadReviewRequest(JsonTokens writer, Mega.TestExecutionReview.Serves_ReviewReads.ReadReviewRequest value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1401,7 +1392,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteResultDiagnostic(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.ResultDiagnostic value)
+        private static void WriteResultDiagnostic(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.ResultDiagnostic value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1416,7 +1407,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteCommandDetail(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.CommandDetail value)
+        private static void WriteCommandDetail(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.CommandDetail value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1444,7 +1435,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteExecutionSelector(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.ExecutionSelector value)
+        private static void WriteExecutionSelector(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.ExecutionSelector value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1455,7 +1446,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteReviewEvidenceRequest(Utf8JsonWriter writer, Mega.TestExecutionReview.Serves_ReviewReads.ReviewEvidenceRequest value)
+        private static void WriteReviewEvidenceRequest(JsonTokens writer, Mega.TestExecutionReview.Serves_ReviewReads.ReviewEvidenceRequest value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1470,7 +1461,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteCommandObservations(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.CommandObservations value)
+        private static void WriteCommandObservations(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.CommandObservations value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1530,7 +1521,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteOwnProcessSample(Utf8JsonWriter writer, Mega.TestExecution.Observes_HostMachine.OwnProcessSample value)
+        private static void WriteOwnProcessSample(JsonTokens writer, Mega.TestExecution.Observes_HostMachine.OwnProcessSample value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1549,7 +1540,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteComparisonCell(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.ComparisonCell value)
+        private static void WriteComparisonCell(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.ComparisonCell value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1570,7 +1561,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteMachineSample(Utf8JsonWriter writer, Mega.TestExecution.Observes_HostMachine.MachineSample value)
+        private static void WriteMachineSample(JsonTokens writer, Mega.TestExecution.Observes_HostMachine.MachineSample value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1602,7 +1593,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteEffectIssuance(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.EffectIssuance value)
+        private static void WriteEffectIssuance(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.EffectIssuance value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1617,7 +1608,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteEvidenceObligation(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.EvidenceObligation value)
+        private static void WriteEvidenceObligation(JsonTokens writer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.EvidenceObligation value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1634,7 +1625,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteLiveAuthorityEnd(Utf8JsonWriter writer, Mega.TestExecution.Maintains_ExecutionRecord.LiveAuthorityEnd value)
+        private static void WriteLiveAuthorityEnd(JsonTokens writer, Mega.TestExecution.Maintains_ExecutionRecord.LiveAuthorityEnd value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1645,7 +1636,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteAdmissionTerms(Utf8JsonWriter writer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.AdmissionTerms value)
+        private static void WriteAdmissionTerms(JsonTokens writer, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.AdmissionTerms value)
         {
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject();
@@ -1660,7 +1651,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteMeasuredLong(Utf8JsonWriter writer, Measured<long> value, string unit)
+        private static void WriteMeasuredLong(JsonTokens writer, Measured<long> value, string unit)
         {
             writer.WriteStartObject(); writer.WriteString("disposition", value.Disposition.ToString());
             writer.WriteString("unit", unit); writer.WritePropertyName("recordedValue");
@@ -1668,7 +1659,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteMeasuredDouble(Utf8JsonWriter writer, Measured<double> value, string unit)
+        private static void WriteMeasuredDouble(JsonTokens writer, Measured<double> value, string unit)
         {
             writer.WriteStartObject(); writer.WriteString("disposition", value.Disposition.ToString());
             writer.WriteString("unit", unit); writer.WritePropertyName("recordedValue");
@@ -1676,7 +1667,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteMeasuredTicks(Utf8JsonWriter writer, Measured<TimeSpan> value, string unit)
+        private static void WriteMeasuredTicks(JsonTokens writer, Measured<TimeSpan> value, string unit)
         {
             writer.WriteStartObject(); writer.WriteString("disposition", value.Disposition.ToString());
             writer.WriteString("unit", unit); writer.WritePropertyName("recordedValue");
@@ -1684,45 +1675,136 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WriteEndObject();
         }
 
-        private static void WriteLong(Utf8JsonWriter writer, long value)
+        private static void WriteLong(JsonTokens writer, long value)
         {
             writer.WriteStringValue(value.ToString(CultureInfo.InvariantCulture));
         }
 
-        private static void WriteDouble(Utf8JsonWriter writer, double value)
+        private static void WriteDouble(JsonTokens writer, double value)
         {
             writer.WriteStringValue(value == 0 && BitConverter.DoubleToInt64Bits(value) == long.MinValue ? "-0" :
                 value.ToString("G17", CultureInfo.InvariantCulture));
         }
 
-        private static void WriteNullableFlag(Utf8JsonWriter writer, bool? value)
+        private static void WriteNullableFlag(JsonTokens writer, bool? value)
         {
             if (value.HasValue) writer.WriteBooleanValue(value.Value); else writer.WriteNullValue();
         }
 
-        // [Constraint] JSON handles valid Unicode. Invalid UTF16 uses exact LE char bytes, not a replacement codec.
-        private static void WriteText(Utf8JsonWriter writer, string value)
+        private static void WriteLong(JsonTokens writer, long? value)
+        { if (value.HasValue) WriteLong(writer, value.Value); else writer.WriteNullValue(); }
+        private static void WriteText(JsonTokens writer, string value) { writer.WriteStringValue(value); }
+        // [Constraint] Fixed V1 token syntax only. BCL encoding receives bounded spans, never a whole scalar-sized
+        //   TextWriter overload. The fixed nesting stack is larger than the schema's static maximum depth.
+        private sealed class JsonTokens
         {
-            if (value == null) { writer.WriteNullValue(); return; }
-            bool invalid = false;
-            for (int i = 0; i < value.Length; i++)
+            private readonly ReviewOutput _owner;
+            private readonly byte[] _kind = new byte[64];
+            private readonly bool[] _hasValue = new bool[64];
+            private readonly bool[] _needsValue = new bool[64];
+            private int _depth;
+            private bool _root;
+            internal JsonTokens(ReviewOutput owner) { _owner = owner; }
+            internal bool IsComplete { get { return _root && _depth == 0; } }
+            private void Value()
             {
-                char c = value[i];
-                if (c >= 0xD800 && c <= 0xDBFF)
+                if (_depth == 0)
                 {
-                    if (i + 1 < value.Length && value[i + 1] >= 0xDC00 && value[i + 1] <= 0xDFFF) i++;
-                    else invalid = true;
+                    if (_root) throw new InvalidOperationException("second JSON root");
+                    _root = true; return;
                 }
-                else if (c >= 0xDC00 && c <= 0xDFFF) invalid = true;
+                int level = _depth - 1;
+                if (_kind[level] == 1)
+                {
+                    if (!_needsValue[level]) throw new InvalidOperationException("object value without property");
+                    _needsValue[level] = false;
+                }
+                else
+                {
+                    if (_hasValue[level]) _owner.WriteAscii(",");
+                    _hasValue[level] = true;
+                }
             }
-            if (!invalid) { writer.WriteStringValue(value); return; }
-            var units = new byte[checked(value.Length * 2)];
-            for (int i = 0; i < value.Length; i++)
+            internal void WriteStartObject() { Start(1, "{"); }
+            internal void WriteStartArray() { Start(2, "["); }
+            private void Start(byte kind, string token)
             {
-                units[i * 2] = (byte)value[i]; units[i * 2 + 1] = (byte)(value[i] >> 8);
+                if (_depth == _kind.Length) throw new InvalidOperationException("V1 nesting exceeded");
+                Value(); _owner.WriteAscii(token); _kind[_depth] = kind;
+                _hasValue[_depth] = false; _needsValue[_depth] = false; _depth++;
             }
-            writer.WriteStartObject(); writer.WriteString("encoding", "utf16le-base64");
-            writer.WriteString("data", Convert.ToBase64String(units)); writer.WriteEndObject();
+            internal void WriteEndObject() { End(1, "}"); }
+            internal void WriteEndArray() { End(2, "]"); }
+            private void End(byte kind, string token)
+            {
+                if (_depth == 0 || _kind[_depth - 1] != kind || _needsValue[_depth - 1])
+                    throw new InvalidOperationException("unbalanced V1 document");
+                _owner.WriteAscii(token); _depth--;
+            }
+            internal void WritePropertyName(string name)
+            {
+                if (_depth == 0 || _kind[_depth - 1] != 1 || _needsValue[_depth - 1])
+                    throw new InvalidOperationException("property outside object");
+                int level = _depth - 1;
+                if (_hasValue[level]) _owner.WriteAscii(",");
+                _hasValue[level] = true; _needsValue[level] = true;
+                Escaped(name); _owner.WriteAscii(":");
+            }
+            internal void WriteNullValue() { Value(); _owner.WriteAscii("null"); }
+            internal void WriteNull(string name) { WritePropertyName(name); WriteNullValue(); }
+            internal void WriteNumber(string name, int value) { WritePropertyName(name); WriteNumberValue(value); }
+            internal void WriteNumberValue(int value) { Value(); _owner.WriteAscii(value.ToString(CultureInfo.InvariantCulture)); }
+            internal void WriteBooleanValue(bool value) { Value(); _owner.WriteAscii(value ? "true" : "false"); }
+            internal void WriteString(string name, string value) { WritePropertyName(name); WriteStringValue(value); }
+            internal void WriteStringValue(string value)
+            {
+                if (value == null) { WriteNullValue(); return; }
+                if (InvalidUtf16(value)) { Utf16(value); return; }
+                Value(); Escaped(value);
+            }
+            private void Escaped(string value)
+            {
+                _owner.WriteAscii("\"");
+                for (int from = 0; from < value.Length;)
+                {
+                    int count = Math.Min(_owner._segmentCharacters, value.Length - from);
+                    if (from + count < value.Length && char.IsHighSurrogate(value[from + count - 1]) && char.IsLowSurrogate(value[from + count])) count--;
+                    int consumed, written;
+                    OperationStatus status = JavaScriptEncoder.Default.Encode(value.AsSpan(from, count), _owner._characters.AsSpan(),
+                        out consumed, out written, true);
+                    if (status != OperationStatus.Done || consumed != count) throw new InvalidDataException("bounded JSON encoding did not complete");
+                    _owner.WriteCharacters(written); from += count;
+                }
+                _owner.WriteAscii("\"");
+            }
+            private static bool InvalidUtf16(string value)
+            {
+                for (int i = 0; i < value.Length; i++)
+                {
+                    char c = value[i];
+                    if (char.IsHighSurrogate(c))
+                    { if (i + 1 < value.Length && char.IsLowSurrogate(value[i + 1])) i++; else return true; }
+                    else if (char.IsLowSurrogate(c)) return true;
+                }
+                return false;
+            }
+            private void Utf16(string value)
+            {
+                WriteStartObject(); WriteString("encoding", "utf16le-base64"); WritePropertyName("data"); Value();
+                _owner.WriteAscii("\"");
+                int unitsPerPart = _owner._segmentCharacters - _owner._segmentCharacters % 3;
+                for (int from = 0; from < value.Length;)
+                {
+                    // [Constraint] every nonfinal part has 2*3*n bytes, so base64 padding appears only at the end.
+                    int count = Math.Min(unitsPerPart, value.Length - from);
+                    for (int i = 0; i < count; i++)
+                    { char c = value[from + i]; _owner._bytes[2 * i] = (byte)c; _owner._bytes[2 * i + 1] = (byte)(c >> 8); }
+                    int written = Convert.ToBase64CharArray(_owner._bytes, 0, count * 2, _owner._characters, 0);
+                    _owner.WriteCharacters(written); from += count;
+                }
+                _owner.WriteAscii("\""); WriteEndObject();
+            }
         }
+
     }
 }

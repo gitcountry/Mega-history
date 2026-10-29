@@ -3,8 +3,10 @@
 --mega-review locate|overview|rows|series|evidence accepts one optional
 --format text|json. Omission preserves text. JSON is one compact object followed
 by a newline; concatenated complete page objects are JSONL. The caller selects
-and resumes each bounded page. The entry never follows a continuation itself.
-The writer keeps the JSON library's default ASCII escaping, including well-formed
+and resumes each bounded result page. The entry completes the original nested
+coverage, failure-item and item-use fields through their qualified source pages;
+it never follows the catalog or rows result's continuation itself.
+The writer keeps the BCL default JavaScript encoder's ASCII escaping, including well-formed
 Unicode text. This is load-bearing: stdout uses the inherited console encoding,
 so the ASCII wire remains exact under supported Windows OEM output encodings.
 
@@ -21,6 +23,10 @@ startup refusals can retain the existing human diagnostic and exit2; they are
 never a data page. A consumer requires a complete supported envelope and the
 expected normal process completion/exit. Truncated or missing JSON is failure,
 even if another line or an earlier read looked successful.
+The command finishes its owned document stage before attempting stdout. If a
+stdout write may have published a prefix, failure returns nonzero and never
+appends a second error object. A complete error object can precede that boundary;
+output/storage failure may prevent its delivery too.
 
 ## Values and units
 
@@ -31,7 +37,7 @@ Ticks. Arrays retain received order, and union members are retained separately.
 No property is discovered through reflection and no second DTO graph is built.
 
 - A null object/string is null; empty text is "". No trim or normalization.
-  Well-formed UTF16 uses the JSON library's string writer. A string containing an
+  Well-formed UTF16 uses the default JavaScript encoder. A string containing an
   unpaired surrogate is instead {encoding:"utf16le-base64",data:"..."}:
   exactly two little-endian bytes for each original char code unit, then base64.
   This never uses a replacement-fallback Unicode transcoder. A lone U+D800 is

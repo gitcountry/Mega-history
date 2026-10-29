@@ -101,7 +101,9 @@ namespace Mega.Tests.CooperationGuarantees
         {
             OfflineReviewJsonCase.WithCase(owner =>
             {
-                string[] values = { null, "", "\"\\\t\r\n\u0000", "literal\\uD800", "\u00E9\U0001F680", "\uD800", "\uDC00" };
+                string[] values = { null, "", "\"\\\t\r\n\u0000", "literal\\uD800", "\u00E9\U0001F680", "\uD800", "\uDC00",
+                    new string('a', 1023) + "\U0001F680" + new string('\u0000', 4097),
+                    new string('\uD800', 3070), new string('\uD800', 3071), new string('\uD800', 3072) };
                 for (int i = 0; i < values.Length; i++)
                 {
                     string text = values[i];

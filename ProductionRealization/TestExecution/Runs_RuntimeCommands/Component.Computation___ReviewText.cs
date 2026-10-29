@@ -1,6 +1,8 @@
-// ◆ The offline review views' operator text: typed status, readiness, finality, the applied selection and the rows.
+// ◆ Pure typed text fragments for the offline views; Entry coordinates reads and the output owner stages bytes.
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
@@ -8,290 +10,329 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Every view states its typed status first; a missing answer or field is written as "none", never as
-    //   an empty success. Identities a later view needs (bindings, continuations, evidence references, series pins)
-    //   are written in full, in the same spelling the review grammar accepts.
+    // [Constraint] Preserve the existing text grammar, order and none/empty distinctions. Fragments are pure data
+    //   formatting with no I/O, source reads, callbacks or retained global state. Scalar text is yielded without
+    //   concatenating it into a row/document. The consumer owns finite encoding buffers and the complete stage.
     internal static class ReviewText
     {
         private const string Line = "\r\n";
-
-        internal static string Locate(LocateAnswer answer)
+        internal static IEnumerable<string> LocateStart(LocateAnswer answer)
         {
-            if (answer == null) return "locate: no answer" + Line;
-            string text = "locate: " + answer.Status + Line + "traversal complete: " + Flag(answer.TraversalComplete) + Line;
-            int count = answer.Items.IsDefault ? 0 : answer.Items.Length;
-            text += "items: " + Number(count) + Line;
-            for (int i = 0; i < count; i++)
-            {
-                LocatedExecution located = answer.Items[i];
-                CatalogItem item = located == null ? null : located.Item;
-                text += "execution " + (item == null || item.Binding == null ? "none" : item.Binding.ExecutionId + " " + item.Binding.ActivationId) + Line;
-                text += "  references: " + References(item == null ? null : item.ExternalReferences) + Line;
-                text += Readiness(located == null ? null : located.Readiness);
-            }
-            CatalogContinuation next = answer.Continuation;
-            text += next == null ? "continuation: none" + Line : "continuation: --after-key " + Text(next.AfterKey) + " --from-start " + Flag(next.FromStart) + " --clean-so-far " + Flag(next.CleanSoFar) + Line;
-            return text;
+            if (answer == null) { yield return "locate: no answer" + Line; yield break; }
+            yield return "locate: " + answer.Status + Line + "traversal complete: " + Flag(answer.TraversalComplete) + Line;
+            yield return "items: " + Number(answer.Items.IsDefault ? 0 : answer.Items.Length) + Line;
         }
-
-        internal static string Overview(ReviewAnswer answer)
+        internal static IEnumerable<string> Located(LocatedExecution located)
         {
-            if (answer == null) return "overview: no answer" + Line;
-            string text = "overview: " + answer.Status + Line + "final: " + Flag(answer.Final) + Line + Readiness(answer.Readiness);
+            CatalogItem item = located == null ? null : located.Item;
+            yield return "execution ";
+            if (item == null || item.Binding == null) yield return "none";
+            else { yield return item.Binding.ExecutionId; yield return " "; yield return item.Binding.ActivationId; }
+            yield return Line + "  references: ";
+            foreach (string part in References(item == null ? null : item.ExternalReferences)) yield return part;
+            yield return Line;
+            foreach (string part in Readiness(located == null ? null : located.Readiness)) yield return part;
+        }
+        internal static IEnumerable<string> LocateEnd(LocateAnswer answer)
+        {
+            if (answer == null) yield break;
+            CatalogContinuation next = answer.Continuation;
+            if (next == null) yield return "continuation: none" + Line;
+            else
+            {
+                yield return "continuation: --after-key "; yield return Text(next.AfterKey);
+                yield return " --from-start " + Flag(next.FromStart) + " --clean-so-far " + Flag(next.CleanSoFar) + Line;
+            }
+        }
+        internal static IEnumerable<string> OverviewStart(ReviewAnswer answer)
+        {
+            if (answer == null) { yield return "overview: no answer" + Line; yield break; }
+            yield return "overview: " + answer.Status + Line + "final: " + Flag(answer.Final) + Line;
+            foreach (string part in Readiness(answer.Readiness)) yield return part;
+        }
+        internal static IEnumerable<string> OverviewSpine(ReviewAnswer answer)
+        {
+            ReviewOverview overview = answer == null ? null : answer.Overview;
+            if (overview == null) yield break;
+            ExecutionSpine spine = overview.Spine; yield return "spine: ";
+            if (spine == null) yield return "none";
+            else
+            {
+                yield return "execution "; yield return Text(spine.ExecutionId); yield return ", references ";
+                foreach (string part in References(spine.ExternalReferences)) yield return part;
+                yield return ", terminal "; foreach (string part in Terminal(spine.Terminal)) yield return part;
+                yield return ", completeness " + spine.Completeness + ", policy " + (spine.Policy == null ? "none" : spine.Policy.Kind.ToString());
+            }
+            yield return Line;
+            if (spine != null) { yield return "series: "; foreach (string part in Series(spine.Series)) yield return part; yield return Line; }
+        }
+        internal static IEnumerable<string> Coverage(ReviewCoveragePage page)
+        {
+            foreach (string value in page.CoverageLimits) { yield return "coverage limit: "; yield return Text(value); yield return Line; }
+        }
+        internal static IEnumerable<string> OverviewEnd(ReviewAnswer answer)
+        {
+            if (answer == null) yield break;
             ReviewOverview overview = answer.Overview;
             if (overview != null)
             {
-                ExecutionSpine spine = overview.Spine;
-                text += "spine: " + (spine == null ? "none" : "execution " + Text(spine.ExecutionId) + ", references " + References(spine.ExternalReferences) +
-                    ", terminal " + Terminal(spine.Terminal) + ", completeness " + spine.Completeness + ", policy " + (spine.Policy == null ? "none" : "" + spine.Policy.Kind)) + Line;
-                if (spine != null) text += "series: " + Series(spine.Series) + Line;
-                if (spine != null && !spine.CoverageLimits.IsDefault)
-                    for (int i = 0; i < spine.CoverageLimits.Length; i++) text += "coverage limit: " + Text(spine.CoverageLimits[i]) + Line;
-                text += "counts: " + Counts(overview.Counts) + Line + "source manifest digest: " + Text(overview.SourceManifestDigest) + Line + "foundation digest: " + Text(overview.FoundationDigest) + Line;
+                yield return "counts: "; foreach (string part in Counts(overview.Counts)) yield return part;
+                yield return Line + "source manifest digest: "; yield return Text(overview.SourceManifestDigest);
+                yield return Line + "foundation digest: "; yield return Text(overview.FoundationDigest); yield return Line;
             }
             LiveSummary live = answer.Live;
             if (live != null)
-                text += "live summary (not final): execution " + Text(live.ExecutionId) + ", terminal " + Terminal(live.Terminal) + ", completeness " + live.Completeness + ", counts " + Counts(live.Counts) + Line;
-            return text;
+            {
+                yield return "live summary (not final): execution "; yield return Text(live.ExecutionId); yield return ", terminal ";
+                foreach (string part in Terminal(live.Terminal)) yield return part;
+                yield return ", completeness " + live.Completeness + ", counts "; foreach (string part in Counts(live.Counts)) yield return part;
+                yield return Line;
+            }
         }
-
-        internal static string Slice(ReviewSlice slice)
+        internal static IEnumerable<string> RowsStart(ReviewSlice slice)
         {
-            if (slice == null) return "rows: no answer" + Line;
-            string text = "rows: " + slice.Status + Line + "final: " + Flag(slice.Final) + Line + "applied: " + Filter(slice.Applied) + Line;
-            text += "unknown excluded: " + Number(slice.UnknownExcluded) + Line;
+            if (slice == null) { yield return "rows: no answer" + Line; yield break; }
+            yield return "rows: " + slice.Status + Line + "final: " + Flag(slice.Final) + Line + "applied: ";
+            foreach (string part in Filter(slice.Applied)) yield return part;
+            yield return Line + "unknown excluded: " + Number(slice.UnknownExcluded) + Line;
             if (!slice.Timeline.IsDefault)
-                for (int i = 0; i < slice.Timeline.Length; i++) text += "timeline " + Timeline(slice.Timeline[i]) + Line;
-            if (!slice.Index.IsDefault)
-                for (int i = 0; i < slice.Index.Length; i++) text += "index " + Index(slice.Index[i]) + Line;
+                foreach (TimelineEntry row in slice.Timeline)
+                { yield return "timeline "; foreach (string part in Timeline(row)) yield return part; yield return Line; }
+        }
+        internal static IEnumerable<string> IndexStart(IndexEntry entry)
+        {
+            yield return "index ";
+            if (entry == null) { yield return "none"; yield break; }
+            foreach (string part in Reference(entry.Item)) yield return part;
+            yield return " producer "; yield return entry.Producer == null ? "none" : Text(entry.Producer.ProducerId);
+            yield return " payload " + entry.Payload + " review-copy " + Flag(entry.ReviewCopy);
+            if (entry.Occurrence != null) { yield return " captured "; foreach (string part in Time(entry.Occurrence.Captured)) yield return part; }
+        }
+        internal static IEnumerable<string> ItemUses(ReviewItemUsesPage page)
+        {
+            foreach (ItemUse use in page.ItemUses)
+            {
+                yield return " use ";
+                if (use == null) yield return "none";
+                else { yield return use.Role + " window "; yield return Text(use.WindowId); }
+            }
+        }
+        internal static IEnumerable<string> RowsEnd(ReviewSlice slice)
+        {
+            if (slice == null) yield break;
             if (!slice.Jobs.IsDefault)
-                for (int i = 0; i < slice.Jobs.Length; i++)
+                foreach (SealedJob job in slice.Jobs)
                 {
-                    SealedJob job = slice.Jobs[i];
-                    text += "job " + (job == null ? "none" : Job(job.Job) + " " + job.TriggerClass + " " + job.Disposition + " output " + Reference(job.VerifiedOutput)) + Line;
-                    text += "job-attempts " + (job == null ? "none unavailable" : Job(job.Job) + " " + Attempts(job.Attempts)) + Line;
+                    yield return "job ";
+                    if (job == null) yield return "none";
+                    else
+                    {
+                        foreach (string part in Job(job.Job)) yield return part;
+                        yield return " " + job.TriggerClass + " " + job.Disposition + " output ";
+                        foreach (string part in Reference(job.VerifiedOutput)) yield return part;
+                    }
+                    yield return Line + "job-attempts ";
+                    if (job == null) yield return "none unavailable";
+                    else { foreach (string part in Job(job.Job)) yield return part; yield return " "; foreach (string part in Attempts(job.Attempts)) yield return part; }
+                    yield return Line;
                 }
             if (!slice.Triggers.IsDefault)
-                for (int i = 0; i < slice.Triggers.Length; i++)
+                foreach (TriggerFact trigger in slice.Triggers)
                 {
-                    TriggerFact trigger = slice.Triggers[i];
-                    text += "trigger " + (trigger == null ? "none" : Text(trigger.TriggerId) + " " + trigger.TriggerClass + " terminal " + Flag(trigger.Terminal) +
-                        " footage gap " + Text(trigger.FootageGapId) + " coverage gap " + Text(trigger.CoverageGapId) + " observed " + ObservationTimeText.Format(trigger.Observed)) + Line;
+                    yield return "trigger ";
+                    if (trigger == null) yield return "none";
+                    else
+                    {
+                        yield return Text(trigger.TriggerId); yield return " " + trigger.TriggerClass + " terminal " + Flag(trigger.Terminal) + " footage gap ";
+                        yield return Text(trigger.FootageGapId); yield return " coverage gap "; yield return Text(trigger.CoverageGapId);
+                        yield return " observed "; foreach (string part in Time(trigger.Observed)) yield return part;
+                    }
+                    yield return Line;
                 }
             if (!slice.Gaps.IsDefault)
-                for (int i = 0; i < slice.Gaps.Length; i++)
+                foreach (EvidenceGap gap in slice.Gaps)
                 {
-                    EvidenceGap gap = slice.Gaps[i];
-                    text += "gap " + (gap == null ? "none" : Text(gap.GapId) + " " + gap.Kind + " " + gap.Requirement + " stage " + Text(gap.Stage) +
-                        " from " + ObservationTimeText.Format(gap.From) + " to " + ObservationTimeText.Format(gap.To)) + Line;
+                    yield return "gap ";
+                    if (gap == null) yield return "none";
+                    else
+                    {
+                        yield return Text(gap.GapId); yield return " " + gap.Kind + " " + gap.Requirement + " stage "; yield return Text(gap.Stage);
+                        yield return " from "; foreach (string part in Time(gap.From)) yield return part;
+                        yield return " to "; foreach (string part in Time(gap.To)) yield return part;
+                    }
+                    yield return Line;
                 }
-            return text + "continuation: " + (string.IsNullOrEmpty(slice.Continuation) ? "none" : "--after " + slice.Continuation) + Line;
+            yield return "continuation: ";
+            if (string.IsNullOrEmpty(slice.Continuation)) yield return "none";
+            else { yield return "--after "; yield return slice.Continuation; }
+            yield return Line;
         }
-
-        internal static string SeriesPage(SeriesAnswer answer, long fromIndex)
+        internal static IEnumerable<string> SeriesPage(SeriesAnswer answer, long fromIndex)
         {
-            if (answer == null) return "series: no answer" + Line;
-            string text = "series: " + answer.Status + (answer.Unavailable == RetainedDataUnavailableReason.None ? "" : " (" + answer.Unavailable + ")") + Line;
+            if (answer == null) { yield return "series: no answer" + Line; yield break; }
+            yield return "series: " + answer.Status + (answer.Unavailable == RetainedDataUnavailableReason.None ? "" : " (" + answer.Unavailable + ")") + Line;
             int count = answer.Samples.IsDefault ? 0 : answer.Samples.Length;
-            text += "total: " + Number(answer.Total) + ", exhausted: " + Flag(answer.Exhausted) + ", returned: " + Number(count) + Line;
+            yield return "total: " + Number(answer.Total) + ", exhausted: " + Flag(answer.Exhausted) + ", returned: " + Number(count) + Line;
             for (int i = 0; i < count; i++)
             {
                 Mega.TestExecution.Observes_HostMachine.MachineSample sample = answer.Samples[i];
-                if (sample == null) { text += "sample " + Number(fromIndex + i) + " none" + Line; continue; }
-                text += "sample " + Number(fromIndex + i) + " observed " + ObservationTimeText.Format(sample.Observed) +
-                    " cpu-permille " + Permille(sample.CpuPercent) +
-                    " memory-in-use " + Measured(sample.MemoryInUseBytes) + " memory-available " + Measured(sample.MemoryAvailableBytes) + " free-disk " + Measured(sample.FreeDiskBytes) + Line;
-                text += OwnProcesses(sample, fromIndex + i);
+                if (sample == null) { yield return "sample " + Number(fromIndex + i) + " none" + Line; continue; }
+                yield return "sample " + Number(fromIndex + i) + " observed "; foreach (string part in Time(sample.Observed)) yield return part;
+                yield return " cpu-permille " + Permille(sample.CpuPercent) + " memory-in-use " + Measured(sample.MemoryInUseBytes) +
+                    " memory-available " + Measured(sample.MemoryAvailableBytes) + " free-disk " + Measured(sample.FreeDiskBytes) + Line;
+                foreach (string part in OwnProcesses(sample, fromIndex + i)) yield return part;
             }
-            return text;
         }
-
-        // [Constraint] the sample's recorded own-process resources (REQ-016) on their own prefixes, so a consumer of
-        //   the "sample " rows neither sees nor double-counts them: one own-processes row stating the recorded array
-        //   (missing when never set, else its count, so a recorded empty array is not collapsed with a missing one),
-        //   then one own-process row per entry in recorded order, qualified by sample index and ordinal. A null entry,
-        //   an unrecorded identity or scope is none, and a value that is not Observed prints its own disposition;
-        //   nothing is substituted, measured, looked up, rated or inferred here. CPU is the whole-machine share in
-        //   thousandths, the unit the machine row above states, and processor time is its own recorded ticks.
-        private static string OwnProcesses(Mega.TestExecution.Observes_HostMachine.MachineSample sample, long index)
+        // [Constraint] Preserve separate own-processes/own-process rows, ordinals, identity and raw dispositions.
+        private static IEnumerable<string> OwnProcesses(Mega.TestExecution.Observes_HostMachine.MachineSample sample, long index)
         {
-            if (sample.Own.IsDefault) return "own-processes " + Number(index) + " missing" + Line;
-            string text = "own-processes " + Number(index) + " count " + Number(sample.Own.Length) + Line;
+            if (sample.Own.IsDefault) { yield return "own-processes " + Number(index) + " missing" + Line; yield break; }
+            yield return "own-processes " + Number(index) + " count " + Number(sample.Own.Length) + Line;
             for (int i = 0; i < sample.Own.Length; i++)
             {
-                Mega.TestExecution.Observes_HostMachine.OwnProcessSample own = sample.Own[i];
-                text += "own-process " + Number(index) + " " + Number(i) + " " +
-                    (own == null ? "none" : "identity " + OwnIdentity(own.Process) +
-                        " cpu-permille " + Permille(own.CpuPercentOfMachine) + " processor-time-ticks " + Ticks(own.ProcessorTime) +
-                        " private-bytes " + Measured(own.PrivateBytes) + " io-read-bytes " + Measured(own.IoReadBytes) +
-                        " io-write-bytes " + Measured(own.IoWriteBytes)) + Line;
+                var own = sample.Own[i]; yield return "own-process " + Number(index) + " " + Number(i) + " ";
+                if (own == null) yield return "none";
+                else
+                {
+                    yield return "identity "; foreach (string part in OwnIdentity(own.Process)) yield return part;
+                    yield return " cpu-permille " + Permille(own.CpuPercentOfMachine) + " processor-time-ticks " + Ticks(own.ProcessorTime) +
+                        " private-bytes " + Measured(own.PrivateBytes) + " io-read-bytes " + Measured(own.IoReadBytes) + " io-write-bytes " + Measured(own.IoWriteBytes);
+                }
+                yield return Line;
             }
-            return text;
         }
-
-        // [Constraint] the participant spelling this unit already uses (LifecycleFactText): the start instant as its
-        //   own ticks and offset ticks, never converted.
-        private static string OwnIdentity(Mega.TestExecution.Controls_OwnedProcesses.ProcessRef process)
+        private static IEnumerable<string> OwnIdentity(Mega.TestExecution.Controls_OwnedProcesses.ProcessRef process)
         {
-            if (process == null) return "none";
-            return "( pid " + Number(process.Pid) + " start-ticks " + Number(process.StartTime.Ticks) +
-                " start-offset-ticks " + Number(process.StartTime.Offset.Ticks) +
-                " scope " + (process.Scope == null ? "none" : FactValueText.Quote(process.Scope.ScopeId)) +
-                " scope-kind " + (process.Scope == null ? "none" : "" + process.Scope.Kind) + " )";
+            if (process == null) { yield return "none"; yield break; }
+            yield return "( pid " + Number(process.Pid) + " start-ticks " + Number(process.StartTime.Ticks) +
+                " start-offset-ticks " + Number(process.StartTime.Offset.Ticks) + " scope ";
+            if (process.Scope == null) yield return "none";
+            else foreach (string part in FactValueText.QuoteParts(process.Scope.ScopeId)) yield return part;
+            yield return " scope-kind " + (process.Scope == null ? "none" : process.Scope.Kind.ToString()) + " )";
         }
-
-        private static string Permille(Mega.SharedPrimitives.Derives_ObservationTiming.Measured<double> value)
+        internal static IEnumerable<string> Evidence(ReviewEvidenceAnswer answer)
         {
-            return value.Disposition == Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed ? Number((long)(value.Value * 10)) : "" + value.Disposition;
+            if (answer == null) { yield return "evidence: no answer" + Line; yield break; }
+            yield return "evidence: " + answer.Status + (answer.Unavailable == RetainedDataUnavailableReason.None ? "" : " (" + answer.Unavailable + ")") + Line;
+            yield return "returned bytes: " + Number(answer.Bytes.IsDefault ? 0 : answer.Bytes.Length) + ", sha256 "; yield return Text(answer.Sha256); yield return Line;
         }
-
-        private static string Ticks(Mega.SharedPrimitives.Derives_ObservationTiming.Measured<System.TimeSpan> value)
+        private static IEnumerable<string> Readiness(Readiness readiness)
         {
-            return value.Disposition == Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed ? Number(value.Value.Ticks) : "" + value.Disposition;
-        }
-
-        internal static string Evidence(ReviewEvidenceAnswer answer)
-        {
-            if (answer == null) return "evidence: no answer" + Line;
-            return "evidence: " + answer.Status + (answer.Unavailable == RetainedDataUnavailableReason.None ? "" : " (" + answer.Unavailable + ")") + Line +
-                "returned bytes: " + Number(answer.Bytes.IsDefault ? 0 : answer.Bytes.Length) + ", sha256 " + Text(answer.Sha256) + Line;
-        }
-
-        private static string Readiness(Readiness readiness)
-        {
-            if (readiness == null) return "  readiness: none" + Line;
-            string text = "  readiness: " + readiness.Kind;
-            if (!readiness.Pending.IsDefault) for (int i = 0; i < readiness.Pending.Length; i++) text += " pending " + readiness.Pending[i];
+            if (readiness == null) { yield return "  readiness: none" + Line; yield break; }
+            yield return "  readiness: " + readiness.Kind;
+            if (!readiness.Pending.IsDefault) foreach (PendingWorkReason pending in readiness.Pending) yield return " pending " + pending;
             if (!readiness.PendingJobs.IsDefault)
-                for (int i = 0; i < readiness.PendingJobs.Length; i++)
-                    text += " job " + (readiness.PendingJobs[i] == null ? "none" : Job(readiness.PendingJobs[i].Job) + " " + readiness.PendingJobs[i].Reason);
-            if (readiness.Failure != null) text += " failure " + readiness.Failure.Reason;
-            if (readiness.Unavailable != ReadinessUnavailable.None) text += " unavailable " + readiness.Unavailable + " " + Text(readiness.UnavailableWhat);
-            return text + Line;
+                foreach (PendingJob pending in readiness.PendingJobs)
+                {
+                    yield return " job ";
+                    if (pending == null) yield return "none";
+                    else { foreach (string part in Job(pending.Job)) yield return part; yield return " " + pending.Reason; }
+                }
+            if (readiness.Failure != null) yield return " failure " + readiness.Failure.Reason;
+            if (readiness.Unavailable != ReadinessUnavailable.None)
+            { yield return " unavailable " + readiness.Unavailable + " "; yield return Text(readiness.UnavailableWhat); }
+            yield return Line;
         }
-
-        private static string Filter(ReviewFilter filter)
+        private static IEnumerable<string> Filter(ReviewFilter filter)
         {
-            if (filter == null) return "none";
-            string text = "--from-sequence " + Number(filter.FromSequence) + " --to-sequence " + Number(filter.ToSequence);
-            if (!filter.Roles.IsDefault) for (int i = 0; i < filter.Roles.Length; i++) text += " --role " + filter.Roles[i];
-            text += List(" --producer ", filter.ProducerIds);
-            if (!filter.Availability.IsDefault) for (int i = 0; i < filter.Availability.Length; i++) text += " --availability " + filter.Availability[i];
-            text += List(" --window ", filter.WindowIds) + List(" --trigger ", filter.TriggerIds) + List(" --session ", filter.SessionIds);
-            if (filter.GapsOnly) text += " --gaps-only";
-            if (filter.CapturedFrom != null) text += " --captured-from " + ObservationTimeText.Format(filter.CapturedFrom);
-            if (filter.CapturedTo != null) text += " --captured-to " + ObservationTimeText.Format(filter.CapturedTo);
-            return text;
+            if (filter == null) { yield return "none"; yield break; }
+            yield return "--from-sequence " + Number(filter.FromSequence) + " --to-sequence " + Number(filter.ToSequence);
+            if (!filter.Roles.IsDefault) foreach (ItemRole role in filter.Roles) yield return " --role " + role;
+            foreach (string part in List(" --producer ", filter.ProducerIds)) yield return part;
+            if (!filter.Availability.IsDefault) foreach (SealedPayload availability in filter.Availability) yield return " --availability " + availability;
+            foreach (string part in List(" --window ", filter.WindowIds)) yield return part;
+            foreach (string part in List(" --trigger ", filter.TriggerIds)) yield return part;
+            foreach (string part in List(" --session ", filter.SessionIds)) yield return part;
+            if (filter.GapsOnly) yield return " --gaps-only";
+            if (filter.CapturedFrom != null) { yield return " --captured-from "; foreach (string part in Time(filter.CapturedFrom)) yield return part; }
+            if (filter.CapturedTo != null) { yield return " --captured-to "; foreach (string part in Time(filter.CapturedTo)) yield return part; }
         }
-
-        private static string List(string flag, ImmutableArray<string> values)
+        private static IEnumerable<string> List(string flag, ImmutableArray<string> values)
+        { if (!values.IsDefault) foreach (string value in values) { yield return flag; yield return Text(value); } }
+        // [Constraint] Keep the raw timeline prefix and the owning fact formatter's exact suffix and anchor.
+        private static IEnumerable<string> Timeline(TimelineEntry entry)
         {
-            string text = "";
-            if (!values.IsDefault) for (int i = 0; i < values.Length; i++) text += flag + Text(values[i]);
-            return text;
-        }
-
-        // [Constraint] A command line keeps its display prefix and ends with CommandFactText's exact fields
-        //   (REQ-022, REQ-038); a lifecycle line ends with LifecycleFactText's (REQ-040). A prefix writes its identity
-        //   raw, so only the appended admission or identity token is exact: a reader anchors on " execution " or
-        //   " identity ".
-        private static string Timeline(TimelineEntry entry)
-        {
-            if (entry == null) return "none";
+            if (entry == null) { yield return "none"; yield break; }
             if (entry.Command != null)
             {
                 CommandReference reference = entry.Command.Admission == null ? null : entry.Command.Admission.Reference;
-                return "command " + (reference == null ? "none" : Number(reference.Sequence) + " " + Text(reference.AdmissionId)) + " stage " + entry.Command.Stage + " continuation " + entry.Command.Continuation + " revision " + Number(entry.Command.Revision) + CommandFactText.Format(entry.Command);
+                yield return "command ";
+                if (reference == null) yield return "none";
+                else { yield return Number(reference.Sequence); yield return " "; yield return Text(reference.AdmissionId); }
+                yield return " stage " + entry.Command.Stage + " continuation " + entry.Command.Continuation + " revision " + Number(entry.Command.Revision);
+                foreach (string part in CommandFactText.Parts(entry.Command)) yield return part;
             }
-            if (entry.Lifecycle != null)
-                return "lifecycle " + Text(entry.Lifecycle.Identity) + " " + entry.Lifecycle.Kind + " revision " + Number(entry.Lifecycle.Revision) + " observed " + ObservationTimeText.Format(entry.Lifecycle.Observed) + LifecycleFactText.Format(entry.Lifecycle);
-            return entry.Kind + " none";
+            else if (entry.Lifecycle != null)
+            {
+                yield return "lifecycle "; yield return Text(entry.Lifecycle.Identity);
+                yield return " " + entry.Lifecycle.Kind + " revision " + Number(entry.Lifecycle.Revision) + " observed ";
+                foreach (string part in Time(entry.Lifecycle.Observed)) yield return part;
+                foreach (string part in LifecycleFactText.Parts(entry.Lifecycle)) yield return part;
+            }
+            else yield return entry.Kind + " none";
         }
-
-        private static string Index(IndexEntry entry)
+        private static IEnumerable<string> Reference(EvidenceReference item)
         {
-            if (entry == null) return "none";
-            string text = Reference(entry.Item) + " producer " + (entry.Producer == null ? "none" : Text(entry.Producer.ProducerId)) + " payload " + entry.Payload + " review-copy " + Flag(entry.ReviewCopy);
-            if (entry.Occurrence != null) text += " captured " + ObservationTimeText.Format(entry.Occurrence.Captured);
-            if (!entry.Uses.IsDefault)
-                for (int i = 0; i < entry.Uses.Length; i++) text += " use " + (entry.Uses[i] == null ? "none" : entry.Uses[i].Role + " window " + Text(entry.Uses[i].WindowId));
-            return text;
+            if (item == null) { yield return "none"; yield break; }
+            yield return "--item-id "; yield return Text(item.ItemId); yield return " --inventory-revision " + Number(item.InventoryRevision) + " --generation ";
+            yield return Text(item.Generation); yield return " --length " + Number(item.Length) + " --sha256 "; yield return Text(item.Sha256);
         }
-
-        // [Constraint] An EvidenceReference in the evidence view's own flag spelling.
-        private static string Reference(EvidenceReference item)
+        private static IEnumerable<string> Job(JobRef job)
         {
-            if (item == null) return "none";
-            return "--item-id " + Text(item.ItemId) + " --inventory-revision " + Number(item.InventoryRevision) + " --generation " + Text(item.Generation) +
-                " --length " + Number(item.Length) + " --sha256 " + Text(item.Sha256);
+            if (job == null) { yield return "none"; yield break; }
+            yield return Text(job.ExecutionId); yield return "/"; yield return Text(job.JobId); yield return " trigger "; yield return Text(job.TriggerId);
         }
-
-        private static string Job(JobRef job)
+        // [Constraint] FoundUnclosed remains a durable attempt observation, never a process exit/stop/cause.
+        private static IEnumerable<string> Attempts(AttemptSummary attempts)
         {
-            return job == null ? "none" : Text(job.ExecutionId) + "/" + Text(job.JobId) + " trigger " + Text(job.TriggerId);
+            if (attempts == null) { yield return "unavailable"; yield break; }
+            yield return "opened " + Number(attempts.AttemptsOpened) + " found-open-count " + Number(attempts.FoundUnclosedCount) +
+                " deferrals-before-first " + Number(attempts.DeferralsBeforeFirstAttempt) + " latest ";
+            foreach (string part in Attempt(attempts.Latest)) yield return part;
+            yield return " last-found-open "; foreach (string part in Attempt(attempts.LastFoundUnclosed)) yield return part;
         }
-
-        // [Constraint] a distinct bounded diagnostic line, never part of the "job " grammar: the same qualified job
-        //   identity its "job " line carries, then counts, the latest attempt and the last found-unclosed one, so the
-        //   line is read on its own and no consumer infers the job from an adjacent line. A job the reading did not
-        //   name, and a null row, print none and never a made-up identity. "unavailable" is the whole summary not
-        //   being available, which is not zero attempts; an absent attempt or instant prints none.
-        private static string Attempts(AttemptSummary attempts)
+        private static IEnumerable<string> Attempt(AttemptFact attempt)
         {
-            if (attempts == null) return "unavailable";
-            return "opened " + Number(attempts.AttemptsOpened) + " found-open-count " + Number(attempts.FoundUnclosedCount) +
-                " deferrals-before-first " + Number(attempts.DeferralsBeforeFirstAttempt) +
-                " latest " + Attempt(attempts.Latest) + " last-found-open " + Attempt(attempts.LastFoundUnclosed);
+            if (attempt == null) { yield return "none"; yield break; }
+            yield return "number " + Number(attempt.Number) + " id "; yield return Text(attempt.AttemptId);
+            yield return " pid " + Number(attempt.ProcessId) + " birth " + ObservationTimeText.Instant(attempt.ProcessStart) + " " + attempt.State + " opened ";
+            foreach (string part in Time(attempt.Opened)) yield return part;
+            yield return " found-open "; foreach (string part in Time(attempt.FoundAt)) yield return part;
         }
-
-        // [Constraint] FoundOpen is printed as the instant a later opener found this attempt still open; it is never
-        //   an exit, a stop time or a cause, and it is unavailable except for a found-open attempt.
-        private static string Attempt(AttemptFact attempt)
+        private static IEnumerable<string> Series(SampleSeriesReference series)
         {
-            if (attempt == null) return "none";
-            return "number " + Number(attempt.Number) + " id " + Text(attempt.AttemptId) + " pid " + Number(attempt.ProcessId) +
-                " birth " + ObservationTimeText.Instant(attempt.ProcessStart) + " " + attempt.State +
-                " opened " + ObservationTimeText.Format(attempt.Opened) + " found-open " + ObservationTimeText.Format(attempt.FoundAt);
+            if (series == null) { yield return "none"; yield break; }
+            yield return "--series-count " + Number(series.Count) + " --series-sha256 "; yield return Text(series.Sha256);
+            yield return " --series-revision " + Number(series.Revision);
         }
-
-        private static string Series(SampleSeriesReference series)
+        private static IEnumerable<string> Counts(ReviewCounts counts)
         {
-            return series == null ? "none" : "--series-count " + Number(series.Count) + " --series-sha256 " + Text(series.Sha256) + " --series-revision " + Number(series.Revision);
+            if (counts == null) { yield return "none"; yield break; }
+            yield return "timeline " + Number(counts.Timeline) + ", index " + Number(counts.Index) + ", jobs " + Number(counts.Jobs) +
+                ", triggers " + Number(counts.Triggers) + ", gaps " + Number(counts.Gaps);
         }
-
-        private static string Counts(ReviewCounts counts)
+        private static IEnumerable<string> Terminal(TerminalSnapshot terminal)
+        { if (terminal == null) yield return "none"; else { yield return Text(terminal.Identity); yield return " " + terminal.Outcome; } }
+        private static IEnumerable<string> References(ExternalReferences references)
         {
-            return counts == null ? "none" : "timeline " + Number(counts.Timeline) + ", index " + Number(counts.Index) + ", jobs " + Number(counts.Jobs) + ", triggers " + Number(counts.Triggers) + ", gaps " + Number(counts.Gaps);
+            if (references == null) { yield return "none"; yield break; }
+            yield return "run "; yield return Text(references.Run); yield return ", test "; yield return Text(references.Test);
+            yield return ", attempt "; yield return Text(references.Attempt);
         }
-
-        private static string Terminal(TerminalSnapshot terminal)
+        private static IEnumerable<string> Time(ObservationTime time)
         {
-            return terminal == null ? "none" : Text(terminal.Identity) + " " + terminal.Outcome;
+            if (time == null) { yield return "none"; yield break; }
+            yield return time.ClockDomain; yield return ObservationTimeText.Format(time, string.Empty);
         }
-
-        private static string References(ExternalReferences references)
-        {
-            return references == null ? "none" : "run " + Text(references.Run) + ", test " + Text(references.Test) + ", attempt " + Text(references.Attempt);
-        }
-
-        private static string Measured(Mega.SharedPrimitives.Derives_ObservationTiming.Measured<long> value)
-        {
-            return value.Disposition == Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed ? Number(value.Value) : "" + value.Disposition;
-        }
-
-        private static string Text(string value)
-        {
-            return string.IsNullOrEmpty(value) ? "none" : value;
-        }
-
-        private static string Flag(bool value)
-        {
-            return value ? "true" : "false";
-        }
-
-        private static string Number(long value)
-        {
-            return value.ToString(CultureInfo.InvariantCulture);
-        }
+        private static string Permille(Measured<double> value)
+        { return value.Disposition == Disposition.Observed ? Number((long)(value.Value * 10)) : value.Disposition.ToString(); }
+        private static string Ticks(Measured<System.TimeSpan> value)
+        { return value.Disposition == Disposition.Observed ? Number(value.Value.Ticks) : value.Disposition.ToString(); }
+        private static string Measured(Measured<long> value)
+        { return value.Disposition == Disposition.Observed ? Number(value.Value) : value.Disposition.ToString(); }
+        private static string Text(string value) { return string.IsNullOrEmpty(value) ? "none" : value; }
+        private static string Flag(bool value) { return value ? "true" : "false"; }
+        private static string Number(long value) { return value.ToString(CultureInfo.InvariantCulture); }
+        private static string Number(long? value) { return value.HasValue ? Number(value.Value) : "unknown"; }
     }
 }

@@ -51,7 +51,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         // [Constraint] A Partial locate is a completed non-success (1); a read that throws is reported and is 1.
         // [Constraint] --format text|json is nonrepeatable; omitted keeps the original text. FORMAT-JSON-V1 encodes
         //   the same actual request/answer, one bounded page/object/line. Input refusals remain exit2, never data.
-        //   JSON does not follow continuations, infer an external verdict or interpret generic diagnostic messages.
+        //   Entry never follows the catalog/review result's continuation. It completes the original nested fields
+        //   through qualified Coverage/FailureItems/ItemUses pages under the same source, parent and original cut.
+        //   It infers no external verdict and interprets no generic diagnostic message.
         private static class OfflineReviewEntry
         {
             private const long MaxEvidenceBytes = 23592960;
@@ -106,12 +108,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 }
                 string format = One(values, Format);
                 if (format != null && format != "text" && format != "json") return Refuse("--format accepts text or json");
-                IReviewJson json = null;
-                if (format == "json")
-                {
-                    try { json = RuntimeHostComposition.CreateReviewJson(); }
-                    catch (Exception) { return Refuse("JSON encoder construction threw before read admission"); }
-                }
+                IReviewOutput output;
+                try { output = RuntimeHostComposition.CreateReviewOutput(format == "json"); }
+                catch (Exception) { return Refuse("review output construction threw before read admission"); }
                 var root = new StorageRoot(deployment.DataRoot);
                 ExecutionBinding binding = null;
                 if (!locate)
@@ -120,7 +119,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     if (!OperatorArgumentText.ExecutionId(values[Execution][0])) return Refuse("--execution EXECUTION is not a valid ExecutionId");
                     binding = new ExecutionBinding(root, values[Execution][0], values[Execution][1]);
                 }
-                if (view == "evidence") return Evidence(values, counts, binding, deployment, time, json);
+                if (view == "evidence") return Evidence(values, counts, binding, deployment, time, output);
                 OfflineReviewOffer review = null;
                 if (view == "locate")
                 {
@@ -139,28 +138,28 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                             return Refuse("a resumed page needs --after-key, --from-start true|false and --clean-so-far true|false together");
                         continuation = new CatalogContinuation(root, selector, One(values, AfterKey), maxItems, maxBytes, fromStart, cleanSoFar);
                     }
-                    review = ConstructReview(deployment, root, time, json, view);
+                    review = ConstructReview(deployment, root, time, output, view);
                     if (review == null) return Refused;
                     LocateAnswer located;
                     var request = new LocateRequest(root, selector, maxItems, maxBytes, continuation, Stamp(time, deployment.ReadBudget));
                     try { located = review.Locate.LocateExecutions(request, CancellationToken.None); }
-                    catch (Exception) { return ReadThrew(json, view); }
+                    catch (Exception) { return ReadThrew(output, view); }
                     int code = located != null && located.Status == LocateStatus.Page ? 0 : 1;
-                    try { Console.WriteLine(json == null ? ReviewText.Locate(located) : json.Locate(request, located, code)); }
-                    catch (Exception) { return RenderThrew(json, view); }
+                    try { RenderLocate(output, review, request, located, code, review.ReadLimits.MaxPagePayloadBytes); }
+                    catch (Exception) { return RenderThrew(output, view); }
                     return code;
                 }
                 if (view == "overview")
                 {
-                    review = ConstructReview(deployment, root, time, json, view);
+                    review = ConstructReview(deployment, root, time, output, view);
                     if (review == null) return Refused;
                     ReviewAnswer opened;
                     var request = new OpenReviewRequest(binding, Stamp(time, deployment.ReadBudget));
                     try { opened = review.Review.OpenReview(request, CancellationToken.None); }
-                    catch (Exception) { return ReadThrew(json, view); }
+                    catch (Exception) { return ReadThrew(output, view); }
                     int code = opened != null && opened.Status == ReviewStatus.Found ? 0 : 1;
-                    try { Console.WriteLine(json == null ? ReviewText.Overview(opened) : json.Overview(request, opened, code)); }
-                    catch (Exception) { return RenderThrew(json, view); }
+                    try { RenderOverview(output, review, request, opened, code, review.ReadLimits.MaxPagePayloadBytes); }
+                    catch (Exception) { return RenderThrew(output, view); }
                     return code;
                 }
                 if (view == "rows")
@@ -170,15 +169,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     ReviewFilter filter;
                     string refusal = Filter(values, counts, out filter);
                     if (refusal != null) return Refuse(refusal);
-                    review = ConstructReview(deployment, root, time, json, view);
+                    review = ConstructReview(deployment, root, time, output, view);
                     if (review == null) return Refused;
                     ReviewSlice slice;
                     var request = new ReadReviewRequest(binding, filter, maxItems, One(values, After), Stamp(time, deployment.ReadBudget));
                     try { slice = review.Review.ReadReview(request, CancellationToken.None); }
-                    catch (Exception) { return ReadThrew(json, view); }
+                    catch (Exception) { return ReadThrew(output, view); }
                     int code = slice != null && slice.Status == ReviewStatus.Found ? 0 : 1;
-                    try { Console.WriteLine(json == null ? ReviewText.Slice(slice) : json.Rows(request, slice, code)); }
-                    catch (Exception) { return RenderThrew(json, view); }
+                    try { RenderRows(output, review, request, slice, code, review.ReadLimits.MaxPagePayloadBytes); }
+                    catch (Exception) { return RenderThrew(output, view); }
                     return code;
                 }
                 long fromIndex;
@@ -195,19 +194,19 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                         return Refuse("a published series needs --series-count, --series-sha256 and --series-revision together");
                     expected = new SampleSeriesReference(seriesCount, One(values, SeriesSha), seriesRevision);
                 }
-                review = ConstructReview(deployment, root, time, json, view);
+                review = ConstructReview(deployment, root, time, output, view);
                 if (review == null) return Refused;
                 SeriesAnswer page;
                 var seriesRequest = new ReadSeriesRequest(binding, expected, fromIndex, seriesItems, Stamp(time, deployment.ReadBudget));
                 try { page = review.Review.ReadSeries(seriesRequest, CancellationToken.None); }
-                catch (Exception) { return ReadThrew(json, view); }
+                catch (Exception) { return ReadThrew(output, view); }
                 int seriesCode = page != null && page.Status == SeriesReadStatus.Read ? 0 : 1;
-                try { Console.WriteLine(json == null ? ReviewText.SeriesPage(page, fromIndex) : json.Series(seriesRequest, page, seriesCode)); }
-                catch (Exception) { return RenderThrew(json, view); }
+                try { RenderSeries(output, seriesRequest, page, seriesCode); }
+                catch (Exception) { return RenderThrew(output, view); }
                 return seriesCode;
             }
 
-            private static int Evidence(string[][] values, int[] counts, ExecutionBinding binding, RuntimeDeployment deployment, TimeProvider time, IReviewJson json)
+            private static int Evidence(string[][] values, int[] counts, ExecutionBinding binding, RuntimeDeployment deployment, TimeProvider time, IReviewOutput output)
             {
                 if (deployment.OutputBudget == TimeSpan.Zero) return Refuse(RuntimeDeployment.OutputBudgetSetting + " is missing");
                 if (deployment.RetirementBudget == TimeSpan.Zero) return Refuse(RuntimeDeployment.RetirementBudgetSetting + " is missing");
@@ -222,15 +221,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 if (directory == null || leaf == null) return Refuse("--out-file must be an absolute local directory and file name");
                 string sha = One(values, Sha);
                 var item = new EvidenceReference(binding.ExecutionId, One(values, ItemId), revision, One(values, Generation), length, sha);
-                IOperatorOutputFile output;
+                IOperatorOutputFile destination;
                 IProcessExit exit;
                 OfflineReviewOffer review;
                 try
                 {
                     var options = new ReadEntryOptions(Records(deployment, binding.Root, time), time);
-                    output = RuntimeHostComposition.CreateOperatorOutput(options);
+                    destination = RuntimeHostComposition.CreateOperatorOutput(options);
                     review = RuntimeHostComposition.CreateOfflineReview(options);
-                    exit = RuntimeHostComposition.CreateOutputExit(output, time, deployment.RetirementBudget, Report);
+                    exit = RuntimeHostComposition.CreateOutputExit(destination, time, deployment.RetirementBudget, Report);
                 }
                 catch (Exception) { return Refuse("evidence construction threw before read/output admission"); }
                 int code = Refused;
@@ -242,12 +241,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 try
                 {
                     try { answer = review.Review.ReadEvidence(request, CancellationToken.None); }
-                    catch (Exception) { return ReadThrew(json, "evidence"); }
-                    if (json == null)
-                    {
-                        try { Console.WriteLine(ReviewText.Evidence(answer)); }
-                        catch (Exception) { return Refuse("review rendering or output threw"); }
-                    }
+                    catch (Exception) { return ReadThrew(output, "evidence"); }
                     if (answer != null && answer.Status == PayloadStatus.Bytes) referenceMatched = answer.Sha256 == sha;
                     if (answer == null || answer.Status != PayloadStatus.Bytes || answer.Bytes.IsDefault || answer.Bytes.Length > maxBytes || answer.Sha256 != sha)
                         code = 1;
@@ -257,63 +251,256 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                             wholeItemDigestMatched = ExtractedEvidenceDigest.Matches(answer.Bytes, sha);
                         if (wholeItemDigestMatched == false)
                         {
-                            if (json == null) Report("returned bytes do not match the item digest; nothing written");
+                            if (!output.IsJson) Report("returned bytes do not match the item digest; nothing written");
                             code = 1;
                         }
                         else
                         {
                             var bytes = new byte[answer.Bytes.Length];
                             for (int i = 0; i < bytes.Length; i++) bytes[i] = answer.Bytes[i];
-                            written = output.CreateNew(directory, leaf, bytes, Stamp(time, deployment.OutputBudget), CancellationToken.None);
+                            written = destination.CreateNew(directory, leaf, bytes, Stamp(time, deployment.OutputBudget), CancellationToken.None);
                             code = written == OperatorOutputWrite.Written ? 0 : Refused;
-                            if (json == null && code != 0) Refuse("evidence output not written: " + written.Value);
+                            if (!output.IsJson && code != 0) Refuse("evidence output not written: " + written.Value);
                         }
                     }
                 }
                 catch (Exception)
                 {
-                    if (json == null) Report("evidence operation or output threw; exit 2 after output retirement");
+                    if (!output.IsJson) Report("evidence operation or output threw; exit 2 after output retirement");
                     operationThrew = true;
                 }
                 finally { exit.AwaitRetired(); }
                 // [Constraint] Successful JSON metadata follows the actual output decision and physical retirement.
-                if (json != null)
-                {
-                    if (operationThrew) return Error(json, "evidence", "output", "operation-threw", Refused);
-                    try { Console.WriteLine(json.Evidence(request, answer, outFile, referenceMatched, wholeItemDigestMatched, written, code)); }
-                    catch (Exception) { return RenderThrew(json, "evidence"); }
-                }
+                if (operationThrew && output.IsJson) return Error(output, "evidence", "output", "operation-threw", Refused);
+                if (operationThrew) code = Refused;
+                try { RenderEvidence(output, request, answer, outFile, referenceMatched, wholeItemDigestMatched, written, code); }
+                catch (Exception) { return RenderThrew(output, "evidence"); }
                 return code;
             }
 
-            private static OfflineReviewOffer ConstructReview(RuntimeDeployment deployment, StorageRoot root, TimeProvider time, IReviewJson json, string view)
+            private static OfflineReviewOffer ConstructReview(RuntimeDeployment deployment, StorageRoot root, TimeProvider time, IReviewOutput output, string view)
             {
                 try { return RuntimeHostComposition.CreateOfflineReview(new ReadEntryOptions(Records(deployment, root, time), time)); }
                 catch (Exception)
                 {
-                    if (json == null) Refuse("review construction threw before read admission");
-                    else Error(json, view, "read", "construction-threw", Refused);
+                    if (!output.IsJson) Refuse("review construction threw before read admission");
+                    else Error(output, view, "read", "construction-threw", Refused);
                     return null;
                 }
             }
 
-            private static int ReadThrew(IReviewJson json, string view)
+            private static void RenderLocate(IReviewOutput output, OfflineReviewOffer review, LocateRequest request,
+                LocateAnswer answer, int code, long maxPayloadBytes)
             {
-                if (json != null) return Error(json, view, "read", "read-threw", 1);
+                long? measured = null; string digest = null;
+                try
+                {
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        output.Begin(measured, digest); output.LocateStart(request, answer, code);
+                        if (answer != null && !answer.Items.IsDefault)
+                        {
+                            foreach (LocatedExecution located in answer.Items)
+                            {
+                                ExecutionBinding binding = located == null || located.Item == null ? null : located.Item.Binding;
+                                Readiness readiness = located == null ? null : located.Readiness;
+                                ReviewFailureItemsPage first = output.IsJson ? FirstFailure(review, binding, readiness, maxPayloadBytes, request.Cut) : null;
+                                bool present = first != null && first.Status == ReviewFailureItemsStatus.Page;
+                                output.LocatedStart(located, present);
+                                RenderFailure(output, review, binding, readiness, first, maxPayloadBytes, request.Cut);
+                                output.LocatedEnd(located, present);
+                            }
+                        }
+                        output.LocateEnd(answer); long bytes; output.Complete(out bytes, out digest); measured = bytes;
+                    }
+                    output.Publish();
+                }
+                finally { output.Abandon(); }
+            }
+
+            private static void RenderOverview(IReviewOutput output, OfflineReviewOffer review, OpenReviewRequest request,
+                ReviewAnswer answer, int code, long maxPayloadBytes)
+            {
+                long? measured = null; string digest = null;
+                try
+                {
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        output.Begin(measured, digest);
+                        ReviewFailureItemsPage failure = output.IsJson ? FirstFailure(review, request.Binding, answer == null ? null : answer.Readiness,
+                            maxPayloadBytes, request.Cut) : null;
+                        bool failurePresent = failure != null && failure.Status == ReviewFailureItemsStatus.Page;
+                        output.OverviewStart(request, answer, code, failurePresent);
+                        RenderFailure(output, review, request.Binding, answer == null ? null : answer.Readiness, failure, maxPayloadBytes, request.Cut);
+                        failure = null;
+                        ReviewOverview overview = answer == null ? null : answer.Overview;
+                        ReviewCoveragePage coverage = null;
+                        if (overview != null && overview.Spine != null)
+                        {
+                            coverage = review.Review.ReadCoverage(new ReadReviewCoverageRequest(request.Binding,
+                                overview.SourceManifestDigest, overview.FoundationDigest, 0, 1, maxPayloadBytes, request.Cut), CancellationToken.None);
+                            if (coverage == null || coverage.Status != ReviewCoverageStatus.Page && coverage.Status != ReviewCoverageStatus.Missing)
+                                throw new System.IO.InvalidDataException("coverage was not qualified");
+                        }
+                        bool coveragePresent = coverage != null && coverage.Status == ReviewCoverageStatus.Page;
+                        output.OverviewSpine(answer, failurePresent, coveragePresent);
+                        long from = 0;
+                        while (coveragePresent)
+                        {
+                            if (coverage.Status != ReviewCoverageStatus.Page || coverage.CoverageLimits.IsDefault || coverage.FromIndex != from)
+                                throw new System.IO.InvalidDataException("coverage changed during traversal");
+                            output.Coverage(coverage);
+                            if (!coverage.NextIndex.HasValue) break;
+                            if (coverage.NextIndex.Value <= from) throw new System.IO.InvalidDataException("coverage did not advance");
+                            from = coverage.NextIndex.Value;
+                            coverage = review.Review.ReadCoverage(new ReadReviewCoverageRequest(request.Binding,
+                                overview.SourceManifestDigest, overview.FoundationDigest, from, 1, maxPayloadBytes, request.Cut), CancellationToken.None);
+                            if (coverage == null) throw new System.IO.InvalidDataException("coverage page missing");
+                        }
+                        output.OverviewEnd(answer, coveragePresent); long bytes; output.Complete(out bytes, out digest); measured = bytes;
+                    }
+                    output.Publish();
+                }
+                finally { output.Abandon(); }
+            }
+
+            private static ReviewFailureItemsPage FirstFailure(OfflineReviewOffer review, ExecutionBinding binding,
+                Readiness readiness, long maxPayloadBytes, Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut cut)
+            {
+                if (readiness == null || readiness.Failure == null) return null;
+                if (binding == null) throw new System.IO.InvalidDataException("failure has no original binding");
+                ReviewFailureItemsPage page = review.Review.ReadFailureItems(new ReadReviewFailureItemsRequest(binding,
+                    readiness.Failure, 0, 1, maxPayloadBytes, cut), CancellationToken.None);
+                if (page == null || page.Status != ReviewFailureItemsStatus.Page && page.Status != ReviewFailureItemsStatus.Missing)
+                    throw new System.IO.InvalidDataException("failure items were not qualified");
+                return page;
+            }
+
+            private static void RenderFailure(IReviewOutput output, OfflineReviewOffer review, ExecutionBinding binding,
+                Readiness readiness, ReviewFailureItemsPage page, long maxPayloadBytes,
+                Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut cut)
+            {
+                if (page == null || page.Status == ReviewFailureItemsStatus.Missing) return;
+                long from = 0;
+                while (true)
+                {
+                    if (page.Status != ReviewFailureItemsStatus.Page || page.Items.IsDefault || page.FromIndex != from)
+                        throw new System.IO.InvalidDataException("failure items changed during traversal");
+                    output.FailureItems(page);
+                    if (!page.NextIndex.HasValue) return;
+                    if (page.NextIndex.Value <= from) throw new System.IO.InvalidDataException("failure items did not advance");
+                    from = page.NextIndex.Value;
+                    page = review.Review.ReadFailureItems(new ReadReviewFailureItemsRequest(binding,
+                        readiness.Failure, from, 1, maxPayloadBytes, cut), CancellationToken.None);
+                    if (page == null) throw new System.IO.InvalidDataException("failure items page missing");
+                }
+            }
+
+            private static void RenderRows(IReviewOutput output, OfflineReviewOffer review, ReadReviewRequest request,
+                ReviewSlice answer, int code, long maxPayloadBytes)
+            {
+                long? measured = null; string digest = null;
+                try
+                {
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        output.Begin(measured, digest); output.RowsStart(request, answer, code);
+                        if (answer != null && !answer.Index.IsDefault)
+                        {
+                            foreach (Mega.TestExecutionReview.Publishes_SealedReviewBundles.IndexEntry entry in answer.Index)
+                            {
+                                ReviewItemUsesPage page = null;
+                                if (entry != null)
+                                {
+                                    if (answer.ItemSource == null) throw new System.IO.InvalidDataException("index has no original source");
+                                    page = review.Review.ReadItemUses(new ReadReviewItemUsesRequest(request.Binding,
+                                        answer.ItemSource, entry.Item, 0, 1, maxPayloadBytes, request.Cut), CancellationToken.None);
+                                    if (page == null || page.Status != ReviewItemUsesStatus.Page && page.Status != ReviewItemUsesStatus.Missing && page.Status != ReviewItemUsesStatus.Unknown)
+                                        throw new System.IO.InvalidDataException("item uses were not qualified");
+                                }
+                                bool present = page != null && page.Status == ReviewItemUsesStatus.Page;
+                                output.IndexStart(entry, present); long from = 0;
+                                while (present)
+                                {
+                                    if (page.Status != ReviewItemUsesStatus.Page || page.ItemUses.IsDefault || page.FromIndex != from)
+                                        throw new System.IO.InvalidDataException("item uses changed during traversal");
+                                    output.ItemUses(page);
+                                    if (!page.NextIndex.HasValue) break;
+                                    if (page.NextIndex.Value <= from) throw new System.IO.InvalidDataException("item uses did not advance");
+                                    from = page.NextIndex.Value;
+                                    page = review.Review.ReadItemUses(new ReadReviewItemUsesRequest(request.Binding,
+                                        answer.ItemSource, entry.Item, from, 1, maxPayloadBytes, request.Cut), CancellationToken.None);
+                                    if (page == null) throw new System.IO.InvalidDataException("item use page missing");
+                                }
+                                output.IndexEnd(entry, present);
+                            }
+                        }
+                        output.RowsEnd(answer); long bytes; output.Complete(out bytes, out digest); measured = bytes;
+                    }
+                    output.Publish();
+                }
+                finally { output.Abandon(); }
+            }
+
+            private static void RenderSeries(IReviewOutput output, ReadSeriesRequest request, SeriesAnswer answer, int code)
+            {
+                long? measured = null; string digest = null;
+                try
+                {
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        output.Begin(measured, digest); output.Series(request, answer, code);
+                        long bytes; output.Complete(out bytes, out digest); measured = bytes;
+                    }
+                    output.Publish();
+                }
+                finally { output.Abandon(); }
+            }
+
+            private static void RenderEvidence(IReviewOutput output, ReviewEvidenceRequest request, ReviewEvidenceAnswer answer,
+                string outputPath, bool? referenceMatched, bool? wholeItemDigestMatched, OperatorOutputWrite? written, int code)
+            {
+                long? measured = null; string digest = null;
+                try
+                {
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        output.Begin(measured, digest); output.Evidence(request, answer, outputPath,
+                            referenceMatched, wholeItemDigestMatched, written, code);
+                        long bytes; output.Complete(out bytes, out digest); measured = bytes;
+                    }
+                    output.Publish();
+                }
+                finally { output.Abandon(); }
+            }
+
+            private static int ReadThrew(IReviewOutput output, string view)
+            {
+                if (output.IsJson) return Error(output, view, "read", "read-threw", 1);
                 Report("review read threw; no answer to render"); return 1;
             }
 
-            private static int RenderThrew(IReviewJson json, string view)
+            private static int RenderThrew(IReviewOutput output, string view)
             {
-                return json == null ? Refuse("review rendering or output threw") :
-                    Error(json, view, "encode", "render-or-console-threw", Refused);
+                return !output.IsJson ? Refuse("review rendering or output threw") :
+                    Error(output, view, "encode", "render-or-console-threw", Refused);
             }
 
-            private static int Error(IReviewJson json, string view, string stage, string reason, int code)
+            private static int Error(IReviewOutput output, string view, string stage, string reason, int code)
             {
-                try { Console.WriteLine(json.Error(view, stage, reason, code)); }
+                if (output.OutputAttempted) { Report("review stdout failed after publication began; no second document"); return Refused; }
+                try
+                {
+                    output.Abandon(); long? measured = null; string digest = null;
+                    for (int pass = 0; pass < 2; pass++)
+                    {
+                        output.Begin(measured, digest); output.Error(view, stage, reason, code);
+                        long bytes; output.Complete(out bytes, out digest); measured = bytes;
+                    }
+                    output.Publish(); return code;
+                }
                 catch (Exception) { return Refuse("JSON error output failed"); }
-                return code;
+                finally { output.Abandon(); }
             }
 
             private static string Filter(string[][] values, int[] counts, out ReviewFilter filter)
