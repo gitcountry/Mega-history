@@ -137,8 +137,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     {
         public SeriesAnswer(SeriesReadStatus status, ImmutableArray<MachineSample> samples, long total, bool exhausted, RetainedDataUnavailableReason unavailable) { Status = status; Samples = samples; Total = total; Exhausted = exhausted; Unavailable = unavailable; }
         public SeriesReadStatus Status { get; }
-        // [Constraint] only for Unavailable: transient Storage versus confirmed missing/mismatched pinned data; never
-        //   empty.
+        // [Constraint] only for Unavailable; the reason is never None.
         public RetainedDataUnavailableReason Unavailable { get; }
         public ImmutableArray<MachineSample> Samples { get; }
         public long Total { get; }
