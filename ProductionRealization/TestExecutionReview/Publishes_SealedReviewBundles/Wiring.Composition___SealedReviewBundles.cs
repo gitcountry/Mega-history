@@ -9,20 +9,23 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
 {
     public sealed class SealedReviewBundlesOptions
     {
-        // [Constraint] mandatory owner/caller capacities, not format limits or a universal shipping default. The root
-        //   derives MaxSourceReturnedDecodedBytes from the SAME actual EI configuration; it bounds one returned graph,
-        //   not EI's private cache or a release of data still held here. Publication reserves header plus current page.
+        // [Constraint] The source budgets and decoded ceiling describe the supplied evidence reader; encoded page
+        //   size does not establish decoded graph size. Every profile input is explicit, with no inferred default.
         public SealedReviewBundlesOptions(string publicationRoot, TimeProvider time,
             PublicationReadAdmissionLimits readAdmissionLimits, SourceReadPageBudget sourcePageBudget,
-            SourceReadWorkBudget sourceWorkBudget, long maxSourceReturnedDecodedBytes,
-            int maxActivePublications, long maxPublicationResidentBytes, long maxTotalPublicationResidentBytes,
-            int maxTimelineRunRows)
+            SourceReadWorkBudget sourceWorkBudget, long maxSourceReturnedDecodedBytes, int maxActivePublications,
+            long maxPublicationResidentBytes, long maxTotalPublicationResidentBytes, int maxTimelineRunRows)
         {
-            PublicationRoot = publicationRoot; Time = time; ReadAdmissionLimits = readAdmissionLimits;
-            SourcePageBudget = sourcePageBudget; SourceWorkBudget = sourceWorkBudget;
+            PublicationRoot = publicationRoot;
+            Time = time;
+            ReadAdmissionLimits = readAdmissionLimits;
+            SourcePageBudget = sourcePageBudget;
+            SourceWorkBudget = sourceWorkBudget;
             MaxSourceReturnedDecodedBytes = maxSourceReturnedDecodedBytes;
-            MaxActivePublications = maxActivePublications; MaxPublicationResidentBytes = maxPublicationResidentBytes;
-            MaxTotalPublicationResidentBytes = maxTotalPublicationResidentBytes; MaxTimelineRunRows = maxTimelineRunRows;
+            MaxActivePublications = maxActivePublications;
+            MaxPublicationResidentBytes = maxPublicationResidentBytes;
+            MaxTotalPublicationResidentBytes = maxTotalPublicationResidentBytes;
+            MaxTimelineRunRows = maxTimelineRunRows;
         }
         public string PublicationRoot { get; }
         public TimeProvider Time { get; }
