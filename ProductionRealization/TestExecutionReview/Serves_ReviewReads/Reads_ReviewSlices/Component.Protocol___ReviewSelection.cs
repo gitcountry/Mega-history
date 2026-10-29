@@ -225,7 +225,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 {
                     ReviewItemUsesPage page = ItemUsesAdmitted(new ReadReviewItemUsesRequest(source.Binding, origin,
                         entry.Item, from, 1, _limits.MaxPagePayloadBytes, cut), cancellation);
-                    if (page.Status == ReviewItemUsesStatus.Missing || page.Status == ReviewItemUsesStatus.Unknown) break;
+                    if (page.Status == ReviewItemUsesStatus.Missing || page.Status == ReviewItemUsesStatus.Unknown)
+                    {
+                        if (began) return ReviewStatus.Unavailable;
+                        break;
+                    }
                     if (page.Status != ReviewItemUsesStatus.Page) return page.Status == ReviewItemUsesStatus.Expired ? ReviewStatus.Expired :
                         page.Status == ReviewItemUsesStatus.Cancelled ? ReviewStatus.Cancelled : ReviewStatus.Unavailable;
                     if (!began) { uses = SliceRules.StartUses(ItemUseSetStanding.Present); began = true; }

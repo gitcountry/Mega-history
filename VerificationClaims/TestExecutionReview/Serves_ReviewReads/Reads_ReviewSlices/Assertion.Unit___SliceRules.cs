@@ -21,6 +21,43 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     {
         private readonly ReviewItemRows _items = new ReviewItemRows();
 
+        // [Constraint] pure boundary vectors, not admission of durable non-ASCII identities or malformed source.
+        [Fact]
+        public void ExactReferences_KeepEveryQualifiedField_AndOnlyExecutionIdsFoldAsciiCase()
+        {
+            var item = new EvidenceReference("exec-k", "item", 7, "generation", 100, ReviewRows.Hex('a'));
+            Assert.True(ReviewBindings.Item(item, new EvidenceReference("EXEC-K", "item", 7, "generation", 100, ReviewRows.Hex('a'))));
+            Assert.False(ReviewBindings.Item(item, new EvidenceReference("exec-\u212A", "item", 7, "generation", 100, ReviewRows.Hex('a'))));
+            Assert.False(ReviewBindings.Item(item, new EvidenceReference("exec-k", "item", 7, "other", 100, ReviewRows.Hex('a'))));
+            Assert.False(ReviewBindings.Item(item, new EvidenceReference("exec-k", "item", 7, "generation", 101, ReviewRows.Hex('a'))));
+            Assert.False(ReviewBindings.Item(item, new EvidenceReference("exec-k", "item", 8, "generation", 100, ReviewRows.Hex('a'))));
+            Assert.False(ReviewBindings.Item(item, new EvidenceReference("exec-k", "item", 7, "generation", 100, ReviewRows.Hex('b'))));
+            Assert.False(ReviewBindings.Command(new CommandReference("exec-k", "admission", 3), new CommandReference("exec-k", "admission", 4)));
+            Assert.False(ReviewBindings.Job(new JobRef("exec-k", "job", "trigger", 7), new JobRef("exec-k", "job", "other-trigger", 7)));
+            var binding = new ExecutionBinding(new StorageRoot("root"), "exec-k", "activation");
+            Assert.True(ReviewBindings.Binding(binding, new ExecutionBinding(new StorageRoot("root"), "EXEC-K", "activation")));
+            Assert.False(ReviewBindings.Binding(binding, new ExecutionBinding(new StorageRoot("ROOT"), "exec-k", "activation")));
+            Assert.False(ReviewBindings.Binding(binding, new ExecutionBinding(new StorageRoot("root"), "exec-k", "ACTIVATION")));
+        }
+
+        [Fact]
+        public void Slice_MissingEmptyAndMalformedUsesStayDistinct_WhileCompleteUnknownHeaderPagesEstablishIndependentMatches()
+        {
+            var rows = new Rows(_items);
+            rows.Index.Add(_items.Entry("missing", null));
+            rows.Index.Add(_items.Entry("empty", new ItemUse[0]));
+            rows.Index.Add(_items.Entry("malformed", new ItemUse[] { null }));
+            IndexEntry actual = _items.Entry("actual", new[] { ReviewRows.Use(ItemRole.AdmittedStill),
+                ReviewRows.Use(ItemRole.VideoInput, 8, "window-hit") });
+            var unknown = new ItemUseSummary(actual.Item, ItemUseSetStanding.Unknown, null, null, null);
+            rows.Index.Add(new IndexEntry(actual.Item, actual.Producer, actual.Occurrence, unknown, actual.Payload, actual.ReviewCopy));
+            ReviewSlice slice = rows.Slice(ReviewRows.Filter(8, 8, roles: new[] { ItemRole.AdmittedStill }, windows: new[] { "window-hit" }));
+            Assert.Equal(ReviewStatus.Found, slice.Status);
+            Assert.Same(actual.Item, Assert.Single(slice.Index).Item);
+            Assert.Same(unknown, slice.Index[0].UseSummary); Assert.Null(unknown.Count);
+            Assert.Equal(2, slice.UnknownExcluded);
+        }
+
         private sealed class Rows
         {
             internal readonly List<TimelineEntry> Timeline = new List<TimelineEntry>();

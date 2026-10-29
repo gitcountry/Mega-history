@@ -64,6 +64,128 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new Readiness(kind, ImmutableArray<PendingWorkReason>.Empty, ImmutableArray<PendingJob>.Empty, null, ReadinessUnavailable.None, "");
         }
 
+        [Fact]
+        public void ReadCoverage_KeepsQualifiedStringsNullsAndDigests_AndDistinguishesMissingFromEmpty()
+        {
+            ScriptPublished();
+            ReviewHeader original = _owners.Foundation.Header;
+            _owners.Coverage = ImmutableArray.Create("coverage-\u00E9", "", (string)null);
+            _owners.Foundation = new FoundationAnswer(PublicationReadStatus.Found,
+                new ReviewHeader(original.Publication, original.Content, original.Spine,
+                    new PublishedReviewCounts(3, 2, 1, 1, 2, 3), null, null), null, PublicationReadIssue.None);
+            IReviewRead subject = Review();
+            ReviewCoveragePage first = subject.ReadCoverage(new ReadReviewCoverageRequest(Binding, Manifest, "foundation-f1",
+                0, 1, 4000000, Cut), CancellationToken.None);
+            Assert.Equal(ReviewCoverageStatus.Page, first.Status);
+            Assert.Equal("coverage-\u00E9", Assert.Single(first.CoverageLimits));
+            Assert.Equal(3, first.Total); Assert.Equal(1, first.NextIndex);
+            ReviewCoveragePage last = subject.ReadCoverage(new ReadReviewCoverageRequest(Binding, Manifest, "foundation-f1",
+                1, 2, 4000000, Cut), CancellationToken.None);
+            Assert.Equal(new[] { "", null }, last.CoverageLimits.ToArray());
+            Assert.Null(last.NextIndex); Assert.Equal(Manifest, last.SourceManifestDigest);
+            Assert.Equal("foundation-f1", last.FoundationDigest);
+            Assert.Equal(ReviewCoverageStatus.Refused, subject.ReadCoverage(new ReadReviewCoverageRequest(Binding,
+                "foreign", "foundation-f1", 0, 1, 4000000, Cut), CancellationToken.None).Status);
+            _owners.Coverage = default(ImmutableArray<string>);
+            _owners.Foundation = new FoundationAnswer(PublicationReadStatus.Found,
+                new ReviewHeader(original.Publication, original.Content, original.Spine,
+                    new PublishedReviewCounts(3, 2, 1, 1, 2, null), null, null), null, PublicationReadIssue.None);
+            ReviewCoveragePage missing = subject.ReadCoverage(new ReadReviewCoverageRequest(Binding, Manifest, "foundation-f1",
+                0, 1, 4000000, Cut), CancellationToken.None);
+            Assert.Equal(ReviewCoverageStatus.Missing, missing.Status); Assert.True(missing.CoverageLimits.IsDefault); Assert.Null(missing.Total);
+            _owners.Coverage = ImmutableArray<string>.Empty;
+            _owners.Foundation = new FoundationAnswer(PublicationReadStatus.Found,
+                new ReviewHeader(original.Publication, original.Content, original.Spine,
+                    new PublishedReviewCounts(3, 2, 1, 1, 2, 0), null, null), null, PublicationReadIssue.None);
+            ReviewCoveragePage empty = subject.ReadCoverage(new ReadReviewCoverageRequest(Binding, Manifest, "foundation-f1",
+                0, 1, 4000000, Cut), CancellationToken.None);
+            Assert.Equal(ReviewCoverageStatus.Page, empty.Status); Assert.Empty(empty.CoverageLimits); Assert.Equal(0, empty.Total);
+        }
+
+        [Fact]
+        public void ReadFailureItems_EchoesTheStoredParentAndUnknownCount_AndRejectsAChangedRecord()
+        {
+            var stored = new PublicationFailure(PublicationFailureReason.SourcePayloadLost, Manifest, null,
+                new PublishedFile("failure", 317, ReviewRows.Hex('c')), 2);
+            _owners.Publication = new PublicationAnswer(PublicationReadStatus.Failed, null, stored, null, PublicationReadIssue.None);
+            EvidenceReference item = ReviewRows.Item("failure-item");
+            _owners.FailureItems = ImmutableArray.Create(item, (EvidenceReference)null);
+            var callerZero = new PublicationFailure(stored.Reason, stored.ManifestDigest, 0, stored.Record, stored.FormatVersion);
+            IReviewRead subject = Review();
+            ReviewFailureItemsPage first = subject.ReadFailureItems(new ReadReviewFailureItemsRequest(Binding,
+                callerZero, 0, 1, 4000000, Cut), CancellationToken.None);
+            Assert.Equal(ReviewFailureItemsStatus.Page, first.Status); Assert.Same(stored, first.Failure);
+            Assert.Null(first.Total); Assert.Null(first.Failure.ItemCount); Assert.Same(item, Assert.Single(first.Items));
+            Assert.Equal(1, first.NextIndex);
+            ReviewFailureItemsPage last = subject.ReadFailureItems(new ReadReviewFailureItemsRequest(Binding,
+                callerZero, 1, 1, 4000000, Cut), CancellationToken.None);
+            Assert.Null(Assert.Single(last.Items)); Assert.Null(last.NextIndex); Assert.Null(last.Total);
+            var changed = new PublicationFailure(stored.Reason, stored.ManifestDigest, null,
+                new PublishedFile(stored.Record.RelativePath, stored.Record.Length + 1, stored.Record.Sha256), stored.FormatVersion);
+            Assert.Equal(ReviewFailureItemsStatus.Refused, subject.ReadFailureItems(new ReadReviewFailureItemsRequest(Binding,
+                changed, 0, 1, 4000000, Cut), CancellationToken.None).Status);
+            _owners.FailureItems = default(ImmutableArray<EvidenceReference>);
+            ReviewFailureItemsPage missing = subject.ReadFailureItems(new ReadReviewFailureItemsRequest(Binding,
+                callerZero, 0, 1, 4000000, Cut), CancellationToken.None);
+            Assert.Equal(ReviewFailureItemsStatus.Missing, missing.Status); Assert.True(missing.Items.IsDefault); Assert.Null(missing.Total);
+        }
+
+        [Fact]
+        public void ReadItemUses_QualifiesActualPagesForAnUnknownSummary_WithoutRewritingItOrBorrowingAnotherParent()
+        {
+            ScriptPublished();
+            IndexEntry entry = _items.Entry("unknown-parent", new[] { ReviewRows.Use(ItemRole.Diagnostic), ReviewRows.Use(ItemRole.VideoInput) });
+            var unknown = new ItemUseSummary(entry.Item, ItemUseSetStanding.Unknown, null, null, null);
+            _owners.Foundation = FoundationOf(Manifest, new IndexEntry(entry.Item, entry.Producer, entry.Occurrence, unknown, entry.Payload, entry.ReviewCopy));
+            IReviewRead subject = Review();
+            var source = new ReviewItemSource(Reference(Manifest));
+            ReviewItemUsesPage first = subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
+                entry.Item, 0, 1, 4000000, Cut), CancellationToken.None);
+            Assert.Equal(ReviewItemUsesStatus.Page, first.Status); Assert.Null(first.Total); Assert.Equal(1, first.NextIndex);
+            Assert.Equal(ItemRole.Diagnostic, Assert.Single(first.ItemUses).Role);
+            Assert.Same(_owners.Foundation.Header.Publication, first.Source.Publication);
+            ReviewItemUsesPage last = subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
+                entry.Item, 1, 1, 4000000, Cut), CancellationToken.None);
+            Assert.Equal(ReviewItemUsesStatus.Page, last.Status); Assert.Equal(2, last.Total); Assert.Null(last.NextIndex);
+            Assert.Equal(ItemRole.VideoInput, Assert.Single(last.ItemUses).Role); Assert.Null(unknown.Count);
+            Assert.Equal(ItemUseSetStanding.Unknown, unknown.Standing);
+            var foreign = new EvidenceReference(entry.Item.ExecutionId, entry.Item.ItemId, entry.Item.InventoryRevision,
+                "different-generation", entry.Item.Length, entry.Item.Sha256);
+            Assert.Equal(ReviewItemUsesStatus.Absent, subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
+                foreign, 0, 1, 4000000, Cut), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void ReadReview_DoesNotTurnALaterMissingUsePageIntoAKnownNegative_AndItsHealthyTwinFindsTheRole()
+        {
+            ScriptPublished();
+            IndexEntry entry = _items.Entry("late-use", new[] { ReviewRows.Use(ItemRole.Diagnostic), ReviewRows.Use(ItemRole.VideoInput) });
+            _owners.Foundation = FoundationOf(Manifest, new IndexEntry(entry.Item, entry.Producer, entry.Occurrence,
+                new ItemUseSummary(entry.Item, ItemUseSetStanding.Unknown, null, null, null), entry.Payload, entry.ReviewCopy));
+            _owners.PublicationPageOverride = request => request.List == PublishedReviewList.ItemUses && request.FromIndex == 1 ?
+                new PublicationPageAnswer(PublicationPageStatus.Missing, null, null, PublicationReadIssue.None) : null;
+            IReviewRead subject = Review();
+            ReviewFilter filter = ReviewRows.Filter(roles: new[] { ItemRole.VideoInput });
+            AssertNoRows(ReviewStatus.Unavailable, subject.ReadReview(Slice(filter, 10, null), CancellationToken.None));
+            _owners.PublicationPageOverride = null;
+            ReviewSlice healthy = subject.ReadReview(Slice(filter, 10, null), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Found, healthy.Status); Assert.Same(entry.Item, Assert.Single(healthy.Index).Item);
+        }
+
+        [Fact]
+        public void ReadReview_AnUnavailableOldPrefixCannotBorrowCurrentData_WhileAFreshTraversalProgresses()
+        {
+            ScriptLive();
+            ReviewFilter filter = ReviewRows.Filter();
+            ReviewSlice first = Review().ReadReview(Slice(filter, 1, null), CancellationToken.None);
+            Assert.NotNull(first.Continuation);
+            ScriptLive(); _owners.ForgetCapturedPrefixes();
+            IReviewRead subject = Review();
+            AssertNoRows(ReviewStatus.Unavailable, subject.ReadReview(Slice(filter, 1, first.Continuation), CancellationToken.None));
+            ReviewSlice fresh = subject.ReadReview(Slice(filter, 1, null), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Found, fresh.Status); Assert.Single(fresh.Timeline); Assert.NotNull(fresh.Continuation);
+        }
+
         private ReadExecutionResult HistoryFound(int commands, int events)
         {
             var commandFacts = new CommandFact[commands];

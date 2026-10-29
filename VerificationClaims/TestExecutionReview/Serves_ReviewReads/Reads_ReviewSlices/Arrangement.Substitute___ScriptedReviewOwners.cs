@@ -79,6 +79,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         internal string[] Calls { get { return _calls.ToArray(); } }
         internal SeenCall[] Seen { get { return _seen.ToArray(); } }
         internal void Silence(string read) { _silent.Add(read); }
+        internal void ForgetCapturedPrefixes() { _histories.Clear(); _inventories.Clear(); }
         internal void Capture()
         {
             if (History != null && History.Status == ReadExecutionStatus.Ready && History.Page != null)
@@ -205,8 +206,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             if (request.List == PublishedReviewList.FailureItems)
             {
                 PublicationAnswer failure = Answer("publication-page", Publication, request.Cut, cancellation);
-                if (PublicationPageOverride != null) return PublicationPageOverride(request);
                 if (failure == null) return null;
+                if (PublicationPageOverride != null)
+                { PublicationPageAnswer replacement = PublicationPageOverride(request); if (replacement != null) return replacement; }
                 if (FailureItems.IsDefault) return new PublicationPageAnswer(PublicationPageStatus.Missing, null, null, PublicationReadIssue.None);
                 var refs = Page(FailureItems, request.FromIndex, request.PageBudget.MaxItems);
                 return new PublicationPageAnswer(PublicationPageStatus.Page, new PublicationPage(failure.Failure,
@@ -214,9 +216,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     Cursor(FailureItems, request.FromIndex, refs.Length)), null, PublicationReadIssue.None);
             }
             FoundationAnswer header = Answer("publication-page", Foundation, request.Cut, cancellation);
-            if (PublicationPageOverride != null) return PublicationPageOverride(request);
             if (header == null) return null;
+            if (PublicationPageOverride != null)
+            { PublicationPageAnswer replacement = PublicationPageOverride(request); if (replacement != null) return replacement; }
             if (header.Status != PublicationReadStatus.Found) return new PublicationPageAnswer(PublicationPageStatus.Unavailable, null, null, PublicationReadIssue.Storage);
+            if (request.List == PublishedReviewList.CoverageLimits && Coverage.IsDefault)
+                return new PublicationPageAnswer(PublicationPageStatus.Missing, null, null, PublicationReadIssue.None);
             PublicationRef original = header.Header.Publication;
             long from = request.FromIndex;
             int max = request.PageBudget.MaxItems;
