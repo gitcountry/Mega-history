@@ -900,8 +900,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             CutEnd final = End(cut, cancellation);
             if (final != CutEnd.None) { loaded.Failure = final == CutEnd.Withdrawn ? Common.Cancelled : Common.Expired; return loaded; }
             loaded.Record = loaded.Decision.Header;
-            loaded.SettledOwn = unsettled != null && SameGrant(unsettled.Grant, grant) && unsettled.Revision == loaded.Head.Revision && string.Equals(unsettled.Digest, loaded.Head.TailDigest);
-            if (unsettled != null && !loaded.SettledOwn) _unsettled.Take(binding);
+            bool matchingProof = unsettled != null && unsettled.Revision == loaded.Head.Revision && string.Equals(unsettled.Digest, loaded.Head.TailDigest);
+            loaded.SettledOwn = matchingProof && SameGrant(unsettled.Grant, grant);
+            if (unsettled != null && !matchingProof) _unsettled.Take(binding);
             return loaded;
         }
 

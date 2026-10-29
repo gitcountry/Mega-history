@@ -88,9 +88,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             _setup.Authority.Closed = true;
             Assert.Equal(IssueStatus.StaleAuthority, offer.Effects.AuthorizeEffect(new IssueRequest(grant, admitted.Admission.Reference, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Equal(CommandStage.Admitted, read.Snapshot.Commands[0].Stage);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), 0, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            Assert.Equal(CommandStage.Admitted, read.Page.Commands.Items[0].Stage);
             Assert.Equal(0, _setup.Authority.Held);
         }
     }

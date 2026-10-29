@@ -136,13 +136,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             var calls = new List<string>();
             var history = new ScriptedHistory(calls);
             var tail = new ScriptedWriteTail();
-            var catalog = new ActivationCatalog(_root.Root, history, history, new CatalogStore(_root.Root, tail, _clock), new ScriptedPause(), _clock, new ExecutionReadPageBudget(1, 64 * 1024), new ExecutionReadWorkBudget(1024 * 1024, 64));
+            var catalog = new ActivationCatalog(_root.Root, history, history, new CatalogStore(_root.Root, tail, _clock, 16), new ScriptedPause(), _clock, new ExecutionReadPageBudget(1, 64 * 1024), new ExecutionReadWorkBudget(1024 * 1024, 64));
             ExecutionBinding binding = catalog.BindInvocation("inv-1");
             ActivateRequest request = ActivationSpecimen.Request(ActivationSpecimen.Grant(binding, 2), "inv-1", Cut());
             Assert.Throws<FreezeReached>(() => catalog.Activate(request, CancellationToken.None));
             Assert.Equal(0, tail.Held);
 
-            var fresh = new ActivationCatalog(_root.Root, history, history, new CatalogStore(_root.Root, new ScriptedWriteTail(), _clock), new ScriptedPause(), _clock, new ExecutionReadPageBudget(1, 64 * 1024), new ExecutionReadWorkBudget(1024 * 1024, 64));
+            var fresh = new ActivationCatalog(_root.Root, history, history, new CatalogStore(_root.Root, new ScriptedWriteTail(), _clock, 16), new ScriptedPause(), _clock, new ExecutionReadPageBudget(1, 64 * 1024), new ExecutionReadWorkBudget(1024 * 1024, 64));
             EnumerateResult page = fresh.EnumerateExecutions(new EnumerateRequest(_root.Root, null, 10, 1 << 20, null, Cut()), CancellationToken.None);
             Assert.Equal(EnumerateStatus.Page, page.Status);
             Assert.True(page.TraversalComplete);

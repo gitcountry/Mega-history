@@ -62,16 +62,23 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             long revision = 0;
             string digest = HistoryFormat.GenesisDigest;
             long offset = 0;
-            while (offset < head.EndOffset)
+            using (var encodedRevision = new MemoryStream())
             {
-                HistoryChunks page = store.ReadChunks(binding, head, offset, 1 << 20, Cut(), CancellationToken.None);
-                if (page.Status != HistoryChunksStatus.Found) return new HistoryFold(HistoryFrameStatus.Corrupt, null, 0, null);
-                HistoryFold fold = HistoryFormat.Fold(record, revision, digest, page.Content, binding);
-                if (fold.Status != HistoryFrameStatus.Valid) return fold;
-                record = fold.Record;
-                revision = fold.Revision;
-                digest = fold.TailDigest;
-                offset = page.NextOffset;
+                while (offset < head.EndOffset)
+                {
+                    HistoryChunks frame = store.ReadFrames(binding, head, offset, HistoryFormat.ChunkHeaderBytes + HistoryFormat.ChunkPayloadMax, Cut(), CancellationToken.None);
+                    if (frame.Status != HistoryChunksStatus.Found) return new HistoryFold(HistoryFrameStatus.Corrupt, null, 0, null);
+                    byte[] header = new byte[HistoryFormat.ChunkHeaderBytes];
+                    Array.Copy(frame.Content, header, header.Length);
+                    ChunkHeader parsed = HistoryFormat.ReadChunkHeader(header);
+                    encodedRevision.Write(frame.Content, 0, frame.Content.Length);
+                    offset = frame.NextOffset;
+                    if (parsed.Index + 1 != parsed.Count) continue;
+                    HistoryFold fold = HistoryFormat.Fold(record, revision, digest, encodedRevision.ToArray(), binding);
+                    if (fold.Status != HistoryFrameStatus.Valid) return fold;
+                    record = fold.Record; revision = fold.Revision; digest = fold.TailDigest;
+                    encodedRevision.SetLength(0);
+                }
             }
             return new HistoryFold(HistoryFrameStatus.Valid, record, revision, digest);
         }
@@ -95,20 +102,54 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         }
 
         [Fact]
-        public void ReadChunks_ReturnsWholeRevisionsOnly_AndResumesAtNextOffset()
+        public void ReadFrames_NeverExceedsBudget_AndResumesInsideARevision()
         {
             ExecutionBinding binding = Binding("exec-pages");
             HistoryStore store = NewStore();
             HistoryHead first = CommitAll(store, binding, HistorySpecimen.ActivationDelta(binding, "m"));
-            HistoryHead head = Commit(store, binding, first, HistorySpecimen.FactDelta("f2", 2)).Head;
-            head = Commit(store, binding, head, HistorySpecimen.FactDelta("f3", 3)).Head;
-            HistoryChunks page = store.ReadChunks(binding, head, 0, first.EndOffset, Cut(), CancellationToken.None);
-            Assert.Equal(HistoryChunksStatus.Found, page.Status);
-            Assert.Equal(first.EndOffset, page.Content.Length);
-            Assert.Equal(first.EndOffset, page.NextOffset);
-            HistoryChunks rest = store.ReadChunks(binding, head, page.NextOffset, 1 << 20, Cut(), CancellationToken.None);
-            Assert.Equal(head.EndOffset, rest.NextOffset);
-            Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, page.Content, binding).Status);
+            string identity = new string('x', HistoryFormat.ChunkPayloadMax) + "\uDC00";
+            HistoryHead head = Commit(store, binding, first, HistorySpecimen.FactDelta(identity, 2)).Head;
+            long limit = HistoryFormat.ChunkHeaderBytes + HistoryFormat.ChunkPayloadMax;
+            HistoryChunks initial = store.ReadFrames(binding, head, 0, first.EndOffset, Cut(), CancellationToken.None);
+            Assert.Equal(HistoryChunksStatus.Found, initial.Status);
+            Assert.Equal(first.EndOffset, initial.Content.Length);
+            Assert.Equal(first.EndOffset, initial.NextOffset);
+            Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, initial.Content, binding).Status);
+            foreach (long insufficient in new[] { 1L, limit - 1 })
+            {
+                HistoryChunks refused = store.ReadFrames(binding, head, initial.NextOffset, insufficient, Cut(), CancellationToken.None);
+                Assert.Equal(HistoryChunksStatus.Budget, refused.Status);
+                Assert.Null(refused.Content);
+                Assert.Equal(initial.NextOffset, refused.NextOffset);
+            }
+            HistoryChunks firstFrame = store.ReadFrames(binding, head, initial.NextOffset, limit, Cut(), CancellationToken.None);
+            Assert.Equal(HistoryChunksStatus.Found, firstFrame.Status);
+            Assert.Equal(limit, firstFrame.Content.Length);
+            Assert.True(firstFrame.NextOffset < head.EndOffset);
+            Assert.Equal(HistoryChunksStatus.Expired, store.ReadFrames(binding, head, firstFrame.NextOffset, limit, Cut(0), CancellationToken.None).Status);
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+                Assert.Equal(HistoryChunksStatus.Unavailable, store.ReadFrames(binding, head, firstFrame.NextOffset, limit, Cut(), withdrawn.Token).Status);
+            }
+            long offset = firstFrame.NextOffset;
+            int followingFrames = 0;
+            while (offset < head.EndOffset)
+            {
+                HistoryChunks rest = store.ReadFrames(binding, head, offset, limit, Cut(), CancellationToken.None);
+                Assert.Equal(HistoryChunksStatus.Found, rest.Status);
+                Assert.InRange((long)rest.Content.Length, 1L, limit);
+                Assert.Equal(offset + rest.Content.Length, rest.NextOffset);
+                offset = rest.NextOffset;
+                followingFrames++;
+            }
+            Assert.True(followingFrames > 0);
+            Assert.Equal(head.EndOffset, offset);
+            Assert.Empty(store.ReadFrames(binding, head, head.EndOffset, limit, Cut(), CancellationToken.None).Content);
+            HistoryFold all = ReadAll(NewStore(), binding, head);
+            Assert.Equal(HistoryFrameStatus.Valid, all.Status);
+            Assert.Equal(identity, all.Record.Events[0].Identity);
+            Assert.Equal(0, _tail.Held);
         }
 
         [Fact]
@@ -175,7 +216,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             byte[] shorter = new byte[log.Length - 10];
             Array.Copy(log, shorter, shorter.Length);
             File.WriteAllBytes(LogPath(binding), shorter);
-            Assert.Equal(HistoryChunksStatus.Corrupt, store.ReadChunks(binding, head, 0, 1 << 20, Cut(), CancellationToken.None).Status);
+            Assert.Equal(HistoryChunksStatus.Corrupt, store.ReadFrames(binding, head, 0, 1 << 20, Cut(), CancellationToken.None).Status);
             Assert.Equal(HistoryCommitStatus.Corrupt, Commit(store, binding, head, HistorySpecimen.FactDelta("f3", 3)).Status);
             Assert.Equal(shorter, File.ReadAllBytes(LogPath(binding)));
             Assert.Equal(0, _tail.Held);

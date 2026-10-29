@@ -33,9 +33,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(7, accepted.Activation.LiveEpoch);
             Assert.Equal(1, accepted.Activation.Revision);
             Assert.Equal(binding.ExecutionId, Enumerate(offer).Items.Single().Binding.ExecutionId);
-            ReadExecutionResult read = offer.Read.ReadExecution(new ReadExecutionRequest(binding, 1, "", _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Equal(accepted.Activation.MeaningDigest, read.Snapshot.Activation.MeaningDigest);
+            ReadExecutionResult read = _setup.Read(offer.Read, binding, ExecutionReadSelection.ForSummary(), 1, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(accepted.Activation.MeaningDigest, read.Page.Summary.Activation.MeaningDigest);
             Assert.Equal(0, _setup.Authority.Held);
 
             ExecutionBinding other = offer.Activation.BindInvocation("inv-2");
@@ -45,7 +45,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(ActivateStatus.StaleAuthority, stale.Status);
             Assert.Null(stale.Activation);
             Assert.Single(Enumerate(offer).Items);
-            Assert.Equal(ReadExecutionStatus.Absent, offer.Read.ReadExecution(new ReadExecutionRequest(other, 0, "", _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(ReadExecutionStatus.ExecutionAbsent, _setup.Read(offer.Read, other, ExecutionReadSelection.ForSummary(), 0, "").Status);
         }
 
         [Fact]

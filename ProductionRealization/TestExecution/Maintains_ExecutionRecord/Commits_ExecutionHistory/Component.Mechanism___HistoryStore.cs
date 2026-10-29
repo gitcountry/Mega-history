@@ -41,37 +41,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return observed;
         }
 
-        public HistoryChunks ReadChunks(ExecutionBinding binding, HistoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
-        {
-            Paths paths = Locate(binding);
-            if (paths == null || head == null || fromOffset < 0 || fromOffset > head.EndOffset) return new HistoryChunks(HistoryChunksStatus.Unavailable, null, fromOffset);
-            if (End(cut, cancellation) != CutEnd.None) return Late(cut, cancellation, fromOffset);
-            try
-            {
-                using (var log = new FileStream(paths.Log, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-                using (var page = new MemoryStream())
-                {
-                    if (log.Length < head.EndOffset) return new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
-                    log.Position = fromOffset;
-                    long offset = fromOffset;
-                    while (offset < head.EndOffset)
-                    {
-                        long revisionStart = offset;
-                        byte[] revision = ReadRevision(log, head.EndOffset, ref offset, cut, cancellation);
-                        if (revision == null) return End(cut, cancellation) != CutEnd.None ? Late(cut, cancellation, fromOffset) : new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
-                        if (page.Length > 0 && page.Length + revision.Length > maxBytes) { offset = revisionStart; break; }
-                        page.Write(revision, 0, revision.Length);
-                    }
-                    if (End(cut, cancellation) != CutEnd.None) return Late(cut, cancellation, fromOffset);
-                    return new HistoryChunks(HistoryChunksStatus.Found, page.ToArray(), offset);
-                }
-            }
-            catch (FileNotFoundException) { return After(cut, cancellation, new HistoryChunks(head.EndOffset == 0 ? HistoryChunksStatus.Found : HistoryChunksStatus.Corrupt, new byte[0], fromOffset)); }
-            catch (DirectoryNotFoundException) { return After(cut, cancellation, new HistoryChunks(HistoryChunksStatus.Unavailable, null, fromOffset)); }
-            catch (IOException) { return After(cut, cancellation, new HistoryChunks(HistoryChunksStatus.Unavailable, null, fromOffset)); }
-            catch (UnauthorizedAccessException) { return After(cut, cancellation, new HistoryChunks(HistoryChunksStatus.Unavailable, null, fromOffset)); }
-        }
-
         public BeginTailStatus AdmitGrant(WriterGrant grant)
         {
             if (grant == null) return BeginTailStatus.Stale;
@@ -315,34 +284,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             CutEnd end = End(cut, cancellation);
             if (end == CutEnd.None) return null;
             return new HistoryHeadRead(end == CutEnd.Expired ? HistoryHeadStatus.Expired : HistoryHeadStatus.Unavailable, null);
-        }
-
-        // [Constraint] one whole revision's chunk frames from the log at offset, or null for a broken frame, a frame
-        //   past the published end or a lapse before a read; elapsed is checked before each read.
-        private byte[] ReadRevision(FileStream log, long end, ref long offset, MonotonicCut cut, CancellationToken cancellation)
-        {
-            using (var revision = new MemoryStream())
-            {
-                int count = -1;
-                int index = 0;
-                while (count < 0 || index < count)
-                {
-                    if (End(cut, cancellation) != CutEnd.None || end - offset < HistoryFormat.ChunkHeaderBytes) return null;
-                    byte[] header = new byte[HistoryFormat.ChunkHeaderBytes];
-                    if (!Fill(log, header)) return null;
-                    ChunkHeader parsed = HistoryFormat.ReadChunkHeader(header);
-                    if (!parsed.Valid || parsed.Index != index || (count >= 0 && parsed.Count != count) || end - offset - HistoryFormat.ChunkHeaderBytes < parsed.PayloadLength) return null;
-                    if (End(cut, cancellation) != CutEnd.None) return null;
-                    byte[] payload = new byte[parsed.PayloadLength];
-                    if (!Fill(log, payload)) return null;
-                    revision.Write(header, 0, header.Length);
-                    revision.Write(payload, 0, payload.Length);
-                    offset += header.Length + payload.Length;
-                    count = parsed.Count;
-                    index++;
-                }
-                return revision.ToArray();
-            }
         }
 
         private static bool Fill(FileStream stream, byte[] buffer)
