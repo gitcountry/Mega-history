@@ -9,6 +9,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
@@ -56,6 +57,35 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             world.Inventory.OnRead = world.CurrentInventory;
             Assert.Equal(ReconcileStatus.Settled, subject.ReconcileExecution(Request(world), CancellationToken.None).Status);
             Assert.Single(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo"));
+        }
+
+        [Fact]
+        public void MissingRecordedParticipantIdentity_IsUnknown_WithoutInventingAProcess()
+        {
+            var world = new RecoveryWorld();
+            var missing = new LifecycleFact("participant-missing-identity", LifecycleFactKind.Participant, BoundaryKind.None,
+                BoundaryObservationKind.None, ObservedEffect.None, TerminalDeliveryStanding.None, "recorded-participant", null,
+                null, null, null, null, OwnClosureScope.None, null, null, null, 2);
+            world.Snapshot = RecoveryFacts.History(RecoveryFacts.Terminal(), new CommandRecordingClosure(10, null), missing);
+            ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, answer.Status);
+            Assert.Equal(new[] { ReconcilePending.ReleaseOwed }, answer.Pending.ToArray());
+            Assert.Equal(ObservedEffect.Unknown, Assert.Single(world.Calls.Requests<LifecycleRequest>("RecordRecoveredCleanup")).Fact.Effect);
+            Assert.Empty(world.Calls.Requests<RegisterRequest>("Register"));
+            Assert.Empty(world.Calls.Requests<RetireOwnedRequest>("Retire"));
+            Assert.Empty(world.Calls.Requests<ObserveProcessesRequest>("ObserveProcesses"));
+            Assert.Empty(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo"));
+            Assert.Null(world.Held);
+
+            var unrelated = new RecoveryWorld();
+            var neutral = new LifecycleFact("association-missing-identity", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost,
+                BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                null, null, null, null, OwnClosureScope.None, null, null, null, 2);
+            unrelated.Snapshot = RecoveryFacts.History(RecoveryFacts.Terminal(), new CommandRecordingClosure(10, null), neutral);
+            Assert.Equal(ReconcileStatus.Settled, unrelated.Subject().ReconcileExecution(Request(unrelated), CancellationToken.None).Status);
+            Assert.Equal(ObservedEffect.Observed, Assert.Single(unrelated.Calls.Requests<LifecycleRequest>("RecordRecoveredCleanup")).Fact.Effect);
+            Assert.Empty(unrelated.Calls.Requests<RegisterRequest>("Register"));
+            Assert.Empty(unrelated.Calls.Requests<ObserveProcessesRequest>("ObserveProcesses"));
         }
 
         [Fact]
