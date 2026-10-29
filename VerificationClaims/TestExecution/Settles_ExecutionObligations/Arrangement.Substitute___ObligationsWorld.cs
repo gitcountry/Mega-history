@@ -46,6 +46,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         internal bool InputsRetired { get; set; }
         internal bool ScratchOpen { get; set; }
         internal bool FramesDutyOpen { get; set; }
+        internal bool FramesDutyRecorded { get; set; }
         internal bool FramesPresent { get; set; }
         internal Handoff Handoff { get; set; }
         internal string SealedDigest { get; set; }
@@ -183,36 +184,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         {
             WorldExecution execution = Find(Binding(executionId));
             lock (Gate) execution.Job = new JobRef(execution.Binding.ExecutionId, "job-1", "trigger-1", 4);
-        }
-
-        // [Constraint] the history as one settled revision, or Absent before anything was recorded.
-        internal ReadExecutionResult History(WorldExecution execution)
-        {
-            if (execution == null || !execution.Recorded) return new ReadExecutionResult(ReadExecutionStatus.Absent, null, ReadUnavailableReason.None, RefusalExplanation.None);
-            var snapshot = new ExecutionSnapshot(execution.Activation, execution.Revision, ImmutableArray.CreateRange(execution.Commands), ImmutableArray.CreateRange(execution.Events), execution.Terminal, execution.Closure);
-            return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
-        }
-
-        // [Constraint] the inventory as committed: producers, the job's frames (deletion established once its inputs
-        //   retired), the job, the handoff, the seal and every open cleanup duty.
-        internal EvidenceAnswer Inventory(WorldExecution execution)
-        {
-            if (execution == null || !execution.InventoryOpen) return new EvidenceAnswer(EvidenceReadStatus.Absent, null, EvidenceRefusal.None);
-            var producers = execution.Registered.Select(p => new ProducerSummary(p, ProducerStanding.Registered, null)).Concat(execution.Retired).ToImmutableArray();
-            var items = ImmutableArray<ItemSummary>.Empty;
-            var jobs = ImmutableArray<JobSummary>.Empty;
-            var duties = ImmutableArray.CreateBuilder<CleanupDuty>();
-            if (execution.Job != null)
-            {
-                items = ImmutableArray.Create(Frame(execution, "frame-1"), Frame(execution, "frame-2")).Select(f => new ItemSummary(f, Capture(execution, 2), null, ImmutableArray<ItemUse>.Empty, execution.InputsRetired, execution.InputsRetired)).ToImmutableArray();
-                var window = new JobWindow("window-1", null, null, false, ImmutableArray.Create(new JobFrame(Frame(execution, "frame-1"), null), new JobFrame(Frame(execution, "frame-2"), null)), ImmutableArray<EvidenceGap>.Empty);
-                jobs = ImmutableArray.Create(new JobSummary(execution.Job, Capture(execution, 2), TriggerClass.InterruptionOrBoundaryLoss, execution.JobDone ? JobDisposition.Completed : JobDisposition.Pending, PendingReason.None, execution.JobDone ? Frame(execution, "output-1") : null, null, ImmutableArray.Create(window), null, null));
-                if (execution.ScratchOpen) duties.Add(new CleanupDuty("duty-scratch", CleanupKind.EncoderScratch, execution.Job, "scratch-1", false));
-            }
-            if (execution.FramesDutyOpen) duties.Add(new CleanupDuty("duty-frames", CleanupKind.TemporaryFrames, null, "frames-1", false));
-            EvidenceStage stage = execution.Handoff == null ? EvidenceStage.Open : execution.SealedDigest == null ? EvidenceStage.HandoffBound : EvidenceStage.Sealed;
-            var snapshot = new EvidenceSnapshot(execution.InventoryRevision, stage, producers, items, ImmutableArray.CreateRange(execution.FinalGaps), null, jobs, execution.Handoff, execution.SealedDigest, Completeness.Unknown, ImmutableArray<string>.Empty, duties.ToImmutable());
-            return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
         }
 
         // [Constraint] a write is admitted only under the execution's current grant (epoch and fence).

@@ -118,7 +118,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 DispatchSummary summary = worker.Result;
                 Assert.Equal(DispatchExit.Idle, summary.Exit);
                 Assert.Equal(2, summary.Reconciled);
-                Assert.Equal(0, summary.StillPending);
+                Assert.Equal(0L, summary.LastSweepPending);
 
                 string[] journal = setup.World.Journal;
                 Assert.True(Array.IndexOf(journal, "Acquire execution-1") < Array.IndexOf(journal, "Enumerate"), string.Join(" | ", journal));
@@ -155,6 +155,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Task<DispatchSummary> refused = _setup.StartWorker(box, request);
                 Assert.True(refused.Wait(AtOnce), "not refused at once: budget " + bad);
                 Assert.Equal(DispatchExit.Unavailable, refused.Result.Exit);
+                Assert.Null(refused.Result.LastSweepPending);
             }
             Assert.Empty(_setup.World.Journal);
             Assert.Equal(acquired, _setup.World.Acquisitions.Length);
@@ -203,6 +204,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.True(third.Wait(AtOnce), "the third worker did not exit at once");
                 Assert.Equal(DispatchExit.WaiterAlreadyPresent, third.Result.Exit);
                 Assert.Equal(0, third.Result.Reconciled);
+                Assert.Null(third.Result.LastSweepPending);
                 Assert.Equal(new[] { "Acquire execution-1" }, setup.World.Journal.Where(e => e.StartsWith("Acquire")).ToArray());
 
                 Assert.True(Drive(setup, first, second), "the workers never finished");
@@ -217,7 +219,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         // [Constraint] a live participant whose adoption scope will not retire: the first worker records Cleanup
         //   Unknown, keeps that scope as a retained route (its grant released), binds nothing, and exits Idle with the
-        //   duty in StillPending, settling nothing. A fresh process running only its census does not select the
+        //   duty in LastSweepPending, settling nothing. A fresh process running only its census does not select the
         //   execution (no product work, no open inventory duty: Cleanup Unknown alone is not selectable). A fresh
         //   process kicked for the exact binding re-adopts the participant from the durable history alone (its recorded
         //   PID and start time) into a new scope of its own epoch, never the predecessor's scope, and settles it.
@@ -233,7 +235,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
                 Task<DispatchSummary> first = setup.StartWorker(setup.Compose(), Dispatch("execution-1", TimeSpan.FromSeconds(1)));
                 Assert.True(Drive(setup, first), "the first worker never finished");
-                Assert.True(first.Result.Exit == DispatchExit.Idle && first.Result.StillPending == 1, first.Result.Exit + " " + first.Result.StillPending);
+                Assert.True(first.Result.Exit == DispatchExit.Idle && first.Result.LastSweepPending == 1, first.Result.Exit + " " + first.Result.LastSweepPending);
                 WorldExecution execution = setup.World.Find(binding);
                 Assert.True(execution.Handoff == null && execution.Holder == null && execution.Publications == 0, "the first worker bound, held or published");
                 LifecycleFact unknown = execution.Events.Last(e => e.Kind == LifecycleFactKind.Cleanup);
@@ -242,7 +244,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 setup.World.ClearJournal();
                 Task<DispatchSummary> censusOnly = setup.StartWorker(setup.Compose(), Dispatch(null, TimeSpan.FromSeconds(1)));
                 Assert.True(Drive(setup, censusOnly), "the census-only worker never finished");
-                Assert.True(censusOnly.Result.Exit == DispatchExit.Idle && censusOnly.Result.Reconciled == 0 && censusOnly.Result.StillPending == 0, censusOnly.Result.Exit + " " + censusOnly.Result.Reconciled);
+                Assert.True(censusOnly.Result.Exit == DispatchExit.Idle && censusOnly.Result.Reconciled == 0 && censusOnly.Result.LastSweepPending == 0, censusOnly.Result.Exit + " " + censusOnly.Result.Reconciled);
                 Assert.DoesNotContain(setup.World.Journal, e => e.StartsWith("Acquire"));
 
                 setup.World.ClearJournal();
@@ -250,7 +252,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 int before = setup.Processes.Registrations.Count;
                 Task<DispatchSummary> kicked = setup.StartWorker(setup.Compose(), Dispatch("execution-1", TimeSpan.FromSeconds(1)));
                 Assert.True(Drive(setup, kicked), "the kicked worker never finished");
-                Assert.True(kicked.Result.Exit == DispatchExit.Idle && kicked.Result.StillPending == 0, kicked.Result.Exit + " " + kicked.Result.StillPending);
+                Assert.True(kicked.Result.Exit == DispatchExit.Idle && kicked.Result.LastSweepPending == 0, kicked.Result.Exit + " " + kicked.Result.LastSweepPending);
                 RegisterRequest readopted = setup.Processes.Registrations.Skip(before).Single();
                 Assert.True(readopted.Scope.ScopeId == "execution-1/recovery-7-1" && readopted.Pid == ObligationsWorld.Chrome().Pid && readopted.ExpectedStartTime == ObligationsWorld.Chrome().StartTime, readopted.Scope.ScopeId + " pid " + readopted.Pid);
                 Assert.DoesNotContain(setup.World.Journal, e => e.Contains("recovery-6-"));

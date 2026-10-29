@@ -23,6 +23,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     {
         internal static readonly TimeSpan LaunchBudget = TimeSpan.FromSeconds(5);
 
+        // [Constraint] explicit small TEST profile for this finite corpus, not a deployment default. One full row
+        //   per history/inventory page exercises continuation; two active bindings cover this box's scenarios.
+        internal static ExecutionObligationsOptions Options(string directory, TimeProvider clock)
+        {
+            return new ExecutionObligationsOptions(new WorkerLaunchTerms(LaunchBudget), directory, clock,
+                new ExecutionReadPageBudget(1, 64 * 1024), new ExecutionReadWorkBudget(1024 * 1024, 64),
+                new SourceReadPageBudget(1, 64 * 1024), new SourceReadWorkBudget(1024 * 1024),
+                new PublicationReadWorkBudget(1024 * 1024), 2, 2);
+        }
+
         internal SettlesExecutionObligationsSetup()
         {
             Clock = new PendingTimerClock();
@@ -64,7 +74,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         internal ExecutionObligationsOffer Compose()
         {
-            var options = new ExecutionObligationsOptions(new WorkerLaunchTerms(LaunchBudget), DispatchDirectory, Clock);
+            ExecutionObligationsOptions options = Options(DispatchDirectory, Clock);
             var record = new ExecutionRecordOffer(null, Record, null, null, Record, Record);
             var writer = new SingleExecutionWriterOffer(Writer, Writer, null);
             var evidence = new EvidenceInventoryOffer(Inventory, Inventory, Inventory, Inventory);
@@ -91,7 +101,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             if (joined) _stop.Dispose();
             int running = _workers.FindAll(w => !w.IsCompleted).Count;
             bool left = Directory.Exists(DispatchDirectory);
-            if (running > 0 || left) throw new InvalidOperationException("box setup cleanup incomplete: " + running + " dispatch worker(s) still running after the bounded join" + (left ? ", exclusion directory not removed" : ""));
+            int readHolds = Record.ReadHolds + Inventory.ReadHolds;
+            if (running > 0 || left || readHolds > 0) throw new InvalidOperationException("box setup cleanup incomplete: " + running + " dispatch worker(s) still running after the bounded join"
+                + (left ? ", exclusion directory not removed" : "") + (readHolds > 0 ? ", " + readHolds + " read cursor(s) not released" : ""));
         }
     }
 }
