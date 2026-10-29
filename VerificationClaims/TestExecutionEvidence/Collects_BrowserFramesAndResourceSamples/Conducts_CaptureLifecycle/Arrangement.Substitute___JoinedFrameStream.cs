@@ -1,5 +1,4 @@
-// ◆ The frame stream as capture's lifecycle cases need it without media: it never starts, and its retirement answers
-//   joined with no loss.
+// ◆ A controlled frame stream: startup attempts are counted and fail, retirement answers joined with no loss.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -10,14 +9,19 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 {
     internal sealed class JoinedFrameStream : IFrameStreamControl
     {
+        private readonly bool _allowEmptyMediaRead;
+        internal JoinedFrameStream(bool allowEmptyMediaRead = false) { _allowEmptyMediaRead = allowEmptyMediaRead; }
+        internal int StartAttempts { get; private set; }
         public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation)
         {
-            throw new InvalidOperationException("no frame stream starts without media");
+            StartAttempts++;
+            throw new InvalidOperationException("this controlled frame stream never starts");
         }
 
         public long ReadAdmitted(ExecutionBinding binding)
         {
-            throw new InvalidOperationException("no frame is admitted without media");
+            if (!_allowEmptyMediaRead) throw new InvalidOperationException("no frame is admitted without media");
+            return 0;
         }
 
         public FrameRetireAnswer RetireFrames(RetireFramesRequest request)
