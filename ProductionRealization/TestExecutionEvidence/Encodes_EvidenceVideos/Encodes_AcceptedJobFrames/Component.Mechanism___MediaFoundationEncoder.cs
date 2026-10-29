@@ -697,9 +697,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   the reference's length and SHA-256; its JPEG header dimensions are checked against the frozen FrameWidth
         //   and FrameHeight before GDI+ decodes it. Definitive input faults (Retired, Missing, Refused, an
         //   expected-data-missing or digest-mismatch Unavailable, a length or digest disagreement, a malformed header
-        //   or one over a frozen bound) end the session Failed with a bounded reason; storage Unavailable, Expired or
-        //   Cancelled read ends only the slice, with no progress and the session still open, so it can never become
-        //   verified output.
+        //   or one over a frozen bound) end the session Failed with a bounded reason; Storage or ReaderCapacity
+        //   Unavailable, Expired or Cancelled read ends only the slice, with no progress and the session still open,
+        //   so it can never become verified output.
         private sealed class SinkWriterSession : IEncodeSession
         {
             private const int MaximumReason = 256;
@@ -1252,7 +1252,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         case PayloadStatus.Bytes:
                             break;
                         case PayloadStatus.Unavailable:
-                            if (answer.Unavailable == RetainedDataUnavailableReason.Storage || answer.Unavailable == RetainedDataUnavailableReason.None) return Composed.Transient;
+                            if (answer.Unavailable == RetainedDataUnavailableReason.Storage || answer.Unavailable == RetainedDataUnavailableReason.None ||
+                                answer.Unavailable == RetainedDataUnavailableReason.ReaderCapacity) return Composed.Transient;
                             failure = "frame " + item.ItemId + " unavailable: " + answer.Unavailable;
                             return Composed.Failed;
                         case PayloadStatus.Expired:
