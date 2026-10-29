@@ -171,7 +171,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         }
 
         [Fact]
-        public void AcceptCandidate_ReadsTheFrozenTermsOncePerActivation_AndAnswersUnavailableWhileNoneCanBeRead()
+        public void AcceptCandidate_ReusesResidentFrozenTerms_AndAnswersUnavailableWhileNoneCanBeRead()
         {
             EvidenceInventoryOffer offer = Registered();
             _box.History.Status = ReadExecutionStatus.Unavailable;
@@ -1000,7 +1000,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         }
 
         [Fact]
-        public void AnExecutionIdAlias_WritesIntoTheSameRecord_WithOneProducerAndTheFrozenTermsReadOnce()
+        public void AnExecutionIdAlias_WritesIntoTheSameRecord_WithOneProducerAndResidentFrozenTerms()
         {
             EvidenceInventoryOffer offer = Registered();
             Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
