@@ -66,7 +66,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     // [Constraint] one immutable accepted use of an item: its role, the frozen requirement the owner assigned, the
     //   command and the failure window it serves (empty when none). An item may carry several uses (an admitted still
     //   that is also a window frame, or a frame in two overlapping windows); a later use is added, never rewrites an
-    //   earlier one. The number of uses is bounded by the run's frozen window and still bounds.
+    //   earlier one. Accepted uses retain their order; no additional total-count cap is imposed here.
     public sealed class ItemUse
     {
         public ItemUse(ItemRole role, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.EvidenceRequirement requirement, Mega.TestExecution.Maintains_ExecutionRecord.CommandReference command, string windowId, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.TriggerClass? triggerClass)

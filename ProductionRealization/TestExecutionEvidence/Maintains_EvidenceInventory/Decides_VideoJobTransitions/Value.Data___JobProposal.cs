@@ -7,9 +7,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
 
     public sealed class JobProposal
     {
-        internal JobProposal(JobSummary job, ItemSummary output, CleanupDuty scratchDuty, ImmutableArray<EvidenceGap> newGaps) { Job = job; Output = output; ScratchDuty = scratchDuty; NewGaps = newGaps; }
+        internal JobProposal(JobSummary job, ItemSummary output, CleanupDuty scratchDuty, ImmutableArray<EvidenceGap> newGaps,
+            ItemUse outputUse)
+        { Job = job; Output = output; ScratchDuty = scratchDuty; NewGaps = newGaps; OutputUse = outputUse; }
         public JobSummary Job { get; }
         public ItemSummary Output { get; }
+        // [Constraint] the new output's sole use at ordinal0; null when this proposal creates no output.
+        public ItemUse OutputUse { get; }
         // [Constraint] job-admission window gaps not already recorded with equal content; committed atomically with
         //   Job. Progress proposals carry Empty. No caller separately records this same set after accepting the job.
         public ImmutableArray<EvidenceGap> NewGaps { get; }
