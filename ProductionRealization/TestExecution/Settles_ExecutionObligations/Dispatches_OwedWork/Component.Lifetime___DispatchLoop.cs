@@ -16,6 +16,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     //   markers through this sweep even after clearing. Full root/activation identity is exact; execution ASCII case
     //   is equivalent. Catalog order instead uses only the producer's folded ExecutionId, with strictly advancing
     //   physical continuations; damaged windows may advance beyond their last returned good item.
+    //   The one original kick can ride later already-required sweeps after an unsettled or failed attempt; routing
+    //   never supplies Keep. Its actual answer or complete owner snapshot decides clearance, and matching owner
+    //   service can return it to call-owned routing if no held route remains. No other binding enters that slot.
     // [Constraint] Run is polled in 250 ms intervals under WaiterBound. A slice closes Waiter before fresh whole
     //   discovery; Partial/unread discovery or product work retakes Waiter, preserving every coalesced kick's duty.
     //   Holding Run, a positive Pending/Busy/pressure result or incomplete discovery brings a 5 s backoff. After a
@@ -88,7 +91,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                     if (cancelled) return Summary(DispatchExit.Cancelled, run);
                     if (held == null)
                     {
-                        CensusTally census = Survey(request, run, false, false, null, cancellation);
+                        ExecutionBinding ignored;
+                        CensusTally census = Survey(request, run, false, false, null, out ignored, cancellation);
                         if (census.Cancelled) return Summary(DispatchExit.Cancelled, run);
                         if (census.ProductOwed || !census.Complete) continue;
                         return Summary(DispatchExit.WaiterBoundElapsed, run);
@@ -122,8 +126,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             while (true)
             {
                 if (cancellation.IsCancellationRequested) return DispatchExit.Cancelled;
-                CensusTally census = Survey(request, run, true, final, kicked, cancellation);
-                kicked = null;
+                ExecutionBinding nextKicked;
+                CensusTally census = Survey(request, run, true, final, kicked, out nextKicked, cancellation);
+                kicked = nextKicked;
                 if (census.Cancelled) return DispatchExit.Cancelled;
                 if (!census.Complete || census.Keep)
                 {
@@ -144,7 +149,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             }
         }
 
-        private void Reconcile(ExecutionBinding binding, TimeSpan budget, DispatchRun run, CensusTally census, bool product, CancellationToken cancellation)
+        private bool Reconcile(ExecutionBinding binding, TimeSpan budget, DispatchRun run, CensusTally census, bool product, CancellationToken cancellation)
         {
             run.RecordAttempt();
             ReconcileAnswer answer = null;
@@ -164,6 +169,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             if (routes.IsDefault) census.UnknownPending();
             if (keeps || retained || releaseDuty || (failed || refused) && product) census.CountPending(key);
             else if (failed || refused) census.UnknownPending();
+            return !retained && (keeps || failed || refused);
         }
 
         private ImmutableArray<ExecutionBinding> ReadRoutes(CensusTally census)
@@ -200,8 +206,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             }
         }
 
-        private CensusTally Survey(RunDispatchRequest request, DispatchRun run, bool acting, bool final, ExecutionBinding kicked, CancellationToken cancellation)
+        private CensusTally Survey(RunDispatchRequest request, DispatchRun run, bool acting, bool final, ExecutionBinding kicked, out ExecutionBinding retryKicked, CancellationToken cancellation)
         {
+            retryKicked = kicked;
             CensusTally census = _census;
             census.Begin();
             run.BeginSweep();
@@ -214,13 +221,17 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                 {
                     census.RememberService(Key(kicked));
                     if (cancellation.IsCancellationRequested) census.Cancel();
-                    else Reconcile(kicked, request.ReconciliationBudget, run, census, false, cancellation);
+                    else retryKicked = Reconcile(kicked, request.ReconciliationBudget, run, census, false, cancellation) ? kicked : null;
                 }
                 for (int i = 0; !held.IsDefault && i < held.Length && !census.Cancelled; i++)
                 {
                     if (kicked != null && Key(kicked) == Key(held[i])) continue;
                     if (cancellation.IsCancellationRequested) census.Cancel();
-                    else Reconcile(held[i], request.ReconciliationBudget, run, census, false, cancellation);
+                    else
+                    {
+                        bool retry = Reconcile(held[i], request.ReconciliationBudget, run, census, false, cancellation);
+                        if (request.Kicked != null && Key(held[i]) == Key(request.Kicked)) retryKicked = retry ? request.Kicked : null;
+                    }
                 }
             }
             CatalogContinuation continuation = null;
@@ -251,7 +262,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                     {
                         if (product) census.CountPending(key);
                     }
-                    else if (selected && acting && !final) Reconcile(binding, request.ReconciliationBudget, run, census, product, cancellation);
+                    else if (selected && acting && !final)
+                    {
+                        bool retry = Reconcile(binding, request.ReconciliationBudget, run, census, product, cancellation);
+                        if (request.Kicked != null && key == Key(request.Kicked)) retryKicked = retry ? request.Kicked : null;
+                    }
                     else if (product) census.CountPending(key);
                 }
                 if (census.Cancelled) break;

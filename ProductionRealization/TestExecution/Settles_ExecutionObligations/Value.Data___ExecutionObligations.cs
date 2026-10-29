@@ -138,8 +138,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public sealed class RunDispatchRequest
     {
         // [Constraint] Kicked is the execution named by the kick that launched this worker (decoded from the
-        //   WorkerLaunchTerms vector), reconciled once before the census; null only for a directly composed census-only
-        //   run, never a fallback for a malformed vector.
+        //   WorkerLaunchTerms vector), initially attempted before the census; IWorkDispatch governs this one target's
+        //   call-owned retry and clearance. Null only for a directly composed census-only run, never a malformed-vector
+        //   fallback.
         public RunDispatchRequest(StorageRoot root, TimeSpan idleBound, TimeSpan waiterBound, TimeSpan reconciliationBudget, ExecutionBinding kicked) { Root = root; IdleBound = idleBound; WaiterBound = waiterBound; ReconciliationBudget = reconciliationBudget; Kicked = kicked; }
         public StorageRoot Root { get; }
         public ExecutionBinding Kicked { get; }

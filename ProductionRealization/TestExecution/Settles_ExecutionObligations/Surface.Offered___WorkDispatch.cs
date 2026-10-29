@@ -13,8 +13,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //   a time, without blocking the caller and without writing. Enqueued: this request's attempt was admitted; it
         //   is a requested launch, never that anything settled, and the outcome is read through readiness and final
         //   wait. Busy: this owner's one attempt is still acting, so nothing was admitted for this request. Closed:
-        //   retirement has begun. The launched worker reconciles the kicked execution once first, whether or not its
-        //   census would select it (a killed host leaves no handoff), then runs its census. Work a released host handed
+        //   retirement has begun. The launched worker starts with the kicked execution whether or not its census
+        //   selects it (a killed host leaves no handoff); IWorkDispatch governs its bounded call-owned retry. Work handed
         //   off stays durably owed whatever the attempt observed. An exact recovery request answered Busy or Closed was
         //   not admitted. An admitted attempt's result (KickRetireAnswer.Last: disposition and observed creation) never
         //   says whether the execution was reconciled, and a launch that finds a waiter already present exits without
@@ -44,6 +44,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //   and Waiter exclusions; service every route retained by the recovery owner. One candidate attempt per
         //   complete monotone sweep; a window never caps membership. Genuine Pending, Busy and transient pressure
         //   keep bounded backoff. Partial, failed or unread discovery retries and never establishes clean idle.
+        //   The original kicked target is attempted first while retained, at most once per sweep. Retain it for later
+        //   already-required sweeps after a positive retry or Refused/null/throw; retention never itself keeps the
+        //   worker alive or establishes held memory. Clear on an actual non-failure non-keep answer, complete actual
+        //   owner-snapshot transfer, or call exit. Held and catalog service deduplicate the full binding identity.
         //   After a complete sweep and held-route service, Refused, null or thrown reconciliation with no positive
         //   retry reason answers Unavailable; durable work stays owed for a later trigger. Idle requires the whole
         //   fresh no-product traversal after IdleBound. The Waiter holder owns every coalesced kick: after closing
