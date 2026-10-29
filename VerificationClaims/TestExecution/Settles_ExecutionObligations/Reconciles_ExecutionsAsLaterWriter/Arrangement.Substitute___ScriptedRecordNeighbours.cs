@@ -1,6 +1,7 @@
 // ◆ Controlled history, recovery-record and authority neighbours for the reconciliation unit: each operation answers
 //   from its scripted function and records its call.
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -23,8 +24,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly NeighbourCalls _calls;
         internal ScriptedHistory(NeighbourCalls calls) { _calls = calls; }
         internal Func<ReadExecutionRequest, ReadExecutionResult> OnRead { get; set; }
+        internal List<ExecutionReadCursor> Released { get; } = new List<ExecutionReadCursor>();
 
         public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation) { _calls.Add("ReadExecution", request, cancellation); return OnRead(request); }
+        public void ReleaseRead(ExecutionReadCursor cursor) { Released.Add(cursor); }
     }
 
     internal sealed class ScriptedRecoveryRecord : IExecutionRecoveryRecord

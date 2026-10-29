@@ -197,7 +197,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             foreach (bool missingSnapshot in new[] { true, false })
             {
                 var world = World(Association());
-                world.Inventory.OnRead = request => new EvidenceAnswer(missingSnapshot ? EvidenceReadStatus.Found : EvidenceReadStatus.Unavailable, null, EvidenceRefusal.None);
+                world.Inventory.OnRead = request => new EvidenceAnswer(missingSnapshot ? EvidenceReadStatus.Ready : EvidenceReadStatus.Unavailable, null, null, null, SourceReadIssue.Storage);
                 world.Observation.OnObserve = request => throw new InvalidOperationException("unknown seal state must not be observed");
                 Assert.Equal(ReconcileStatus.Unavailable, world.Subject().ReconcileExecution(Request(world), CancellationToken.None).Status);
                 Assert.Empty(Writes(world)); Assert.Empty(world.Calls.Requests<ObserveProcessesRequest>("ObserveProcesses"));
@@ -214,17 +214,17 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Single(Writes(world)); Assert.Empty(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo"));
             Assert.DoesNotContain("SealEvidenceSource", world.Calls.Operations);
             world.Sealed = true; world.HandoffBound = true; world.JobDone = true; world.Calls.Clear();
-            string seal = world.CurrentInventory().Snapshot.SealedManifestDigest;
+            string seal = world.CurrentInventory(new ReadEvidenceRequest(RecoveryFacts.Binding(), null, EvidenceReadSelection.ForSummary(), 0, world.InventoryPageBudget, world.InventoryWorkBudget, null, world.RequestCut)).Page.Summary.SealedManifestDigest;
             Assert.Equal(ReconcileStatus.Unavailable, subject.ReconcileExecution(Request(world), CancellationToken.None).Status);
             Assert.Empty(Writes(world)); Assert.Empty(world.Calls.Requests<ObserveProcessesRequest>("ObserveProcesses"));
             Assert.DoesNotContain("SealEvidenceSource", world.Calls.Operations);
-            Assert.Equal(seal, world.CurrentInventory().Snapshot.SealedManifestDigest);
+            Assert.Equal(seal, world.CurrentInventory(new ReadEvidenceRequest(RecoveryFacts.Binding(), null, EvidenceReadSelection.ForSummary(), 0, world.InventoryPageBudget, world.InventoryWorkBudget, null, world.RequestCut)).Page.Summary.SealedManifestDigest);
             world.Calls.Clear();
             world.Observation.OnObserve = request => throw new InvalidOperationException("sealed snapshot must not be newly observed");
             Assert.Equal(ReconcileStatus.Settled, subject.ReconcileExecution(Request(world), CancellationToken.None).Status);
             Assert.Empty(Writes(world)); Assert.Empty(world.Calls.Requests<ObserveProcessesRequest>("ObserveProcesses"));
             Assert.DoesNotContain("SealEvidenceSource", world.Calls.Operations);
-            Assert.Equal(seal, world.CurrentInventory().Snapshot.SealedManifestDigest);
+            Assert.Equal(seal, world.CurrentInventory(new ReadEvidenceRequest(RecoveryFacts.Binding(), null, EvidenceReadSelection.ForSummary(), 0, world.InventoryPageBudget, world.InventoryWorkBudget, null, world.RequestCut)).Page.Summary.SealedManifestDigest);
         }
 
         [Fact]

@@ -21,6 +21,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 {
     internal sealed class RecoveryWorld
     {
+        private readonly Dictionary<long, RecoveryHistoryCase> _historyPrefixes = new Dictionary<long, RecoveryHistoryCase>();
+        private readonly Dictionary<long, RecoveryInventoryCase> _inventoryPrefixes = new Dictionary<long, RecoveryInventoryCase>();
+        private long _inventoryRevision = 6;
         internal RecoveryWorld()
         {
             Calls = new NeighbourCalls();
@@ -45,7 +48,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
             Authority.OnAcquire = r => AcquireAnswer(r);
             Authority.OnRelease = r => ReleaseAnswer(r);
-            History.OnRead = r => RecoveryFacts.Found(Snapshot);
+            History.OnRead = CurrentHistory;
             Recovery.OnBoundaryLoss = r => new BoundaryLossAnswer(BoundaryLossStatus.Elected, RecoveryFacts.Terminal(), RefusalExplanation.None);
             Recovery.OnClose = r => new CloseRecordingAnswer(CloseRecordingStatus.Closed, new CommandRecordingClosure(10, null));
             Recovery.OnCleanup = r => new LifecycleAnswer(LifecycleStatus.AppendedAfterTerminal, r.Fact, RecoveryFacts.Terminal(), 11, RefusalExplanation.None);
@@ -54,7 +57,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 ? new RegisterResult(RegisterStatus.Registered, new ProcessRef(r.Pid, r.ExpectedStartTime, r.Scope), OwnedRefusal.None)
                 : new RegisterResult(RegisterStatus.AlreadyExited, null, OwnedRefusal.None);
             Processes.OnRetire = r => new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
-            Inventory.OnRead = r => CurrentInventory();
+            Inventory.OnRead = CurrentInventory;
             Intake.OnRetire = r => { ProducerRetired = true; return new ProducerAnswer(ProducerStatus.Retired, 1, EvidenceRefusal.None); };
             Frames.OnRemove = r => new FrameCleanupAnswer(FrameCleanupStatus.Removed, 0, FrameCleanupRefusal.None);
             Finalization.OnBind = r => { HandoffBound = true; return new HandoffAnswer(HandoffStatus.Bound, RecoveryFacts.BoundHandoff(Epoch), HandoffOwedReason.None, EvidenceRefusal.None); };
@@ -89,7 +92,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal WriterGrant Held { get; private set; }
         internal bool Closing { get; private set; }
         internal long ProducerGeneration { get; set; }
-        internal ExecutionSnapshot Snapshot { get; set; }
+        internal RecoveryHistoryCase Snapshot { get; set; }
         internal bool ProducerRetired { get; set; }
         internal bool HandoffBound { get; set; }
         // [Constraint] JobDone and ScratchRecorded are job 1's; JobCount numbered jobs are listed (1 by default), each
@@ -166,14 +169,38 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal LaterWriterReconciliation Subject()
         {
-            return new LaterWriterReconciliation(Authority, Recovery, History, Intake, Jobs, Finalization, Inventory, Video, Publication, Frames, Processes, Observation, SubjectClock);
+            return new LaterWriterReconciliation(Authority, Recovery, History, Intake, Jobs, Finalization, Inventory, Video, Publication, Frames, Processes, Observation, SubjectClock, PageBudget, WorkBudget, InventoryPageBudget, InventoryWorkBudget);
+        }
+
+        internal ExecutionReadPageBudget PageBudget { get; } = new ExecutionReadPageBudget(1, 64 * 1024);
+        internal ExecutionReadWorkBudget WorkBudget { get; } = new ExecutionReadWorkBudget(1024 * 1024, 64);
+        internal SourceReadPageBudget InventoryPageBudget { get; } = new SourceReadPageBudget(1, 64 * 1024);
+        internal SourceReadWorkBudget InventoryWorkBudget { get; } = new SourceReadWorkBudget(1024 * 1024);
+
+        // [Constraint] per-case immutable prefixes, not product caches: pinned reads keep the case inputs captured by
+        //   that fresh header even when an effect changes the scenario before later pages are read.
+        internal ReadExecutionResult CurrentHistory(ReadExecutionRequest request)
+        {
+            RecoveryHistoryCase data = Snapshot;
+            ExecutionHistoryPin expected = request.Expectation == null ? null : request.Expectation.ExactPin;
+            if (expected == null) _historyPrefixes[RecoveryFacts.HistoryPin(data).Revision] = data;
+            else if (!_historyPrefixes.TryGetValue(expected.Revision, out data))
+                return new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.Storage, RefusalExplanation.None);
+            return RecoveryFacts.ReadHistory(request, data);
         }
 
         // [Constraint] the inventory as the scenario state makes it: the producer generation Registered until retired
         //   (another, older generation already Retired), each job Pending until settled, a settled job's scratch duty
         //   open until recorded, and the handoff and seal once established.
-        internal EvidenceAnswer CurrentInventory()
+        internal EvidenceAnswer CurrentInventory(ReadEvidenceRequest request)
         {
+            InventoryReadPin expected = request.Expected == null ? null : request.Expected.ExactPin;
+            if (expected != null)
+            {
+                RecoveryInventoryCase retained;
+                return _inventoryPrefixes.TryGetValue(expected.Revision, out retained) ? RecoveryFacts.Inventory(request, retained)
+                    : new EvidenceAnswer(EvidenceReadStatus.Unavailable, null, null, null, SourceReadIssue.ExpectedDataMissing);
+            }
             var producers = ImmutableArray.Create(
                 new ProducerSummary(RecoveryFacts.Capture(ProducerGeneration), ProducerRetired ? ProducerStanding.Retired : ProducerStanding.Registered, ProducerRetired ? (GrantPurpose?)GrantPurpose.Recovery : null),
                 new ProducerSummary(RecoveryFacts.Capture(1), ProducerStanding.Retired, GrantPurpose.Live));
@@ -191,7 +218,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 }
             }
             if (FramesDutyOpen) duties.Add(RecoveryFacts.FramesDuty(false));
-            return RecoveryFacts.Inventory(producers, jobs.ToImmutable(), items.ToImmutable(), HandoffBound ? RecoveryFacts.BoundHandoff(Epoch) : null, Sealed ? RecoveryFacts.ManifestDigest : null, duties.ToImmutable());
+            var data = new RecoveryInventoryCase(++_inventoryRevision, producers, jobs.ToImmutable(), items.ToImmutable(), HandoffBound ? RecoveryFacts.BoundHandoff(Epoch) : null, Sealed ? RecoveryFacts.ManifestDigest : null, duties.ToImmutable());
+            _inventoryPrefixes.Add(data.Revision, data);
+            return RecoveryFacts.Inventory(request, data);
         }
     }
 }
