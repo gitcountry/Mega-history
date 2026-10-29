@@ -17,38 +17,34 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     public sealed class CaptureRegistrationUnitTest
     {
         [Fact]
-        public void StartCapture_StartsNoNewSourceAfterAReachedStaleRegistration_AndAQualifiedRetryProgresses()
+        public void StartCapture_StartsNoNewSourceAfterAReachedStaleRegistration_AndKeepsTheStaleGrantStopped()
         {
             foreach (EvidenceSourceKind stale in new[] { EvidenceSourceKind.ResourceSeries, EvidenceSourceKind.BrowserFrames })
             {
                 var submission = new RecordingGapSubmission { StaleRegistration = stale };
                 var protection = new UnstartedProtection();
                 var series = new ScriptedSeriesStart(0);
-                var frames = new JoinedFrameStream();
-                CaptureLifecycle subject = Subject(submission, protection, series, frames);
+                var frames = new JoinedFrameStream(true);
+                var authority = new ValidAuthority();
+                CaptureLifecycle subject = Subject(submission, protection, series, frames, authority);
                 try
                 {
                     CaptureAnswer answer = Start(subject);
+                    authority.IsStale = true;
                     Assert.Equal(CaptureStatus.StaleAuthority, answer.Status);
                     Assert.Equal(stale, submission.Registrations.Last().Source);
                     Assert.Equal(stale == EvidenceSourceKind.ResourceSeries ? 1 : 2, submission.Registrations.Length);
                     Assert.Equal(0, protection.BeginAttempts);
                     Assert.Equal(0, frames.StartAttempts);
                     Assert.Equal(0, series.Attempts);
-                    submission.StaleRegistration = null;
-                    CaptureAnswer progressed = Start(subject);
-                    Assert.Equal(CaptureStatus.Degraded, progressed.Status);
-                    Assert.Equal("frames", progressed.DegradedStage);
-                    Assert.Equal(1, protection.BeginAttempts);
-                    Assert.Equal(0, frames.StartAttempts);
-                    Assert.Equal(1, series.Attempts);
-                    Assert.Equal(1, series.Started);
-                    Start(subject);
-                    Assert.Equal(1, series.Started);
+                    Assert.Equal(CaptureStatus.StaleAuthority, Start(subject).Status);
+                    Assert.Equal(stale == EvidenceSourceKind.ResourceSeries ? 1 : 2, submission.Registrations.Length);
+                    Assert.Equal(0, protection.BeginAttempts);
+                    Assert.Equal(0, series.Attempts);
                 }
                 finally { Stop(subject); }
                 Assert.True(series.Stops > 0);
-                Assert.Equal(2, submission.Retirements);
+                Assert.Equal(0, submission.Retirements);
             }
         }
 
@@ -58,7 +54,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             var submission = new RecordingGapSubmission { RegistrationStatus = SubmissionStatus.Owed };
             var protection = new UnstartedProtection();
             var series = new ScriptedSeriesStart(0);
-            var frames = new JoinedFrameStream();
+            var frames = new JoinedFrameStream(true);
             CaptureLifecycle subject = Subject(submission, protection, series, frames);
             try
             {
@@ -79,12 +75,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         private static CaptureLifecycle Subject(RecordingGapSubmission submission, UnstartedProtection protection,
-            ScriptedSeriesStart series, JoinedFrameStream frames)
+            ScriptedSeriesStart series, JoinedFrameStream frames, ValidAuthority authority = null)
         {
             PolicyTerms terms = Terms(Obligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null),
                 Obligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null));
             return new CaptureLifecycle(protection, null, null, null, submission, series, frames,
-                new FrozenActivation(Activation(terms)), new ValidAuthority(), "sample-root", TimeProvider.System);
+                new FrozenActivation(Activation(terms)), authority ?? new ValidAuthority(), "sample-root", TimeProvider.System);
         }
 
         private static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }

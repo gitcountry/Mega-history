@@ -9,6 +9,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 {
     internal sealed class JoinedFrameStream : IFrameStreamControl
     {
+        private readonly bool _allowEmptyMediaRead;
+        internal JoinedFrameStream(bool allowEmptyMediaRead = false) { _allowEmptyMediaRead = allowEmptyMediaRead; }
         internal int StartAttempts { get; private set; }
         public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation)
         {
@@ -18,6 +20,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         public long ReadAdmitted(ExecutionBinding binding)
         {
+            if (!_allowEmptyMediaRead) throw new InvalidOperationException("no frame is admitted without media");
             return 0;
         }
 
