@@ -70,9 +70,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   capability.
     public sealed class ReadEntryOptions
     {
-        public ReadEntryOptions(RecordOptions records, TimeProvider time) { Records = records; Time = time; }
+        public ReadEntryOptions(RecordOptions records, TimeProvider time, ReviewReadsBoxOptions review) { Records = records; Time = time; Review = review; }
         public RecordOptions Records { get; }
         public TimeProvider Time { get; }
+        public ReviewReadsBoxOptions Review { get; }
     }
 
     // [Constraint] what each entry may call, and the native-tail retirements of the boxes its root constructed. Only
@@ -115,9 +116,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   requalify (REQ-011 O74), so nothing on this path reaches IRepresentationQualification and no decode starts.
     public sealed class OfflineReviewOffer
     {
-        public OfflineReviewOffer(ILocateExecutions locate, IReviewRead review) { Locate = locate; Review = review; }
+        public OfflineReviewOffer(ILocateExecutions locate, IReviewRead review, ReviewReadLimits readLimits) { Locate = locate; Review = review; ReadLimits = readLimits; }
         public ILocateExecutions Locate { get; }
         public IReviewRead Review { get; }
+        public ReviewReadLimits ReadLimits { get; }
     }
 
     // [Constraint] Protocol: Process exit, for the roots that hold native tails (live host, shared worker, recovery).
@@ -190,13 +192,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public static OfflineReviewOffer CreateOfflineReview(ReadEntryOptions options)
         {
             ReviewReadsOffer reads = CreateReads(options);
-            return new OfflineReviewOffer(reads.Locate, reads.Review);
+            return new OfflineReviewOffer(reads.Locate, reads.Review, options.Review.Slices);
         }
 
-        // [Constraint] Inert, method-local JSON technology only. No filesystem, activity or retained resource owner.
-        internal static IReviewJson CreateReviewJson()
+        // [Constraint] Inert construction of the selected text or JSON stage owner. The entry abandons its stage
+        //   before exit, including after a rendering or output failure.
+        internal static IReviewOutput CreateReviewOutput(bool json)
         {
-            return new ReviewJson();
+            int segmentCharacters = 1024;
+            int copyBufferBytes = 4096;
+            return new ReviewOutput(json, segmentCharacters, copyBufferBytes);
         }
 
         // [Constraint] The one create-new operator output instance, constructed inertly. Its native tail remains
@@ -278,7 +283,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             RequireOneClock("ReadEntryOptions", Clocks(options.Records), options.Time);
             RecordOffers records = CreateRecords(options.Records);
-            return ReviewReadsBox.Create(records.Execution.Invocations, records.Execution.Read, records.Evidence.Read, records.Publication.Read, options.Time);
+            return ReviewReadsBox.Create(records.Execution.Invocations, records.Execution.Read, records.Evidence.Read, records.Publication.Read, options.Time, options.Review);
         }
 
         private static void RequireOneClock(string options, TimeProvider[] records, params TimeProvider[] additional)
