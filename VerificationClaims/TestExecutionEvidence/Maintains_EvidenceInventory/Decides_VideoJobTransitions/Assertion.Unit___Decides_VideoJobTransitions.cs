@@ -15,7 +15,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
     //   ProgressRequest.ScratchLocator and the JobRules identity Constraint. No store, gate, clock or ambient service.
     public sealed class Decides_VideoJobTransitionsUnitTest
     {
-        private readonly IJobRules rules = new JobRules();
+        private readonly JobCalls rules = new JobCalls();
 
         private static void AssertRefused(JobDecision decision, EvidenceRefusal why)
         {
@@ -24,11 +24,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             Assert.Null(decision.Proposal);
         }
 
-        private static ImmutableArray<ItemSummary> Items(params ItemSummary[] items) { return ImmutableArray.Create(items); }
+        private static ImmutableArray<JobItem> Items(params JobItem[] items) { return ImmutableArray.Create(items); }
 
         private static ImmutableArray<EvidenceGap> Gaps(params EvidenceGap[] gaps) { return ImmutableArray.Create(gaps); }
 
-        private static JobWindow Window(string windowId, ImmutableArray<EvidenceGap> missing, params ItemSummary[] items)
+        private static JobWindow Window(string windowId, ImmutableArray<EvidenceGap> missing, params JobItem[] items)
         {
             return JobValues.Window(windowId, ImmutableArray.CreateRange(items.Select(JobValues.Frame)), missing);
         }
@@ -36,8 +36,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_ProposesAPendingJobWithItsRecordedFramesAndNewGaps_WhenEveryFrameIsTheProducersWindowInput()
         {
-            ItemSummary first = JobValues.Item(1);
-            ItemSummary second = JobValues.Item(2);
+            JobItem first = JobValues.Item(1);
+            JobItem second = JobValues.Item(2);
             EvidenceGap lost = JobValues.Missing("w-1", 1, JobValues.Time(10), JobValues.Time(20));
 
             JobDecision decision = rules.Accept(JobValues.View(Items(first, second)), JobValues.Terms(), JobValues.Request("job-1", Window("w-1", Gaps(lost), first, second)));
@@ -65,7 +65,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_KeepsTheRecordedSpelling_WhenAnAliasProducerOffersTheJob()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             JobRequest request = JobValues.Request("job-1", JobValues.Producer(execution: "EXEC-1"), TriggerClass.BlockingFailure, JobValues.Video(), JobValues.Window("w-1", first));
 
             JobDecision decision = rules.Accept(JobValues.View(Items(first)), JobValues.Terms(), request);
@@ -78,7 +78,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_AdmitsWindowsSharingAFrame_EachServedByItsOwnUse()
         {
-            ItemSummary shared = JobValues.Item(1, null, false, false, JobValues.WindowUse("w-1"), JobValues.WindowUse("w-2"));
+            JobItem shared = JobValues.Item(1, null, false, false, JobValues.WindowUse("w-1"), JobValues.WindowUse("w-2"));
 
             JobDecision decision = rules.Accept(JobValues.View(Items(shared)), JobValues.Terms(), JobValues.Request("job-1", JobValues.Window("w-1", shared), JobValues.Window("w-2", shared)));
 
@@ -89,7 +89,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_IsNoChange_ForAnEqualRetry_EvenAtTheJobBoundAndAfterTheHandoff()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             EvidenceGap lost = JobValues.Missing("w-1", 1, JobValues.Time(10), JobValues.Time(20));
             JobRequest request = JobValues.Request("job-1", Window("w-1", Gaps(lost), first));
             JobSummary recorded = rules.Accept(JobValues.View(Items(first)), JobValues.Terms(), request).Proposal.Job;
@@ -106,10 +106,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_RefusesConflict_WhenTheSameJobIdCarriesOtherContent()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             EvidenceGap lost = JobValues.Missing("w-1", 1, JobValues.Time(10), JobValues.Time(20));
             JobSummary recorded = rules.Accept(JobValues.View(Items(first)), JobValues.Terms(), JobValues.Request("job-1", Window("w-1", Gaps(lost), first))).Proposal.Job;
-            JobView view = JobValues.View(Items(first), ImmutableArray.Create(recorded), Gaps(lost));
+            JobCase view = JobValues.View(Items(first), ImmutableArray.Create(recorded), Gaps(lost));
 
             JobDecision otherMissing = rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1", Window("w-1", Gaps(JobValues.Missing("w-1", 1, JobValues.Time(10), JobValues.Time(30))), first)));
             JobDecision clamped = rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1", JobValues.Window("w-1", ImmutableArray.Create(JobValues.Frame(first)), Gaps(lost), true)));
@@ -123,15 +123,15 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_RefusesConflict_WhenAFrameIsNotTheWholeProducersRecordedWindowInput()
         {
-            ItemSummary otherGeneration = JobValues.Item(1, JobValues.Producer(generation: 2));
-            ItemSummary otherId = JobValues.Item(2, JobValues.Producer(id: "capture-2"));
-            ItemSummary otherSource = JobValues.Item(3, JobValues.Producer(source: EvidenceSourceKind.VerificationStills));
-            ItemSummary otherWindow = JobValues.Item(4, null, false, false, JobValues.WindowUse("w-9"));
-            ItemSummary otherClass = JobValues.Item(5, null, false, false, JobValues.WindowUse("w-1", TriggerClass.ContinuedFailure));
-            ItemSummary good = JobValues.Item(6);
-            JobView view = JobValues.View(Items(otherGeneration, otherId, otherSource, otherWindow, otherClass, good));
+            JobItem otherGeneration = JobValues.Item(1, JobValues.Producer(generation: 2));
+            JobItem otherId = JobValues.Item(2, JobValues.Producer(id: "capture-2"));
+            JobItem otherSource = JobValues.Item(3, JobValues.Producer(source: EvidenceSourceKind.VerificationStills));
+            JobItem otherWindow = JobValues.Item(4, null, false, false, JobValues.WindowUse("w-9"));
+            JobItem otherClass = JobValues.Item(5, null, false, false, JobValues.WindowUse("w-1", TriggerClass.ContinuedFailure));
+            JobItem good = JobValues.Item(6);
+            JobCase view = JobValues.View(Items(otherGeneration, otherId, otherSource, otherWindow, otherClass, good));
 
-            foreach (ItemSummary wrong in new[] { otherGeneration, otherId, otherSource, otherWindow, otherClass })
+            foreach (JobItem wrong in new[] { otherGeneration, otherId, otherSource, otherWindow, otherClass })
             {
                 AssertRefused(rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1", JobValues.Window("w-1", good, wrong))), EvidenceRefusal.Conflict);
             }
@@ -148,9 +148,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_RefusesInputRetired_WhenAFrameIsMarkedOrDeleted()
         {
-            ItemSummary marked = JobValues.Item(1, null, true, false);
-            ItemSummary deleted = JobValues.Item(2, null, true, true);
-            JobView view = JobValues.View(Items(marked, deleted));
+            JobItem marked = JobValues.Item(1, null, true, false);
+            JobItem deleted = JobValues.Item(2, null, true, true);
+            JobCase view = JobValues.View(Items(marked, deleted));
 
             AssertRefused(rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1", JobValues.Window("w-1", marked))), EvidenceRefusal.InputRetired);
             AssertRefused(rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1", JobValues.Window("w-1", deleted))), EvidenceRefusal.InputRetired);
@@ -159,7 +159,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_RefusesAJobOfARetiredUnregisteredOrForeignProducer()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             JobRequest request = JobValues.Request("job-1", JobValues.Window("w-1", first));
 
             AssertRefused(rules.Accept(JobValues.View(Items(first), producer: JobValues.Retired()), JobValues.Terms(), request), EvidenceRefusal.ProducerRetired);
@@ -170,7 +170,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_RefusesHandoffBound_ForANewJobOnceTheHandoffIsBound()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
 
             AssertRefused(rules.Accept(JobValues.View(Items(first), handoff: true), JobValues.Terms(), JobValues.Request("job-1", JobValues.Window("w-1", first))), EvidenceRefusal.HandoffBound);
         }
@@ -178,7 +178,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_RefusesOverBound_OnceTheAcceptedJobsIncludingTerminalOnesReachMaxVideoJobs()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             ImmutableArray<JobSummary> two = ImmutableArray.Create(JobValues.Job("job-a", JobDisposition.Completed, null, JobValues.Reference(50), null, first),
                 JobValues.Job("job-b", JobDisposition.Irrecoverable, null, null, JobValues.Failure(), first));
             JobRequest reached = JobValues.Request("job-1", JobValues.Producer(), TriggerClass.BlockingFailure, JobValues.Video(2), JobValues.Window("w-1", first));
@@ -193,9 +193,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_RefusesInvalidWindows_AndOverBoundCounts_ExactlyAtTheFrozenBounds()
         {
-            ItemSummary a = JobValues.Item(1, null, false, false, JobValues.WindowUse("w-1"), JobValues.WindowUse("w-2"), JobValues.WindowUse("w-3"));
-            ItemSummary b = JobValues.Item(2, null, false, false, JobValues.WindowUse("w-1"));
-            JobView view = JobValues.View(Items(a, b));
+            JobItem a = JobValues.Item(1, null, false, false, JobValues.WindowUse("w-1"), JobValues.WindowUse("w-2"), JobValues.WindowUse("w-3"));
+            JobItem b = JobValues.Item(2, null, false, false, JobValues.WindowUse("w-1"));
+            JobCase view = JobValues.View(Items(a, b));
 
             AssertRefused(rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1")), EvidenceRefusal.Invalid);
             AssertRefused(rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1", JobValues.Window("w-1", a), JobValues.Window("w-1", b))), EvidenceRefusal.Invalid);
@@ -209,19 +209,19 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_RefusesInvalid_ForAnotherSpecificationOrAClassWithoutFootage()
         {
-            ItemSummary first = JobValues.Item(1, null, false, false, JobValues.WindowUse("w-1", TriggerClass.ExecutionTimeout));
-            JobView view = JobValues.View(Items(first));
+            JobItem first = JobValues.Item(1, null, false, false, JobValues.WindowUse("w-1", TriggerClass.ExecutionTimeout));
+            JobCase view = JobValues.View(Items(first));
 
             AssertRefused(rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1", JobValues.Producer(), TriggerClass.ExecutionTimeout, JobValues.Video(), JobValues.Window("w-1", first))), EvidenceRefusal.Invalid);
-            ItemSummary blocking = JobValues.Item(2);
+            JobItem blocking = JobValues.Item(2);
             AssertRefused(rules.Accept(JobValues.View(Items(blocking)), JobValues.Terms(), JobValues.Request("job-1", JobValues.Producer(), TriggerClass.BlockingFailure, JobValues.Video(width: 1280), JobValues.Window("w-1", blocking))), EvidenceRefusal.Invalid);
         }
 
         [Fact]
         public void Accept_ChecksEachWindowsMissing_ByItsCanonicalIdsClassAndCount()
         {
-            ItemSummary first = JobValues.Item(1);
-            JobView view = JobValues.View(Items(first));
+            JobItem first = JobValues.Item(1);
+            JobCase view = JobValues.View(Items(first));
             EvidenceGap g1 = JobValues.Missing("w-1", 1, JobValues.Time(10), JobValues.Time(20));
             EvidenceGap g2 = JobValues.Missing("w-1", 2, JobValues.Time(15), JobValues.Time(30));
             EvidenceGap g3 = JobValues.Missing("w-1", 3, JobValues.Time(5), JobValues.Time(12));
@@ -248,8 +248,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_RefusesAKnownExtentOutsideTheWindow_AndKeepsAnUnknownOneUnestablished()
         {
-            ItemSummary first = JobValues.Item(1);
-            JobView view = JobValues.View(Items(first));
+            JobItem first = JobValues.Item(1);
+            JobCase view = JobValues.View(Items(first));
 
             JobDecision before = rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1", Window("w-1", Gaps(JobValues.Missing("w-1", 1, JobValues.Time(-50), JobValues.Time(20))), first)));
             JobDecision after = rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1", Window("w-1", Gaps(JobValues.Missing("w-1", 1, JobValues.Time(10), JobValues.Time(1500))), first)));
@@ -269,7 +269,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_AdmitsZeroFramesOnlyWithTheOneFullWindowExtent()
         {
-            JobView view = JobValues.View(Items());
+            JobCase view = JobValues.View(Items());
             EvidenceGap whole = JobValues.Missing("w-1", 1, JobValues.Time(0), JobValues.Time(1000));
 
             JobDecision full = rules.Accept(view, JobValues.Terms(), JobValues.Request("job-1", Window("w-1", Gaps(whole))));
@@ -285,7 +285,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Accept_ReusesAnEqualRecordedGap_AndRefusesConflictForOtherContentUnderItsId()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             EvidenceGap lost = JobValues.Missing("w-1", 1, JobValues.Time(10), JobValues.Time(20));
             EvidenceGap changed = JobValues.Missing("w-1", 1, JobValues.Time(10), JobValues.Time(25));
             JobRequest request = JobValues.Request("job-1", Window("w-1", Gaps(lost), first));
@@ -301,7 +301,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Progress_CountsAPendingDeferralBeforeTheFirstAttempt_AndAnEqualPendingIsNoChange()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             JobSummary job = JobValues.Job("job-1", JobDisposition.Pending, null, null, null, first);
 
             JobDecision deferred = rules.Progress(JobValues.View(Items(first), ImmutableArray.Create(job)), JobValues.Pending(PendingReason.CpuBusy), null);
@@ -320,12 +320,12 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Progress_FirstProcessing_OpensAttemptOneWithTheJobsOneScratchDuty_AndItsResendIsNoChange()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             JobSummary job = JobValues.Job("job-1", JobDisposition.Pending, null, null, null, first);
 
             JobDecision opened = rules.Progress(JobValues.View(Items(first), ImmutableArray.Create(job)), JobValues.Processing(JobValues.Opening("a-1")), null);
             CleanupDuty duty = opened.Proposal.ScratchDuty;
-            JobView after = JobValues.View(Items(first), ImmutableArray.Create(opened.Proposal.Job), cleanup: ImmutableArray.Create(duty));
+            JobCase after = JobValues.View(Items(first), ImmutableArray.Create(opened.Proposal.Job), cleanup: ImmutableArray.Create(duty));
             JobDecision resend = rules.Progress(after, JobValues.Processing(JobValues.Opening("a-1")), null);
             JobDecision otherLocator = rules.Progress(after, JobValues.Processing(JobValues.Opening("a-2", "a-1"), @"D:\scratch\other"), null);
             JobDecision changedOpening = rules.Progress(after, JobValues.Processing(JobValues.Opening("a-1", null, 777)), null);
@@ -351,16 +351,16 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Progress_ALaterOpening_FindsItsStatedPredecessorUnclosed_AndRefusesChangedForAnyOtherPredecessor()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             var attempts = new AttemptSummary(1, 0, 2, JobValues.Attempt(1, "a-1"), null);
             JobSummary job = JobValues.Job("job-1", JobDisposition.Processing, attempts, null, null, first);
             var duty = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), JobValues.Locator, false);
-            JobView view = JobValues.View(Items(first), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
+            JobCase view = JobValues.View(Items(first), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
 
             JobDecision second = rules.Progress(view, JobValues.Processing(JobValues.Opening("a-2", "a-1", 800)), null);
             JobDecision wrongPredecessor = rules.Progress(view, JobValues.Processing(JobValues.Opening("a-2", "a-0")), null);
             JobDecision noPredecessor = rules.Progress(view, JobValues.Processing(JobValues.Opening("a-2")), null);
-            JobView afterSecond = JobValues.View(Items(first), ImmutableArray.Create(second.Proposal.Job), cleanup: ImmutableArray.Create(duty));
+            JobCase afterSecond = JobValues.View(Items(first), ImmutableArray.Create(second.Proposal.Job), cleanup: ImmutableArray.Create(duty));
             JobDecision supersededResend = rules.Progress(afterSecond, JobValues.Processing(JobValues.Opening("a-1")), null);
 
             Assert.Equal(JobDecisionKind.Proposed, second.Kind);
@@ -385,13 +385,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Progress_AKeyedDeferral_EndsItsOwnOpenAttemptAsDeferred_AndTheNextOpeningFindsNothingUnclosed()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             var duty = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), JobValues.Locator, false);
             JobSummary job = JobValues.Job("job-1", JobDisposition.Processing, new AttemptSummary(1, 0, 0, JobValues.Attempt(1, "a-1"), null), null, null, first);
-            JobView view = JobValues.View(Items(first), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
+            JobCase view = JobValues.View(Items(first), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
 
             JobDecision deferred = rules.Progress(view, JobValues.Deferral(JobValues.Opening("a-1", null, 400)), null);
-            JobView after = JobValues.View(Items(first), ImmutableArray.Create(deferred.Proposal.Job), cleanup: ImmutableArray.Create(duty));
+            JobCase after = JobValues.View(Items(first), ImmutableArray.Create(deferred.Proposal.Job), cleanup: ImmutableArray.Create(duty));
             JobDecision retry = rules.Progress(after, JobValues.Deferral(JobValues.Opening("a-1", null, 400)), null);
             JobDecision otherReason = rules.Progress(after, JobValues.Deferral(JobValues.Opening("a-1", null, 400), PendingReason.CpuBusy), null);
             JobDecision reopened = rules.Progress(after, JobValues.Processing(JobValues.Opening("a-1", null, 400)), null);
@@ -424,17 +424,17 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Progress_AKeyedDeferral_ClosesOnlyItsExactAttempt_AndAnUnkeyedPendingLeavesAnOpenAttemptToBeFoundUnclosed()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             var duty = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), JobValues.Locator, false);
             var attempts = new AttemptSummary(2, 1, 0, JobValues.Attempt(2, "a-2"), JobValues.Attempt(1, "a-1", AttemptState.FoundUnclosed));
             JobSummary job = JobValues.Job("job-1", JobDisposition.Processing, attempts, null, null, first);
-            JobView view = JobValues.View(Items(first), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
+            JobCase view = JobValues.View(Items(first), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
 
             JobDecision olderAttempt = rules.Progress(view, JobValues.Deferral(JobValues.Opening("a-1", null, 400)), null);
             JobDecision unknownAttempt = rules.Progress(view, JobValues.Deferral(JobValues.Opening("a-9", null, 400)), null);
             JobDecision otherFacts = rules.Progress(view, JobValues.Deferral(JobValues.Opening("a-2", "a-1", 401)), null);
             JobDecision unkeyed = rules.Progress(view, JobValues.Pending(PendingReason.CpuBusy), null);
-            JobView afterUnkeyed = JobValues.View(Items(first), ImmutableArray.Create(unkeyed.Proposal.Job), cleanup: ImmutableArray.Create(duty));
+            JobCase afterUnkeyed = JobValues.View(Items(first), ImmutableArray.Create(unkeyed.Proposal.Job), cleanup: ImmutableArray.Create(duty));
             JobDecision opener = rules.Progress(afterUnkeyed, JobValues.Processing(JobValues.Opening("a-3", "a-2", 950)), null);
 
             AssertRefused(olderAttempt, EvidenceRefusal.Conflict);
@@ -455,13 +455,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Progress_Irrecoverable_KeepsTheFirstFailure_AndATerminalJobAnswersOnlyItsEqualRetry()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             var attempts = new AttemptSummary(1, 0, 0, JobValues.Attempt(1, "a-1"), null);
             JobSummary job = JobValues.Job("job-1", JobDisposition.Processing, attempts, null, null, first);
 
             JobDecision withoutFailure = rules.Progress(JobValues.View(Items(first), ImmutableArray.Create(job)), JobValues.Failed(null), null);
             JobDecision failed = rules.Progress(JobValues.View(Items(first), ImmutableArray.Create(job)), JobValues.Failed(JobValues.Failure()), null);
-            JobView terminal = JobValues.View(Items(first), ImmutableArray.Create(failed.Proposal.Job));
+            JobCase terminal = JobValues.View(Items(first), ImmutableArray.Create(failed.Proposal.Job));
             JobDecision retry = rules.Progress(terminal, JobValues.Failed(JobValues.Failure()), null);
             JobDecision other = rules.Progress(terminal, JobValues.Failed(JobValues.Failure("another reason")), null);
             JobDecision pending = rules.Progress(terminal, JobValues.Pending(PendingReason.CpuBusy), null);
@@ -480,14 +480,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Progress_Completed_IssuesTheVerifiedOutputOnlyForTheQualifiedMp4OfTheCandidate_UnderTheJobsScratchDuty()
         {
-            ItemSummary optional = JobValues.Item(1, null, false, false, JobValues.WindowUse("w-1", TriggerClass.ContinuedFailure, EvidenceRequirement.Optional));
+            JobItem optional = JobValues.Item(1, null, false, false, JobValues.WindowUse("w-1", TriggerClass.ContinuedFailure, EvidenceRequirement.Optional));
             JobSummary pendingJob = JobValues.Job("job-1", JobDisposition.Processing, new AttemptSummary(1, 0, 0, JobValues.Attempt(1, "a-1"), null), null, null, optional);
             JobSummary job = new JobSummary(pendingJob.Job, pendingJob.Producer, TriggerClass.ContinuedFailure, pendingJob.Disposition, pendingJob.Pending, null, null, pendingJob.Windows, pendingJob.Specification, pendingJob.Attempts);
             var duty = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), JobValues.Locator, false);
-            JobView view = JobValues.View(Items(optional, JobValues.Item(2)), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
-            JobView withoutDuty = JobValues.View(Items(optional, JobValues.Item(2)), ImmutableArray.Create(job));
+            JobCase view = JobValues.View(Items(optional, JobValues.Item(2)), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty));
+            JobCase withoutDuty = JobValues.View(Items(optional, JobValues.Item(2)), ImmutableArray.Create(job));
             var elsewhere = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), @"D:\scratch\other", false);
-            JobView otherLocator = JobValues.View(Items(optional, JobValues.Item(2)), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(elsewhere));
+            JobCase otherLocator = JobValues.View(Items(optional, JobValues.Item(2)), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(elsewhere));
 
             AssertRefused(rules.Progress(withoutDuty, JobValues.Completed(), JobValues.Mp4()), EvidenceRefusal.Conflict);
             AssertRefused(rules.Progress(otherLocator, JobValues.Completed(), JobValues.Mp4()), EvidenceRefusal.Conflict);
@@ -515,7 +515,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             Assert.Equal(JobValues.OutputSha, output.Item.Sha256);
             Assert.Null(output.Producer);
             Assert.Null(output.Occurrence);
-            ItemUse use = output.Uses.Single();
+            Assert.Equal(1L, output.UseSummary.Count);
+            ItemUse use = completed.Proposal.OutputUse;
             Assert.Equal(ItemRole.VideoOutput, use.Role);
             Assert.Equal(EvidenceRequirement.Optional, use.Requirement);
             Assert.Equal(TriggerClass.ContinuedFailure, use.TriggerClass);
@@ -528,7 +529,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Progress_Completed_IsRefused_WhenTheLatestAttemptWasDeferred_AndAcceptedOnceANewAttemptOpened()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             var duty = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, JobValues.Ref(), JobValues.Locator, false);
             JobSummary deferred = JobValues.Job("job-1", JobDisposition.Pending, new AttemptSummary(1, 0, 0, JobValues.Attempt(1, "a-1", AttemptState.Deferred), null), null, null, first);
             JobSummary reopened = JobValues.Job("job-1", JobDisposition.Processing, new AttemptSummary(2, 0, 0, JobValues.Attempt(2, "a-2"), null), null, null, first);
@@ -549,9 +550,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Progress_OnACompletedJob_TheEqualCandidateIsNoChangeWithoutQualification_AndAnotherIsConflict()
         {
-            ItemSummary first = JobValues.Item(1);
+            JobItem first = JobValues.Item(1);
             EvidenceReference output = new EvidenceReference("exec-1", "item-2", 8, "item-2-r8", JobValues.OutputLength, JobValues.OutputSha);
-            JobView view = JobValues.View(Items(first), ImmutableArray.Create(JobValues.Job("job-1", JobDisposition.Completed, null, output, null, first)));
+            JobCase view = JobValues.View(Items(first), ImmutableArray.Create(JobValues.Job("job-1", JobDisposition.Completed, null, output, null, first)));
 
             JobDecision retry = rules.Progress(view, JobValues.Completed(), null);
             JobDecision other = rules.Progress(view, JobValues.Completed(sha: "dd44"), JobValues.Mp4(sha: "dd44"));
@@ -564,13 +565,86 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         [Fact]
         public void Progress_RefusesAnUnknownJobOrAnotherReferenceToIt()
         {
-            ItemSummary first = JobValues.Item(1);
-            JobView view = JobValues.View(Items(first), ImmutableArray.Create(JobValues.Job("job-1", JobDisposition.Pending, null, null, null, first)));
+            JobItem first = JobValues.Item(1);
+            JobCase view = JobValues.View(Items(first), ImmutableArray.Create(JobValues.Job("job-1", JobDisposition.Pending, null, null, null, first)));
             var otherRevision = new ProgressRequest(null, new JobRef(JobValues.ExecutionId, "job-1", "trigger-1", 6), ProgressKind.Pending, PendingReason.CpuBusy, null, null, null, null,
                 default(Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut));
 
             AssertRefused(rules.Progress(view, JobValues.Pending(PendingReason.CpuBusy, "job-9"), null), EvidenceRefusal.Invalid);
             AssertRefused(rules.Progress(view, otherRevision, null), EvidenceRefusal.Conflict);
+        }
+
+        [Fact]
+        public void Accept_UsesTheCompleteQualifiedJobCount_AndUnknownIsNotAnEmptyBacklog()
+        {
+            IJobRules actual = new JobRules();
+            JobItem item = JobValues.Item(1);
+            JobRequest request = JobValues.Request("job-1", JobValues.Window("w-1", item));
+            JobView input = JobValues.View(Items(item)).Input(request, null);
+            var full = new JobView(input.ExecutionId, input.Revision, input.Items, input.Producers, input.Jobs,
+                input.Gaps, false, input.Cleanup, 16, 100, false, input.FrameUses);
+            var unknown = new JobView(input.ExecutionId, input.Revision, input.Items, input.Producers, input.Jobs,
+                input.Gaps, false, input.Cleanup, null, 100, false, input.FrameUses);
+            var available = new JobView(input.ExecutionId, input.Revision, input.Items, input.Producers, input.Jobs,
+                input.Gaps, false, input.Cleanup, 15, 100, false, input.FrameUses);
+
+            AssertRefused(actual.Accept(full, JobValues.Terms(), request), EvidenceRefusal.OverBound);
+            AssertRefused(actual.Accept(unknown, JobValues.Terms(), request), EvidenceRefusal.Invalid);
+            JobDecision accepted = actual.Accept(available, JobValues.Terms(), request);
+            Assert.Equal(JobDecisionKind.Proposed, accepted.Kind);
+            Assert.Equal("job-1", accepted.Proposal.Job.Job.JobId);
+            Assert.Same(item.Item, accepted.Proposal.Job.Windows[0].Frames[0].Item);
+        }
+
+        [Fact]
+        public void Accept_RequiresTheExactQualifiedFrameParent_AndTheExactWindowFactStillAdmits()
+        {
+            IJobRules actual = new JobRules();
+            JobItem item = JobValues.Item(1);
+            JobRequest request = JobValues.Request("job-1", JobValues.Window("w-1", item));
+            JobView input = JobValues.View(Items(item)).Input(request, null);
+            var alias = new EvidenceReference(item.Item.ExecutionId, item.Item.ItemId, item.Item.InventoryRevision + 1,
+                item.Item.Generation, item.Item.Length, item.Item.Sha256);
+            var wrong = new JobView(input.ExecutionId, input.Revision, input.Items, input.Producers, input.Jobs,
+                input.Gaps, false, input.Cleanup, 0, 1, false,
+                ImmutableArray.Create(new JobFrameUseFacts(alias, "w-1", item.Uses[0])));
+            var incomplete = new JobView(input.ExecutionId, input.Revision, input.Items, input.Producers, input.Jobs,
+                input.Gaps, false, input.Cleanup, 0, 1, false, default(ImmutableArray<JobFrameUseFacts>));
+
+            AssertRefused(actual.Accept(wrong, JobValues.Terms(), request), EvidenceRefusal.Invalid);
+            AssertRefused(actual.Accept(incomplete, JobValues.Terms(), request), EvidenceRefusal.Invalid);
+            Assert.Equal(JobDecisionKind.Proposed, actual.Accept(input, JobValues.Terms(), request).Kind);
+        }
+
+        [Fact]
+        public void Progress_UsesTheCompleteItemOrdinalAndOriginalFrozenRequirement_AndUnknownOrOverflowDoesNotComplete()
+        {
+            IJobRules actual = new JobRules();
+            JobItem item = JobValues.Item(1, null, false, false,
+                JobValues.WindowUse("w-1", TriggerClass.ContinuedFailure, EvidenceRequirement.Optional));
+            JobSummary seed = JobValues.Job("job-1", JobDisposition.Processing,
+                new AttemptSummary(1, 0, 0, JobValues.Attempt(1, "a-1"), null), null, null, item);
+            var job = new JobSummary(seed.Job, seed.Producer, TriggerClass.ContinuedFailure, seed.Disposition,
+                seed.Pending, null, null, seed.Windows, seed.Specification, seed.Attempts);
+            var duty = new CleanupDuty("duty-1", CleanupKind.EncoderScratch, job.Job, JobValues.Locator, false);
+            JobView input = JobValues.View(Items(item), ImmutableArray.Create(job), cleanup: ImmutableArray.Create(duty)).Input(null, job.Job);
+            var sparse = new JobView(input.ExecutionId, input.Revision, input.Items, input.Producers, input.Jobs,
+                input.Gaps, false, input.Cleanup, 1, 100, false, input.FrameUses);
+            var unknown = new JobView(input.ExecutionId, input.Revision, input.Items, input.Producers, input.Jobs,
+                input.Gaps, false, input.Cleanup, 1, null, false, input.FrameUses);
+            var overflow = new JobView(input.ExecutionId, input.Revision, input.Items, input.Producers, input.Jobs,
+                input.Gaps, false, input.Cleanup, 1, long.MaxValue, false, input.FrameUses);
+
+            AssertRefused(actual.Progress(unknown, JobValues.Completed(), JobValues.Mp4()), EvidenceRefusal.Invalid);
+            AssertRefused(actual.Progress(overflow, JobValues.Completed(), JobValues.Mp4()), EvidenceRefusal.Invalid);
+            JobDecision completed = actual.Progress(sparse, JobValues.Completed(), JobValues.Mp4());
+            Assert.Equal(JobDecisionKind.Proposed, completed.Kind);
+            Assert.Equal("item-101", completed.Proposal.Output.Item.ItemId);
+            Assert.Equal("item-101-r8", completed.Proposal.Output.Item.Generation);
+            Assert.Equal(EvidenceRequirement.Optional, completed.Proposal.OutputUse.Requirement);
+            Assert.Equal(TriggerClass.ContinuedFailure, completed.Proposal.OutputUse.TriggerClass);
+            Assert.Equal(1L, completed.Proposal.Output.UseSummary.Count);
+            Assert.Equal(AttemptState.Completed, completed.Proposal.Job.Attempts.Latest.State);
         }
     }
 }
