@@ -534,6 +534,41 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Finalized, open.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
 
+        [Fact]
+        public void EncodeFor_ReaderCapacity_StopsOnlyTheSlice_ThenTheSameSessionEncodesTheRetainedFrame()
+        {
+            EvidenceReference frame = _setup.Image("capacity", 320, 200, Color.Orange);
+            _setup.Evidence.Fault("capacity", new PayloadAnswer(PayloadStatus.Unavailable,
+                default(ImmutableArray<byte>), 0, null, RetainedDataUnavailableReason.ReaderCapacity));
+            EncodeJob job = _setup.Job("reader-capacity", EncoderScratchSetup.Window("w", 0, 5000000,
+                EncoderScratchSetup.Frame(frame, 0, false)));
+            IEncodeSession session;
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous),
+                CancellationToken.None, out session).Status);
+
+            EncodeSlice pressure = session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Single(_setup.Evidence.Requests(), request => request.Item.ItemId == frame.ItemId);
+            Assert.Equal(EncodeStatus.Started, pressure.Status);
+            Assert.Equal(0, pressure.FramesWritten);
+            Assert.False(pressure.AllFramesWritten);
+
+            _setup.Evidence.Clear("capacity");
+            IEncodeSession resumed;
+            Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous),
+                CancellationToken.None, out resumed).Status);
+            Assert.Same(session, resumed);
+            EncodeSlice healthy = resumed.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(EncodeStatus.Started, healthy.Status);
+            Assert.Equal(1, healthy.FramesWritten);
+            Assert.True(healthy.AllFramesWritten);
+            Assert.Equal(EncodeStatus.Finalized, resumed.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, 1,
+                EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+            Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(EncodeTimeline.Represented(job.Windows), decoded));
+            AssertBinding(job.ScratchLocator, decoded.Binding);
+        }
+
         // [Constraint] The SOF header and reference are known; the opaque GDI decode failure does not establish an
         //   immutable input contradiction. This actual malformed-entropy challenge is not a memory-exhaustion proof.
         [Fact]
