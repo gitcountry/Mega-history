@@ -1,6 +1,8 @@
 // ◆ Scripted IExecutionWriteTail for PublicationStore: answers each admission as scripted and records each tail's
 //   life, so cases see whether native work ran under an open tail.
+using System;
 using System.Collections.Generic;
+using System.IO;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
@@ -12,6 +14,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         internal int Open;
         // [Constraint] every Dispose call, a repeated one included, so a double disposal is visible.
         internal int Disposed;
+        internal int DisposalFailures;
+        internal Action OnDisposing;
 
         public BeginTailStatus BeginTail(BeginTailRequest request, out IWriteTail tail)
         {
@@ -34,6 +38,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             {
                 _owner.Disposed++;
                 if (_disposed) return;
+                if (_owner.OnDisposing != null) _owner.OnDisposing();
+                if (_owner.DisposalFailures > 0)
+                { _owner.DisposalFailures--; throw new IOException("The scripted tail join was not established."); }
                 _disposed = true;
                 _owner.Open--;
             }

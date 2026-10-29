@@ -7,6 +7,7 @@
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
     <ProjectReference Include="..\..\..\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />

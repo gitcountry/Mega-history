@@ -12,11 +12,19 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     public static class UnitFactory
     {
         // [Constraint] the verified source copy with its publication store, offered as publication and read.
-        public static void Create(IEvidenceRead evidence, IProjectionRules projection, string publicationRoot, IExecutionWriteTail writeTail, TimeProvider time, out IReviewPublication publish, out IPublicationRead read)
+        public static void Create(IEvidenceRead evidence, IProjectionRules projection, string publicationRoot,
+            IExecutionWriteTail writeTail, TimeProvider time, PublicationReadAdmissionLimits readAdmissionLimits,
+            SourceReadPageBudget sourcePageBudget, SourceReadWorkBudget sourceWorkBudget,
+            long maxSourceReturnedDecodedBytes, int maxActivePublications, long maxPublicationResidentBytes,
+            long maxTotalPublicationResidentBytes, int maxTimelineRunRows,
+            out IReviewPublication publish, out IPublicationRead read)
         {
-            VerifiedSourceCopy copy = new VerifiedSourceCopy(evidence, projection, new PublicationStore(publicationRoot, writeTail, time));
+            PublicationStore store = new PublicationStore(publicationRoot, writeTail, time, projection, readAdmissionLimits,
+                maxActivePublications, maxPublicationResidentBytes, maxTotalPublicationResidentBytes);
+            VerifiedSourceCopy copy = new VerifiedSourceCopy(evidence, projection, store, sourcePageBudget,
+                sourceWorkBudget, maxSourceReturnedDecodedBytes, maxTimelineRunRows);
             publish = copy;
-            read = copy;
+            read = store;
         }
     }
 }

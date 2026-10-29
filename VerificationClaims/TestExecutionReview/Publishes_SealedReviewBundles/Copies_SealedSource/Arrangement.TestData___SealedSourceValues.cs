@@ -13,6 +13,22 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
+    internal sealed class ReviewRows
+    {
+        internal ReviewRows(ContentKind content, ExecutionSpine spine, ImmutableArray<TimelineEntry> timeline,
+            ImmutableArray<IndexEntry> index, ImmutableArray<SealedJob> jobs, ImmutableArray<TriggerFact> triggers,
+            ImmutableArray<EvidenceGap> gaps, string digest)
+        { Content = content; Spine = spine; Timeline = timeline; Index = index; Jobs = jobs; Triggers = triggers; Gaps = gaps; SourceManifestDigest = digest; }
+        internal ContentKind Content { get; }
+        internal ExecutionSpine Spine { get; }
+        internal ImmutableArray<TimelineEntry> Timeline { get; }
+        internal ImmutableArray<IndexEntry> Index { get; }
+        internal ImmutableArray<SealedJob> Jobs { get; }
+        internal ImmutableArray<TriggerFact> Triggers { get; }
+        internal ImmutableArray<EvidenceGap> Gaps { get; }
+        internal string SourceManifestDigest { get; }
+    }
+
     internal static class SealedSourceValues
     {
         internal const string ExecutionId = "exec-1";
@@ -56,7 +72,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             return ImmutableArray.Create(samples);
         }
 
-        internal static ReviewFoundation Foundation(string manifestDigest, SampleSeriesReference series, ImmutableArray<IndexEntry> index)
+        internal static ReviewRows Foundation(string manifestDigest, SampleSeriesReference series, ImmutableArray<IndexEntry> index)
         {
             var command = new CommandReference(ExecutionId, "admission-1", 4);
             var session = new ObservedSession("session-1", 2);
@@ -73,7 +89,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 UncertaintyKind.ProviderLost, bare, ContinuationKind.Stop, 3, 19);
             var lifecycle = new LifecycleFact("life-1", LifecycleFactKind.Participant, BoundaryKind.Encoder, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown,
                 TerminalDeliveryStanding.Undeliverable, "participant-1", new ParticipantIdentity(321, new DateTimeOffset(630822816000000000, TimeSpan.FromHours(-5)), "role"),
-                command, Time(7), Time(8), null, OwnClosureScope.Execution, session, null, new LiveAuthorityEnd(2, 3), 20);
+                command, Time(7), Time(8), Time(16), OwnClosureScope.Session, session, null, new LiveAuthorityEnd(2, 3), 20);
             var bareLifecycle = new LifecycleFact(null, LifecycleFactKind.NormalEnd, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.None,
                 TerminalDeliveryStanding.None, null, null, null, null, null, null, OwnClosureScope.None, null, null, null, 21);
             var timeline = ImmutableArray.Create(new TimelineEntry(TimelineEntryKind.Command, fact, null), new TimelineEntry(TimelineEntryKind.Lifecycle, null, lifecycle),
@@ -84,8 +100,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 new VideoSpecification(1280, 720, 5, 800000, 1L << 31, 50, 1L << 26, 4), new AdmissionTerms(30, 90, "scope", TimeSpan.FromMinutes(5)));
             var policy = new FrozenPolicyResolution(FrozenPolicyKind.Invalid, "policy-digest", terms, InvalidSettingsReason.OldFormat);
             var terminal = new TerminalSnapshot("terminal-1", TerminalOutcome.Interrupted, 4, 22, Time(9), new TerminalBasis(BasisKind.Lifecycle, "life-1"));
-            var spine = new ExecutionSpine(ExecutionId, new ExternalReferences("run", null, "attempt"), terminal, series, policy, Completeness.Incomplete,
-                ImmutableArray.Create("Policy Invalid reason=OldFormat", "Gap CaptureMissing"));
+            var spine = new ExecutionSpine(ExecutionId, new ExternalReferences("run", null, "attempt"), terminal, series, policy, Completeness.Incomplete);
             var gap = new EvidenceGap("gap-1", obligation, EvidenceRequirement.Required, GapKind.ProducerLost, "stage", Time(10), null, "diagnostics");
             var producer = new ProducerRef(ExecutionId, "producer-1", EvidenceSourceKind.BrowserFrames, 6);
             var occurrence = new SourceOccurrence("occurrence-1", session, Time(11), true, new ContentBinding(42, "binding-sha"));
@@ -98,7 +113,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             var triggers = ImmutableArray.Create(new TriggerFact("trigger-1", TriggerClass.BlockingFailure, new TriggerSource(TriggerSourceKind.VideoJob, "job-1"), command, Time(15),
                 ContinuationKind.Continue, true, EvidenceRequirement.Optional, ImmutableArray.Create(job), "footage-gap", null),
                 new TriggerFact("trigger-2", TriggerClass.EvidenceDegradation, null, null, null, null, false, null, ImmutableArray<JobRef>.Empty, null, "coverage-gap"));
-            return new ReviewFoundation(ContentKind.FailureOrInterruption, spine, timeline, index, jobs, triggers, ImmutableArray.Create(gap, null), manifestDigest);
+            return new ReviewRows(ContentKind.FailureOrInterruption, spine, timeline, index, jobs, triggers, ImmutableArray.Create(gap, null), manifestDigest);
         }
 
         // [Constraint] a nontrivial bounded summary whose every field differs, so a codec that drops, reorders or
@@ -116,7 +131,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             var use = new ItemUse(ItemRole.AdmittedStill, EvidenceRequirement.Required, new CommandReference(ExecutionId, "admission-1", 4), "window-1", TriggerClass.ContinuationThreshold);
             var bare = new ItemUse(ItemRole.VideoOutput, EvidenceRequirement.Optional, null, null, null);
             return new IndexEntry(item, new ProducerRef(ExecutionId, "producer-2", EvidenceSourceKind.VerificationStills, 1),
-                new SourceOccurrence("occurrence-" + item.ItemId, null, null, false, null), ImmutableArray.Create(use, bare, null), payload, reviewCopy);
+                new SourceOccurrence("occurrence-" + item.ItemId, null, null, false, null), new ItemUseSummary(item, ItemUseSetStanding.Present, 3, true, false), payload, reviewCopy);
         }
     }
 }

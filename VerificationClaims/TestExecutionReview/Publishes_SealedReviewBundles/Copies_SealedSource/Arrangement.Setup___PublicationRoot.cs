@@ -7,9 +7,17 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
     internal sealed class PublicationRoot : IDisposable
     {
         private bool _preserved;
-        internal PublicationRoot()
+        internal PublicationRoot(int? exactLength = null)
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ssc-" + Guid.NewGuid().ToString("N"));
+            string parent = System.IO.Path.GetTempPath();
+            string name = "ssc-" + Guid.NewGuid().ToString("N");
+            if (exactLength.HasValue)
+            {
+                int count = exactLength.Value - parent.Length;
+                if (count < 16 || count > name.Length) throw new ArgumentException("The isolated path length cannot be arranged.");
+                name = name.Substring(0, count);
+            }
+            Path = System.IO.Path.Combine(parent, name);
             Directory.CreateDirectory(Path);
         }
 

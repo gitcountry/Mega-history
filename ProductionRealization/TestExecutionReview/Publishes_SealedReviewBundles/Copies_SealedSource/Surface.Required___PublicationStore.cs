@@ -1,66 +1,62 @@
-// ◆ Execution-unique namespace: one stage-verify-rename operation, and reads.
-using System.Collections.Generic;
+// ◆ Owned publication admission/staging and qualified bounded reads; no whole-file or whole-foundation port.
+using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles.Derives_ReviewFoundation;
 
 namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
-    internal interface IPublicationStore
+    internal interface IPublicationStore : IPublicationRead
     {
-        // [Constraint] stages every file, verifies each against its ExpectedLength and ExpectedSha256 in memory and
-        //   again as read back from disk, then makes the namespace appear whole, never replacing an existing one:
-        //   - Published: renamed; Files are the staged files in staged order (the first is the foundation);
-        //   - AlreadyPublished: the namespace already holds exactly these files (an equal index, every file re-read
-        //     whole with its recorded length and digest), with Files as recorded;
-        //   - FailureRecorded: the namespace holds a recorded failure; nothing was staged into it;
-        //   - VerifyFailed: a file failed its expectation, the request was unusable (a staged path beyond the
-        //     platform path limit at this root included, refused before any native call), or the namespace holds other
-        //     files (another index, or a recorded file missing or changed); nothing was published;
-        //   - Stale or Closed: the write authority refused the grant; nothing was submitted;
-        //   - EndedUnestablished: the rename's effect could not be observed; publication is unknown, not absent;
-        //   - Unavailable or Expired: nothing was published (a withdrawn call is Unavailable).
-        PublishOutcome StageVerifyRename(WriterGrant grant, string executionId, ImmutableArray<StagedFile> files, MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] Found only when the index parses, the foundation (the first file) re-reads whole with its
-        //   recorded length and digest, and every other recorded file exists with its recorded length; their content
-        //   is verified by the reader of each file (ReadFile), so a same-length change surfaces there, not here.
-        //   Failed with the recorded failure; Absent only when the namespace is established not found beneath a
-        //   present root; Incomplete when it exists but is not a whole bundle, the foundation changed, or another
-        //   file is missing or of another length; Unavailable when a read failed or was withdrawn; Expired once the
-        //   cut lapsed.
-        PublishedRead Read(string executionId, MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] writes the failure record into the execution's namespace once (an equal retry is Existing);
-        //   Recorded only when confirmed durable, Uncertain otherwise; never over a published bundle. As statuses:
-        //   Recorded and Existing are FailureRecorded, Uncertain is EndedUnestablished, a different recorded failure
-        //   is VerifyFailed (kept), as is a record whose staging path exceeds the platform limit at this root (nothing
-        //   submitted); a published bundle is AlreadyPublished (any bundle, every file verified whole as
-        //   for StageVerifyRename; one with a file missing or changed is VerifyFailed); Stale, Closed, Unavailable and
-        //   Expired as for StageVerifyRename.
-        PublishOutcome RecordFailure(WriterGrant grant, string executionId, byte[] failureRecord, MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] up to maxBytes (at most 16 MiB) from offset of one file of a published bundle, empty at or after
-        //   its end; null when it could not be read, the call ended, or the namespace is not a published bundle. The
-        //   bytes are unverified: the caller checks them against the file's PublishedFile.
-        byte[] ReadFile(string executionId, string relativePath, long offset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] reserve before requesting a source header/page. A returned scope owns one logical admission,
+        //   never a reader-held writer gate. The protocol closes it in finally even when qualification fails. Owner
+        //   capacity/concurrency are independent of caller quanta; pressure permits a later healthy retry.
+        PublicationStageAdmission Admit(WriterGrant grant, long sourceReturnedDecodedBytes, int timelineRunRows, long sourceBytePageBytes,
+            MonotonicCut cut, CancellationToken cancellation, out IPublicationStage stage);
     }
 
-    internal enum PublishOutcomeStatus { Published, AlreadyPublished, FailureRecorded, VerifyFailed, Stale, Closed, EndedUnestablished, Unavailable, Expired }
+    internal enum PublicationStageAdmission { Admitted, StaleAuthority, Unavailable, Expired, Cancelled }
 
-    internal sealed class PublishOutcome
+    // [Constraint] fixed publication workflow, not an extensible operation language. First pass sizes the SAME
+    //   qualified source with the actual codec; BeginWrite checks complete sizes/counts and derived scratch allowance.
+    //   Second pass submits the same bounded values to owned staging. A native tail is retained only during the
+    //   staging effect and joined before Close returns. No native file/stream survives any individual operation.
+    internal interface IPublicationStage
     {
-        internal PublishOutcome(PublishOutcomeStatus status, ImmutableArray<PublishedFile> files) { Status = status; Files = files; }
-        internal PublishOutcomeStatus Status { get; }
-        internal ImmutableArray<PublishedFile> Files { get; }
+        // [Constraint] original cut/cancellation only, also after Close for the final result gate; grants no effect.
+        PublicationStatus? Checkpoint();
+        PublicationStatus? Header(SourceManifest source, ContentKind content, ExecutionSpine spine);
+        PublicationStatus? EndList(PublishedReviewList list);
+        PublicationStatus? TimelineRun(ImmutableArray<TimelineEntry> rows, ImmutableArray<TimelineOrderKey> keys,
+            ImmutableArray<int> order);
+        PublicationStatus? Index(IndexEntry header);
+        PublicationStatus? BeginUses(long? count);
+        PublicationStatus? Use(ItemUse value);
+        PublicationStatus? EndIndex();
+        PublicationStatus? Job(SealedJob value);
+        PublicationStatus? Trigger(TriggerFact value);
+        PublicationStatus? Gap(EvidenceGap value);
+        PublicationStatus? Coverage(string value);
+        PublicationStatus? BeginSeries(SampleSeriesReference series);
+        PublicationStatus? Sample(MachineSample value);
+        PublicationStatus? EndSeries(bool sourceComplete);
+        PublicationStatus? BeginPayload(EvidenceReference item);
+        PublicationStatus? Payload(ImmutableArray<byte> bytes);
+        PublicationStatus? EndPayload(bool sourceComplete);
+        PublicationStatus? LostPayload(EvidenceReference item, PublicationFailureReason reason);
+        PublicationStatus? LostSeries(PublicationFailureReason reason);
+        PublicationStatus? BeginWrite();
+        // [Constraint] a rename attempted within the cut but answered after it is Uncertain, retaining a known
+        //   publication, never a Failure outside Failed. This commit fact survives the final post-Close cut gate;
+        //   expiry arising only in cleanup still follows that original cut gate.
+        PublicationResult Complete(bool sourceTransient);
+        // [Constraint] all owned staging cleanup/tail completion/capacity release precede the caller's final result.
+        //   false means cleanup/join was not established; it cannot be hidden by an earlier successful result.
+        bool Close();
     }
 
-    internal enum PublishedReadStatus { Found, Failed, Absent, Incomplete, Unavailable, Expired }
-
-    internal sealed class PublishedRead
-    {
-        internal PublishedRead(PublishedReadStatus status, ImmutableArray<PublishedFile> files, byte[] foundation, byte[] failureRecord) { Status = status; Files = files; Foundation = foundation; FailureRecord = failureRecord; }
-        internal byte[] FailureRecord { get; }
-        internal PublishedReadStatus Status { get; }
-        internal ImmutableArray<PublishedFile> Files { get; }
-        internal byte[] Foundation { get; }
-    }
 }

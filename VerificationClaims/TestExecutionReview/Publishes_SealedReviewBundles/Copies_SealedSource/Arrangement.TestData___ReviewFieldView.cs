@@ -19,11 +19,17 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
     //   New published fields must join this view and its field-fidelity cases before round trips can claim them.
     internal static class ReviewFieldView
     {
-        internal static ImmutableArray<string> Of(ReviewFoundation value) { var view = new Snapshot(); Foundation(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(ReviewRows value) { var view = new Snapshot(); Foundation(view, value); return view.Finish(); }
         internal static ImmutableArray<string> Of(MachineSample value) { var view = new Snapshot(); Sample(view, value); return view.Finish(); }
         internal static ImmutableArray<string> Of(EvidenceReference value) { var view = new Snapshot(); Reference(view, value); return view.Finish(); }
 
-        private static void Foundation(Snapshot view, ReviewFoundation e)
+        internal static ImmutableArray<string> Of(TimelineEntry value) { var view = new Snapshot(); Timeline(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(IndexEntry value) { var view = new Snapshot(); Index(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(SealedJob value) { var view = new Snapshot(); Job(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(TriggerFact value) { var view = new Snapshot(); Trigger(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(EvidenceGap value) { var view = new Snapshot(); Gap(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(ItemUse value) { var view = new Snapshot(); ItemUse(view, value); return view.Finish(); }
+        private static void Foundation(Snapshot view, ReviewRows e)
         {
             view.Add("Foundation");
             if (view.Missing(e)) return;
@@ -69,7 +75,6 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             }
             Policy(view, e.Policy);
             view.Add(e.Completeness);
-            Each(view, e.CoverageLimits, x => view.Add(x));
         }
 
         private static void Policy(Snapshot view, FrozenPolicyResolution e)
@@ -224,16 +229,19 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Reference(view, e.Item);
             Producer(view, e.Producer);
             Occurrence(view, e.Occurrence);
-            Each(view, e.Uses, x =>
+            if (!view.Missing(e.UseSummary))
             {
-                if (view.Missing(x)) return;
-                view.Add(x.Role, x.Requirement, x.WindowId, x.TriggerClass);
-                CommandRef(view, x.Command);
-            });
-            view.Add(e.Payload);
-            view.Add(e.ReviewCopy);
+                Reference(view, e.UseSummary.Item); view.Add(e.UseSummary.Standing); view.Add(e.UseSummary.Count);
+                view.Add(e.UseSummary.HasAdmittedStill); view.Add(e.UseSummary.AllVideoInput);
+            }
+            view.Add(e.Payload); view.Add(e.ReviewCopy);
         }
 
+        private static void ItemUse(Snapshot view, ItemUse value)
+        {
+            if (view.Missing(value)) return;
+            view.Add(value.Role, value.Requirement, value.WindowId, value.TriggerClass); CommandRef(view, value.Command);
+        }
         private static void Job(Snapshot view, SealedJob e)
         {
             view.Add("Job");
