@@ -28,6 +28,115 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private static readonly CancellationToken None = CancellationToken.None;
 
         [Fact]
+        public void InventoryJobScan_UsesTheFullQualifiedReference_AndReleasesBeforePriming()
+        {
+            var p = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "inventory-scan");
+            p.Accept(job);
+            var cursor = new EvidenceReadCursor("encoder-job-scan");
+            int reads = 0;
+            p.Read.OnRead = read => ++reads == 1 ? new EvidenceAnswer(EvidenceReadStatus.Scanning, null, null,
+                new EvidenceReadProgress(0, 80, cursor), SourceReadIssue.None) : p.Read.ReadModel(read);
+            ProcessVideoRequest request = p.Request(job);
+            Assert.Equal(VideoProcessingStatus.Pending, p.Attempt.ProcessVideo(request, None).Status);
+            Assert.Same(cursor, Assert.Single(p.Read.Released));
+            Assert.All(p.Read.Requests, read =>
+            {
+                Assert.Equal(EvidenceReadKind.Job, read.Selection.Kind);
+                Assert.Same(job, read.Selection.Job);
+                Assert.Equal(request.Cut, read.Cut);
+                Assert.Same(p.InventoryPageBudget, read.PageBudget);
+                Assert.Same(p.InventoryWorkBudget, read.WorkBudget);
+            });
+            Assert.Same(cursor, p.Read.Requests[1].Continuation);
+            Assert.Equal(0, p.Encoder.Count("Begin"));
+            Assert.Empty(p.Jobs.Requests());
+        }
+
+        [Fact]
+        public void QualifiedJobMismatch_IsNeverBorrowed_AndTheCorrectJobCanPrimeLater()
+        {
+            var p = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "qualified");
+            p.Accept(new JobRef(job.ExecutionId, job.JobId, "other-trigger", job.AcceptedRevision));
+            Assert.Equal(VideoProcessingStatus.Unavailable, p.Attempt.ProcessVideo(p.Request(job), None).Status);
+            Assert.Equal(0, p.Encoder.Count("Begin"));
+            Assert.Empty(p.Jobs.Requests());
+            p.Accept(job);
+            Assert.Equal(VideoProcessingStatus.Pending, p.Attempt.ProcessVideo(p.Request(job), None).Status);
+            Assert.Equal(0, p.Encoder.Count("Begin"));
+        }
+
+        [Fact]
+        public void TerminalCleanupPressure_RemovesNothing_AndFreshQualifiedRetryCanFinish()
+        {
+            var p = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "cleanup-pressure");
+            p.Accept(job, JobDisposition.Completed, PendingReason.None, p.Jobs.VerifiedOutput);
+            p.Read.Open(new CleanupDuty("cleanup-pressure-duty", CleanupKind.EncoderScratch, job, p.Locator(job), false));
+            p.Read.OnRead = read => read.Selection.Kind == EvidenceReadKind.JobCleanup
+                ? new EvidenceAnswer(EvidenceReadStatus.Unavailable, null, null, null, SourceReadIssue.ReaderCapacity)
+                : p.Read.ReadModel(read);
+            Assert.Equal(VideoProcessingStatus.Unavailable, p.Attempt.ProcessVideo(p.Request(job), None).Status);
+            Assert.Equal(0, p.Encoder.Count("RemoveScratch"));
+            Assert.Equal(0, p.Encoder.Count("Begin"));
+            p.Read.OnRead = null;
+            Assert.Equal(VideoProcessingStatus.Completed, p.Attempt.ProcessVideo(p.Request(job), None).Status);
+            Assert.Equal(1, p.Encoder.Count("RemoveScratch"));
+            Assert.Equal(0, p.Encoder.Count("Begin"));
+            Assert.All(p.Read.Requests.Where(read => read.Selection.Kind == EvidenceReadKind.JobCleanup), read =>
+            {
+                Assert.NotNull(read.Expected.ExactPin);
+                Assert.Same(job, read.Selection.Job);
+            });
+        }
+
+        [Fact]
+        public void InventoryScanCancellation_ReleasesItsCursor_AndAFreshCallCanPrime()
+        {
+            var p = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "inventory-cancel");
+            p.Accept(job);
+            var cursor = new EvidenceReadCursor("encoder-job-cancel");
+            using (var cancelled = new CancellationTokenSource())
+            {
+                p.Read.OnRead = read =>
+                {
+                    cancelled.Cancel();
+                    return new EvidenceAnswer(EvidenceReadStatus.Scanning, null, null,
+                        new EvidenceReadProgress(0, 80, cursor), SourceReadIssue.None);
+                };
+                Assert.Equal(VideoProcessingStatus.Cancelled, p.Attempt.ProcessVideo(p.Request(job), cancelled.Token).Status);
+            }
+            Assert.Same(cursor, Assert.Single(p.Read.Released));
+            Assert.Equal(0, p.Encoder.Count("Begin"));
+            Assert.Empty(p.Jobs.Requests());
+            p.Read.OnRead = null;
+            Assert.Equal(VideoProcessingStatus.Pending, p.Attempt.ProcessVideo(p.Request(job), None).Status);
+        }
+
+        [Fact]
+        public void TerminalCleanupAtAnotherPin_IsNotRemovedOrReportedComplete()
+        {
+            var p = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "cleanup-pin");
+            p.Accept(job, JobDisposition.Completed, PendingReason.None, p.Jobs.VerifiedOutput);
+            var duty = new CleanupDuty("pin-duty", CleanupKind.EncoderScratch, job, p.Locator(job), false);
+            p.Read.Open(duty);
+            p.Read.OnRead = read => read.Selection.Kind == EvidenceReadKind.JobCleanup
+                ? new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(
+                    new InventoryReadPin(read.Binding, 4, 300, new string('b', 64)), read.Selection, 0,
+                    ImmutableArray.Create(duty), SourcePageEnd.Complete, null), null, null, SourceReadIssue.None)
+                : p.Read.ReadModel(read);
+            Assert.Equal(VideoProcessingStatus.Unavailable, p.Attempt.ProcessVideo(p.Request(job), None).Status);
+            Assert.Equal(0, p.Encoder.Count("RemoveScratch"));
+            Assert.Equal(0, p.Encoder.Count("Begin"));
+            p.Read.OnRead = null;
+            Assert.Equal(VideoProcessingStatus.Completed, p.Attempt.ProcessVideo(p.Request(job), None).Status);
+            Assert.Equal(1, p.Encoder.Count("RemoveScratch"));
+        }
+
+        [Fact]
         public void Terms_ScansToFrozenSummaryBeforePriming_AndReleasesAtTheOriginalCut()
         {
             var parts = new AttemptParts();

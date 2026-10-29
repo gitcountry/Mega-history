@@ -107,6 +107,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation) { throw new InvalidOperationException("the encoder never reads the inventory"); }
 
+        public void ReleaseEvidenceRead(EvidenceReadCursor cursor) { throw new InvalidOperationException("the encoder never holds an inventory cursor"); }
+
+        public SourcePageAnswer ReadSourcePage(ReadSourcePageRequest request, CancellationToken cancellation) { throw new InvalidOperationException("the encoder never reads a sealed source page"); }
+
+        public void ReleaseSourceRead(SourceReadCursor cursor) { throw new InvalidOperationException("the encoder never holds a sealed source cursor"); }
+
         public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new InvalidOperationException("the encoder never reads a series"); }
 
         public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation) { throw new InvalidOperationException("the encoder never opens a manifest"); }

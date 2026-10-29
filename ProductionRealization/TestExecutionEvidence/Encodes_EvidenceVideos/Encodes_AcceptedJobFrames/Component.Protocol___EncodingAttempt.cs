@@ -108,9 +108,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private readonly TimeProvider _time;
         private readonly ExecutionReadPageBudget _readPageBudget;
         private readonly ExecutionReadWorkBudget _readWorkBudget;
+        private readonly SourceReadPageBudget _inventoryPageBudget;
+        private readonly SourceReadWorkBudget _inventoryWorkBudget;
         private readonly EncodeJobSlot _slot = new EncodeJobSlot();
 
-        internal EncodingAttempt(IEncodingAdmission admission, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IEncoder encoder, IHostObservation observation, IOwnedProcessRead owned, string scratchRoot, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget)
+        internal EncodingAttempt(IEncodingAdmission admission, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IEncoder encoder, IHostObservation observation, IOwnedProcessRead owned, string scratchRoot, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget)
         {
             _admission = admission;
             _jobs = jobs;
@@ -123,6 +125,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _time = time;
             _readPageBudget = readPageBudget;
             _readWorkBudget = readWorkBudget;
+            _inventoryPageBudget = inventoryPageBudget;
+            _inventoryWorkBudget = inventoryWorkBudget;
         }
 
         public VideoProcessingAnswer ProcessVideo(ProcessVideoRequest request, CancellationToken cancellation)
@@ -178,12 +182,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Done(job, Plain(exclusion != null && exclusion.Status == ExclusionStatus.Expired ? Lapsed(cut, cancellation) : VideoProcessingStatus.Unavailable));
             }
             _slot.Hold(job, exclusion, null, null);
-            EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(request.Grant.Binding, null, cut), cancellation);
-            if (read == null || read.Status != EvidenceReadStatus.Found || read.Snapshot == null) return Done(job, Plain(read == null ? VideoProcessingStatus.Unavailable : ReadStatus(read.Status)));
-            JobSummary summary = Find(read.Snapshot.Jobs, job);
+            EvidenceAnswer read = ReadInventoryRow(request, EvidenceReadSelection.ForJob(job), null, cancellation);
+            if (read == null || read.Status != EvidenceReadStatus.Ready) return Done(job, Plain(read == null ? VideoProcessingStatus.Unavailable : ReadStatus(read.Status)));
+            JobSummary summary = read.Page.Jobs[0];
             string locator = summary == null ? null : AttemptNames.ScratchLocator(_scratchRoot, summary.Job);
             if (summary == null || summary.Specification == null || locator == null) return Done(job, Plain(VideoProcessingStatus.Unavailable));
-            if (summary.Disposition == JobDisposition.Completed || summary.Disposition == JobDisposition.Irrecoverable) return Done(job, Terminal(summary, read.Snapshot, cut, cancellation));
+            if (summary.Disposition == JobDisposition.Completed || summary.Disposition == JobDisposition.Irrecoverable) return Done(job, Terminal(request, summary, read.Page.Pin, cancellation));
             MachineSample previous = _slot.Previous();
             MachineSample sample = Sample(previous, cut, cancellation);
             if (sample == null)
@@ -400,12 +404,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private VideoProcessingAnswer Settle(ProcessVideoRequest request, OwedSettlement owed, CancellationToken cancellation)
         {
             JobRef job = request.Job;
-            EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(request.Grant.Binding, null, request.Cut), cancellation);
-            JobSummary summary = read == null || read.Status != EvidenceReadStatus.Found || read.Snapshot == null ? null : Find(read.Snapshot.Jobs, job);
+            EvidenceAnswer read = ReadInventoryRow(request, EvidenceReadSelection.ForJob(job), null, cancellation);
+            JobSummary summary = read == null || read.Status != EvidenceReadStatus.Ready ? null : read.Page.Jobs[0];
             if (summary == null)
             {
                 _slot.Owe(owed);
-                return Plain(read == null || read.Status == EvidenceReadStatus.Found ? VideoProcessingStatus.Unavailable : ReadStatus(read.Status));
+                return Plain(read == null ? VideoProcessingStatus.Unavailable : ReadStatus(read.Status));
             }
             bool terminal = summary.Disposition == JobDisposition.Completed || summary.Disposition == JobDisposition.Irrecoverable;
             if (!terminal && owed.Phase == SettlementPhase.Complete) return Complete(request, owed, cancellation);
@@ -429,8 +433,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 try
                 {
-                    VideoProcessingAnswer settled = Terminal(summary, read.Snapshot, request.Cut, cancellation);
-                    _slot.Settled(job);
+                    VideoProcessingAnswer settled = Terminal(request, summary, read.Page.Pin, cancellation);
+                    if (settled.Status == VideoProcessingStatus.Completed || settled.Status == VideoProcessingStatus.Irrecoverable) _slot.Settled(job);
+                    else _slot.Owe(owed);
                     return settled;
                 }
                 finally
@@ -558,23 +563,83 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         // [Constraint] A terminal job is never encoded again: an open EncoderScratch duty of this job has its scratch
         //   removed at the duty's locator and the outcome answered with the terminal disposition.
-        private VideoProcessingAnswer Terminal(JobSummary summary, EvidenceSnapshot snapshot, MonotonicCut cut, CancellationToken cancellation)
+        private VideoProcessingAnswer Terminal(ProcessVideoRequest request, JobSummary summary, InventoryReadPin pin, CancellationToken cancellation)
         {
             CleanupOutcome? scratch = null;
-            ImmutableArray<CleanupDuty> open = snapshot.OpenCleanup;
-            if (!open.IsDefault)
+            EvidenceAnswer read = ReadInventoryRow(request, EvidenceReadSelection.ForJobCleanup(summary.Job), pin, cancellation);
+            if (read == null) return Plain(VideoProcessingStatus.Unavailable);
+            if (read.Status == EvidenceReadStatus.Ready)
             {
-                for (int i = 0; i < open.Length; i++)
-                {
-                    CleanupDuty duty = open[i];
-                    if (duty == null || duty.Done || duty.Kind != CleanupKind.EncoderScratch || duty.Locator == null || !Same(duty.Job, summary.Job)) continue;
-                    scratch = _encoder.RemoveScratch(duty.Locator, cut, cancellation);
-                    break;
-                }
+                CleanupDuty duty = read.Page.Cleanup[0];
+                if (!duty.Done) scratch = _encoder.RemoveScratch(duty.Locator, request.Cut, cancellation);
             }
+            else if (read.Status != EvidenceReadStatus.SelectionAbsent) return Plain(ReadStatus(read.Status));
             if (summary.Disposition == JobDisposition.Completed) return new VideoProcessingAnswer(VideoProcessingStatus.Completed, summary.VerifiedOutput, PendingReason.None, null, scratch);
             return new VideoProcessingAnswer(VideoProcessingStatus.Irrecoverable, null, PendingReason.None, summary.Failure == null ? null : summary.Failure.Reason, scratch);
         }
+
+        private EvidenceAnswer ReadInventoryRow(ProcessVideoRequest request, EvidenceReadSelection selection, InventoryReadPin expected, CancellationToken cancellation)
+        {
+            EvidenceReadCursor cursor = null;
+            long passes = -1, offset = -1;
+            try
+            {
+                while (true)
+                {
+                    VideoProcessingStatus? ended = Ended(request.Cut, cancellation);
+                    if (ended.HasValue) return InventoryEnded(ended.Value);
+                    EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(request.Grant.Binding,
+                        expected == null ? null : new InventoryReadExpectation(expected, 0), selection, 0,
+                        _inventoryPageBudget, _inventoryWorkBudget, cursor, request.Cut), cancellation);
+                    EvidenceReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    ended = Ended(request.Cut, cancellation);
+                    if (ended.HasValue) return InventoryEnded(ended.Value);
+                    if (read == null) return null;
+                    if (read.Status == EvidenceReadStatus.Scanning)
+                    {
+                        if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token) || progress.CompletedPasses < 0
+                            || progress.NextInputOffset < 0 || progress.CompletedPasses < passes
+                            || progress.CompletedPasses == passes && progress.NextInputOffset <= offset) return null;
+                        passes = progress.CompletedPasses;
+                        offset = progress.NextInputOffset;
+                        continue;
+                    }
+                    if (read.Status == EvidenceReadStatus.SelectionAbsent)
+                    {
+                        EvidenceReadConclusion conclusion = read.Conclusion;
+                        return selection.Kind == EvidenceReadKind.JobCleanup && conclusion != null && conclusion.Issue == EvidenceSelectionIssue.None
+                            && InventoryPinFor(conclusion.Pin, request.Grant.Binding, expected) && SameInventorySelection(selection, conclusion.Selection) ? read : null;
+                    }
+                    if (read.Status != EvidenceReadStatus.Ready) return read;
+                    EvidenceReadPage page = read.Page;
+                    if (page == null || !InventoryPinFor(page.Pin, request.Grant.Binding, expected) || !SameInventorySelection(selection, page.Selection)
+                        || page.FromIndex != 0 || page.End != SourcePageEnd.Complete || page.Continuation != null) return null;
+                    if (selection.Kind == EvidenceReadKind.Job)
+                        return !page.Jobs.IsDefault && page.Jobs.Length == 1 && page.Jobs[0] != null && Same(page.Jobs[0].Job, selection.Job) ? read : null;
+                    return !page.Cleanup.IsDefault && page.Cleanup.Length == 1 && page.Cleanup[0] != null
+                        && page.Cleanup[0].Kind == CleanupKind.EncoderScratch && page.Cleanup[0].Locator != null
+                        && Same(page.Cleanup[0].Job, selection.Job) ? read : null;
+                }
+            }
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
+        }
+
+        private static bool SameInventorySelection(EvidenceReadSelection a, EvidenceReadSelection b)
+        { return a != null && b != null && a.Kind == b.Kind && Same(a.Job, b.Job); }
+
+        private static bool InventoryPinFor(InventoryReadPin pin, ExecutionBinding binding, InventoryReadPin expected)
+        {
+            return pin != null && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
+                && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
+                && string.Equals(pin.Binding.ExecutionId, binding.ExecutionId, StringComparison.OrdinalIgnoreCase)
+                && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
+                && (expected == null || pin.Revision == expected.Revision && pin.CommittedEndOffset == expected.CommittedEndOffset
+                    && string.Equals(pin.TailDigest, expected.TailDigest));
+        }
+
+        private static EvidenceAnswer InventoryEnded(VideoProcessingStatus ended)
+        { return new EvidenceAnswer(ended == VideoProcessingStatus.Cancelled ? EvidenceReadStatus.Cancelled : EvidenceReadStatus.Expired, null, null, null, SourceReadIssue.None); }
 
         // [Constraint] The activation's frozen terms: a found history whose frozen policy is Resolved with admission
         //   and capture terms; anything else is not established here (Unavailable, or the read's own Refused, Expired
@@ -671,14 +736,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 case AcceptStatus.Refused: return answer.Rejection == CandidateRejection.Changed || answer.Rejection == CandidateRejection.BindingMismatch ? Pending(PendingReason.None) : Plain(VideoProcessingStatus.Refused);
                 default: return Plain(VideoProcessingStatus.Unavailable);
             }
-        }
-
-        private static JobSummary Find(ImmutableArray<JobSummary> jobs, JobRef job)
-        {
-            if (jobs.IsDefault) return null;
-            for (int i = 0; i < jobs.Length; i++)
-                if (jobs[i] != null && Same(jobs[i].Job, job)) return jobs[i];
-            return null;
         }
 
         // [Constraint] the open attempt the opener read: the latest attempt while it is Open, otherwise none.
