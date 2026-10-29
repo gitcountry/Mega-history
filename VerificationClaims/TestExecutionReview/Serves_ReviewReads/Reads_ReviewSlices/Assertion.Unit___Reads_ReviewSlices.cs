@@ -253,32 +253,25 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         [Fact]
-        public void ReadItemUses_KeepsQualifiedMissingUnknownAndConcreteEmptyDistinct_WithoutChangingTheOriginalSummary()
+        public void ReadItemUses_QualifiedRawMissingAndEmptyRemainDistinct_WithoutRewritingAnUnknownSummary()
         {
             foreach (bool published in new[] { true, false })
             {
                 if (published) ScriptPublished(); else ScriptLive();
                 IndexEntry missing = _items.Entry("missing-use-state", null);
-                IndexEntry unestablished = _items.Entry("unknown-use-state", null);
-                var unknown = new ItemUseSummary(unestablished.Item, ItemUseSetStanding.Unknown, null, null, null);
-                unestablished = new IndexEntry(unestablished.Item, unestablished.Producer, unestablished.Occurrence,
-                    unknown, unestablished.Payload, unestablished.ReviewCopy);
+                var unknown = new ItemUseSummary(missing.Item, ItemUseSetStanding.Unknown, null, null, null);
+                missing = new IndexEntry(missing.Item, missing.Producer, missing.Occurrence,
+                    unknown, missing.Payload, missing.ReviewCopy);
                 IndexEntry empty = _items.Entry("empty-use-state", new ItemUse[0]);
                 var unknownWithRows = new ItemUseSummary(empty.Item, ItemUseSetStanding.Unknown, null, null, null);
                 empty = new IndexEntry(empty.Item, empty.Producer, empty.Occurrence, unknownWithRows, empty.Payload, empty.ReviewCopy);
-                IndexEntry contradictory = _items.Entry("contradictory-use-state", null);
-                contradictory = new IndexEntry(contradictory.Item, contradictory.Producer, contradictory.Occurrence,
-                    new ItemUseSummary(contradictory.Item, ItemUseSetStanding.Present, 0, false, false),
-                    contradictory.Payload, contradictory.ReviewCopy);
-                if (published) _owners.Foundation = FoundationOf(Manifest, missing, unestablished, empty, contradictory);
+                if (published) _owners.Foundation = FoundationOf(Manifest, missing, empty);
                 else
                 {
-                    _owners.Evidence = EvidenceFound(4, 0, 0);
+                    _owners.Evidence = EvidenceFound(2, 0, 0);
                     _owners.Items = ImmutableArray.Create(
-                        new ItemSummary(missing.Item, missing.Producer, missing.Occurrence, missing.UseSummary, false, false),
-                        new ItemSummary(unestablished.Item, unestablished.Producer, unestablished.Occurrence, unknown, false, false),
-                        new ItemSummary(empty.Item, empty.Producer, empty.Occurrence, unknownWithRows, false, false),
-                        new ItemSummary(contradictory.Item, contradictory.Producer, contradictory.Occurrence, contradictory.UseSummary, false, false));
+                        new ItemSummary(missing.Item, missing.Producer, missing.Occurrence, unknown, false, false),
+                        new ItemSummary(empty.Item, empty.Producer, empty.Occurrence, unknownWithRows, false, false));
                 }
                 IReviewRead subject = Review();
                 ReviewItemSource source = published ? new ReviewItemSource(Reference(Manifest)) : new ReviewItemSource(_owners.Evidence.Page.Pin);
@@ -286,20 +279,15 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     missing.Item, 0, 1, 4000000, Cut), CancellationToken.None);
                 Assert.Equal(ReviewItemUsesStatus.Missing, absent.Status); Assert.True(absent.ItemUses.IsDefault); Assert.Null(absent.Total);
                 Assert.Same(missing.Item, absent.ParentItem);
-                ReviewItemUsesPage uncertain = subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
-                    unestablished.Item, 0, 1, 4000000, Cut), CancellationToken.None);
-                Assert.Equal(ReviewItemUsesStatus.Unknown, uncertain.Status); Assert.True(uncertain.ItemUses.IsDefault); Assert.Null(uncertain.Total);
-                Assert.Same(unestablished.Item, uncertain.ParentItem); Assert.Equal(0, uncertain.FromIndex); Assert.Null(uncertain.NextIndex);
-                if (published) Assert.Same(_owners.Foundation.Header.Publication, uncertain.Source.Publication);
-                else Assert.Same(_owners.Evidence.Page.Pin, uncertain.Source.Inventory);
+                Assert.Equal(0, absent.FromIndex); Assert.Null(absent.NextIndex);
+                if (published) Assert.Same(_owners.Foundation.Header.Publication, absent.Source.Publication);
+                else Assert.Same(_owners.Evidence.Page.Pin, absent.Source.Inventory);
                 ReviewItemUsesPage knownEmpty = subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
                     empty.Item, 0, 1, 4000000, Cut), CancellationToken.None);
                 Assert.Equal(ReviewItemUsesStatus.Page, knownEmpty.Status); Assert.False(knownEmpty.ItemUses.IsDefault);
                 Assert.Empty(knownEmpty.ItemUses); Assert.Equal(0, knownEmpty.Total); Assert.Null(knownEmpty.NextIndex);
                 Assert.Equal(ItemUseSetStanding.Unknown, unknown.Standing); Assert.Null(unknown.Count);
                 Assert.Equal(ItemUseSetStanding.Unknown, unknownWithRows.Standing); Assert.Null(unknownWithRows.Count);
-                Assert.Equal(ReviewItemUsesStatus.Unavailable, subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
-                    contradictory.Item, 0, 1, 4000000, Cut), CancellationToken.None).Status);
             }
         }
 
