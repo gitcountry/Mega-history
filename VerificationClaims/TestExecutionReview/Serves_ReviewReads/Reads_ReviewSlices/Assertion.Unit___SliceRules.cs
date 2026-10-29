@@ -361,6 +361,123 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(2, live.UnknownExcluded);
         }
 
+        [Fact]
+        public void Slice_TriggerIdsConjoinWithIndexConstraints_BeforeExpandingRelatedJobsAndTriggers()
+        {
+            var rows = new Rows(_items);
+            rows.Timeline.Add(ReviewRows.Command(3, 3)); rows.Timeline.Add(ReviewRows.Command(4, 4));
+            IndexEntry frame = _items.Entry("shared-frame", new[] { ReviewRows.Use(ItemRole.VideoInput, 3, "window-frame") });
+            rows.Index.Add(frame);
+            rows.Index.Add(_items.Entry("video", new[] { ReviewRows.Use(ItemRole.VideoOutput, 3, "window-output") }));
+            rows.Jobs.Add(ReviewRows.Job("job-selected", "selected", ReviewRows.Item("video"), frame.Item));
+            rows.Jobs.Add(ReviewRows.Job("job-other", "other", null, frame.Item));
+            rows.Triggers.Add(ReviewRows.Trigger("selected", 3, 400, "gap-selected", "job-selected"));
+            rows.Triggers.Add(ReviewRows.Trigger("other", 4, 400, null, "job-other"));
+            rows.Gaps.Add(ReviewRows.Gap("gap-selected"));
+            foreach (ReviewFilter filter in new[] {
+                ReviewRows.Filter(roles: new[] { ItemRole.AdmittedStill }, triggers: new[] { "selected" }),
+                ReviewRows.Filter(producers: new[] { "another-producer" }, triggers: new[] { "selected" }),
+                ReviewRows.Filter(availability: new[] { SealedPayload.Retired }, triggers: new[] { "selected" }),
+                ReviewRows.Filter(windows: new[] { "another-window" }, triggers: new[] { "selected" }) })
+            {
+                ReviewSlice excluded = rows.Slice(filter);
+                Assert.Equal(ReviewStatus.Found, excluded.Status); Assert.Empty(excluded.Index);
+                Assert.True(excluded.Jobs.Length == 0 && excluded.Triggers.Length == 0,
+                    "no matching index: jobs=" + string.Join(",", JobIds(excluded)) + "; triggers=" + string.Join(",", TriggerIds(excluded)));
+                Assert.Empty(excluded.Timeline); Assert.Empty(excluded.Gaps); Assert.Equal(0, excluded.UnknownExcluded);
+            }
+
+            var bothUses = ImmutableArray.Create(ReviewRows.Use(ItemRole.VideoInput, 3, "window-frame"), ReviewRows.Use(ItemRole.AdmittedStill, 3));
+            _items.Set(frame.Item, bothUses);
+            rows.Index[0] = new IndexEntry(frame.Item, frame.Producer, frame.Occurrence,
+                ReviewItemRows.Summary(frame.Item, bothUses), frame.Payload, frame.ReviewCopy);
+            ReviewSlice matching = rows.Slice(ReviewRows.Filter(roles: new[] { ItemRole.AdmittedStill }, triggers: new[] { "selected" }));
+            Assert.Equal(ReviewStatus.Found, matching.Status); Assert.Equal(new[] { "shared-frame" }, ItemIds(matching));
+            Assert.Equal(new[] { "job-selected" }, JobIds(matching)); Assert.Equal(new[] { "selected" }, TriggerIds(matching));
+            Assert.Empty(matching.Timeline); Assert.Empty(matching.Gaps); Assert.Equal(0, matching.UnknownExcluded);
+
+            ReviewSlice direct = rows.Slice(ReviewRows.Filter(triggers: new[] { "selected" }));
+            Assert.Equal(ReviewStatus.Found, direct.Status); Assert.Equal(new[] { "adm-3" }, CommandIds(direct));
+            Assert.Equal(new[] { "shared-frame", "video" }, ItemIds(direct)); Assert.Equal(new[] { "job-selected" }, JobIds(direct));
+            Assert.Equal(new[] { "selected" }, TriggerIds(direct)); Assert.Equal(new[] { "gap-selected" }, GapIds(direct));
+            Assert.Equal(0, direct.UnknownExcluded);
+        }
+
+        [Fact]
+        public void Slice_TriggerIdsKeepSequenceTimeAndSessionConjunctions_AndUnknownDomainCounts()
+        {
+            var rows = new Rows(_items);
+            rows.Timeline.Add(ReviewRows.Command(3, 3, "session-good", 250));
+            rows.Index.Add(_items.Entry("frame", new[] { ReviewRows.Use(ItemRole.VideoInput, 3) }, session: "session-good", capturedTick: 250));
+            rows.Index.Add(_items.Entry("video", new[] { ReviewRows.Use(ItemRole.VideoOutput, 3) }, session: "session-good", capturedTick: 250));
+            rows.Jobs.Add(ReviewRows.Job("job-selected", "selected", ReviewRows.Item("video"), ReviewRows.Item("frame")));
+            rows.Triggers.Add(ReviewRows.Trigger("selected", 3, 250, null, "job-selected"));
+            ReviewFilter[] negatives = {
+                ReviewRows.Filter(99, 99, triggers: new[] { "selected" }),
+                ReviewRows.Filter(capturedFrom: ReviewRows.At(400), capturedTo: ReviewRows.At(450), triggers: new[] { "selected" }),
+                ReviewRows.Filter(sessions: new[] { "another-session" }, triggers: new[] { "selected" }) };
+            for (int at = 0; at < negatives.Length; at++)
+            {
+                ReviewSlice excluded = rows.Slice(negatives[at]);
+                Assert.Equal(ReviewStatus.Found, excluded.Status); Assert.Empty(excluded.Timeline); Assert.Empty(excluded.Index);
+                Assert.True(excluded.Jobs.Length == 0 && excluded.Triggers.Length == 0,
+                    "context nonmatch: jobs=" + string.Join(",", JobIds(excluded)) + "; triggers=" + string.Join(",", TriggerIds(excluded)));
+                Assert.Equal(at == 2 ? 1 : 0, excluded.UnknownExcluded);
+            }
+            ReviewFilter[] positives = {
+                ReviewRows.Filter(3, 3, triggers: new[] { "selected" }),
+                ReviewRows.Filter(capturedFrom: ReviewRows.At(200), capturedTo: ReviewRows.At(300), triggers: new[] { "selected" }),
+                ReviewRows.Filter(sessions: new[] { "session-good" }, triggers: new[] { "selected" }) };
+            for (int at = 0; at < positives.Length; at++)
+            {
+                ReviewSlice matching = rows.Slice(positives[at]);
+                Assert.Equal(ReviewStatus.Found, matching.Status); Assert.Equal(new[] { "adm-3" }, CommandIds(matching));
+                Assert.Equal(new[] { "frame", "video" }, ItemIds(matching)); Assert.Equal(new[] { "job-selected" }, JobIds(matching));
+                Assert.Equal(at == 2 ? new string[0] : new[] { "selected" }, TriggerIds(matching));
+                Assert.Equal(at == 2 ? 1 : 0, matching.UnknownExcluded);
+            }
+            ReviewSlice unknown = rows.Slice(ReviewRows.Filter(capturedFrom: ReviewRows.At(200, "clock-other"),
+                capturedTo: ReviewRows.At(300, "clock-other"), triggers: new[] { "selected" }));
+            Assert.Equal(ReviewStatus.Found, unknown.Status); Assert.Empty(unknown.Timeline); Assert.Empty(unknown.Index);
+            Assert.Empty(unknown.Jobs); Assert.Empty(unknown.Triggers); Assert.Equal(4, unknown.UnknownExcluded);
+
+            var bare = new Rows(_items);
+            bare.Jobs.Add(ReviewRows.Job("job-bare", "selected", null));
+            bare.Triggers.Add(ReviewRows.Trigger("selected", null, 250, null, "job-bare"));
+            ReviewSlice triggerOnly = bare.Slice(ReviewRows.Filter(triggers: new[] { "selected" }));
+            Assert.Equal(ReviewStatus.Found, triggerOnly.Status); Assert.Empty(triggerOnly.Index);
+            Assert.Equal(new[] { "job-bare" }, JobIds(triggerOnly)); Assert.Equal(new[] { "selected" }, TriggerIds(triggerOnly));
+            Assert.Equal(0, triggerOnly.UnknownExcluded);
+        }
+
+        [Fact]
+        public void Slice_TriggerOwnContextCannotBeReplacedByMatchingRelatedRows()
+        {
+            var rows = new Rows(_items);
+            rows.Timeline.Add(ReviewRows.Command(5, 5, "session-1"));
+            rows.Triggers.Add(ReviewRows.Trigger("trigger-5", 5));
+            ReviewSlice original = rows.Slice(ReviewRows.Filter(sessions: new[] { "session-1" }));
+            Assert.Equal(ReviewStatus.Found, original.Status); Assert.Equal(new[] { "adm-5" }, CommandIds(original));
+            Assert.Empty(original.Index); Assert.Empty(original.Jobs); Assert.Empty(original.Triggers); Assert.Equal(1, original.UnknownExcluded);
+
+            rows.Timeline[0] = ReviewRows.Command(5, 5, "session-1", 200);
+            rows.Index.Add(_items.Entry("frame", new[] { ReviewRows.Use(ItemRole.VideoInput, 5), ReviewRows.Use(ItemRole.AdmittedStill, 5) },
+                session: "session-1", capturedTick: 200));
+            rows.Jobs.Add(ReviewRows.Job("job-5", "trigger-5", null, ReviewRows.Item("frame")));
+            ReviewFilter[] filters = {
+                ReviewRows.Filter(sessions: new[] { "session-1" }),
+                ReviewRows.Filter(capturedFrom: ReviewRows.At(150), capturedTo: ReviewRows.At(250)),
+                ReviewRows.Filter(roles: new[] { ItemRole.AdmittedStill }, sessions: new[] { "session-1" }, triggers: new[] { "trigger-5" }) };
+            for (int at = 0; at < filters.Length; at++)
+            {
+                ReviewSlice slice = rows.Slice(filters[at]);
+                Assert.Equal(ReviewStatus.Found, slice.Status); Assert.Equal(new[] { "frame" }, ItemIds(slice));
+                Assert.Equal(new[] { "job-5" }, JobIds(slice)); Assert.Empty(slice.Triggers);
+                Assert.Equal(at == 2 ? new string[0] : new[] { "adm-5" }, CommandIds(slice));
+                Assert.Equal(at == 1 ? 0 : 1, slice.UnknownExcluded);
+            }
+        }
+
         // [Constraint] P1 trigger ids: that trigger, the entries its jobs pin (frames and verified output), its jobs,
         //   the timeline command it names and the gap its FootageGapId names; nothing of the other trigger.
         [Fact]
@@ -388,8 +505,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(new[] { "gap-footage-1" }, GapIds(slice));
         }
 
-        // [Constraint] the triggers list adds a trigger that relates to a returned command, though its own context
-        //   does not match the range.
+        // [Constraint] the returned command and related trigger each match their own command coordinate.
         [Fact]
         public void Slice_AddsATriggerRelatingToAReturnedCommand()
         {
@@ -397,7 +513,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             rows.Timeline.Add(ReviewRows.Command(5, 5, "session-1"));
             rows.Triggers.Add(ReviewRows.Trigger("trigger-5", 5));
 
-            ReviewSlice slice = rows.Slice(ReviewRows.Filter(sessions: new[] { "session-1" }));
+            ReviewSlice slice = rows.Slice(ReviewRows.Filter(5, 5));
 
             Assert.Equal(new[] { "trigger-5" }, TriggerIds(slice));
             Assert.Equal(0, slice.UnknownExcluded);

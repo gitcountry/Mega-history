@@ -171,25 +171,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
             TriggerFact trigger = row.Trigger;
             state = SliceRules.TriggerState(filter, trigger);
-            if (state == SliceRules.Match || trigger == null || filter.GapsOnly || SliceRules.Set(filter.TriggerIds)) return ReviewStatus.Found;
-            ReviewTraversal traversal = BeginRows(source, 0);
-            try
-            {
-                while (!traversal.Complete)
-                {
-                    ReviewRow candidate;
-                    ReviewStatus status = NextRow(ref traversal, cut, cancellation, out candidate);
-                    if (status != ReviewStatus.Found) return status;
-                    if (candidate == null || candidate.Timeline == null || candidate.Timeline.Command == null ||
-                        candidate.Timeline.Command.Admission == null || !ReviewBindings.Command(trigger.Command, candidate.Timeline.Command.Admission.Reference)) continue;
-                    int match;
-                    status = MatchRow(source, filter, candidate, cut, cancellation, out match);
-                    if (status != ReviewStatus.Found) return status;
-                    if (match == SliceRules.Match) { state = SliceRules.Match; return ReviewStatus.Found; }
-                }
-            }
-            finally { CloseRows(traversal); }
-            traversal = BeginRows(source, 3);
+            if (state == SliceRules.NoMatch || !SliceRules.IndexOnly(filter)) return ReviewStatus.Found;
+            ReviewTraversal traversal = BeginRows(source, 3);
             try
             {
                 while (!traversal.Complete)
@@ -201,10 +184,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     int match;
                     status = MatchJob(source, filter, candidate.Job, cut, cancellation, out match);
                     if (status != ReviewStatus.Found) return status;
-                    if (match == SliceRules.Match) { state = SliceRules.Match; return ReviewStatus.Found; }
+                    if (match == SliceRules.Match) return ReviewStatus.Found;
                 }
             }
             finally { CloseRows(traversal); }
+            state = SliceRules.NoMatch;
             return ReviewStatus.Found;
         }
 
@@ -272,7 +256,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 bool related;
                 ReviewStatus status = JobMatchesTrigger(source, filter, job, cut, cancellation, out related);
                 if (status != ReviewStatus.Found) return status;
-                if (related) { state = SliceRules.Match; return ReviewStatus.Found; }
+                if (!related) return ReviewStatus.Found;
+                if (SliceRules.TriggerIdsOnly(filter)) { state = SliceRules.Match; return ReviewStatus.Found; }
             }
             ReviewTraversal traversal = BeginRows(source, 1);
             try
