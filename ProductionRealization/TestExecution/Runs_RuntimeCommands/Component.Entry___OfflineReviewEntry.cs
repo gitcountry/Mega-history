@@ -482,13 +482,20 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
             private static int RenderThrew(IReviewOutput output, string view)
             {
-                return !output.IsJson ? Refuse("review rendering or output threw") :
+                return !output.IsJson ? OutputFailure("review rendering or output threw") :
                     Error(output, view, "encode", "render-or-console-threw", Refused);
+            }
+
+            private static int OutputFailure(string reason)
+            {
+                try { Console.Error.WriteLine("mega: refused: " + reason); }
+                catch (Exception) { }
+                return Refused;
             }
 
             private static int Error(IReviewOutput output, string view, string stage, string reason, int code)
             {
-                if (output.OutputAttempted) { Report("review stdout failed after publication began; no second document"); return Refused; }
+                if (output.OutputAttempted) return OutputFailure("review stdout failed after publication began; no second document");
                 try
                 {
                     output.Abandon(); long? measured = null; string digest = null;
@@ -499,7 +506,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     }
                     output.Publish(); return code;
                 }
-                catch (Exception) { return Refuse("JSON error output failed"); }
+                catch (Exception) { return OutputFailure("JSON error output failed"); }
                 finally { output.Abandon(); }
             }
 

@@ -77,10 +77,23 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             if (_json) WriteAscii("\r\n"); else WriteText("\r\n");
             _hash.TransformFinalBlock(new byte[0], 0, 0);
             digest = BitConverter.ToString(_hash.Hash).Replace("-", "").ToLowerInvariant(); bytes = _length;
-            _hash.Dispose(); _hash = null; _writer = null; _active = false;
             if (_expectedBytes.HasValue && (bytes != _expectedBytes.Value || !string.Equals(digest, _expectedDigest, StringComparison.Ordinal)))
                 throw new InvalidDataException("the measured source encoding changed before publication");
-            if (_stage != null) { _stage.Flush(); _complete = true; }
+            if (_stage != null)
+            {
+                _stage.Flush();
+                if (_stage.Length != bytes) throw new InvalidDataException("the staged document length changed");
+                _stage.Position = 0; _hash.Initialize();
+                int read; long retained = 0;
+                while ((read = _stage.Read(_bytes, 0, _copyBufferBytes)) != 0)
+                { retained = checked(retained + read); _hash.TransformBlock(_bytes, 0, read, null, 0); }
+                _hash.TransformFinalBlock(new byte[0], 0, 0);
+                string stagedDigest = BitConverter.ToString(_hash.Hash).Replace("-", "").ToLowerInvariant();
+                if (retained != bytes || !string.Equals(stagedDigest, digest, StringComparison.Ordinal))
+                    throw new InvalidDataException("the staged document bytes changed");
+            }
+            _hash.Dispose(); _hash = null; _writer = null; _active = false;
+            _complete = _stage != null;
         }
 
         public void Publish()

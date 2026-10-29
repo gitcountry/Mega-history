@@ -23,9 +23,11 @@ startup refusals can retain the existing human diagnostic and exit2; they are
 never a data page. A consumer requires a complete supported envelope and the
 expected normal process completion/exit. Truncated or missing JSON is failure,
 even if another line or an earlier read looked successful.
-The command finishes its owned document stage before attempting stdout. If a
+The command finishes its owned document stage and checks its actual read-back
+length and digest before attempting stdout. If a
 stdout write may have published a prefix, failure returns nonzero and never
-appends a second error object. A complete error object can precede that boundary;
+appends a second error object or a human stdout diagnostic. Output-failure
+diagnostics use stderr. A complete error object can precede that boundary;
 output/storage failure may prevent its delivery too.
 
 ## Values and units
