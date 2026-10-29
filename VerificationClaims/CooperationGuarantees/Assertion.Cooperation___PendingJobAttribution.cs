@@ -92,7 +92,7 @@ namespace Mega.Tests.CooperationGuarantees
                 c.CompleteSameJob();
                 Assert.NotNull(c.Dispatch);
                 Assert.Equal(DispatchExit.Idle, c.Dispatch.Exit);
-                Assert.Equal(0, c.Dispatch.StillPending);
+                Assert.Equal<long?>(0L, c.Dispatch.LastSweepPending);
                 JobSummary completed = Assert.Single(c.Completed.Jobs);
                 Assert.Equal(PendingJobAttributionCase.Reference(pending.Job), PendingJobAttributionCase.Reference(completed.Job));
                 Assert.Equal(PendingJobAttributionCase.Meaning(pending), PendingJobAttributionCase.Meaning(completed));

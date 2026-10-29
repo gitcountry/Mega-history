@@ -56,9 +56,9 @@ namespace Mega.Tests.CooperationGuarantees
                 DispatchSummary dispatched;
                 using (var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
                     dispatched = p.Obligations.Dispatch.RunDispatch(new RunDispatchRequest(p.Storage, TimeSpan.Zero, TimeSpan.FromMilliseconds(100), TimeSpan.FromSeconds(30), p.Binding), watchdog.Token);
-                p.Progress("dispatch: returned " + dispatched.Exit + "; pending=" + dispatched.StillPending);
+                p.Progress("dispatch: returned " + dispatched.Exit + "; last sweep pending=" + (dispatched.LastSweepPending.HasValue ? dispatched.LastSweepPending.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "unknown"));
                 Assert.Equal(DispatchExit.Idle, dispatched.Exit);
-                Assert.Equal(0, dispatched.StillPending);
+                Assert.Equal<long?>(0L, dispatched.LastSweepPending);
                 FoundationAnswer published = p.Publication.Read.ReadFoundation(new ReadPublicationRequest(p.Binding, p.Cut()), CancellationToken.None);
                 Assert.Equal(PublicationReadStatus.Found, published.Status);
                 p.Progress("publication: Found");

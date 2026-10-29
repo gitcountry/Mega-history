@@ -60,7 +60,7 @@ namespace Mega.Tests.CooperationGuarantees
                 DispatchSummary dispatched;
                 using (var bound = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
                     dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), bound.Token);
-                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.StillPending == 0,
+                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.LastSweepPending == 0L,
                     "the representation refusal did not settle: " + DispatchState(first, dispatched));
                 JobSummary failed = OnlyJob(first.Host, first.Binding);
                 Assert.Equal(JobDisposition.Irrecoverable, failed.Disposition);
@@ -167,7 +167,7 @@ namespace Mega.Tests.CooperationGuarantees
                 using (var bound = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
                     dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), bound.Token);
                 string state = DispatchState(first, dispatched);
-                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.StillPending == 0, "the worker did not go idle: " + state);
+                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.LastSweepPending == 0L, "the worker did not go idle: " + state);
                 JobSummary completed = OnlyJob(first.Host, first.Binding);
                 Assert.True(completed.Disposition == JobDisposition.Completed, "the queued video was not completed: " + state);
                 PublicationAnswer published = first.Host.Publication.Read.ReadPublication(new ReadPublicationRequest(first.Binding, first.Host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
@@ -315,7 +315,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(dispatching.Join(TimeSpan.FromSeconds(120)), "the worker's dispatch did not return after the hold was released");
                 Assert.False(holding.Expired, "the hold's own bound, not the case, released the encoder");
                 Assert.Null(dispatchFailure);
-                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.StillPending == 0, "the worker did not go idle: " + DispatchState(first, dispatched));
+                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.LastSweepPending == 0L, "the worker did not go idle: " + DispatchState(first, dispatched));
                 JobSummary completed = OnlyJob(first.Host, first.Binding);
                 Assert.True(completed.Disposition == JobDisposition.Completed, "the held video was not completed: " + DispatchState(first, dispatched));
                 PublicationAnswer published = first.Host.Publication.Read.ReadPublication(new ReadPublicationRequest(first.Binding, first.Host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
@@ -342,7 +342,7 @@ namespace Mega.Tests.CooperationGuarantees
         private static string DispatchState(FirstTest first, DispatchSummary dispatched)
         {
             JobSummary job = OnlyJob(first.Host, first.Binding);
-            return "dispatch " + (dispatched == null ? "unfinished" : dispatched.Exit + ", reconciled " + dispatched.Reconciled + ", still pending " + dispatched.StillPending) + "; job " + job.Disposition + "/" + job.Pending + ", attempts " + job.Attempts.AttemptsOpened + ", latest " + (job.Attempts.Latest == null ? "none" : job.Attempts.Latest.State.ToString()) + ", failure " + (job.Failure == null ? "none" : job.Failure.Reason) + "; window frame receipt intervals (ms) " + string.Join(",", job.Windows.SelectMany(window => { long[] ticks = window.Frames.Select(frame => frame.Occurrence.Captured.ReceiptTick).ToArray(); return ticks.Skip(1).Select((tick, index) => ((tick - ticks[index]) / TimeSpan.TicksPerMillisecond).ToString()); }));
+            return "dispatch " + (dispatched == null ? "unfinished" : dispatched.Exit + ", reconciliation attempts " + (dispatched.Reconciled.HasValue ? dispatched.Reconciled.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "unknown") + ", last sweep pending " + (dispatched.LastSweepPending.HasValue ? dispatched.LastSweepPending.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "unknown")) + "; job " + job.Disposition + "/" + job.Pending + ", attempts " + job.Attempts.AttemptsOpened + ", latest " + (job.Attempts.Latest == null ? "none" : job.Attempts.Latest.State.ToString()) + ", failure " + (job.Failure == null ? "none" : job.Failure.Reason) + "; window frame receipt intervals (ms) " + string.Join(",", job.Windows.SelectMany(window => { long[] ticks = window.Frames.Select(frame => frame.Occurrence.Captured.ReceiptTick).ToArray(); return ticks.Skip(1).Select((tick, index) => ((tick - ticks[index]) / TimeSpan.TicksPerMillisecond).ToString()); }));
         }
 
         private sealed class FirstTest

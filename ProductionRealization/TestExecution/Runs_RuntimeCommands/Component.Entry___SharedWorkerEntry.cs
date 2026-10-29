@@ -52,7 +52,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     DispatchSummary summary = worker.Dispatch.RunDispatch(new RunDispatchRequest(root, linger.Bound, deployment.WorkerWaiterBudget, deployment.ReconciliationBudget, kicked), CancellationToken.None);
                     if (summary != null)
                     {
-                        Report("dispatch ended " + summary.Exit + ", reconciled " + summary.Reconciled.ToString(CultureInfo.InvariantCulture) + ", still pending " + summary.StillPending.ToString(CultureInfo.InvariantCulture));
+                        Report("dispatch ended " + summary.Exit + ", reconciliation attempts " +
+                            (summary.Reconciled.HasValue ? summary.Reconciled.Value.ToString(CultureInfo.InvariantCulture) : "unknown") +
+                            ", last sweep pending " + (summary.LastSweepPending.HasValue ? summary.LastSweepPending.Value.ToString(CultureInfo.InvariantCulture) : "unknown"));
                         if (summary.Exit == DispatchExit.Idle || summary.Exit == DispatchExit.WaiterAlreadyPresent) code = 0;
                     }
                 }
