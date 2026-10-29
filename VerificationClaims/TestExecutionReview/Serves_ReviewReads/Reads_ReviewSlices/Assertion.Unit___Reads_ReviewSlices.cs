@@ -325,6 +325,38 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         [Fact]
+        public void ReadItemUses_LiveAsciiExecutionAliasKeepsTheOriginalParentPinAndUseOrder()
+        {
+            ScriptLive();
+            ItemSummary original = _owners.Items[0];
+            var uses = ImmutableArray.Create(ReviewRows.Use(ItemRole.Diagnostic), ReviewRows.Use(ItemRole.VideoInput, 1, "window-alias"));
+            _items.Set(original.Item, uses);
+            _owners.Items = _owners.Items.SetItem(0, new ItemSummary(original.Item, original.Producer, original.Occurrence,
+                ReviewItemRows.Summary(original.Item, uses), false, false));
+            InventoryReadPin pin = _owners.Evidence.Page.Pin;
+            var alias = new EvidenceReference("EXEC-R7", original.Item.ItemId, original.Item.InventoryRevision,
+                original.Item.Generation, original.Item.Length, original.Item.Sha256);
+            var source = new ReviewItemSource(pin);
+            MonotonicCut cut = Cut;
+            IReviewRead subject = Review();
+
+            ReviewItemUsesPage first = subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
+                alias, 0, 1, 4000000, cut), CancellationToken.None);
+            Assert.Equal(ReviewItemUsesStatus.Page, first.Status);
+            Assert.Same(original.Item, first.ParentItem); Assert.Same(pin, first.Source.Inventory);
+            Assert.Equal(0, first.FromIndex); Assert.Equal(2, first.Total); Assert.Equal(1, first.NextIndex);
+            Assert.Same(uses[0], Assert.Single(first.ItemUses));
+            ReviewItemUsesPage last = subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, source,
+                alias, 1, 1, 4000000, cut), CancellationToken.None);
+            Assert.Equal(ReviewItemUsesStatus.Page, last.Status);
+            Assert.Same(original.Item, last.ParentItem); Assert.Same(pin, last.Source.Inventory);
+            Assert.Equal(1, last.FromIndex); Assert.Equal(2, last.Total); Assert.Null(last.NextIndex);
+            Assert.Same(uses[1], Assert.Single(last.ItemUses));
+            Assert.Equal(new[] { "evidence", "evidence", "evidence", "evidence" }, _owners.Calls);
+            Assert.All(_owners.Seen, call => Assert.Equal(cut.EntryTimestamp, call.Cut.EntryTimestamp));
+        }
+
+        [Fact]
         public void ReadReview_DoesNotTurnALaterMissingUsePageIntoAKnownNegative_AndItsHealthyTwinFindsTheRole()
         {
             ScriptPublished();
