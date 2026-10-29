@@ -65,7 +65,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         internal void ActivateFrames()
         {
-            Frames.Reading = new FrameSubscriptionReading(FrameSubscriptionStatus.Active, new FrameBounds(200000, 1280, 720, TimeSpan.FromMilliseconds(200)));
+            Frames.Reading = new FrameSubscriptionReading(FrameSubscriptionStatus.Active, new FrameBounds(200000, 1280, 720, TimeSpan.FromMilliseconds(200), 60));
         }
 
         internal EstablishSessionRequest Establish(TimeSpan bound)
