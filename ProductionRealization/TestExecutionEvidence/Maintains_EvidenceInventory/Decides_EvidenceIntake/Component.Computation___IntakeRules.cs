@@ -19,12 +19,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             if (recorded != null)
             {
                 return recorded.Standing == ProducerStanding.Registered
-                    ? new IntakeDecision(IntakeDecisionKind.NoChange, new IntakeProposal(recorded, null, false, null, 0), EvidenceRequirement.Required, EvidenceRefusal.None)
+                    ? new IntakeDecision(IntakeDecisionKind.NoChange, new IntakeProposal(recorded, null, false, null, 0, null, null), EvidenceRequirement.Required, EvidenceRefusal.None)
                     : Refuse(EvidenceRefusal.ProducerRetired);
             }
             if (view.HandoffBound) return Refuse(EvidenceRefusal.HandoffBound);
             ProducerSummary registered = new ProducerSummary(producer, ProducerStanding.Registered, null);
-            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(registered, null, false, null, 0), EvidenceRequirement.Required, EvidenceRefusal.None);
+            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(registered, null, false, null, 0, null, null), EvidenceRequirement.Required, EvidenceRefusal.None);
         }
 
         public RetirementDecision Retire(ProducerRetirementView view, ProducerRef producer, ImmutableArray<EvidenceGap> finalGaps)
@@ -83,14 +83,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             if (recorded != null)
             {
                 if (!SameOccurrence(recorded.Occurrence, occurrence)) return Refuse(EvidenceRefusal.Conflict);
-                ItemUse equal = FindUse(recorded.Uses, owned);
-                if (equal != null) return new IntakeDecision(IntakeDecisionKind.NoChange, new IntakeProposal(producer, recorded, false, null, 0), equal.Requirement, EvidenceRefusal.None);
+                if (!ValidUseFacts(view.OccurrenceUses, recorded)) return Refuse(EvidenceRefusal.Invalid);
+                ItemUse equal = MatchingUse(view.OccurrenceUses.MatchedUse, owned);
+                if (equal != null) return new IntakeDecision(IntakeDecisionKind.NoChange, new IntakeProposal(producer, recorded, false, null, 0, null, null), equal.Requirement, EvidenceRefusal.None);
                 if (recorded.RetirementMarked || recorded.DeletionEstablished) return Refuse(EvidenceRefusal.InputRetired);
             }
             if (producer == null) return Refuse(EvidenceRefusal.Invalid);
             if (producer.Standing != ProducerStanding.Registered) return Refuse(EvidenceRefusal.ProducerRetired);
             if (view.Revision == long.MaxValue) return Refuse(EvidenceRefusal.Invalid);
-            if (recorded != null) return AddUse(producer, recorded, owned, terms.Capture);
+            if (recorded != null) return AddUse(producer, recorded, view.OccurrenceUses, owned, terms.Capture);
             return NewItem(view, producer, occurrence, owned, terms.Capture);
         }
 
@@ -104,9 +105,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             if (!SameExecution(request.Producer.ExecutionId, view.ExecutionId)) return null;
             ItemSummary recorded = FindOccurrence(view.Items, request.Producer, occurrence.OccurrenceId);
             if (recorded == null || !SameOccurrence(recorded.Occurrence, occurrence)) return null;
-            ItemUse equal = FindUse(recorded.Uses, new ItemUse(use.Role, use.Requirement, use.Command, string.IsNullOrEmpty(use.WindowId) ? "" : use.WindowId, use.TriggerClass));
+            if (!ValidUseFacts(view.OccurrenceUses, recorded)) return null;
+            ItemUse equal = MatchingUse(view.OccurrenceUses.MatchedUse, new ItemUse(use.Role, use.Requirement, use.Command, string.IsNullOrEmpty(use.WindowId) ? "" : use.WindowId, use.TriggerClass));
             if (equal == null) return null;
-            return new IntakeDecision(IntakeDecisionKind.NoChange, new IntakeProposal(FindProducer(view.Producers, request.Producer), recorded, false, null, 0), equal.Requirement, EvidenceRefusal.None);
+            return new IntakeDecision(IntakeDecisionKind.NoChange, new IntakeProposal(FindProducer(view.Producers, request.Producer), recorded, false, null, 0, null, null), equal.Requirement, EvidenceRefusal.None);
         }
 
         public IntakeDecision Gap(IntakeView view, ProducerRef producer, EvidenceGap gap)
@@ -124,7 +126,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             if (summary == null) return Refuse(EvidenceRefusal.Invalid);
             if (summary.Standing != ProducerStanding.Registered) return Refuse(EvidenceRefusal.ProducerRetired);
             if (view.Revision == long.MaxValue) return Refuse(EvidenceRefusal.Invalid);
-            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(summary, null, false, gap, 0), gap.Requirement, EvidenceRefusal.None);
+            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(summary, null, false, gap, 0, null, null), gap.Requirement, EvidenceRefusal.None);
         }
 
         public IntakeDecision Samples(IntakeView view, ProducerRef producer, PolicyTerms terms, int count)
@@ -135,28 +137,47 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             if (summary == null) return Refuse(EvidenceRefusal.Invalid);
             if (summary.Standing != ProducerStanding.Registered) return Refuse(EvidenceRefusal.ProducerRetired);
             if (view.Revision == long.MaxValue) return Refuse(EvidenceRefusal.Invalid);
-            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(summary, null, false, null, count), EvidenceRequirement.Required, EvidenceRefusal.None);
+            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(summary, null, false, null, count, null, null), EvidenceRequirement.Required, EvidenceRefusal.None);
         }
 
-        private static IntakeDecision AddUse(ProducerSummary producer, ItemSummary recorded, ItemUse owned, CaptureTerms capture)
+        private static IntakeDecision AddUse(ProducerSummary producer, ItemSummary recorded, OccurrenceUseFacts facts, ItemUse owned, CaptureTerms capture)
         {
             if (owned.Role == ItemRole.VideoInput)
             {
-                int windows = 0;
-                for (int i = 0; i < recorded.Uses.Length; i++)
-                {
-                    ItemUse prior = recorded.Uses[i];
-                    if (prior.Role != ItemRole.VideoInput) continue;
-                    if (string.Equals(prior.WindowId, owned.WindowId)) return Refuse(EvidenceRefusal.Conflict);
-                    windows++;
-                }
-                if (windows >= capture.MaxWindows) return Refuse(EvidenceRefusal.OverBound);
+                if (facts.VideoWindowRecorded) return Refuse(EvidenceRefusal.Conflict);
+                if (facts.VideoInputCount >= capture.MaxWindows) return Refuse(EvidenceRefusal.OverBound);
             }
-            ItemUse[] uses = new ItemUse[recorded.Uses.Length + 1];
-            for (int i = 0; i < recorded.Uses.Length; i++) uses[i] = recorded.Uses[i];
-            uses[recorded.Uses.Length] = owned;
-            ItemSummary item = new ItemSummary(recorded.Item, recorded.Producer, recorded.Occurrence, ImmutableArray.Create(uses), recorded.RetirementMarked, recorded.DeletionEstablished);
-            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(producer, item, false, null, 0), owned.Requirement, EvidenceRefusal.None);
+            ItemUseSummary prior = recorded.UseSummary;
+            long ordinal = facts.EnumeratedUseCount.Value;
+            if (ordinal == long.MaxValue) return Refuse(EvidenceRefusal.Invalid);
+            var summary = new ItemUseSummary(recorded.Item, prior.Standing, prior.Count.HasValue ? ordinal + 1 : (long?)null,
+                prior.HasAdmittedStill.HasValue ? prior.HasAdmittedStill == true || owned.Role == ItemRole.AdmittedStill : (bool?)null,
+                prior.AllVideoInput.HasValue ? facts.VideoInputCount == ordinal && owned.Role == ItemRole.VideoInput : (bool?)null);
+            ItemSummary item = new ItemSummary(recorded.Item, recorded.Producer, recorded.Occurrence, summary, recorded.RetirementMarked, recorded.DeletionEstablished);
+            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(producer, item, false, null, 0, owned, ordinal), owned.Requirement, EvidenceRefusal.None);
+        }
+
+        private static bool ValidUseFacts(OccurrenceUseFacts facts, ItemSummary item)
+        {
+            ItemUseSummary summary = item.UseSummary;
+            if (facts == null || !SameReference(facts.Parent, item.Item) || !facts.EnumeratedUseCount.HasValue ||
+                facts.EnumeratedUseCount.Value < 0 || facts.VideoInputCount < 0 ||
+                facts.VideoInputCount > facts.EnumeratedUseCount.Value || summary == null ||
+                !SameReference(summary.Item, item.Item) || summary.Standing == ItemUseSetStanding.Missing ||
+                (summary.Count.HasValue && summary.Count.Value != facts.EnumeratedUseCount.Value)) return false;
+            bool allVideo = facts.EnumeratedUseCount.Value > 0 && facts.VideoInputCount == facts.EnumeratedUseCount.Value;
+            if ((summary.AllVideoInput.HasValue && summary.AllVideoInput.Value != allVideo) ||
+                (summary.HasAdmittedStill == true && allVideo) ||
+                (facts.VideoWindowRecorded && facts.VideoInputCount == 0) ||
+                (facts.MatchedUse != null && facts.EnumeratedUseCount.Value == 0)) return false;
+            return true;
+        }
+
+        private static bool SameReference(EvidenceReference a, EvidenceReference b)
+        {
+            return a != null && b != null && SameExecution(a.ExecutionId, b.ExecutionId) &&
+                string.Equals(a.ItemId, b.ItemId) && a.InventoryRevision == b.InventoryRevision &&
+                string.Equals(a.Generation, b.Generation) && a.Length == b.Length && string.Equals(a.Sha256, b.Sha256);
         }
 
         private static IntakeDecision NewItem(IntakeView view, ProducerSummary producer, SourceOccurrence occurrence, ItemUse owned, CaptureTerms capture)
@@ -170,15 +191,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             if (owned.Requirement == EvidenceRequirement.Optional) ceiling -= capture.RequiredReserveBytes;
             if (view.AcceptedBytes > ceiling || length > ceiling - view.AcceptedBytes) return Refuse(EvidenceRefusal.OverBound);
             long revision = view.Revision + 1;
-            string itemId = "item-" + (view.Items.Length + 1).ToString(CultureInfo.InvariantCulture);
-            for (int i = 0; i < view.Items.Length; i++)
-            {
-                if (string.Equals(view.Items[i].Item.ItemId, itemId)) return Refuse(EvidenceRefusal.Invalid);
-            }
+            if (!view.ItemCount.HasValue || view.ItemCount.Value < 0 || view.ItemCount.Value == long.MaxValue ||
+                view.NextItemIdExists != false) return Refuse(EvidenceRefusal.Invalid);
+            string itemId = "item-" + (view.ItemCount.Value + 1).ToString(CultureInfo.InvariantCulture);
             string generation = itemId + "-r" + revision.ToString(CultureInfo.InvariantCulture);
             EvidenceReference reference = new EvidenceReference(view.ExecutionId, itemId, revision, generation, length, occurrence.Binding.Sha256);
-            ItemSummary item = new ItemSummary(reference, producer.Producer, occurrence, ImmutableArray.Create(owned), false, false);
-            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(producer, item, true, null, 0), owned.Requirement, EvidenceRefusal.None);
+            var summary = new ItemUseSummary(reference, ItemUseSetStanding.Present, 1, owned.Role == ItemRole.AdmittedStill,
+                owned.Role == ItemRole.VideoInput);
+            ItemSummary item = new ItemSummary(reference, producer.Producer, occurrence, summary, false, false);
+            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(producer, item, true, null, 0, owned, 0), owned.Requirement, EvidenceRefusal.None);
         }
 
         private static bool ValidView(IntakeView view)
@@ -214,14 +235,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             return null;
         }
 
-        private static ItemUse FindUse(ImmutableArray<ItemUse> uses, ItemUse use)
+        private static ItemUse MatchingUse(ItemUse recorded, ItemUse use)
         {
-            for (int i = 0; i < uses.Length; i++)
-            {
-                ItemUse u = uses[i];
-                if (u.Role == use.Role && SameCommand(u.Command, use.Command) && string.Equals(u.WindowId, use.WindowId) && SameClass(u.TriggerClass, use.TriggerClass)) return u;
-            }
-            return null;
+            return recorded != null && recorded.Role == use.Role && SameCommand(recorded.Command, use.Command) &&
+                string.Equals(recorded.WindowId, use.WindowId) && SameClass(recorded.TriggerClass, use.TriggerClass) ? recorded : null;
         }
 
         private static EvidenceGap FindGap(ImmutableArray<EvidenceGap> gaps, string gapId, int before)
@@ -278,7 +295,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         //   case); producer, admission, occurrence and window ids stay exact.
         private static bool SameExecution(string a, string b)
         {
-            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            if (a == null || b == null) return a == null && b == null;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                char left = a[i], right = b[i];
+                if (left >= 'A' && left <= 'Z') left = (char)(left - 'A' + 'a');
+                if (right >= 'A' && right <= 'Z') right = (char)(right - 'A' + 'a');
+                if (left != right) return false;
+            }
+            return true;
         }
 
         private static bool SameSession(ObservedSession a, ObservedSession b)

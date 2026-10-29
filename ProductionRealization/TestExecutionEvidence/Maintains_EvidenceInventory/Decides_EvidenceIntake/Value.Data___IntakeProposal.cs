@@ -10,10 +10,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
 
     public sealed class IntakeProposal
     {
-        internal IntakeProposal(ProducerSummary producer, ItemSummary item, bool newPayload, EvidenceGap gap, int samples) { Producer = producer; Item = item; NewPayload = newPayload; Gap = gap; Samples = samples; }
+        internal IntakeProposal(ProducerSummary producer, ItemSummary item, bool newPayload, EvidenceGap gap, int samples,
+            ItemUse addedUse, long? addedUseOrdinal)
+        { Producer = producer; Item = item; NewPayload = newPayload; Gap = gap; Samples = samples;
+            AddedUse = addedUse; AddedUseOrdinal = addedUseOrdinal; }
         public ProducerSummary Producer { get; }
-        // [Constraint] the item after this intake: a new occurrence, or an existing one with one more use appended.
+        // [Constraint] the item header after this intake; a proposal carries only its new use, never the old use set.
         public ItemSummary Item { get; }
+        public ItemUse AddedUse { get; }
+        // [Constraint] original zero-based position within this exact parent; null when no use is added.
+        public long? AddedUseOrdinal { get; }
         // [Constraint] true only for a new occurrence: the payload is written and its bytes counted once; a use added
         //   to a recorded occurrence writes and charges nothing.
         public bool NewPayload { get; }
