@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
+using System.Threading.Tasks;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
 using Xunit;
@@ -11,6 +12,65 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 {
     public sealed class BoundedHistoryReadUnitTest
     {
+        [Fact]
+        public void ReleasingAnActingRead_KeepsItsSlotUntilTheCallJoins_ThenAdmitsAHealthySuccessor()
+        {
+            using (var test = new BoundedReadCase(scans: 1))
+            using (var entered = new ManualResetEventSlim(false))
+            using (var release = new ManualResetEventSlim(false))
+            {
+                TimeSpan watchdog = TimeSpan.FromSeconds(20);
+                var selection = ExecutionReadSelection.ForCommandSequence(1);
+                var quantum = new ExecutionReadWorkBudget(HistoryFormat.ChunkPayloadMax + HistoryFormat.ChunkHeaderBytes, 1);
+                test.Seed(HistorySpecimen.ActivationDelta(test.Binding, "acting"), new HistoryDelta(null,
+                    ReadHistoryValues.Command(test.Binding, 1, "line", 2, new string('x', 400000)), 1, null, null, null));
+                ReadExecutionResult first = test.Read(selection, work: quantum);
+                Assert.Equal(ReadExecutionStatus.Scanning, first.Status);
+                int deliveries = 0;
+                test.Store.DuringFrameRead = () =>
+                {
+                    if (Interlocked.Increment(ref deliveries) != 1) return;
+                    entered.Set();
+                    if (!release.Wait(watchdog)) throw new InvalidOperationException("controlled frame read was not released");
+                };
+                Task<ReadExecutionResult> acting = null;
+                Exception primary = null;
+                try
+                {
+                    acting = Task.Run(() => test.Read(selection, first.Progress.Continuation, work: quantum));
+                    Assert.True(entered.Wait(watchdog), "resumed read never reached the received store");
+                    test.Reader.ReleaseRead(first.Progress.Continuation);
+                    test.Reader.ReleaseRead(first.Progress.Continuation);
+                    ReadExecutionResult pressure = test.Read(ExecutionReadSelection.ForSummary());
+                    Assert.Equal(ReadExecutionStatus.Unavailable, pressure.Status);
+                    Assert.Equal(ReadUnavailableReason.ReaderCapacity, pressure.Unavailable);
+                    Assert.Null(pressure.Page); Assert.Null(pressure.Progress);
+                    Assert.False(acting.IsCompleted);
+                }
+                catch (Exception failure) { primary = failure; throw; }
+                finally
+                {
+                    release.Set();
+                    try
+                    {
+                        if (acting != null && !acting.Wait(watchdog)) throw new InvalidOperationException("owned frame read did not join after release");
+                    }
+                    catch (Exception cleanup)
+                    {
+                        if (primary != null) throw new AggregateException("read cleanup failed beside the original assertion", primary, cleanup);
+                        throw;
+                    }
+                    finally { test.Store.DuringFrameRead = null; }
+                }
+                Assert.Null(acting.Result.Page);
+                Assert.Equal(ReadExecutionStatus.StaleContinuation, test.Read(selection, first.Progress.Continuation, work: quantum).Status);
+                ReadExecutionResult successor = test.Finish(selection, work: quantum);
+                Assert.Equal(ReadExecutionStatus.Ready, successor.Status);
+                Assert.Equal(400000, successor.Page.Commands.Items[0].Admission.Meaning.OriginalTarget.Length);
+                Assert.Equal(0, test.Store.Commits);
+            }
+        }
+
         [Fact]
         public void ForeignOwnerCursors_CannotResumeOrReleaseAnOriginalOwnersScan_AndBothOwnersStillFinish()
         {
