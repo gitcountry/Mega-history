@@ -124,22 +124,39 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         {
             using (var f = new CodecBundle(Bytes(FoundationVector)))
             {
-                FoundationAnswer answer = f.Header(); Assert.Equal(PublicationReadStatus.Found, answer.Status); Assert.Equal(ContentKind.Success, answer.Header.Content);
-                Assert.Equal("x", answer.Header.Spine.ExecutionId); Assert.Null(answer.Header.Spine.Terminal); Assert.Null(answer.Header.Counts.Jobs); Assert.Equal(0, answer.Header.Counts.Triggers);
-                Assert.Equal(PublicationPageStatus.Missing, f.Page(answer.Header.Publication, PublishedReviewList.Jobs).Status);
-                PublicationPageAnswer triggers = f.Page(answer.Header.Publication, PublishedReviewList.Triggers); Assert.Equal(PublicationPageStatus.Page, triggers.Status); Assert.Empty(triggers.Page.Triggers);
+                FoundationAnswer answer = f.Header();
+                PublicationReadCursor issued = answer.Progress?.Continuation;
+                try
+                {
+                    Assert.Equal(PublicationReadStatus.Found, answer.Status); Assert.Equal(ContentKind.Success, answer.Header.Content);
+                    Assert.Equal("x", answer.Header.Spine.ExecutionId); Assert.Null(answer.Header.Spine.Terminal); Assert.Null(answer.Header.Counts.Jobs); Assert.Equal(0, answer.Header.Counts.Triggers);
+                    PublicationPageAnswer jobs = f.Page(answer.Header.Publication, PublishedReviewList.Jobs);
+                    issued = jobs.Progress?.Continuation ?? jobs.Page?.Continuation ?? issued;
+                    Assert.Equal(PublicationPageStatus.Missing, jobs.Status);
+                    PublicationPageAnswer triggers = f.Page(answer.Header.Publication, PublishedReviewList.Triggers);
+                    issued = triggers.Progress?.Continuation ?? triggers.Page?.Continuation ?? issued;
+                    Assert.Equal(PublicationPageStatus.Page, triggers.Status); Assert.Empty(triggers.Page.Triggers);
+                }
+                finally { f.Store.ReleasePublicationRead(issued); }
             }
             byte[] original = OriginalNullRows.Foundation();
             using (var f = new CodecBundle(original))
             {
-                FoundationAnswer found = f.Header(); Assert.Equal(PublicationReadStatus.Found, found.Status);
-                PublicationRef publication = found.Header.Publication;
-                Assert.Equal(1, publication.BundleEncoding); Assert.Equal(OriginalNullRows.ManifestDigest, publication.ManifestDigest);
-                Assert.Equal(original.Length, publication.FoundationFile.Length); Assert.Equal(SealedSourceValues.Sha(original), publication.FoundationFile.Sha256);
-                Assert.Null(found.Header.Spine); Assert.Null(found.Header.Source); Assert.Null(found.Header.Execution);
-                Assert.Equal(1L, found.Header.Counts.Timeline); Assert.Equal(4L, found.Header.Counts.Index);
-                Assert.Equal(1L, found.Header.Counts.Jobs); Assert.Equal(1L, found.Header.Counts.Triggers); Assert.Equal(1L, found.Header.Counts.Gaps);
-                Assert.Null(found.Header.Counts.CoverageLimits);
+                FoundationAnswer found = f.Header();
+                PublicationReadCursor headerCursor = found.Progress?.Continuation;
+                PublicationRef publication = null;
+                try
+                {
+                    Assert.Equal(PublicationReadStatus.Found, found.Status);
+                    publication = found.Header.Publication;
+                    Assert.Equal(1, publication.BundleEncoding); Assert.Equal(OriginalNullRows.ManifestDigest, publication.ManifestDigest);
+                    Assert.Equal(original.Length, publication.FoundationFile.Length); Assert.Equal(SealedSourceValues.Sha(original), publication.FoundationFile.Sha256);
+                    Assert.Null(found.Header.Spine); Assert.Null(found.Header.Source); Assert.Null(found.Header.Execution);
+                    Assert.Equal(1L, found.Header.Counts.Timeline); Assert.Equal(4L, found.Header.Counts.Index);
+                    Assert.Equal(1L, found.Header.Counts.Jobs); Assert.Equal(1L, found.Header.Counts.Triggers); Assert.Equal(1L, found.Header.Counts.Gaps);
+                    Assert.Null(found.Header.Counts.CoverageLimits);
+                }
+                finally { f.Store.ReleasePublicationRead(headerCursor); }
                 foreach (PublishedReviewList list in new[] { PublishedReviewList.Timeline, PublishedReviewList.Jobs, PublishedReviewList.Triggers, PublishedReviewList.Gaps })
                 {
                     PublicationPageAnswer page = f.Page(publication, list);
@@ -191,7 +208,10 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                     }
                 }
                 finally { f.Store.ReleasePublicationRead(indexCursor); }
-                Assert.Equal(SealedSourceValues.Sha(original), f.Read().Publication.FoundationFile.Sha256);
+                PublicationAnswer reread = f.Read();
+                PublicationReadCursor rereadCursor = reread.Progress?.Continuation;
+                try { Assert.Equal(SealedSourceValues.Sha(original), reread.Publication.FoundationFile.Sha256); }
+                finally { f.Store.ReleasePublicationRead(rereadCursor); }
             }
         }
 
