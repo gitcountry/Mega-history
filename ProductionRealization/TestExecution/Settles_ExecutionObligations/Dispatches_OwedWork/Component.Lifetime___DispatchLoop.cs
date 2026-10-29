@@ -171,12 +171,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             try { routes = _recovery.ReadRetainedBindings(); }
             catch (Exception) { census.Unclean(); return default(ImmutableArray<ExecutionBinding>); }
             if (routes.IsDefault) { census.Unclean(); return routes; }
+            census.BeginRouteObservation();
             for (int i = 0; i < routes.Length; i++)
             {
                 if (routes[i] == null) { census.Unclean(); return default(ImmutableArray<ExecutionBinding>); }
-                string key = Key(routes[i]);
-                for (int j = 0; j < i; j++)
-                    if (Key(routes[j]) == key) { census.Unclean(); return default(ImmutableArray<ExecutionBinding>); }
+                if (!census.ObserveRoute(Key(routes[i]))) { census.Unclean(); return default(ImmutableArray<ExecutionBinding>); }
             }
             return routes;
         }

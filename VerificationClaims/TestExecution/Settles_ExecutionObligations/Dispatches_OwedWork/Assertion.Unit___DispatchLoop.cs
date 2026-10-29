@@ -312,6 +312,24 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         [Fact]
+        public void DuplicateAliasRoutes_AreUnestablished_AndAValidLaterSnapshotMakesHealthyProgress()
+        {
+            bool healthy = false;
+            _recovery.OnReadRetained = () => healthy ? _recovery.Retained
+                : ImmutableArray.Create(Binding("exec-a"), Binding("EXEC-A"));
+            _recovery.Retained = ImmutableArray.Create(Binding("exec-a"));
+            _recovery.OnReconcile = reconcile => { _recovery.Retained = ImmutableArray<ExecutionBinding>.Empty; return Answer(ReconcileStatus.Settled); };
+            DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, due =>
+            {
+                if (!healthy) { Assert.Equal(TimeSpan.FromSeconds(5), due); Assert.Empty(Reconciled()); healthy = true; }
+                return true;
+            });
+            Assert.Equal(DispatchExit.Idle, result.Exit);
+            Assert.Equal(new[] { "exec-a" }, Reconciled());
+            Assert.Equal(0, result.LastSweepPending);
+        }
+
+        [Fact]
         public void CompleteSweep_RefusedRecovery_AnswersUnavailable_AndALaterTriggerCanSettle()
         {
             FailedCompleteSweep(() => Answer(ReconcileStatus.Refused));
