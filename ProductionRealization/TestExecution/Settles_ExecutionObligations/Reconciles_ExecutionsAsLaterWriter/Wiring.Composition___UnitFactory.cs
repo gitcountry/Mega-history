@@ -17,9 +17,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     public static class UnitFactory
     {
         // [Constraint] the later-writer reconciliation, offered as the box's recovery.
-        public static IRecovery Create(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget)
+        public static IRecovery Create(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, int activeBindingCapacity)
         {
-            return new LaterWriterReconciliation(authority, recovery, history, intake, jobs, finalization, evidence, video, publication, temporaryFrames, processes, observation, time, readPageBudget, readWorkBudget, inventoryPageBudget, inventoryWorkBudget);
+            return new LaterWriterReconciliation(authority, recovery, history, intake, jobs, finalization, evidence, video, publication, temporaryFrames, processes, observation, time, readPageBudget, readWorkBudget, inventoryPageBudget, inventoryWorkBudget, activeBindingCapacity);
         }
     }
 }

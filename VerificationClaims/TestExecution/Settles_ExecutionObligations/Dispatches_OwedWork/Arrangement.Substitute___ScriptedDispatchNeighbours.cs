@@ -3,8 +3,10 @@
 //   wait the loop arms so a case can release it.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork;
@@ -89,6 +91,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private readonly DispatchJournal _journal;
         internal ScriptedRecovery(DispatchJournal journal) { _journal = journal; }
         internal Func<ReconcileRequest, ReconcileAnswer> OnReconcile { get; set; }
+        internal Func<ImmutableArray<ExecutionBinding>> OnReadRetained { get; set; }
+        internal ImmutableArray<ExecutionBinding> Retained { get; set; } = ImmutableArray<ExecutionBinding>.Empty;
         internal List<ReconcileRequest> Requests { get; } = new List<ReconcileRequest>();
 
         public ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation)
@@ -97,6 +101,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _journal.Add("Reconcile " + request.Binding.ExecutionId);
             return OnReconcile(request);
         }
+
+        public ImmutableArray<ExecutionBinding> ReadRetainedBindings() { return OnReadRetained == null ? Retained : OnReadRetained(); }
     }
 
     internal sealed class ScriptedExclusion : IDispatchExclusion

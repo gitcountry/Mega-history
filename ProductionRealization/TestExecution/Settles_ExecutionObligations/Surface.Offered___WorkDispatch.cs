@@ -40,11 +40,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public interface IWorkDispatch
     {
-        // [Constraint] RunDispatch [REQ-028, REQ-017]: Census owed handoff work under the Run and Waiter exclusions,
-        //   reconcile each execution and exit after the idle bound; the census is a catalog traversal, and only a
-        //   complete clean one (TraversalComplete) lets the idle bound start, while a Partial census retries. The
-        //   Waiter holder owns the discovery of every kick that coalesced on it: it leaves without Run only after
-        //   closing Waiter and then completing a fresh census that lists no owed product work. No permanent service.
+        // [Constraint] RunDispatch [REQ-028, REQ-017]: Traverse owed work in finite ordinal catalog windows under Run
+        //   and Waiter exclusions; service every route retained by the recovery owner. One candidate attempt per
+        //   complete monotone sweep; a window never caps membership. Genuine Pending, Busy and transient pressure
+        //   keep bounded backoff. Partial, failed or unread discovery retries and never establishes clean idle.
+        //   After a complete sweep and held-route service, Refused, null or thrown reconciliation with no positive
+        //   retry reason answers Unavailable; durable work stays owed for a later trigger. Idle requires the whole
+        //   fresh no-product traversal after IdleBound. The Waiter holder owns every coalesced kick: after closing
+        //   Waiter it leaves without Run only after a complete fresh census lists no owed product work. No permanent
+        //   service or pending-work expiry. Summary counts are observations, never work settlement or native release.
         DispatchSummary RunDispatch(RunDispatchRequest request, CancellationToken cancellation);
     }
 }

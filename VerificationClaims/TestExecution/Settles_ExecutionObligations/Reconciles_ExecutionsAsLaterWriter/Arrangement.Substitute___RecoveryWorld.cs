@@ -173,8 +173,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal LaterWriterReconciliation Subject()
         {
-            return new LaterWriterReconciliation(Authority, Recovery, History, Intake, Jobs, Finalization, Inventory, Video, Publication, Frames, Processes, Observation, SubjectClock, PageBudget, WorkBudget, InventoryPageBudget, InventoryWorkBudget);
+            return new LaterWriterReconciliation(Authority, Recovery, History, Intake, Jobs, Finalization, Inventory, Video, Publication, Frames, Processes, Observation, SubjectClock, PageBudget, WorkBudget, InventoryPageBudget, InventoryWorkBudget, ActiveBindingCapacity);
         }
+
+        internal int ActiveBindingCapacity { get; set; } = 4;
 
         internal ExecutionReadPageBudget PageBudget { get; } = new ExecutionReadPageBudget(1, 64 * 1024);
         internal ExecutionReadWorkBudget WorkBudget { get; } = new ExecutionReadWorkBudget(1024 * 1024, 64);

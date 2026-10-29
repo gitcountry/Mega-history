@@ -15,12 +15,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         // [Constraint] the caller-side kick with its retirement (one KickTenure), and the worker-side dispatch loop
         //   with its dispatch exclusion Adapter and its own run and census State. The independent launch reaches only
         //   the kick.
-        public static void Create(IRecovery recovery, IInvocationRead invocations, IEvidenceRead evidence, IPublicationRead publication, IIndependentLaunch independentLaunch, string dispatchExclusionDirectory, WorkerLaunchTerms worker, TimeProvider time, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch)
+        public static void Create(IRecovery recovery, IInvocationRead invocations, IEvidenceRead evidence, IPublicationRead publication, IIndependentLaunch independentLaunch, string dispatchExclusionDirectory, WorkerLaunchTerms worker, TimeProvider time, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget, int dispatchWindowItems, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch)
         {
             KickTenure tenure = new KickTenure(independentLaunch, worker, time);
             kick = tenure;
             kickRetirement = tenure;
-            dispatch = new DispatchLoop(recovery, invocations, evidence, publication, new DispatchExclusion(dispatchExclusionDirectory, time), new DispatchRun(), new CensusTally(), time, inventoryPageBudget, inventoryWorkBudget, publicationWorkBudget);
+            dispatch = new DispatchLoop(recovery, invocations, evidence, publication, new DispatchExclusion(dispatchExclusionDirectory, time), new DispatchRun(), new CensusTally(), time, inventoryPageBudget, inventoryWorkBudget, publicationWorkBudget, dispatchWindowItems);
         }
     }
 }

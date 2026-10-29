@@ -48,7 +48,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _recovery.OnReconcile = r => Answer(ReconcileStatus.Settled);
         }
 
-        private DispatchLoop Loop() { return new DispatchLoop(_recovery, _catalog, _inventory, _publication, _exclusion, new DispatchRun(), new CensusTally(), _clock, _inventoryPages, _inventoryWork, _publicationWork); }
+        private DispatchLoop Loop(int window = 256) { return new DispatchLoop(_recovery, _catalog, _inventory, _publication, _exclusion, new DispatchRun(), new CensusTally(), _clock, _inventoryPages, _inventoryWork, _publicationWork, window); }
 
         private static ExecutionBinding Binding(string executionId) { return new ExecutionBinding(Root, executionId, "activation-1"); }
 
@@ -82,6 +82,321 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         private static PublicationAnswer Published(ExecutionBinding binding, string digest)
         { return new PublicationAnswer(PublicationReadStatus.Found, new PublicationRef(binding.ExecutionId, "namespace-1", digest,
             new PublishedFile("foundation", 1, new string('a', 64)), 1, 4), null, null, PublicationReadIssue.None); }
+
+        [Fact]
+        public void ManyWindows_ReachLateHealthyWork_AfterEarlierRefusals_WithoutCappingMembership()
+        {
+            string[] ids = Enumerable.Range(1, 9).Select(number => "exec-" + number.ToString("D2")).ToArray();
+            foreach (string id in ids) _state[id] = "owed";
+            _catalog.OnEnumerate = read =>
+            {
+                int from = read.Continuation == null ? 0 : Array.IndexOf(ids, read.Continuation.AfterKey) + 1;
+                string[] items = ids.Skip(from).Take(2).ToArray();
+                CatalogContinuation next = from + items.Length == ids.Length ? null : new CatalogContinuation(Root, null,
+                    items.Last(), read.MaxItems, read.MaxBytes, true, true);
+                return Page(items, next);
+            };
+            _recovery.OnReconcile = reconcile =>
+            {
+                if (reconcile.Binding.ExecutionId != "exec-09") return Answer(ReconcileStatus.Refused);
+                _state["exec-09"] = "done";
+                return Answer(ReconcileStatus.Settled);
+            };
+            DispatchSummary result = Drive(Loop(2), Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
+            Assert.Equal("done", _state["exec-09"]);
+            Assert.Equal(ids, Reconciled());
+            Assert.Equal(5, _catalog.Requests.Count);
+            Assert.All(_catalog.Requests, read => Assert.Equal(2, read.MaxItems));
+            Assert.Equal(DispatchExit.Unavailable, result.Exit);
+            Assert.Equal(9, result.Reconciled);
+            Assert.Equal(8, result.LastSweepPending);
+            Assert.All(ids.Take(8), id => Assert.Equal("owed", _state[id]));
+        }
+
+        [Fact]
+        public void DamagedEmptyWindows_AdvanceBeyondGoodItems_RejectALateAlias_AndReachHealthyWork()
+        {
+            _state["exec-a"] = "owed";
+            _state["exec-z"] = "owed";
+            int phase = 0, a = 0;
+            _catalog.OnEnumerate = read =>
+            {
+                string after = read.Continuation == null ? null : read.Continuation.AfterKey;
+                if (phase != 0)
+                    return after == null ? Page(new[] { "exec-a", "exec-m" }, new CatalogContinuation(Root, null,
+                        "exec-m", read.MaxItems, read.MaxBytes, true, true)) : Page(new[] { "exec-z" }, null);
+                string[] items = after == null ? new[] { "exec-a" } : after == "exec-b" ? new string[0]
+                    : after == "exec-d" ? new[] { "EXEC-A", "exec-f" } : new[] { "exec-m", "exec-z" };
+                string next = after == null ? "exec-b" : after == "exec-b" ? "exec-d" : after == "exec-d" ? "exec-g" : null;
+                return new EnumerateResult(EnumerateStatus.Partial, items.Select(id => new CatalogItem(Binding(id), null)).ToImmutableArray(),
+                    false, next == null ? null : new CatalogContinuation(Root, null, next, read.MaxItems, read.MaxBytes, true, false),
+                    ImmutableArray.Create(next ?? "exec-zz-damaged"));
+            };
+            _recovery.OnReconcile = reconcile =>
+            {
+                if (reconcile.Binding.ExecutionId.Equals("exec-a", StringComparison.OrdinalIgnoreCase) && ++a == 1)
+                    return Answer(ReconcileStatus.Pending, ReconcilePending.JobsPending);
+                _state[reconcile.Binding.ExecutionId.ToLowerInvariant()] = "done";
+                return Answer(ReconcileStatus.Settled);
+            };
+            DispatchSummary result = Drive(Loop(2), Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, due =>
+            {
+                if (phase == 0)
+                {
+                    Assert.Equal(TimeSpan.FromSeconds(5), due);
+                    Assert.Equal("done", _state["exec-z"]);
+                    Assert.Equal(1, a);
+                    Assert.Equal(4, _catalog.Requests.Count);
+                    phase = 1;
+                }
+                return true;
+            });
+            Assert.Equal(DispatchExit.Idle, result.Exit);
+            Assert.Equal(new[] { "exec-a", "exec-z", "exec-a" }, Reconciled());
+            Assert.Equal(0, result.LastSweepPending);
+            Assert.Equal("done", _state["exec-a"]);
+        }
+
+        [Fact]
+        public void InitialHeldMarker_SurvivesClearanceAndSlotReuse_UntilItsLateCatalogOccurrence()
+        {
+            _state["exec-a"] = "owed";
+            _state["exec-z"] = "owed";
+            _recovery.Retained = ImmutableArray.Create(Binding("exec-z"));
+            _recovery.OnReconcile = reconcile =>
+            {
+                if (reconcile.Binding.ExecutionId == "exec-z")
+                {
+                    _recovery.Retained = _recovery.Retained.Where(binding => binding.ExecutionId != "exec-z").ToImmutableArray();
+                    return Answer(ReconcileStatus.Refused);
+                }
+                _recovery.Retained = ImmutableArray.Create(reconcile.Binding);
+                return Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed);
+            };
+            DispatchSummary result = Drive(Loop(2), Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
+            Assert.Equal(new[] { "exec-z", "exec-a" }, Reconciled());
+            Assert.Equal("exec-a", Assert.Single(_recovery.Retained).ExecutionId);
+            Assert.Equal(DispatchExit.Unavailable, result.Exit);
+        }
+
+        [Fact]
+        public void ExceptionalNewHolding_IsFoundByItsOwner_AndServicedOnALaterCallWithoutCatalogMembership()
+        {
+            _state["exec-a"] = "owed";
+            _recovery.OnReconcile = reconcile =>
+            {
+                _recovery.Retained = ImmutableArray.Create(reconcile.Binding);
+                throw new InvalidOperationException("first invocation retained a finding before throwing");
+            };
+            DispatchLoop loop = Loop();
+            Assert.Equal(DispatchExit.Unavailable, Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null).Exit);
+            _state.Clear();
+            _recovery.OnReconcile = reconcile => { _recovery.Retained = ImmutableArray<ExecutionBinding>.Empty; return Answer(ReconcileStatus.Settled); };
+            Assert.Equal(DispatchExit.Idle, Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null).Exit);
+            Assert.Equal(new[] { "exec-a", "exec-a" }, Reconciled());
+            Assert.Empty(_recovery.Retained);
+        }
+
+        [Fact]
+        public void NonadvancingContinuation_StopsTheSweepBeforeAnotherEffect_AndCancellationKeepsCountsUnknown()
+        {
+            _state["exec-a"] = "owed";
+            _catalog.OnEnumerate = read => Page(new[] { "exec-a" }, new CatalogContinuation(Root, null, "exec-a", read.MaxItems, read.MaxBytes, true, true));
+            _recovery.OnReconcile = reconcile => Answer(ReconcileStatus.Pending, ReconcilePending.JobsPending);
+            using (var stop = new CancellationTokenSource())
+            {
+                DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), stop.Token, due =>
+                {
+                    Assert.Equal(new[] { "exec-a" }, Reconciled());
+                    Assert.Equal(2, _catalog.Requests.Count);
+                    stop.Cancel();
+                    return false;
+                });
+                Assert.Equal(DispatchExit.Cancelled, result.Exit);
+                Assert.Null(result.LastSweepPending);
+                Assert.Equal(1, result.Reconciled);
+                Assert.Equal("Close Run", _journal.Entries.Last());
+            }
+        }
+
+        [Fact]
+        public void CancellationBetweenWindows_StartsNoFurtherReadOrEffect_AndLeavesTheSweepUnknown()
+        {
+            using (var stop = new CancellationTokenSource())
+            {
+                _state["exec-a"] = "owed";
+                _catalog.OnEnumerate = read => Page(new[] { "exec-a" }, new CatalogContinuation(Root, null, "exec-a", read.MaxItems, read.MaxBytes, true, true));
+                _recovery.OnReconcile = reconcile => { stop.Cancel(); return Answer(ReconcileStatus.Cancelled); };
+                DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), stop.Token, null);
+                Assert.Equal(DispatchExit.Cancelled, result.Exit);
+                Assert.Single(_catalog.Requests);
+                Assert.Equal(new[] { "exec-a" }, Reconciled());
+                Assert.Null(result.LastSweepPending);
+                Assert.Equal("Close Run", _journal.Entries.Last());
+            }
+        }
+
+        [Fact]
+        public void ObservedCounts_CrossIntRange_AndBecomeUnknownInsteadOfWrappingLong()
+        {
+            Assert.Equal((long)int.MaxValue + 1, DispatchRun.Advance(int.MaxValue));
+            Assert.Equal((long)int.MaxValue + 1, CensusTally.Advance(int.MaxValue));
+            Assert.Equal(long.MaxValue, DispatchRun.Advance(long.MaxValue - 1));
+            Assert.Equal(long.MaxValue, CensusTally.Advance(long.MaxValue - 1));
+            Assert.Null(DispatchRun.Advance(long.MaxValue));
+            Assert.Null(CensusTally.Advance(long.MaxValue));
+            Assert.Null(DispatchRun.Advance(null));
+            Assert.Null(CensusTally.Advance(null));
+        }
+
+        [Fact]
+        public void PartialSweep_RefusedNullOrThrow_RetriesUntilAHealthyCompleteObservation()
+        {
+            for (int mode = 0; mode < 3; mode++)
+            {
+                var test = new DispatchLoopUnitTest();
+                test._state["exec-a"] = "owed";
+                bool healthy = false;
+                test._catalog.OnEnumerate = read => healthy ? Page(new[] { "exec-a" }, null)
+                    : new EnumerateResult(EnumerateStatus.Partial, ImmutableArray.Create(new CatalogItem(Binding("exec-a"), null)), false, null, ImmutableArray.Create("damaged"));
+                int selected = mode;
+                test._recovery.OnReconcile = reconcile =>
+                {
+                    if (!healthy)
+                    {
+                        if (selected == 0) return Answer(ReconcileStatus.Refused);
+                        if (selected == 1) return null;
+                        throw new InvalidOperationException("partial-sweep failure");
+                    }
+                    test._state["exec-a"] = "done";
+                    return Answer(ReconcileStatus.Settled);
+                };
+                DispatchSummary result = test.Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, due =>
+                {
+                    if (!healthy) { Assert.Equal(TimeSpan.FromSeconds(5), due); healthy = true; }
+                    return true;
+                });
+                Assert.Equal(DispatchExit.Idle, result.Exit);
+                Assert.Equal("done", test._state["exec-a"]);
+                Assert.Equal(new[] { "exec-a", "exec-a" }, test.Reconciled());
+                Assert.Equal(0, result.LastSweepPending);
+            }
+        }
+
+        [Fact]
+        public void MissingOrThrowingHeldRouteObservation_RetriesBeforeCleanIdle_WithoutInventingEmptyState()
+        {
+            foreach (bool throwing in new[] { false, true })
+            {
+                var test = new DispatchLoopUnitTest();
+                bool healthy = false;
+                test._recovery.OnReadRetained = () =>
+                {
+                    if (healthy) return ImmutableArray<ExecutionBinding>.Empty;
+                    if (throwing) throw new InvalidOperationException("route observation failed");
+                    return default(ImmutableArray<ExecutionBinding>);
+                };
+                DispatchSummary result = test.Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, due =>
+                {
+                    if (!healthy) { Assert.Equal(TimeSpan.FromSeconds(5), due); healthy = true; }
+                    return true;
+                });
+                Assert.Equal(DispatchExit.Idle, result.Exit);
+                Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, test._clock.Waits.ToArray());
+                Assert.Equal(0, result.LastSweepPending);
+                Assert.Empty(test.Reconciled());
+            }
+            var invalid = new DispatchLoopUnitTest();
+            Assert.Equal(DispatchExit.Unavailable, invalid.Loop(0).RunDispatch(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None).Exit);
+            Assert.Empty(invalid._journal.Entries);
+        }
+
+        [Fact]
+        public void CompleteSweep_RefusedRecovery_AnswersUnavailable_AndALaterTriggerCanSettle()
+        {
+            FailedCompleteSweep(() => Answer(ReconcileStatus.Refused));
+        }
+
+        [Fact]
+        public void CompleteSweep_NullRecovery_AnswersUnavailable_AndALaterTriggerCanSettle()
+        {
+            FailedCompleteSweep(() => null);
+        }
+
+        [Fact]
+        public void CompleteSweep_ThrowingRecovery_AnswersUnavailable_AndALaterTriggerCanSettle()
+        {
+            FailedCompleteSweep(() => { throw new InvalidOperationException("controlled recovery failure"); });
+        }
+
+        private void FailedCompleteSweep(Func<ReconcileAnswer> failure)
+        {
+            _state["exec-a"] = "owed";
+            _recovery.OnReconcile = reconcile => failure();
+            var request = new RunDispatchRequest(Root, TimeSpan.Zero, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(45), null);
+            DispatchSummary failed = Drive(request, CancellationToken.None, null);
+            Assert.Equal(DispatchExit.Unavailable, failed.Exit);
+            Assert.Equal("owed", _state["exec-a"]);
+            Assert.Equal(new[] { "exec-a" }, Reconciled());
+            Assert.Equal("Close Run", _journal.Entries.Last());
+            _recovery.OnReconcile = reconcile => { _state["exec-a"] = "done"; return Answer(ReconcileStatus.Settled); };
+            DispatchSummary healthy = Drive(request, CancellationToken.None, null);
+            Assert.Equal(DispatchExit.Idle, healthy.Exit);
+            Assert.Equal("done", _state["exec-a"]);
+            Assert.Equal(new[] { "exec-a", "exec-a" }, Reconciled());
+        }
+
+        [Fact]
+        public void RunDispatch_ClosesItsLocks_WhenItsClockObserverFails_WhileAnotherRunProgresses()
+        {
+            var healthy = new DispatchLoopUnitTest();
+            healthy._state["exec-h"] = "owed";
+            healthy._recovery.OnReconcile = reconcile => { healthy._state["exec-h"] = "done"; return Answer(ReconcileStatus.Settled); };
+            var fault = new InvalidOperationException("controlled clock-observer failure");
+            using (var ready = new ManualResetEventSlim(false))
+            using (var resume = new ManualResetEventSlim(false))
+            using (var stop = new CancellationTokenSource())
+            {
+                Task<DispatchSummary> other = Task.Run(() => healthy.Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), stop.Token, due =>
+                {
+                    if (due != TimeSpan.FromSeconds(5)) return true;
+                    ready.Set();
+                    if (!resume.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("the independent run was not released");
+                    return true;
+                }));
+                Exception observed = null;
+                bool completed = false;
+                try
+                {
+                    try
+                    {
+                        Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, due =>
+                        {
+                            if (!ready.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException("the independent run did not enter its backoff");
+                            throw fault;
+                        });
+                    }
+                    catch (Exception error) { observed = error; }
+                    resume.Set();
+                    completed = other.Wait(TimeSpan.FromSeconds(10));
+                }
+                finally
+                {
+                    resume.Set();
+                    stop.Cancel();
+                    if (!other.Wait(TimeSpan.FromSeconds(5))) throw new TimeoutException("the independent controlled run did not join");
+                }
+                Assert.Same(fault, observed);
+                Assert.Equal("Close Run", _journal.Entries.Last());
+                Assert.Equal(1, _journal.Entries.Count(entry => entry == "Close Waiter"));
+                Assert.Equal(1, _journal.Entries.Count(entry => entry == "Close Run"));
+                Assert.True(completed);
+                Assert.Equal(DispatchExit.Idle, other.Result.Exit);
+                Assert.Equal("done", healthy._state["exec-h"]);
+                Assert.Equal(new[] { "exec-h" }, healthy.Reconciled());
+                Assert.Equal("Close Run", healthy._journal.Entries.Last());
+            }
+        }
 
         [Fact]
         public void InventoryScan_KeepsItsOriginalCutAndBudgets_ReleasesBeforeCleanIdle()
@@ -192,23 +507,44 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         // [Constraint] runs the loop on its own thread and releases each wait it arms by advancing the clock past it,
-        //   unless the observer answers false (then the wait stays armed); bounded by a real-time watchdog.
+        //   unless the observer answers false (then the wait stays armed); independently cancels and joins on failure.
         private DispatchSummary Drive(RunDispatchRequest request, CancellationToken token, Func<TimeSpan, bool> onWait) { return Drive(Loop(), request, token, onWait); }
 
         private DispatchSummary Drive(DispatchLoop loop, RunDispatchRequest request, CancellationToken token, Func<TimeSpan, bool> onWait)
         {
-            Task<DispatchSummary> run = Task.Run(() => loop.RunDispatch(request, token));
-            Stopwatch watchdog = Stopwatch.StartNew();
-            while (!run.Wait(5))
+            using (var stop = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
-                TimeSpan due;
-                while (_clock.TryNextWait(out due))
+                Task<DispatchSummary> run = Task.Run(() => loop.RunDispatch(request, stop.Token));
+                Exception primary = null;
+                try
                 {
-                    if (onWait == null || onWait(due)) _clock.Advance(due);
+                    Stopwatch watchdog = Stopwatch.StartNew();
+                    while (!run.Wait(5))
+                    {
+                        TimeSpan due;
+                        while (_clock.TryNextWait(out due))
+                        {
+                            if (onWait == null || onWait(due)) _clock.Advance(due);
+                        }
+                        if (watchdog.Elapsed > TimeSpan.FromSeconds(30)) throw new TimeoutException("the dispatch loop did not finish: " + string.Join(" | ", _journal.Entries));
+                    }
+                    return run.Result;
                 }
-                if (watchdog.Elapsed > TimeSpan.FromSeconds(30)) throw new TimeoutException("the dispatch loop did not finish: " + string.Join(" | ", _journal.Entries));
+                catch (Exception error) { primary = error; throw; }
+                finally
+                {
+                    stop.Cancel();
+                    bool joined;
+                    try { joined = run.Wait(TimeSpan.FromSeconds(5)); }
+                    catch (AggregateException) { joined = true; }
+                    if (!joined)
+                    {
+                        var cleanup = new TimeoutException("the controlled dispatch did not join after cancellation");
+                        if (primary != null) throw new AggregateException(primary, cleanup);
+                        throw cleanup;
+                    }
+                }
             }
-            return run.Result;
         }
 
         private string[] Reconciled() { return _journal.Entries.Where(e => e.StartsWith("Reconcile ")).Select(e => e.Substring(10)).ToArray(); }
@@ -235,7 +571,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
 
-            Assert.True(summary.Exit == DispatchExit.Idle && summary.Reconciled == 4 && summary.StillPending == 0, summary.Exit + " " + summary.Reconciled + " " + summary.StillPending);
+            Assert.True(summary.Exit == DispatchExit.Idle && summary.Reconciled == 4 && summary.LastSweepPending == 0, summary.Exit + " " + summary.Reconciled + " " + summary.LastSweepPending);
             string[] journal = _journal.Entries;
             Assert.Equal(new[] { "Take Waiter Held", "Take Run Held", "Close Waiter", "Reconcile exec-k" }, journal.Take(4).ToArray());
             Assert.Equal("Close Run", journal.Last());
@@ -297,9 +633,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
         }
 
-        // [Constraint] a binding whose answer carries ReleaseOwed is reconciled again on each pass while the worker is
-        //   alive for other reasons (here another execution's product work), even though the census never selects it,
-        //   until its answer no longer carries it; that retained duty itself never brings the backoff.
+        // [Constraint] an actual owner-reported held route is serviced each pass while other product work keeps this
+        //   worker alive, even without catalog selection; its confirmed clearance ends that route's service.
         [Fact]
         public void RunDispatch_ReDrivesRetainedOwnership_OnEachPassWhileTheWorkerIsAlive()
         {
@@ -307,35 +642,37 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             int kicked = 0, owed = 0;
             _recovery.OnReconcile = r =>
             {
-                if (r.Binding.ExecutionId == "exec-k") return ++kicked <= 2 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
+                if (r.Binding.ExecutionId == "exec-k")
+                {
+                    _recovery.Retained = ++kicked <= 2 ? ImmutableArray.Create(r.Binding) : ImmutableArray<ExecutionBinding>.Empty;
+                    return kicked <= 2 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
+                }
                 if (++owed == 1) return Answer(ReconcileStatus.Pending, ReconcilePending.JobsPending);
                 _state["exec-a"] = "done";
                 return Answer(ReconcileStatus.Settled);
             };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
-            Assert.True(summary.Exit == DispatchExit.Idle && summary.StillPending == 0, summary.Exit + " " + summary.StillPending);
+            Assert.True(summary.Exit == DispatchExit.Idle && summary.LastSweepPending == 0, summary.Exit + " " + summary.LastSweepPending);
             Assert.Equal(new[] { "exec-k", "exec-a", "exec-k", "exec-a", "exec-k" }, Reconciled());
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
         }
 
         // [Constraint] a release that never confirms does not keep the worker: with nothing else to do it is re-driven
         //   once in the pass, then the run takes the ordinary idle course (IdleBound, a clean census) and exits Idle,
-        //   closing Run last and disclosing the retained duty in StillPending.
+        //   closing Run last and disclosing the retained duty in LastSweepPending.
         [Fact]
         public void RunDispatch_ExitsIdle_DisclosingAReleaseThatNeverConfirms()
         {
-            _recovery.OnReconcile = r => Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed);
+            _recovery.OnReconcile = r => { _recovery.Retained = ImmutableArray.Create(r.Binding); return Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed); };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
-            Assert.True(summary.Exit == DispatchExit.Idle && summary.StillPending == 1 && summary.Reconciled == 2, summary.Exit + " " + summary.StillPending + " " + summary.Reconciled);
+            Assert.True(summary.Exit == DispatchExit.Idle && summary.LastSweepPending == 1 && summary.Reconciled == 2, summary.Exit + " " + summary.LastSweepPending + " " + summary.Reconciled);
             Assert.Equal(new[] { "exec-k", "exec-k" }, Reconciled());
             Assert.Equal(new[] { Idle }, _clock.Waits.ToArray());
             Assert.Equal("Close Run", _journal.Entries.Last());
         }
 
-        // [Constraint] a known retained route survives a throwing retry while another binding progresses: the kicked
-        //   binding answers ReleaseOwed, its re-drive throws during the first pass (route kept, though its product work
-        //   is now refused), and it is serviced again on the next pass, whose answer without ReleaseOwed (actual
-        //   retirement) clears it: the run ends Idle with nothing pending.
+        // [Constraint] a known held route survives a throwing retry while another binding remains positively Pending;
+        //   the owner's later snapshot confirms clearance and both bindings then reach healthy completion.
         [Fact]
         public void RunDispatch_KeepsARetainedRouteAcrossAThrowingRetry_UntilRetirementClearsIt()
         {
@@ -345,17 +682,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             {
                 if (r.Binding.ExecutionId == "exec-k")
                 {
-                    if (++kicked == 1) return Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed);
+                    if (++kicked == 1) { _recovery.Retained = ImmutableArray.Create(r.Binding); return Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed); }
                     if (kicked == 2) throw new InvalidOperationException("retry fault");
+                    _recovery.Retained = ImmutableArray<ExecutionBinding>.Empty;
                     return Answer(ReconcileStatus.Settled);
                 }
-                if (++owed == 1) return Answer(ReconcileStatus.Pending, ReconcilePending.JobsPending);
+                if (++owed <= 2) return Answer(ReconcileStatus.Pending, ReconcilePending.JobsPending);
                 _state["exec-a"] = "done";
                 return Answer(ReconcileStatus.Settled);
             };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
-            Assert.True(summary.Exit == DispatchExit.Idle && summary.StillPending == 0, summary.Exit + " " + summary.StillPending);
-            Assert.Equal(new[] { "exec-k", "exec-a", "exec-k", "exec-a", "exec-k" }, Reconciled());
+            Assert.True(summary.Exit == DispatchExit.Idle && summary.LastSweepPending == 0, summary.Exit + " " + summary.LastSweepPending);
+            Assert.Equal(new[] { "exec-k", "exec-a", "exec-k", "exec-a", "exec-k", "exec-a" }, Reconciled());
         }
 
         // [Constraint] a retained route outlives the RunDispatch call that learned it: a second call on the same loop
@@ -365,15 +703,19 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         public void RunDispatch_ServicesAnEarlierCallsRetainedRoute_InTheNextCall()
         {
             int kicked = 0;
-            _recovery.OnReconcile = r => ++kicked <= 3 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
+            _recovery.OnReconcile = r =>
+            {
+                _recovery.Retained = ++kicked <= 4 ? ImmutableArray.Create(r.Binding) : ImmutableArray<ExecutionBinding>.Empty;
+                return kicked <= 4 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
+            };
             DispatchLoop loop = Loop();
             DispatchSummary first = Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
-            Assert.True(first.Exit == DispatchExit.Idle && first.StillPending == 1, "first: " + first.Exit + " " + first.StillPending);
+            Assert.True(first.Exit == DispatchExit.Idle && first.LastSweepPending == 1, "first: " + first.Exit + " " + first.LastSweepPending);
             DispatchSummary second = Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
-            Assert.True(second.Exit == DispatchExit.Idle && second.StillPending == 1 && second.Reconciled == 1, "second: " + second.Exit + " " + second.StillPending + " " + second.Reconciled);
+            Assert.True(second.Exit == DispatchExit.Idle && second.LastSweepPending == 1 && second.Reconciled == 2, "second: " + second.Exit + " " + second.LastSweepPending + " " + second.Reconciled);
             DispatchSummary third = Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
-            Assert.True(third.Exit == DispatchExit.Idle && third.StillPending == 0 && third.Reconciled == 1, "third: " + third.Exit + " " + third.StillPending + " " + third.Reconciled);
-            Assert.Equal(new[] { "exec-k", "exec-k", "exec-k", "exec-k" }, Reconciled());
+            Assert.True(third.Exit == DispatchExit.Idle && third.LastSweepPending == 0 && third.Reconciled == 1, "third: " + third.Exit + " " + third.LastSweepPending + " " + third.Reconciled);
+            Assert.Equal(new[] { "exec-k", "exec-k", "exec-k", "exec-k", "exec-k" }, Reconciled());
         }
 
         // [Constraint] a Refused binding is not reconciled again in the run and cannot keep the worker, though its
@@ -384,8 +726,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _state["exec-a"] = "owed";
             _recovery.OnReconcile = r => Answer(ReconcileStatus.Refused);
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
-            Assert.Equal(DispatchExit.Idle, summary.Exit);
-            Assert.Equal(0, summary.StillPending);
+            Assert.Equal(DispatchExit.Unavailable, summary.Exit);
+            Assert.Equal(1, summary.LastSweepPending);
             Assert.Equal(new[] { "exec-a" }, Reconciled());
         }
 
@@ -421,9 +763,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(_recovery.Requests.Count == 1 && _recovery.Requests[0].Cut.Bound == TimeSpan.FromSeconds(90), "attempt cut");
         }
 
-        // [Constraint] an attempt that throws is that binding's failure: the run is not unwound, the binding is not
-        //   retried in the run though its handoff still names owed work, it counts in StillPending, the other bindings
-        //   are still worked, and the run exits Idle with Waiter and Run each closed once.
+        // [Constraint] a throwing candidate does not unwind the sweep or hide its owed duty. Other candidates are
+        //   still worked; without a positive retry reason the complete sweep exits Unavailable, closing each hold.
         [Fact]
         public void RunDispatch_RecordsAThrowingAttemptAsThatBindingsFailure_WithoutUnwindingTheRun()
         {
@@ -436,7 +777,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 return Answer(ReconcileStatus.Settled);
             };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
-            Assert.True(summary.Exit == DispatchExit.Idle && summary.StillPending == 1, summary.Exit + " " + summary.StillPending);
+            Assert.True(summary.Exit == DispatchExit.Unavailable && summary.LastSweepPending == 1, summary.Exit + " " + summary.LastSweepPending);
             Assert.Equal(new[] { "exec-a", "exec-b" }, Reconciled());
             Assert.Equal(1, _journal.Entries.Count(e => e == "Close Waiter"));
             Assert.Equal(1, _journal.Entries.Count(e => e == "Close Run"));
@@ -502,7 +843,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 test._recovery.OnReconcile = r =>
                 {
                     if (ReferenceEquals(r.Binding, listed)) { listedDone = true; return Answer(ReconcileStatus.Settled); }
-                    return ++kicked == 1 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
+                    test._recovery.Retained = ++kicked == 1 ? ImmutableArray.Create(r.Binding) : ImmutableArray<ExecutionBinding>.Empty;
+                    return kicked == 1 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
                 };
                 test.Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding(Root, "exec-1", "activation-1")), CancellationToken.None, null);
                 string[] reconciled = test._recovery.Requests.Select(r => r.Binding.Root.Identity + "/" + r.Binding.ExecutionId + "/" + r.Binding.ActivationId).ToArray();
@@ -537,13 +879,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             int calls = 0;
             _recovery.OnReconcile = r =>
             {
-                if (++calls == 1) return Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed);
+                if (++calls == 1) { _recovery.Retained = ImmutableArray.Create(r.Binding); return Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed); }
+                _recovery.Retained = ImmutableArray<ExecutionBinding>.Empty;
                 _state["execution-1"] = "done";
                 return Answer(ReconcileStatus.Settled);
             };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("EXECUTION-1")), CancellationToken.None, null);
             Assert.Equal(DispatchExit.Idle, summary.Exit);
-            Assert.Equal(new[] { "EXECUTION-1", "execution-1" }, Reconciled());
+            Assert.Equal(new[] { "EXECUTION-1", "EXECUTION-1" }, Reconciled());
         }
     }
 }

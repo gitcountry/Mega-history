@@ -160,13 +160,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public sealed class DispatchSummary
     {
-        public DispatchSummary(DispatchExit exit, int reconciled, int stillPending) { Exit = exit; Reconciled = reconciled; StillPending = stillPending; }
+        public DispatchSummary(DispatchExit exit, long? reconciled, long? lastSweepPending) { Exit = exit; Reconciled = reconciled; LastSweepPending = lastSweepPending; }
         public DispatchExit Exit { get; }
-        public int Reconciled { get; }
-        // [Constraint] bindings for which ownership or work remains: the latest answer still kept the worker, a
-        //   retained route (ReleaseOwed) is still known in this process (also from an earlier call), or the attempt
-        //   threw. Never Settled and never Cleanup Observed; cleanup owed alone is not counted (the next census
-        //   selects it).
-        public int StillPending { get; }
+        // [Constraint] cumulative actual reconciliation attempts in this call, including null or thrown replies;
+        //   null once the checked long count overflows. Never a backlog or settlement count.
+        public long? Reconciled { get; }
+        // [Constraint] observed remaining-duty bindings from the latest complete monotone catalog sweep and service
+        //   of all held routes, each once; refused/failed product work and genuinely retained routes count, auxiliary
+        //   cleanup alone does not. Unknown before a sweep completes, while discovery is incomplete or after overflow.
+        //   This observation over time is neither an atomic backlog nor a proof that durable work is settled.
+        public long? LastSweepPending { get; }
     }
 }
