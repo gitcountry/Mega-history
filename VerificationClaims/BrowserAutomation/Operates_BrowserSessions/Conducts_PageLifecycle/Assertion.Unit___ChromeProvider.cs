@@ -160,7 +160,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new MonotonicCut(TimeProvider.System.GetTimestamp(), bound);
         }
 
-        private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200));
+        private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60);
 
         private static BrowserLaunchTerms Terms()
         {
@@ -299,7 +299,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 ProviderObservation blank = page.Observe(new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty), "body *", Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderOperationStatus.Completed, blank.Status);
                 Assert.Equal(Disposition.Absent, Assert.Single(blank.Details).Observation);
-                ScreencastOutcome cast = page.Subscribe(new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200)), Session, Cut(Budget), CancellationToken.None);
+                ScreencastOutcome cast = page.Subscribe(new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60), Session, Cut(Budget), CancellationToken.None);
                 Assert.Equal(ProviderStatus.Done, cast.Status);
                 Assert.Equal(1, ingress.Begins);
                 page.BeginOperationSpan();

@@ -21,7 +21,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
         internal static readonly DateTimeOffset ImageUtc = new DateTimeOffset(2026, 10, 25, 9, 0, 0, TimeSpan.Zero);
         internal static readonly SessionRef Session = new SessionRef(Execution, "session-1", 1);
 
-        internal static FrameBounds Bounds() { return new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100)); }
+        internal static FrameBounds Bounds() { return new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), 60); }
 
         internal static ExecutionBinding Binding() { return Binding("root-1", Execution, Activation); }
 
