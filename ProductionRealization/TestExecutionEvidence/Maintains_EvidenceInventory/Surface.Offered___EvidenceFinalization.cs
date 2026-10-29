@@ -15,7 +15,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         //   digest; a transient read failure answers NotReady(PayloadUnverified) and seals nothing; a definitive
         //   absence or mismatch seals that entry Unavailable with a named ExpectedRecordMissing gap (Incomplete when
         //   its use is Required), never PayloadUnverified forever; freeze the entries, uses, jobs, gaps, completeness,
-        //   series and the execution facts at one history revision into the manifest.
+        //   series and the verified execution summary/exact source pin into the manifest. The seal binds every source
+        //   row; bounded retrieval never substitutes a later history prefix or a partial source for that complete seal.
         SealAnswer SealEvidenceSource(SealRequest request, CancellationToken cancellation);
 
         // [Constraint] RecordCleanup [REQ-007]: Close an auxiliary cleanup duty on the remover's established Removed or

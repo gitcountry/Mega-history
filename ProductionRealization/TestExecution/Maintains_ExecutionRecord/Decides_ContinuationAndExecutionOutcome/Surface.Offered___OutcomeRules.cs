@@ -5,9 +5,14 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
     // [Constraint] Precondition: LifecycleSettings are the activation's frozen, validated settings (SoftFailureMaximum
-    //   0 through 4) and are not interpreted further. A missing (default) Events or Commands array is Refused(Invalid).
+    //   0 through 4) and are not interpreted further. Required lifecycle/command views must be established complete;
+    //   unestablished input is Refused(Invalid), never a partial ledger.
     public interface IOutcomeRules
     {
+        // [Constraint] fold one raw latest distinct command into complete-policy aggregates. The caller supplies
+        //   every latest disposition once and marks Established only after full-prefix validation. This operation
+        //   preserves the fold's query/candidates, never elects a terminal or confers read/write/effect authority.
+        CommandOutcomeView ObserveCommand(CommandOutcomeView prior, CommandDisposition command);
         // [Constraint] Guarantee [REQ-020, REQ-023, REQ-042]: a Blocking Failed or WaitExpired result, and a Neutral
         //   Failed result, stop at once and elect Failed (basis: that command) without using the counter. A
         //   ContinuationPermitted Failed or WaitExpired result is the next soft failure of one execution-wide

@@ -1,4 +1,4 @@
-// ◆ Publication requests, references and the review foundation.
+// ◆ Publication work, immutable failure identity and the existing review row values.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -39,32 +39,26 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         public string Sha256 { get; }
     }
 
-    public sealed class PublicationRef
-    {
-        public PublicationRef(string executionId, string namespaceName, string manifestDigest, string foundationDigest, ImmutableArray<PublishedFile> files)
-        { ExecutionId = executionId; NamespaceName = namespaceName; ManifestDigest = manifestDigest; FoundationDigest = foundationDigest; Files = files; }
-        public string ExecutionId { get; }
-        public string NamespaceName { get; }
-        public string ManifestDigest { get; }
-        public string FoundationDigest { get; }
-        public ImmutableArray<PublishedFile> Files { get; }
-    }
-
     public enum PublicationStatus { Completed, Existing, Failed, Incomplete, Uncertain, StaleAuthority, Unavailable, Expired, Cancelled }
 
     // [Constraint] SeriesUnreadable: the pinned series positively missing or lost; SeriesMismatch: its sealed bytes
     //   positively changed (a digest mismatch).
     public enum PublicationFailureReason { SourcePayloadLost, SourcePayloadMismatch, SeriesUnreadable, SeriesMismatch }
 
-    // [Constraint] why this sealed source can never be published, as durably recorded in its namespace: the reason and
-    //   the sealed items that a definitive read found absent or changed. Finalization only: the automation outcome and
-    //   the sealed evidence completeness are unchanged by it.
+    // [Constraint] immutable failure header, not its item ledger. ItemCount is null when complete enumeration was not
+    //   retained, never invented zero. Record is qualified only after durable readback; legacy record identity/order
+    //   and format remain original. This finalization failure changes neither automation outcome nor completeness.
     public sealed class PublicationFailure
     {
-        public PublicationFailure(PublicationFailureReason reason, ImmutableArray<EvidenceReference> items, string manifestDigest) { Reason = reason; Items = items; ManifestDigest = manifestDigest; }
+        public PublicationFailure(PublicationFailureReason reason, string manifestDigest, long? itemCount,
+            PublishedFile record, int formatVersion)
+        { Reason = reason; ManifestDigest = manifestDigest; ItemCount = itemCount; Record = record;
+            FormatVersion = formatVersion; }
         public PublicationFailureReason Reason { get; }
-        public ImmutableArray<EvidenceReference> Items { get; }
         public string ManifestDigest { get; }
+        public long? ItemCount { get; }
+        public PublishedFile Record { get; }
+        public int FormatVersion { get; }
     }
 
     public sealed class PublicationResult
@@ -77,24 +71,6 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         public PublicationFailure Failure { get; }
     }
 
-    public sealed class ReadPublicationRequest
-    {
-        public ReadPublicationRequest(ExecutionBinding binding, MonotonicCut cut) { Binding = binding; Cut = cut; }
-        public ExecutionBinding Binding { get; }
-        public MonotonicCut Cut { get; }
-    }
-
-    public enum PublicationReadStatus { Found, Failed, Absent, Incomplete, Unavailable, Expired, Cancelled }
-
-    public sealed class PublicationAnswer
-    {
-        public PublicationAnswer(PublicationReadStatus status, PublicationRef publication, PublicationFailure failure) { Status = status; Publication = publication; Failure = failure; }
-        public PublicationReadStatus Status { get; }
-        public PublicationRef Publication { get; }
-        // [Constraint] the recorded failure when Status is Failed; null otherwise.
-        public PublicationFailure Failure { get; }
-    }
-
     public enum ContentKind { Success, FailureOrInterruption }
 
     // [Constraint] the external test verdict is unavailable here: the pinned FitSharp fixture never reports the page's
@@ -102,8 +78,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
     //   Mega's own outcome, never inferred as that verdict (REQ-019, REQ-042).
     public sealed class ExecutionSpine
     {
-        public ExecutionSpine(string executionId, ExternalReferences externalReferences, TerminalSnapshot terminal, SampleSeriesReference series, FrozenPolicyResolution policy, Completeness completeness, ImmutableArray<string> coverageLimits)
-        { ExecutionId = executionId; ExternalReferences = externalReferences; Terminal = terminal; Series = series; Policy = policy; Completeness = completeness; CoverageLimits = coverageLimits; }
+        public ExecutionSpine(string executionId, ExternalReferences externalReferences, TerminalSnapshot terminal,
+            SampleSeriesReference series, FrozenPolicyResolution policy, Completeness completeness)
+        { ExecutionId = executionId; ExternalReferences = externalReferences; Terminal = terminal; Series = series;
+            Policy = policy; Completeness = completeness; }
         public string ExecutionId { get; }
         public ExternalReferences ExternalReferences { get; }
         // [Constraint] the record's own terminal; its Basis is a typed reference to the command or lifecycle entry of
@@ -117,10 +95,6 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         //   from a failed Invalid (with its reason), Incompatible or Unavailable resolution.
         public FrozenPolicyResolution Policy { get; }
         public Completeness Completeness { get; }
-        // [Constraint] derived from the sealed source alone: the resolution's kind (and Invalid reason) when not
-        //   Resolved, then each sealed gap's kind, source, requirement and interval, in source order; nothing is added
-        //   that the source does not hold.
-        public ImmutableArray<string> CoverageLimits { get; }
     }
 
     public enum TimelineEntryKind { Command, Lifecycle }
@@ -146,7 +120,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
 
     // [Constraint] one sealed entry as review indexes it (REQ-038): type (each use's role), represented time
     //   (Occurrence.Captured), provenance (Producer), integrity (Item length and digest), availability (Payload),
-    //   correlations (each use's command and window; the jobs and triggers that pin it are in ReviewFoundation.Jobs,
+    //   correlations (each use's command and window; the jobs and triggers that pin it are in published Jobs rows,
     //   keyed by Item).
     public sealed class IndexEntry
     {
@@ -161,32 +135,4 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         public bool ReviewCopy { get; }
     }
 
-    public sealed class ReviewFoundation
-    {
-        public ReviewFoundation(ContentKind content, ExecutionSpine spine, ImmutableArray<TimelineEntry> timeline, ImmutableArray<IndexEntry> index, ImmutableArray<SealedJob> jobs, ImmutableArray<TriggerFact> triggers, ImmutableArray<EvidenceGap> gaps, string sourceManifestDigest)
-        { Content = content; Spine = spine; Timeline = timeline; Index = index; Jobs = jobs; Triggers = triggers; Gaps = gaps; SourceManifestDigest = sourceManifestDigest; }
-        public ContentKind Content { get; }
-        public ExecutionSpine Spine { get; }
-        public ImmutableArray<TimelineEntry> Timeline { get; }
-        public ImmutableArray<IndexEntry> Index { get; }
-        // [Constraint] the sealed jobs unchanged (trigger, disposition, verified output, windows with their frames in
-        //   capture order, original producer/class, Missing facts and the bounded attempt summary the seal copied):
-        //   the job-to-trigger-to-window-to-frame links, by
-        //   the same EvidenceReference the index uses. Not a second copy of any payload, and no reread of live
-        //   history: a seal with no summary projects none.
-        public ImmutableArray<SealedJob> Jobs { get; }
-        // [Constraint] the sealed trigger ledger unchanged: every qualifying trigger with its identity, type, time,
-        //   command, effect and the jobs (or the footage gap) for it, including triggers no footage was ever accepted
-        //   for.
-        public ImmutableArray<TriggerFact> Triggers { get; }
-        public ImmutableArray<EvidenceGap> Gaps { get; }
-        public string SourceManifestDigest { get; }
-    }
-
-    public sealed class FoundationAnswer
-    {
-        public FoundationAnswer(PublicationReadStatus status, ReviewFoundation foundation) { Status = status; Foundation = foundation; }
-        public PublicationReadStatus Status { get; }
-        public ReviewFoundation Foundation { get; }
-    }
 }

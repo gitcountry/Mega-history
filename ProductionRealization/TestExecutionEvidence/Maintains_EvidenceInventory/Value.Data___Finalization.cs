@@ -1,4 +1,4 @@
-// ◆ The bound handoff with its derived work, and the sealed manifest.
+// ◆ The bound handoff, its derived work and sealing answers.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -69,10 +69,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     {
         // [Constraint] BoundEpoch: the authority epoch of the grant under which BindHandoff committed (live host, or
         //   exact recovery after a host death).
-        public Handoff(string terminalIdentity, int frozenJobCount, ImmutableArray<OwedWork> work, long revision, long boundEpoch) { TerminalIdentity = terminalIdentity; FrozenJobCount = frozenJobCount; Work = work; Revision = revision; BoundEpoch = boundEpoch; }
+        public Handoff(string terminalIdentity, int frozenJobCount, long revision, long boundEpoch)
+        { TerminalIdentity = terminalIdentity; FrozenJobCount = frozenJobCount; Revision = revision;
+            BoundEpoch = boundEpoch; }
         public string TerminalIdentity { get; }
         public int FrozenJobCount { get; }
-        public ImmutableArray<OwedWork> Work { get; }
         public long Revision { get; }
         public long BoundEpoch { get; }
     }
@@ -113,12 +114,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
 
     public sealed class ManifestEntry
     {
-        public ManifestEntry(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence, ImmutableArray<ItemUse> uses, SealedPayload payload, bool reviewCopy)
-        { Item = item; Producer = producer; Occurrence = occurrence; Uses = uses; Payload = payload; ReviewCopy = reviewCopy; }
+        public ManifestEntry(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence,
+            ItemUseSummary useSummary, SealedPayload payload, bool reviewCopy)
+        { Item = item; Producer = producer; Occurrence = occurrence; UseSummary = useSummary; Payload = payload;
+            ReviewCopy = reviewCopy; }
         public EvidenceReference Item { get; }
         public ProducerRef Producer { get; }
         public SourceOccurrence Occurrence { get; }
-        public ImmutableArray<ItemUse> Uses { get; }
+        public ItemUseSummary UseSummary { get; }
         public SealedPayload Payload { get; }
         // [Constraint] false exactly when the item is eligible for input retirement by the one IRetentionRules
         //   predicate, computed over all its uses and pins at the seal: every use is a VideoInput use (of either
@@ -207,45 +210,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         //   before this field was encoded reads null for the same reason. A found-open attempt's FoundAt stays the
         //   finding, never a death or stop time.
         public AttemptSummary Attempts { get; }
-    }
-
-    // [Constraint] the execution facts frozen into the seal, read once through IExecutionRead at the history revision
-    //   the seal names, so the review never reads a later mutable state.
-    public sealed class SealedExecution
-    {
-        public SealedExecution(long historyRevision, Mega.TestExecution.Maintains_ExecutionRecord.ExternalReferences externalReferences, Mega.TestExecution.Maintains_ExecutionRecord.TerminalSnapshot terminal, ImmutableArray<Mega.TestExecution.Maintains_ExecutionRecord.CommandFact> commands, ImmutableArray<Mega.TestExecution.Maintains_ExecutionRecord.LifecycleFact> events)
-        { HistoryRevision = historyRevision; ExternalReferences = externalReferences; Terminal = terminal; Commands = commands; Events = events; }
-        public long HistoryRevision { get; }
-        public Mega.TestExecution.Maintains_ExecutionRecord.ExternalReferences ExternalReferences { get; }
-        public Mega.TestExecution.Maintains_ExecutionRecord.TerminalSnapshot Terminal { get; }
-        public ImmutableArray<Mega.TestExecution.Maintains_ExecutionRecord.CommandFact> Commands { get; }
-        public ImmutableArray<Mega.TestExecution.Maintains_ExecutionRecord.LifecycleFact> Events { get; }
-    }
-
-    // [Constraint] the immutable sealed source: every fact the review derivation needs (entries with occurrences, uses
-    //   and payload state, jobs with triggers and windows, gaps, completeness, the series and the frozen execution
-    //   facts), persisted inside the inventory record at the seal and never changed afterwards. ManifestDigest covers
-    //   all of it, so a derivation from this value is repeatable and an uncertain publication retry converges on the
-    //   same digest.
-    public sealed class SourceManifest
-    {
-        public SourceManifest(string executionId, string manifestDigest, long inventoryRevision, ImmutableArray<ManifestEntry> entries, ImmutableArray<SealedJob> jobs, ImmutableArray<TriggerFact> triggers, Mega.TestExecution.Maintains_ExecutionRecord.FrozenPolicyResolution policy, SampleSeriesReference series, Completeness completeness, ImmutableArray<EvidenceGap> gaps, SealedExecution execution)
-        { ExecutionId = executionId; ManifestDigest = manifestDigest; InventoryRevision = inventoryRevision; Entries = entries; Jobs = jobs; Triggers = triggers; Policy = policy; Series = series; Completeness = completeness; Gaps = gaps; Execution = execution; }
-        // [Constraint] the trigger ledger frozen at the seal, from the sealed execution facts and the activation's
-        //   frozen policy.
-        public ImmutableArray<TriggerFact> Triggers { get; }
-        // [Constraint] the activation's frozen policy resolution unchanged (kind, digest, terms, reason): the basis of
-        //   the completeness, the ledger and the review's coverage limits.
-        public Mega.TestExecution.Maintains_ExecutionRecord.FrozenPolicyResolution Policy { get; }
-        public string ExecutionId { get; }
-        public string ManifestDigest { get; }
-        public long InventoryRevision { get; }
-        public ImmutableArray<ManifestEntry> Entries { get; }
-        public ImmutableArray<SealedJob> Jobs { get; }
-        public SampleSeriesReference Series { get; }
-        public Completeness Completeness { get; }
-        public ImmutableArray<EvidenceGap> Gaps { get; }
-        public SealedExecution Execution { get; }
     }
 
     public sealed class SealRequest

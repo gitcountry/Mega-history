@@ -10,19 +10,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
     {
         public CommandDecision Admit(CommandsView commands, CutView cut, ProtectedCommandMeaning meaning, EffectiveClassification classification, ObservationTime started)
         {
-            if (commands.Facts.IsDefault || meaning.OriginalFields.IsDefault || commands.Bound <= 0 || !ValidSelection(meaning)) return Refuse(RefusalExplanation.Invalid);
-            int running = 0;
-            for (int i = 0; i < commands.Facts.Length; i++)
+            if (!commands.Established || commands.DistinctCommandCount < 0 || meaning.OriginalFields.IsDefault || commands.Bound <= 0 || !ValidSelection(meaning)) return Refuse(RefusalExplanation.Invalid);
+            int running = Math.Max(0, commands.MaximumSoftFailureCount);
+            CommandFact fact = commands.Candidate;
+            if (fact != null && string.Equals(fact.Admission.Meaning.AuthoredId, meaning.AuthoredId))
             {
-                CommandFact fact = commands.Facts[i];
-                if (fact.SoftFailureCount > running) running = fact.SoftFailureCount;
-                if (!string.Equals(fact.Admission.Meaning.AuthoredId, meaning.AuthoredId)) continue;
                 bool same = SameMeaning(fact.Admission.Meaning, meaning) && fact.Admission.Classification == classification;
                 return same ? Existing(fact) : Refuse(RefusalExplanation.Conflict);
             }
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
             if (cut.TerminalElected) return Refuse(RefusalExplanation.Closed);
-            if (commands.Facts.Length >= commands.Bound) return Refuse(RefusalExplanation.CommandLimitReached);
+            if (commands.DistinctCommandCount >= commands.Bound) return Refuse(RefusalExplanation.CommandLimitReached);
             if (commands.HighWater == long.MaxValue || commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
             long sequence = commands.HighWater + 1;
             CommandReference reference = new CommandReference(commands.ExecutionId, "adm-" + sequence.ToString(CultureInfo.InvariantCulture), sequence);
@@ -33,7 +31,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
 
         public CommandDecision Issue(CommandsView commands, CutView cut, CommandReference command, string attemptId, EffectReason reason, string justification, OperationBinding actual)
         {
-            if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
+            if (!commands.Established || commands.DistinctCommandCount < 0) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
             if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
             ProtectedCommandMeaning meaning = fact.Admission.Meaning;
@@ -60,7 +58,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
 
         public CommandDecision Complete(CommandsView commands, CommandReference command, string attemptId, ObjectiveResult result)
         {
-            if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
+            if (!commands.Established || commands.DistinctCommandCount < 0) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
             if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
             if (result == null || result.Observations == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
@@ -95,7 +93,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
 
         public CommandDecision MarkUncertain(CommandsView commands, CommandReference command, string attemptId, UncertaintyKind kind, CommandObservations observations)
         {
-            if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
+            if (!commands.Established || commands.DistinctCommandCount < 0) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
             if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
             if (kind == UncertaintyKind.None) return Refuse(RefusalExplanation.Invalid);
@@ -146,12 +144,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
         private static CommandFact Find(CommandsView commands, CommandReference command)
         {
             if (command == null || !string.Equals(command.ExecutionId, commands.ExecutionId, StringComparison.OrdinalIgnoreCase)) return null;
-            for (int i = 0; i < commands.Facts.Length; i++)
-            {
-                CommandReference recorded = commands.Facts[i].Admission.Reference;
-                if (string.Equals(recorded.AdmissionId, command.AdmissionId) && recorded.Sequence == command.Sequence
-                    && string.Equals(recorded.ExecutionId, command.ExecutionId, StringComparison.OrdinalIgnoreCase)) return commands.Facts[i];
-            }
+            CommandFact fact = commands.Candidate;
+            CommandReference recorded = fact == null || fact.Admission == null ? null : fact.Admission.Reference;
+            if (recorded != null && string.Equals(recorded.AdmissionId, command.AdmissionId) && recorded.Sequence == command.Sequence
+                && string.Equals(recorded.ExecutionId, command.ExecutionId, StringComparison.OrdinalIgnoreCase)) return fact;
             return null;
         }
 
@@ -161,10 +157,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
         {
             if (command == null) return RefusalExplanation.Invalid;
             if (!string.Equals(command.ExecutionId, commands.ExecutionId, StringComparison.OrdinalIgnoreCase)) return RefusalExplanation.Foreign;
-            for (int i = 0; i < commands.Facts.Length; i++)
-            {
-                if (string.Equals(commands.Facts[i].Admission.Reference.AdmissionId, command.AdmissionId)) return RefusalExplanation.Foreign;
-            }
+            CommandFact candidate = commands.Candidate;
+            if (candidate != null && candidate.Admission != null && candidate.Admission.Reference != null
+                && string.Equals(candidate.Admission.Reference.AdmissionId, command.AdmissionId)) return RefusalExplanation.Foreign;
+            if (commands.AdmissionIdRecorded && string.Equals(commands.AdmissionIdProbe, command.AdmissionId)) return RefusalExplanation.Foreign;
             return RefusalExplanation.Invalid;
         }
 

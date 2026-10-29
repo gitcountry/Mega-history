@@ -4,8 +4,9 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {
     // [Constraint] Precondition: the views are the committed facts under the history gate; every comparison is
-    //   ordinal. A missing (default) Facts array is Refused(Invalid), and no sequence or revision is proposed past
-    //   long.MaxValue (Refused(Invalid)).
+    //   ordinal. An unestablished view or negative distinct count is Refused(Invalid), and no sequence or revision is
+    //   proposed past long.MaxValue (Refused(Invalid)). The view carries complete aggregates and one exact candidate,
+    //   never partial history arrays; the caller establishes absence and membership over its committed prefix.
     // [Constraint] once RecordingClosed, nothing new is admitted, issued, completed or marked uncertain:
     //   Refused(RecordingClosed). An exact retry of an already established admission, result or uncertainty answers
     //   NoChange with the existing fact, never a fresh effect permission, also after closure or a terminal.
