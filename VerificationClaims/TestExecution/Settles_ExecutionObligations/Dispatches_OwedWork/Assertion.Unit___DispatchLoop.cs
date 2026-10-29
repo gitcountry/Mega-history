@@ -114,6 +114,57 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         [Fact]
+        public void PrefixArrivalsDuringSweeps_DoNotResetTheCursor_OrHideOlderPendingWork()
+        {
+            _state["exec-z"] = "owed";
+            foreach (char id in "abcdefgh") _state["exec-" + id] = "owed";
+            int arrivals = 0, older = 0, waits = 0;
+            _catalog.OnEnumerate = read =>
+            {
+                string after = read.Continuation == null ? null : read.Continuation.AfterKey;
+                string[] remaining = _state.Keys.OrderBy(id => id, StringComparer.Ordinal)
+                    .Where(id => after == null || string.CompareOrdinal(id, after) > 0).ToArray();
+                string[] items = remaining.Take(2).ToArray();
+                return Page(items, remaining.Length <= 2 ? null : new CatalogContinuation(Root, null,
+                    items.Last(), read.MaxItems, read.MaxBytes, true, true));
+            };
+            _recovery.OnReconcile = reconcile =>
+            {
+                string id = reconcile.Binding.ExecutionId;
+                if (id == "exec-z" && ++older == 1) return Answer(ReconcileStatus.Pending, ReconcilePending.JobsPending);
+                _state[id] = "done";
+                if (id != "exec-z" && arrivals < 12)
+                {
+                    string incoming = "exec-" + (100 - ++arrivals).ToString("D3", System.Globalization.CultureInfo.InvariantCulture);
+                    _state[incoming] = "owed";
+                }
+                return Answer(ReconcileStatus.Settled);
+            };
+            DispatchSummary result = Drive(Loop(2), Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, due =>
+            {
+                if (due == TimeSpan.FromSeconds(5) && ++waits == 1)
+                {
+                    Assert.Equal(1, older);
+                    Assert.Equal(8, arrivals);
+                    Assert.Equal(5, _catalog.Requests.Count);
+                }
+                if (due == TimeSpan.FromSeconds(5) && waits == 2)
+                {
+                    Assert.Equal(2, older);
+                    Assert.Equal(12, arrivals);
+                    Assert.Equal("done", _state["exec-z"]);
+                }
+                return true;
+            });
+            Assert.Equal(DispatchExit.Idle, result.Exit);
+            Assert.Equal(2, older);
+            Assert.Equal(12, arrivals);
+            Assert.Equal(8, Array.IndexOf(Reconciled(), "exec-z"));
+            Assert.All(_state.Values, state => Assert.Equal("done", state));
+            Assert.Equal(0, result.LastSweepPending);
+        }
+
+        [Fact]
         public void DamagedEmptyWindows_AdvanceBeyondGoodItems_RejectALateAlias_AndReachHealthyWork()
         {
             _state["exec-a"] = "owed";
