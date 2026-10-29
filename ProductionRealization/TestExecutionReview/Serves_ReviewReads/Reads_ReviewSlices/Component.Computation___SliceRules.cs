@@ -93,9 +93,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         internal static int TriggerState(ReviewFilter filter, TriggerFact trigger)
         {
             if (trigger == null || filter.GapsOnly) return NoMatch;
-            if (Set(filter.TriggerIds)) return Contains(filter.TriggerIds, trigger.TriggerId) ? Match : NoMatch;
-            if (IndexOnly(filter)) return NoMatch;
-            int state = Match;
+            int state = Set(filter.TriggerIds) ? (Contains(filter.TriggerIds, trigger.TriggerId) ? Match : NoMatch) : Match;
             if (Narrowed(filter)) state = Combine(state, SequenceState(filter, trigger.Command));
             if (Set(filter.SessionIds)) state = Combine(state, Unknown);
             if (TimeSet(filter)) state = Combine(state, PointState(filter, trigger.Observed));
@@ -139,6 +137,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private static int CompareNumber(long a, long b) { return a == b ? 0 : a < b ? -1 : 1; }
         internal static bool IndexOnly(ReviewFilter filter)
         { return Set(filter.Roles) || Set(filter.ProducerIds) || Set(filter.Availability) || Set(filter.WindowIds); }
+        internal static bool TriggerIdsOnly(ReviewFilter filter)
+        { return Set(filter.TriggerIds) && !filter.GapsOnly && !IndexOnly(filter) && !Narrowed(filter) && !Set(filter.SessionIds) && !TimeSet(filter); }
         internal static bool Narrowed(ReviewFilter filter) { return filter.FromSequence > 0 || filter.ToSequence < long.MaxValue; }
         internal static bool NeedUses(ReviewFilter filter) { return Narrowed(filter) || Set(filter.Roles) || Set(filter.WindowIds); }
         internal static bool Set<T>(ImmutableArray<T> values) { return !values.IsDefault && values.Length != 0; }
