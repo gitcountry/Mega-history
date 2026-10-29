@@ -1,7 +1,6 @@
 // ◆ Owns later-writer reconciliation of one execution; called only by the shared worker, for its kicked execution and
 //   its census.
 using System;
-using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -43,7 +42,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   which then stops the attempt here: Unresolved) -> seal when ready -> publish (a publication
     //   that reads Found or Failed is discharged: Failed is the durable finalization outcome, never retried) ->
     //   auxiliary cleanup -> Release.
-    // [Constraint] Protocol: auxiliary cleanup, for every open duty in EvidenceSnapshot.OpenCleanup, also after seal
+    // [Constraint] Protocol: auxiliary cleanup, for every duty in the pinned OpenCleanup traversal, also after seal
     //   and publication: TemporaryFrames: RemoveExecutionFrames under this Recovery grant (live tails ended before that
     //   grant existed), then RecordCleanup(Removed, AlreadyAbsent or Remaining). EncoderScratch: ProcessVideo for the
     //   duty's job (a Completed job is not re-encoded; ProcessVideo removes its scratch and answers the outcome), then
@@ -113,8 +112,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         private readonly IOwnedProcessControl _processes;
         private readonly IHostObservation _observation;
         private readonly TimeProvider _time;
+        private readonly ExecutionReadPageBudget _readPageBudget;
+        private readonly ExecutionReadWorkBudget _readWorkBudget;
+        private readonly SourceReadPageBudget _inventoryPageBudget;
+        private readonly SourceReadWorkBudget _inventoryWorkBudget;
 
-        internal LaterWriterReconciliation(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IHostObservation observation, TimeProvider time)
+        internal LaterWriterReconciliation(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget)
         {
             _authority = authority;
             _recovery = recovery;
@@ -129,6 +132,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             _processes = processes;
             _observation = observation;
             _time = time;
+            _readPageBudget = readPageBudget;
+            _readWorkBudget = readWorkBudget;
+            _inventoryPageBudget = inventoryPageBudget;
+            _inventoryWorkBudget = inventoryWorkBudget;
         }
 
         public ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation)
@@ -204,19 +211,20 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         private ReconcileStatus? Run(string key, WriterGrant grant, MonotonicCut cut, ref int pending, ref PublicationRef publication, CancellationToken cancellation)
         {
-            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(grant.Binding, 0, "", cut), cancellation);
+            ReadExecutionResult read = ReadHistorySummary(grant.Binding, cut, cancellation);
+            if (read == null) return ReconcileStatus.Unavailable;
             switch (read.Status)
             {
-                case ReadExecutionStatus.Found: break;
-                case ReadExecutionStatus.Absent: return ReconcileStatus.Settled;
+                case ReadExecutionStatus.Ready: break;
+                case ReadExecutionStatus.ExecutionAbsent: return ReconcileStatus.Settled;
                 case ReadExecutionStatus.Refused: return ReconcileStatus.Refused;
                 case ReadExecutionStatus.Expired: return ReconcileStatus.Expired;
                 case ReadExecutionStatus.Cancelled: return ReconcileStatus.Cancelled;
                 default: return ReconcileStatus.Unavailable;
             }
-            ExecutionSnapshot snapshot = read.Snapshot;
+            ExecutionSummary snapshot = read.Page.Summary;
             if (snapshot == null) return ReconcileStatus.Unavailable;
-            if (snapshot.Activation == null) return CarriesFacts(snapshot) ? ReconcileStatus.Unavailable : ReconcileStatus.Settled;
+            if (snapshot.Activation == null) return snapshot.Terminal != null || snapshot.RecordingClosure != null || snapshot.DistinctCommandCount != 0 || snapshot.LifecycleCount != 0 ? ReconcileStatus.Unavailable : ReconcileStatus.Settled;
 
             TerminalSnapshot terminal = snapshot.Terminal;
             if (terminal == null)
@@ -253,22 +261,22 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 }
             }
 
-            if (!CleanupObserved(snapshot.Events))
+            if (snapshot.LatestCleanupEffect != ObservedEffect.Observed)
             {
-                ReconcileStatus? cleanup = RecoverCleanup(key, grant, cut, snapshot.Events, ref pending, cancellation);
+                ReconcileStatus? cleanup = RecoverCleanup(key, grant, cut, read.Page.Pin, ref pending, cancellation);
                 if (cleanup.HasValue) return cleanup;
             }
 
-            EvidenceAnswer inventory = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
-            ReconcileStatus? unread = Unread(inventory.Status);
+            EvidenceAnswer inventory = ReadInventoryRow(grant.Binding, null, EvidenceReadSelection.ForSummary(), cut, cancellation);
+            ReconcileStatus? unread = inventory == null ? ReconcileStatus.Unavailable : Unread(inventory.Status);
             if (unread.HasValue) return unread;
-            if (inventory.Status == EvidenceReadStatus.Found && inventory.Snapshot == null) return ReconcileStatus.Unavailable;
-            EvidenceSnapshot current = inventory.Status == EvidenceReadStatus.Found ? inventory.Snapshot : null;
-            ReconcileStatus? observed = ObservePriorProcesses(key, grant, cut, snapshot.Events, current, ref pending, cancellation);
+            EvidenceSummary current = inventory.Status == EvidenceReadStatus.Ready ? inventory.Page.Summary : null;
+            InventoryReadPin inventoryPin = current == null ? null : inventory.Page.Pin;
+            ReconcileStatus? observed = ObservePriorProcesses(key, grant, cut, read.Page.Pin, current, inventoryPin, ref pending, cancellation);
             if (observed.HasValue) return observed;
             if (current != null)
             {
-                ReconcileStatus? producers = RetireProducers(grant, cut, current.Producers, ref pending, cancellation);
+                ReconcileStatus? producers = RetireProducers(grant, cut, inventoryPin, ref pending, cancellation);
                 if (producers.HasValue) return producers;
             }
 
@@ -296,14 +304,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             int open = 0;
             ReconcileStatus? jobs = ProcessJobs(key, grant, cut, ref pending, ref open, cancellation);
             if (jobs.HasValue) return jobs;
-            EvidenceAnswer afterJobs = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
+            EvidenceAnswer afterJobs = ReadInventoryRow(grant.Binding, null, EvidenceReadSelection.ForSummary(), cut, cancellation);
             ReconcileStatus? afterUnread = UnreadFound(afterJobs);
             if (afterUnread.HasValue) return afterUnread;
-            ReconcileStatus? retired = RetireCompletedInputs(grant, cut, afterJobs.Snapshot, ref pending, ref open, cancellation);
+            ReconcileStatus? retired = RetireCompletedInputs(grant, cut, afterJobs.Page.Pin, ref pending, ref open, cancellation);
             if (retired.HasValue) return retired;
             ReconcileStatus? unresolved = Unresolved(open);
             if (unresolved.HasValue) return unresolved;
-            ReconcileStatus? finished = SealAndPublish(grant, cut, afterJobs.Snapshot, ref pending, ref publication, cancellation);
+            ReconcileStatus? finished = SealAndPublish(grant, cut, ref pending, ref publication, cancellation);
             if (finished.HasValue) return finished;
             return AuxiliaryCleanup(grant, cut, ref pending, cancellation);
         }
@@ -317,14 +325,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //   is no ledger: confirmed writes clear it. An existing seal is never rewritten or newly observed. A pending
         //   finding absent from history when that seal is encountered is discarded as unpublished/unconfirmed and
         //   this attempt answers Unavailable, not Settled; the sealed bundle cannot include that later finding.
-        private ReconcileStatus? ObservePriorProcesses(string key, WriterGrant grant, MonotonicCut cut, ImmutableArray<LifecycleFact> events, EvidenceSnapshot inventory, ref int pending, CancellationToken cancellation)
+        private ReconcileStatus? ObservePriorProcesses(string key, WriterGrant grant, MonotonicCut cut, ExecutionHistoryPin pin, EvidenceSummary inventory, InventoryReadPin inventoryPin, ref int pending, CancellationToken cancellation)
         {
-            var seen = new List<ParticipantIdentity>();
             LifecycleFact held = _processObservation.Held(key);
             if (held != null)
             {
-                seen.Add(held.Participant);
-                if (PendingFindingRecorded(events, held)) _processObservation.Clear(key);
+                bool established;
+                ReconcileStatus? settled = ReadPendingFinding(grant.Binding, pin, held, cut, out established, cancellation);
+                if (settled.HasValue) return settled;
+                if (established) _processObservation.Clear(key);
                 else
                 {
                     if (inventory != null && !string.IsNullOrEmpty(inventory.SealedManifestDigest))
@@ -337,56 +346,133 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 }
             }
             if (inventory != null && !string.IsNullOrEmpty(inventory.SealedManifestDigest)) return null;
-            var candidates = new List<ParticipantIdentity>();
-            foreach (LifecycleFact fact in events)
+            ExecutionReadCursor cursor = null;
+            var selection = ExecutionReadSelection.ForLifecycle(new LifecycleReadFilter(LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.ProcessIdentityObserved));
+            long ordinal = 0;
+            try
             {
-                if (fact != null && fact.Kind == LifecycleFactKind.BoundaryObservation && fact.Boundary == BoundaryKind.RuntimeHost
-                    && fact.Observation == BoundaryObservationKind.ProcessIdentityObserved && fact.Participant != null && fact.Participant.Role == "RuntimeHost")
-                    candidates.Add(fact.Participant);
-            }
-            if (inventory != null)
-            {
-                foreach (JobSummary job in inventory.Jobs)
+                while (true)
                 {
-                    if (job == null || job.Attempts == null) continue;
-                    ParticipantIdentity latest = PriorWorker(job.Attempts.Latest);
-                    ParticipantIdentity retained = PriorWorker(job.Attempts.LastFoundUnclosed);
-                    if (latest != null) candidates.Add(latest);
-                    if (retained != null) candidates.Add(retained);
+                    ReadExecutionResult read = ReadHistoryPage(grant.Binding, pin, selection, ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = HistoryUnread(read);
+                    if (unread.HasValue) return unread;
+                    foreach (LifecycleFact fact in read.Page.Lifecycle.Items)
+                    {
+                        long position = ordinal++;
+                        ParticipantIdentity process = fact == null ? null : fact.Participant;
+                        if (fact == null || fact.Kind != LifecycleFactKind.BoundaryObservation || fact.Boundary != BoundaryKind.RuntimeHost
+                            || fact.Observation != BoundaryObservationKind.ProcessIdentityObserved || process == null || process.Role != "RuntimeHost"
+                            || held != null && SameProcess(held.Participant, process)) continue;
+                        bool earlier;
+                        ReconcileStatus? duplicate = EarlierAssociation(grant.Binding, pin, process, position, cut, out earlier, cancellation);
+                        if (duplicate.HasValue) return duplicate;
+                        if (earlier) continue;
+                        ReconcileStatus? observed = ObserveProcess(key, grant, pin, process, cut, ref pending, cancellation);
+                        if (observed.HasValue) return observed;
+                    }
+                    if (read.Page.Lifecycle.End == ExecutionPageEnd.Complete) break;
                 }
             }
-            foreach (ParticipantIdentity process in candidates)
-            {
-                bool alreadySeen = false;
-                foreach (ParticipantIdentity prior in seen)
-                    if (prior.Role == process.Role && prior.Pid == process.Pid && prior.StartTime == process.StartTime) { alreadySeen = true; break; }
-                if (process.Pid <= 0 || process.StartTime == default(DateTimeOffset) || alreadySeen || FindingRecorded(events, process)) continue;
-                seen.Add(process);
-                ReconcileStatus? ended = Ended(cut, cancellation);
-                if (ended.HasValue) return ended;
-                var reference = new ProcessRef(process.Pid, process.StartTime, null);
-                ObserveProcessesResult result = _observation.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(reference), cut), cancellation);
-                if (result == null) continue;
-                if (result.Status == ReadingStatus.Expired) return ReconcileStatus.Expired;
-                if (result.Status == ReadingStatus.Cancelled) return ReconcileStatus.Cancelled;
-                if (result.Status != ReadingStatus.Found || result.Standings.IsDefault || result.Standings.Length != 1) continue;
-                ProcessStanding standing = result.Standings[0];
-                if (standing == null || standing.Process == null || standing.Process.Pid != process.Pid || standing.Process.StartTime != process.StartTime) continue;
-                if (standing.State != ProcessState.Exited && standing.State != ProcessState.NotPresent) continue;
-                ObservationTime source = standing.SourceTime ?? Unestablished();
-                if (standing.State == ProcessState.NotPresent && (source.SourceKnown || source.UtcDisposition != Disposition.Unavailable)) continue;
-                BoundaryObservationKind kind = standing.State == ProcessState.Exited ? BoundaryObservationKind.ProcessExitObserved : BoundaryObservationKind.ProcessNotPresent;
-                string identity = RecoveryIdentities.ProcessObservationIdentity(grant.Binding.ExecutionId, process, kind);
-                var finding = new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation,
-                    process.Role == "RuntimeHost" ? BoundaryKind.RuntimeHost : BoundaryKind.Encoder, kind,
-                    ObservedEffect.None, TerminalDeliveryStanding.None, null, process, null, standing.Observed ?? Unestablished(), source,
-                    Unestablished(), OwnClosureScope.None, null, null, null, 0);
-                _processObservation.Hold(key, finding);
-                ReconcileStatus? recorded = AppendProcessObservation(key, grant, finding, cut, ref pending, cancellation);
-                if (recorded.HasValue) return recorded;
-            }
-            return null;
+            finally { if (cursor != null) _history.ReleaseRead(cursor); }
+            return inventory == null ? null : ObserveWorkers(key, grant, pin, inventoryPin, held == null ? null : held.Participant, cut, ref pending, cancellation);
         }
+
+        private ReconcileStatus? ObserveWorkers(string key, WriterGrant grant, ExecutionHistoryPin historyPin, InventoryReadPin inventoryPin,
+            ParticipantIdentity held, MonotonicCut cut, ref int pending, CancellationToken cancellation)
+        {
+            EvidenceReadCursor cursor = null;
+            long ordinal = 0;
+            try
+            {
+                while (true)
+                {
+                    EvidenceAnswer read = ReadInventoryPage(grant.Binding, inventoryPin, EvidenceReadSelection.ForJobs(), 0, ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = UnreadFound(read);
+                    if (unread.HasValue) return unread;
+                    foreach (JobSummary job in read.Page.Jobs)
+                    {
+                        long position = ordinal++;
+                        if (job == null || job.Attempts == null) continue;
+                        ParticipantIdentity latest = PriorWorker(job.Attempts.Latest);
+                        ParticipantIdentity retained = PriorWorker(job.Attempts.LastFoundUnclosed);
+                        for (int which = 0; which < 2; which++)
+                        {
+                            ParticipantIdentity process = which == 0 ? latest : retained;
+                            if (process == null || SameProcess(held, process) || which == 1 && SameProcess(latest, process)) continue;
+                            bool earlier;
+                            ReconcileStatus? duplicate = EarlierWorker(grant.Binding, inventoryPin, process, position, cut, out earlier, cancellation);
+                            if (duplicate.HasValue) return duplicate;
+                            if (earlier) continue;
+                            ReconcileStatus? observed = ObserveProcess(key, grant, historyPin, process, cut, ref pending, cancellation);
+                            if (observed.HasValue) return observed;
+                        }
+                    }
+                    if (read.Page.End == SourcePageEnd.Complete) return null;
+                }
+            }
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
+        }
+
+        private ReconcileStatus? EarlierWorker(ExecutionBinding binding, InventoryReadPin pin, ParticipantIdentity process, long before,
+            MonotonicCut cut, out bool found, CancellationToken cancellation)
+        {
+            found = false;
+            if (before == 0) return null;
+            EvidenceReadCursor cursor = null;
+            long ordinal = 0;
+            try
+            {
+                while (true)
+                {
+                    EvidenceAnswer read = ReadInventoryPage(binding, pin, EvidenceReadSelection.ForJobs(), 0, ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = UnreadFound(read);
+                    if (unread.HasValue) return unread;
+                    foreach (JobSummary job in read.Page.Jobs)
+                    {
+                        if (ordinal++ >= before) return null;
+                        AttemptSummary attempts = job == null ? null : job.Attempts;
+                        if (attempts != null && (SameProcess(PriorWorker(attempts.Latest), process) || SameProcess(PriorWorker(attempts.LastFoundUnclosed), process)))
+                        { found = true; return null; }
+                    }
+                    if (read.Page.End == SourcePageEnd.Complete) return null;
+                }
+            }
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
+        }
+
+        private ReconcileStatus? ObserveProcess(string key, WriterGrant grant, ExecutionHistoryPin pin, ParticipantIdentity process,
+            MonotonicCut cut, ref int pending, CancellationToken cancellation)
+        {
+            if (process.Pid <= 0 || process.StartTime == default(DateTimeOffset)) return null;
+            bool recorded;
+            ReconcileStatus? unread = ReadProcessFinding(grant.Binding, pin, process, cut, out recorded, cancellation);
+            if (unread.HasValue) return unread;
+            if (recorded) return null;
+            ReconcileStatus? ended = Ended(cut, cancellation);
+            if (ended.HasValue) return ended;
+            var reference = new ProcessRef(process.Pid, process.StartTime, null);
+            ObserveProcessesResult result = _observation.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(reference), cut), cancellation);
+            if (result == null) return null;
+            if (result.Status == ReadingStatus.Expired) return ReconcileStatus.Expired;
+            if (result.Status == ReadingStatus.Cancelled) return ReconcileStatus.Cancelled;
+            if (result.Status != ReadingStatus.Found || result.Standings.IsDefault || result.Standings.Length != 1) return null;
+            ProcessStanding standing = result.Standings[0];
+            if (standing == null || standing.Process == null || standing.Process.Pid != process.Pid || standing.Process.StartTime != process.StartTime) return null;
+            if (standing.State != ProcessState.Exited && standing.State != ProcessState.NotPresent) return null;
+            ObservationTime source = standing.SourceTime ?? Unestablished();
+            if (standing.State == ProcessState.NotPresent && (source.SourceKnown || source.UtcDisposition != Disposition.Unavailable)) return null;
+            BoundaryObservationKind kind = standing.State == ProcessState.Exited ? BoundaryObservationKind.ProcessExitObserved : BoundaryObservationKind.ProcessNotPresent;
+            string identity = RecoveryIdentities.ProcessObservationIdentity(grant.Binding.ExecutionId, process, kind);
+            var finding = new LifecycleFact(identity, LifecycleFactKind.BoundaryObservation,
+                process.Role == "RuntimeHost" ? BoundaryKind.RuntimeHost : BoundaryKind.Encoder, kind,
+                ObservedEffect.None, TerminalDeliveryStanding.None, null, process, null, standing.Observed ?? Unestablished(), source,
+                Unestablished(), OwnClosureScope.None, null, null, null, 0);
+            _processObservation.Hold(key, finding);
+            return AppendProcessObservation(key, grant, finding, cut, ref pending, cancellation);
+        }
+
+        private static bool SameProcess(ParticipantIdentity a, ParticipantIdentity b)
+        { return a != null && b != null && a.Role == b.Role && a.Pid == b.Pid && a.StartTime == b.StartTime; }
 
         private ReconcileStatus? AppendProcessObservation(string key, WriterGrant grant, LifecycleFact finding, MonotonicCut cut, ref int pending, CancellationToken cancellation)
         {
@@ -415,34 +501,89 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
-        private static bool FindingRecorded(ImmutableArray<LifecycleFact> events, ParticipantIdentity process)
+        private ReconcileStatus? ReadProcessFinding(ExecutionBinding binding, ExecutionHistoryPin pin, ParticipantIdentity process,
+            MonotonicCut cut, out bool found, CancellationToken cancellation)
         {
-            foreach (LifecycleFact fact in events)
+            found = false;
+            ExecutionReadCursor cursor = null;
+            var selection = ExecutionReadSelection.ForLifecycle(new LifecycleReadFilter(LifecycleFactKind.BoundaryObservation,
+                process.Role == "RuntimeHost" ? BoundaryKind.RuntimeHost : BoundaryKind.Encoder, null));
+            try
             {
-                if (fact == null || fact.Kind != LifecycleFactKind.BoundaryObservation
-                    || (fact.Observation != BoundaryObservationKind.ProcessExitObserved && fact.Observation != BoundaryObservationKind.ProcessNotPresent)) continue;
-                ParticipantIdentity prior = fact.Participant;
-                if (prior != null && prior.Pid == process.Pid && prior.StartTime == process.StartTime && prior.Role == process.Role
-                    && fact.Boundary == (process.Role == "RuntimeHost" ? BoundaryKind.RuntimeHost : BoundaryKind.Encoder)) return true;
+                while (true)
+                {
+                    ReadExecutionResult read = ReadHistoryPage(binding, pin, selection, ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = HistoryUnread(read);
+                    if (unread.HasValue) return unread;
+                    foreach (LifecycleFact fact in read.Page.Lifecycle.Items)
+                    {
+                        if (fact != null && fact.Kind == LifecycleFactKind.BoundaryObservation
+                            && (fact.Observation == BoundaryObservationKind.ProcessExitObserved || fact.Observation == BoundaryObservationKind.ProcessNotPresent)
+                            && SameProcess(fact.Participant, process) && fact.Boundary == (process.Role == "RuntimeHost" ? BoundaryKind.RuntimeHost : BoundaryKind.Encoder))
+                        { found = true; return null; }
+                    }
+                    if (read.Page.Lifecycle.End == ExecutionPageEnd.Complete) return null;
+                }
             }
-            return false;
+            finally { if (cursor != null) _history.ReleaseRead(cursor); }
+        }
+
+        private ReconcileStatus? EarlierAssociation(ExecutionBinding binding, ExecutionHistoryPin pin, ParticipantIdentity process,
+            long before, MonotonicCut cut, out bool found, CancellationToken cancellation)
+        {
+            found = false;
+            if (before == 0) return null;
+            ExecutionReadCursor cursor = null;
+            long ordinal = 0;
+            var selection = ExecutionReadSelection.ForLifecycle(new LifecycleReadFilter(LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.ProcessIdentityObserved));
+            try
+            {
+                while (true)
+                {
+                    ReadExecutionResult read = ReadHistoryPage(binding, pin, selection, ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = HistoryUnread(read);
+                    if (unread.HasValue) return unread;
+                    foreach (LifecycleFact fact in read.Page.Lifecycle.Items)
+                    {
+                        if (ordinal++ >= before) return null;
+                        if (fact != null && SameProcess(fact.Participant, process)) { found = true; return null; }
+                    }
+                    if (read.Page.Lifecycle.End == ExecutionPageEnd.Complete) return null;
+                }
+            }
+            finally { if (cursor != null) _history.ReleaseRead(cursor); }
+        }
+
+        private ReconcileStatus? ReadPendingFinding(ExecutionBinding binding, ExecutionHistoryPin pin, LifecycleFact held,
+            MonotonicCut cut, out bool found, CancellationToken cancellation)
+        {
+            found = false;
+            ExecutionReadCursor cursor = null;
+            try
+            {
+                ReadExecutionResult read = ReadHistoryPage(binding, pin, ExecutionReadSelection.ForLifecycleIdentity(held.Identity), ref cursor, cut, cancellation);
+                if (read != null && read.Status == ReadExecutionStatus.SelectionAbsent && read.Conclusion.Issue == ReadSelectionIssue.None) return null;
+                ReconcileStatus? unread = HistoryUnread(read);
+                if (unread.HasValue) return unread;
+                LifecycleReadPage page = read.Page.Lifecycle;
+                if (page.End != ExecutionPageEnd.Complete || page.Items.Length != 1) return ReconcileStatus.Unavailable;
+                found = PendingFindingRecorded(page.Items[0], held);
+                return null;
+            }
+            finally { if (cursor != null) _history.ReleaseRead(cursor); }
         }
 
         // [Constraint] a different kind for the same process can prevent a new probe, but cannot read-settle this
         //   frozen write. The exact identity and full neutral content must be durable, excluding stamped revision.
-        private static bool PendingFindingRecorded(ImmutableArray<LifecycleFact> events, LifecycleFact pending)
+        private static bool PendingFindingRecorded(LifecycleFact fact, LifecycleFact pending)
         {
-            foreach (LifecycleFact fact in events)
-            {
-                if (fact == null || fact.Identity != pending.Identity || fact.Kind != pending.Kind || fact.Boundary != pending.Boundary || fact.Observation != pending.Observation) continue;
-                ParticipantIdentity process = fact.Participant;
-                if (process != null && process.Role == pending.Participant.Role && process.Pid == pending.Participant.Pid && process.StartTime == pending.Participant.StartTime
-                    && fact.Effect == pending.Effect && fact.Delivery == pending.Delivery && fact.ParticipantId == null && fact.Command == null
-                    && fact.Session == null && fact.AuthorityEnd == null && fact.ClosureScope == OwnClosureScope.None && fact.ClosureTarget == null
-                    && SameObservationTime(fact.Observed, pending.Observed) && SameObservationTime(fact.Source, pending.Source)
-                    && SameObservationTime(fact.OwnClosureBegan, pending.OwnClosureBegan)) return true;
-            }
-            return false;
+            if (fact == null || fact.Identity != pending.Identity || fact.Kind != pending.Kind || fact.Boundary != pending.Boundary || fact.Observation != pending.Observation) return false;
+            ParticipantIdentity process = fact.Participant;
+            return process != null && process.Role == pending.Participant.Role && process.Pid == pending.Participant.Pid && process.StartTime == pending.Participant.StartTime
+                && fact.Effect == pending.Effect && fact.Delivery == pending.Delivery && fact.ParticipantId == null && fact.Command == null
+                && fact.Session == null && fact.AuthorityEnd == null && fact.ClosureScope == OwnClosureScope.None && fact.ClosureTarget == null
+                && SameObservationTime(fact.Observed, pending.Observed) && SameObservationTime(fact.Source, pending.Source)
+                && SameObservationTime(fact.OwnClosureBegan, pending.OwnClosureBegan);
         }
 
         private static bool SameObservationTime(ObservationTime a, ObservationTime b)
@@ -453,23 +594,41 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 && a.UtcAfter.UtcTicks == b.UtcAfter.UtcTicks && a.Shape == b.Shape && a.Precision == b.Precision;
         }
 
-        private ReconcileStatus? RecoverCleanup(string key, WriterGrant grant, MonotonicCut cut, ImmutableArray<LifecycleFact> events, ref int pending, CancellationToken cancellation)
+        private ReconcileStatus? RecoverCleanup(string key, WriterGrant grant, MonotonicCut cut, ExecutionHistoryPin pin, ref int pending, CancellationToken cancellation)
         {
             OwnedScope scope = null;
             bool allExited = true;
-            for (int i = 0; i < events.Length; i++)
+            ExecutionReadCursor cursor = null;
+            long ordinal = 0;
+            try
             {
-                ParticipantIdentity participant = Participant(events, i);
-                if (participant == null || RecordedEarlier(events, i, participant)) continue;
-                if (scope == null) scope = _ownership.OpenScope(key, grant.Binding.ExecutionId, grant.Epoch);
-                if (scope == null) return Owe(ref pending, ReconcilePending.ReleaseOwed);
-                RegisterResult registered = _processes.Register(new RegisterRequest(scope, participant.Pid, participant.StartTime, cut), cancellation);
-                if (registered.Status == RegisterStatus.AlreadyExited) continue;
-                if (registered.Status == RegisterStatus.Registered) continue;
-                if (registered.Status == RegisterStatus.Expired) return ReconcileStatus.Expired;
-                if (registered.Status == RegisterStatus.Cancelled) return ReconcileStatus.Cancelled;
-                allExited = false;
+                while (true)
+                {
+                    ReadExecutionResult read = ReadHistoryPage(grant.Binding, pin, ExecutionReadSelection.ForParticipants(null), ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = HistoryUnread(read);
+                    if (unread.HasValue) return unread;
+                    LifecycleReadPage page = read.Page.Lifecycle;
+                    foreach (LifecycleFact member in page.Items)
+                    {
+                        ParticipantIdentity participant = member == null || member.Kind != LifecycleFactKind.Participant ? null : member.Participant;
+                        long position = ordinal++;
+                        if (participant == null) continue;
+                        bool earlier;
+                        ReconcileStatus? duplicate = EarlierParticipant(grant.Binding, pin, participant, position, cut, out earlier, cancellation);
+                        if (duplicate.HasValue) return duplicate;
+                        if (earlier) continue;
+                        if (scope == null) scope = _ownership.OpenScope(key, grant.Binding.ExecutionId, grant.Epoch);
+                        if (scope == null) return Owe(ref pending, ReconcilePending.ReleaseOwed);
+                        RegisterResult registered = _processes.Register(new RegisterRequest(scope, participant.Pid, participant.StartTime, cut), cancellation);
+                        if (registered.Status == RegisterStatus.AlreadyExited || registered.Status == RegisterStatus.Registered) continue;
+                        if (registered.Status == RegisterStatus.Expired) return ReconcileStatus.Expired;
+                        if (registered.Status == RegisterStatus.Cancelled) return ReconcileStatus.Cancelled;
+                        allExited = false;
+                    }
+                    if (page.End == ExecutionPageEnd.Complete) break;
+                }
             }
+            finally { if (cursor != null) _history.ReleaseRead(cursor); }
             if (scope != null)
             {
                 RetireOwnedResult retired = _processes.Retire(new RetireOwnedRequest(scope, cut), cancellation);
@@ -500,27 +659,64 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return Owe(ref pending, ReconcilePending.ReleaseOwed);
         }
 
-        private ReconcileStatus? RetireProducers(WriterGrant grant, MonotonicCut cut, ImmutableArray<ProducerSummary> producers, ref int pending, CancellationToken cancellation)
+        private ReconcileStatus? EarlierParticipant(ExecutionBinding binding, ExecutionHistoryPin pin, ParticipantIdentity process,
+            long before, MonotonicCut cut, out bool found, CancellationToken cancellation)
         {
-            for (int i = 0; i < producers.Length; i++)
+            found = false;
+            if (before == 0) return null;
+            ExecutionReadCursor cursor = null;
+            long ordinal = 0;
+            try
             {
-                if (producers[i] == null || producers[i].Standing != ProducerStanding.Registered || producers[i].Producer == null) continue;
-                ProducerRef producer = producers[i].Producer;
-                ProducerAnswer retired = _intake.RetireProducer(new RetireProducerRequest(grant, producer, ImmutableArray.Create(RecoveryIdentities.ProducerLost(producer)), cut), cancellation);
-                switch (retired.Status)
+                while (true)
                 {
-                    case ProducerStatus.Retired:
-                    case ProducerStatus.Existing:
-                        break;
-                    case ProducerStatus.Uncertain: return Owe(ref pending, ReconcilePending.UncertainCommit);
-                    case ProducerStatus.StaleAuthority: return ReconcileStatus.Busy;
-                    case ProducerStatus.Refused: return ReconcileStatus.Refused;
-                    case ProducerStatus.Expired: return ReconcileStatus.Expired;
-                    case ProducerStatus.Cancelled: return ReconcileStatus.Cancelled;
-                    default: return ReconcileStatus.Unavailable;
+                    ReadExecutionResult read = ReadHistoryPage(binding, pin, ExecutionReadSelection.ForParticipants(null), ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = HistoryUnread(read);
+                    if (unread.HasValue) return unread;
+                    foreach (LifecycleFact fact in read.Page.Lifecycle.Items)
+                    {
+                        if (ordinal++ >= before) return null;
+                        ParticipantIdentity prior = fact == null || fact.Kind != LifecycleFactKind.Participant ? null : fact.Participant;
+                        if (prior != null && prior.Pid == process.Pid && prior.StartTime == process.StartTime) { found = true; return null; }
+                    }
+                    if (read.Page.Lifecycle.End == ExecutionPageEnd.Complete) return null;
                 }
             }
-            return null;
+            finally { if (cursor != null) _history.ReleaseRead(cursor); }
+        }
+
+        private ReconcileStatus? RetireProducers(WriterGrant grant, MonotonicCut cut, InventoryReadPin pin, ref int pending, CancellationToken cancellation)
+        {
+            EvidenceReadCursor cursor = null;
+            try
+            {
+                while (true)
+                {
+                    EvidenceAnswer read = ReadInventoryPage(grant.Binding, pin, EvidenceReadSelection.ForProducers(), 0, ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = UnreadFound(read);
+                    if (unread.HasValue) return unread;
+                    foreach (ProducerSummary summary in read.Page.Producers)
+                    {
+                        if (summary == null || summary.Standing != ProducerStanding.Registered || summary.Producer == null) continue;
+                        ProducerRef producer = summary.Producer;
+                        ProducerAnswer retired = _intake.RetireProducer(new RetireProducerRequest(grant, producer, ImmutableArray.Create(RecoveryIdentities.ProducerLost(producer)), cut), cancellation);
+                        switch (retired.Status)
+                        {
+                            case ProducerStatus.Retired:
+                            case ProducerStatus.Existing:
+                                break;
+                            case ProducerStatus.Uncertain: return Owe(ref pending, ReconcilePending.UncertainCommit);
+                            case ProducerStatus.StaleAuthority: return ReconcileStatus.Busy;
+                            case ProducerStatus.Refused: return ReconcileStatus.Refused;
+                            case ProducerStatus.Expired: return ReconcileStatus.Expired;
+                            case ProducerStatus.Cancelled: return ReconcileStatus.Cancelled;
+                            default: return ReconcileStatus.Unavailable;
+                        }
+                    }
+                    if (read.Page.End == SourcePageEnd.Complete) return null;
+                }
+            }
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
         }
 
         private ReconcileStatus? RemoveFrames(WriterGrant grant, MonotonicCut cut, out bool removed, CancellationToken cancellation)
@@ -563,59 +759,126 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //   pass starts at that next job. Never again from the first job ahead of it.
         private ReconcileStatus? ProcessJobs(string key, WriterGrant grant, MonotonicCut cut, ref int pending, ref int open, CancellationToken cancellation)
         {
-            EvidenceAnswer inventory = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
+            EvidenceAnswer inventory = ReadInventoryRow(grant.Binding, null, EvidenceReadSelection.ForSummary(), cut, cancellation);
             ReconcileStatus? unread = UnreadFound(inventory);
             if (unread.HasValue) return unread;
             int aheadPending = 0, aheadOpen = 0;
-            ReconcileStatus? ahead = RetireCompletedInputs(grant, cut, inventory.Snapshot, ref aheadPending, ref aheadOpen, cancellation);
+            ReconcileStatus? ahead = RetireCompletedInputs(grant, cut, inventory.Page.Pin, ref aheadPending, ref aheadOpen, cancellation);
             if (ahead.HasValue) return ahead;
-            ImmutableArray<JobSummary> jobs = inventory.Snapshot.Jobs;
-            int start = HeldIndex(jobs, _continuation.Held(key));
-            for (int n = 0; n < jobs.Length; n++)
+            long start;
+            ReconcileStatus? located = HeldPosition(grant.Binding, inventory.Page.Pin, _continuation.Held(key), cut, out start, cancellation);
+            if (located.HasValue) return located;
+            ReconcileStatus? forward = ProcessJobRange(key, grant, inventory.Page.Pin, start, null, cut, ref pending, ref open, cancellation);
+            if (forward.HasValue) return forward;
+            if (start > 0)
             {
-                JobSummary job = jobs[(start + n) % jobs.Length];
-                if (job == null || job.Job == null || job.Disposition == JobDisposition.Completed || job.Disposition == JobDisposition.Irrecoverable) continue;
-                _continuation.Hold(key, job.Job);
-                ReconcileStatus? ended = Ended(cut, cancellation);
-                if (ended.HasValue) return ended;
-                VideoProcessingAnswer processed = _video.ProcessVideo(new ProcessVideoRequest(grant, job.Job, cut), cancellation);
-                switch (processed.Status)
-                {
-                    case VideoProcessingStatus.Completed:
-                    case VideoProcessingStatus.Irrecoverable:
-                        if (!processed.Scratch.HasValue) break;
-                        ReconcileStatus? recorded = RecordReturnedScratch(grant, cut, job.Job, processed.Scratch.Value, ref pending, cancellation);
-                        if (recorded.HasValue) return recorded;
-                        break;
-                    case VideoProcessingStatus.Pending:
-                    case VideoProcessingStatus.Busy:
-                    case VideoProcessingStatus.Uncertain:
-                        open |= JobsWaiting;
-                        pending |= Bit(ReconcilePending.JobsPending);
-                        break;
-                    case VideoProcessingStatus.Refused:
-                        open |= JobsRefused;
-                        break;
-                    case VideoProcessingStatus.StaleAuthority: return ReconcileStatus.Busy;
-                    case VideoProcessingStatus.Expired: return ReconcileStatus.Expired;
-                    case VideoProcessingStatus.Cancelled: return ReconcileStatus.Cancelled;
-                    default:
-                        open |= JobsUnavailable;
-                        break;
-                }
+                ReconcileStatus? wrapped = ProcessJobRange(key, grant, inventory.Page.Pin, 0, start, cut, ref pending, ref open, cancellation);
+                if (wrapped.HasValue) return wrapped;
             }
             _continuation.Clear(key);
             return null;
+        }
+
+        private ReconcileStatus? ProcessJobRange(string key, WriterGrant grant, InventoryReadPin pin, long from, long? until,
+            MonotonicCut cut, ref int pending, ref int open, CancellationToken cancellation)
+        {
+            EvidenceReadCursor cursor = null;
+            long position = from;
+            try
+            {
+                while (true)
+                {
+                    EvidenceAnswer read = ReadInventoryPage(grant.Binding, pin, EvidenceReadSelection.ForJobs(), from, ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = UnreadFound(read);
+                    if (unread.HasValue) return unread;
+                    if (read.Page.FromIndex != position) return ReconcileStatus.Unavailable;
+                    foreach (JobSummary job in read.Page.Jobs)
+                    {
+                        if (until.HasValue && position >= until.Value) return null;
+                        position++;
+                        if (job == null || job.Job == null || job.Disposition == JobDisposition.Completed || job.Disposition == JobDisposition.Irrecoverable) continue;
+                        _continuation.Hold(key, job.Job);
+                        ReconcileStatus? ended = Ended(cut, cancellation);
+                        if (ended.HasValue) return ended;
+                        JobRef next;
+                        ReconcileStatus? ahead = NextRunnableJob(grant.Binding, pin, position, until, cut, out next, cancellation);
+                        if (ahead.HasValue) return ahead;
+                        if (next == null && !until.HasValue && from > 0)
+                        {
+                            ahead = NextRunnableJob(grant.Binding, pin, 0, from, cut, out next, cancellation);
+                            if (ahead.HasValue) return ahead;
+                        }
+                        VideoProcessingAnswer processed = _video.ProcessVideo(new ProcessVideoRequest(grant, job.Job, cut), cancellation);
+                        switch (processed.Status)
+                        {
+                            case VideoProcessingStatus.Completed:
+                            case VideoProcessingStatus.Irrecoverable:
+                                if (!processed.Scratch.HasValue) break;
+                                ReconcileStatus? recorded = RecordReturnedScratch(grant, cut, job.Job, processed.Scratch.Value, ref pending, cancellation);
+                                if (recorded.HasValue) return recorded;
+                                break;
+                            case VideoProcessingStatus.Pending:
+                            case VideoProcessingStatus.Busy:
+                            case VideoProcessingStatus.Uncertain:
+                                open |= JobsWaiting;
+                                pending |= Bit(ReconcilePending.JobsPending);
+                                break;
+                            case VideoProcessingStatus.Refused: open |= JobsRefused; break;
+                            case VideoProcessingStatus.StaleAuthority: return ReconcileStatus.Busy;
+                            case VideoProcessingStatus.Expired: return ReconcileStatus.Expired;
+                            case VideoProcessingStatus.Cancelled: return ReconcileStatus.Cancelled;
+                            default: open |= JobsUnavailable; break;
+                        }
+                        if (next == null) _continuation.Clear(key);
+                        else _continuation.Hold(key, next);
+                    }
+                    if (read.Page.End == SourcePageEnd.Complete) return until.HasValue && position < until.Value ? ReconcileStatus.Unavailable : (ReconcileStatus?)null;
+                }
+            }
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
+        }
+
+        // [Constraint] freeze only the next runnable reference from this same census before a job-local call can
+        //   spend the cut. A global/acting outcome keeps the current job; a finished local outcome can advance without
+        //   reading after expiry. This preserves the old exact held-job match across a later census's re-spelling.
+        private ReconcileStatus? NextRunnableJob(ExecutionBinding binding, InventoryReadPin pin, long from, long? until,
+            MonotonicCut cut, out JobRef next, CancellationToken cancellation)
+        {
+            next = null;
+            EvidenceReadCursor cursor = null;
+            long position = from;
+            try
+            {
+                while (true)
+                {
+                    if (until.HasValue && position >= until.Value) return null;
+                    EvidenceAnswer read = ReadInventoryPage(binding, pin, EvidenceReadSelection.ForJobs(), from, ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = UnreadFound(read);
+                    if (unread.HasValue) return unread;
+                    if (read.Page.FromIndex != position) return ReconcileStatus.Unavailable;
+                    foreach (JobSummary job in read.Page.Jobs)
+                    {
+                        if (until.HasValue && position >= until.Value) return null;
+                        position++;
+                        if (job != null && job.Job != null && job.Disposition != JobDisposition.Completed && job.Disposition != JobDisposition.Irrecoverable)
+                        { next = job.Job; return null; }
+                    }
+                    if (read.Page.End == SourcePageEnd.Complete) return null;
+                }
+            }
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
         }
 
         private ReconcileStatus? RecordReturnedScratch(WriterGrant grant, MonotonicCut cut, JobRef job, CleanupOutcome scratch, ref int pending, CancellationToken cancellation)
         {
             ReconcileStatus? ended = Ended(cut, cancellation);
             if (ended.HasValue) return ended;
-            EvidenceAnswer after = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
+            EvidenceAnswer after = ReadInventoryRow(grant.Binding, null, EvidenceReadSelection.ForJobCleanup(job), cut, cancellation);
+            if (after != null && after.Status == EvidenceReadStatus.SelectionAbsent && after.Conclusion.Issue == EvidenceSelectionIssue.None) return null;
             ReconcileStatus? unread = UnreadFound(after);
             if (unread.HasValue) return unread;
-            return RecordScratch(grant, cut, after.Snapshot.OpenCleanup, job, scratch, ref pending, cancellation);
+            CleanupDuty duty = after.Page.Cleanup[0];
+            return duty.Done ? null : RecordDuty(grant, cut, duty.DutyId, scratch, ref pending, cancellation);
         }
 
         // [Constraint] the aggregate of a job pass and its RetireInputs step that left work unresolved: Pending while
@@ -634,15 +897,29 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //   ExecutionIds differing only in ASCII case name one execution (ExecutionBinding), so they match under the
         //   same owner-local fold as BindingKey (RecoveryIdentities.AsciiLower) and a later census's re-spelling keeps
         //   the position; JobId is exact. The held reference keeps its stored spelling.
-        private static int HeldIndex(ImmutableArray<JobSummary> jobs, JobRef held)
+        private ReconcileStatus? HeldPosition(ExecutionBinding binding, InventoryReadPin pin, JobRef held, MonotonicCut cut,
+            out long position, CancellationToken cancellation)
         {
-            if (held == null) return 0;
-            for (int i = 0; i < jobs.Length; i++)
+            position = 0;
+            if (held == null) return null;
+            EvidenceReadCursor cursor = null;
+            long ordinal = 0;
+            try
             {
-                JobRef job = jobs[i] == null ? null : jobs[i].Job;
-                if (job != null && string.Equals(RecoveryIdentities.AsciiLower(job.ExecutionId), RecoveryIdentities.AsciiLower(held.ExecutionId)) && string.Equals(job.JobId, held.JobId)) return i;
+                while (true)
+                {
+                    EvidenceAnswer read = ReadInventoryPage(binding, pin, EvidenceReadSelection.ForJobs(), 0, ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = UnreadFound(read);
+                    if (unread.HasValue) return unread;
+                    foreach (JobSummary job in read.Page.Jobs)
+                    {
+                        if (job != null && SameJobKey(job.Job, held)) { position = ordinal; return null; }
+                        ordinal++;
+                    }
+                    if (read.Page.End == SourcePageEnd.Complete) return null;
+                }
             }
-            return 0;
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
         }
 
         // [Constraint] Protocol: the RetireInputs step, before the job pass and again after it: every Completed job
@@ -651,44 +928,53 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         //   so every unretired input is sent unfiltered. Retired and Partial pass; StaleAuthority (Busy), Expired and
         //   Cancelled stop at once; the rest is that job's own: Uncertain owes UncertainCommit and waits, Refused and
         //   Unavailable mark open (Unresolved), and the next Completed job is still sent.
-        private ReconcileStatus? RetireCompletedInputs(WriterGrant grant, MonotonicCut cut, EvidenceSnapshot current, ref int pending, ref int open, CancellationToken cancellation)
+        private ReconcileStatus? RetireCompletedInputs(WriterGrant grant, MonotonicCut cut, InventoryReadPin pin, ref int pending, ref int open, CancellationToken cancellation)
         {
-            ImmutableArray<JobSummary> jobs = current.Jobs;
-            for (int i = 0; i < jobs.Length; i++)
+            EvidenceReadCursor cursor = null;
+            try
             {
-                JobSummary job = jobs[i];
-                if (job == null || job.Job == null || job.Disposition != JobDisposition.Completed || job.VerifiedOutput == null) continue;
-                ImmutableArray<EvidenceReference> inputs = UnretiredInputs(job, current.Items);
-                if (inputs.Length == 0) continue;
-                RetireInputsAnswer retired = _jobs.RetireInputs(new RetireInputsRequest(grant, job.Job, job.VerifiedOutput, inputs, cut), cancellation);
-                switch (retired.Status)
+                while (true)
                 {
-                    case RetireInputsStatus.Retired:
-                    case RetireInputsStatus.Partial:
-                        break;
-                    case RetireInputsStatus.Uncertain:
-                        open |= JobsWaiting;
-                        pending |= Bit(ReconcilePending.UncertainCommit);
-                        break;
-                    case RetireInputsStatus.StaleAuthority: return ReconcileStatus.Busy;
-                    case RetireInputsStatus.Expired: return ReconcileStatus.Expired;
-                    case RetireInputsStatus.Cancelled: return ReconcileStatus.Cancelled;
-                    case RetireInputsStatus.Refused:
-                        open |= JobsRefused;
-                        break;
-                    default:
-                        open |= JobsUnavailable;
-                        break;
+                    EvidenceAnswer read = ReadInventoryPage(grant.Binding, pin, EvidenceReadSelection.ForJobs(), 0, ref cursor, cut, cancellation);
+                    ReconcileStatus? unread = UnreadFound(read);
+                    if (unread.HasValue) return unread;
+                    foreach (JobSummary job in read.Page.Jobs)
+                    {
+                        if (job == null || job.Job == null || job.Disposition != JobDisposition.Completed || job.VerifiedOutput == null) continue;
+                        ImmutableArray<EvidenceReference> inputs;
+                        ReconcileStatus? selection = UnretiredInputs(grant.Binding, pin, job, cut, out inputs, cancellation);
+                        if (selection.HasValue) return selection;
+                        if (inputs.Length == 0) continue;
+                        RetireInputsAnswer retired = _jobs.RetireInputs(new RetireInputsRequest(grant, job.Job, job.VerifiedOutput, inputs, cut), cancellation);
+                        switch (retired.Status)
+                        {
+                            case RetireInputsStatus.Retired:
+                            case RetireInputsStatus.Partial: break;
+                            case RetireInputsStatus.Uncertain:
+                                open |= JobsWaiting;
+                                pending |= Bit(ReconcilePending.UncertainCommit);
+                                break;
+                            case RetireInputsStatus.StaleAuthority: return ReconcileStatus.Busy;
+                            case RetireInputsStatus.Expired: return ReconcileStatus.Expired;
+                            case RetireInputsStatus.Cancelled: return ReconcileStatus.Cancelled;
+                            case RetireInputsStatus.Refused: open |= JobsRefused; break;
+                            default: open |= JobsUnavailable; break;
+                        }
+                    }
+                    if (read.Page.End == SourcePageEnd.Complete) return null;
                 }
             }
-            return null;
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
         }
 
-        // [Constraint] Precondition: current is the read the RetireInputs step used after a job pass that left nothing
-        //   unresolved.
-        private ReconcileStatus? SealAndPublish(WriterGrant grant, MonotonicCut cut, EvidenceSnapshot current, ref int pending, ref PublicationRef publication, CancellationToken cancellation)
+        // [Constraint] Precondition: the job pass and RetireInputs left nothing unresolved. Read a fresh current header
+        //   after their writes before selecting the seal/publication course.
+        private ReconcileStatus? SealAndPublish(WriterGrant grant, MonotonicCut cut, ref int pending, ref PublicationRef publication, CancellationToken cancellation)
         {
-            string digest = current.SealedManifestDigest;
+            EvidenceAnswer current = ReadInventoryRow(grant.Binding, null, EvidenceReadSelection.ForSummary(), cut, cancellation);
+            ReconcileStatus? unread = UnreadFound(current);
+            if (unread.HasValue) return unread;
+            string digest = current.Page.Summary.SealedManifestDigest;
             if (string.IsNullOrEmpty(digest))
             {
                 SealAnswer sealedSource = _finalization.SealEvidenceSource(new SealRequest(grant, cut), cancellation);
@@ -696,7 +982,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 {
                     case SealStatus.Sealed:
                     case SealStatus.Existing:
-                        digest = sealedSource.Manifest == null ? null : sealedSource.Manifest.ManifestDigest;
+                        digest = sealedSource.Manifest == null || sealedSource.Manifest.Reference == null ? null : sealedSource.Manifest.Reference.ManifestDigest;
                         break;
                     case SealStatus.NotReady: return Owe(ref pending, Contains(sealedSource.NotReady, SealNotReadyReason.JobsNotTerminal) ? ReconcilePending.JobsPending : ReconcilePending.SealNotReady);
                     case SealStatus.Uncertain: return Owe(ref pending, ReconcilePending.UncertainCommit);
@@ -731,44 +1017,45 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         private ReconcileStatus? AuxiliaryCleanup(WriterGrant grant, MonotonicCut cut, ref int pending, CancellationToken cancellation)
         {
-            EvidenceAnswer inventory = _evidence.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, cut), cancellation);
+            EvidenceAnswer inventory = ReadInventoryRow(grant.Binding, null, EvidenceReadSelection.ForSummary(), cut, cancellation);
             ReconcileStatus? unread = UnreadFound(inventory);
             if (unread.HasValue) return unread;
-            ImmutableArray<CleanupDuty> duties = inventory.Snapshot.OpenCleanup;
-            for (int i = 0; i < duties.Length; i++)
+            EvidenceReadCursor cursor = null;
+            long minimumPosition = 0;
+            try
             {
-                CleanupDuty duty = duties[i];
-                if (duty == null || duty.Done) continue;
-                if (duty.Kind == CleanupKind.TemporaryFrames)
+                while (true)
                 {
-                    FrameCleanupAnswer frames = _temporaryFrames.RemoveExecutionFrames(new RemoveFramesRequest(grant.Binding, grant, cut), cancellation);
-                    ReconcileStatus? stopped = FrameStop(frames);
-                    if (stopped.HasValue) return stopped;
-                    ReconcileStatus? recorded = RecordDuty(grant, cut, duty.DutyId, FrameOutcome(frames.Status), ref pending, cancellation);
-                    if (recorded.HasValue) return recorded;
-                }
-                else if (duty.Kind == CleanupKind.EncoderScratch && duty.Job != null)
-                {
-                    VideoProcessingAnswer processed = _video.ProcessVideo(new ProcessVideoRequest(grant, duty.Job, cut), cancellation);
-                    if (processed.Status == VideoProcessingStatus.Expired) return ReconcileStatus.Expired;
-                    if (processed.Status == VideoProcessingStatus.Cancelled) return ReconcileStatus.Cancelled;
-                    if (processed.Status == VideoProcessingStatus.StaleAuthority) return ReconcileStatus.Busy;
-                    ReconcileStatus? recorded = RecordDuty(grant, cut, duty.DutyId, processed.Scratch, ref pending, cancellation);
-                    if (recorded.HasValue) return recorded;
+                    EvidenceAnswer read = ReadInventoryPage(grant.Binding, inventory.Page.Pin, EvidenceReadSelection.ForOpenCleanup(), 0, ref cursor, cut, cancellation);
+                    unread = UnreadFound(read);
+                    if (unread.HasValue) return unread;
+                    if (read.Page.FromIndex < minimumPosition) return ReconcileStatus.Unavailable;
+                    minimumPosition = read.Page.FromIndex + read.Page.Cleanup.Length;
+                    foreach (CleanupDuty duty in read.Page.Cleanup)
+                    {
+                        if (duty == null || duty.Done) continue;
+                        if (duty.Kind == CleanupKind.TemporaryFrames)
+                        {
+                            FrameCleanupAnswer frames = _temporaryFrames.RemoveExecutionFrames(new RemoveFramesRequest(grant.Binding, grant, cut), cancellation);
+                            ReconcileStatus? stopped = FrameStop(frames);
+                            if (stopped.HasValue) return stopped;
+                            ReconcileStatus? recorded = RecordDuty(grant, cut, duty.DutyId, FrameOutcome(frames.Status), ref pending, cancellation);
+                            if (recorded.HasValue) return recorded;
+                        }
+                        else if (duty.Kind == CleanupKind.EncoderScratch && duty.Job != null)
+                        {
+                            VideoProcessingAnswer processed = _video.ProcessVideo(new ProcessVideoRequest(grant, duty.Job, cut), cancellation);
+                            if (processed.Status == VideoProcessingStatus.Expired) return ReconcileStatus.Expired;
+                            if (processed.Status == VideoProcessingStatus.Cancelled) return ReconcileStatus.Cancelled;
+                            if (processed.Status == VideoProcessingStatus.StaleAuthority) return ReconcileStatus.Busy;
+                            ReconcileStatus? recorded = RecordDuty(grant, cut, duty.DutyId, processed.Scratch, ref pending, cancellation);
+                            if (recorded.HasValue) return recorded;
+                        }
+                    }
+                    if (read.Page.End == SourcePageEnd.Complete) return null;
                 }
             }
-            return null;
-        }
-
-        private ReconcileStatus? RecordScratch(WriterGrant grant, MonotonicCut cut, ImmutableArray<CleanupDuty> duties, JobRef job, CleanupOutcome scratch, ref int pending, CancellationToken cancellation)
-        {
-            for (int i = 0; i < duties.Length; i++)
-            {
-                CleanupDuty duty = duties[i];
-                if (duty == null || duty.Done || duty.Kind != CleanupKind.EncoderScratch || duty.Job == null) continue;
-                if (string.Equals(duty.Job.JobId, job.JobId)) return RecordDuty(grant, cut, duty.DutyId, scratch, ref pending, cancellation);
-            }
-            return null;
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
         }
 
         // [Constraint] an unestablished outcome records nothing; Remaining, or a record reply other than Done or
@@ -798,8 +1085,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
-        private static ImmutableArray<EvidenceReference> UnretiredInputs(JobSummary job, ImmutableArray<ItemSummary> items)
+        private ReconcileStatus? UnretiredInputs(ExecutionBinding binding, InventoryReadPin pin, JobSummary job, MonotonicCut cut,
+            out ImmutableArray<EvidenceReference> inputs, CancellationToken cancellation)
         {
+            inputs = default(ImmutableArray<EvidenceReference>);
             ImmutableArray<JobWindow> windows = job.Windows;
             int capacity = 0;
             for (int w = 0; w < windows.Length; w++) if (windows[w] != null) capacity += windows[w].Frames.Length;
@@ -812,15 +1101,19 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 for (int f = 0; f < frames.Length; f++)
                 {
                     if (frames[f] == null || frames[f].Item == null) continue;
-                    ItemSummary item = FindItem(items, frames[f].Item.ItemId);
-                    if (item != null && item.DeletionEstablished) continue;
                     if (Listed(found, count, frames[f].Item.ItemId)) continue;
+                    EvidenceAnswer read = ReadInventoryRow(binding, pin, EvidenceReadSelection.ForItem(frames[f].Item), cut, cancellation);
+                    ReconcileStatus? unread = UnreadFound(read);
+                    if (unread.HasValue) return unread;
+                    ItemSummary item = read.Page.Items[0];
+                    if (item.DeletionEstablished) continue;
                     found[count++] = frames[f].Item;
                 }
             }
             var exact = new EvidenceReference[count];
             for (int i = 0; i < count; i++) exact[i] = found[i];
-            return ImmutableArray.Create(exact);
+            inputs = ImmutableArray.Create(exact);
+            return null;
         }
 
         private static bool Listed(EvidenceReference[] found, int count, string itemId)
@@ -829,44 +1122,175 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return false;
         }
 
-        private static ItemSummary FindItem(ImmutableArray<ItemSummary> items, string itemId)
+        private ReadExecutionResult ReadHistorySummary(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
-            for (int i = 0; i < items.Length; i++) if (items[i] != null && items[i].Item != null && string.Equals(items[i].Item.ItemId, itemId)) return items[i];
-            return null;
+            ExecutionReadCursor cursor = null;
+            try { return ReadHistoryPage(binding, null, ExecutionReadSelection.ForSummary(), ref cursor, cut, cancellation); }
+            finally { if (cursor != null) _history.ReleaseRead(cursor); }
         }
 
-        private static ParticipantIdentity Participant(ImmutableArray<LifecycleFact> events, int index)
+        private ReadExecutionResult ReadHistoryPage(ExecutionBinding binding, ExecutionHistoryPin expected, ExecutionReadSelection selection,
+            ref ExecutionReadCursor cursor, MonotonicCut cut, CancellationToken cancellation)
         {
-            LifecycleFact fact = events[index];
-            return fact != null && fact.Kind == LifecycleFactKind.Participant ? fact.Participant : null;
-        }
-
-        private static bool RecordedEarlier(ImmutableArray<LifecycleFact> events, int index, ParticipantIdentity participant)
-        {
-            for (int i = 0; i < index; i++)
+            long passes = -1, offset = -1;
+            ExecutionHistoryPin captured = expected;
+            while (true)
             {
-                ParticipantIdentity earlier = Participant(events, i);
-                if (earlier != null && earlier.Pid == participant.Pid && earlier.StartTime == participant.StartTime) return true;
+                ReconcileStatus? ended = Ended(cut, cancellation);
+                if (ended.HasValue) return new ReadExecutionResult(ended == ReconcileStatus.Cancelled ? ReadExecutionStatus.Cancelled : ReadExecutionStatus.Expired, ReadUnavailableReason.None, RefusalExplanation.None);
+                ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding,
+                    expected == null ? null : new ExecutionReadExpectation(expected, 0, null), selection, _readPageBudget, _readWorkBudget, cursor, cut), cancellation);
+                ExecutionReadProgress progress = read == null ? null : read.Progress;
+                if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                if (read != null && read.Page != null && read.Page.Lifecycle != null && read.Page.Lifecycle.Continuation != null)
+                    cursor = read.Page.Lifecycle.Continuation;
+                ended = Ended(cut, cancellation);
+                if (ended.HasValue) return new ReadExecutionResult(ended == ReconcileStatus.Cancelled ? ReadExecutionStatus.Cancelled : ReadExecutionStatus.Expired, ReadUnavailableReason.None, RefusalExplanation.None);
+                if (read == null) return null;
+                if (read.Status == ReadExecutionStatus.Scanning)
+                {
+                    if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token) || !HistoryPinFor(progress.CapturedPin, binding, captured)
+                        || progress.CompletedPasses < 0 || progress.NextOffset < 0 || progress.NextOffset > progress.CapturedPin.CommittedEndOffset
+                        || progress.CompletedPasses < passes || progress.CompletedPasses == passes && progress.NextOffset <= offset) return null;
+                    captured = progress.CapturedPin;
+                    passes = progress.CompletedPasses;
+                    offset = progress.NextOffset;
+                    continue;
+                }
+                if (read.Status == ReadExecutionStatus.SelectionAbsent || read.Status == ReadExecutionStatus.SelectionUnknown)
+                    return read.Conclusion != null && HistoryPinFor(read.Conclusion.Pin, binding, captured)
+                        && SameHistorySelection(selection, read.Conclusion.Selection) ? read : null;
+                if (read.Status != ReadExecutionStatus.Ready) return read;
+                ExecutionReadPage page = read.Page;
+                if (page == null || !HistoryPinFor(page.Pin, binding, captured) || !SameHistorySelection(selection, page.Selection)) return null;
+                if (selection.Kind == ExecutionReadKind.Summary) return page.Summary == null ? null : read;
+                LifecycleReadPage lifecycle = page.Lifecycle;
+                if (lifecycle == null || lifecycle.Items.IsDefault) return null;
+                if (lifecycle.Continuation != null) cursor = lifecycle.Continuation;
+                if (lifecycle.End == ExecutionPageEnd.More)
+                    return lifecycle.Items.Length > 0 && lifecycle.Continuation != null && !string.IsNullOrEmpty(lifecycle.Continuation.Token) ? read : null;
+                return lifecycle.End == ExecutionPageEnd.Complete && lifecycle.Continuation == null ? read : null;
             }
-            return false;
         }
 
-        private static bool CarriesFacts(ExecutionSnapshot snapshot)
+        private static bool HistoryPinFor(ExecutionHistoryPin pin, ExecutionBinding binding, ExecutionHistoryPin expected)
         {
-            return snapshot.Terminal != null || snapshot.RecordingClosure != null || snapshot.Commands.Length > 0 || snapshot.Events.Length > 0;
+            return pin != null && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
+                && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
+                && string.Equals(RecoveryIdentities.AsciiLower(pin.Binding.ExecutionId), RecoveryIdentities.AsciiLower(binding.ExecutionId))
+                && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
+                && (expected == null || pin.Revision == expected.Revision && pin.CommittedEndOffset == expected.CommittedEndOffset && string.Equals(pin.TailDigest, expected.TailDigest));
         }
 
-        private static bool CleanupObserved(ImmutableArray<LifecycleFact> events)
+        private static bool SameHistorySelection(ExecutionReadSelection a, ExecutionReadSelection b)
         {
-            LifecycleFact latest = null;
-            for (int i = 0; i < events.Length; i++)
+            if (a == null || b == null || a.Kind != b.Kind || a.Identity != b.Identity || a.ParticipantRole != b.ParticipantRole) return false;
+            LifecycleReadFilter x = a.LifecycleFilter, y = b.LifecycleFilter;
+            return x == null || y == null ? x == null && y == null : x.Kind == y.Kind && x.Boundary == y.Boundary && x.Observation == y.Observation;
+        }
+
+        private static ReconcileStatus? HistoryUnread(ReadExecutionResult read)
+        {
+            if (read == null) return ReconcileStatus.Unavailable;
+            if (read.Status == ReadExecutionStatus.Ready) return null;
+            if (read.Status == ReadExecutionStatus.Expired) return ReconcileStatus.Expired;
+            if (read.Status == ReadExecutionStatus.Cancelled) return ReconcileStatus.Cancelled;
+            if (read.Status == ReadExecutionStatus.Refused) return ReconcileStatus.Refused;
+            return ReconcileStatus.Unavailable;
+        }
+
+        private EvidenceAnswer ReadInventoryRow(ExecutionBinding binding, InventoryReadPin pin, EvidenceReadSelection selection,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            EvidenceReadCursor cursor = null;
+            try { return ReadInventoryPage(binding, pin, selection, 0, ref cursor, cut, cancellation); }
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
+        }
+
+        private EvidenceAnswer ReadInventoryPage(ExecutionBinding binding, InventoryReadPin pin, EvidenceReadSelection selection, long from,
+            ref EvidenceReadCursor cursor, MonotonicCut cut, CancellationToken cancellation)
+        {
+            long passes = -1, offset = -1;
+            while (true)
             {
-                LifecycleFact fact = events[i];
-                if (fact == null || fact.Kind != LifecycleFactKind.Cleanup) continue;
-                if (latest == null || fact.Revision > latest.Revision) latest = fact;
+                ReconcileStatus? ended = Ended(cut, cancellation);
+                if (ended.HasValue) return InventoryEnded(ended.Value);
+                EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(binding,
+                    pin == null ? null : new InventoryReadExpectation(pin, 0), selection, from, _inventoryPageBudget, _inventoryWorkBudget, cursor, cut), cancellation);
+                EvidenceReadProgress progress = read == null ? null : read.Progress;
+                if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                if (read != null && read.Page != null && read.Page.Continuation != null) cursor = read.Page.Continuation;
+                ended = Ended(cut, cancellation);
+                if (ended.HasValue) return InventoryEnded(ended.Value);
+                if (read == null) return null;
+                if (read.Status == EvidenceReadStatus.Scanning)
+                {
+                    if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token) || progress.CompletedPasses < 0 || progress.NextInputOffset < 0
+                        || progress.CompletedPasses < passes || progress.CompletedPasses == passes && progress.NextInputOffset <= offset) return null;
+                    passes = progress.CompletedPasses;
+                    offset = progress.NextInputOffset;
+                    continue;
+                }
+                if (read.Status == EvidenceReadStatus.SelectionAbsent || read.Status == EvidenceReadStatus.SelectionUnknown)
+                    return read.Conclusion != null && InventoryPinFor(read.Conclusion.Pin, binding, pin)
+                        && SameInventorySelection(selection, read.Conclusion.Selection) ? read : null;
+                if (read.Status != EvidenceReadStatus.Ready) return read;
+                EvidenceReadPage page = read.Page;
+                if (page == null || !InventoryPinFor(page.Pin, binding, pin) || !SameInventorySelection(selection, page.Selection)) return null;
+                if (selection.Kind == EvidenceReadKind.Summary) return page.Summary == null ? null : read;
+                bool present;
+                switch (selection.Kind)
+                {
+                    case EvidenceReadKind.ProducersPage: present = !page.Producers.IsDefault; break;
+                    case EvidenceReadKind.JobsPage: present = !page.Jobs.IsDefault; break;
+                    case EvidenceReadKind.OpenCleanupPage: present = !page.Cleanup.IsDefault; break;
+                    case EvidenceReadKind.Item:
+                        present = !page.Items.IsDefault && page.Items.Length == 1 && page.Items[0] != null && SameItem(page.Items[0].Item, selection.Item);
+                        break;
+                    case EvidenceReadKind.JobCleanup:
+                        present = !page.Cleanup.IsDefault && page.Cleanup.Length == 1 && page.Cleanup[0] != null
+                            && page.Cleanup[0].Kind == CleanupKind.EncoderScratch && SameJob(page.Cleanup[0].Job, selection.Job);
+                        break;
+                    default: return null;
+                }
+                if (!present || page.FromIndex < from) return null;
+                if (page.Continuation != null) cursor = page.Continuation;
+                if (selection.Kind == EvidenceReadKind.Item || selection.Kind == EvidenceReadKind.JobCleanup)
+                    return page.FromIndex == 0 && page.End == SourcePageEnd.Complete && page.Continuation == null ? read : null;
+                if (page.End == SourcePageEnd.More)
+                    return page.Continuation != null && !string.IsNullOrEmpty(page.Continuation.Token) ? read : null;
+                return page.End == SourcePageEnd.Complete && page.Continuation == null ? read : null;
             }
-            return latest != null && latest.Effect == ObservedEffect.Observed;
         }
+
+        private static bool InventoryPinFor(InventoryReadPin pin, ExecutionBinding binding, InventoryReadPin expected)
+        {
+            return pin != null && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
+                && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
+                && string.Equals(RecoveryIdentities.AsciiLower(pin.Binding.ExecutionId), RecoveryIdentities.AsciiLower(binding.ExecutionId))
+                && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
+                && (expected == null || pin.Revision == expected.Revision && pin.CommittedEndOffset == expected.CommittedEndOffset && string.Equals(pin.TailDigest, expected.TailDigest));
+        }
+
+        private static bool SameInventorySelection(EvidenceReadSelection a, EvidenceReadSelection b)
+        {
+            if (a == null || b == null || a.Kind != b.Kind) return false;
+            if (a.Kind == EvidenceReadKind.JobCleanup) return SameJob(a.Job, b.Job);
+            return a.Kind != EvidenceReadKind.Item || SameItem(a.Item, b.Item);
+        }
+
+        private static bool SameJob(JobRef a, JobRef b)
+        { return SameJobKey(a, b) && a.TriggerId == b.TriggerId && a.AcceptedRevision == b.AcceptedRevision; }
+
+        private static bool SameJobKey(JobRef a, JobRef b)
+        { return a != null && b != null && string.Equals(RecoveryIdentities.AsciiLower(a.ExecutionId), RecoveryIdentities.AsciiLower(b.ExecutionId)) && a.JobId == b.JobId; }
+
+        private static bool SameItem(EvidenceReference a, EvidenceReference b)
+        { return a != null && b != null && string.Equals(RecoveryIdentities.AsciiLower(a.ExecutionId), RecoveryIdentities.AsciiLower(b.ExecutionId))
+            && a.ItemId == b.ItemId && a.InventoryRevision == b.InventoryRevision && a.Generation == b.Generation && a.Length == b.Length && a.Sha256 == b.Sha256; }
+
+        private static EvidenceAnswer InventoryEnded(ReconcileStatus ended)
+        { return new EvidenceAnswer(ended == ReconcileStatus.Cancelled ? EvidenceReadStatus.Cancelled : EvidenceReadStatus.Expired, null, null, null, SourceReadIssue.None); }
 
         private static bool Contains(ImmutableArray<SealNotReadyReason> reasons, SealNotReadyReason reason)
         {
@@ -876,7 +1300,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         private static ReconcileStatus? Unread(EvidenceReadStatus status)
         {
-            if (status == EvidenceReadStatus.Found || status == EvidenceReadStatus.Absent) return null;
+            if (status == EvidenceReadStatus.Ready || status == EvidenceReadStatus.Absent) return null;
             if (status == EvidenceReadStatus.Refused) return ReconcileStatus.Refused;
             if (status == EvidenceReadStatus.Expired) return ReconcileStatus.Expired;
             if (status == EvidenceReadStatus.Cancelled) return ReconcileStatus.Cancelled;
@@ -893,7 +1317,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         private static ReconcileStatus? UnreadFound(EvidenceAnswer answer)
         {
-            if (answer.Status == EvidenceReadStatus.Found && answer.Snapshot != null) return null;
+            if (answer == null) return ReconcileStatus.Unavailable;
+            if (answer.Status == EvidenceReadStatus.Ready && answer.Page != null) return null;
             ReconcileStatus? unread = Unread(answer.Status);
             if (unread.HasValue) return unread;
             return ReconcileStatus.Unavailable;

@@ -27,7 +27,99 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         private static bool SameCut(RecoveryWorld world, MonotonicCut cut) { return cut.EntryTimestamp == world.RequestCut.EntryTimestamp && cut.Bound == world.RequestCut.Bound; }
 
-        private static string Course(RecoveryWorld world) { return string.Join(",", world.Calls.Operations); }
+        private static string Course(RecoveryWorld world) { return string.Join(",", world.Calls.Operations.Where(op => op != "ReadExecution" && op != "ReadEvidence")); }
+
+        [Fact]
+        public void SummaryScan_PreservesTheOriginalCutAndReleasesBeforeRecoveryEffects()
+        {
+            var world = new RecoveryWorld();
+            var cursor = new ExecutionReadCursor("recovery-summary-scan");
+            int scans = 0;
+            world.History.OnRead = read => read.Selection.Kind == ExecutionReadKind.Summary && ++scans == 1
+                ? new ReadExecutionResult(ReadExecutionStatus.Scanning, new ExecutionReadProgress(RecoveryFacts.HistoryPin(), 0, 80, cursor))
+                : world.CurrentHistory(read);
+            Assert.Equal(ReconcileStatus.Settled, world.Subject().ReconcileExecution(Request(world), CancellationToken.None).Status);
+            Assert.Contains(cursor, world.History.Released);
+            Assert.All(world.Calls.Requests<ReadExecutionRequest>("ReadExecution"), read => Assert.True(SameCut(world, read.Cut)));
+            Assert.Equal(1, world.Calls.Requests<BoundaryLossRequest>("RecordBoundaryLoss").Length);
+        }
+
+        [Fact]
+        public void InventoryHeaderPressure_StopsBeforeVideoOrSeal_AndHealthyRetryProgresses()
+        {
+            var world = new RecoveryWorld();
+            world.Inventory.OnRead = read => new EvidenceAnswer(EvidenceReadStatus.Unavailable, null, null, null, SourceReadIssue.ReaderCapacity);
+            var subject = world.Subject();
+            Assert.Equal(ReconcileStatus.Unavailable, subject.ReconcileExecution(Request(world), CancellationToken.None).Status);
+            Assert.Empty(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo"));
+            Assert.Empty(world.Calls.Requests<SealRequest>("SealEvidenceSource"));
+            world.Inventory.OnRead = world.CurrentInventory;
+            Assert.Equal(ReconcileStatus.Settled, subject.ReconcileExecution(Request(world), CancellationToken.None).Status);
+            Assert.Single(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo"));
+        }
+
+        [Fact]
+        public void LateParticipantPage_ReleasesItsCursor_WithoutAdoptingOrRecordingCleanup()
+        {
+            var world = new RecoveryWorld();
+            var cursor = new ExecutionReadCursor("late-participants");
+            world.History.OnRead = read =>
+            {
+                if (read.Selection.Kind != ExecutionReadKind.ParticipantsPage) return world.CurrentHistory(read);
+                world.Clock.Advance(world.RequestCut.Bound);
+                return new ReadExecutionResult(new ExecutionReadPage(RecoveryFacts.HistoryPin(), read.Selection,
+                    new LifecycleReadPage(ImmutableArray.Create(RecoveryFacts.Participant(RecoveryFacts.ChromeRoot(), 2)), ExecutionPageEnd.More, cursor)));
+            };
+            Assert.Equal(ReconcileStatus.Expired, world.Subject().ReconcileExecution(Request(world), CancellationToken.None).Status);
+            Assert.Contains(cursor, world.History.Released);
+            Assert.Empty(world.Calls.Requests<RegisterRequest>("Register"));
+            Assert.Empty(world.Calls.Requests<LifecycleRequest>("RecordRecoveredCleanup"));
+            Assert.Empty(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo"));
+            Assert.Null(world.Held);
+        }
+
+        [Fact]
+        public void OpenCleanupHoles_KeepTheOriginalRequestStart_AndVisitBothDutyKinds()
+        {
+            var world = new RecoveryWorld();
+            world.Snapshot = RecoveryFacts.History(RecoveryFacts.Terminal(), new CommandRecordingClosure(10, null), RecoveryFacts.Cleanup(ObservedEffect.Observed, 11));
+            var data = new RecoveryInventoryCase(20, ImmutableArray<ProducerSummary>.Empty,
+                ImmutableArray.Create(RecoveryFacts.JobSummary(1, JobDisposition.Irrecoverable), RecoveryFacts.JobSummary(2, JobDisposition.Irrecoverable), RecoveryFacts.JobSummary(3, JobDisposition.Irrecoverable)),
+                RecoveryFacts.Items(), RecoveryFacts.BoundHandoff(RecoveryFacts.RecoveryEpoch), RecoveryFacts.ManifestDigest,
+                ImmutableArray.Create(RecoveryFacts.ScratchDuty(2, true), RecoveryFacts.FramesDuty(false), RecoveryFacts.ScratchDuty(3, true), RecoveryFacts.ScratchDuty(1, false)));
+            world.Inventory.OnRead = read => RecoveryFacts.Inventory(read, data);
+            world.Video.OnProcess = request => new VideoProcessingAnswer(VideoProcessingStatus.Irrecoverable, null, PendingReason.None, "retained failure", CleanupOutcome.Removed);
+            Assert.Equal(ReconcileStatus.Settled, world.Subject().ReconcileExecution(Request(world), CancellationToken.None).Status);
+            ReadEvidenceRequest[] pages = world.Calls.Requests<ReadEvidenceRequest>("ReadEvidence").Where(r => r.Selection.Kind == EvidenceReadKind.OpenCleanupPage).ToArray();
+            Assert.Equal(2, pages.Length);
+            Assert.All(pages, p => { Assert.Equal(0, p.FromIndex); Assert.True(SameCut(world, p.Cut)); Assert.Equal(20, p.Expected.ExactPin.Revision); });
+            Assert.NotNull(pages[1].Continuation);
+            Assert.Contains(pages[1].Continuation, world.Inventory.Released);
+            Assert.Equal(new[] { "duty-frames-1", "duty-scratch-1" }, world.Calls.Requests<CleanupRequest>("RecordCleanup").Select(r => r.DutyId).ToArray());
+            Assert.Single(world.Calls.Requests<RemoveFramesRequest>("RemoveExecutionFrames"));
+            Assert.Single(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo"));
+            Assert.DoesNotContain("SealEvidenceSource", world.Calls.Operations);
+        }
+
+        [Fact]
+        public void HistoryScanCancellation_ReleasesAndNeverTurnsPartialFactsIntoRecovery()
+        {
+            var world = new RecoveryWorld();
+            var cursor = new ExecutionReadCursor("recovery-cancel");
+            using (var cancelled = new CancellationTokenSource())
+            {
+                world.History.OnRead = read =>
+                {
+                    cancelled.Cancel();
+                    return new ReadExecutionResult(ReadExecutionStatus.Scanning, new ExecutionReadProgress(RecoveryFacts.HistoryPin(), 0, 80, cursor));
+                };
+                Assert.Equal(ReconcileStatus.Cancelled, world.Subject().ReconcileExecution(Request(world), cancelled.Token).Status);
+            }
+            Assert.Contains(cursor, world.History.Released);
+            Assert.Empty(world.Calls.Requests<BoundaryLossRequest>("RecordBoundaryLoss"));
+            Assert.Empty(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo"));
+            Assert.False(world.Closing);
+        }
 
         // [Constraint] the approved v1 ProducerLost content, field by field, against literal expectations: the
         //   independently computed GapId, the producer's source with an Optional per-run obligation, Optional, kind
@@ -54,14 +146,16 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
             Assert.True(answer.Status == ReconcileStatus.Settled && answer.Pending.IsEmpty, answer.Status + ": " + string.Join(",", answer.Pending));
             Assert.Equal("namespace-1", answer.Publication.NamespaceName);
-            Assert.Equal("Acquire,ReadExecution,RecordBoundaryLoss,CloseCommandRecording,Register,Register,Retire,RecordRecoveredCleanup,"
-                + "ReadEvidence,RetireProducer,RemoveExecutionFrames,BindHandoff,ReadEvidence,ProcessVideo,ReadEvidence,RecordCleanup,"
-                + "ReadEvidence,RetireInputs,SealEvidenceSource,PublishReview,ReadEvidence,Release", Course(world));
+            Assert.Equal("Acquire,RecordBoundaryLoss,CloseCommandRecording,Register,Register,Retire,RecordRecoveredCleanup,"
+                + "RetireProducer,RemoveExecutionFrames,BindHandoff,ProcessVideo,RecordCleanup,"
+                + "RetireInputs,SealEvidenceSource,PublishReview,Release", Course(world));
 
             AcquireRequest acquire = world.Calls.Requests<AcquireRequest>("Acquire").Single();
             Assert.True(acquire.Holder == Holder && acquire.Purpose == GrantPurpose.Recovery && acquire.Binding.ExecutionId == RecoveryFacts.ExecutionId);
-            ReadExecutionRequest read = world.Calls.Requests<ReadExecutionRequest>("ReadExecution").Single();
-            Assert.True(read.ExpectedRevision == 0 && string.IsNullOrEmpty(read.ExpectedTerminalIdentity));
+            ReadExecutionRequest read = world.Calls.Requests<ReadExecutionRequest>("ReadExecution").Single(r => r.Selection.Kind == ExecutionReadKind.Summary);
+            Assert.Null(read.Expectation);
+            Assert.All(world.Calls.Requests<ReadExecutionRequest>("ReadExecution").Where(r => r.Selection.Kind != ExecutionReadKind.Summary),
+                r => Assert.Equal(RecoveryFacts.HistoryPin().TailDigest, r.Expectation.ExactPin.TailDigest));
 
             BoundaryLossRequest loss = world.Calls.Requests<BoundaryLossRequest>("RecordBoundaryLoss").Single();
             Assert.True(loss.RecoveryGrant.Epoch == RecoveryFacts.RecoveryEpoch && loss.Observed.UtcDisposition == Disposition.Observed && loss.Observed.UtcBefore == RecoveryFacts.Start && loss.Observed.ClockDomain == "");
@@ -111,7 +205,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
 
             Assert.True(answer.Status == ReconcileStatus.Settled, answer.Status + ": " + string.Join(",", answer.Pending));
-            Assert.Equal("Acquire,ReadExecution,ReadEvidence,ReadEvidence,RetireInputs,ReadEvidence,PublishReview,ReadEvidence,Release", Course(world));
+            Assert.Equal("Acquire,RetireInputs,PublishReview,Release", Course(world));
         }
 
         // [Constraint] the consumer course of the approved ProducerLost gap: a lost reply after the retirement was sent
@@ -165,7 +259,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             var rows = new[]
             {
-                new { Name = "history lapsed", Setup = (Action<RecoveryWorld>)(w => w.History.OnRead = r => new ReadExecutionResult(ReadExecutionStatus.Expired, null, ReadUnavailableReason.None, RefusalExplanation.None)), Status = ReconcileStatus.Expired, Pending = new ReconcilePending[0], Last = "ReadExecution" },
+                new { Name = "history lapsed", Setup = (Action<RecoveryWorld>)(w => w.History.OnRead = r => new ReadExecutionResult(ReadExecutionStatus.Expired, ReadUnavailableReason.None, RefusalExplanation.None)), Status = ReconcileStatus.Expired, Pending = new ReconcilePending[0], Last = "ReadExecution" },
                 new { Name = "loss reply lost", Setup = (Action<RecoveryWorld>)(w => w.Recovery.OnBoundaryLoss = r => new BoundaryLossAnswer(BoundaryLossStatus.Uncertain, null, RefusalExplanation.None)), Status = ReconcileStatus.Pending, Pending = new[] { ReconcilePending.UncertainCommit }, Last = "RecordBoundaryLoss" },
                 new { Name = "loss stale grant", Setup = (Action<RecoveryWorld>)(w => w.Recovery.OnBoundaryLoss = r => new BoundaryLossAnswer(BoundaryLossStatus.StaleAuthority, null, RefusalExplanation.None)), Status = ReconcileStatus.Busy, Pending = new ReconcilePending[0], Last = "RecordBoundaryLoss" },
                 new { Name = "loss refused", Setup = (Action<RecoveryWorld>)(w => w.Recovery.OnBoundaryLoss = r => new BoundaryLossAnswer(BoundaryLossStatus.Refused, null, RefusalExplanation.Invalid)), Status = ReconcileStatus.Refused, Pending = new ReconcilePending[0], Last = "RecordBoundaryLoss" },
@@ -176,7 +270,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 new { Name = "seal jobs", Setup = (Action<RecoveryWorld>)(w => w.Finalization.OnSeal = r => new SealAnswer(SealStatus.NotReady, null, ImmutableArray.Create(SealNotReadyReason.JobsNotTerminal), EvidenceRefusal.None)), Status = ReconcileStatus.Pending, Pending = new[] { ReconcilePending.JobsPending }, Last = "SealEvidenceSource" },
                 new { Name = "seal payload", Setup = (Action<RecoveryWorld>)(w => w.Finalization.OnSeal = r => new SealAnswer(SealStatus.NotReady, null, ImmutableArray.Create(SealNotReadyReason.PayloadUnverified), EvidenceRefusal.None)), Status = ReconcileStatus.Pending, Pending = new[] { ReconcilePending.SealNotReady }, Last = "SealEvidenceSource" },
                 new { Name = "publication incomplete", Setup = (Action<RecoveryWorld>)(w => w.Publication.OnPublish = r => new PublicationResult(PublicationStatus.Incomplete, null, null)), Status = ReconcileStatus.Pending, Pending = new[] { ReconcilePending.PublishIncomplete }, Last = "PublishReview" },
-                new { Name = "publication failed", Setup = (Action<RecoveryWorld>)(w => w.Publication.OnPublish = r => new PublicationResult(PublicationStatus.Failed, null, new PublicationFailure(PublicationFailureReason.SourcePayloadLost, ImmutableArray<EvidenceReference>.Empty, RecoveryFacts.ManifestDigest))), Status = ReconcileStatus.Settled, Pending = new ReconcilePending[0], Last = "ReadEvidence" },
+                new { Name = "publication failed", Setup = (Action<RecoveryWorld>)(w => w.Publication.OnPublish = r => new PublicationResult(PublicationStatus.Failed, null, new PublicationFailure(PublicationFailureReason.SourcePayloadLost, RecoveryFacts.ManifestDigest, 0, new PublishedFile("failure", 0, "failure-digest"), 1))), Status = ReconcileStatus.Settled, Pending = new ReconcilePending[0], Last = "ReadEvidence" },
                 new { Name = "publication failed unrecorded", Setup = (Action<RecoveryWorld>)(w => w.Publication.OnPublish = r => new PublicationResult(PublicationStatus.Failed, null, null)), Status = ReconcileStatus.Unavailable, Pending = new ReconcilePending[0], Last = "PublishReview" },
                 new { Name = "release unconfirmed", Setup = (Action<RecoveryWorld>)(w => w.NextRelease = AuthorityReleaseStatus.Owed), Status = ReconcileStatus.Pending, Pending = new[] { ReconcilePending.ReleaseOwed }, Last = "ReadEvidence" },
             };
@@ -236,7 +330,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.True(world.DispositionOf(1) == JobDisposition.Pending && world.DispositionOf(2) == JobDisposition.Completed && world.DispositionOf(3) == JobDisposition.Completed, row.First + ": dispositions");
                 Assert.Equal("duty-scratch-2=Removed,duty-scratch-3=Removed", Recorded(world));
                 Assert.Equal(new[] { "job-2", "job-3" }, RetiredJobs(world));
-                Assert.EndsWith("ProcessVideo,ReadEvidence,RecordCleanup,ProcessVideo,ReadEvidence,RecordCleanup,ReadEvidence,RetireInputs,RetireInputs,Release", Course(world));
+                Assert.EndsWith("ProcessVideo,RecordCleanup,ProcessVideo,RecordCleanup,RetireInputs,RetireInputs,Release", Course(world));
                 Assert.True(world.Calls.Requests<ProcessVideoRequest>("ProcessVideo").All(r => r.Grant.Epoch == RecoveryFacts.RecoveryEpoch && SameCut(world, r.Cut)), row.First + ": grant or cut");
             }
 
@@ -275,7 +369,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(answer.Status == ReconcileStatus.Pending && answer.Pending.SequenceEqual(new[] { ReconcilePending.JobsPending }), Describe(answer));
             Assert.Equal(new[] { "job-1", "job-2", "job-3", "job-4", "job-5" }, ProcessedJobs(world));
             Assert.Equal("duty-scratch-1=Removed,duty-scratch-3=AlreadyAbsent", Recorded(world));
-            Assert.EndsWith("BindHandoff,ReadEvidence,ProcessVideo,ReadEvidence,RecordCleanup,ProcessVideo,ProcessVideo,ReadEvidence,RecordCleanup,ProcessVideo,ProcessVideo,ReadEvidence,RetireInputs,Release", Course(world));
+            Assert.EndsWith("BindHandoff,ProcessVideo,RecordCleanup,ProcessVideo,ProcessVideo,RecordCleanup,ProcessVideo,ProcessVideo,RetireInputs,Release", Course(world));
             Assert.Equal(new[] { "job-1" }, RetiredJobs(world));
 
             var unavailable = new RecoveryWorld { JobCount = 3 };
@@ -394,19 +488,20 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
             var reads = new[]
             {
-                new { Name = "census refused", Read = 2, Answer = new EvidenceAnswer(EvidenceReadStatus.Refused, null, EvidenceRefusal.Conflict), Status = ReconcileStatus.Refused, Processed = 0 },
-                new { Name = "census unusable", Read = 2, Answer = new EvidenceAnswer(EvidenceReadStatus.Found, null, EvidenceRefusal.None), Status = ReconcileStatus.Unavailable, Processed = 0 },
-                new { Name = "recording read lapsed", Read = 3, Answer = new EvidenceAnswer(EvidenceReadStatus.Expired, null, EvidenceRefusal.None), Status = ReconcileStatus.Expired, Processed = 1 },
+                new { Name = "census refused", Kind = EvidenceReadKind.JobsPage, Answer = new EvidenceAnswer(EvidenceReadStatus.Refused, null, null, null, SourceReadIssue.Invalid), Status = ReconcileStatus.Refused, Processed = 0 },
+                new { Name = "census unusable", Kind = EvidenceReadKind.JobsPage, Answer = new EvidenceAnswer(EvidenceReadStatus.Ready, null, null, null, SourceReadIssue.None), Status = ReconcileStatus.Unavailable, Processed = 0 },
+                new { Name = "recording read lapsed", Kind = EvidenceReadKind.JobCleanup, Answer = new EvidenceAnswer(EvidenceReadStatus.Expired, null, null, null, SourceReadIssue.None), Status = ReconcileStatus.Expired, Processed = 1 },
             };
             foreach (var row in reads)
             {
                 var world = new RecoveryWorld { JobCount = 3 };
-                int read = 0;
-                world.Inventory.OnRead = r => ++read == row.Read ? row.Answer : world.CurrentInventory();
+                world.Inventory.OnRead = r => world.HandoffBound && r.Selection.Kind == row.Kind ? row.Answer : world.CurrentInventory(r);
                 ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
                 Assert.True(answer.Status == row.Status && answer.Pending.IsEmpty, row.Name + ": " + Describe(answer));
                 Assert.Equal(row.Processed, ProcessedJobs(world).Length);
-                Assert.EndsWith("ReadEvidence,Release", Course(world));
+                Assert.EndsWith("Release", Course(world));
+                Assert.Equal(row.Kind, world.Calls.Requests<ReadEvidenceRequest>("ReadEvidence").Last().Selection.Kind);
+                Assert.Null(world.Held);
                 Assert.False(world.Calls.Operations.Contains("RecordCleanup") || world.Calls.Operations.Contains("RetireInputs"), row.Name + ": a further effect");
             }
 
@@ -415,7 +510,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer stale = staleRecord.Subject().ReconcileExecution(Request(staleRecord), CancellationToken.None);
             Assert.True(stale.Status == ReconcileStatus.Busy && stale.Pending.IsEmpty, "stale record: " + Describe(stale));
             Assert.Equal(new[] { "job-1" }, ProcessedJobs(staleRecord));
-            Assert.EndsWith("ProcessVideo,ReadEvidence,RecordCleanup,Release", Course(staleRecord));
+            Assert.EndsWith("ProcessVideo,RecordCleanup,Release", Course(staleRecord));
         }
 
         // [Constraint] ProcessJobs: an exception from a job's processing (a call that may still be acting) propagates
@@ -457,7 +552,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public void ReconcileExecution_ResumesAtTheJobItsLastPassStoppedAt_WhenTheFirstJobSpendsTheWholeBudget()
         {
             var world = new RecoveryWorld { JobCount = 3 };
-            world.Inventory.OnRead = r => r.Cut.Lapsed(world.Clock.GetElapsedTime(r.Cut.EntryTimestamp)) ? new EvidenceAnswer(EvidenceReadStatus.Expired, null, EvidenceRefusal.None) : world.CurrentInventory();
+            world.Inventory.OnRead = r => r.Cut.Lapsed(world.Clock.GetElapsedTime(r.Cut.EntryTimestamp)) ? new EvidenceAnswer(EvidenceReadStatus.Expired, null, null, null, SourceReadIssue.None) : world.CurrentInventory(r);
             world.Video.OnProcess = r =>
             {
                 if (RecoveryWorld.Number(r.Job) != 1) return world.Complete(r.Job);
@@ -481,7 +576,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             world.RequestCut = new MonotonicCut(world.Clock.GetTimestamp(), TimeSpan.FromSeconds(30));
             subject.ReconcileExecution(Request(world), CancellationToken.None);
             Assert.Equal(new[] { "job-2", "job-3" }, RetiredJobs(world));
-            Assert.Contains("ReadEvidence,ReadEvidence,RetireInputs,RetireInputs,ProcessVideo", Course(world));
+            Assert.Contains("RetireInputs,RetireInputs,ProcessVideo", Course(world));
             Assert.Equal(new[] { "job-1" }, ProcessedJobs(world));
         }
 
@@ -504,7 +599,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             foreach (var row in rows)
             {
                 var world = new RecoveryWorld { JobCount = 3, Listed = n => new JobRef(row.First, "job-" + n, "trigger-1", 4) };
-                world.Inventory.OnRead = r => r.Cut.Lapsed(world.Clock.GetElapsedTime(r.Cut.EntryTimestamp)) ? new EvidenceAnswer(EvidenceReadStatus.Expired, null, EvidenceRefusal.None) : world.CurrentInventory();
+                world.Inventory.OnRead = r => r.Cut.Lapsed(world.Clock.GetElapsedTime(r.Cut.EntryTimestamp)) ? new EvidenceAnswer(EvidenceReadStatus.Expired, null, null, null, SourceReadIssue.None) : world.CurrentInventory(r);
                 world.Video.OnProcess = r =>
                 {
                     if (RecoveryWorld.Number(r.Job) != 1) return world.Complete(r.Job);
@@ -550,7 +645,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.True(before.Status == row.Status && before.Pending.IsEmpty, row.Name + " ahead: " + Describe(before));
                 Assert.Empty(ProcessedJobs(ahead));
                 Assert.Equal(new[] { "job-1" }, RetiredJobs(ahead));
-                Assert.EndsWith("BindHandoff,ReadEvidence,RetireInputs,Release", Course(ahead));
+                Assert.EndsWith("BindHandoff,RetireInputs,Release", Course(ahead));
                 Assert.True(ahead.Held == null, row.Name + " ahead: not released");
 
                 var after = new RecoveryWorld { JobCount = 2 };
@@ -559,7 +654,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.True(behind.Status == row.Status && behind.Pending.IsEmpty, row.Name + " after: " + Describe(behind));
                 Assert.Equal(new[] { "job-1", "job-2" }, ProcessedJobs(after));
                 Assert.Equal(new[] { "job-1" }, RetiredJobs(after));
-                Assert.EndsWith("ProcessVideo,ReadEvidence,RecordCleanup,ReadEvidence,RetireInputs,Release", Course(after));
+                Assert.EndsWith("ProcessVideo,RecordCleanup,RetireInputs,Release", Course(after));
                 Assert.False(after.Calls.Operations.Contains("SealEvidenceSource"), row.Name + " after: sealed");
                 Assert.True(after.Held == null, row.Name + " after: not released");
             }
@@ -597,7 +692,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             frames.Frames.OnRemove = r => new FrameCleanupAnswer(FrameCleanupStatus.Refused, 0, FrameCleanupRefusal.StaleGrant);
             ReconcileAnswer staleFrames = frames.Subject().ReconcileExecution(Request(frames), CancellationToken.None);
             Assert.True(staleFrames.Status == ReconcileStatus.Busy && staleFrames.Pending.IsEmpty, "frames: " + Describe(staleFrames));
-            Assert.EndsWith("PublishReview,ReadEvidence,RemoveExecutionFrames,Release", Course(frames));
+            Assert.EndsWith("PublishReview,RemoveExecutionFrames,Release", Course(frames));
             Assert.True(frames.Held == null, "frames: not released");
 
             var scratch = new RecoveryWorld { JobDone = true };
@@ -605,7 +700,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             ReconcileAnswer staleScratch = scratch.Subject().ReconcileExecution(Request(scratch), CancellationToken.None);
             Assert.True(staleScratch.Status == ReconcileStatus.Busy && staleScratch.Pending.IsEmpty, "scratch: " + Describe(staleScratch));
             Assert.Equal(new[] { "job-1" }, ProcessedJobs(scratch));
-            Assert.EndsWith("PublishReview,ReadEvidence,ProcessVideo,Release", Course(scratch));
+            Assert.EndsWith("PublishReview,ProcessVideo,Release", Course(scratch));
             Assert.True(scratch.Held == null, "scratch: not released");
 
             var otherFrames = new RecoveryWorld { HandoffBound = true, FramesDutyOpen = true };
@@ -829,23 +924,23 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public void ReconcileExecution_SettlesWithNothingWritten_WhenTheRecordIsAbsent()
         {
             var world = new RecoveryWorld();
-            world.History.OnRead = r => new ReadExecutionResult(ReadExecutionStatus.Absent, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            world.History.OnRead = r => new ReadExecutionResult(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None, RefusalExplanation.None);
             ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
-            Assert.True(answer.Status == ReconcileStatus.Settled && Course(world) == "Acquire,ReadExecution,Release", Course(world));
+            Assert.True(answer.Status == ReconcileStatus.Settled && Course(world) == "Acquire,Release", Course(world));
 
             var inconsistent = new RecoveryWorld();
-            inconsistent.History.OnRead = r => RecoveryFacts.Found(new ExecutionSnapshot(null, 3, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, RecoveryFacts.Terminal(), null));
+            inconsistent.History.OnRead = r => RecoveryFacts.ReadHistory(r, new RecoveryHistoryCase(null, 3, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, RecoveryFacts.Terminal(), null));
             ReconcileAnswer unread = inconsistent.Subject().ReconcileExecution(Request(inconsistent), CancellationToken.None);
-            Assert.True(unread.Status == ReconcileStatus.Unavailable && Course(inconsistent) == "Acquire,ReadExecution,Release", "inconsistent: " + unread.Status + " " + Course(inconsistent));
+            Assert.True(unread.Status == ReconcileStatus.Unavailable && Course(inconsistent) == "Acquire,Release", "inconsistent: " + unread.Status + " " + Course(inconsistent));
 
             foreach (string only in new[] { "closure", "command", "event" })
             {
                 var single = new RecoveryWorld();
                 var commands = only == "command" ? ImmutableArray.Create(new CommandFact(null, default(CommandStage), null, null, default(UncertaintyKind), null, default(ContinuationKind), 0, 2)) : ImmutableArray<CommandFact>.Empty;
                 var events = only == "event" ? ImmutableArray.Create(RecoveryFacts.Cleanup(ObservedEffect.Unknown, 2)) : ImmutableArray<LifecycleFact>.Empty;
-                single.History.OnRead = r => RecoveryFacts.Found(new ExecutionSnapshot(null, 3, commands, events, null, only == "closure" ? new CommandRecordingClosure(2, null) : null));
+                single.History.OnRead = r => RecoveryFacts.ReadHistory(r, new RecoveryHistoryCase(null, 3, commands, events, null, only == "closure" ? new CommandRecordingClosure(2, null) : null));
                 ReconcileAnswer singleAnswer = single.Subject().ReconcileExecution(Request(single), CancellationToken.None);
-                Assert.True(singleAnswer.Status == ReconcileStatus.Unavailable && Course(single) == "Acquire,ReadExecution,Release", only + "-only: " + singleAnswer.Status + " " + Course(single));
+                Assert.True(singleAnswer.Status == ReconcileStatus.Unavailable && Course(single) == "Acquire,Release", only + "-only: " + singleAnswer.Status + " " + Course(single));
             }
 
         }
@@ -880,10 +975,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public void ReconcileExecution_StillReleases_AfterTheAttemptsCutLapsed()
         {
             var world = new RecoveryWorld();
-            world.History.OnRead = r => { world.Clock.Advance(TimeSpan.FromSeconds(31)); return new ReadExecutionResult(ReadExecutionStatus.Expired, null, ReadUnavailableReason.None, RefusalExplanation.None); };
+            world.History.OnRead = r => { world.Clock.Advance(TimeSpan.FromSeconds(31)); return new ReadExecutionResult(ReadExecutionStatus.Expired, ReadUnavailableReason.None, RefusalExplanation.None); };
             ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
             Assert.True(answer.Status == ReconcileStatus.Expired && answer.Pending.IsEmpty, answer.Status + ": " + string.Join(",", answer.Pending));
-            Assert.Equal("Acquire,ReadExecution,Release", Course(world));
+            Assert.Equal("Acquire,Release", Course(world));
             Assert.True(world.RequestCut.Lapsed(world.Clock.GetElapsedTime(world.RequestCut.EntryTimestamp)), "the attempt's cut did not lapse");
         }
 
@@ -895,7 +990,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             using (var source = new CancellationTokenSource())
             {
                 var world = new RecoveryWorld();
-                world.History.OnRead = r => { source.Cancel(); return new ReadExecutionResult(ReadExecutionStatus.Cancelled, null, ReadUnavailableReason.None, RefusalExplanation.None); };
+                world.History.OnRead = r => { source.Cancel(); return new ReadExecutionResult(ReadExecutionStatus.Cancelled, ReadUnavailableReason.None, RefusalExplanation.None); };
                 ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), source.Token);
                 Assert.True(answer.Status == ReconcileStatus.Cancelled && answer.Pending.IsEmpty, answer.Status + ": " + string.Join(",", answer.Pending));
                 NeighbourCall release = world.Calls.All.Single(c => c.Operation == "Release");
@@ -935,7 +1030,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public void ReconcileExecution_IsNeverSettled_WhileTheReleaseIsOwed()
         {
             var world = new RecoveryWorld { NextRelease = AuthorityReleaseStatus.Owed };
-            world.History.OnRead = r => new ReadExecutionResult(ReadExecutionStatus.Absent, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            world.History.OnRead = r => new ReadExecutionResult(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None, RefusalExplanation.None);
             ReconcileAnswer answer = world.Subject().ReconcileExecution(Request(world), CancellationToken.None);
             Assert.True(answer.Status == ReconcileStatus.Pending && answer.Pending.SequenceEqual(new[] { ReconcilePending.ReleaseOwed }), answer.Status + ": " + string.Join(",", answer.Pending));
         }
@@ -1003,7 +1098,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         public void ReconcileExecution_KeepsItsAnswer_AndRetainsTheGrant_WhenItsReleaseFaultsOnANormalExit()
         {
             var world = new RecoveryWorld();
-            world.History.OnRead = r => new ReadExecutionResult(ReadExecutionStatus.Expired, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            world.History.OnRead = r => new ReadExecutionResult(ReadExecutionStatus.Expired, ReadUnavailableReason.None, RefusalExplanation.None);
             int releases = 0;
             world.Authority.OnRelease = r => { if (++releases <= 2) throw new InvalidOperationException("release fault"); return world.ReleaseAnswer(r); };
             var subject = world.Subject();
@@ -1018,7 +1113,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("Release", Course(world));
 
             world.Calls.Clear();
-            world.History.OnRead = r => RecoveryFacts.Found(world.Snapshot);
+            world.History.OnRead = r => world.CurrentHistory(r);
             subject.ReconcileExecution(Request(world), CancellationToken.None);
             Assert.StartsWith("Release,Acquire", Course(world));
         }

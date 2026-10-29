@@ -1,6 +1,7 @@
 // ◆ Controlled inventory neighbours for the reconciliation unit (intake, jobs, finalization and read): each operation
 //   answers from its scripted function and records its call; operations outside the protocol are never reached.
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
@@ -48,8 +49,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly NeighbourCalls _calls;
         internal ScriptedInventoryRead(NeighbourCalls calls) { _calls = calls; }
         internal Func<ReadEvidenceRequest, EvidenceAnswer> OnRead { get; set; }
+        internal List<EvidenceReadCursor> Released { get; } = new List<EvidenceReadCursor>();
 
         public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation) { _calls.Add("ReadEvidence", request, cancellation); return OnRead(request); }
+        public void ReleaseEvidenceRead(EvidenceReadCursor cursor) { Released.Add(cursor); }
+        public SourcePageAnswer ReadSourcePage(ReadSourcePageRequest request, CancellationToken cancellation) { throw Unreached.Call("ReadSourcePage"); }
+        public void ReleaseSourceRead(SourceReadCursor cursor) { throw Unreached.Call("ReleaseSourceRead"); }
         public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw Unreached.Call("ReadSeries"); }
         public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation) { throw Unreached.Call("OpenSource"); }
         public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation) { throw Unreached.Call("ReadPayload"); }
