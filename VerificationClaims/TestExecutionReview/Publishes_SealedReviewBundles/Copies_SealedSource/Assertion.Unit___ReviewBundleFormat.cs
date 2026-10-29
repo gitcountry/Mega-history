@@ -124,10 +124,94 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         {
             using (var f = new CodecBundle(Bytes(FoundationVector)))
             {
-                FoundationAnswer answer = f.Header(); Assert.Equal(PublicationReadStatus.Found, answer.Status); Assert.Equal(ContentKind.Success, answer.Header.Content);
-                Assert.Equal("x", answer.Header.Spine.ExecutionId); Assert.Null(answer.Header.Spine.Terminal); Assert.Null(answer.Header.Counts.Jobs); Assert.Equal(0, answer.Header.Counts.Triggers);
-                Assert.Equal(PublicationPageStatus.Missing, f.Page(answer.Header.Publication, PublishedReviewList.Jobs).Status);
-                PublicationPageAnswer triggers = f.Page(answer.Header.Publication, PublishedReviewList.Triggers); Assert.Equal(PublicationPageStatus.Page, triggers.Status); Assert.Empty(triggers.Page.Triggers);
+                FoundationAnswer answer = f.Header();
+                PublicationReadCursor issued = answer.Progress?.Continuation;
+                try
+                {
+                    Assert.Equal(PublicationReadStatus.Found, answer.Status); Assert.Equal(ContentKind.Success, answer.Header.Content);
+                    Assert.Equal("x", answer.Header.Spine.ExecutionId); Assert.Null(answer.Header.Spine.Terminal); Assert.Null(answer.Header.Counts.Jobs); Assert.Equal(0, answer.Header.Counts.Triggers);
+                    PublicationPageAnswer jobs = f.Page(answer.Header.Publication, PublishedReviewList.Jobs);
+                    issued = jobs.Progress?.Continuation ?? jobs.Page?.Continuation ?? issued;
+                    Assert.Equal(PublicationPageStatus.Missing, jobs.Status);
+                    PublicationPageAnswer triggers = f.Page(answer.Header.Publication, PublishedReviewList.Triggers);
+                    issued = triggers.Progress?.Continuation ?? triggers.Page?.Continuation ?? issued;
+                    Assert.Equal(PublicationPageStatus.Page, triggers.Status); Assert.Empty(triggers.Page.Triggers);
+                }
+                finally { f.Store.ReleasePublicationRead(issued); }
+            }
+            byte[] original = OriginalNullRows.Foundation();
+            using (var f = new CodecBundle(original))
+            {
+                FoundationAnswer found = f.Header();
+                PublicationReadCursor headerCursor = found.Progress?.Continuation;
+                PublicationRef publication = null;
+                try
+                {
+                    Assert.Equal(PublicationReadStatus.Found, found.Status);
+                    publication = found.Header.Publication;
+                    Assert.Equal(1, publication.BundleEncoding); Assert.Equal(OriginalNullRows.ManifestDigest, publication.ManifestDigest);
+                    Assert.Equal(original.Length, publication.FoundationFile.Length); Assert.Equal(SealedSourceValues.Sha(original), publication.FoundationFile.Sha256);
+                    Assert.Null(found.Header.Spine); Assert.Null(found.Header.Source); Assert.Null(found.Header.Execution);
+                    Assert.Equal(1L, found.Header.Counts.Timeline); Assert.Equal(4L, found.Header.Counts.Index);
+                    Assert.Equal(1L, found.Header.Counts.Jobs); Assert.Equal(1L, found.Header.Counts.Triggers); Assert.Equal(1L, found.Header.Counts.Gaps);
+                    Assert.Null(found.Header.Counts.CoverageLimits);
+                }
+                finally { f.Store.ReleasePublicationRead(headerCursor); }
+                foreach (PublishedReviewList list in new[] { PublishedReviewList.Timeline, PublishedReviewList.Jobs, PublishedReviewList.Triggers, PublishedReviewList.Gaps })
+                {
+                    PublicationPageAnswer page = f.Page(publication, list);
+                    PublicationReadCursor issued = page.Progress?.Continuation ?? page.Page?.Continuation;
+                    try
+                    {
+                        Assert.Equal(PublicationPageStatus.Page, page.Status); Assert.Equal(list, page.Page.List);
+                        Assert.Equal(PublicationPageEnd.Complete, page.Page.End); Assert.Null(page.Page.Continuation);
+                        switch (list)
+                        {
+                            case PublishedReviewList.Timeline: Assert.Null(Assert.Single(page.Page.Timeline)); break;
+                            case PublishedReviewList.Jobs: Assert.Null(Assert.Single(page.Page.Jobs)); break;
+                            case PublishedReviewList.Triggers: Assert.Null(Assert.Single(page.Page.Triggers)); break;
+                            case PublishedReviewList.Gaps: Assert.Null(Assert.Single(page.Page.Gaps)); break;
+                        }
+                    }
+                    finally { f.Store.ReleasePublicationRead(issued); }
+                }
+                PublicationPageAnswer index = f.Page(publication, PublishedReviewList.Index);
+                PublicationReadCursor indexCursor = index.Progress?.Continuation ?? index.Page?.Continuation;
+                try
+                {
+                    Assert.Equal(PublicationPageStatus.Page, index.Status); Assert.Equal(PublicationPageEnd.Complete, index.Page.End);
+                    Assert.Equal(4, index.Page.Index.Length); Assert.Null(index.Page.Index[3]);
+                    var identities = new[] { "uses-missing", "uses-empty", "uses-null" };
+                    for (int at = 0; at < identities.Length; at++)
+                    {
+                        IndexEntry row = index.Page.Index[at];
+                        Assert.Equal<string>(ReviewFieldView.Of(OriginalNullRows.Item(identities[at])), ReviewFieldView.Of(row.Item));
+                        Assert.Null(row.Producer); Assert.Null(row.Occurrence); Assert.Equal(SealedPayload.Retired, row.Payload); Assert.False(row.ReviewCopy);
+                        Assert.Equal(at == 0 ? ItemUseSetStanding.Missing : ItemUseSetStanding.Present, row.UseSummary.Standing);
+                        Assert.Equal(at == 0 ? (long?)null : at - 1, row.UseSummary.Count);
+                        Assert.Equal(at == 1 ? (bool?)false : null, row.UseSummary.HasAdmittedStill);
+                        Assert.Equal(at == 1 ? (bool?)false : null, row.UseSummary.AllVideoInput);
+                        PublicationPageAnswer uses = f.Store.ReadPublicationPage(new ReadPublicationPageRequest(f.Binding, publication, row.Item, 0,
+                            new PublicationReadPageBudget(4, 8192), new PublicationReadWorkBudget(32768), null, f.Cut()), CancellationToken.None);
+                        PublicationReadCursor usesCursor = uses.Progress?.Continuation ?? uses.Page?.Continuation;
+                        try
+                        {
+                            if (at == 0) { Assert.Equal(PublicationPageStatus.Missing, uses.Status); Assert.Null(uses.Page); }
+                            else
+                            {
+                                Assert.Equal(PublicationPageStatus.Page, uses.Status); Assert.Equal(PublicationPageEnd.Complete, uses.Page.End);
+                                Assert.False(uses.Page.ItemUses.IsDefault); Assert.Null(uses.Page.Continuation);
+                                if (at == 1) Assert.Empty(uses.Page.ItemUses); else Assert.Null(Assert.Single(uses.Page.ItemUses));
+                            }
+                        }
+                        finally { f.Store.ReleasePublicationRead(usesCursor); }
+                    }
+                }
+                finally { f.Store.ReleasePublicationRead(indexCursor); }
+                PublicationAnswer reread = f.Read();
+                PublicationReadCursor rereadCursor = reread.Progress?.Continuation;
+                try { Assert.Equal(SealedSourceValues.Sha(original), reread.Publication.FoundationFile.Sha256); }
+                finally { f.Store.ReleasePublicationRead(rereadCursor); }
             }
         }
 
