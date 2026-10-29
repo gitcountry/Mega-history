@@ -1,6 +1,7 @@
 // ◆ Bounded pure evidence obligations, trigger relations, coverage, handoff and seal decisions.
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness
 {
