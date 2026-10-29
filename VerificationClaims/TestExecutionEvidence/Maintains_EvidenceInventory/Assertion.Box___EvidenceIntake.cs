@@ -45,6 +45,60 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         }
 
         [Fact]
+        public void OldAdmission_PreservesOneAndThreeMiCodeUnitProducerAndGapText_ThroughFreshReadAndExactRetry()
+        {
+            foreach (int units in new[] { 1024 * 1024, 3 * 1024 * 1024 })
+            {
+                using (var control = new LegacyAdmissionControl(units))
+                {
+                    try
+                    {
+                        EvidenceInventoryOffer offer = control.Compose();
+                        var producer = new ProducerRef(control.Binding.ExecutionId, control.ProducerId, EvidenceSourceKind.ResourceSeries, 1);
+                        EvidenceGap gap = MaintainsEvidenceInventorySetup.Gap("large-gap", control.Diagnostics);
+                        ProducerAnswer registered = offer.Intake.RegisterProducer(new RegisterProducerRequest(control.Grant, producer, control.Cut()), CancellationToken.None);
+                        control.Record("register=" + registered.Status + "/" + registered.Refusal);
+                        Assert.Equal(ProducerStatus.Registered, registered.Status);
+                        GapAnswer accepted = offer.Intake.RecordGap(new GapRequest(control.Grant, producer, gap, control.Cut()), CancellationToken.None);
+                        control.Record("gap=" + accepted.Status + "/" + accepted.Refusal);
+                        Assert.Equal(AcceptStatus.Accepted, accepted.Status);
+
+                        byte[] log = control.Log();
+                        byte[] head = control.Head();
+                        EvidenceInventoryOffer fresh = control.Compose();
+                        EvidenceAnswer read = fresh.Read.ReadEvidence(new ReadEvidenceRequest(control.Binding, null, control.Cut()), CancellationToken.None);
+                        control.Record("freshRead=" + read.Status);
+                        Assert.Equal(EvidenceReadStatus.Found, read.Status);
+                        Assert.Equal(2, read.Snapshot.Revision);
+                        Assert.Single(read.Snapshot.Producers);
+                        Assert.Single(read.Snapshot.Gaps);
+                        Assert.True(string.Equals(control.ProducerId, read.Snapshot.Producers[0].Producer.ProducerId, StringComparison.Ordinal), "exact producer UTF-16 code units");
+                        Assert.True(string.Equals(control.Diagnostics, read.Snapshot.Gaps[0].Diagnostics, StringComparison.Ordinal), "exact diagnostics UTF-16 code units");
+                        ProducerAnswer producerRetry = fresh.Intake.RegisterProducer(new RegisterProducerRequest(control.Grant, producer, control.Cut()), CancellationToken.None);
+                        control.Record("producerRetry=" + producerRetry.Status + "/" + producerRetry.Refusal);
+                        GapAnswer gapRetry = fresh.Intake.RecordGap(new GapRequest(control.Grant, producer, gap, control.Cut()), CancellationToken.None);
+                        control.Record("gapRetry=" + gapRetry.Status + "/" + gapRetry.Refusal);
+                        Assert.Equal(ProducerStatus.Existing, producerRetry.Status);
+                        Assert.Equal(AcceptStatus.Existing, gapRetry.Status);
+                        Assert.Equal(log, control.Log());
+                        Assert.Equal(head, control.Head());
+                        Assert.Equal(2, control.Tail.Begun);
+                        Assert.Equal(0, control.Tail.Held);
+                        Assert.Equal(2, control.GivenBack);
+                        Assert.Equal(0, control.HistoryReads);
+                        Assert.Equal(0, control.QualificationCalls);
+                        control.Record("assertions=passed");
+                    }
+                    catch (Exception failure)
+                    {
+                        control.Record("primaryFailure=" + failure.Message);
+                        throw;
+                    }
+                }
+            }
+        }
+
+        [Fact]
         public void AcceptCandidate_CommitsTheQualifiedFrame_AndAFreshBoxReadsTheItemAndItsExactBytes()
         {
             EvidenceInventoryOffer offer = Registered();
