@@ -62,9 +62,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
 
         private static KeepReason? Keep(RetentionView view, JobSummary job, ItemSummary item)
         {
-            if (item.Uses.IsDefault || item.Uses.Length == 0) return KeepReason.NotEncodingOwned;
-            for (int u = 0; u < item.Uses.Length; u++) if (item.Uses[u] != null && item.Uses[u].Role == ItemRole.AdmittedStill) return KeepReason.AdmittedStill;
-            for (int u = 0; u < item.Uses.Length; u++) if (item.Uses[u] == null || item.Uses[u].Role != ItemRole.VideoInput) return KeepReason.NotEncodingOwned;
+            ItemUseSummary uses = item.UseSummary;
+            if (uses == null || uses.Item == null || !SameReference(uses.Item, item.Item) ||
+                uses.Standing != ItemUseSetStanding.Present || !uses.Count.HasValue || uses.Count.Value <= 0) return KeepReason.NotEncodingOwned;
+            if (uses.HasAdmittedStill == true) return KeepReason.AdmittedStill;
+            if (uses.HasAdmittedStill != false || uses.AllVideoInput != true) return KeepReason.NotEncodingOwned;
             if (!Pins(job, item.Item.ItemId)) return KeepReason.NoMatchingVerifiedOutput;
             for (int j = 0; j < view.Jobs.Length; j++)
             {
@@ -136,7 +138,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
         // [Constraint] execution ids differing only in ASCII case name one execution; item and job ids stay exact.
         private static bool SameExecution(string a, string b)
         {
-            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            if (a == null || b == null) return a == null && b == null;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                char left = a[i], right = b[i];
+                if (left >= 'A' && left <= 'Z') left = (char)(left - 'A' + 'a');
+                if (right >= 'A' && right <= 'Z') right = (char)(right - 'A' + 'a');
+                if (left != right) return false;
+            }
+            return true;
         }
 
         private static T[] Append<T>(T[] values, T value)
