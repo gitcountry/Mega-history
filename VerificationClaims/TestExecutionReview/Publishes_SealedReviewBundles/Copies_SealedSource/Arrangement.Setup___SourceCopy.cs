@@ -93,28 +93,49 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         { return new VerifiedSourceCopy(Evidence, Projection, store, new SourceReadPageBudget(2, 81920), new SourceReadWorkBudget(8 * 1024 * 1024), sourceBytes, rows); }
         internal PublicationAnswer Read()
         {
-            PublicationReadCursor cursor = null;
-            try { for (int call = 0; call < 128; call++) { PublicationAnswer answer = RealStore.ReadPublication(ReadRequest(cursor), CancellationToken.None); if (answer.Status != PublicationReadStatus.Scanning) return answer; cursor = answer.Progress.Continuation; } throw new InvalidOperationException("Qualification failed to finish."); }
+            PublicationReadCursor cursor = null; MonotonicCut cut = Cut();
+            try
+            {
+                for (int call = 0; call < 128; call++)
+                {
+                    PublicationAnswer answer = RealStore.ReadPublication(new ReadPublicationRequest(Binding,
+                        new PublicationReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer.Status != PublicationReadStatus.Scanning) return answer;
+                }
+                throw new InvalidOperationException("Qualification failed to finish.");
+            }
             finally { RealStore.ReleasePublicationRead(cursor); }
         }
         internal FoundationAnswer Header()
         {
-            PublicationReadCursor cursor = null;
-            try { for (int call = 0; call < 128; call++) { FoundationAnswer answer = RealStore.ReadFoundation(ReadRequest(cursor), CancellationToken.None); if (answer.Status != PublicationReadStatus.Scanning) return answer; cursor = answer.Progress.Continuation; } throw new InvalidOperationException("Header qualification failed to finish."); }
+            PublicationReadCursor cursor = null; MonotonicCut cut = Cut();
+            try
+            {
+                for (int call = 0; call < 128; call++)
+                {
+                    FoundationAnswer answer = RealStore.ReadFoundation(new ReadPublicationRequest(Binding,
+                        new PublicationReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer.Status != PublicationReadStatus.Scanning) return answer;
+                }
+                throw new InvalidOperationException("Header qualification failed to finish.");
+            }
             finally { RealStore.ReleasePublicationRead(cursor); }
         }
         internal PublicationPageAnswer Page(PublicationRef publication, PublishedReviewList list, long from = 0, EvidenceReference parent = null, int items = 8, long bytes = 1024 * 1024)
         {
-            PublicationReadCursor cursor = null;
+            PublicationReadCursor cursor = null; MonotonicCut cut = Cut();
             try
             {
                 for (int call = 0; call < 128; call++)
                 {
                     var budget = new PublicationReadPageBudget(items, bytes); var work = new PublicationReadWorkBudget(8 * 1024 * 1024);
-                    var request = parent == null ? new ReadPublicationPageRequest(Binding, publication, list, from, budget, work, cursor, Cut())
-                        : new ReadPublicationPageRequest(Binding, publication, parent, from, budget, work, cursor, Cut());
+                    var request = parent == null ? new ReadPublicationPageRequest(Binding, publication, list, from, budget, work, cursor, cut)
+                        : new ReadPublicationPageRequest(Binding, publication, parent, from, budget, work, cursor, cut);
                     PublicationPageAnswer answer = RealStore.ReadPublicationPage(request, CancellationToken.None);
-                    if (answer.Status != PublicationPageStatus.Scanning) return answer; cursor = answer.Progress.Continuation;
+                    cursor = answer?.Progress?.Continuation ?? answer?.Page?.Continuation ?? cursor;
+                    if (answer.Status != PublicationPageStatus.Scanning) return answer;
                 }
                 throw new InvalidOperationException("Page qualification failed to finish.");
             }
