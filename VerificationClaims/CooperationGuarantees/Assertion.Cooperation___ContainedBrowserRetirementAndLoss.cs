@@ -20,7 +20,7 @@ namespace Mega.Tests.CooperationGuarantees
     public sealed class ContainedBrowserRetirementAndLossCooperationTest
     {
         private static readonly TimeSpan Budget = ContainedBrowserParticipants.Budget;
-        private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200));
+        private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60);
 
         // [Constraint] a page whose input logs each change to the console, so a typed effect yields a console fact
         //   inside its own operation's span.
