@@ -52,7 +52,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                     return new ReadExecutionResult(new ExecutionReadPage(pin, read.Selection, model.Page.Lifecycle));
                 };
                 rig.Run.End(new EndRequest(binding, "ascii-end", rig.Cut()), CancellationToken.None);
-                Assert.Equal(ascii ? (TriggerClass?)TriggerClass.BlockingFailure : null, Assert.Single(rig.Capture.RetireRequests).TerminalClass);
+                if (!ascii)
+                {
+                    Assert.Empty(rig.Capture.RetireRequests);
+                    Assert.Empty(rig.Authority.ReleaseRequests);
+                    rig.Record.OnRead = null;
+                    rig.Run.End(new EndRequest(binding, "qualified-retry", rig.Cut()), CancellationToken.None);
+                }
+                Assert.Equal(TriggerClass.BlockingFailure, Assert.Single(rig.Capture.RetireRequests).TerminalClass);
             }
         }
 
