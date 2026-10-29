@@ -94,6 +94,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
                 case ProgressKind.Pending:
                     if (request.Opening != null) return Deferral(job, attempts, request);
                     if (job.Disposition == JobDisposition.Pending && job.Pending == request.Pending) return Unchanged(job);
+                    if (attempts.AttemptsOpened == 0 && attempts.DeferralsBeforeFirstAttempt == int.MaxValue) return Refuse(EvidenceRefusal.Invalid);
                     int deferrals = attempts.AttemptsOpened == 0 ? attempts.DeferralsBeforeFirstAttempt + 1 : attempts.DeferralsBeforeFirstAttempt;
                     var deferred = new AttemptSummary(attempts.AttemptsOpened, attempts.FoundUnclosedCount, deferrals, attempts.Latest, attempts.LastFoundUnclosed);
                     return Proposed(With(job, JobDisposition.Pending, request.Pending, null, null, deferred), null, null);

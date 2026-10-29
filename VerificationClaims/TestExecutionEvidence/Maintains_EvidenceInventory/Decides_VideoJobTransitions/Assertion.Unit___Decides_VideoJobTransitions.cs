@@ -646,5 +646,39 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             Assert.Equal(1L, completed.Proposal.Output.UseSummary.Count);
             Assert.Equal(AttemptState.Completed, completed.Proposal.Job.Attempts.Latest.State);
         }
+
+        [Fact]
+        public void Progress_RefusesAnUnrepresentableUnkeyedDeferral_WhileEqualRetryProcessingAndTheAdjacentCountProgress()
+        {
+            IJobRules actual = new JobRules();
+            JobSummary seed = JobValues.Job("job-1", JobDisposition.Pending,
+                new AttemptSummary(0, 0, int.MaxValue, null, null));
+            var paused = new JobSummary(seed.Job, seed.Producer, seed.TriggerClass, JobDisposition.Pending,
+                PendingReason.Paused, null, null, seed.Windows, seed.Specification, seed.Attempts);
+            JobView full = JobValues.View(Items(), ImmutableArray.Create(paused)).Input(null, paused.Job);
+
+            AssertRefused(actual.Progress(full, JobValues.Pending(PendingReason.CpuBusy), null), EvidenceRefusal.Invalid);
+            JobDecision same = actual.Progress(full, JobValues.Pending(PendingReason.Paused), null);
+            Assert.Equal(JobDecisionKind.NoChange, same.Kind);
+            Assert.Same(paused, same.Proposal.Job);
+            Assert.Equal(int.MaxValue, same.Proposal.Job.Attempts.DeferralsBeforeFirstAttempt);
+
+            JobDecision processing = actual.Progress(full, JobValues.Processing(JobValues.Opening("a-1")), null);
+            Assert.Equal(JobDecisionKind.Proposed, processing.Kind);
+            Assert.Equal(JobDisposition.Processing, processing.Proposal.Job.Disposition);
+            Assert.Equal(1, processing.Proposal.Job.Attempts.AttemptsOpened);
+            Assert.Equal(int.MaxValue, processing.Proposal.Job.Attempts.DeferralsBeforeFirstAttempt);
+
+            var adjacent = new JobSummary(seed.Job, seed.Producer, seed.TriggerClass, JobDisposition.Pending,
+                PendingReason.Paused, null, null, seed.Windows, seed.Specification,
+                new AttemptSummary(0, 0, int.MaxValue - 1, null, null));
+            JobView available = JobValues.View(Items(), ImmutableArray.Create(adjacent)).Input(null, adjacent.Job);
+            JobDecision last = actual.Progress(available, JobValues.Pending(PendingReason.CpuBusy), null);
+            Assert.Equal(JobDecisionKind.Proposed, last.Kind);
+            Assert.Equal(PendingReason.CpuBusy, last.Proposal.Job.Pending);
+            Assert.Equal(int.MaxValue, last.Proposal.Job.Attempts.DeferralsBeforeFirstAttempt);
+            JobView again = JobValues.View(Items(), ImmutableArray.Create(last.Proposal.Job)).Input(null, last.Proposal.Job.Job);
+            Assert.Equal(JobDecisionKind.NoChange, actual.Progress(again, JobValues.Pending(PendingReason.CpuBusy), null).Kind);
+        }
     }
 }
