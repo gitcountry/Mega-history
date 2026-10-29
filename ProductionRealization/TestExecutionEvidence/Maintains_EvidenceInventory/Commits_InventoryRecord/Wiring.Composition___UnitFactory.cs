@@ -16,9 +16,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     public static class UnitFactory
     {
         // [Constraint] the inventory committer with its store Adapter, offered as intake, jobs, finalization and read.
-        public static void Create(IExecutionRead history, IRepresentationQualification qualification, IIntakeRules intakeRules, IJobRules jobRules, IRetentionRules retentionRules, IObligationRules obligationRules, StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time, out IEvidenceIntake intake, out IVideoJobs jobs, out IEvidenceFinalization finalization, out IEvidenceRead read)
+        public static void Create(IExecutionRead history, IRepresentationQualification qualification, IIntakeRules intakeRules, IJobRules jobRules, IRetentionRules retentionRules, IObligationRules obligationRules, StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time, SourceReadAdmissionLimits readLimits, out IEvidenceIntake intake, out IVideoJobs jobs, out IEvidenceFinalization finalization, out IEvidenceRead read)
         {
-            InventoryCommitter inventory = new InventoryCommitter(history, qualification, intakeRules, jobRules, retentionRules, obligationRules, new InventoryStore(root, writeTail, time), time);
+            InventoryCommitter inventory = new InventoryCommitter(history, qualification, intakeRules, jobRules, retentionRules, obligationRules, new InventoryStore(root, writeTail, time), time, readLimits);
             intake = inventory;
             jobs = inventory;
             finalization = inventory;
