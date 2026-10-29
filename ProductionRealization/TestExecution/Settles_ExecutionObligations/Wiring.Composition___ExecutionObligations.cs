@@ -19,13 +19,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     {
         // [Constraint] The data root reaches dispatch through RunDispatchRequest and the worker launch terms, not
         //   through construction.
-        public ExecutionObligationsOptions(WorkerLaunchTerms worker, string dispatchExclusionDirectory, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget)
-        { Worker = worker; DispatchExclusionDirectory = dispatchExclusionDirectory; Time = time; ReadPageBudget = readPageBudget; ReadWorkBudget = readWorkBudget; }
+        public ExecutionObligationsOptions(WorkerLaunchTerms worker, string dispatchExclusionDirectory, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget)
+        { Worker = worker; DispatchExclusionDirectory = dispatchExclusionDirectory; Time = time; ReadPageBudget = readPageBudget; ReadWorkBudget = readWorkBudget; InventoryPageBudget = inventoryPageBudget; InventoryWorkBudget = inventoryWorkBudget; }
         public WorkerLaunchTerms Worker { get; }
         public string DispatchExclusionDirectory { get; }
         public TimeProvider Time { get; }
         public ExecutionReadPageBudget ReadPageBudget { get; }
         public ExecutionReadWorkBudget ReadWorkBudget { get; }
+        public SourceReadPageBudget InventoryPageBudget { get; }
+        public SourceReadWorkBudget InventoryWorkBudget { get; }
     }
 
     // [Constraint] Kick goes to the live control and the operator entry; KickRetirement only to the entry that called
@@ -45,7 +47,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public static ExecutionObligationsOffer Create(ExecutionObligationsOptions options, ExecutionRecordOffer record, SingleExecutionWriterOffer writer, EvidenceInventoryOffer evidence, IVideoProcessing video, SealedReviewBundlesOffer publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IIndependentLaunch independentLaunch, Mega.TestExecution.Observes_HostMachine.IHostObservation observation)
         {
             TimeProvider time = options.Time;
-            ILiveHandoff handoff = Binds_LiveHandoff.UnitFactory.Create(record.Read, writer.Read, evidence.Finalization, evidence.Read, observation, time, options.ReadPageBudget, options.ReadWorkBudget);
+            ILiveHandoff handoff = Binds_LiveHandoff.UnitFactory.Create(record.Read, writer.Read, evidence.Finalization, evidence.Read, observation, time, options.ReadPageBudget, options.ReadWorkBudget, options.InventoryPageBudget, options.InventoryWorkBudget);
             IRecovery reconcile = Reconciles_ExecutionsAsLaterWriter.UnitFactory.Create(
                 writer.Authority, record.Recovery, record.Read,
                 evidence.Intake, evidence.Jobs, evidence.Finalization, evidence.Read, video, publication.Publish, temporaryFrames, processes, observation, time);

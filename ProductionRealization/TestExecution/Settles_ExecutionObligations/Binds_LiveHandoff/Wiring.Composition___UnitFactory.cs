@@ -13,9 +13,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
     public static class UnitFactory
     {
         // [Constraint] the live release conditions.
-        public static ILiveHandoff Create(IExecutionRead history, IAuthorityRead authority, IEvidenceFinalization finalization, IEvidenceRead evidence, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget)
+        public static ILiveHandoff Create(IExecutionRead history, IAuthorityRead authority, IEvidenceFinalization finalization, IEvidenceRead evidence, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget)
         {
-            return new LiveHandoff(history, authority, finalization, evidence, observation, time, pageBudget, workBudget);
+            return new LiveHandoff(history, authority, finalization, evidence, observation, time, pageBudget, workBudget, inventoryPageBudget, inventoryWorkBudget);
         }
     }
 }
