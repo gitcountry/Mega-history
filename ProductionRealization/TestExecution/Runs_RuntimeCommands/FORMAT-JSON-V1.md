@@ -30,7 +30,7 @@ output/storage failure may prevent its delivery too.
 
 ## Values and units
 
-The explicit concrete methods in Component.Mechanism___ReviewJson.cs declare
+The explicit concrete methods in Component.Mechanism___ReviewOutput.cs declare
 V1's known members and fixed spelling/order over the original public read
 values. Members use lower camel case; a non-measured TimeSpan member gains
 Ticks. Arrays retain received order, and union members are retained separately.
@@ -131,3 +131,4 @@ runner/build/profile provenance and derived HTTP queries belong to their own
 producer/adapter. CI may derive its human view and machine index from these
 facts plus its separately recorded runner verdict, using immutable build and
 qualified artifact links; a local locator is not invented as a public URL.
+

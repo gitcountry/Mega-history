@@ -104,6 +104,10 @@ namespace Mega.Tests.CooperationGuarantees
                 string[] values = { null, "", "\"\\\t\r\n\u0000", "literal\\uD800", "\u00E9\U0001F680", "\uD800", "\uDC00",
                     new string('a', 1023) + "\U0001F680" + new string('\u0000', 4097),
                     new string('\uD800', 3070), new string('\uD800', 3071), new string('\uD800', 3072) };
+                string[] tokens = { "none", "\"\"", "\"\\\"\\\\\\t\\r\\n\\u{0}\"", "\"literal\\\\uD800\"",
+                    "\"\\u{E9}\\u{1F680}\"", "\"\\u{D800}\"", "\"\\u{DC00}\"",
+                    "\"" + new string('a', 1023) + "\\u{1F680}" + Repeat("\\u{0}", 4097) + "\"",
+                    "\"" + Repeat("\\u{D800}", 3070) + "\"", "\"" + Repeat("\\u{D800}", 3071) + "\"", "\"" + Repeat("\\u{D800}", 3072) + "\"" };
                 for (int i = 0; i < values.Length; i++)
                 {
                     string text = values[i];
@@ -127,6 +131,11 @@ namespace Mega.Tests.CooperationGuarantees
                         Assert.Equal(JsonValueKind.Null, observations.GetProperty("details")[0].GetProperty("cells")[1].ValueKind);
                         Assert.False(meaning.TryGetProperty("protectedInputDigest", out JsonElement excluded));
                     }
+                    ReviewCommand plain = owner.Read("rows", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId,
+                        "--max-items", "100", "--format", "text");
+                    Assert.True(plain.Launch.NormalCompletion && plain.Launch.ExitCode == 0, plain.Describe());
+                    Assert.Contains(" fields [ \"\" " + tokens[i] + " none ]", plain.Output);
+                    Assert.Contains(" message " + tokens[i] + " omitted-bytes 19", plain.Output);
                 }
             });
         }
@@ -415,6 +424,13 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.Equal(1, document.RootElement.GetProperty("schemaVersion").GetInt32());
             Assert.Equal(exit, document.RootElement.GetProperty("entryExit").GetInt32());
             return document;
+        }
+
+        private static string Repeat(string token, int count)
+        {
+            var text = new StringBuilder();
+            for (int i = 0; i < count; i++) text.Append(token);
+            return text.ToString();
         }
 
         private static ReviewCommand Rows(OfflineReviewJsonCase owner, WriterGrant grant)

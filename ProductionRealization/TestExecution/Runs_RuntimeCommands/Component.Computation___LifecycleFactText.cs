@@ -1,4 +1,5 @@
 // ◆ The exact, machine-readable text of one recorded lifecycle fact: boundary, observation, effect, command, session.
+using System.Collections.Generic;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
@@ -15,35 +16,45 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   ticks of the start's clock time, not of UTC: UTC ticks are start-ticks minus start-offset-ticks.
     internal static class LifecycleFactText
     {
-        internal static string Format(LifecycleFact fact)
+        internal static string Format(LifecycleFact fact) { return string.Concat(Parts(fact)); }
+
+        internal static IEnumerable<string> Parts(LifecycleFact fact)
         {
-            if (fact == null) return "";
-            return " identity " + FactValueText.Quote(fact.Identity) + " boundary " + fact.Boundary + " observation " + fact.Observation +
-                " effect " + fact.Effect + " delivery " + fact.Delivery + " participant-id " + FactValueText.Quote(fact.ParticipantId) +
-                " participant " + Participant(fact.Participant) + " command " + Command(fact.Command) + " source " + FactValueText.Time(fact.Source) +
-                " own-closure-began " + FactValueText.Time(fact.OwnClosureBegan) + " closure-scope " + fact.ClosureScope +
-                " closure-target " + FactValueText.Session(fact.ClosureTarget) + " session " + FactValueText.Session(fact.Session) +
-                " authority-end " + AuthorityEnd(fact.AuthorityEnd);
+            if (fact == null) yield break;
+            yield return " identity "; foreach (string part in FactValueText.QuoteParts(fact.Identity)) yield return part;
+            yield return " boundary " + fact.Boundary + " observation " + fact.Observation + " effect " + fact.Effect + " delivery " + fact.Delivery + " participant-id ";
+            foreach (string part in FactValueText.QuoteParts(fact.ParticipantId)) yield return part;
+            yield return " participant "; foreach (string part in Participant(fact.Participant)) yield return part;
+            yield return " command "; foreach (string part in Command(fact.Command)) yield return part;
+            yield return " source "; foreach (string part in FactValueText.TimeParts(fact.Source)) yield return part;
+            yield return " own-closure-began "; foreach (string part in FactValueText.TimeParts(fact.OwnClosureBegan)) yield return part;
+            yield return " closure-scope " + fact.ClosureScope + " closure-target ";
+            foreach (string part in FactValueText.SessionParts(fact.ClosureTarget)) yield return part;
+            yield return " session "; foreach (string part in FactValueText.SessionParts(fact.Session)) yield return part;
+            yield return " authority-end " + AuthorityEnd(fact.AuthorityEnd);
         }
 
-        private static string Participant(ParticipantIdentity participant)
+        private static IEnumerable<string> Participant(ParticipantIdentity participant)
         {
-            if (participant == null) return "none";
-            return "( pid " + FactValueText.Number(participant.Pid) + " start-ticks " + FactValueText.Number(participant.StartTime.Ticks) +
-                " start-offset-ticks " + FactValueText.Number(participant.StartTime.Offset.Ticks) + " role " + FactValueText.Quote(participant.Role) + " )";
+            if (participant == null) { yield return "none"; yield break; }
+            yield return "( pid " + FactValueText.Number(participant.Pid) + " start-ticks " + FactValueText.Number(participant.StartTime.Ticks)
+                + " start-offset-ticks " + FactValueText.Number(participant.StartTime.Offset.Ticks) + " role ";
+            foreach (string part in FactValueText.QuoteParts(participant.Role)) yield return part;
+            yield return " )";
         }
 
-        private static string Command(CommandReference command)
+        private static IEnumerable<string> Command(CommandReference command)
         {
-            if (command == null) return "none";
-            return "( execution " + FactValueText.Quote(command.ExecutionId) + " admission " + FactValueText.Quote(command.AdmissionId) +
-                " sequence " + FactValueText.Number(command.Sequence) + " )";
+            if (command == null) { yield return "none"; yield break; }
+            yield return "( execution "; foreach (string part in FactValueText.QuoteParts(command.ExecutionId)) yield return part;
+            yield return " admission "; foreach (string part in FactValueText.QuoteParts(command.AdmissionId)) yield return part;
+            yield return " sequence " + FactValueText.Number(command.Sequence) + " )";
         }
 
         private static string AuthorityEnd(LiveAuthorityEnd end)
         {
-            if (end == null) return "none";
-            return "( original-epoch " + FactValueText.Number(end.OriginalEpoch) + " superseding-epoch " + FactValueText.Number(end.SupersedingEpoch) + " )";
+            return end == null ? "none" : "( original-epoch " + FactValueText.Number(end.OriginalEpoch)
+                + " superseding-epoch " + FactValueText.Number(end.SupersedingEpoch) + " )";
         }
     }
 }

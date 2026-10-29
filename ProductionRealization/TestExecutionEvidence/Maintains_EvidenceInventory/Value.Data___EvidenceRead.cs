@@ -137,8 +137,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     {
         public SeriesAnswer(SeriesReadStatus status, ImmutableArray<MachineSample> samples, long total, bool exhausted, RetainedDataUnavailableReason unavailable) { Status = status; Samples = samples; Total = total; Exhausted = exhausted; Unavailable = unavailable; }
         public SeriesReadStatus Status { get; }
-        // [Constraint] only for Unavailable: transient Storage versus confirmed missing/mismatched pinned data; never
-        //   empty.
+        // [Constraint] only for Unavailable; the reason is never None.
         public RetainedDataUnavailableReason Unavailable { get; }
         public ImmutableArray<MachineSample> Samples { get; }
         public long Total { get; }
@@ -161,7 +160,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     // [Constraint] why retained payload or pinned-series data could not be established. Storage is transient
     //   uncertainty; ExpectedDataMissing and DigestMismatch require a successful definitive observation of the expected
     //   data.
-    public enum RetainedDataUnavailableReason { None, Storage, ExpectedDataMissing, DigestMismatch }
+    // [Constraint] ReaderCapacity is reader-slot or decoded-output admission failure, without a storage/absence conclusion.
+    public enum RetainedDataUnavailableReason { None, Storage, ExpectedDataMissing, DigestMismatch, ReaderCapacity }
 
     public sealed class PayloadAnswer
     {
