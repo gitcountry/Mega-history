@@ -20,19 +20,4 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         public Readiness Readiness { get; }
     }
 
-    // [Constraint] Finite caller-independent operation profile. Pending bytes charge both reference-array copies,
-    //   each retained pending/reference object and its strings conservatively; source decoder scratch is additional
-    //   and remains under that owner's admission. Values/CLR accounting and large-row progress need measured proof
-    //   before shipping adoption. A larger declared profile may retry temporary pressure; no accepted row is capped.
-    public sealed class ReadinessReadOptions
-    {
-        public ReadinessReadOptions(long sourceQuantumBytes, int sourceQuantumRevisions,
-            long sourceRowBytes, long pendingBytes)
-        { SourceQuantumBytes = sourceQuantumBytes; SourceQuantumRevisions = sourceQuantumRevisions;
-            SourceRowBytes = sourceRowBytes; PendingBytes = pendingBytes; }
-        public long SourceQuantumBytes { get; }
-        public int SourceQuantumRevisions { get; }
-        public long SourceRowBytes { get; }
-        public long PendingBytes { get; }
-    }
 }

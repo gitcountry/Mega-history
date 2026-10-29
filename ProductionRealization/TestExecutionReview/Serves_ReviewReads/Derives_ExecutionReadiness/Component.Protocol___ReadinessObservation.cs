@@ -20,14 +20,34 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         private readonly IPublicationRead _publication;
         private readonly IReadinessRules _rules;
         private readonly TimeProvider _time;
-        private readonly ReadinessReadOptions _options;
+        private readonly ReviewReadLimits _limits;
+        private readonly ReadinessAdmission _admission;
+        private readonly long _pendingBytes;
 
         internal ReadinessReader(IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication,
-            IReadinessRules rules, TimeProvider time, ReadinessReadOptions options)
-        { _history = history; _evidence = evidence; _publication = publication; _rules = rules;
-            _time = time; _options = options; }
+            IReadinessRules rules, TimeProvider time, ReviewReadLimits limits)
+        {
+            if (limits == null || limits.SourceQuantumBytes < 1 || limits.SourceQuantumRevisions < 1 ||
+                limits.MaxPagePayloadBytes < 1 || limits.MaxPageItems < 1 || limits.MaxConcurrentReads < 1 ||
+                limits.MaxRetainedBytesPerRead < 1 || limits.HistoryTransferBytes < 1 ||
+                limits.InventoryTransferBytes < 1 || limits.PublicationTransferBytes < 1)
+                throw new ArgumentException("positive matching readiness read profile required", nameof(limits));
+            _history = history; _evidence = evidence; _publication = publication; _rules = rules;
+            _time = time; _limits = limits; _admission = new ReadinessAdmission(limits.MaxConcurrentReads);
+            _pendingBytes = PendingRoom(limits); }
 
+        // [Constraint] the reservation includes the ER/EI/publication summaries, a separate current job page and
+        //   both pending-array copies. Returning transfers the immutable answer; Leave does not free caller refs.
         public ReadinessObservation Observe(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (_pendingBytes < 48 || !_admission.TryEnter())
+                return new ReadinessObservation(null, null, null, default(ImmutableArray<PendingJob>),
+                    Unavailable("temporary readiness reader capacity"));
+            try { return ObserveAdmitted(binding, cut, cancellation); }
+            finally { _admission.Leave(); }
+        }
+
+        private ReadinessObservation ObserveAdmitted(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             bool publicationAnswered;
             PublicationAnswer publication = Publication(binding, cut, cancellation, out publicationAnswered);
@@ -62,7 +82,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 while (!Ended(cut, cancellation))
                 {
                     PublicationAnswer answer = _publication.ReadPublication(new ReadPublicationRequest(binding,
-                        new PublicationReadWorkBudget(_options.SourceQuantumBytes), cursor, cut), cancellation);
+                        new PublicationReadWorkBudget(_limits.SourceQuantumBytes), cursor, cut), cancellation);
                     if (answer == null) break;
                     if (answer.Progress != null)
                     {
@@ -91,8 +111,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 while (!Ended(cut, cancellation))
                 {
                     ReadExecutionResult answer = _history.ReadExecution(new ReadExecutionRequest(binding, null,
-                        ExecutionReadSelection.ForSummary(), new ExecutionReadPageBudget(1, _options.SourceRowBytes),
-                        new ExecutionReadWorkBudget(_options.SourceQuantumBytes, _options.SourceQuantumRevisions),
+                        ExecutionReadSelection.ForSummary(), new ExecutionReadPageBudget(1, _limits.MaxPagePayloadBytes),
+                        new ExecutionReadWorkBudget(_limits.SourceQuantumBytes, _limits.SourceQuantumRevisions),
                         cursor, cut), cancellation);
                     if (answer == null) break;
                     if (answer.Progress != null)
@@ -121,8 +141,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 while (!Ended(cut, cancellation))
                 {
                     EvidenceAnswer answer = _evidence.ReadEvidence(new ReadEvidenceRequest(binding, null,
-                        EvidenceReadSelection.ForSummary(), 0, new SourceReadPageBudget(1, _options.SourceRowBytes),
-                        new SourceReadWorkBudget(_options.SourceQuantumBytes), cursor, cut), cancellation);
+                        EvidenceReadSelection.ForSummary(), 0, new SourceReadPageBudget(1, _limits.MaxPagePayloadBytes),
+                        new SourceReadWorkBudget(_limits.SourceQuantumBytes), cursor, cut), cancellation);
                     if (answer == null) break;
                     if (answer.Progress != null)
                     {
@@ -146,7 +166,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             EvidenceReadCounts counts = summary.Summary.Counts;
             if (summary.Pin == null || counts == null || !counts.PendingJobs.HasValue ||
                 counts.PendingJobs.Value < 0 || counts.PendingJobs.Value > int.MaxValue ||
-                48 + 16 * counts.PendingJobs.Value > _options.PendingBytes) return default(ImmutableArray<PendingJob>);
+                48 + 16 * counts.PendingJobs.Value > _pendingBytes) return default(ImmutableArray<PendingJob>);
             var pending = new PendingJob[(int)counts.PendingJobs.Value];
             long charged = 48 + 16L * pending.Length;
             int retained = 0;
@@ -158,8 +178,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                 {
                     EvidenceAnswer answer = _evidence.ReadEvidence(new ReadEvidenceRequest(binding,
                         new InventoryReadExpectation(summary.Pin, 0), EvidenceReadSelection.ForJobs(), from,
-                        new SourceReadPageBudget(1, _options.SourceRowBytes),
-                        new SourceReadWorkBudget(_options.SourceQuantumBytes), cursor, cut), cancellation);
+                        new SourceReadPageBudget(1, _limits.MaxPagePayloadBytes),
+                        new SourceReadWorkBudget(_limits.SourceQuantumBytes), cursor, cut), cancellation);
                     if (answer == null) break;
                     if (answer.Progress != null)
                     {
@@ -187,7 +207,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                         if (job == null || job.Job == null) { invalid = true; break; }
                         if (job.Disposition != JobDisposition.Pending && job.Disposition != JobDisposition.Processing) continue;
                         long bytes = 128 + TextBytes(job.Job.ExecutionId) + TextBytes(job.Job.JobId) + TextBytes(job.Job.TriggerId);
-                        if (retained == pending.Length || bytes > _options.PendingBytes - charged) { invalid = true; break; }
+                        if (retained == pending.Length || bytes > _pendingBytes - charged) { invalid = true; break; }
                         charged += bytes;
                         pending[retained++] = new PendingJob(job.Job, job.Pending);
                     }
@@ -205,6 +225,20 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             finally { if (held != null) _evidence.ReleaseEvidenceRead(held); }
         }
 
+        private static long PendingRoom(ReviewReadLimits limits)
+        {
+            long room = limits.MaxRetainedBytesPerRead;
+            if (room < 8192) return -1;
+            room -= 8192;
+            if (limits.HistoryTransferBytes > room) return -1;
+            room -= limits.HistoryTransferBytes;
+            if (limits.InventoryTransferBytes > room) return -1;
+            room -= limits.InventoryTransferBytes;
+            if (limits.InventoryTransferBytes > room) return -1;
+            room -= limits.InventoryTransferBytes;
+            if (limits.PublicationTransferBytes > room) return -1;
+            return room - limits.PublicationTransferBytes;
+        }
         private bool Ended(MonotonicCut cut, CancellationToken cancellation)
         { return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) != CutEnd.None; }
         private static bool Advances(long passes, long offset, long nextPasses, long nextOffset)
@@ -212,15 +246,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         private static long TextBytes(string value) { return value == null ? 0 : 32 + 2L * value.Length; }
         private static bool SamePin(InventoryReadPin a, InventoryReadPin b)
         {
-            return a != null && b != null && SameBinding(a.Binding, b.Binding) && a.Revision == b.Revision &&
+            return a != null && b != null && ReadinessBindings.Same(a.Binding, b.Binding) && a.Revision == b.Revision &&
                 a.CommittedEndOffset == b.CommittedEndOffset && string.Equals(a.TailDigest, b.TailDigest, StringComparison.Ordinal);
-        }
-        private static bool SameBinding(ExecutionBinding a, ExecutionBinding b)
-        {
-            return a != null && b != null && a.Root != null && b.Root != null &&
-                string.Equals(a.Root.Identity, b.Root.Identity, StringComparison.Ordinal) &&
-                string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) &&
-                string.Equals(a.ActivationId, b.ActivationId, StringComparison.Ordinal);
         }
         private static ReadExecutionResult UnreadHistory()
         { return new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.Storage, RefusalExplanation.None); }

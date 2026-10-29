@@ -17,17 +17,12 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             return new ReadinessRules();
         }
 
-        // [Constraint] the one concrete readiness acquisition course, distinct from its pure rules. These defaults
-        //   are the experimental owner profile, not accepted producer maxima or a shipping memory/progress proof.
+        // [Constraint] the concrete acquisition course, distinct from its pure rules, with mandatory matching source
+        //   transfer ceilings and this unit's own finite reservation. Encoded budgets establish no decoded ceiling.
         public static IReadinessObservation CreateObserver(IExecutionRead history, IEvidenceRead evidence,
-            IPublicationRead publication, TimeProvider time, ReadinessReadOptions options = null)
+            IPublicationRead publication, TimeProvider time, ReviewReadLimits limits)
         {
-            ReadinessReadOptions selected = options ?? new ReadinessReadOptions(8 * 1024 * 1024, 256,
-                4 * 1024 * 1024, 16 * 1024 * 1024);
-            if (selected.SourceQuantumBytes < 1 || selected.SourceQuantumRevisions < 1 ||
-                selected.SourceRowBytes < 1 || selected.PendingBytes < 48)
-                throw new ArgumentException("positive readiness read profile required", nameof(options));
-            return new ReadinessReader(history, evidence, publication, new ReadinessRules(), time, selected);
+            return new ReadinessReader(history, evidence, publication, new ReadinessRules(), time, limits);
         }
     }
 }

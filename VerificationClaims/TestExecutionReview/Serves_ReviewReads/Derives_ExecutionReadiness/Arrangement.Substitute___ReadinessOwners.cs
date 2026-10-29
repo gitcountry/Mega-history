@@ -10,6 +10,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
 {
     internal sealed class ReadinessOwners : IExecutionRead, IEvidenceRead, IPublicationRead
     {
+        private readonly object _gate = new object();
         internal Func<ReadExecutionRequest, CancellationToken, ReadExecutionResult> History { get; set; }
         internal Func<ReadEvidenceRequest, CancellationToken, EvidenceAnswer> Evidence { get; set; }
         internal Func<ReadPublicationRequest, CancellationToken, PublicationAnswer> Publication { get; set; }
@@ -21,14 +22,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         internal readonly List<string> ReleasedPublication = new List<string>();
 
         public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
-        { Histories.Add(request); return History(request, cancellation); }
+        { lock (_gate) Histories.Add(request); return History(request, cancellation); }
         public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation)
-        { Inventories.Add(request); return Evidence(request, cancellation); }
+        { lock (_gate) Inventories.Add(request); return Evidence(request, cancellation); }
         public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation)
-        { Publications.Add(request); return Publication(request, cancellation); }
-        public void ReleaseRead(ExecutionReadCursor cursor) { ReleasedHistory.Add(cursor.Token); }
-        public void ReleaseEvidenceRead(EvidenceReadCursor cursor) { ReleasedEvidence.Add(cursor.Token); }
-        public void ReleasePublicationRead(PublicationReadCursor cursor) { ReleasedPublication.Add(cursor.Token); }
+        { lock (_gate) Publications.Add(request); return Publication(request, cancellation); }
+        public void ReleaseRead(ExecutionReadCursor cursor) { lock (_gate) ReleasedHistory.Add(cursor.Token); }
+        public void ReleaseEvidenceRead(EvidenceReadCursor cursor) { lock (_gate) ReleasedEvidence.Add(cursor.Token); }
+        public void ReleasePublicationRead(PublicationReadCursor cursor) { lock (_gate) ReleasedPublication.Add(cursor.Token); }
         public FoundationAnswer ReadFoundation(ReadPublicationRequest request, CancellationToken cancellation)
         { throw new InvalidOperationException("readiness does not read foundation rows"); }
         public PublicationPageAnswer ReadPublicationPage(ReadPublicationPageRequest request, CancellationToken cancellation)

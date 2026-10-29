@@ -2,7 +2,9 @@
 using System;
 using System.Collections.Immutable;
 using System.Threading;
+using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
@@ -15,7 +17,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
 {
     public sealed class ReadinessObservationUnitTest
     {
-        private static readonly ReadinessReadOptions Options = new ReadinessReadOptions(8000000, 7, 4000000, 16000000);
+        private static readonly ReviewReadLimits Options = new ReviewReadLimits(2, 16000000, 1, 4000000,
+            8000000, 7, 65536, 65536, 65536);
 
         private static ReadinessOwners Owners()
         {
@@ -25,6 +28,107 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 History = (request, token) => ReadAnswers.HistoryRunning(),
                 Evidence = (request, token) => ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent).Answer,
             };
+        }
+
+        private static ReadExecutionResult Running(ExecutionBinding binding)
+        {
+            ExecutionReadPage basis = ReadAnswers.HistoryRunning().Page;
+            ActivationSnapshot old = basis.Summary.Activation;
+            var activation = new ActivationSnapshot(binding, old.InvocationId, old.ExternalReferences, old.Settings,
+                old.Policy, old.Deadline, old.Activated, old.Revision, old.MeaningDigest, old.LiveEpoch);
+            return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(binding, basis.Pin.Revision,
+                basis.Pin.CommittedEndOffset, basis.Pin.TailDigest), ExecutionReadSelection.ForSummary(),
+                new ExecutionSummary(activation, null, null, 0, 0, 0, null, false)));
+        }
+
+        [Fact]
+        public void ExactReadBinding_AllowsAsciiAliases_WithoutUnicodeCaseOrRootAndActivationWidening()
+        {
+            var root = new StorageRoot("root-exact");
+            var key = new ExecutionBinding(root, "exec-k", "activation-exact");
+            Assert.True(ReadinessBindings.Same(key, new ExecutionBinding(root, "ExEc-K", "activation-exact")));
+            Assert.False(ReadinessBindings.Same(key, new ExecutionBinding(root, "exec-\u212A", "activation-exact")));
+            Assert.False(ReadinessBindings.Same(key, new ExecutionBinding(new StorageRoot("ROOT-EXACT"),
+                "exec-k", "activation-exact")));
+            Assert.False(ReadinessBindings.Same(key, new ExecutionBinding(root, "exec-k", "ACTIVATION-EXACT")));
+        }
+
+        [Fact]
+        public void Observe_FiniteConcurrentPressureLeavesAHealthyPeerAndReleasesAThrownCall()
+        {
+            var clock = new UndeliveredTimerClock();
+            var owners = Owners();
+            ExecutionBinding first = ReadAnswers.HistoryRunning().Page.Pin.Binding;
+            var peer = new ExecutionBinding(first.Root, "exec-peer", "activation-peer");
+            var healthy = new ExecutionBinding(first.Root, "exec-healthy", "activation-healthy");
+            var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromMinutes(1));
+            using (var firstEntered = new ManualResetEventSlim())
+            using (var peerEntered = new ManualResetEventSlim())
+            using (var releaseFirst = new ManualResetEventSlim())
+            using (var releasePeer = new ManualResetEventSlim())
+            {
+                owners.History = (request, token) =>
+                {
+                    if (request.Binding.ExecutionId == first.ExecutionId)
+                    {
+                        firstEntered.Set(); releaseFirst.Wait();
+                        throw new InvalidOperationException("held source read failed");
+                    }
+                    if (request.Binding.ExecutionId == peer.ExecutionId)
+                    { peerEntered.Set(); releasePeer.Wait(); }
+                    return Running(request.Binding);
+                };
+                var subject = new ReadinessReader(owners, owners, owners, new ReadinessRules(), clock, Options);
+                Task<ReadinessObservation> held = Task.Run(() => subject.Observe(first, cut, CancellationToken.None));
+                Task<ReadinessObservation> other = null;
+                try
+                {
+                    Assert.True(firstEntered.Wait(TimeSpan.FromSeconds(20)), "first reader entered");
+                    other = Task.Run(() => subject.Observe(peer, cut, CancellationToken.None));
+                    Assert.True(peerEntered.Wait(TimeSpan.FromSeconds(20)), "second reader entered");
+                    int before = owners.Publications.Count;
+                    Readiness pressure = subject.Observe(healthy, cut, CancellationToken.None).Readiness;
+                    Assert.Equal(ReadinessKind.Unavailable, pressure.Kind);
+                    Assert.Equal(before, owners.Publications.Count);
+                    releasePeer.Set();
+                    Assert.True(other.Wait(TimeSpan.FromSeconds(20)), "peer returned without the first reader");
+                    Assert.Equal(ReadinessKind.Running, other.Result.Readiness.Kind);
+                    Assert.Equal(ReadinessKind.Running, subject.Observe(healthy, cut, CancellationToken.None).Readiness.Kind);
+                    releaseFirst.Set();
+                    Assert.Same(held, Task.WhenAny(held, Task.Delay(TimeSpan.FromSeconds(20))).GetAwaiter().GetResult());
+                    Assert.Throws<InvalidOperationException>(() => held.GetAwaiter().GetResult());
+                    Assert.Equal(ReadinessKind.Running, subject.Observe(healthy, cut, CancellationToken.None).Readiness.Kind);
+                }
+                finally
+                {
+                    releaseFirst.Set(); releasePeer.Set();
+                    try { held.GetAwaiter().GetResult(); } catch (InvalidOperationException) { }
+                    if (other != null) other.GetAwaiter().GetResult();
+                }
+            }
+        }
+
+        [Fact]
+        public void Observe_PendingBytePressureIsTemporary_AndASufficientDeclaredProfileKeepsTheSameJob()
+        {
+            var clock = new UndeliveredTimerClock();
+            var owners = Owners();
+            var job = ReadAnswers.Job("capacity", 7, JobDisposition.Pending, PendingReason.CpuBusy);
+            EvidenceAnswer summary = ReadAnswers.EvidenceFound(EvidenceStage.HandoffBound, job).Answer;
+            owners.History = (request, token) => ReadAnswers.HistoryTerminal();
+            owners.Evidence = (request, token) => request.Selection.Kind == EvidenceReadKind.Summary ? summary :
+                new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(summary.Page.Pin, request.Selection,
+                    0, ImmutableArray.Create(job), SourcePageEnd.Complete, null), null, null, SourceReadIssue.None);
+            var small = new ReviewReadLimits(2, 4 * 65536 + 8192 + 80, 1, 4000000, 8000000, 7,
+                65536, 65536, 65536);
+            var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+            var narrow = new ReadinessReader(owners, owners, owners, new ReadinessRules(), clock, small);
+            Assert.Equal(ReadinessKind.Unavailable, narrow.Observe(summary.Page.Pin.Binding, cut,
+                CancellationToken.None).Readiness.Kind);
+            var sufficient = new ReadinessReader(owners, owners, owners, new ReadinessRules(), clock, Options);
+            Readiness found = sufficient.Observe(summary.Page.Pin.Binding, cut, CancellationToken.None).Readiness;
+            Assert.Equal(ReadinessKind.TerminalPendingWork, found.Kind);
+            Assert.Equal(job.Job, Assert.Single(found.PendingJobs).Job);
         }
 
         [Fact]
