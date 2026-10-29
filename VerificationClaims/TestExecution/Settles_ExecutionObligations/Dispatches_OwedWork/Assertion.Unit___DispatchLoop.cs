@@ -398,6 +398,26 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             FailedCompleteSweep(() => { throw new InvalidOperationException("controlled recovery failure"); });
         }
 
+        [Fact]
+        public void PendingHandoffWithoutAHeldRoute_IsCountedAsObservedDuty_WithoutKeepingTheWorker()
+        {
+            _recovery.OnReconcile = reconcile => Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed);
+            using (var stop = new CancellationTokenSource())
+            {
+                DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), stop.Token, due =>
+                {
+                    Assert.Equal(Idle, due);
+                    stop.Cancel();
+                    return false;
+                });
+                Assert.Equal(DispatchExit.Cancelled, result.Exit);
+                Assert.Empty(_recovery.Retained);
+                Assert.Equal(1, result.Reconciled);
+                Assert.Equal(1, result.LastSweepPending);
+                Assert.Equal(new[] { "exec-k" }, Reconciled());
+            }
+        }
+
         private void FailedCompleteSweep(Func<ReconcileAnswer> failure)
         {
             _state["exec-a"] = "owed";

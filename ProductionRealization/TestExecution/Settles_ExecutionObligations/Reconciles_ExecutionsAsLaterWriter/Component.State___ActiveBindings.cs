@@ -5,7 +5,7 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    // [Constraint] One reconciliation caller. A reservation covers its active attempt and the union of the three
+    // [Constraint] One reconciliation caller, with no reentrant admitted operation. A reservation covers the three
     //   payload owners; the protocol removes empty reservations in finally before a snapshot can be observed.
     internal sealed class ActiveBindings
     {

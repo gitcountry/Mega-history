@@ -154,6 +154,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             if (answer == null) failed = true;
             bool refused = !failed && answer.Status == ReconcileStatus.Refused;
             bool keeps = !failed && Keeps(answer);
+            bool releaseDuty = !failed && answer.Status == ReconcileStatus.Pending && Contains(answer.Pending, ReconcilePending.ReleaseOwed);
             if (failed || refused) census.Fail();
             if (keeps) census.Retry();
             ImmutableArray<ExecutionBinding> routes = ReadRoutes(census);
@@ -161,7 +162,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             bool retained = false;
             for (int i = 0; !routes.IsDefault && i < routes.Length; i++) if (Key(routes[i]) == key) retained = true;
             if (routes.IsDefault) census.UnknownPending();
-            if (keeps || retained || (failed || refused) && product) census.CountPending(key);
+            if (keeps || retained || releaseDuty || (failed || refused) && product) census.CountPending(key);
             else if (failed || refused) census.UnknownPending();
         }
 
@@ -425,6 +426,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 
         private static bool Contains(ImmutableArray<ReconcilePending> pending, ReconcilePending reason)
         {
+            if (pending.IsDefault) return false;
             for (int i = 0; i < pending.Length; i++) if (pending[i] == reason) return true;
             return false;
         }

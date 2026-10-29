@@ -100,9 +100,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     }
 
     public enum ReconcileStatus { Settled, Pending, Busy, Refused, Unavailable, Expired, Cancelled }
-    // [Constraint] CleanupOwed is auxiliary (an open temporary-frame or scratch duty): reported, selected again by the
-    //   next census, but it never keeps a shared worker from its idle exit; every other member is product work that
-    //   does.
+    // [Constraint] CleanupOwed is auxiliary and alone never keeps the shared worker alive. ReleaseOwed observes an
+    //   unresolved release or handoff duty, not proof of held memory; it counts as observed duty but alone is not a
+    //   keep reason. Other members positively keep retrying product work; actual holdings come from their owner.
     public enum ReconcilePending { JobsPending, SealNotReady, PublishIncomplete, ReleaseOwed, UncertainCommit, CleanupOwed }
 
     public sealed class ReconcileAnswer

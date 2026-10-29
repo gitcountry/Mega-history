@@ -10,6 +10,7 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
@@ -50,6 +51,21 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             world.Authority.OnAcquire = world.AcquireAnswer;
             world.History.OnRead = read => Absent();
             AssertCanClearAndAdmit(world, subject);
+        }
+
+        [Fact]
+        public void PendingHandoff_ReportsReleaseOwed_WithoutAnyActualHeldMemory()
+        {
+            var world = new RecoveryWorld { ActiveBindingCapacity = 1 };
+            world.Finalization.OnBind = request => new HandoffAnswer(HandoffStatus.Owed, null,
+                HandoffOwedReason.ProducersNotRetired, EvidenceRefusal.None);
+            LaterWriterReconciliation subject = world.Subject();
+            ReconcileAnswer answer = subject.ReconcileExecution(Request(world), CancellationToken.None);
+            Assert.Equal(ReconcileStatus.Pending, answer.Status);
+            Assert.Equal(new[] { ReconcilePending.ReleaseOwed }, answer.Pending.ToArray());
+            Assert.Null(world.Held);
+            Assert.Empty(subject.ReadRetainedBindings());
+            Assert.Single(world.Calls.Requests<HandoffRequest>("BindHandoff"));
         }
 
         [Fact]
