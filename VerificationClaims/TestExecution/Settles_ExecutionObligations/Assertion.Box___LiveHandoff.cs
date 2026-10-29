@@ -34,7 +34,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(LiveHandoffStatus.HandoffBound, bound.Status);
                 Assert.Empty(bound.Blockers);
                 Assert.Equal(0, bound.Handoff.FrozenJobCount);
-                Assert.Equal(new[] { OwedWorkKind.Seal, OwedWorkKind.Publish }, bound.Handoff.Work.Select(w => w.Kind).ToArray());
+                Assert.Equal("terminal-execution-1", bound.Handoff.TerminalIdentity);
                 Assert.Equal(ObligationsWorld.LiveEpoch, bound.Handoff.BoundEpoch);
                 Assert.Equal(new[] { "ReadExecution execution-1", "BindHandoff execution-1 epoch 5" }, setup.World.Journal);
 
@@ -49,9 +49,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 SettlementAnswer settled = box.Handoff.ReadSettlement(settle, CancellationToken.None);
                 Assert.True(settled.Status == SettlementStatus.Settled && settled.Basis == SettlementBasis.Discharged, settled.Status + "/" + settled.Basis + ": " + string.Join(",", settled.Blockers));
 
-                EvidenceSnapshot inventory = setup.Inventory.ReadEvidence(new ReadEvidenceRequest(live.Binding, null, Cut(setup)), CancellationToken.None).Snapshot;
+                ExecutionObligationsOptions profile = SettlesExecutionObligationsSetup.Options(setup.DispatchDirectory, setup.Clock);
+                EvidenceAnswer read = setup.Inventory.ReadEvidence(new ReadEvidenceRequest(live.Binding, null, EvidenceReadSelection.ForSummary(), 0,
+                    profile.InventoryPageBudget, profile.InventoryWorkBudget, null, Cut(setup)), CancellationToken.None);
+                Assert.Equal(EvidenceReadStatus.Ready, read.Status);
+                EvidenceSummary inventory = read.Page.Summary;
                 Assert.Same(bound.Handoff, inventory.Handoff);
                 Assert.Null(inventory.SealedManifestDigest);
+                Assert.Null(setup.World.Find(live.Binding).Published);
                 Assert.DoesNotContain(setup.World.Journal, e => e.StartsWith("Acquire") || e.StartsWith("Seal") || e.StartsWith("Publish"));
             }
         }

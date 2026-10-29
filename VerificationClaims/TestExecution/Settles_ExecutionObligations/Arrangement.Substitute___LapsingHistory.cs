@@ -19,7 +19,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         {
             Reads++;
             _clock.Advance(request.Cut.Bound + TimeSpan.FromSeconds(1));
-            return new ReadExecutionResult(ReadExecutionStatus.Expired, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            return new ReadExecutionResult(ReadExecutionStatus.Expired, ReadUnavailableReason.None, RefusalExplanation.None);
         }
+
+        // [Constraint] this substitute admits no cursor or retained read state.
+        public void ReleaseRead(ExecutionReadCursor cursor) { }
     }
 }
