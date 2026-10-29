@@ -5,6 +5,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using Mega.Tests.TestFacilities.Controls_TestTime;
 using System.Threading;
+using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -36,6 +37,45 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             _owners.Capture();
             return UnitFactory.Create(_owners, _owners, _owners, _owners, _clock, Limits);
+        }
+
+        [Fact]
+        public void ReaderCapacity_RefusesWithoutSourceCalls_ThenProgressesAfterTheHeldReadAndAThrownOwnerJoin()
+        {
+            ScriptLive(); _owners.Capture();
+            var single = new ReviewReadLimits(1, Limits.MaxRetainedBytesPerRead, Limits.MaxPageItems,
+                Limits.MaxPagePayloadBytes, Limits.SourceQuantumBytes, Limits.SourceQuantumRevisions,
+                Limits.HistoryTransferBytes, Limits.InventoryTransferBytes, Limits.PublicationTransferBytes,
+                Limits.CatalogTransferBytes, Limits.ReadinessTransferBytes);
+            IReviewRead subject = UnitFactory.Create(_owners, _owners, _owners, _owners, _clock, single);
+            using (var entered = new ManualResetEventSlim())
+            using (var release = new ManualResetEventSlim())
+            {
+                int first = 0;
+                _owners.OnRead = call =>
+                {
+                    if (call.Read == "publication" && Interlocked.Increment(ref first) == 1)
+                    {
+                        entered.Set();
+                        if (!release.Wait(TimeSpan.FromSeconds(10))) throw new InvalidOperationException("held test owner was not released");
+                    }
+                };
+                Task<ReviewSlice> held = Task.Run(() => subject.ReadReview(Slice(ReviewRows.Filter(), 1, null), CancellationToken.None));
+                try
+                {
+                    Assert.True(entered.Wait(TimeSpan.FromSeconds(10)), "actual source call entered");
+                    int before = _owners.Calls.Length;
+                    ReviewAnswer pressure = subject.OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None);
+                    Assert.Equal(ReviewStatus.Unavailable, pressure.Status); Assert.Null(pressure.Live); Assert.Null(pressure.Overview);
+                    Assert.Equal(before, _owners.Calls.Length);
+                }
+                finally { release.Set(); Assert.True(held.Wait(TimeSpan.FromSeconds(10)), "held read joined"); }
+                Assert.Equal(ReviewStatus.Found, held.Result.Status);
+            }
+            _owners.OnRead = call => { throw new InvalidOperationException("actual owner failure"); };
+            Assert.Throws<InvalidOperationException>(() => subject.ReadReview(Slice(ReviewRows.Filter(), 1, null), CancellationToken.None));
+            _owners.OnRead = null;
+            Assert.Equal(ReviewStatus.Found, subject.OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None).Status);
         }
 
         [Fact]
