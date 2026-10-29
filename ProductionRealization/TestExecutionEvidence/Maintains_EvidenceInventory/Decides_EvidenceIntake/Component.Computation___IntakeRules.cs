@@ -150,7 +150,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             ItemUseSummary prior = recorded.UseSummary;
             long ordinal = facts.EnumeratedUseCount.Value;
             if (ordinal == long.MaxValue) return Refuse(EvidenceRefusal.Invalid);
-            var summary = new ItemUseSummary(recorded.Item, prior.Standing, prior.Count.HasValue ? ordinal + 1 : (long?)null,
+            var summary = new ItemUseSummary(recorded.Item,
+                prior.Standing == ItemUseSetStanding.Missing ? ItemUseSetStanding.Unknown : prior.Standing,
+                prior.Count.HasValue ? ordinal + 1 : (long?)null,
                 prior.HasAdmittedStill.HasValue ? prior.HasAdmittedStill == true || owned.Role == ItemRole.AdmittedStill : (bool?)null,
                 prior.AllVideoInput.HasValue ? facts.VideoInputCount == ordinal && owned.Role == ItemRole.VideoInput : (bool?)null);
             ItemSummary item = new ItemSummary(recorded.Item, recorded.Producer, recorded.Occurrence, summary, recorded.RetirementMarked, recorded.DeletionEstablished);
@@ -163,8 +165,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             if (facts == null || !SameReference(facts.Parent, item.Item) || !facts.EnumeratedUseCount.HasValue ||
                 facts.EnumeratedUseCount.Value < 0 || facts.VideoInputCount < 0 ||
                 facts.VideoInputCount > facts.EnumeratedUseCount.Value || summary == null ||
-                !SameReference(summary.Item, item.Item) || summary.Standing == ItemUseSetStanding.Missing ||
+                !SameReference(summary.Item, item.Item) ||
                 (summary.Count.HasValue && summary.Count.Value != facts.EnumeratedUseCount.Value)) return false;
+            if (summary.Standing == ItemUseSetStanding.Missing &&
+                (facts.EnumeratedUseCount.Value != 0 || summary.Count.HasValue ||
+                    summary.HasAdmittedStill.HasValue || summary.AllVideoInput.HasValue)) return false;
             bool allVideo = facts.EnumeratedUseCount.Value > 0 && facts.VideoInputCount == facts.EnumeratedUseCount.Value;
             if ((summary.AllVideoInput.HasValue && summary.AllVideoInput.Value != allVideo) ||
                 (summary.HasAdmittedStill == true && allVideo) ||
