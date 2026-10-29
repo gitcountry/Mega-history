@@ -13,24 +13,22 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
     // [Constraint] Protocol: one EnumerateExecutions page with the request's root, selector, limits, continuation and
     //   cut, answered with the catalog's own status, TraversalComplete and continuation unchanged, so a Partial page is
     //   disclosed and an empty page claims no absence unless the catalog says TraversalComplete. Each listed item then
-    //   gets readiness from its own binding's history, inventory and publication reads under the same cut, through
-    //   IReadinessRules, in listing order; each owner checks that cut and the withdrawal itself, and its Expired or
+    //   gets its own qualified readiness observation under the same cut through
+    //   IReadinessObservation, in listing order. Its acquisition honors that cut and withdrawal, and its Expired or
     //   Cancelled answer is never read as a fact it did not establish (a failed history read derives
-    //   Unavailable(ReadFailed)). An item without a binding, or an owner answering nothing, is Unavailable(ReadFailed).
+    //   Unavailable(ReadFailed)). An item without a binding, or a missing readiness observation, is Unavailable(ReadFailed).
     internal sealed class ExecutionDiscovery : ILocateExecutions
     {
         private readonly IInvocationRead _invocations;
-        private readonly IExecutionRead _history;
-        private readonly IEvidenceRead _evidence;
-        private readonly IPublicationRead _publication;
-        private readonly IReadinessRules _readiness;
 
-        internal ExecutionDiscovery(IInvocationRead invocations, IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, IReadinessRules readiness)
+        
+        private readonly IReadinessObservation _readiness;
+
+        internal ExecutionDiscovery(IInvocationRead invocations, IReadinessObservation readiness)
         {
             _invocations = invocations;
-            _history = history;
-            _evidence = evidence;
-            _publication = publication;
+
+
             _readiness = readiness;
         }
 
@@ -63,13 +61,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         private Readiness Observe(CatalogItem item, MonotonicCut cut, CancellationToken cancellation)
         {
             if (item == null || item.Binding == null) return Unavailable("catalog item without a binding");
-            ReadExecutionResult history = _history.ReadExecution(new ReadExecutionRequest(item.Binding, 0, "", cut), cancellation);
-            EvidenceAnswer evidence = _evidence.ReadEvidence(new ReadEvidenceRequest(item.Binding, null, cut), cancellation);
-            PublicationAnswer publication = _publication.ReadPublication(new ReadPublicationRequest(item.Binding, cut), cancellation);
-            if (history == null || evidence == null || publication == null) return Unavailable("a record owner answered nothing");
-            return _readiness.Derive(history, evidence, publication);
+            ReadinessObservation observed = _readiness.Observe(item.Binding, cut, cancellation);
+            return observed == null || observed.Readiness == null ? Unavailable("readiness acquisition answered nothing") : observed.Readiness;
         }
-
         private static LocateAnswer Empty(LocateStatus status)
         {
             return new LocateAnswer(status, ImmutableArray.Create<LocatedExecution>(), false, null);

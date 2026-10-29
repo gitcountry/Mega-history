@@ -80,6 +80,14 @@ member. Source occurrences, held flags/content bindings, producer generation,
 protected authored/result text, diagnostics collection/omission, command
 uncertainty, closure timing, attempt summaries and all related references remain.
 FoundAt records a later opener's finding, never an exit or cause.
+For process interpretation, use the recorded [PID and birth identity and lifecycle
+observation meanings](../Maintains_ExecutionRecord/Value.Data___Lifecycle.cs):
+`kind=BoundaryObservation` with `observation=ProcessExitObserved` establishes a
+positive OS exit. `ProcessNotPresent` is distinct and establishes no exit time,
+exit code or cause. An attempt's
+[`FoundUnclosed`](../../TestExecutionEvidence/Maintains_EvidenceInventory/Value.Data___EvidenceRead.cs)
+means its durable attempt was still open when a later opener found it; that can
+coexist with an already observed OS process death.
 
 Series retains the exact expected count/SHA/revision pin or explicit live/null
 selection, fromIndex/maxItems, status/unavailable/total/exhausted and every

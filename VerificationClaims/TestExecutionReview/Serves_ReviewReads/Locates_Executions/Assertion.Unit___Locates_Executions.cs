@@ -39,7 +39,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
         private static LocateAnswer Locate(ListedRecordReads reads, LocateRequest request, CancellationToken cancellation)
         {
-            return UnitFactory.Create(reads, reads, reads, reads, reads.Rules).LocateExecutions(request, cancellation);
+            return UnitFactory.Create(reads, reads).LocateExecutions(request, cancellation);
         }
 
         private static void AssertEmpty(LocateStatus status, LocateAnswer answer)
@@ -93,7 +93,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                     Assert.Equal(caller.Token, call.Token);
                     if (call.Binding != null) Assert.Contains(call.Binding, new[] { A, B, C });
                 }
-                Assert.Equal(10, reads.Calls.Length);
+                Assert.Equal(4, reads.Calls.Length);
             }
         }
 
@@ -204,7 +204,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Equal(ReadinessKind.Unavailable, answer.Items[1].Readiness.Kind);
             Assert.Equal(ReadinessUnavailable.ReadFailed, answer.Items[1].Readiness.Unavailable);
             Assert.Same(published.Derived, answer.Items[2].Readiness);
-            Assert.Equal(7, reads.Calls.Length);
+            Assert.Equal(3, reads.Calls.Length);
         }
 
         [Fact]
@@ -212,8 +212,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         {
             var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A));
             reads.Answer(A, RecordAnswers.Running(A));
-            ILocateExecutions first = UnitFactory.Create(reads, reads, reads, reads, reads.Rules);
-            ILocateExecutions second = UnitFactory.Create(reads, reads, reads, reads, reads.Rules);
+            ILocateExecutions first = UnitFactory.Create(reads, reads);
+            ILocateExecutions second = UnitFactory.Create(reads, reads);
 
             Assert.NotSame(first, second);
             Assert.Equal(ReadinessKind.Running, first.LocateExecutions(Request(null), CancellationToken.None).Items[0].Readiness.Kind);

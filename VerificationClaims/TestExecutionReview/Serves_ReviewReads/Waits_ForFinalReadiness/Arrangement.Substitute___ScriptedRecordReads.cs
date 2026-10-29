@@ -23,12 +23,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         internal TimeSpan At { get; }
     }
 
-    // [Constraint] the n-th history read of a binding opens its n-th round (the last round repeats); that round's
-    //   inventory and publication reads answer from the same round, and Rules derives a round's scripted readiness
-    //   only from that round's own three answers. The default catalog lists every scripted binding in one complete
+    // [Constraint] the n-th readiness acquisition of a binding opens its n-th round (the last round repeats); its
+    //   qualified observation is scripted from the same round, with its supplied original cut honored; source
+    //   qualification/derivation are tested at the owning unit. The default catalog lists every scripted binding in a complete
     //   clean page. Ids differing only in letter case are one execution, as for the owners. Reads the final wait must
     //   never make throw, so a wrong body fails loudly.
-    internal sealed class ScriptedRecordReads : IInvocationRead, IExecutionRead, IEvidenceRead, IPublicationRead
+    internal sealed class ScriptedRecordReads : IInvocationRead, IReadinessObservation
     {
         private readonly SteppingClock _clock;
         private readonly List<ExecutionBinding> _bindings = new List<ExecutionBinding>();
@@ -40,12 +40,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         {
             _clock = clock;
             Catalog = ListEveryScriptedBinding;
-            Rules = new RoundRules(this);
         }
 
         internal Func<EnumerateRequest, EnumerateResult> Catalog { get; set; }
-
-        internal IReadinessRules Rules { get; }
 
         // [Constraint] runs after each call is recorded and before it answers (a slow read, a withdrawal mid-round).
         internal Action<ReadCall> OnRead { get; set; }
@@ -98,45 +95,20 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             return Catalog(request);
         }
 
-        public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
+        public ReadinessObservation Observe(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
-            Record("history", request.Binding.ExecutionId, request.Cut);
-            return Round(request.Binding.ExecutionId, true).History;
+            Record("readiness", binding.ExecutionId, cut);
+            RoundAnswers round = Round(binding.ExecutionId, true);
+            if (cut.End(_clock.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) != CutEnd.None)
+                return new ReadinessObservation(null, null, null, default(ImmutableArray<PendingJob>),
+                    new Readiness(ReadinessKind.Unavailable, ImmutableArray<PendingWorkReason>.Empty,
+                        ImmutableArray<PendingJob>.Empty, null, ReadinessUnavailable.ReadFailed, "original acquisition cut ended"));
+            if (round.History == null || round.Evidence == null || round.Publication == null) return null;
+            return new ReadinessObservation(round.History, round.Evidence, round.Publication,
+                round.Derived.PendingJobs, round.Derived);
         }
 
-        public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation)
-        {
-            Record("evidence", request.Binding.ExecutionId, request.Cut);
-            return Round(request.Binding.ExecutionId, false).Evidence;
-        }
-
-        public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation)
-        {
-            Record("publication", request.Binding.ExecutionId, request.Cut);
-            return Round(request.Binding.ExecutionId, false).Publication;
-        }
-
-        private sealed class RoundRules : IReadinessRules
-        {
-            private readonly ScriptedRecordReads _reads;
-
-            internal RoundRules(ScriptedRecordReads reads) { _reads = reads; }
-
-            public Readiness Derive(ReadExecutionResult history, EvidenceAnswer evidence, PublicationAnswer publication)
-            {
-                foreach (RoundAnswers[] rounds in _reads._rounds.Values)
-                    foreach (RoundAnswers round in rounds)
-                        if (ReferenceEquals(round.History, history) && ReferenceEquals(round.Evidence, evidence) && ReferenceEquals(round.Publication, publication)) return round.Derived;
-                throw new InvalidOperationException("the three answers are not one scripted round of one binding");
-            }
-        }
-
-        public ReadActivationResult ReadActivation(ReadActivationRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not on the final-wait path"); }
-        public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not on the final-wait path"); }
-        public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not on the final-wait path"); }
-        public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not on the final-wait path"); }
-        public FoundationAnswer ReadFoundation(ReadPublicationRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not on the final-wait path"); }
-        public SeriesAnswer ReadPublishedSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not on the final-wait path"); }
-        public PayloadAnswer ReadPublishedPayload(PayloadRequest request, CancellationToken cancellation) { throw new InvalidOperationException("not on the final-wait path"); }
+        public ReadActivationResult ReadActivation(ReadActivationRequest request, CancellationToken cancellation)
+        { throw new InvalidOperationException("not on the final-wait path"); }
     }
 }

@@ -29,14 +29,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
 
         public ReadinessObservation Observe(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
-            PublicationAnswer publication = Publication(binding, cut, cancellation);
+            bool publicationAnswered;
+            PublicationAnswer publication = Publication(binding, cut, cancellation, out publicationAnswered);
+            bool historyAnswered = true, evidenceAnswered = true;
             ReadExecutionResult history = UnreadHistory();
             EvidenceAnswer evidence = UnreadEvidence();
             var pending = ImmutableArray<PendingJob>.Empty;
             if (publication.Status != PublicationReadStatus.Found && publication.Status != PublicationReadStatus.Failed)
             {
-                history = History(binding, cut, cancellation);
-                if (!Ended(cut, cancellation)) evidence = Evidence(binding, cut, cancellation);
+                history = History(binding, cut, cancellation, out historyAnswered);
+                if (!Ended(cut, cancellation)) evidence = Evidence(binding, cut, cancellation, out evidenceAnswered);
                 if (history.Status == ReadExecutionStatus.Ready && history.Page != null &&
                     history.Page.Summary != null && history.Page.Summary.Terminal != null &&
                     publication.Status == PublicationReadStatus.Absent && evidence.Status == EvidenceReadStatus.Ready &&
@@ -44,12 +46,15 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                     pending = Pending(binding, evidence.Page, cut, cancellation);
             }
             Readiness readiness = _rules.Derive(history, evidence, publication, pending);
+            if (!publicationAnswered || !historyAnswered || !evidenceAnswered)
+                readiness = Unavailable("a record owner did not return a settled observation");
             if (Ended(cut, cancellation)) readiness = Unavailable("the original readiness cut ended");
             return new ReadinessObservation(history, evidence, publication, pending, readiness);
         }
 
-        private PublicationAnswer Publication(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        private PublicationAnswer Publication(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation, out bool answered)
         {
+            answered = false;
             PublicationReadCursor cursor = null, held = null;
             long passes = -1, offset = -1;
             try
@@ -65,7 +70,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                         if (cursor != null) held = cursor;
                     }
                     if (Ended(cut, cancellation)) break;
-                    if (answer.Status != PublicationReadStatus.Scanning) return answer;
+                    if (answer.Status != PublicationReadStatus.Scanning) { answered = true; return answer; }
                     if (answer.Progress == null || cursor == null ||
                         !Advances(passes, offset, answer.Progress.CompletedPasses, answer.Progress.NextInputOffset)) break;
                     passes = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
@@ -76,8 +81,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             finally { if (held != null) _publication.ReleasePublicationRead(held); }
         }
 
-        private ReadExecutionResult History(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        private ReadExecutionResult History(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation, out bool answered)
         {
+            answered = false;
             ExecutionReadCursor cursor = null, held = null;
             long passes = -1, offset = -1;
             try
@@ -95,7 +101,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                         if (cursor != null) held = cursor;
                     }
                     if (Ended(cut, cancellation)) break;
-                    if (answer.Status != ReadExecutionStatus.Scanning) return answer;
+                    if (answer.Status != ReadExecutionStatus.Scanning) { answered = true; return answer; }
                     if (answer.Progress == null || cursor == null ||
                         !Advances(passes, offset, answer.Progress.CompletedPasses, answer.Progress.NextOffset)) break;
                     passes = answer.Progress.CompletedPasses; offset = answer.Progress.NextOffset;
@@ -105,8 +111,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             finally { if (held != null) _history.ReleaseRead(held); }
         }
 
-        private EvidenceAnswer Evidence(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
+        private EvidenceAnswer Evidence(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation, out bool answered)
         {
+            answered = false;
             EvidenceReadCursor cursor = null, held = null;
             long passes = -1, offset = -1;
             try
@@ -123,7 +130,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                         if (cursor != null) held = cursor;
                     }
                     if (Ended(cut, cancellation)) break;
-                    if (answer.Status != EvidenceReadStatus.Scanning) return answer;
+                    if (answer.Status != EvidenceReadStatus.Scanning) { answered = true; return answer; }
                     if (answer.Progress == null || cursor == null ||
                         !Advances(passes, offset, answer.Progress.CompletedPasses, answer.Progress.NextInputOffset)) break;
                     passes = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;

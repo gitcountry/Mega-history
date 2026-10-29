@@ -28,6 +28,20 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         }
 
         [Fact]
+        public void Observe_MissingOwnerAnswerIsNotRunning_WhileATypedUnavailablePublicationKeepsKnownRunning()
+        {
+            var clock = new UndeliveredTimerClock();
+            var owners = Owners();
+            owners.Publication = (request, token) => null;
+            var subject = new ReadinessReader(owners, owners, owners, new ReadinessRules(), clock, Options);
+            var binding = ReadAnswers.HistoryRunning().Page.Pin.Binding;
+            var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(1));
+            Assert.Equal(ReadinessKind.Unavailable, subject.Observe(binding, cut, CancellationToken.None).Readiness.Kind);
+            owners.Publication = (request, token) => ReadAnswers.PublicationRead(PublicationReadStatus.Unavailable);
+            Assert.Equal(ReadinessKind.Running, subject.Observe(binding, cut, CancellationToken.None).Readiness.Kind);
+        }
+
+        [Fact]
         public void Observe_QualifiesAcrossQuanta_WithTheOriginalCutAndEveryCursorReleased()
         {
             var clock = new UndeliveredTimerClock();

@@ -35,7 +35,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
         private FinalWaitAnswer Wait(FinalWaitRequest request, CancellationToken cancellation)
         {
-            IFinalWait wait = UnitFactory.Create(_reads, _reads, _reads, _reads, _reads.Rules, _clock);
+            IFinalWait wait = UnitFactory.Create(_reads, _reads, _clock);
             return wait.WaitForFinalization(request, cancellation);
         }
 
@@ -90,8 +90,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Assert.Equal(ReadinessKind.Published, answer.Readiness[0].Kind);
             Assert.Equal(ReadinessKind.Published, answer.Readiness[1].Kind);
             Assert.Empty(_clock.Armed);
-            Assert.Equal(1, _reads.Count("history", A.ExecutionId));
-            Assert.Equal(1, _reads.Count("history", B.ExecutionId));
+            Assert.Equal(1, _reads.Count("readiness", A.ExecutionId));
+            Assert.Equal(1, _reads.Count("readiness", B.ExecutionId));
         }
 
         // [Constraint] healthy progress: the wait keeps polling at its interval until the last execution publishes,
@@ -111,8 +111,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Assert.Equal(ReadinessKind.Published, answer.Readiness[1].Kind);
             Assert.Equal(new[] { Seconds(2), Seconds(2), Seconds(2) }, _clock.Armed);
             Assert.Equal(Seconds(6), _clock.Elapsed);
-            Assert.Equal(1, _reads.Count("history", A.ExecutionId));
-            Assert.Equal(4, _reads.Count("history", B.ExecutionId));
+            Assert.Equal(1, _reads.Count("readiness", A.ExecutionId));
+            Assert.Equal(4, _reads.Count("readiness", B.ExecutionId));
             Assert.Equal(1, _reads.Count("catalog", A.ExecutionId));
             Assert.Equal(1, _reads.Count("catalog", B.ExecutionId));
         }
@@ -133,7 +133,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Assert.Equal(new[] { PendingWorkReason.SealOwed, PendingWorkReason.PublishOwed }, answer.Readiness[0].Pending);
             Assert.Equal(new[] { Seconds(3), Seconds(3), Seconds(3), Seconds(1) }, _clock.Armed);
             Assert.Equal(Seconds(10), _clock.Elapsed);
-            Assert.Equal(4, _reads.Count("history", A.ExecutionId));
+            Assert.Equal(4, _reads.Count("readiness", A.ExecutionId));
             foreach (ReadCall call in _reads.Calls)
             {
                 Assert.True(call.At < Seconds(10), call.Read + " read at " + call.At + ", at or after the cut");
@@ -173,8 +173,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Assert.Equal(ReadinessKind.FinalizationFailed, answer.Readiness[0].Kind);
             Assert.Equal(ReadinessKind.Running, answer.Readiness[1].Kind);
             Assert.Equal(Seconds(4), _clock.Elapsed);
-            Assert.Equal(1, _reads.Count("history", A.ExecutionId));
-            Assert.Equal(4, _reads.Count("history", B.ExecutionId));
+            Assert.Equal(1, _reads.Count("readiness", A.ExecutionId));
+            Assert.Equal(4, _reads.Count("readiness", B.ExecutionId));
         }
 
         // [Constraint] an absent activation, a write in progress and a failed read are unresolved at the budget: 3,
@@ -220,7 +220,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Assert.Equal(ReadinessKind.FinalizationFailed, answer.Readiness[2].Kind);
             Assert.Empty(_clock.Armed);
             Assert.Equal(1, _reads.Count("catalog", "exec-b2"));
-            Assert.Equal(0, _reads.Count("history", "exec-b2"));
+            Assert.Equal(0, _reads.Count("readiness", "exec-b2"));
         }
 
         // [Constraint] exactly permitted: ids differing only in letter case are one execution, so this binding is
@@ -289,14 +289,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
                 var reads = new ScriptedRecordReads(clock);
                 reads.Script(A, RecordAnswers.Published(A));
                 reads.Catalog = request => listing;
-                IFinalWait wait = UnitFactory.Create(reads, reads, reads, reads, reads.Rules, clock);
+                IFinalWait wait = UnitFactory.Create(reads, reads, clock);
 
                 FinalWaitAnswer answer = wait.WaitForFinalization(new FinalWaitRequest(ImmutableArray.Create(A), Seconds(2), Seconds(1)), CancellationToken.None);
 
                 Assert.True(FinalWaitExit.DeadlineUnresolved == answer.Exit, listing.Status + ": exit " + answer.Exit);
                 AssertUnobserved(answer.Readiness[0]);
                 Assert.Equal(2, reads.Count("catalog", A.ExecutionId));
-                Assert.Equal(0, reads.Count("history", A.ExecutionId));
+                Assert.Equal(0, reads.Count("readiness", A.ExecutionId));
             }
         }
 
@@ -313,23 +313,24 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         }
 
 
-        // [Constraint] lapse placement: A's history read outlasts the whole budget mid-round, so B is never read (its
+        // [Constraint] lapse placement: A's readiness acquisition outlasts the whole budget mid-round, so B is never read (its
         //   readiness stays not observed), no pause is armed, and the answer is 3 although nothing failed.
         [Fact]
         public void WaitForFinalization_ReadsNoFurtherBindingAndArmsNoPause_WhenTheCutLapsesMidRound()
         {
             _reads.Script(A, RecordAnswers.Running(A));
             _reads.Script(B, RecordAnswers.Published(B));
-            _reads.OnRead = call => { if (call.Read == "history" && call.ExecutionId == A.ExecutionId) _clock.Advance(Seconds(5)); };
+            _reads.OnRead = call => { if (call.Read == "readiness" && call.ExecutionId == A.ExecutionId) _clock.Advance(Seconds(5)); };
 
             FinalWaitAnswer answer = Wait(Seconds(3), Seconds(1), A, B);
 
             Assert.Equal(FinalWaitExit.DeadlineUnresolved, answer.Exit);
             AssertOnePerSelected(2, answer);
-            Assert.Equal(ReadinessKind.Running, answer.Readiness[0].Kind);
+            Assert.Equal(ReadinessKind.Unavailable, answer.Readiness[0].Kind);
+            Assert.Equal(ReadinessUnavailable.ReadFailed, answer.Readiness[0].Unavailable);
             AssertUnobserved(answer.Readiness[1]);
             Assert.Equal(0, _reads.Count("catalog", B.ExecutionId));
-            Assert.Equal(0, _reads.Count("history", B.ExecutionId));
+            Assert.Equal(0, _reads.Count("readiness", B.ExecutionId));
             Assert.Empty(_clock.Armed);
         }
 
@@ -342,13 +343,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             _reads.Script(B, RecordAnswers.Running(B), RecordAnswers.Published(B));
             using (var withdraw = new CancellationTokenSource())
             {
-                _reads.OnRead = call => { if (call.Read == "history" && call.ExecutionId == A.ExecutionId && _reads.Count("history", A.ExecutionId) == 2) withdraw.Cancel(); };
+                _reads.OnRead = call => { if (call.Read == "readiness" && call.ExecutionId == A.ExecutionId && _reads.Count("readiness", A.ExecutionId) == 2) withdraw.Cancel(); };
 
                 FinalWaitAnswer answer = Wait(new FinalWaitRequest(ImmutableArray.Create(A, B), Seconds(600), Seconds(1)), withdraw.Token);
 
                 Assert.Equal(FinalWaitExit.DeadlineUnresolved, answer.Exit);
                 Assert.Equal(ReadinessKind.Running, answer.Readiness[1].Kind);
-                Assert.Equal(1, _reads.Count("history", B.ExecutionId));
+                Assert.Equal(1, _reads.Count("readiness", B.ExecutionId));
                 Assert.Equal(new[] { Seconds(1) }, _clock.Armed);
             }
         }
@@ -388,7 +389,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
                 Assert.True(running.Wait(Watchdog), "the wait ignored the withdrawal during its pause");
                 Assert.Equal(FinalWaitExit.DeadlineUnresolved, running.Result.Exit);
                 Assert.Equal(ReadinessKind.Running, running.Result.Readiness[0].Kind);
-                Assert.Equal(1, _reads.Count("history", A.ExecutionId));
+                Assert.Equal(1, _reads.Count("readiness", A.ExecutionId));
             }
         }
 
@@ -429,12 +430,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
             Assert.Equal(FinalWaitExit.Ready, Wait(Seconds(86400), TimeSpan.FromMilliseconds(50), A).Exit);
             Assert.Equal(FinalWaitExit.Ready, Wait(Seconds(1), TimeSpan.FromMilliseconds(10000), A).Exit);
-            Assert.Equal(2, _reads.Count("history", A.ExecutionId));
+            Assert.Equal(2, _reads.Count("readiness", A.ExecutionId));
 
             var clock = new SteppingClock();
             var reads = new ScriptedRecordReads(clock);
             reads.Script(A, RecordAnswers.Published(A));
-            IFinalWait wait = UnitFactory.Create(reads, reads, reads, reads, reads.Rules, clock);
+            IFinalWait wait = UnitFactory.Create(reads, reads, clock);
             FinalWaitAnswer zero = wait.WaitForFinalization(new FinalWaitRequest(ImmutableArray.Create(A), TimeSpan.Zero, Seconds(1)), CancellationToken.None);
 
             Assert.Equal(FinalWaitExit.DeadlineUnresolved, zero.Exit);
@@ -447,9 +448,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         public void UnitFactoryCreate_BuildsANewWorkingWaitOnEachCall()
         {
             _reads.Script(A, RecordAnswers.Published(A));
-            var rules = _reads.Rules;
-            IFinalWait first = UnitFactory.Create(_reads, _reads, _reads, _reads, rules, _clock);
-            IFinalWait second = UnitFactory.Create(_reads, _reads, _reads, _reads, rules, _clock);
+            IFinalWait first = UnitFactory.Create(_reads, _reads, _clock);
+            IFinalWait second = UnitFactory.Create(_reads, _reads, _clock);
 
             Assert.NotSame(first, second);
             Assert.Equal(FinalWaitExit.Ready, first.WaitForFinalization(new FinalWaitRequest(ImmutableArray.Create(A), Seconds(600), Seconds(1)), CancellationToken.None).Exit);
