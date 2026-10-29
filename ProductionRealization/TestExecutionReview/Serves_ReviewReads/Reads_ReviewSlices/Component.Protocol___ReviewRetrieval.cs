@@ -70,12 +70,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         {
             if (request == null || request.Binding == null)
                 return new ReviewAnswer(ReviewStatus.Refused, Unread("no binding to read"), null, null, false);
+            if (Ended(request.Cut, cancellation))
+                return new ReviewAnswer(EndStatus(request.Cut, cancellation), Unread("the original read cut ended"), null, null, false);
             if (_room == 0 || !_admission.TryEnter())
                 return new ReviewAnswer(ReviewStatus.Unavailable, Unread("temporary reader capacity"), null, null, false);
             try
             {
                 ReadinessObservation observed = _readiness.Observe(request.Binding, request.Cut, cancellation);
                 Readiness readiness = observed == null || observed.Readiness == null ? Unread("no qualified readiness") : observed.Readiness;
+                if (Ended(request.Cut, cancellation))
+                    return new ReviewAnswer(EndStatus(request.Cut, cancellation), readiness, null, null, false);
                 PublicationAnswer publication = observed == null ? null : observed.Publication;
                 Standing standing = StandingOf(publication);
                 if (standing == Standing.Published)

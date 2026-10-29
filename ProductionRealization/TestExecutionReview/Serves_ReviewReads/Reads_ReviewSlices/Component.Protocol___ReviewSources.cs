@@ -33,7 +33,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private bool Ended(MonotonicCut cut, CancellationToken cancellation)
         { return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) != CutEnd.None; }
         private ReviewStatus EndStatus(MonotonicCut cut, CancellationToken cancellation)
-        { return cancellation.IsCancellationRequested ? ReviewStatus.Cancelled : Ended(cut, cancellation) ? ReviewStatus.Expired : ReviewStatus.Unavailable; }
+        {
+            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            return end == CutEnd.Expired ? ReviewStatus.Expired : end == CutEnd.Withdrawn ? ReviewStatus.Cancelled : ReviewStatus.Unavailable;
+        }
         private static bool Advances(long pass, long offset, long nextPass, long nextOffset)
         { return nextPass >= 0 && nextOffset >= 0 && (nextPass > pass || nextPass == pass && nextOffset > offset); }
 
@@ -55,8 +58,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                         answer.Progress.CompletedPasses, answer.Progress.NextInputOffset)) break;
                     pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
                 }
-                return new PublicationAnswer(cancellation.IsCancellationRequested ? PublicationReadStatus.Cancelled :
-                    Ended(cut, cancellation) ? PublicationReadStatus.Expired : PublicationReadStatus.Unavailable,
+                ReviewStatus ended = EndStatus(cut, cancellation);
+                return new PublicationAnswer(ended == ReviewStatus.Expired ? PublicationReadStatus.Expired :
+                    ended == ReviewStatus.Cancelled ? PublicationReadStatus.Cancelled : PublicationReadStatus.Unavailable,
                     null, null, null, PublicationReadIssue.Storage);
             }
             finally { if (held != null) _publication.ReleasePublicationRead(held); }
@@ -80,8 +84,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                         answer.Progress.CompletedPasses, answer.Progress.NextInputOffset)) break;
                     pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
                 }
-                return new FoundationAnswer(cancellation.IsCancellationRequested ? PublicationReadStatus.Cancelled :
-                    Ended(cut, cancellation) ? PublicationReadStatus.Expired : PublicationReadStatus.Unavailable,
+                ReviewStatus ended = EndStatus(cut, cancellation);
+                return new FoundationAnswer(ended == ReviewStatus.Expired ? PublicationReadStatus.Expired :
+                    ended == ReviewStatus.Cancelled ? PublicationReadStatus.Cancelled : PublicationReadStatus.Unavailable,
                     null, null, PublicationReadIssue.Storage);
             }
             finally { if (held != null) _publication.ReleasePublicationRead(held); }
@@ -114,8 +119,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                         answer.Progress.CompletedPasses, answer.Progress.NextInputOffset)) break;
                     pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
                 }
-                return new PublicationPageAnswer(cancellation.IsCancellationRequested ? PublicationPageStatus.Cancelled :
-                    Ended(cut, cancellation) ? PublicationPageStatus.Expired : PublicationPageStatus.Unavailable,
+                ReviewStatus ended = EndStatus(cut, cancellation);
+                return new PublicationPageAnswer(ended == ReviewStatus.Expired ? PublicationPageStatus.Expired :
+                    ended == ReviewStatus.Cancelled ? PublicationPageStatus.Cancelled : PublicationPageStatus.Unavailable,
                     null, null, PublicationReadIssue.Storage);
             }
             finally { if (held != null) _publication.ReleasePublicationRead(held); }
@@ -143,8 +149,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                         answer.Progress.CompletedPasses, answer.Progress.NextInputOffset)) break;
                     pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
                 }
-                return new EvidenceAnswer(cancellation.IsCancellationRequested ? EvidenceReadStatus.Cancelled :
-                    Ended(cut, cancellation) ? EvidenceReadStatus.Expired : EvidenceReadStatus.Unavailable,
+                ReviewStatus ended = EndStatus(cut, cancellation);
+                return new EvidenceAnswer(ended == ReviewStatus.Expired ? EvidenceReadStatus.Expired :
+                    ended == ReviewStatus.Cancelled ? EvidenceReadStatus.Cancelled : EvidenceReadStatus.Unavailable,
                     null, null, null, SourceReadIssue.Storage);
             }
             finally { if (held != null) _evidence.ReleaseEvidenceRead(held); }

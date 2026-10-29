@@ -38,8 +38,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                         answer.Progress.CompletedPasses, answer.Progress.NextOffset)) break;
                     pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextOffset;
                 }
-                return new ReadExecutionResult(cancellation.IsCancellationRequested ? ReadExecutionStatus.Cancelled :
-                    Ended(cut, cancellation) ? ReadExecutionStatus.Expired : ReadExecutionStatus.Unavailable,
+                ReviewStatus ended = EndStatus(cut, cancellation);
+                return new ReadExecutionResult(ended == ReviewStatus.Expired ? ReadExecutionStatus.Expired :
+                    ended == ReviewStatus.Cancelled ? ReadExecutionStatus.Cancelled : ReadExecutionStatus.Unavailable,
                     ReadUnavailableReason.Storage, default(RefusalExplanation));
             }
             finally { if (held != null) _history.ReleaseRead(held); }

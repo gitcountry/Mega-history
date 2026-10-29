@@ -65,6 +65,63 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         [Fact]
+        public void EndedReads_KeepExpiryBeforeWithdrawal_InEverySourceArm_AndReadNothing()
+        {
+            IReviewRead subject = Review();
+            var item = ReviewRows.Item("cut-item");
+            var failure = new PublicationFailure(PublicationFailureReason.SourcePayloadLost, Manifest, null,
+                new PublishedFile("failure", 100, ReviewRows.Hex('a')), 2);
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+                foreach (bool lapsed in new[] { true, false })
+                {
+                    var cut = new MonotonicCut(_clock.GetTimestamp(), lapsed ? TimeSpan.Zero : TimeSpan.FromSeconds(30));
+                    AssertNoRows(lapsed ? ReviewStatus.Expired : ReviewStatus.Cancelled,
+                        subject.ReadReview(new ReadReviewRequest(Binding, ReviewRows.Filter(), 1, null, cut), withdrawn.Token));
+                    Assert.Equal(lapsed ? SeriesReadStatus.Expired : SeriesReadStatus.Cancelled,
+                        subject.ReadSeries(new ReadSeriesRequest(Binding, null, 0, 1, cut), withdrawn.Token).Status);
+                    Assert.Equal(lapsed ? PayloadStatus.Expired : PayloadStatus.Cancelled,
+                        subject.ReadEvidence(new ReviewEvidenceRequest(Binding, item, 0, 1, cut), withdrawn.Token).Status);
+                    Assert.Equal(lapsed ? ReviewCoverageStatus.Expired : ReviewCoverageStatus.Cancelled,
+                        subject.ReadCoverage(new ReadReviewCoverageRequest(Binding, Manifest, "foundation-f1", 0, 1, 4000000, cut), withdrawn.Token).Status);
+                    Assert.Equal(lapsed ? ReviewFailureItemsStatus.Expired : ReviewFailureItemsStatus.Cancelled,
+                        subject.ReadFailureItems(new ReadReviewFailureItemsRequest(Binding, failure, 0, 1, 4000000, cut), withdrawn.Token).Status);
+                    Assert.Equal(lapsed ? ReviewItemUsesStatus.Expired : ReviewItemUsesStatus.Cancelled,
+                        subject.ReadItemUses(new ReadReviewItemUsesRequest(Binding, new ReviewItemSource(Reference(Manifest)),
+                            item, 0, 1, 4000000, cut), withdrawn.Token).Status);
+                    Assert.Empty(_owners.Calls);
+                }
+            }
+        }
+
+        [Fact]
+        public void OpenReview_EndedAdmissionReadsNothing_AndALateObservationCannotBecomeAFoundSummary()
+        {
+            ScriptLive();
+            IReviewRead subject = Review();
+            ReviewAnswer expired = subject.OpenReview(new OpenReviewRequest(Binding,
+                new MonotonicCut(_clock.GetTimestamp(), TimeSpan.Zero)), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Expired, expired.Status); Assert.Null(expired.Live); Assert.Null(expired.Overview);
+            Assert.Empty(_owners.Calls);
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+                Assert.Equal(ReviewStatus.Cancelled, subject.OpenReview(new OpenReviewRequest(Binding, Cut), withdrawn.Token).Status);
+                Assert.Empty(_owners.Calls);
+            }
+            _owners.Derived = new Readiness(ReadinessKind.Unavailable, ImmutableArray<PendingWorkReason>.Empty,
+                default(ImmutableArray<PendingJob>), null, ReadinessUnavailable.ReadFailed, "the observation's cut ended");
+            _owners.OnRead = call => { if (call.Read == "readiness") _clock.Advance(TimeSpan.FromSeconds(31)); };
+            ReviewAnswer late = subject.OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None);
+            Assert.Equal(ReviewStatus.Expired, late.Status); Assert.Null(late.Live); Assert.Null(late.Overview);
+            Assert.Equal(ReadinessKind.Unavailable, late.Readiness.Kind);
+            Assert.Equal(new[] { "readiness" }, _owners.Calls);
+            _owners.OnRead = null; _owners.Derived = Kind(ReadinessKind.Running);
+            Assert.Equal(ReviewStatus.Found, subject.OpenReview(new OpenReviewRequest(Binding, Cut), CancellationToken.None).Status);
+        }
+
+        [Fact]
         public void ReadCoverage_KeepsQualifiedStringsNullsAndDigests_AndDistinguishesMissingFromEmpty()
         {
             ScriptPublished();
