@@ -612,7 +612,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                     {
                         ParticipantIdentity participant = member == null || member.Kind != LifecycleFactKind.Participant ? null : member.Participant;
                         long position = ordinal++;
-                        if (participant == null) continue;
+                        if (participant == null)
+                        {
+                            if (member != null && member.Kind == LifecycleFactKind.Participant) allExited = false;
+                            continue;
+                        }
                         bool earlier;
                         ReconcileStatus? duplicate = EarlierParticipant(grant.Binding, pin, participant, position, cut, out earlier, cancellation);
                         if (duplicate.HasValue) return duplicate;
