@@ -1,5 +1,8 @@
-// ◆ A shipped recovery worker encounters a damaged owned inventory head without changing sealed still/series truth,
-//   then exits normally after the fixture restores the exact original bytes.
+// ◆ A shipped recovery worker encounters a damaged owned inventory head while qualified sealed reads preserve
+//   still/series truth; exact restoration lets the same worker and a fresh follow-up reach clean idle.
+using System;
+using System.Globalization;
+using System.Linq;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -36,7 +39,7 @@ namespace Mega.Tests.ProductGoals
                 CommandRun healthy = subject.RunHealthyWorker();
                 Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.ExitCode == 0, healthy.Describe());
                 Assert.Contains("worker linger 0 ms, origin KickedFrozenPolicy", healthy.Output);
-                Assert.Contains("dispatch ended Idle, reconciled 1, still pending 0", healthy.Output);
+                Assert.Equal(1L, CleanIdleAttempts(healthy));
                 SealedEvidenceRead before = subject.ReadCorpus("before");
                 Assert.Equal(produced.Identity, before.Identity);
                 subject.FreezeSource();
@@ -44,14 +47,35 @@ namespace Mega.Tests.ProductGoals
                 CommandRun adverse = subject.EncounterCorruptHead();
                 Assert.True(adverse.Launch.NormalCompletion && adverse.Launch.ExitCode == 0, adverse.Describe());
                 Assert.Contains("worker linger 0 ms, origin KickedFrozenPolicy", adverse.Output);
-                Assert.Contains("dispatch ended Idle, reconciled 1, still pending 1", adverse.Output);
+                CleanIdleAttempts(adverse);
                 Assert.True(subject.EncounterEstablished, subject.Journal);
                 Assert.True(subject.FaultSnapshotPreserved, subject.Journal);
                 Assert.True(subject.RestoredSnapshotPreserved, subject.Journal);
+                Assert.NotNull(subject.FaultedCorpus);
+                Assert.Equal(before.Identity, subject.FaultedCorpus.Identity);
 
                 SealedEvidenceRead after = subject.ReadCorpus("after");
                 Assert.Equal(before.Identity, after.Identity);
+                CommandRun followup = subject.RunHealthyWorker();
+                Assert.Equal(1L, CleanIdleAttempts(followup));
+                subject.VerifyRestoredSource("followup");
             });
+        }
+
+        private static long CleanIdleAttempts(CommandRun run)
+        {
+            Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == 0, run.Describe());
+            string line = Assert.Single(run.Output.Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries)
+                .Where(value => value.StartsWith("mega: dispatch ended ", StringComparison.Ordinal)));
+            const string prefix = "mega: dispatch ended Idle, reconciliation attempts ";
+            Assert.StartsWith(prefix, line);
+            string[] observed = line.Substring(prefix.Length).Split(new[] { ", last sweep pending " }, StringSplitOptions.None);
+            Assert.Equal(2, observed.Length);
+            Assert.Equal("0", observed[1]);
+            long attempts;
+            Assert.True(long.TryParse(observed[0], NumberStyles.None, CultureInfo.InvariantCulture, out attempts), line);
+            Assert.True(attempts > 0, line);
+            return attempts;
         }
     }
 }

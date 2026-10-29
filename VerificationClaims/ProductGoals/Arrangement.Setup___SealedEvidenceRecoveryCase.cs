@@ -33,6 +33,7 @@ namespace Mega.Tests.ProductGoals
         internal bool EncounterEstablished { get; private set; }
         internal bool FaultSnapshotPreserved { get; private set; }
         internal bool RestoredSnapshotPreserved { get; private set; }
+        internal SealedEvidenceRead FaultedCorpus { get; private set; }
         internal string Journal { get { return _journal.ToString(); } }
 
         // [Constraint] StockRunnerCase retains the complete case and publication roots. Every partial live gate,
@@ -226,6 +227,9 @@ namespace Mega.Tests.ProductGoals
             SaveSnapshot("closed-source", _baseline);
         }
 
+        // [Constraint] Establish the worker's actual open and first free authority before starting any public reader.
+        //   The exact bad head remains installed through those readers; sealed publication may serve them but cannot
+        //   make dispatch's inventory census clean. Restore before joining the same worker's healthy idle course.
         internal CommandRun EncounterCorruptHead()
         {
             Need(_baseline != null, "no closed source baseline");
@@ -267,15 +271,26 @@ namespace Mega.Tests.ProductGoals
             SaveSnapshot("fault-source", faulted);
             EqualSnapshot(expected, faulted, "fault-source");
             FaultSnapshotPreserved = true;
-            RestoreHead();
             CloseProbe();
+            FaultedCorpus = ReadCorpus("faulted");
+            Need(File.ReadAllBytes(_head).SequenceEqual(bad), "fault head changed during the qualified public reads");
+            Dictionary<string, string> readWhileFaulted = Snapshot(true);
+            SaveSnapshot("fault-public-read-source", readWhileFaulted);
+            EqualSnapshot(expected, readWhileFaulted, "fault-public-read-source");
+            RestoreHead();
             CommandRun run = JoinWorker();
             Check(run);
-            Dictionary<string, string> restored = Snapshot(true);
-            SaveSnapshot("restored-source", restored);
-            EqualSnapshot(_baseline, restored, "restored-source");
-            RestoredSnapshotPreserved = true;
+            VerifyRestoredSource("restored");
             return run;
+        }
+
+        internal void VerifyRestoredSource(string label)
+        {
+            Need(_baseline != null && !_restoreNeeded, "source restoration is still owed");
+            Dictionary<string, string> restored = Snapshot(true);
+            SaveSnapshot(label + "-source", restored);
+            EqualSnapshot(_baseline, restored, label + "-source");
+            RestoredSnapshotPreserved = true;
         }
 
         // [Constraint] Calibration is on this exact real lock before the adverse worker: FREE, exact sharing32
