@@ -24,6 +24,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         private readonly Dictionary<long, RecoveryHistoryCase> _historyPrefixes = new Dictionary<long, RecoveryHistoryCase>();
         private readonly Dictionary<long, RecoveryInventoryCase> _inventoryPrefixes = new Dictionary<long, RecoveryInventoryCase>();
         private long _inventoryRevision = 6;
+        private long _lastGrantedEpoch;
         internal RecoveryWorld()
         {
             Calls = new NeighbourCalls();
@@ -144,7 +145,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal bool FramesDutyOpen { get; set; }
 
         // [Constraint] the authority as A1 declares it, for this world's one binding and one holder: a free binding is
-        //   Acquired under Epoch; while a grant is live, Acquire is Existing for any request (the real A1 answers
+        //   Acquired under at least Epoch, strictly later than its previous grant; while a grant is live, Acquire is
+        //   Existing for any request (the real A1 answers
         //   Existing only for the same binding, holder and purpose; these cases have only one of each); while a release
         //   is closing (it answered Owed or Retained) Acquire is Busy, never Existing. Release answers Expired, leaving
         //   the grant live, for a cut already lapsed on this clock; otherwise NextRelease (Released by default), and
@@ -153,6 +155,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         {
             if (Closing) return new AcquireResult(AcquireStatus.Busy, null, AuthorityRefusal.None);
             if (Held != null) return new AcquireResult(AcquireStatus.Existing, Held, AuthorityRefusal.None);
+            if (Epoch <= _lastGrantedEpoch) Epoch = _lastGrantedEpoch + 1;
+            _lastGrantedEpoch = Epoch;
             Held = RecoveryFacts.Grant(request.Holder, Epoch);
             return new AcquireResult(AcquireStatus.Acquired, Held, AuthorityRefusal.None);
         }

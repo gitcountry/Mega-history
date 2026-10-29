@@ -10,12 +10,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   released: the exact grant (until Release answers Released or the grant is stale) and the one open adoption
     //   scope (until Retire answers Retired). It copies no process membership, job, epoch history or schedule. Keys
     //   are RecoveryIdentities.BindingKey values, so one execution's held cleanup never blocks another's.
-    // [Constraint] A new scope is opened only when none is still retained for that binding, and every scope gets a
-    //   new cohort number, so a scope closed by Retire is never reopened. One caller at a time: the shared worker's
-    //   dispatch thread.
+    // [Constraint] A new scope requires the retained grant of that epoch and none still open for that binding.
+    //   Cohorts advance while that grant is held. Once both routes are confirmed clear the entry is removed; a
+    //   later acquisition advances the epoch, so it cannot reopen an earlier scope. One dispatch-thread caller.
     internal sealed class RetainedOwnership
     {
         private readonly Dictionary<string, Entry> _entries = new Dictionary<string, Entry>();
+
+        internal int RetainedBindingCount { get { return _entries.Count; } }
 
         internal WriterGrant Grant(string key)
         {
@@ -25,6 +27,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
 
         internal void HoldGrant(string key, WriterGrant grant)
         {
+            if (grant == null) return;
             Find(key).Grant = grant;
         }
 
@@ -32,7 +35,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         internal void ClearGrant(string key, WriterGrant grant)
         {
             Entry entry;
-            if (_entries.TryGetValue(key, out entry) && ReferenceEquals(entry.Grant, grant)) entry.Grant = null;
+            if (grant == null || !_entries.TryGetValue(key, out entry) || !ReferenceEquals(entry.Grant, grant)) return;
+            entry.Grant = null;
+            if (entry.Scope == null) _entries.Remove(key);
         }
 
         internal OwnedScope Scope(string key)
@@ -41,12 +46,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return _entries.TryGetValue(key, out entry) ? entry.Scope : null;
         }
 
-        // [Constraint] null while an earlier scope of this binding is still retained (its cohort must drain first);
-        //   otherwise the next cohort's scope, retained before it is used.
+        // [Constraint] null without the held grant of this epoch, or while its earlier scope must drain; otherwise
+        //   the next cohort's scope, retained before it is used.
         internal OwnedScope OpenScope(string key, string executionId, long epoch)
         {
-            Entry entry = Find(key);
-            if (entry.Scope != null) return null;
+            Entry entry;
+            if (!_entries.TryGetValue(key, out entry) || entry.Grant == null || entry.Grant.Epoch != epoch || entry.Scope != null) return null;
             entry.Cohorts++;
             entry.Scope = RecoveryIdentities.AdoptionScope(executionId, epoch, entry.Cohorts);
             return entry.Scope;
@@ -56,7 +61,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
         internal void ClearScope(string key, OwnedScope scope)
         {
             Entry entry;
-            if (_entries.TryGetValue(key, out entry) && ReferenceEquals(entry.Scope, scope)) entry.Scope = null;
+            if (scope == null || !_entries.TryGetValue(key, out entry) || !ReferenceEquals(entry.Scope, scope)) return;
+            entry.Scope = null;
+            if (entry.Grant == null) _entries.Remove(key);
         }
 
         private Entry Find(string key)
