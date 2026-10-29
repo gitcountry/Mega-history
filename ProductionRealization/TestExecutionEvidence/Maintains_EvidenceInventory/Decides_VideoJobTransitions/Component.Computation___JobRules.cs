@@ -52,7 +52,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
                     JobFrame frame = window.Frames[f];
                     ItemSummary item = FindItem(view.Items, frame.Item.ItemId);
                     if (item == null || !SameReference(item.Item, frame.Item) || !SameProducer(item.Producer, request.Producer) || item.Occurrence == null
-                        || !SameOccurrence(item.Occurrence, frame.Occurrence) || !ServesWindow(item.Uses, window.WindowId, request.TriggerClass)) return Refuse(EvidenceRefusal.Conflict);
+                        || !SameOccurrence(item.Occurrence, frame.Occurrence)) return Refuse(EvidenceRefusal.Conflict);
+                    JobFrameUseFacts use = FindFrameUse(view.FrameUses, item.Item, window.WindowId);
+                    if (use == null) return Refuse(EvidenceRefusal.Invalid);
+                    if (!ServesWindow(use.FirstVideoInput, window.WindowId, request.TriggerClass)) return Refuse(EvidenceRefusal.Conflict);
                     if (item.RetirementMarked || item.DeletionEstablished) return Refuse(EvidenceRefusal.InputRetired);
                     frames[f] = new JobFrame(item.Item, item.Occurrence);
                 }
@@ -69,12 +72,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
                     else if (!SameGap(prior, missing[g])) return Refuse(EvidenceRefusal.Conflict);
                 }
             }
-            if (view.Jobs.Length >= terms.Video.MaxVideoJobs) return Refuse(EvidenceRefusal.OverBound);
+            if (!view.JobCount.HasValue || view.JobCount.Value < 0) return Refuse(EvidenceRefusal.Invalid);
+            if (view.JobCount.Value >= terms.Video.MaxVideoJobs) return Refuse(EvidenceRefusal.OverBound);
             if (view.Revision == long.MaxValue) return Refuse(EvidenceRefusal.Invalid);
             var reference = new JobRef(view.ExecutionId, request.JobId, request.TriggerId, view.Revision + 1);
             var job = new JobSummary(reference, producer.Producer, request.TriggerClass, JobDisposition.Pending, PendingReason.NotStarted, null, null, ImmutableArray.Create(windows),
                 request.Specification, new AttemptSummary(0, 0, 0, null, null));
-            return new JobDecision(JobDecisionKind.Proposed, new JobProposal(job, null, null, ImmutableArray.Create(fresh)), EvidenceRefusal.None, CandidateRejection.None);
+            return new JobDecision(JobDecisionKind.Proposed, new JobProposal(job, null, null, ImmutableArray.Create(fresh), null), EvidenceRefusal.None, CandidateRejection.None);
         }
 
         public JobDecision Progress(JobView view, ProgressRequest request, QualifiedRepresentation qualifiedOutput)
@@ -90,6 +94,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
                 case ProgressKind.Pending:
                     if (request.Opening != null) return Deferral(job, attempts, request);
                     if (job.Disposition == JobDisposition.Pending && job.Pending == request.Pending) return Unchanged(job);
+                    if (attempts.AttemptsOpened == 0 && attempts.DeferralsBeforeFirstAttempt == int.MaxValue) return Refuse(EvidenceRefusal.Invalid);
                     int deferrals = attempts.AttemptsOpened == 0 ? attempts.DeferralsBeforeFirstAttempt + 1 : attempts.DeferralsBeforeFirstAttempt;
                     var deferred = new AttemptSummary(attempts.AttemptsOpened, attempts.FoundUnclosedCount, deferrals, attempts.Latest, attempts.LastFoundUnclosed);
                     return Proposed(With(job, JobDisposition.Pending, request.Pending, null, null, deferred), null, null);
@@ -182,28 +187,38 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
                 return new JobDecision(JobDecisionKind.Refused, null, EvidenceRefusal.QualificationRefused, CandidateRejection.BindingMismatch);
             if (view.Revision == long.MaxValue) return Refuse(EvidenceRefusal.Invalid);
             long revision = view.Revision + 1;
-            string itemId = "item-" + (view.Items.Length + 1).ToString(CultureInfo.InvariantCulture);
-            if (FindItem(view.Items, itemId) != null) return Refuse(EvidenceRefusal.Invalid);
+            if (!view.ItemCount.HasValue || view.ItemCount.Value < 0 || view.ItemCount.Value == long.MaxValue ||
+                view.NextItemIdExists != false) return Refuse(EvidenceRefusal.Invalid);
+            string itemId = "item-" + (view.ItemCount.Value + 1).ToString(CultureInfo.InvariantCulture);
             string generation = itemId + "-r" + revision.ToString(CultureInfo.InvariantCulture);
             var reference = new EvidenceReference(view.ExecutionId, itemId, revision, generation, candidate.Binding.Length, candidate.Binding.Sha256);
-            var use = new ItemUse(ItemRole.VideoOutput, FootageRequirement(view.Items, job), null, "", job.TriggerClass);
-            var output = new ItemSummary(reference, null, null, ImmutableArray.Create(use), false, false);
-            return Proposed(With(job, JobDisposition.Completed, PendingReason.None, reference, null, Closed(attempts, AttemptState.Completed)), output, null);
+            EvidenceRequirement? requirement = FootageRequirement(view.FrameUses, job);
+            if (!requirement.HasValue) return Refuse(EvidenceRefusal.Invalid);
+            var use = new ItemUse(ItemRole.VideoOutput, requirement.Value, null, "", job.TriggerClass);
+            var output = new ItemSummary(reference, null, null,
+                new ItemUseSummary(reference, ItemUseSetStanding.Present, 1, false, false), false, false);
+            return new JobDecision(JobDecisionKind.Proposed,
+                new JobProposal(With(job, JobDisposition.Completed, PendingReason.None, reference, null,
+                    Closed(attempts, AttemptState.Completed)), output, null, ImmutableArray<EvidenceGap>.Empty, use),
+                EvidenceRefusal.None, CandidateRejection.None);
         }
 
-        private static EvidenceRequirement FootageRequirement(ImmutableArray<ItemSummary> items, JobSummary job)
+        private static EvidenceRequirement? FootageRequirement(ImmutableArray<JobFrameUseFacts> uses, JobSummary job)
         {
+            if (job.Windows.IsDefault) return null;
             for (int w = 0; w < job.Windows.Length; w++)
             {
                 JobWindow window = job.Windows[w];
+                if (window == null || window.Frames.IsDefault) return null;
                 for (int f = 0; f < window.Frames.Length; f++)
                 {
-                    ItemSummary item = FindItem(items, window.Frames[f].Item.ItemId);
-                    if (item == null) continue;
-                    for (int u = 0; u < item.Uses.Length; u++)
+                    JobFrameUseFacts fact = FindFrameUse(uses, window.Frames[f].Item, window.WindowId);
+                    if (fact == null) return null;
+                    ItemUse use = fact.FirstVideoInput;
+                    if (use != null)
                     {
-                        ItemUse use = item.Uses[u];
-                        if (use != null && use.Role == ItemRole.VideoInput && string.Equals(use.WindowId, window.WindowId)) return use.Requirement;
+                        if (use.Role != ItemRole.VideoInput || !string.Equals(use.WindowId, window.WindowId)) return null;
+                        return use.Requirement;
                     }
                 }
             }
@@ -342,14 +357,21 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return true;
         }
 
-        private static bool ServesWindow(ImmutableArray<ItemUse> uses, string windowId, TriggerClass triggerClass)
+        private static bool ServesWindow(ItemUse use, string windowId, TriggerClass triggerClass)
         {
-            for (int u = 0; u < uses.Length; u++)
+            return use != null && use.Role == ItemRole.VideoInput && string.Equals(use.WindowId, windowId) &&
+                use.TriggerClass.HasValue && use.TriggerClass.Value == triggerClass;
+        }
+
+        private static JobFrameUseFacts FindFrameUse(ImmutableArray<JobFrameUseFacts> uses, EvidenceReference item, string window)
+        {
+            if (uses.IsDefault) return null;
+            for (int i = 0; i < uses.Length; i++)
             {
-                ItemUse use = uses[u];
-                if (use != null && use.Role == ItemRole.VideoInput && string.Equals(use.WindowId, windowId)) return use.TriggerClass.HasValue && use.TriggerClass.Value == triggerClass;
+                JobFrameUseFacts fact = uses[i];
+                if (fact != null && SameReference(fact.Item, item) && string.Equals(fact.WindowId, window)) return fact;
             }
-            return false;
+            return null;
         }
 
         private static EvidenceObligation FootageObligation(ImmutableArray<EvidenceObligation> obligations, TriggerClass triggerClass)
@@ -419,7 +441,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
 
         private static bool SameReference(EvidenceReference a, EvidenceReference b)
         {
-            return SameExecution(a.ExecutionId, b.ExecutionId) && string.Equals(a.ItemId, b.ItemId) && a.InventoryRevision == b.InventoryRevision && string.Equals(a.Generation, b.Generation)
+            return a != null && b != null && SameExecution(a.ExecutionId, b.ExecutionId) && string.Equals(a.ItemId, b.ItemId) && a.InventoryRevision == b.InventoryRevision && string.Equals(a.Generation, b.Generation)
                 && a.Length == b.Length && string.Equals(a.Sha256, b.Sha256);
         }
 
@@ -468,7 +490,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
         //   case); job, item, window, attempt and producer ids stay exact.
         private static bool SameExecution(string a, string b)
         {
-            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            if (a == null || b == null) return a == null && b == null;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                char left = a[i], right = b[i];
+                if (left >= 'A' && left <= 'Z') left = (char)(left - 'A' + 'a');
+                if (right >= 'A' && right <= 'Z') right = (char)(right - 'A' + 'a');
+                if (left != right) return false;
+            }
+            return true;
         }
 
         private static string Lower(string executionId)
@@ -492,12 +523,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
 
         private static JobDecision Unchanged(JobSummary job)
         {
-            return new JobDecision(JobDecisionKind.NoChange, new JobProposal(job, null, null, ImmutableArray<EvidenceGap>.Empty), EvidenceRefusal.None, CandidateRejection.None);
+            return new JobDecision(JobDecisionKind.NoChange, new JobProposal(job, null, null, ImmutableArray<EvidenceGap>.Empty, null), EvidenceRefusal.None, CandidateRejection.None);
         }
 
         private static JobDecision Proposed(JobSummary job, ItemSummary output, CleanupDuty duty)
         {
-            return new JobDecision(JobDecisionKind.Proposed, new JobProposal(job, output, duty, ImmutableArray<EvidenceGap>.Empty), EvidenceRefusal.None, CandidateRejection.None);
+            return new JobDecision(JobDecisionKind.Proposed, new JobProposal(job, output, duty, ImmutableArray<EvidenceGap>.Empty, null), EvidenceRefusal.None, CandidateRejection.None);
         }
 
         private static JobDecision Changed()

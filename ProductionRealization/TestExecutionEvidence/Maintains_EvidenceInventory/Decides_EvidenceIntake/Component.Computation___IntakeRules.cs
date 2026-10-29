@@ -190,11 +190,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             long length = occurrence.Binding.Length;
             if (length <= 0 || length > capture.MaxJpegBytes) return Refuse(EvidenceRefusal.OverBound);
             if (owned.Role == ItemRole.VideoInput && capture.MaxWindows < 1) return Refuse(EvidenceRefusal.OverBound);
-            if (view.AcceptedFrames < 0 || view.AcceptedBytes < 0) return Refuse(EvidenceRefusal.Invalid);
-            if (view.AcceptedFrames >= capture.MaxExecutionFrames) return Refuse(EvidenceRefusal.OverBound);
+            if (!view.AcceptedFrames.HasValue || !view.AcceptedBytes.HasValue ||
+                view.AcceptedFrames.Value < 0 || view.AcceptedBytes.Value < 0) return Refuse(EvidenceRefusal.Invalid);
+            if (view.AcceptedFrames.Value >= capture.MaxExecutionFrames) return Refuse(EvidenceRefusal.OverBound);
             long ceiling = capture.EvidenceByteBound;
             if (owned.Requirement == EvidenceRequirement.Optional) ceiling -= capture.RequiredReserveBytes;
-            if (view.AcceptedBytes > ceiling || length > ceiling - view.AcceptedBytes) return Refuse(EvidenceRefusal.OverBound);
+            if (view.AcceptedBytes.Value > ceiling || length > ceiling - view.AcceptedBytes.Value) return Refuse(EvidenceRefusal.OverBound);
             long revision = view.Revision + 1;
             if (!view.ItemCount.HasValue || view.ItemCount.Value < 0 || view.ItemCount.Value == long.MaxValue ||
                 view.NextItemIdExists != false) return Refuse(EvidenceRefusal.Invalid);

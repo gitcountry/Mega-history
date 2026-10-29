@@ -9,6 +9,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord;
 using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Mega.Tests.TestFacilities.Controls_TestTime;
@@ -95,6 +97,66 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(head.EndOffset, Length(LogPath(binding)));
             Assert.False(File.Exists(TempHeadPath(binding)));
             Assert.Equal(3, _tail.Begun);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ReadBytes_ObeysTinyQuotasInsideFrames_AndIgnoresUnpublishedBytesWithoutChangingThem()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 3);
+            byte[] expected = File.ReadAllBytes(LogPath(binding));
+            byte[] unpublished = { 9, 7, 5, 3, 1 };
+            using (var append = new FileStream(LogPath(binding), FileMode.Append, FileAccess.Write))
+                append.Write(unpublished, 0, unpublished.Length);
+
+            long offset = 0;
+            while (offset < head.EndOffset)
+            {
+                InventoryRegion page = store.ReadBytes(binding, head, offset, 7, Cut(), CancellationToken.None);
+                Assert.Equal(InventoryRegionStatus.Found, page.Status);
+                Assert.InRange(page.Content.Length, 1, 7);
+                Assert.Equal(offset + page.Content.Length, page.NextOffset);
+                for (int i = 0; i < page.Content.Length; i++)
+                    Assert.Equal(expected[offset + i], page.Content[i]);
+                offset = page.NextOffset;
+            }
+            InventoryRegion end = store.ReadBytes(binding, head, offset, 7, Cut(), CancellationToken.None);
+            Assert.Equal(InventoryRegionStatus.Found, end.Status);
+            Assert.Empty(end.Content);
+            Assert.Equal(head.EndOffset, end.NextOffset);
+            byte[] actual = File.ReadAllBytes(LogPath(binding));
+            Assert.Equal(expected.Length + unpublished.Length, actual.Length);
+            for (int i = 0; i < unpublished.Length; i++)
+                Assert.Equal(unpublished[i], actual[expected.Length + i]);
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ReadBytes_RejectsInvalidRanges_ReportsEndedCalls_AndAFreshReadStillProgresses()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            Assert.Equal(InventoryRegionStatus.Unavailable,
+                store.ReadBytes(binding, head, -1, 7, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryRegionStatus.Unavailable,
+                store.ReadBytes(binding, head, head.EndOffset + 1, 7, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryRegionStatus.Unavailable,
+                store.ReadBytes(binding, head, 0, 0, Cut(), CancellationToken.None).Status);
+            Assert.Equal(InventoryRegionStatus.Expired,
+                NewStore(new LapsingClock(0)).ReadBytes(binding, head, 0, 7, ZeroCut(), CancellationToken.None).Status);
+            using (var withdrawn = new CancellationTokenSource())
+            {
+                withdrawn.Cancel();
+                Assert.Equal(InventoryRegionStatus.Unavailable,
+                    store.ReadBytes(binding, head, 0, 7, Cut(), withdrawn.Token).Status);
+            }
+            InventoryRegion healthy = store.ReadBytes(binding, head, 1, 7, Cut(), CancellationToken.None);
+            Assert.Equal(InventoryRegionStatus.Found, healthy.Status);
+            Assert.Equal(7, healthy.Content.Length);
+            Assert.Equal(8, healthy.NextOffset);
             Assert.Equal(0, _tail.Held);
         }
 
@@ -870,7 +932,322 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.True(InventoryFormat.SameHead(head, read.Head));
             Assert.Equal(InventoryHeadStatus.Absent, other.Status);
         }
+        [Fact]
+        public void FrameScan_ConsumesStrictByteQuantaAcrossFrames_AndCompletesOnlyAtTheObservedHead()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 2);
+            byte[] before = File.ReadAllBytes(LogPath(binding));
+            IInventoryFrameScan scan = store.BeginFrameScan(binding, head, Cut(), CancellationToken.None);
+            Assert.NotNull(scan);
+            var frames = new List<InventoryHead>();
+            long previous = 0;
+            bool completed = false;
+            MonotonicCut cut = Cut();
+            try
+            {
+                for (long turn = 0; turn <= head.EndOffset + 3; turn++)
+                {
+                    InventoryFrameScanStep step = scan.Advance(17, cut, CancellationToken.None);
+                    Assert.InRange(step.BytesExamined, 0, 17);
+                    Assert.InRange(step.NextOffset, previous, head.EndOffset);
+                    if (step.Status == InventoryFrameScanStatus.Complete) { completed = true; break; }
+                    Assert.True(step.Status == InventoryFrameScanStatus.Scanning || step.Status == InventoryFrameScanStatus.Frame);
+                    Assert.True(step.NextOffset > previous || step.Status == InventoryFrameScanStatus.Frame);
+                    if (step.Status == InventoryFrameScanStatus.Frame)
+                    {
+                        Assert.NotNull(step.Metadata);
+                        Assert.Equal(frames.Count + 1L, step.Metadata.Revision);
+                        Assert.Equal(step.NextOffset, step.FrameEnd.EndOffset);
+                        frames.Add(step.FrameEnd);
+                    }
+                    else { Assert.Null(step.Metadata); Assert.Null(step.FrameEnd); }
+                    previous = step.NextOffset;
+                }
+            }
+            finally { scan.Close(); }
+
+            Assert.True(completed);
+            Assert.Equal(2, frames.Count);
+            Assert.True(InventoryFormat.SameHead(head, frames[1]));
+            Assert.Equal(before, File.ReadAllBytes(LogPath(binding)));
+            Assert.Equal(0, _tail.Held);
+            scan.Close();
+            Assert.Equal(InventoryFrameScanStatus.Unavailable, scan.Advance(17, Cut(), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void FrameScan_RejectsADamagedSuffixAfterAnIntactFrame_AndWithdrawalCanResumeTheSameManagedScan()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 2);
+            byte[] original = File.ReadAllBytes(LogPath(binding));
+            byte[] damaged = (byte[])original.Clone();
+            damaged[damaged.Length - 1] ^= 1;
+            File.WriteAllBytes(LogPath(binding), damaged);
+            IInventoryFrameScan broken = store.BeginFrameScan(binding, head, Cut(), CancellationToken.None);
+            InventoryFrameScanStep first;
+            InventoryFrameScanStep suffix;
+            try
+            {
+                first = broken.Advance(head.EndOffset, Cut(), CancellationToken.None);
+                suffix = broken.Advance(head.EndOffset, Cut(), CancellationToken.None);
+            }
+            finally { broken.Close(); }
+            Assert.Equal(InventoryFrameScanStatus.Frame, first.Status);
+            Assert.Equal(1L, first.FrameEnd.Revision);
+            Assert.Equal(InventoryFrameScanStatus.Corrupt, suffix.Status);
+            Assert.Null(suffix.Metadata);
+            Assert.Equal(damaged, File.ReadAllBytes(LogPath(binding)));
+            File.WriteAllBytes(LogPath(binding), original);
+
+            IInventoryFrameScan healthy = store.BeginFrameScan(binding, head, Cut(), CancellationToken.None);
+            try
+            {
+                InventoryFrameScanStep cancelled = healthy.Advance(13, Cut(), new CancellationToken(true));
+                Assert.Equal(InventoryFrameScanStatus.Cancelled, cancelled.Status);
+                Assert.Equal(0L, cancelled.NextOffset);
+                Assert.Equal(0L, cancelled.BytesExamined);
+                Assert.Equal(InventoryFrameScanStatus.Frame, healthy.Advance(head.EndOffset, Cut(), CancellationToken.None).Status);
+                Assert.Equal(InventoryFrameScanStatus.Frame, healthy.Advance(head.EndOffset, Cut(), CancellationToken.None).Status);
+                Assert.Equal(InventoryFrameScanStatus.Complete, healthy.Advance(head.EndOffset, Cut(), CancellationToken.None).Status);
+            }
+            finally { healthy.Close(); }
+            Assert.Equal(original, File.ReadAllBytes(LogPath(binding)));
+            Assert.Equal(0, _tail.Held);
+        }
+
         private string SeriesPath(ExecutionBinding b) { return Path.Combine(Folder(b), "series"); }
+
+        [Fact]
+        public void ReadSeriesPage_AnIntactOlderPinSurvivesLossOfLaterBytes_WhileTheCurrentPinStillFails()
+        {
+            ExecutionBinding binding = Binding();
+            Directory.CreateDirectory(Folder(binding));
+            byte[] first = SeriesRecordOf(binding, 2, 0, 0, 1, null);
+            byte[] second = SeriesRecordOf(binding, 3, 1, 1, 1, InventoryFormat.SeriesRecordDigest(first));
+            long acceptedEnd = first.Length + second.Length;
+            var older = new SampleSeriesReference(1, InventoryFormat.SeriesRecordDigest(first), 2);
+            var current = new SampleSeriesReference(2, InventoryFormat.SeriesRecordDigest(second), 3);
+            File.WriteAllBytes(SeriesPath(binding), first);
+            StoredSeriesPage retained = NewStore().ReadSeriesPage(binding, acceptedEnd, older, false, 0, 1,
+                1024 * 1024, 65536, Cut(), CancellationToken.None);
+            Assert.Equal(StoredSeriesPageStatus.Found, retained.Status);
+            Assert.Equal(SeriesSpecimen.Of(SeriesSpecimen.Sample(1)), SeriesSpecimen.Of(retained.Samples[0]));
+            Assert.Equal(1L, retained.Total);
+            Assert.True(retained.Exhausted);
+            Assert.Equal(StoredSeriesPageStatus.Corrupt, NewStore().ReadSeriesPage(binding, acceptedEnd, current,
+                true, 0, 1, 1024 * 1024, 65536, Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoredSeriesPageStatus.Corrupt, NewStore().ReadSeriesPage(binding, acceptedEnd, current,
+                false, 0, 1, 1024 * 1024, 65536, Cut(), CancellationToken.None).Status);
+            Assert.Equal(first, File.ReadAllBytes(SeriesPath(binding)));
+            using (var file = new FileStream(SeriesPath(binding), FileMode.Append)) file.Write(second, 0, second.Length);
+            StoredSeriesPage healthy = NewStore().ReadSeriesPage(binding, acceptedEnd, current, true, 0, 2,
+                1024 * 1024, 65536, Cut(), CancellationToken.None);
+            Assert.Equal(StoredSeriesPageStatus.Found, healthy.Status);
+            Assert.Equal(2, healthy.Samples.Length);
+            Assert.Equal(SeriesSpecimen.Of(SeriesSpecimen.Sample(2)), SeriesSpecimen.Of(healthy.Samples[1]));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ReadSeriesPage_RowGraphLimitAndWholeOperationOverlapAreAdmittedSeparately()
+        {
+            ExecutionBinding binding = Binding();
+            Directory.CreateDirectory(Folder(binding));
+            byte[] body = InventoryFormat.EncodeSeriesBody(SeriesSpecimen.Producer(), 0,
+                ImmutableArray.Create(SeriesSpecimen.Bare()));
+            byte[] record = InventoryFormat.EncodeSeriesRecord(2, 0, 0, 1, InventoryFormat.SeriesGenesis(binding), body);
+            File.WriteAllBytes(SeriesPath(binding), record);
+            var pin = new SampleSeriesReference(1, InventoryFormat.SeriesRecordDigest(record), 2);
+            // Source-based bare-row accounting: sample(160) and its result/control carrier(96); decoder wrappers
+            // and source/input buffers belong to the whole operation allowance, not MaxDecodedRowBytes.
+            Assert.Equal(StoredSeriesPageStatus.Capacity, NewStore().ReadSeriesPage(binding, record.Length,
+                pin, true, 0, 1, 1024 * 1024, 255, Cut(), CancellationToken.None).Status);
+            StoredSeriesPage healthy = NewStore().ReadSeriesPage(binding, record.Length, pin, true, 0, 1,
+                1024 * 1024, 256, Cut(), CancellationToken.None);
+            Assert.Equal(StoredSeriesPageStatus.Found, healthy.Status);
+            Assert.True(healthy.Samples[0].Own.IsDefault);
+            Assert.Null(healthy.Samples[0].Observed);
+            Assert.True(healthy.PeakBytes > healthy.RetainedBytes);
+            Assert.Equal(record, File.ReadAllBytes(SeriesPath(binding)));
+        }
+
+        [Fact]
+        public void ReadSeriesPage_FullPrefixDamageAfterAnEarlyMatchCarriesNoPage_AndAdequateCapacityReadsTheSameBytes()
+        {
+            ExecutionBinding binding = Binding();
+            Directory.CreateDirectory(Folder(binding));
+            byte[] first = SeriesRecordOf(binding, 2, 0, 0, 512, null);
+            byte[] second = SeriesRecordOf(binding, 3, 1, 512, 1, InventoryFormat.SeriesRecordDigest(first));
+            using (var file = new FileStream(SeriesPath(binding), FileMode.Create))
+            { file.Write(first, 0, first.Length); file.Write(second, 0, second.Length); file.WriteByte(201); }
+            long end = first.Length + second.Length;
+            var pin = new SampleSeriesReference(513, InventoryFormat.SeriesRecordDigest(second), 3);
+            byte[] original = File.ReadAllBytes(SeriesPath(binding));
+            StoredSeriesPage small = NewStore().ReadSeriesPage(binding, end, pin, true, 0, 1, 1, 65536,
+                Cut(), CancellationToken.None);
+            Assert.Equal(StoredSeriesPageStatus.Capacity, small.Status);
+            Assert.True(small.Samples.IsDefault);
+            StoredSeriesPage healthy = NewStore().ReadSeriesPage(binding, end, pin, true, 0, 1, 2 * 1024 * 1024,
+                65536, Cut(), CancellationToken.None);
+            Assert.Equal(StoredSeriesPageStatus.Found, healthy.Status);
+            Assert.Single(healthy.Samples);
+            Assert.Equal(SeriesSpecimen.Of(SeriesSpecimen.Sample(1)), SeriesSpecimen.Of(healthy.Samples[0]));
+            Assert.Equal(513L, healthy.Total);
+            Assert.False(healthy.Exhausted);
+            Assert.InRange(healthy.PeakBytes, healthy.RetainedBytes, 2 * 1024 * 1024);
+            byte[] damaged = (byte[])original.Clone();
+            damaged[(int)end - 1] ^= 1;
+            File.WriteAllBytes(SeriesPath(binding), damaged);
+            StoredSeriesPage rejected = NewStore().ReadSeriesPage(binding, end, pin, true, 0, 1, 2 * 1024 * 1024,
+                65536, Cut(), CancellationToken.None);
+            Assert.Equal(StoredSeriesPageStatus.Corrupt, rejected.Status);
+            Assert.True(rejected.Samples.IsDefault);
+            Assert.Equal(damaged, File.ReadAllBytes(SeriesPath(binding)));
+            File.WriteAllBytes(SeriesPath(binding), original);
+            Assert.Equal(StoredSeriesPageStatus.Found, NewStore().ReadSeriesPage(binding, end, pin, true, 512, 1,
+                2 * 1024 * 1024, 65536, Cut(), CancellationToken.None).Status);
+            Assert.Equal(original, File.ReadAllBytes(SeriesPath(binding)));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ReadSeriesPage_ThreeMiProducerAndNestedTextHaveCapacityThenHealthyLosslessProgress_AndEndedCallsHaveNoPage()
+        {
+            ExecutionBinding binding = Binding();
+            Directory.CreateDirectory(Folder(binding));
+            string large = new string('\uD800', 3 * 1024 * 1024);
+            var producer = new ProducerRef(binding.ExecutionId, large, EvidenceSourceKind.ResourceSeries, 1);
+            MachineSample basis = SeriesSpecimen.Sample(71);
+            OwnProcessSample old = basis.Own[0];
+            var own = new OwnProcessSample(new ProcessRef(old.Process.Pid, old.Process.StartTime,
+                new OwnedScope(large, OwnedScopeKind.Execution)), old.CpuPercentOfMachine, old.ProcessorTime,
+                old.PrivateBytes, old.IoReadBytes, old.IoWriteBytes);
+            var sample = new MachineSample(basis.CpuPercent, basis.CpuBusyTime, basis.CpuCapacityTime,
+                basis.MemoryInUseBytes, basis.MemoryAvailableBytes, basis.FreeDiskBytes,
+                ImmutableArray.Create<OwnProcessSample>(null, own), null);
+            byte[] body = InventoryFormat.EncodeSeriesBody(producer, 0, ImmutableArray.Create(sample));
+            byte[] record = InventoryFormat.EncodeSeriesRecord(2, 0, 0, 1, InventoryFormat.SeriesGenesis(binding), body);
+            Assert.True(record.Length > 12 * 1024 * 1024);
+            File.WriteAllBytes(SeriesPath(binding), record);
+            var pin = new SampleSeriesReference(1, InventoryFormat.SeriesRecordDigest(record), 2);
+            StoredSeriesPage small = NewStore().ReadSeriesPage(binding, record.Length, pin, true, 0, 1,
+                1024 * 1024, 8 * 1024 * 1024, Cut(), CancellationToken.None);
+            Assert.Equal(StoredSeriesPageStatus.Capacity, small.Status);
+            Assert.True(small.Samples.IsDefault);
+            StoredSeriesPage adequate = NewStore().ReadSeriesPage(binding, record.Length, pin, true, 0, 1,
+                40 * 1024 * 1024, 8 * 1024 * 1024, Cut(), CancellationToken.None);
+            Assert.Equal(StoredSeriesPageStatus.Found, adequate.Status);
+            Assert.Single(adequate.Samples);
+            Assert.True(adequate.Exhausted);
+            Assert.Null(adequate.Samples[0].Own[0]);
+            Assert.Equal(large, adequate.Samples[0].Own[1].Process.Scope.ScopeId);
+            Assert.Null(adequate.Samples[0].Observed);
+            Assert.InRange(adequate.PeakBytes, adequate.RetainedBytes, 40 * 1024 * 1024);
+            Assert.Equal(StoredSeriesPageStatus.Cancelled, NewStore().ReadSeriesPage(binding, record.Length,
+                pin, true, 0, 1, 40 * 1024 * 1024, 8 * 1024 * 1024, Cut(), new CancellationToken(true)).Status);
+            Assert.Equal(StoredSeriesPageStatus.Expired, NewStore(new LapsingClock(1)).ReadSeriesPage(binding,
+                record.Length, pin, true, 0, 1, 40 * 1024 * 1024, 8 * 1024 * 1024, ZeroCut(),
+                CancellationToken.None).Status);
+            Assert.Equal(StoredSeriesPageStatus.Found, NewStore().ReadSeriesPage(binding, record.Length, pin,
+                true, 0, 1, 40 * 1024 * 1024, 8 * 1024 * 1024, Cut(), CancellationToken.None).Status);
+            Assert.Equal(record, File.ReadAllBytes(SeriesPath(binding)));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ReadSeriesPage_AbsentShortAndWrongPinStayDistinctFromCapacity_AndFreshHealthyReadProgresses()
+        {
+            ExecutionBinding binding = Binding();
+            Directory.CreateDirectory(Folder(binding));
+            byte[] record = SeriesRecordOf(binding, 2, 0, 0, 1, null);
+            var pin = new SampleSeriesReference(1, InventoryFormat.SeriesRecordDigest(record), 2);
+            Assert.Equal(StoredSeriesPageStatus.Absent, NewStore().ReadSeriesPage(binding, record.Length, pin,
+                true, 0, 1, 1024 * 1024, 65536, Cut(), CancellationToken.None).Status);
+            File.WriteAllBytes(SeriesPath(binding), new byte[] { 1, 2, 3 });
+            Assert.Equal(StoredSeriesPageStatus.Corrupt, NewStore().ReadSeriesPage(binding, record.Length, pin,
+                true, 0, 1, 1024 * 1024, 65536, Cut(), CancellationToken.None).Status);
+            File.WriteAllBytes(SeriesPath(binding), record);
+            var wrong = new SampleSeriesReference(1, new string('0', 64), 2);
+            Assert.Equal(StoredSeriesPageStatus.Corrupt, NewStore().ReadSeriesPage(binding, record.Length, wrong,
+                true, 0, 1, 1024 * 1024, 65536, Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoredSeriesPageStatus.Found, NewStore().ReadSeriesPage(binding, record.Length, pin,
+                true, 0, 1, 1024 * 1024, 65536, Cut(), CancellationToken.None).Status);
+            Assert.Equal(record, File.ReadAllBytes(SeriesPath(binding)));
+        }
+
+        [Fact]
+        public void ReadSeriesBytes_UsesStrictSmallSlicesInsideOneLargeRecord_AndLeavesUnacceptedTailUntouched()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            byte[] record = SeriesRecordOf(binding, head.Revision + 1, 0, 0, 512, null);
+            Assert.True(record.Length > 64 * 1024);
+            Assert.Equal(InventoryCommitStatus.Committed,
+                store.AppendSeries(Grant(binding), binding, head, 0, record, Cut(), CancellationToken.None));
+            byte[] tail = { 201, 202, 203, 204, 205 };
+            using (var file = new FileStream(SeriesPath(binding), FileMode.Append)) file.Write(tail, 0, tail.Length);
+            byte[] before = File.ReadAllBytes(SeriesPath(binding));
+
+            StoredSeriesRegion first = store.ReadSeriesBytes(binding, record.Length, 3, 7, Cut(), CancellationToken.None);
+
+            Assert.Equal(StoredSeriesStatus.Found, first.Status);
+            Assert.Equal(7, first.Content.Length);
+            Assert.Equal(10L, first.NextOffset);
+            for (int i = 0; i < first.Content.Length; i++) Assert.Equal(record[i + 3], first.Content[i]);
+            long offset = 0;
+            var all = new List<byte>();
+            MonotonicCut cut = Cut();
+            while (offset < record.Length)
+            {
+                StoredSeriesRegion part = store.ReadSeriesBytes(binding, record.Length, offset, 4096, cut, CancellationToken.None);
+                Assert.Equal(StoredSeriesStatus.Found, part.Status);
+                Assert.InRange(part.Content.Length, 1, 4096);
+                Assert.Equal(offset + part.Content.Length, part.NextOffset);
+                all.AddRange(part.Content);
+                offset = part.NextOffset;
+            }
+            StoredSeriesRegion ended = store.ReadSeriesBytes(binding, record.Length, offset, 4096, cut, CancellationToken.None);
+            Assert.Equal(StoredSeriesStatus.Found, ended.Status);
+            Assert.Empty(ended.Content);
+            Assert.Equal(offset, ended.NextOffset);
+            Assert.Equal(record, all.ToArray());
+            Assert.Equal(before, File.ReadAllBytes(SeriesPath(binding)));
+            Assert.Equal(0, _tail.Held);
+        }
+
+        [Fact]
+        public void ReadSeriesBytes_DistinguishesAbsentShortAndEndedReads_AndAFreshReadProgresses()
+        {
+            ExecutionBinding binding = Binding();
+            InventoryStore store = NewStore();
+            InventoryHead head = CommitAll(store, binding, 1);
+            Assert.Equal(StoredSeriesStatus.Absent,
+                store.ReadSeriesBytes(binding, 9, 0, 3, Cut(), CancellationToken.None).Status);
+            File.WriteAllBytes(SeriesPath(binding), new byte[] { 1, 2, 3 });
+            Assert.Equal(StoredSeriesStatus.Corrupt,
+                store.ReadSeriesBytes(binding, 9, 0, 3, Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoredSeriesStatus.Unavailable,
+                store.ReadSeriesBytes(binding, 3, -1, 1, Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoredSeriesStatus.Unavailable,
+                store.ReadSeriesBytes(binding, 3, 0, 0, Cut(), CancellationToken.None).Status);
+            Assert.Equal(StoredSeriesStatus.Unavailable,
+                store.ReadSeriesBytes(binding, 3, 0, 1, Cut(), new CancellationToken(true)).Status);
+            Assert.Equal(StoredSeriesStatus.Expired,
+                NewStore(new LapsingClock(1)).ReadSeriesBytes(binding, 3, 0, 1, ZeroCut(), CancellationToken.None).Status);
+
+            StoredSeriesRegion healthy = store.ReadSeriesBytes(binding, 3, 1, 1, Cut(), CancellationToken.None);
+
+            Assert.Equal(StoredSeriesStatus.Found, healthy.Status);
+            Assert.Equal(new byte[] { 2 }, healthy.Content);
+            Assert.Equal(2L, healthy.NextOffset);
+            Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(SeriesPath(binding)));
+            Assert.Equal(0, _tail.Held);
+        }
 
         // [Constraint] the series record of batch `batch` pinned at `revision`, chained to `previous` (genesis for
         //   null).

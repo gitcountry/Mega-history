@@ -823,5 +823,39 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             Assert.Equal(IntakeDecisionKind.Proposed, healthy.Kind);
             Assert.Equal(ItemUseSetStanding.Unknown, healthy.Proposal.Item.UseSummary.Standing);
         }
+
+        [Fact]
+        public void Accept_RequiresKnownPayloadBudgetTotals_WhileProducerAndExistingUseFactsNeedNoInventedZero()
+        {
+            IIntakeRules actual = new IntakeRules();
+            var producers = One(IntakeValues.Registered());
+            var gaps = ImmutableArray<EvidenceGap>.Empty;
+            var bytesUnknown = new IntakeView(IntakeValues.ExecutionId, 5, producers, ImmutableArray<ItemSummary>.Empty,
+                null, 0, false, gaps, 0, false, null);
+            var framesUnknown = new IntakeView(IntakeValues.ExecutionId, 5, producers, ImmutableArray<ItemSummary>.Empty,
+                0, null, false, gaps, 0, false, null);
+            var fresh = IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still());
+            AssertRefused(actual.Accept(bytesUnknown, IntakeValues.Terms(), fresh, IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            AssertRefused(actual.Accept(framesUnknown, IntakeValues.Terms(), fresh, IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            Assert.Equal(IntakeDecisionKind.NoChange, actual.Register(bytesUnknown, IntakeValues.Producer()).Kind);
+            Assert.Equal(IntakeDecisionKind.NoChange, actual.Register(framesUnknown, IntakeValues.Producer()).Kind);
+
+            var known = new IntakeView(IntakeValues.ExecutionId, 5, producers, ImmutableArray<ItemSummary>.Empty,
+                0, 0, false, gaps, 0, false, null);
+            IntakeDecision admitted = actual.Accept(known, IntakeValues.Terms(), fresh, IntakeValues.Qualified());
+            Assert.Equal(IntakeDecisionKind.Proposed, admitted.Kind);
+            Assert.True(admitted.Proposal.NewPayload);
+
+            IntakeItem recorded = IntakeValues.Item("item-1", IntakeValues.Occurrence(),
+                ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Window(), EvidenceRequirement.Required)));
+            var parent = new IntakeView(IntakeValues.ExecutionId, 5, producers, ImmutableArray.Create(recorded.Header),
+                null, null, false, gaps, 1, false, new OccurrenceUseFacts(recorded.Item, null, 1, false, 1));
+            IntakeDecision append = actual.Accept(parent, IntakeValues.Terms(), fresh, IntakeValues.Qualified());
+            Assert.Equal(IntakeDecisionKind.Proposed, append.Kind);
+            Assert.False(append.Proposal.NewPayload);
+            Assert.Equal(1L, append.Proposal.AddedUseOrdinal);
+            Assert.Null(parent.AcceptedBytes);
+            Assert.Null(parent.AcceptedFrames);
+        }
     }
 }
