@@ -1,50 +1,44 @@
-// ◆ The replacements this process submitted whose outcome is still unestablished, one per execution, until a read-back
-//   settles them.
+// ◆ Finite pre-submission proof reservations; uncertain accepted duties are never evicted for capacity or age.
 using System.Collections.Generic;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] touched only by the holder of the execution's history gate, so a read-back and the settlement it
-    //   decides are one step. Process memory only: a later process settles nothing of an earlier one, it reads. An
-    //   entry stays until a successful read-back settles it; a failed read leaves it unresolved.
     internal sealed class UnsettledCommits
     {
         private readonly object _sync = new object();
-        private readonly Dictionary<string, UnsettledCommit> _pending = new Dictionary<string, UnsettledCommit>();
+        private readonly Dictionary<string, Entry> _pending = new Dictionary<string, Entry>();
+        private readonly int _bindings;
+        private readonly long _bytes;
+        private long _used;
+        internal UnsettledCommits(int bindings, long bytes) { _bindings = bindings; _bytes = bytes; _used = 4096; }
 
-        internal void Remember(ExecutionBinding binding, UnsettledCommit commit)
-        {
-            lock (_sync) { _pending[Key(binding)] = commit; }
-        }
-
-        // [Constraint] the execution's unsettled commit, or null, left in place.
-        internal UnsettledCommit Find(ExecutionBinding binding)
+        // [Constraint] called before a possibly-effectful store commit. False submits nothing and loses no prior
+        //   accepted proof. A reservation remains after unknown publication or a thrown store call until read-back.
+        internal bool Reserve(ExecutionBinding binding, UnsettledCommit commit, long bytes)
         {
             lock (_sync)
             {
-                UnsettledCommit commit;
-                return _pending.TryGetValue(Key(binding), out commit) ? commit : null;
+                string key = HistoryFormat.Key(binding);
+                if (bytes <= 0 || bytes > _bytes - _used || _pending.Count >= _bindings || _pending.ContainsKey(key)) return false;
+                _pending.Add(key, new Entry { Commit = commit, Bytes = bytes });
+                _used += bytes;
+                return true;
             }
         }
-
-        // [Constraint] removes and returns the execution's unsettled commit, or null; the caller settles it from a read
-        //   it already holds.
+        internal UnsettledCommit Find(ExecutionBinding binding)
+        { lock (_sync) { Entry entry; return _pending.TryGetValue(HistoryFormat.Key(binding), out entry) ? entry.Commit : null; } }
         internal UnsettledCommit Take(ExecutionBinding binding)
         {
             lock (_sync)
             {
-                UnsettledCommit commit;
-                string key = Key(binding);
-                if (!_pending.TryGetValue(key, out commit)) return null;
-                _pending.Remove(key);
-                return commit;
+                Entry entry;
+                string key = HistoryFormat.Key(binding);
+                if (!_pending.TryGetValue(key, out entry)) return null;
+                _pending.Remove(key); _used -= entry.Bytes;
+                return entry.Commit;
             }
         }
-
-        private static string Key(ExecutionBinding binding)
-        {
-            return HistoryFormat.Key(binding);
-        }
+        private sealed class Entry { internal UnsettledCommit Commit; internal long Bytes; }
     }
 }

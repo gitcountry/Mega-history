@@ -6,7 +6,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     // [Constraint] Corrupt: not a whole valid frame of this format, or a broken chain or revision sequence inside the
     //   committed region. Incompatible: a whole frame of another format version. Foreign: a valid frame of another
     //   binding.
-    internal enum HistoryFrameStatus { Valid, Corrupt, Incompatible, Foreign, Oversize }
+    internal enum HistoryFrameStatus { Valid, Corrupt, Incompatible, Foreign, Oversize, DigestMismatch }
 
     // [Constraint] the published head: the last committed revision, the end of the committed region of the log and the
     //   digest of its last chunk. Revision 0 is head(0): published, with an empty committed region.
@@ -54,14 +54,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     //   retains no decoded binding, delta or digest; no second codec is used by a different consumer.
     internal sealed class HistoryDecodedRevision
     {
-        internal HistoryDecodedRevision(HistoryFrameStatus status, ExecutionBinding binding, long revision, string tailDigest, HistoryDelta delta, int nextOffset)
-        { Status = status; Binding = binding; Revision = revision; TailDigest = tailDigest; Delta = delta; NextOffset = nextOffset; }
+        internal HistoryDecodedRevision(HistoryFrameStatus status, ExecutionBinding binding, long revision, string tailDigest, HistoryDelta delta, int nextOffset, long decodedBytes = 0, long retainedBytes = 0, HistoryRetainedParts parts = default(HistoryRetainedParts))
+        { Status = status; Binding = binding; Revision = revision; TailDigest = tailDigest; Delta = delta; NextOffset = nextOffset; DecodedBytes = decodedBytes; RetainedBytes = retainedBytes; Parts = parts; }
         internal HistoryFrameStatus Status { get; }
         internal ExecutionBinding Binding { get; }
         internal long Revision { get; }
         internal string TailDigest { get; }
         internal HistoryDelta Delta { get; }
         internal int NextOffset { get; }
+        internal long DecodedBytes { get; }
+        internal long RetainedBytes { get; }
+        internal HistoryRetainedParts Parts { get; }
     }
 
     // [Constraint] whether a proposed chunk sequence is exactly one valid revision chained to its predecessor, and the

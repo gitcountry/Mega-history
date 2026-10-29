@@ -29,16 +29,19 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private int _chunkReads;
         private int _acting;
         private int _maximumActing;
+        private int _readTokens;
 
         internal int Commits { get { lock (_sync) return _commits; } }
         internal int HeadReads { get { lock (_sync) return _headReads; } }
         internal int ChunkReads { get { lock (_sync) return _chunkReads; } }
         internal int MaximumConcurrentCommits { get { lock (_sync) return _maximumActing; } }
         internal HistoryHeadStatus? ReadAnswer { get; set; }
+        public string NewReadToken() { lock (_sync) return "read-" + (++_readTokens).ToString(System.Globalization.CultureInfo.InvariantCulture); }
 
         // [Constraint] controlled delivery: runs inside each head read, before it answers, so a case can move the clock
         //   or withdraw the call while the read is in progress; it never chooses the read's answer.
         internal Action DuringHeadRead { get; set; }
+        internal Action DuringFrameRead { get; set; }
 
         // [Constraint] no unit case reaches the settled-permission route (it needs the real decision units); the Pair
         //   proves the real admission. A call here fails the case rather than answering for the authority.
@@ -92,6 +95,27 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 byte[] content = new byte[head.EndOffset - fromOffset];
                 Array.Copy(log, fromOffset, content, 0, content.Length);
                 return new HistoryChunks(HistoryChunksStatus.Found, content, head.EndOffset);
+            }
+        }
+
+        public HistoryChunks ReadFrames(ExecutionBinding binding, HistoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Action during = DuringFrameRead;
+            if (during != null) during();
+            lock (_sync)
+            {
+                _chunkReads++;
+                byte[] log;
+                if (!_logs.TryGetValue(Key(binding), out log) || log.Length < head.EndOffset || head.EndOffset - fromOffset < HistoryFormat.ChunkHeaderBytes) return new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
+                byte[] header = new byte[HistoryFormat.ChunkHeaderBytes];
+                Array.Copy(log, fromOffset, header, 0, header.Length);
+                ChunkHeader parsed = HistoryFormat.ReadChunkHeader(header);
+                int length = header.Length + parsed.PayloadLength;
+                if (!parsed.Valid || head.EndOffset - fromOffset < length) return new HistoryChunks(HistoryChunksStatus.Corrupt, null, fromOffset);
+                if (length > maxBytes) return new HistoryChunks(HistoryChunksStatus.Budget, null, fromOffset);
+                byte[] frame = new byte[length];
+                Array.Copy(log, fromOffset, frame, 0, frame.Length);
+                return new HistoryChunks(HistoryChunksStatus.Found, frame, fromOffset + length);
             }
         }
 
