@@ -23,7 +23,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     //◆  a root identity) are refused by the shared worker itself, visibly with exit code 2, so a malformed binding
     //◆  costs one launch; WorkerLaunchTerms.LaunchBudget is validated by the Entry's deployment configuration that
     //◆  supplies it.
-    internal sealed class KickTenure : IWorkKick, IKickRetirement
+    internal sealed class WorkerKick : IWorkKick, IKickRetirement
     {
         private readonly IIndependentLaunch _launch;
         private readonly WorkerLaunchTerms _terms;
@@ -35,7 +35,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         private long _wakes;
         private IndependentLaunchResult _last;
 
-        internal KickTenure(IIndependentLaunch launch, WorkerLaunchTerms terms, TimeProvider time)
+        internal WorkerKick(IIndependentLaunch launch, WorkerLaunchTerms terms, TimeProvider time)
         {
             _launch = launch;
             _terms = terms;
@@ -66,7 +66,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                 }
                 throw;
             }
-            return KickAnswer.Enqueued;
+            return KickAnswer.Admitted;
         }
 
         public KickRetireAnswer Retire(MonotonicCut cut, CancellationToken cancellation)

@@ -166,7 +166,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ Exact recovery for an operator: the entry kicks the shared worker for the exact execution and
-        //◆  reports the KickAnswer and, after KickRetirement, the attempt's effect and disposition (Enqueued is an
+        //◆  reports the KickAnswer and, after KickRetirement, the attempt's effect and disposition (Admitted is an
         //◆  admitted attempt, never settlement; Busy or Closed means not admitted; the last attempt's disposition and
         //◆  observed creation never say whether the execution was reconciled). The operator reads readiness and final
         //◆  wait and requests again while unsettled. Nothing on this path reconciles, encodes or qualifies in the

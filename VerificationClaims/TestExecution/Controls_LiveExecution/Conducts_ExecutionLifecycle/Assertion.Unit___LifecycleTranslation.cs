@@ -183,7 +183,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(StopStanding.Unknown, LifecycleTranslation.Stop(null));
             Assert.Equal(ObservedEffect.Unknown, unanswered.Effect);
             Assert.Same(lapse, unanswered.Observed);
-            Assert.Equal(StopStanding.Observed, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.Observed, Time("d", 1))));
+            Assert.Equal(StopStanding.Observed, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.ClosedBeforeAdmission, Time("d", 1))));
             Assert.Equal(StopStanding.Failed, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, Time("d", 1))));
             Assert.Equal(StopStanding.Unknown, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.Unknown, null)));
             Assert.Equal(StopStanding.Requested, LifecycleTranslation.Stop(new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, null)));

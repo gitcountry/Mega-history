@@ -29,7 +29,7 @@ namespace Mega.Tests.CooperationGuarantees
                 var establishAttempt = new EffectAttempt(participants.Grant, establishedLine.Admission.Reference, "establish-once", EffectReason.First, null);
                 SessionAnswer session = participants.Browser.Sessions.EstablishSession(new EstablishSessionRequest(participants.Binding, participants.Scope, participants.PageUrl, establishAttempt, establishCut), CancellationToken.None);
                 Assert.Equal(SessionStatus.Established, session.Status);
-                Assert.Equal(IssueStatus.FreshIssued, session.Issuance);
+                Assert.Equal(IssueStatus.FreshIssued, session.IssueAnswer);
                 Assert.NotNull(session.Issued);
                 Assert.True(session.DeliveryObserved && session.CompletionObserved);
                 Assert.NotNull(session.Session);
@@ -51,7 +51,7 @@ namespace Mega.Tests.CooperationGuarantees
 
                 EffectFacts refused = participants.Browser.Effects.Perform(new PerformRequest(session.Session, CommandIntent.ActivateTarget, "#blocked", null, ImmutableArray<string>.Empty, attempt, TimeSpan.FromMilliseconds(100), actionCut, BrowserReadSelection.None), CancellationToken.None);
                 Assert.Equal(EffectStatus.NotStarted, refused.Status);
-                Assert.Equal(IssueStatus.Refused, refused.Issuance);
+                Assert.Equal(IssueStatus.Refused, refused.IssueAnswer);
                 Assert.Null(refused.Started);
                 Assert.False(refused.DeliveryObserved || refused.CompletionObserved);
                 ExecutionReadPage afterRefusal = Read(participants);
@@ -65,7 +65,7 @@ namespace Mega.Tests.CooperationGuarantees
                 EffectFacts performed = participants.Browser.Effects.Perform(matching, CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, performed.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, performed.Conclusion);
-                Assert.Equal(IssueStatus.FreshIssued, performed.Issuance);
+                Assert.Equal(IssueStatus.FreshIssued, performed.IssueAnswer);
                 Assert.NotNull(performed.Issued);
                 Assert.True(performed.DeliveryObserved && performed.CompletionObserved);
                 Assert.True(participants.AwaitEffects(1), "the native click never reached the independent HTTP witness");
@@ -78,7 +78,7 @@ namespace Mega.Tests.CooperationGuarantees
 
                 EffectFacts replay = participants.Browser.Effects.Perform(matching, CancellationToken.None);
                 Assert.Equal(EffectStatus.NotStarted, replay.Status);
-                Assert.Equal(IssueStatus.UncertainIssued, replay.Issuance);
+                Assert.Equal(IssueStatus.ExistingIssuance, replay.IssueAnswer);
                 Assert.Null(replay.Started);
                 Assert.False(replay.DeliveryObserved || replay.CompletionObserved);
                 ExecutionReadPage afterReplay = Read(participants);
@@ -87,7 +87,7 @@ namespace Mega.Tests.CooperationGuarantees
                 EffectFacts counter = participants.Browser.Effects.Perform(new PerformRequest(session.Session, CommandIntent.VerifyProperty, "#count", null, ImmutableArray.Create("1"), null, TimeSpan.FromMilliseconds(100), participants.Cut(), new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty)), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, counter.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, counter.Conclusion);
-                Assert.Null(counter.Issuance);
+                Assert.Null(counter.IssueAnswer);
                 Assert.Equal(new[] { "/effect?button=act" }, participants.Effects);
             }
             catch (Exception failure) { primary = failure; }

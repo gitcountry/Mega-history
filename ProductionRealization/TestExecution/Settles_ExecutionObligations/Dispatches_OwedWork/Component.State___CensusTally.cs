@@ -17,7 +17,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             Complete = true;
             ProductOwed = false;
             Cancelled = false;
-            Keep = false;
+            RetryNeeded = false;
             Failed = false;
             Pending = 0;
         }
@@ -25,14 +25,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         internal bool Complete { get; private set; }
         internal bool ProductOwed { get; private set; }
         internal bool Cancelled { get; private set; }
-        internal bool Keep { get; private set; }
+        internal bool RetryNeeded { get; private set; }
         internal bool Failed { get; private set; }
         internal long? Pending { get; private set; }
 
         internal void Unclean() { Complete = false; }
         internal void Owe() { ProductOwed = true; }
         internal void Cancel() { Cancelled = true; Complete = false; }
-        internal void Retry() { Keep = true; }
+        internal void MarkRetryNeeded() { RetryNeeded = true; }
         internal void Fail() { Failed = true; }
         internal void UnknownPending() { Pending = null; }
         internal void RememberService(string key) { if (!_serviced.ContainsKey(key)) _serviced.Add(key, false); }

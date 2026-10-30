@@ -231,7 +231,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //◆ 7 OfferLiveHandoff with TemporaryFramesRemoved from step 3's RetireCapture answer (Retired with no deferred file
     //◆   and no temporary operation acting)
     //◆ 8 Release, once ExecutionDeadline.Retire has answered Retired: Owed progress's release step
-    //◆ 9 Kick (non-blocking): Enqueued or Busy is reported, never awaited. Busy means this host's one launch attempt is
+    //◆ 9 Kick (non-blocking): Admitted or Busy is reported, never awaited. Busy means this host's one launch attempt is
     //◆   still acting; the handoff bound at step 7 stays durably owed for that worker's census or a later trigger. The
     //◆   launch tail is not this owner's: the entry retires the kick.
     //◆ An Owed step stops the later steps and is reported; nothing after Release writes.
@@ -1671,7 +1671,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return true;
         }
 
-        //◆ step 9, once: non-blocking; Enqueued, Busy or Closed is never awaited or retried here.
+        //◆ step 9, once: non-blocking; Admitted, Busy or Closed is never awaited or retried here.
         private void Kick(StartupStanding held, Attempt attempt)
         {
             attempt.Step = LifecycleFaultStep.Kick;

@@ -1,5 +1,6 @@
 //◆ Composes the capture box and the real evidence inventory box (with the real byte qualifier) on one owned root for
-//◆  the capture-to-inventory Pair, offers real JPEG frames, reads the inventory's record, and cleans up after itself.
+//◆  the capture-to-inventory Pair, offers real JPEG frames, reads the inventory's pinned ledgers, and cleans up
+//◆  after itself.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -45,7 +46,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Directory.CreateDirectory(TemporaryRoot);
                 Binding = new ExecutionBinding(new StorageRoot(RootPath), CaptureValues.ExecutionId, "activation-1");
                 Grant = new WriterGrant(Binding, "holder-1", CaptureValues.Epoch, "fence-1", GrantPurpose.Live);
-                var authority = new LiveWriterAuthority();
+                var authority = new AlwaysValidWriterAuthority();
                 _qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(RootPath, TimeProvider.System));
                 _retirement = arrangeRetirement == null ? _qualifier.Retirement : arrangeRetirement(_qualifier.Retirement);
                 Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Binding.Root, TimeProvider.System, _readLimits), new FrozenExecutionHistory(Binding, terms), authority, _qualifier.Qualification);
@@ -91,10 +92,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Control.RetireCapture(new RetireCaptureRequest(Grant, CaptureValues.At(cutoffSeconds), terminal, terminalClass, CaptureValues.Cut()), CancellationToken.None);
         }
 
-        //◆ the inventory's own current record of this execution, read through its public read offer.
-        internal InventoryRecordRead Read()
+        //◆ the inventory's own pinned ledgers of this execution, read through its public read offer.
+        internal PinnedInventoryLedgers Read()
         {
-            return InventoryRecordRead.Of(Inventory.Read, Binding, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)));
+            return PinnedInventoryLedgers.ReadFrom(Inventory.Read, Binding, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)));
         }
 
         internal bool TemporaryFilesRemain()

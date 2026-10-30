@@ -6,7 +6,7 @@ using Mega.TestExecution.Settles_ExecutionObligations;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ queued answers first, then Settled (Discharged), HandoffBound and Enqueued. SettlementHold parks
+    //◆ queued answers first, then Settled (Discharged), HandoffBound and Admitted. SettlementHold parks
     //◆  ReadSettlement after its request is recorded.
     internal sealed class ScriptedObligations : ILiveHandoff, IWorkKick
     {
@@ -71,7 +71,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Hold hold = KickHold;
             if (hold != null) hold.Pass();
             lock (_gate) _kicks.Add(request);
-            return KickAnswer.Enqueued;
+            return KickAnswer.Admitted;
         }
     }
 }

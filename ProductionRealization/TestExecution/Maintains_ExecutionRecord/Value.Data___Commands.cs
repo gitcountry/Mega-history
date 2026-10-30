@@ -133,7 +133,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
     }
 
     //◆ only FreshIssued permits the asking consumer to act, once, now.
-    public enum IssueStatus { FreshIssued, ExistingResult, UncertainIssued, Refused, Uncertain, StaleAuthority, Unavailable, Expired, Cancelled }
+    public enum IssueStatus { FreshIssued, ExistingResult, ExistingIssuance, Refused, Uncertain, StaleAuthority, Unavailable, Expired, Cancelled }
 
     public sealed class IssueResult
     {

@@ -5,7 +5,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆ NothingRegistered: no registration's protocol use was current (closure is still latched).
     //◆  ClosedBeforeAdmission: the current registration had never been admitted to a provider dispatch, and now never
     //◆  will be. MayHaveStarted: it was admitted at least once, so a provider call may be acting; never a stop fact.
-    internal enum OperationStopRequest { NothingRegistered, ClosedBeforeAdmission, MayHaveStarted, Foreign, Invalid }
+    internal enum OperationStopStatus { NothingRegistered, ClosedBeforeAdmission, MayHaveStarted, Foreign, Invalid }
     internal enum ProviderUseAdmission { Admitted, Closed, Foreign, Expired, Cancelled }
     internal enum OperationFinishStatus { Finished, Owed, Expired, Cancelled }
     //◆ how a binding stands against this host's one owned binding: Unbound before any binding was latched;

@@ -113,7 +113,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public ExecutionBinding Binding { get; }
     }
 
-    public enum KickAnswer { Enqueued, Busy, Closed }
+    public enum KickAnswer { Admitted, Busy, Closed }
 
     public enum KickRetireStatus { Retired, Owed }
 
@@ -157,11 +157,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 
     public sealed class DispatchSummary
     {
-        public DispatchSummary(DispatchExit exit, long? reconciled, long? lastSweepPending) { Exit = exit; Reconciled = reconciled; LastSweepPending = lastSweepPending; }
+        public DispatchSummary(DispatchExit exit, long? reconciliationAttempts, long? lastSweepPending) { Exit = exit; ReconciliationAttempts = reconciliationAttempts; LastSweepPending = lastSweepPending; }
         public DispatchExit Exit { get; }
         //◆ cumulative actual reconciliation attempts in this call, including null or thrown replies;
         //◆  null once the checked long count overflows. Never a backlog or settlement count.
-        public long? Reconciled { get; }
+        public long? ReconciliationAttempts { get; }
         //◆ observed remaining-duty bindings from the latest complete monotone catalog sweep and service
         //◆  of all held routes, each once; refused/failed product work and genuinely retained routes count, auxiliary
         //◆  cleanup alone does not. Unknown before a sweep completes, while discovery is incomplete or after overflow.

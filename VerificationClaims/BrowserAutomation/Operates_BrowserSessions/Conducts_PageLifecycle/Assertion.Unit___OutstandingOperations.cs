@@ -79,7 +79,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             IOutstandingOperation foreign;
             Assert.Equal(OperationRegistrationStatus.Foreign, operations.Register(Foreign, Cut(clock, Budget), CancellationToken.None, out foreign));
             Assert.Null(foreign);
-            Assert.Equal(OperationStopRequest.Foreign, operations.RequestStop(Foreign));
+            Assert.Equal(OperationStopStatus.Foreign, operations.RequestStop(Foreign));
             Assert.Throws<ArgumentException>(() => { int count; operations.Retire(Foreign, Cut(clock, Budget), CancellationToken.None, out count); });
             Assert.Equal(BindingStanding.Foreign, operations.ReadBinding(Foreign));
             var sameIgnoringCase = new ExecutionBinding(new StorageRoot("root-1"), "EXEC-1", "activation-1");
@@ -94,12 +94,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         {
             var clock = new ArmedTimerClock();
             var operations = new OutstandingOperations(clock);
-            Assert.Equal(OperationStopRequest.NothingRegistered, operations.RequestStop(Owned));
+            Assert.Equal(OperationStopStatus.NothingRegistered, operations.RequestStop(Owned));
             Assert.Equal(BindingStanding.Owned, operations.ReadBinding(Owned));
             IOutstandingOperation operation;
             Assert.Equal(OperationRegistrationStatus.Closed, operations.Register(Owned, Cut(clock, Budget), CancellationToken.None, out operation));
             Assert.Null(operation);
-            Assert.Equal(OperationStopRequest.Invalid, operations.RequestStop(null));
+            Assert.Equal(OperationStopStatus.Invalid, operations.RequestStop(null));
         }
 
         [Fact]
@@ -108,7 +108,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var clock = new ArmedTimerClock();
             var operations = new OutstandingOperations(clock);
             IOutstandingOperation operation = Registered(operations, clock, CancellationToken.None);
-            Assert.Equal(OperationStopRequest.ClosedBeforeAdmission, operations.RequestStop(Owned));
+            Assert.Equal(OperationStopStatus.ClosedBeforeAdmission, operations.RequestStop(Owned));
             Assert.Equal(ProviderUseAdmission.Closed, operation.TryAdmitProviderUse());
             Assert.True(operation.Token.WaitHandle.WaitOne(ArmedTimerClock.Watchdog));
             Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
@@ -124,7 +124,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var operations = new OutstandingOperations(clock);
             IOutstandingOperation operation = Registered(operations, clock, CancellationToken.None);
             Assert.Equal(ProviderUseAdmission.Admitted, operation.TryAdmitProviderUse());
-            Assert.Equal(OperationStopRequest.MayHaveStarted, operations.RequestStop(Owned));
+            Assert.Equal(OperationStopStatus.MayHaveStarted, operations.RequestStop(Owned));
             Assert.Equal(ProviderUseAdmission.Closed, operation.TryAdmitProviderUse());
             Assert.True(operation.Token.WaitHandle.WaitOne(ArmedTimerClock.Watchdog));
             Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
@@ -191,7 +191,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             IOutstandingOperation operation = Registered(operations, clock, CancellationToken.None);
             Assert.Equal(ProviderUseAdmission.Admitted, operation.TryAdmitProviderUse());
             operation.Token.Register(() => { throw new InvalidOperationException("provider cancellation callback failed"); });
-            Assert.Equal(OperationStopRequest.MayHaveStarted, operations.RequestStop(Owned));
+            Assert.Equal(OperationStopStatus.MayHaveStarted, operations.RequestStop(Owned));
             Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
             int outstanding;
             Assert.Equal(BrowserRetireStatus.Retired, operations.Retire(Owned, Cut(clock, Budget), CancellationToken.None, out outstanding));
@@ -285,7 +285,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             });
             Assert.True(new Background<bool>(() => { caller.Cancel(); return true; }).Result());
             providerCallback.AwaitEntered();
-            Assert.Equal(OperationStopRequest.MayHaveStarted, new Background<OperationStopRequest>(() => operations.RequestStop(Owned)).Result());
+            Assert.Equal(OperationStopStatus.MayHaveStarted, new Background<OperationStopStatus>(() => operations.RequestStop(Owned)).Result());
             int outstanding;
             Assert.Equal(BrowserRetireStatus.Expired, operations.Retire(Owned, Cut(clock, TimeSpan.Zero), CancellationToken.None, out outstanding));
             Assert.Equal(1, outstanding);
@@ -303,7 +303,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             TimeSpan interval = TimeSpan.FromSeconds(10);
             var waiting = new Background<bool>(() => { operation.AwaitNextPoll(interval); return true; });
             clock.AwaitArmed(interval, 1);
-            Assert.Equal(OperationStopRequest.ClosedBeforeAdmission, operations.RequestStop(Owned));
+            Assert.Equal(OperationStopStatus.ClosedBeforeAdmission, operations.RequestStop(Owned));
             Assert.True(waiting.Result());
             Assert.Equal(ProviderUseAdmission.Closed, operation.TryAdmitProviderUse());
         }
@@ -320,7 +320,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, outstanding);
             IOutstandingOperation operation;
             Assert.Equal(OperationRegistrationStatus.Closed, operations.Register(Owned, Cut(clock, Budget), CancellationToken.None, out operation));
-            Assert.Equal(OperationStopRequest.NothingRegistered, operations.RequestStop(Owned));
+            Assert.Equal(OperationStopStatus.NothingRegistered, operations.RequestStop(Owned));
         }
 
         [Fact]

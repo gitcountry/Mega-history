@@ -1134,7 +1134,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◆ Admission's answer for an unread disk (ResourcesUnknown, per Admits_EncodingByHostCapacity's table) is
         //◆  scripted here.
         [Fact]
-        public void AScratchRootThatCannotBeProvided_LeavesTheDiskUnreadable_NeverLowSpace_AndTheAttemptDefers()
+        public void AScratchRootThatCannotBeProvided_LeavesTheDiskUnreadable_NeverLowSpace_AndADeferralOpensNoProcessing()
         {
             using (var scratch = new EncoderScratchSetup())
             {

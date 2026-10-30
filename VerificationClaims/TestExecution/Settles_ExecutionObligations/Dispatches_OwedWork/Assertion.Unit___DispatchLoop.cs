@@ -104,11 +104,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             };
             DispatchSummary result = Drive(Loop(2), Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
             Assert.Equal("done", _state["exec-09"]);
-            Assert.Equal(ids, Reconciled());
+            Assert.Equal(ids, ReconciliationCalls());
             Assert.Equal(5, _catalog.Requests.Count);
             Assert.All(_catalog.Requests, read => Assert.Equal(2, read.MaxItems));
             Assert.Equal(DispatchExit.Unavailable, result.Exit);
-            Assert.Equal(9, result.Reconciled);
+            Assert.Equal(9, result.ReconciliationAttempts);
             Assert.Equal(8, result.LastSweepPending);
             Assert.All(ids.Take(8), id => Assert.Equal("owed", _state[id]));
         }
@@ -268,7 +268,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             };
             DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
             Assert.Equal(DispatchExit.Idle, result.Exit);
-            Assert.Equal(new[] { "exec-k", "exec-k" }, Reconciled());
+            Assert.Equal(new[] { "exec-k", "exec-k" }, ReconciliationCalls());
             Assert.Equal(0, result.LastSweepPending);
         }
 
@@ -288,7 +288,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             };
             DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
             Assert.Equal(DispatchExit.Idle, result.Exit);
-            Assert.Equal(new[] { "exec-k", "exec-k", "exec-k" }, Reconciled());
+            Assert.Equal(new[] { "exec-k", "exec-k", "exec-k" }, ReconciliationCalls());
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
             Assert.Empty(_recovery.Retained);
             Assert.Equal(0, result.LastSweepPending);
@@ -301,7 +301,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, due =>
             { Assert.True(false, "a failed kicked probe must not become a keep reason"); return true; });
             Assert.Equal(DispatchExit.Unavailable, result.Exit);
-            Assert.Equal(new[] { "exec-k" }, Reconciled());
+            Assert.Equal(new[] { "exec-k" }, ReconciliationCalls());
             Assert.Empty(_clock.Waits);
             Assert.Null(result.LastSweepPending);
         }
@@ -352,7 +352,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(DispatchExit.Idle, result.Exit);
             Assert.Equal(2, older);
             Assert.Equal(12, arrivals);
-            Assert.Equal(8, Array.IndexOf(Reconciled(), "exec-z"));
+            Assert.Equal(8, Array.IndexOf(ReconciliationCalls(), "exec-z"));
             Assert.All(_state.Values, state => Assert.Equal("done", state));
             Assert.Equal(0, result.LastSweepPending);
         }
@@ -396,7 +396,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 return true;
             });
             Assert.Equal(DispatchExit.Idle, result.Exit);
-            Assert.Equal(new[] { "exec-a", "exec-z", "exec-a" }, Reconciled());
+            Assert.Equal(new[] { "exec-a", "exec-z", "exec-a" }, ReconciliationCalls());
             Assert.Equal(0, result.LastSweepPending);
             Assert.Equal("done", _state["exec-a"]);
         }
@@ -418,7 +418,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 return Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed);
             };
             DispatchSummary result = Drive(Loop(2), Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
-            Assert.Equal(new[] { "exec-z", "exec-a" }, Reconciled());
+            Assert.Equal(new[] { "exec-z", "exec-a" }, ReconciliationCalls());
             Assert.Equal("exec-a", Assert.Single(_recovery.Retained).ExecutionId);
             Assert.Equal(DispatchExit.Unavailable, result.Exit);
         }
@@ -437,7 +437,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _state.Clear();
             _recovery.OnReconcile = reconcile => { _recovery.Retained = ImmutableArray<ExecutionBinding>.Empty; return Answer(ReconcileStatus.Settled); };
             Assert.Equal(DispatchExit.Idle, Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null).Exit);
-            Assert.Equal(new[] { "exec-a", "exec-a" }, Reconciled());
+            Assert.Equal(new[] { "exec-a", "exec-a" }, ReconciliationCalls());
             Assert.Empty(_recovery.Retained);
         }
 
@@ -451,14 +451,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             {
                 DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), stop.Token, due =>
                 {
-                    Assert.Equal(new[] { "exec-a" }, Reconciled());
+                    Assert.Equal(new[] { "exec-a" }, ReconciliationCalls());
                     Assert.Equal(2, _catalog.Requests.Count);
                     stop.Cancel();
                     return false;
                 });
                 Assert.Equal(DispatchExit.Cancelled, result.Exit);
                 Assert.Null(result.LastSweepPending);
-                Assert.Equal(1, result.Reconciled);
+                Assert.Equal(1, result.ReconciliationAttempts);
                 Assert.Equal("Close Run", _journal.Entries.Last());
             }
         }
@@ -474,7 +474,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), stop.Token, null);
                 Assert.Equal(DispatchExit.Cancelled, result.Exit);
                 Assert.Single(_catalog.Requests);
-                Assert.Equal(new[] { "exec-a" }, Reconciled());
+                Assert.Equal(new[] { "exec-a" }, ReconciliationCalls());
                 Assert.Null(result.LastSweepPending);
                 Assert.Equal("Close Run", _journal.Entries.Last());
             }
@@ -522,7 +522,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 });
                 Assert.Equal(DispatchExit.Idle, result.Exit);
                 Assert.Equal("done", test._state["exec-a"]);
-                Assert.Equal(new[] { "exec-a", "exec-a" }, test.Reconciled());
+                Assert.Equal(new[] { "exec-a", "exec-a" }, test.ReconciliationCalls());
                 Assert.Equal(0, result.LastSweepPending);
             }
         }
@@ -548,7 +548,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 Assert.Equal(DispatchExit.Idle, result.Exit);
                 Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, test._clock.Waits.ToArray());
                 Assert.Equal(0, result.LastSweepPending);
-                Assert.Empty(test.Reconciled());
+                Assert.Empty(test.ReconciliationCalls());
             }
             var invalid = new DispatchLoopUnitTest();
             Assert.Equal(DispatchExit.Unavailable, invalid.Loop(0).RunDispatch(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None).Exit);
@@ -565,11 +565,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _recovery.OnReconcile = reconcile => { _recovery.Retained = ImmutableArray<ExecutionBinding>.Empty; return Answer(ReconcileStatus.Settled); };
             DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, due =>
             {
-                if (!healthy) { Assert.Equal(TimeSpan.FromSeconds(5), due); Assert.Empty(Reconciled()); healthy = true; }
+                if (!healthy) { Assert.Equal(TimeSpan.FromSeconds(5), due); Assert.Empty(ReconciliationCalls()); healthy = true; }
                 return true;
             });
             Assert.Equal(DispatchExit.Idle, result.Exit);
-            Assert.Equal(new[] { "exec-a" }, Reconciled());
+            Assert.Equal(new[] { "exec-a" }, ReconciliationCalls());
             Assert.Equal(0, result.LastSweepPending);
         }
 
@@ -605,13 +605,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 });
                 Assert.Equal(DispatchExit.Cancelled, result.Exit);
                 Assert.Empty(_recovery.Retained);
-                Assert.Equal(1, result.Reconciled);
+                Assert.Equal(1, result.ReconciliationAttempts);
                 Assert.Equal(1, result.LastSweepPending);
-                Assert.Equal(new[] { "exec-k" }, Reconciled());
+                Assert.Equal(new[] { "exec-k" }, ReconciliationCalls());
             }
             DispatchSummary idle = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
             Assert.Equal(DispatchExit.Idle, idle.Exit);
-            Assert.Equal(new[] { "exec-k", "exec-k" }, Reconciled());
+            Assert.Equal(new[] { "exec-k", "exec-k" }, ReconciliationCalls());
             Assert.Equal(0, idle.LastSweepPending);
         }
 
@@ -625,7 +625,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             _recovery.OnReconcile = reconcile => Answer(ReconcileStatus.Settled);
             DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
             Assert.Equal(DispatchExit.Idle, result.Exit);
-            Assert.Equal(new[] { "exec-k" }, Reconciled());
+            Assert.Equal(new[] { "exec-k" }, ReconciliationCalls());
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
         }
 
@@ -638,7 +638,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 _catalog.OnEnumerate = read => { stop.Cancel(); return Page(new string[0], null); };
                 DispatchSummary result = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), stop.Token, null);
                 Assert.Equal(DispatchExit.Cancelled, result.Exit);
-                Assert.Equal(new[] { "exec-k" }, Reconciled());
+                Assert.Equal(new[] { "exec-k" }, ReconciliationCalls());
                 Assert.Single(_catalog.Requests);
                 Assert.Null(result.LastSweepPending);
                 Assert.Empty(_clock.Waits);
@@ -654,13 +654,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             DispatchSummary failed = Drive(request, CancellationToken.None, null);
             Assert.Equal(DispatchExit.Unavailable, failed.Exit);
             Assert.Equal("owed", _state["exec-a"]);
-            Assert.Equal(new[] { "exec-a" }, Reconciled());
+            Assert.Equal(new[] { "exec-a" }, ReconciliationCalls());
             Assert.Equal("Close Run", _journal.Entries.Last());
             _recovery.OnReconcile = reconcile => { _state["exec-a"] = "done"; return Answer(ReconcileStatus.Settled); };
             DispatchSummary healthy = Drive(request, CancellationToken.None, null);
             Assert.Equal(DispatchExit.Idle, healthy.Exit);
             Assert.Equal("done", _state["exec-a"]);
-            Assert.Equal(new[] { "exec-a", "exec-a" }, Reconciled());
+            Assert.Equal(new[] { "exec-a", "exec-a" }, ReconciliationCalls());
         }
 
         [Fact]
@@ -710,7 +710,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 Assert.True(completed);
                 Assert.Equal(DispatchExit.Idle, other.Result.Exit);
                 Assert.Equal("done", healthy._state["exec-h"]);
-                Assert.Equal(new[] { "exec-h" }, healthy.Reconciled());
+                Assert.Equal(new[] { "exec-h" }, healthy.ReconciliationCalls());
                 Assert.Equal("Close Run", healthy._journal.Entries.Last());
             }
         }
@@ -738,7 +738,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 Assert.Same(_inventoryPages, read.PageBudget);
                 Assert.Same(_inventoryWork, read.WorkBudget);
             });
-            Assert.Empty(Reconciled());
+            Assert.Empty(ReconciliationCalls());
             Assert.Equal(new[] { Idle }, _clock.Waits.ToArray());
         }
 
@@ -757,7 +757,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                     due => { healthy = true; return true; });
                 Assert.Equal(DispatchExit.Idle, answer.Exit);
                 Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, test._clock.Waits.ToArray());
-                Assert.Empty(test.Reconciled());
+                Assert.Empty(test.ReconciliationCalls());
                 Assert.Equal("Close Run", test._journal.Entries.Last());
             }
         }
@@ -780,7 +780,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.All(_publication.Requests, read => Assert.Same(_publicationWork, read.WorkBudget));
             Assert.Contains(cursor, _publication.Released);
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
-            Assert.Empty(Reconciled());
+            Assert.Empty(ReconciliationCalls());
         }
 
         [Fact]
@@ -798,7 +798,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                     due => { healthy = true; return true; });
                 Assert.Equal(DispatchExit.Idle, answer.Exit);
                 Assert.Equal(first == "matching" ? new[] { Idle } : new[] { TimeSpan.FromSeconds(5), Idle }, test._clock.Waits.ToArray());
-                Assert.Empty(test.Reconciled());
+                Assert.Empty(test.ReconciliationCalls());
                 Assert.Equal("Close Run", test._journal.Entries.Last());
             }
         }
@@ -820,7 +820,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
             Assert.Null(_inventory.Requests[1].Continuation);
             Assert.NotEqual(_inventory.Requests[0].Cut, _inventory.Requests[1].Cut);
-            Assert.Empty(Reconciled());
+            Assert.Empty(ReconciliationCalls());
         }
 
         //◆ runs the loop on its own thread and releases each wait it arms by advancing the clock past it,
@@ -844,7 +844,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 });
             Assert.True(unsealedBackoff);
             Assert.Equal(DispatchExit.Idle, first.Exit);
-            Assert.Equal(new[] { "exec-a" }, unsealed.Reconciled());
+            Assert.Equal(new[] { "exec-a" }, unsealed.ReconciliationCalls());
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, unsealed._clock.Waits.ToArray());
             Assert.Empty(unsealed._publication.Requests);
 
@@ -865,7 +865,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 });
             Assert.True(cleanupIdle);
             Assert.Equal(DispatchExit.Idle, second.Exit);
-            Assert.Equal(new[] { "exec-a" }, auxiliary.Reconciled());
+            Assert.Equal(new[] { "exec-a" }, auxiliary.ReconciliationCalls());
             Assert.Equal(new[] { Idle }, auxiliary._clock.Waits.ToArray());
             Assert.False(census.ProductOwed);
             Assert.Equal(0, second.LastSweepPending);
@@ -911,7 +911,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        private string[] Reconciled() { return _journal.Entries.Where(e => e.StartsWith("Reconcile ")).Select(e => e.Substring(10)).ToArray(); }
+        private string[] ReconciliationCalls() { return _journal.Entries.Where(e => e.StartsWith("Reconcile ")).Select(e => e.Substring(10)).ToArray(); }
 
         [Fact]
         public void RunDispatch_ReconcilesTheKickedThenTheCensus_AndExitsIdleAfterACleanCensus()
@@ -930,11 +930,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
 
-            Assert.True(summary.Exit == DispatchExit.Idle && summary.Reconciled == 4 && summary.LastSweepPending == 0, summary.Exit + " " + summary.Reconciled + " " + summary.LastSweepPending);
+            Assert.True(summary.Exit == DispatchExit.Idle && summary.ReconciliationAttempts == 4 && summary.LastSweepPending == 0, summary.Exit + " " + summary.ReconciliationAttempts + " " + summary.LastSweepPending);
             string[] journal = _journal.Entries;
             Assert.Equal(new[] { "Take Waiter Held", "Take Run Held", "Close Waiter", "Reconcile exec-k" }, journal.Take(4).ToArray());
             Assert.Equal("Close Run", journal.Last());
-            Assert.Equal(new[] { "exec-k", "exec-a", "exec-c", "exec-c" }, Reconciled());
+            Assert.Equal(new[] { "exec-k", "exec-a", "exec-c", "exec-c" }, ReconciliationCalls());
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
             Assert.True(_catalog.Requests.Count == 6 && _catalog.Requests.Where((r, i) => i % 2 == 1).All(r => r.Continuation == continuation) && _catalog.Requests.All(r => r.MaxItems == 256 && r.MaxBytes == 1L << 20 && r.Cut.Bound == TimeSpan.FromSeconds(30)), "census pages");
             Assert.True(_inventory.Requests.All(r => r.Cut.Bound == TimeSpan.FromSeconds(30)), "read cuts");
@@ -959,7 +959,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(DispatchExit.WaiterBoundElapsed, elapsed.Exit);
             Assert.Equal(new[] { TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(250), TimeSpan.FromMilliseconds(100) }, _clock.Waits.ToArray());
             string[] journal = _journal.Entries;
-            Assert.True(Array.IndexOf(journal, "Close Waiter") < Array.IndexOf(journal, "Enumerate") && Reconciled().Length == 0, string.Join(" | ", journal));
+            Assert.True(Array.IndexOf(journal, "Close Waiter") < Array.IndexOf(journal, "Enumerate") && ReconciliationCalls().Length == 0, string.Join(" | ", journal));
 
             var owed = new DispatchLoopUnitTest();
             owed._state["exec-a"] = "owed";
@@ -969,7 +969,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             DispatchSummary worked = owed.Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromMilliseconds(600), null), CancellationToken.None, null);
             Assert.Equal(DispatchExit.Idle, worked.Exit);
             Assert.Equal(2, owed._journal.Entries.Count(e => e == "Take Waiter Held"));
-            Assert.Equal(new[] { "exec-a" }, owed.Reconciled());
+            Assert.Equal(new[] { "exec-a" }, owed.ReconciliationCalls());
         }
 
         [Fact]
@@ -1004,7 +1004,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
             Assert.True(summary.Exit == DispatchExit.Idle && summary.LastSweepPending == 0, summary.Exit + " " + summary.LastSweepPending);
-            Assert.Equal(new[] { "exec-k", "exec-a", "exec-k", "exec-a", "exec-k" }, Reconciled());
+            Assert.Equal(new[] { "exec-k", "exec-a", "exec-k", "exec-a", "exec-k" }, ReconciliationCalls());
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
         }
 
@@ -1013,8 +1013,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         {
             _recovery.OnReconcile = r => { _recovery.Retained = ImmutableArray.Create(r.Binding); return Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed); };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
-            Assert.True(summary.Exit == DispatchExit.Idle && summary.LastSweepPending == 1 && summary.Reconciled == 2, summary.Exit + " " + summary.LastSweepPending + " " + summary.Reconciled);
-            Assert.Equal(new[] { "exec-k", "exec-k" }, Reconciled());
+            Assert.True(summary.Exit == DispatchExit.Idle && summary.LastSweepPending == 1 && summary.ReconciliationAttempts == 2, summary.Exit + " " + summary.LastSweepPending + " " + summary.ReconciliationAttempts);
+            Assert.Equal(new[] { "exec-k", "exec-k" }, ReconciliationCalls());
             Assert.Equal(new[] { Idle }, _clock.Waits.ToArray());
             Assert.Equal("Close Run", _journal.Entries.Last());
         }
@@ -1039,7 +1039,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
             Assert.True(summary.Exit == DispatchExit.Idle && summary.LastSweepPending == 0, summary.Exit + " " + summary.LastSweepPending);
-            Assert.Equal(new[] { "exec-k", "exec-a", "exec-k", "exec-a", "exec-k", "exec-a" }, Reconciled());
+            Assert.Equal(new[] { "exec-k", "exec-a", "exec-k", "exec-a", "exec-k", "exec-a" }, ReconciliationCalls());
         }
 
         //◇ A second RunDispatch call on the same loop (same process), with a clean census and no kick, is what must
@@ -1057,10 +1057,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             DispatchSummary first = Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("exec-k")), CancellationToken.None, null);
             Assert.True(first.Exit == DispatchExit.Idle && first.LastSweepPending == 1, "first: " + first.Exit + " " + first.LastSweepPending);
             DispatchSummary second = Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
-            Assert.True(second.Exit == DispatchExit.Idle && second.LastSweepPending == 1 && second.Reconciled == 2, "second: " + second.Exit + " " + second.LastSweepPending + " " + second.Reconciled);
+            Assert.True(second.Exit == DispatchExit.Idle && second.LastSweepPending == 1 && second.ReconciliationAttempts == 2, "second: " + second.Exit + " " + second.LastSweepPending + " " + second.ReconciliationAttempts);
             DispatchSummary third = Drive(loop, Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
-            Assert.True(third.Exit == DispatchExit.Idle && third.LastSweepPending == 0 && third.Reconciled == 1, "third: " + third.Exit + " " + third.LastSweepPending + " " + third.Reconciled);
-            Assert.Equal(new[] { "exec-k", "exec-k", "exec-k", "exec-k", "exec-k" }, Reconciled());
+            Assert.True(third.Exit == DispatchExit.Idle && third.LastSweepPending == 0 && third.ReconciliationAttempts == 1, "third: " + third.Exit + " " + third.LastSweepPending + " " + third.ReconciliationAttempts);
+            Assert.Equal(new[] { "exec-k", "exec-k", "exec-k", "exec-k", "exec-k" }, ReconciliationCalls());
         }
 
         [Fact]
@@ -1071,7 +1071,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
             Assert.Equal(DispatchExit.Unavailable, summary.Exit);
             Assert.Equal(1, summary.LastSweepPending);
-            Assert.Equal(new[] { "exec-a" }, Reconciled());
+            Assert.Equal(new[] { "exec-a" }, ReconciliationCalls());
         }
 
         //◇ Each refusal is awaited for a bounded real time, so a refusal that would wait fails by name; a second,
@@ -1117,7 +1117,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, null);
             Assert.True(summary.Exit == DispatchExit.Unavailable && summary.LastSweepPending == 1, summary.Exit + " " + summary.LastSweepPending);
-            Assert.Equal(new[] { "exec-a", "exec-b" }, Reconciled());
+            Assert.Equal(new[] { "exec-a", "exec-b" }, ReconciliationCalls());
             Assert.Equal(1, _journal.Entries.Count(e => e == "Close Waiter"));
             Assert.Equal(1, _journal.Entries.Count(e => e == "Close Run"));
             Assert.Equal("Close Run", _journal.Entries.Last());
@@ -1159,7 +1159,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         }
 
         //◇ Twin of the ASCII-case ExecutionId case: an activation id or root identity differing only in case is another
-        //◇  binding, so both are reconciled in the same pass, never merged.
+        //◇  binding, so both get a reconciliation attempt in the same pass, never merged.
         [Fact]
         public void RunDispatch_TreatsACaseDistinctActivationOrRootAsAnotherBinding()
         {
@@ -1183,9 +1183,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                     return kicked == 1 ? Answer(ReconcileStatus.Pending, ReconcilePending.ReleaseOwed) : Answer(ReconcileStatus.Settled);
                 };
                 test.Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding(Root, "exec-1", "activation-1")), CancellationToken.None, null);
-                string[] reconciled = test._recovery.Requests.Select(r => r.Binding.Root.Identity + "/" + r.Binding.ExecutionId + "/" + r.Binding.ActivationId).ToArray();
+                string[] reconciliationCalls = test._recovery.Requests.Select(r => r.Binding.Root.Identity + "/" + r.Binding.ExecutionId + "/" + r.Binding.ActivationId).ToArray();
                 string listedName = listed.Root.Identity + "/exec-1/" + listed.ActivationId;
-                Assert.True(reconciled.SequenceEqual(new[] { "root-1/exec-1/activation-1", listedName, "root-1/exec-1/activation-1" }), row.Name + ": " + string.Join(", ", reconciled));
+                Assert.True(reconciliationCalls.SequenceEqual(new[] { "root-1/exec-1/activation-1", listedName, "root-1/exec-1/activation-1" }), row.Name + ": " + string.Join(", ", reconciliationCalls));
             }
         }
 
@@ -1219,7 +1219,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             };
             DispatchSummary summary = Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), Binding("EXECUTION-1")), CancellationToken.None, null);
             Assert.Equal(DispatchExit.Idle, summary.Exit);
-            Assert.Equal(new[] { "EXECUTION-1", "EXECUTION-1" }, Reconciled());
+            Assert.Equal(new[] { "EXECUTION-1", "EXECUTION-1" }, ReconciliationCalls());
         }
     }
 }

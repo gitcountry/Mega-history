@@ -26,7 +26,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆  running provider Cancel callbacks. No current registration still latches closure. DeliveryQueued/Failed is
         //◆  not an observed provider stop; a queued or failed delivery stays governed. Only PageLifecycle's validated
         //◆  current-host binding may establish this scope.
-        OperationStopRequest RequestStop(ExecutionBinding binding);
+        OperationStopStatus RequestStop(ExecutionBinding binding);
 
         //◆ close admission at once, request necessary delivery, then join pending setup, protocol/token
         //◆  use, caller registrations, delivery callbacks and disposal. Retired only when all finished; otherwise

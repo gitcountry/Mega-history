@@ -24,9 +24,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public EvidenceReference VerifiedOutput { get; }
         public PendingReason Pending { get; }
         public string IrrecoverableReason { get; }
-        //◆ the established outcome of removing this job's scratch after its output was accepted (Removed,
-        //◆  AlreadyAbsent or Remaining); null when no removal was attempted. The caller records it against the job's
-        //◆  EncoderScratch duty.
+        //◆ the established outcome of removing this job's scratch once the job is terminal: after its accepted
+        //◆  Completed or Irrecoverable commit, or for a terminal job's open EncoderScratch duty (Removed, AlreadyAbsent
+        //◆  or Remaining); null when no removal was attempted. The caller records it against the job's EncoderScratch
+        //◆  duty.
         public CleanupOutcome? Scratch { get; }
     }
 }

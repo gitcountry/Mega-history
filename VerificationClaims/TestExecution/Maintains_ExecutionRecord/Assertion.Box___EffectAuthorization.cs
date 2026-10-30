@@ -15,7 +15,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         public void Dispose() { _setup.Dispose(); }
 
         [Fact]
-        public void AuthorizeEffect_IssuesOnceForMatchingOperation_AndNeverAgain()
+        public void AuthorizeEffect_IssuesOnceForMatchingOperation_AndNotAgainWithoutJustification()
         {
             ExecutionRecordOffer offer = _setup.Compose();
             ExecutionBinding binding = offer.Activation.BindInvocation("inv-1");
@@ -35,7 +35,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             IssueResult fresh = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None);
             Assert.Equal(IssueStatus.FreshIssued, fresh.Status);
             IssueResult again = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None);
-            Assert.Equal(IssueStatus.UncertainIssued, again.Status);
+            Assert.Equal(IssueStatus.ExistingIssuance, again.Status);
             Assert.Equal("attempt-1", again.Existing.Issuance.AttemptId);
             IssueResult other = offer.Effects.AuthorizeEffect(new IssueRequest(grant, command, "attempt-2", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None);
             Assert.Equal(IssueStatus.Refused, other.Status);

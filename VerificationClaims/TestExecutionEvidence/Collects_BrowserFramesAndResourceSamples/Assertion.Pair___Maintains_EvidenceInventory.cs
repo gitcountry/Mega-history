@@ -16,7 +16,7 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    //◆ what capture sends is judged by the inventory's own rules and read back from its own record; no
+    //◆ what capture sends is judged by the inventory's own rules and read back from its own ledgers; no
     //◆  stand-in answers on this edge. Media arrangements disclose their neighbours on CaptureInventoryPair; the
     //◆  resource-series arrangement uses ResourceSeriesInventoryPair's real host/owned readers and one clock fault.
     //◆  The real browser-stream, execution-record and authority joins remain separate proofs.
@@ -34,12 +34,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.True(pair.AwaitRecordedSamples(2), "two actual sampler ticks did not reach the inventory within the original execution cut");
 
                 Assert.Equal(RetireCaptureStatus.Retired, pair.Retire().Status);
-                InventoryRecordRead record = pair.ReadFresh();
-                var stored = pair.ReadFreshSeries(record.Series);
+                PinnedInventoryLedgers ledgers = pair.ReadFresh();
+                var stored = pair.ReadFreshSeries(ledgers.Series);
                 var produced = pair.ProducedSamples;
                 Assert.True(produced.Length >= 2);
                 Assert.Equal(produced.Length, stored.Length);
-                Assert.Equal(produced.Length, record.Series.Count);
+                Assert.Equal(produced.Length, ledgers.Series.Count);
                 Assert.Equal(Disposition.Unavailable, stored[0].CpuPercent.Disposition);
                 Assert.False(stored[0].Observed.SourceKnown);
                 Assert.All(stored[0].Own, own => Assert.Equal(Disposition.Unavailable, own.CpuPercentOfMachine.Disposition));
@@ -47,18 +47,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 for (int i = 0; i < produced.Length; i++) AssertSamplePreserved(produced[i], stored[i]);
 
                 string expectedId = ValueDigest.Of(ImmutableArray.Create(ExecutionId.ToLowerInvariant(), "capture-series", "start-late"));
-                EvidenceGap gap = Assert.Single(record.Gaps.Where(g => g.GapId == expectedId));
+                EvidenceGap gap = Assert.Single(ledgers.Gaps.Where(g => g.GapId == expectedId));
                 Assert.Equal(GapKind.Degraded, gap.Kind);
                 Assert.Equal(EvidenceSourceKind.ResourceSeries, gap.Obligation.Source);
                 Assert.Equal(EvidenceRequirement.Required, gap.Requirement);
                 Assert.Equal("series-start-late", gap.Stage);
                 Assert.Null(gap.From);
                 Assert.Null(gap.To);
-                ProducerSummary producer = Assert.Single(record.Producers);
+                ProducerSummary producer = Assert.Single(ledgers.Producers);
                 Assert.Equal(EvidenceSourceKind.ResourceSeries, producer.Producer.Source);
                 Assert.Equal(ProducerStanding.Retired, producer.Standing);
-                Assert.Empty(record.Jobs);
-                Assert.Empty(record.Items);
+                Assert.Empty(ledgers.Jobs);
+                Assert.Empty(ledgers.Items);
                 Assert.Equal(0, pair.FrameStarts);
                 Assert.Equal(RetireCaptureStatus.Retired, pair.Retire().Status);
                 Assert.Single(pair.ReadFresh().Gaps.Where(g => g.GapId == expectedId));
@@ -123,18 +123,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(BoundaryStatus.WindowDelivered, ended.Status);
                 Assert.Equal(RetireCaptureStatus.Retired, retired.Status);
                 Assert.Equal(1, retired.WindowsTransferred);
-                InventoryRecordRead record = pair.Read();
-                JobSummary job = Assert.Single(record.Jobs);
+                PinnedInventoryLedgers ledgers = pair.Read();
+                JobSummary job = Assert.Single(ledgers.Jobs);
                 Assert.Equal(ended.Job.JobId, job.Job.JobId);
                 Assert.Equal(TriggerId("Command", "cmd-a"), job.Job.TriggerId);
                 Assert.Equal(TriggerClass.BlockingFailure, job.TriggerClass);
                 JobWindow window = Assert.Single(job.Windows);
                 Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
-                Assert.Equal(4, record.Items.Length);
-                Assert.All(record.Items, i => Assert.Contains(record.UsesOf(i), u => u.Role == ItemRole.VideoInput && u.WindowId == window.WindowId));
-                Assert.Equal(2, record.Producers.Length);
-                Assert.All(record.Producers, p => Assert.Equal(ProducerStanding.Retired, p.Standing));
-                Assert.All(record.Producers, p => Assert.Equal(GrantPurpose.Live, p.RetiredBy));
+                Assert.Equal(4, ledgers.Items.Length);
+                Assert.All(ledgers.Items, i => Assert.Contains(ledgers.UsesOf(i), u => u.Role == ItemRole.VideoInput && u.WindowId == window.WindowId));
+                Assert.Equal(2, ledgers.Producers.Length);
+                Assert.All(ledgers.Producers, p => Assert.Equal(ProducerStanding.Retired, p.Standing));
+                Assert.All(ledgers.Producers, p => Assert.Equal(GrantPurpose.Live, p.RetiredBy));
                 Assert.False(pair.TemporaryFilesRemain());
             });
         }
@@ -150,13 +150,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 Assert.Equal(RetireCaptureStatus.Retired, retired.Status);
                 Assert.Equal(1, retired.WindowsUnresolved);
-                InventoryRecordRead record = pair.Read();
-                Assert.Empty(record.Jobs);
-                Assert.Empty(record.Items);
-                Assert.Empty(record.Gaps);
-                Assert.Equal(2, record.Producers.Length);
-                Assert.All(record.Producers, p => Assert.Equal(ProducerStanding.Retired, p.Standing));
-                Assert.All(record.Producers, p => Assert.Equal(GrantPurpose.Live, p.RetiredBy));
+                PinnedInventoryLedgers ledgers = pair.Read();
+                Assert.Empty(ledgers.Jobs);
+                Assert.Empty(ledgers.Items);
+                Assert.Empty(ledgers.Gaps);
+                Assert.Equal(2, ledgers.Producers.Length);
+                Assert.All(ledgers.Producers, p => Assert.Equal(ProducerStanding.Retired, p.Standing));
+                Assert.All(ledgers.Producers, p => Assert.Equal(GrantPurpose.Live, p.RetiredBy));
                 Assert.False(pair.TemporaryFilesRemain());
             });
         }
@@ -171,15 +171,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 Assert.Equal(BoundaryStatus.Released, pair.Boundary(verified, BoundaryPhase.EndSucceeded, null, 13.5, true).Status);
 
-                InventoryRecordRead record = pair.Read();
-                ItemSummary still = Assert.Single(record.Items);
+                PinnedInventoryLedgers ledgers = pair.Read();
+                ItemSummary still = Assert.Single(ledgers.Items);
                 Assert.Equal(EvidenceSourceKind.BrowserFrames, still.Producer.Source);
                 Assert.Equal(At(13).SourceTick, still.Occurrence.Captured.SourceTick);
-                ItemUse use = Assert.Single(record.UsesOf(still));
+                ItemUse use = Assert.Single(ledgers.UsesOf(still));
                 Assert.Equal(ItemRole.AdmittedStill, use.Role);
                 Assert.Equal("cmd-s", use.Command.AdmissionId);
                 Assert.Equal(EvidenceRequirement.Optional, use.Requirement);
-                Assert.Empty(record.Jobs);
+                Assert.Empty(ledgers.Jobs);
                 Assert.Equal(RetireCaptureStatus.Retired, pair.Retire(null, null, 14).Status);
             });
         }
@@ -196,13 +196,13 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(BoundaryStatus.WindowDelivered, pair.Boundary(first, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 13.5, false).Status);
                 Assert.Equal(BoundaryStatus.WindowAbandoned, pair.Boundary(second, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 14, false).Status);
 
-                InventoryRecordRead record = pair.Read();
-                JobSummary accepted = Assert.Single(record.Jobs);
+                PinnedInventoryLedgers ledgers = pair.Read();
+                JobSummary accepted = Assert.Single(ledgers.Jobs);
                 string expected = ValueDigest.Of(ImmutableArray.Create(ExecutionId.ToLowerInvariant(), "capture-use", "FailureVideo", "cmd-b", "BlockingFailure"));
                 JobWindow acceptedWindow = Assert.Single(accepted.Windows);
-                Assert.All(acceptedWindow.Missing, m => Assert.Contains(record.Gaps, g => g.GapId == m.GapId));
-                Assert.Equal(acceptedWindow.Missing.Length + 1, record.Gaps.Length);
-                EvidenceGap gap = Assert.Single(record.Gaps, g => g.Kind == GapKind.CandidateRefused);
+                Assert.All(acceptedWindow.Missing, m => Assert.Contains(ledgers.Gaps, g => g.GapId == m.GapId));
+                Assert.Equal(acceptedWindow.Missing.Length + 1, ledgers.Gaps.Length);
+                EvidenceGap gap = Assert.Single(ledgers.Gaps, g => g.Kind == GapKind.CandidateRefused);
                 Assert.Equal(expected, gap.GapId);
                 Assert.Equal(GapKind.CandidateRefused, gap.Kind);
                 Assert.Equal(EvidenceSourceKind.FailureVideo, gap.Obligation.Source);

@@ -53,7 +53,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return true;
         }
 
-        //◇ The launch is held, so an Enqueued answer shows the caller never waits for it.
+        //◇ The launch is held, so an Admitted answer shows the caller never waits for it.
         [Fact]
         public void Kick_LaunchesOnlyTheSharedWorkerVector_OffTheCallersPath_AndRetireJoinsThatAttempt()
         {
@@ -65,7 +65,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
                 Task<KickAnswer> kick = Task.Run(() => box.Kick.Kick(new KickRequest(binding)));
                 Assert.True(kick.Wait(AtOnce), "the kick did not return while its launch was held");
-                Assert.Equal(KickAnswer.Enqueued, kick.Result);
+                Assert.Equal(KickAnswer.Admitted, kick.Result);
                 Assert.True(setup.Processes.AwaitLaunch(), "the admitted launch never started");
                 Assert.Equal(KickAnswer.Busy, box.Kick.Kick(new KickRequest(binding)));
                 IndependentLaunchRequest launch = Assert.Single(setup.Processes.Launches);
@@ -107,7 +107,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.True(Drive(setup, worker), "the worker never finished");
                 DispatchSummary summary = worker.Result;
                 Assert.Equal(DispatchExit.Idle, summary.Exit);
-                Assert.Equal(2, summary.Reconciled);
+                Assert.Equal(2, summary.ReconciliationAttempts);
                 Assert.Equal(0L, summary.LastSweepPending);
 
                 string[] journal = setup.World.Journal;
@@ -161,7 +161,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Task<DispatchSummary> worker = setup.StartWorker(box, request);
             Assert.True(Drive(setup, worker), "the worker never finished: budget " + budget);
             Assert.Equal(DispatchExit.Idle, worker.Result.Exit);
-            Assert.Equal(2, worker.Result.Reconciled);
+            Assert.Equal(2, worker.Result.ReconciliationAttempts);
 
             var attempts = setup.World.Acquisitions.Skip(before).ToArray();
             Assert.Equal(new[] { "execution-1", "execution-2" }, attempts.Select(a => a.Key).ToArray());
@@ -190,15 +190,15 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Task<DispatchSummary> third = setup.StartWorker(setup.Compose(), Dispatch("execution-3", TimeSpan.FromSeconds(1)));
                 Assert.True(third.Wait(AtOnce), "the third worker did not exit at once");
                 Assert.Equal(DispatchExit.WaiterAlreadyPresent, third.Result.Exit);
-                Assert.Equal(0, third.Result.Reconciled);
+                Assert.Equal(0, third.Result.ReconciliationAttempts);
                 Assert.Null(third.Result.LastSweepPending);
                 Assert.Equal(new[] { "Acquire execution-1" }, setup.World.Journal.Where(e => e.StartsWith("Acquire")).ToArray());
 
                 Assert.True(Drive(setup, first, second), "the workers never finished");
                 Assert.Equal(DispatchExit.Idle, first.Result.Exit);
-                Assert.Equal(1, first.Result.Reconciled);
+                Assert.Equal(1, first.Result.ReconciliationAttempts);
                 Assert.Equal(DispatchExit.Idle, second.Result.Exit);
-                Assert.Equal(1, second.Result.Reconciled);
+                Assert.Equal(1, second.Result.ReconciliationAttempts);
                 Assert.Equal(new[] { "Acquire execution-1", "Acquire execution-2" }, setup.World.Journal.Where(e => e.StartsWith("Acquire")).ToArray());
                 Assert.Equal(1, setup.World.Find(ObligationsWorld.Binding("execution-2")).Publications);
             }
@@ -228,7 +228,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 setup.World.ClearJournal();
                 Task<DispatchSummary> censusOnly = setup.StartWorker(setup.Compose(), Dispatch(null, TimeSpan.FromSeconds(1)));
                 Assert.True(Drive(setup, censusOnly), "the census-only worker never finished");
-                Assert.True(censusOnly.Result.Exit == DispatchExit.Idle && censusOnly.Result.Reconciled == 0 && censusOnly.Result.LastSweepPending == 0, censusOnly.Result.Exit + " " + censusOnly.Result.Reconciled);
+                Assert.True(censusOnly.Result.Exit == DispatchExit.Idle && censusOnly.Result.ReconciliationAttempts == 0 && censusOnly.Result.LastSweepPending == 0, censusOnly.Result.Exit + " " + censusOnly.Result.ReconciliationAttempts);
                 Assert.DoesNotContain(setup.World.Journal, e => e.StartsWith("Acquire"));
 
                 setup.World.ClearJournal();

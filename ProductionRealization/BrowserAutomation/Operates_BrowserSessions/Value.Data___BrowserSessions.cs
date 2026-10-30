@@ -49,7 +49,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //◆  final call unsettled Failed with false). Unknown: the objective conclusion is unestablished, whether or not a
     //◆  start was observed: withdrawn before the lapse, lost, left unknown, or a start or closing reading failed; no
     //◆  success, loss or expiry is invented from an unreadable time. NotStarted: the record's issuance answer was not
-    //◆  FreshIssued (Issuance keeps the exact reason); nothing was performed, no provider call was made and no
+    //◆  FreshIssued (IssueAnswer keeps the exact reason); nothing was performed, no provider call was made and no
     //◆  existing attempt is called again. Refused: Refusal says why; nothing was performed.
     public enum SessionStatus { Established, Failed, Refused, Expired, Cancelled, Unknown, NotStarted }
     //◆ Attached or Degraded by the screencast Subscribe outcome; NotConfigured: no frame configuration was
@@ -59,10 +59,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class SessionAnswer
     {
-        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
-            : this(status, session, members, capture, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issuance, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
-        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection)
-        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; }
+        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss)
+            : this(status, session, members, capture, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issueAnswer, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
+        public SessionAnswer(SessionStatus status, SessionRef session, ImmutableArray<ProcessRef> members, CaptureAttachment capture, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection)
+        { Status = status; Session = session; Members = members; Capture = capture; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; }
         //◆ actual returned diagnostics, including marked idle carry; collection describes this operation,
         //◆  not success, and retains the whole/partial/never-attached definitions.
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
@@ -93,7 +93,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆  (null when none was obtained).
         public ObservationTime Observed { get; }
         public BrowserRefusal Refusal { get; }
-        public IssueStatus? Issuance { get; }
+        public IssueStatus? IssueAnswer { get; }
         public EffectIssuance Issued { get; }
         //◆ as EffectFacts.EndedByLoss, for this establishment's own provider calls: Open included, through
         //◆  the provider's own Closed answer (the browser it launched closed or its control connection was lost before
@@ -116,15 +116,15 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //◆ as SessionStatus: Expired and Cancelled only before any provider work was admitted; Ended a
     //◆  concluded end within the cut; Failed a concluded failure after provider work was admitted, the cut lapsing
     //◆  included (a late close is Failed with CompletionObserved true); Unknown an unestablished conclusion, whether
-    //◆  or not a start was observed; NotStarted a non-fresh issuance (Issuance keeps the reason), nothing performed.
+    //◆  or not a start was observed; NotStarted a non-fresh issuance (IssueAnswer keeps the reason), nothing performed.
     public enum SessionEndStatus { Ended, Failed, Unknown, Refused, Expired, Cancelled, NotStarted }
 
     public sealed class SessionEndAnswer
     {
-        public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
-            : this(status, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issuance, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
-        public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection)
-        { Status = status; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; }
+        public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss)
+            : this(status, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issueAnswer, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
+        public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection)
+        { Status = status; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; }
         //◆ as SessionAnswer.Diagnostics.
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
@@ -143,7 +143,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆  (null when none was obtained).
         public ObservationTime Observed { get; }
         public BrowserRefusal Refusal { get; }
-        public IssueStatus? Issuance { get; }
+        public IssueStatus? IssueAnswer { get; }
         public EffectIssuance Issued { get; }
         //◆ as EffectFacts.EndedByLoss, for this end's own provider calls; Mega's own closure of the
         //◆  session is never a loss that ends them.

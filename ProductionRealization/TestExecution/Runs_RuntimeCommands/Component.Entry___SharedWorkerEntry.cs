@@ -59,7 +59,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     if (summary != null)
                     {
                         Report("dispatch ended " + summary.Exit + ", reconciliation attempts " +
-                            (summary.Reconciled.HasValue ? summary.Reconciled.Value.ToString(CultureInfo.InvariantCulture) : "unknown") +
+                            (summary.ReconciliationAttempts.HasValue ? summary.ReconciliationAttempts.Value.ToString(CultureInfo.InvariantCulture) : "unknown") +
                             ", last sweep pending " + (summary.LastSweepPending.HasValue ? summary.LastSweepPending.Value.ToString(CultureInfo.InvariantCulture) : "unknown"));
                         if (summary.Exit == DispatchExit.Idle || summary.Exit == DispatchExit.WaiterAlreadyPresent) code = 0;
                     }

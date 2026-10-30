@@ -149,7 +149,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotClaim.Free, slot.Claim(Job("exec-b", "job-1", 7)));
             slot.Release(Job("exec-b", "job-1", 7));
             slot.EndCall(Job("exec-b", "job-1", 7));
-            slot.Settled(a);
+            slot.DropCustody(a);
             slot.EndCall(a);
             Assert.Equal(SlotClaim.Free, slot.Claim(a));
         }

@@ -25,7 +25,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly SeriesStartClock _time = new SeriesStartClock();
         private readonly OwnedScope _scope = new OwnedScope(Guid.NewGuid().ToString("N"), OwnedScopeKind.Execution);
         private readonly ScriptedFrameStream _frames = new ScriptedFrameStream();
-        private readonly LiveWriterAuthority _authority = new LiveWriterAuthority();
+        private readonly AlwaysValidWriterAuthority _authority = new AlwaysValidWriterAuthority();
         private readonly PolicyTerms _terms = CaptureValues.Terms(1000000, 16, CaptureValues.Series);
         //◆ finite fixture admission, not a shipping profile.
         private readonly SourceReadAdmissionLimits _readLimits = new SourceReadAdmissionLimits(4,
@@ -120,9 +120,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return answer;
         }
 
-        internal InventoryRecordRead ReadFresh()
+        internal PinnedInventoryLedgers ReadFresh()
         {
-            return InventoryRecordRead.Of(ComposeInventory().Read, _binding, Cut());
+            return PinnedInventoryLedgers.ReadFrom(ComposeInventory().Read, _binding, Cut());
         }
         internal ImmutableArray<MachineSample> ReadFreshSeries(SampleSeriesReference expected)
         {

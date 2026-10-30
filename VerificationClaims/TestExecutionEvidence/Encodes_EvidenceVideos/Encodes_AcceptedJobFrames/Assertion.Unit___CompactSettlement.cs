@@ -37,7 +37,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             {
                 var owed = new OwedSettlement(encode, phase, candidate, null, null);
                 Assert.Same(encode, owed.Encode);
-                Assert.Same(candidate, owed.Binding);
+                Assert.Same(candidate, owed.Candidate);
                 Assert.Same(encode.Windows[0].Frames[0].Occurrence, owed.Encode.Windows[0].Frames[0].Occurrence);
             }
         }
@@ -103,18 +103,18 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var candidate = new ContentBinding(11, new string('b', 64));
             var complete = new OwedSettlement(encode, SettlementPhase.Complete, candidate, null, null);
             Assert.Null(complete.Encode);
-            Assert.Same(encode.Binding, complete.OriginalBinding);
+            Assert.Same(encode.Binding, complete.Execution);
             Assert.Same(encode.Job, complete.Job);
             Assert.Same(encode.ScratchLocator, complete.ScratchLocator);
-            Assert.Same(candidate, complete.Binding);
+            Assert.Same(candidate, complete.Candidate);
             var finding = new JobFailure("bounded failure", 0, Point(150));
             var fail = new OwedSettlement(complete, candidate, finding.Reason, finding);
             Assert.Null(fail.Encode);
             Assert.Equal(SettlementPhase.Fail, fail.Phase);
-            Assert.Same(complete.OriginalBinding, fail.OriginalBinding);
+            Assert.Same(complete.Execution, fail.Execution);
             Assert.Same(complete.Job, fail.Job);
             Assert.Same(complete.ScratchLocator, fail.ScratchLocator);
-            Assert.Same(candidate, fail.Binding);
+            Assert.Same(candidate, fail.Candidate);
             Assert.Same(finding, fail.Failure);
             Assert.Equal(finding.Reason, fail.Reason);
 
@@ -135,7 +135,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotClaim.Settle, slot.Enter(encode.Job, encode.Binding, out owned));
             Assert.Same(fail, owned);
             Assert.Null(owned.Encode);
-            slot.Settled(encode.Job);
+            slot.DropCustody(encode.Job);
             slot.EndCall(encode.Job);
             Assert.Equal(SlotClaim.Free, slot.Enter(encode.Job, encode.Binding, out owned));
         }

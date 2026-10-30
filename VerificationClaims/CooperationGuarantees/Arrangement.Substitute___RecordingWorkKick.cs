@@ -8,7 +8,7 @@ namespace Mega.Tests.CooperationGuarantees
 {
     //◆ Not the shipping kick: it does not launch the shared worker (the independent launch, the worker
     //◆  vector and the worker's own startup stay the shipping product's separate proofs). It keeps the one fact the
-    //◆  live control owes the worker, that it kicked for this exact binding after its release, and answers Enqueued as
+    //◆  live control owes the worker, that it kicked for this exact binding after its release, and answers Admitted as
     //◆  an admitted launch request, which the contract says is never a settlement.
     internal sealed class RecordingWorkKick : IWorkKick
     {
@@ -20,7 +20,7 @@ namespace Mega.Tests.CooperationGuarantees
         public KickAnswer Kick(KickRequest request)
         {
             lock (_gate) _kicked.Add(request.Binding);
-            return KickAnswer.Enqueued;
+            return KickAnswer.Admitted;
         }
     }
 }
