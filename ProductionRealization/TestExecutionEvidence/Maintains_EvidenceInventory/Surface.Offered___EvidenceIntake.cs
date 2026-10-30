@@ -5,35 +5,34 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
 {
     public interface IEvidenceIntake
     {
-        //! RegisterProducer [REQ-047, REQ-029]: Register one producer generation for the execution; an
-        //!  exact retry is Existing; after that producer's retirement, Refused(ProducerRetired).
+        //◆ RegisterProducer [REQ-047, REQ-029]: Register one producer generation for the execution; an exact retry is
+        //◆ Existing; after that producer's retirement, Refused(ProducerRetired).
         ProducerAnswer RegisterProducer(RegisterProducerRequest request, CancellationToken cancellation);
 
-        //! RetireProducer [REQ-017, REQ-034, REQ-047]: Under the inventory gate (which no store operation
-        //!  holds once its native work has returned), settle own uncertain commits by re-reading, then commit the
-        //!  producer's retirement and every final gap not yet recorded in one commit. A retry with the producer retired
-        //!  and every final gap recorded with equal content answers Existing and writes nothing; a recorded GapId with
-        //!  different content, or a new gap after retirement, is Refused(Conflict); an intake that qualified earlier
-        //!  but reaches the gate after retirement is refused ProducerRetired. Accepted evidence is never removed or
-        //!  relabelled.
+        //◆ RetireProducer [REQ-017, REQ-034, REQ-047]: settle own uncertain commits by re-reading, then commit the
+        //◆ producer's retirement and every final gap not yet recorded in one commit. A retry with the producer retired
+        //◆ and every final gap recorded with equal content answers Existing and writes nothing; a recorded GapId with
+        //◆ different content, or a new gap after retirement, is Refused(Conflict); an intake that qualified earlier but
+        //◆ reaches the inventory gate after retirement is refused ProducerRetired. Accepted evidence is never removed
+        //◆ or relabelled.
         ProducerAnswer RetireProducer(RetireProducerRequest request, CancellationToken cancellation);
 
-        //! AcceptCandidate [REQ-011, REQ-029, REQ-045, REQ-005]: Qualify the exact bytes once against the
-        //!  producer binding, store them and commit the item with its immutable role and frozen requirement before
-        //!  acknowledging; never trust a supplied qualification.
+        //◆ AcceptCandidate [REQ-011, REQ-029, REQ-045, REQ-005]: Qualify the exact bytes once against the producer
+        //◆ binding, store them and commit the item with its immutable role and frozen requirement before acknowledging;
+        //◆ never trust a supplied qualification.
         AcceptAnswer AcceptCandidate(CandidateRequest request, CancellationToken cancellation);
 
-        //! RecordGap [REQ-047, REQ-008]: Record an explicit required or optional gap with its stage and
-        //!  interval; a GapId already recorded with equal content answers Existing; the same GapId with different
-        //!  content is Refused(Conflict); never upgrade it.
+        //◆ RecordGap [REQ-047, REQ-008]: Record an explicit required or optional gap with its stage and interval; a
+        //◆ GapId already recorded with equal content answers Existing; the same GapId with different content is
+        //◆ Refused(Conflict); never upgrade it.
         GapAnswer RecordGap(GapRequest request, CancellationToken cancellation);
 
-        //! RecordSamples [REQ-016]: Keep a bounded resource series; a missing sample stays a gap and blocks
-        //!  nothing. The bound is the capture producer's schedule: one sample per tick admitted only within the
-        //!  execution's original cut at the frozen cadence; no tail count or cap is added here. A batch is identified
-        //!  by (whole ProducerRef, BatchSequence): an identical earlier batch answers Existing with its recorded count,
-        //!  appending nothing, also after retirement, handoff or a writer change; the same identity with other samples
-        //!  is Refused(Conflict); an empty batch or a negative sequence is Invalid.
+        //◆ RecordSamples [REQ-016]: Keep a bounded resource series; a missing sample stays a gap and blocks nothing.
+        //◆ The bound is the capture producer's schedule: one sample per tick admitted only within the execution's
+        //◆ original cut at the frozen cadence; no tail count or cap is added here. A batch is identified by (whole
+        //◆ ProducerRef, BatchSequence): an identical earlier batch answers Existing with its recorded count, appending
+        //◆ nothing, also after retirement, handoff or a writer change; the same identity with other samples is
+        //◆ Refused(Conflict); an empty batch or a negative sequence is Invalid.
         SamplesAnswer RecordSamples(SamplesRequest request, CancellationToken cancellation);
     }
 }
