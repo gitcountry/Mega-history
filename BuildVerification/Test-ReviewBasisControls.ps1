@@ -58,7 +58,7 @@ function Case([string]$Name, [int]$Expected, [string]$Reason, [scriptblock]$Muta
   if (-not $good) { $script:wrong++ }
   Write-Output ('{0,-3} | {1,-30} | expected={2} actual={3} | reason={4} | {5}' -f $(if ($good) { 'OK' } else { 'BAD' }), $Name, $Expected, $run.Exit, $(if ($reasonOk) { 'match' } else { 'WRONG' }), $lines[-1])
 }
-$pass = '^PASS review basis: 1 inputs$'
+$pass = '^PASS review basis: 1 inputs, candidate [0-9a-f]{40}$'
 Case 'legit.canonical-hash' 0 $pass
 Case 'legit.plain-hash' 0 $pass { param($e, $b) $b.reviewed_diff_sha256 = (DiffSha $base $reviewed '--no-renames') }
 Case 'legit.exact-delta' 0 $pass { param($e, $b) Use-Delta $e }

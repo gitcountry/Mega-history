@@ -1,7 +1,7 @@
 # Holds any input whose review basis is missing, stale or unresolved, before integration or adoption; never gates builds or test runs.
-# Limits: it checks metadata against Git and file hashes only, not review quality or whether a delta is narrow. It does not read the artifact's verdict, so a record can claim a verdict its artifact doesn't say; a person reads the artifact.
-# Ids are self-declared. Nothing forces it to be run, so adoption stays a manual step that must cite its pass line. -Candidate must equal some input's source; that does not prove the inputs cover its whole delta, because a formation can merge lanes, so the integrator lists them.
-# New reviews quote the hash of git diff --full-index --no-renames <a> <b>. A plain git diff --no-renames hash recomputed in this repository also passes, so older reviews stay valid; a plain hash from another repository holds.
+# Limits: it checks metadata against Git and file hashes only, and looks in the artifact only for the source and diff-hash prefixes; not review quality or whether a delta is narrow. It does not read the artifact's verdict, so a record can claim a verdict its artifact doesn't say; a person reads the artifact.
+# Ids and base are self-declared: base is pinned only if the artifact names the diff hash, and inspector is not compared with author. Nothing forces it to be run, so adoption stays a manual step that must cite its pass line. -Candidate must equal some input's source; that does not prove the inputs cover its whole delta, because a formation can merge lanes, so the integrator lists them.
+# New reviews quote the hash of git diff --full-index --no-renames <a> <b>. A plain git diff --no-renames hash recomputed in this repository also passes, so older reviews stay valid; a plain hash from another repository can hold.
 # Record form, stated only here; a relative review_path resolves from the record's folder, and inspected_delta is needed only when reviewed_source differs from source:
 # { "inputs": [ { "name": "...", "source": "<40hex commit admitted>", "base": "<40hex>",
 #   "review_basis": { "reviewed_source": "<40hex>", "reviewed_diff_sha256": "<64hex>",
@@ -28,7 +28,7 @@ function Invoke-Git([string]$Arguments) {
 }
 function Test-Diff([string]$From, [string]$To, [string]$Recorded) {
   foreach ($form in '--full-index --no-renames', '--no-renames') {
-    $diff = Invoke-Git "diff $form $From $To --"
+    $diff = Invoke-Git "diff --no-ext-diff --no-textconv --no-color $form $From $To --"
     if ($diff.Exit -ne 0) { throw "git diff $From $To exited $($diff.Exit)" }
     if ($diff.Sha256 -ceq $Recorded) { return $true }
   }
@@ -77,5 +77,5 @@ foreach ($entry in $entries) {
 if (-not @($entries | Where-Object { $_.source -is [string] -and $_.source -ceq $Candidate }).Count) { Write-Output "HOLD record: candidate $(if ($Candidate) { $Candidate } else { '<absent>' }) is not the source of any input"; $held = $true }
 if ($held) { exit 1 }
 foreach ($entry in $entries) { foreach ($list in 'open_items', 'unproved_joins') { foreach ($item in $entry.review_basis.$list) { Write-Output "DISCLOSE $($entry.name) ${list}: $($item | ConvertTo-Json -Compress -Depth 8)" } } }
-Write-Output "PASS review basis: $($entries.Count) inputs"
+Write-Output "PASS review basis: $($entries.Count) inputs, candidate $Candidate"
 exit 0
