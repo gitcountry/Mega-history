@@ -1,4 +1,4 @@
-// ◆ Every field of an inventory record as ordered text, so two records compare field by field with presence kept.
+// ◆ Every field of one original inventory row as ordered text, with default/null/unknown kept distinct.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -15,22 +15,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
     //   is compared exactly. Jobs, handoff and seal are shown field by field by SealFieldView.
     internal static class InventoryFieldView
     {
-        internal static List<string> Of(InventoryRecord r)
+        internal static List<string> Of(EvidenceReference item) { var fields = new List<string>(); Reference(fields, item); return fields; }
+        internal static List<string> Of(EvidenceGap gap) { var fields = new List<string>(); if (gap == null) fields.Add("gap=null"); else Gap(fields, gap); return fields; }
+        internal static List<string> Of(ItemSummary item)
         {
-            var f = new List<string>();
-            Binding(f, "binding", r.Binding);
-            f.Add("revision=" + N(r.Revision));
-            Each(f, "producers", r.Producers, (p, x) => Producer(x, p));
-            Each(f, "items", r.Items, (i, x) => Item(x, i));
-            Each(f, "qualifications", r.Qualifications, (q, x) => { x.Add("q.item=" + T(q.ItemId)); x.Add("q.kind=" + q.Kind); x.Add("q.rule=" + T(q.RuleId)); });
-            Each(f, "gaps", r.Gaps, (g, x) => Gap(x, g));
-            f.Add("samples=" + N(r.Samples));
-            f.Add(r.Series == null ? "series=null" : "series=" + N(r.Series.End) + "/" + N(r.Series.Batches) + "/" + T(r.Series.Digest) + "/" + N(r.Series.Revision));
-            SealFieldView.Jobs(f, "jobs", r.Jobs);
-            SealFieldView.Handoff(f, "handoff", r.Handoff);
-            SealFieldView.Manifest(f, "seal", r.Seal);
-            Each(f, "cleanup", r.Cleanup, (d, x) => { x.Add("d.id=" + T(d.DutyId)); x.Add("d.kind=" + d.Kind); Job(x, d.Job); x.Add("d.locator=" + T(d.Locator)); x.Add("d.done=" + d.Done); });
-            return f;
+            var fields = new List<string>();
+            Item(fields, item);
+            return fields;
         }
 
         internal static void Each<V>(List<string> f, string name, ImmutableArray<V> values, System.Action<V, List<string>> add) where V : class
@@ -44,7 +35,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             }
         }
 
-        private static void Binding(List<string> f, string name, ExecutionBinding b)
+        internal static void Binding(List<string> f, string name, ExecutionBinding b)
         {
             if (b == null) { f.Add(name + "=null"); return; }
             f.Add(name + ".root=" + (b.Root == null ? "null" : T(b.Root.Identity)));
@@ -70,9 +61,19 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Reference(f, i.Item);
             ProducerRef(f, i.Producer);
             Occurrence(f, i.Occurrence);
-            Uses(f, i.Uses);
+            UseSummary(f, i.UseSummary);
             f.Add("marked=" + i.RetirementMarked);
             f.Add("deleted=" + i.DeletionEstablished);
+        }
+
+        internal static void UseSummary(List<string> fields, ItemUseSummary summary)
+        {
+            if (summary == null) { fields.Add("uses.summary=null"); return; }
+            Reference(fields, summary.Item);
+            fields.Add("uses.standing=" + summary.Standing);
+            fields.Add("uses.count=" + (summary.Count.HasValue ? N(summary.Count.Value) : "null"));
+            fields.Add("uses.still=" + (summary.HasAdmittedStill.HasValue ? summary.HasAdmittedStill.Value.ToString() : "null"));
+            fields.Add("uses.input=" + (summary.AllVideoInput.HasValue ? summary.AllVideoInput.Value.ToString() : "null"));
         }
 
         internal static void Reference(List<string> f, EvidenceReference e)
