@@ -6,8 +6,9 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] used only by Connects_FitSharpToRuntime's box composition (boundary guard MEGA003); each call builds
-    //   new instances and forwards no operation.
+    // [Constraint] used only by Connects_FitSharpToRuntime's box composition, its own unit test and the unit test of
+    //   Serves_FitSharpFixture through CreateCodec and CreateClient, whose every offer that unit's factory receives
+    //   (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         // [Constraint] the fixture side of the channel with its named-pipe transport Adapter.

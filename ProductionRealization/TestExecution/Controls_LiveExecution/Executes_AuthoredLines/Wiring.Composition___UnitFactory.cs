@@ -7,8 +7,9 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] used only by Controls_LiveExecution's box composition (boundary guard MEGA003); each call builds new
-    //   instances and forwards no operation.
+    // [Constraint] used only by Controls_LiveExecution's box composition, its own unit test and the unit test of
+    //   Conducts_ExecutionLifecycle through Create, whose every offer that unit's factory receives (boundary guard
+    //   MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         // [Constraint] the one-line-at-a-time protocol; `read` is the record's execution read, for the line's

@@ -7,8 +7,10 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
 {
-    // [Constraint] used only by Serves_ReviewReads's box composition (boundary guard MEGA003); each call builds new
-    //   instances and forwards no operation.
+    // [Constraint] used only by Serves_ReviewReads's box composition, its own unit test and the unit test of
+    //   Locates_Executions, Reads_ReviewSlices and Waits_ForFinalReadiness through CreateObserver, whose every offer
+    //   that unit's factory receives (boundary guard MEGA003); each call builds new instances and forwards no
+    //   operation.
     public static class UnitFactory
     {
         // [Constraint] the readiness rules.

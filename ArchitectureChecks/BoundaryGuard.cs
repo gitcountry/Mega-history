@@ -674,7 +674,7 @@ namespace Mega.ArchitectureChecks
 
         // Construction surfaces are public static classes. A unit's (MEGA005 keeps it in the Wiring.Composition___ file) may be used only by
         // its own box's composition, by that unit's own unit test, or, for one declared collaborator factory method, by the unit test
-        // of a same-box unit that receives what that method offers (DeclaredCollaborator). A box's (the <Box>Box factory in its
+        // of a same-box unit that receives everything that method offers (DeclaredCollaborator). A box's (the <Box>Box factory in its
         // composition) may be used only by entries and box tests: boxes are composed at the entry roots, never by another box.
         private static void CheckConstructionUse(SyntaxNodeAnalysisContext context, Place self, Dictionary<IAssemblySymbol, Place> places)
         {
@@ -695,7 +695,7 @@ namespace Mega.ArchitectureChecks
             {
                 bool allowed = (self.Role == Role.Composition && self.Box == owner.Box) || (self.Role == Role.TestUnit && self.Box == owner.Box && self.Unit == owner.Unit)
                     || (self.Role == Role.TestUnit && self.Box == owner.Box && DeclaredCollaborator(context, symbol, type, self, places));
-                if (!allowed) context.ReportDiagnostic(Diagnostic.Create(ConstructionOutsideComposition, context.Node.GetLocation(), type.ToDisplayString(), "unit " + owner.Box + "/" + owner.Unit, "the composition of " + owner.Box + " (or that unit's own unit test, or a unit test of a same-box unit whose factory receives the interface this factory method offers)", name));
+                if (!allowed) context.ReportDiagnostic(Diagnostic.Create(ConstructionOutsideComposition, context.Node.GetLocation(), type.ToDisplayString(), "unit " + owner.Box + "/" + owner.Unit, "the composition of " + owner.Box + " (or that unit's own unit test, or a unit test of a same-box unit whose factory receives every interface this nongeneric factory method offers, each owned by this unit, and nothing else)", name));
             }
             else if (owner.Role == Role.Composition)
             {
@@ -703,17 +703,19 @@ namespace Mega.ArchitectureChecks
             }
         }
 
-        // A unit test may also compose a declared collaborator of its unit U: a public factory method of a sibling unit V in the same
-        // box that offers (returns, or hands back through out) exactly an interface C owned by V, which a public construction method of
-        // U receives as an ordinary input parameter. Both facts come from resolved symbols of the production assemblies the compiler
-        // received. A test reference, cast or name grants nothing; an interface U only offers, or one mentioned only inside another
-        // type or member, grants nothing; a bare type name not calling one method, or U's assembly not received, is refused.
+        // A unit test may also compose a declared collaborator of its unit U: a public, nongeneric factory method of a sibling unit V in
+        // the same box whose every offer (its return unless void, and each out parameter) is an interface owned by V that a public
+        // construction method of U receives as an ordinary input parameter; it offers at least one and nothing else, and has no ref or
+        // in parameter. Both facts come from resolved symbols of the production assemblies the compiler received; U's public static
+        // types are its construction surface only because MEGA005 held when U was built. A test reference, cast or name grants
+        // nothing; an interface U only offers, or one mentioned only inside another type or member, grants nothing; a bare type name
+        // not calling one method, or U's assembly not received, is refused.
         private static bool DeclaredCollaborator(SyntaxNodeAnalysisContext context, ISymbol symbol, INamedTypeSymbol type, Place self, Dictionary<IAssemblySymbol, Place> places)
         {
             IMethodSymbol method = symbol as IMethodSymbol;
             if (method == null && SymbolEqualityComparer.Default.Equals(symbol, type)) method = CalledThrough(context);
             if (method == null || method.MethodKind != MethodKind.Ordinary || !method.IsStatic || method.DeclaredAccessibility != Accessibility.Public
-                || !SymbolEqualityComparer.Default.Equals(method.ContainingType, type)) return false;
+                || method.IsGenericMethod || type.IsGenericType || !SymbolEqualityComparer.Default.Equals(method.ContainingType, type)) return false;
             IAssemblySymbol sibling = type.ContainingAssembly;
             IAssemblySymbol own = null;
             foreach (KeyValuePair<IAssemblySymbol, Place> pair in places)
@@ -734,14 +736,20 @@ namespace Mega.ArchitectureChecks
                     }
                 }
             }
-            var offered = new List<ITypeSymbol> { method.ReturnType };
-            foreach (IParameterSymbol p in method.Parameters) if (p.RefKind == RefKind.Out) offered.Add(p.Type);
+            var offered = new List<ITypeSymbol>();
+            if (!method.ReturnsVoid) offered.Add(method.ReturnType);
+            foreach (IParameterSymbol p in method.Parameters)
+            {
+                if (p.RefKind == RefKind.Out) offered.Add(p.Type);
+                else if (p.RefKind != RefKind.None) return false;
+            }
+            if (offered.Count == 0) return false;
             foreach (ITypeSymbol offer in offered)
             {
                 var contract = offer as INamedTypeSymbol;
-                if (contract != null && contract.TypeKind == TypeKind.Interface && SymbolEqualityComparer.Default.Equals(contract.ContainingAssembly, sibling) && received.Contains(contract)) return true;
+                if (contract == null || contract.TypeKind != TypeKind.Interface || !SymbolEqualityComparer.Default.Equals(contract.ContainingAssembly, sibling) || !received.Contains(contract)) return false;
             }
-            return false;
+            return true;
         }
 
         // The one method a construction-surface type name is used to call: the name (or the qualified name ending in it) is the receiver
