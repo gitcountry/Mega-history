@@ -43,8 +43,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                             if (outcome != Outcome.Done) return new CleanupAnswer(CleanupStatusOf(outcome), EvidenceRefusal.None);
                             JobSummary job = jobRead.Row == null ? null : jobRead.Row.Job;
                             if (job == null && !read.Census.Jobs.HasValue) return new CleanupAnswer(CleanupStatus.Unavailable, EvidenceRefusal.None);
-                            // Preserve the original recorded JobId terminal predicate; this auxiliary close does not
-                            // strengthen it into a second job identity/retirement decision.
+                            // [Constraint] preserve the original recorded JobId terminal predicate; this auxiliary
+                            //   close does not strengthen it into a second job identity/retirement decision.
                             if (job == null || job.Disposition != JobDisposition.Completed && job.Disposition != JobDisposition.Irrecoverable)
                                 return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Conflict);
                             if (jobRead.Row.RetainedBytes > _readLimits.MaxStateBytesPerRead - held)

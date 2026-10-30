@@ -31,42 +31,40 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   prefix; manifest7 pins the original ER Summary. Nested row arrays retain their original Int32 grammar.
     //   Versions 1 to 8 are read. A readable unsupported raw version is Incompatible without guessing its layout or
     //   certifying its integrity; supported versions still require the original complete checksum/chain/fold checks.
-    //   Version 7 admits the neutral process
-    //   observations (6 to 8), manifest encoding 6, with unchanged fields; earlier versions retain observations 0 to 5.
-    //   Version 6 adds each sealed job's bounded
-    //   AttemptSummary (manifest encoding 5); a Version 1 to 5 seal's jobs read it null, which is not available rather
-    //   than no attempts, and those seals keep the manifest digests they were written with.
-    //   Version 5 adds requested ReadSelection in
-    //   sealed command meaning (manifest encoding 4). Version 4 admits AttemptState.Deferred (4) in
-    //   a job's attempt facts, every byte otherwise as Version 3; Versions 1 to 3 bound that enum at FoundUnclosed.
+    //   Version 7 admits the neutral process observations (6 to 8), manifest encoding 6, with unchanged fields;
+    //   earlier versions retain observations 0 to 5. Version 6 adds each sealed job's bounded AttemptSummary (manifest
+    //   encoding 5); a Version 1 to 5 seal's jobs read it null, which is not available rather than no attempts, and
+    //   those seals keep the manifest digests they were written with. Version 5 adds requested ReadSelection in sealed
+    //   command meaning (manifest encoding 4). Version 4 admits AttemptState.Deferred (4) in a job's attempt facts,
+    //   every byte otherwise as Version 3; Versions 1 to 3 bound that enum at FoundUnclosed.
     //   Version 2 adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's
     //   facts read with Session null (unknown). Version 3 adds CommandFact.Observations after Uncertainty in each
     //   sealed command fact and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
     //   follow only when present), every other field keeping its order, and lets each sealed command's stage govern
     //   its payload (Canonical); a Version 1 or 2 frame's command facts read with Observations null (absent) and
-    //   their scalar Elapsed as the value stored. A frame is decoded by its own version, so committed
-    //   earlier-version bytes, chain digests and the manifest digests stored with them are read as written and never
-    //   rewritten. A manifest's digest covers the manifest version it was sealed under: its frame's
-    //   version up to 3, encoding 3 in a Version 4 frame, encoding 4 in a Version 5 frame and encoding 5 in a
-    //   Version 6 frame, encoding 6 in a Version 7 frame, and encoding7 in a Version8 frame. New source hashing streams
-    //   Int32(7), original execution text, final inventory revision and every original section/marker/row through the
-    //   pinned execution header; it excludes its own digest and the surrounding frame/delta/cleanup fields.
+    //   their scalar Elapsed as the value stored. A frame is decoded by its own version, so committed earlier-version
+    //   bytes, chain digests and the manifest digests stored with them are read as written and never rewritten.
+    //   A manifest's digest covers the manifest version it was sealed under: its frame's version up to 3, encoding 3
+    //   in a Version 4 frame, encoding 4 in a Version 5 frame and encoding 5 in a Version 6 frame, encoding 6 in a
+    //   Version 7 frame, and encoding7 in a Version8 frame. New source hashing streams Int32(7), original execution
+    //   text, final inventory revision and every original section/marker/row through the pinned execution header; it
+    //   excludes its own digest and the surrounding frame/delta/cleanup fields.
     // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
-    //   adds no series-step field when count is zero. The private series file is a chain of batch records: magic, SeriesVersion, the
-    //   revision that pins the batch, its batch index, its first sample index, its sample count, the previous record's
-    //   digest (SeriesGenesis before the first), the body length, the body (producer, BatchSequence and samples) and
-    //   the SHA-256 of all the record's preceding bytes. That digest is the chain digest: SampleSeriesReference.Sha256
-    //   is the digest of the last record of the pinned prefix, so with its Count and Revision it commits to every byte,
-    //   order, count, batch identity and the binding of that prefix. It is not the file's digest.
+    //   adds no series-step field when count is zero. The private series file is a chain of batch records: magic,
+    //   SeriesVersion, the revision that pins the batch, its batch index, its first sample index, its sample count,
+    //   the previous record's digest (SeriesGenesis before the first), the body length, the body (producer,
+    //   BatchSequence and samples) and the SHA-256 of all the record's preceding bytes. That digest is the chain
+    //   digest: SampleSeriesReference.Sha256 is the digest of the last record of the pinned prefix, so with its Count
+    //   and Revision it commits to every byte, order, count, batch identity and the binding of that prefix. It is not
+    //   the file's digest.
     // [Constraint] the series has its own version, SeriesVersion, in its genesis and every record header, independent
     //   of the frame Version: a frame format change never changes or orphans a stored series.
     internal static partial class InventoryFormat
     {
         // [Constraint] Frame8 writes manifest7 with bounded rows and pinned execution; frame7's original manifest6
-        //   retains the neutral process observation domain; frame 6 keeps
-        //   encoding 5 with each sealed job's bounded attempt summary. An old frame
-        //   5 seal keeps encoding 4 and a frame 4 seal encoding 3; set-once seals remain in their original log frame
-        //   when later deltas change cleanup.
+        //   retains the neutral process observation domain; frame 6 keeps encoding 5 with each sealed job's bounded
+        //   attempt summary. An old frame 5 seal keeps encoding 4 and a frame 4 seal encoding 3; set-once seals remain
+        //   in their original log frame when later deltas change cleanup.
         internal const int Version = SealedSourceEncoding.PinnedInventoryFrame;
         // [Constraint] the manifest's own encoding/digest version. Frame 4 changed no sealed field, so its manifest
         //   remains encoding 3. Frame 5's manifest encoding 4 includes explicit requested ReadSelection. Frame 6's new
@@ -818,9 +816,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   never recomputes or restamps a committed seal's digest. The encoding stays private to this unit: a consumer
         //   compares the digest through OpenSource and never re-encodes the manifest.
 
-        // [Constraint] the manifest encoding a frame of this version carries: 6 from frame 7, 5 from frame 6,
-        //   4 from frame 5, else the
-        //   frame's own version bounded at 3.
+        // [Constraint] the manifest encoding a frame of this version carries: 7 from frame 8 on, 6 from frame 7,
+        //   5 from frame 6, 4 from frame 5, else the frame's own version bounded at 3.
         internal static int ManifestEncodingOf(int version)
         {
             return version >= 8 ? 7 : version == 7 ? 6 : version == 6 ? 5 : version == 5 ? 4 : Math.Min(version, 3);

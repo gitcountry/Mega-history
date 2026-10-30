@@ -98,8 +98,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (late == Outcome.Done) return answer;
                 if (pinnedHistory && answer.Status == InventoryCursorRunStatus.Complete)
                 {
-                    // A provider page may have advanced its own cursor, but no row is returned after this cut.
-                    // Restart ER at the same requested ordinal on a later legitimate retry, never skip that row.
+                    // [Constraint] a provider page may have advanced its own cursor, but no row is returned after this
+                    //   cut. Restart ER at the same requested ordinal on a later legitimate retry, never skip that row.
                     ResetPinnedHistory(id);
                     _terms.UpdateCursor(id, HistoryCursorPosition(run.State, run.State.PageStart));
                 }
@@ -113,8 +113,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private static SourceReadProgress SourceProgress(InventoryCursorState state, string token)
         { return new SourceReadProgress(state.CompletedPasses, state.InputOffset, new SourceReadCursor(token)); }
 
-        // Assemble the final public reply while the synchronous owner allowance is still held. The entry wrapper
-        // returns this already-built value after joined cleanup; it does not allocate the output graph after release.
+        // [Constraint] assemble the final public reply while the synchronous owner allowance is still held. The entry
+        //   wrapper returns this already-built value after joined cleanup; it does not allocate the output graph after
+        //   release.
         private static InventorySourceReadResult SourceValue(InventoryCursorRunStatus status, SourceReadIssue issue,
             SourceManifest manifest, SealedSourcePage page, SourceReadProgress progress, bool missing)
         {

@@ -85,7 +85,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         // [Constraint] pure decisions and exact requested-key qualification have already established the delta's
-        // append/replacement laws. No complete InventoryRecord is rebuilt to validate or memoize this write.
+        //   append/replacement laws. No complete InventoryRecord is rebuilt to validate or memoize this write.
         private Outcome CommitBoundedDelta(WriterGrant grant, ExecutionBinding binding, InventoryCensusRead read,
             InventoryDelta delta, long otherHeld, MonotonicCut cut, CancellationToken cancellation)
         {

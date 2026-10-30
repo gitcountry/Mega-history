@@ -13,8 +13,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private InventoryCursorStart StartCursor(InventoryCursorQuery template, long work,
             MonotonicCut cut, CancellationToken cancellation)
         {
-            // Private writer censuses may be called under the own gate. Their public entry already joins expired
-            // foreign progress outside it; do not call ER.ReleaseRead from inside that gate during a nested scan.
+            // [Constraint] private writer censuses may be called under the own gate. Their public entry already joins
+            //   expired foreign progress outside it; do not call ER.ReleaseRead from inside that gate during a nested
+            //   scan.
             DrainReadMemory(!template.RetainEmpty);
             Outcome end = Late(cut, cancellation);
             if (end != Outcome.Done) return StartStopped(end);

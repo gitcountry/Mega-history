@@ -47,12 +47,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                             wanted, ref seen, out gap, out gapBytes);
                         if (outcome != Outcome.Done || gap != null) return outcome;
                     }
-                    // BrowserFrames has no supported duty scope; FailureVideo is class-scoped only. Keep the
-                    // original frozen terms but do not manufacture an instance the original rule never named.
+                    // [Constraint] BrowserFrames has no supported duty scope; FailureVideo is class-scoped only. Keep
+                    //   the original frozen terms but do not manufacture an instance the original rule never named.
                     continue;
                 }
-                // Classed diagnostics/stills disclose all unassociated triggers before associated-command
-                // instances. Both passes retain original first qualifying trigger-context order.
+                // [Constraint] classed diagnostics/stills disclose all unassociated triggers before
+                //   associated-command instances. Both passes retain original first qualifying trigger-context order.
                 int passes = commands ? 2 : 1;
                 for (int pass = 0; pass < passes; pass++)
                     for (long i = 0; i < SealSourceCount(basis); i++)

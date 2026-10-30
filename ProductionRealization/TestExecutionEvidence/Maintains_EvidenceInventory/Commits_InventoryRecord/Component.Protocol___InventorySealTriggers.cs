@@ -65,8 +65,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             out TriggerDecision decision, out long held)
         {
             decision = null; held = sourceHeld;
-            // Count and charge the exact relation before either immutable-array extent is allocated. No sampled
-            // Jobs.Length becomes a census, and no default relation is passed to the pure owner as known empty.
+            // [Constraint] count and charge the exact relation before either immutable-array extent is allocated. No
+            //   sampled Jobs.Length becomes a census, and no default relation is passed to the pure owner as known
+            //   empty.
             long count = 0, references = 0;
             for (long i = 0; i < basis.Inventory.Census.Jobs.Value; i++)
             {
@@ -195,9 +196,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 }
             coverage = _obligations.AssessJobCoverage(new JobCoverageView(WritePin(basis.Binding, basis.Inventory),
                 job, producer, producer != null, ImmutableArray.Create(reports), true));
-            // The opaque result owns at most one cause: its job/window identities and either that window's times
-            // or one report's times/id. No caller-chosen ranking or internal-field inspection is needed to charge
-            // that retained graph. The input Job plus the largest report conservatively contains that subset.
+            // [Constraint] the opaque result owns at most one cause: its job/window identities and either that
+            //   window's times or one report's times/id. No caller-chosen ranking or internal-field inspection is
+            //   needed to charge that retained graph. The input Job plus the largest report conservatively contains
+            //   that subset.
             coverageBytes = SealPlus(1024, SealPlus(InventoryDeltaMemory.Job(job), reportBytes));
             return coverage != null && coverage.Complete ? Late(basis.Request.Cut, cancellation) : Outcome.Unavailable;
         }

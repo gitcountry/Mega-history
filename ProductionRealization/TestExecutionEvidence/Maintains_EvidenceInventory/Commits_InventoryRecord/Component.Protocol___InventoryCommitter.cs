@@ -85,9 +85,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   build ProducerRetirementView from the record (the producer's summary, recorded gaps sharing the final GapIds,
     //   and this validated request's Grant.Purpose); IIntakeRules.Retire; Proposed -> one store commit of retirement
     //   (keeping the recorded ProducerRef exactly, so an execution-id alias never respells it) plus its first RetiredBy
-    //   purpose and new gaps -> Retired; Existing preserves that origin and answers Existing,
-    //   writes nothing; Refused -> Refused. An uncertain commit is settled on the next call by re-reading: a committed
-    //   retirement then reads as Existing.
+    //   purpose and new gaps -> Retired; Existing preserves that origin and answers Existing, writes nothing;
+    //   Refused -> Refused. An uncertain commit is settled on the next call by re-reading: a committed retirement then
+    //   reads as Existing.
     // [Constraint] Protocol: qualification happens before the gate, so an AcceptCandidate that qualified before the
     //   producer retired but reaches the gate after it is refused ProducerRetired by the rule, before any mutation.
     // [Constraint] Protocol: Job admission (AcceptVideoWork) requires the handoff not to be bound; job progress
@@ -98,22 +98,22 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     // [Constraint] Protocol: AcceptCandidate admits JPEG candidates only (IIntakeRules.Accept admits only JPEG uses):
     //   another kind is refused Invalid before any read, qualification or write. Kind/digest/terms/reason retain the
     //   SAME immutable activation policy, also after memo eviction; never re-resolve current settings. A policy that
-    //   is not Resolved admits no media and is refused
-    //   Invalid unqualified. The request carries Qualifies_EvidenceBytes's own JPEG v1 version and rule identity and
-    //   the frozen capture bounds; a Qualified answer counts only when its kind, exact length, digest and RuleId equal
-    //   the request's, and that RuleId is committed with the new item unchanged. A lapse after the history read or the
-    //   qualification answers Expired or Cancelled and writes nothing.
+    //   is not Resolved admits no media and is refused Invalid unqualified. The request carries
+    //   Qualifies_EvidenceBytes's own JPEG v1 version and rule identity and the frozen capture bounds; a Qualified
+    //   answer counts only when its kind, exact length, digest and RuleId equal the request's, and that RuleId is
+    //   committed with the new item unchanged. A lapse after the history read or the qualification answers Expired
+    //   or Cancelled and writes nothing.
     // [Constraint] Protocol: every write reads the published head and completely qualifies its captured prefix;
     //   requested-key projections never replace qualification or turn unknown totals into zero. There is no whole
-    //   writer-record cache. Readers (ReadEvidence, ReadPayload) take no gate and hold no grant: they qualify [0, head.EndOffset)
-    //   and answer Changing only while this process's commit of the execution acts. ReadPayload re-hashes the whole
-    //   recorded payload against its length and digest before returning a bounded range.
+    //   writer-record cache. Readers (ReadEvidence, ReadPayload) take no gate and hold no grant: they qualify
+    //   [0, head.EndOffset) and answer Changing only while this process's commit of the execution acts. ReadPayload
+    //   re-hashes the whole recorded payload against its length and digest before returning a bounded range.
     // [Constraint] Protocol: RecordSamples: under the gate, read the record; the canonical batch body names the
     //   recorded ProducerRef (an alias never respells it) and the BatchSequence. The batch identities come from the
     //   committed series itself (bounded same-byte scanning qualifies the entire prefix; an unreadable series
-    //   answers Unavailable and proves neither absence nor acceptance). A recorded identity
-    //   with an equal body answers Existing with its recorded count, writing nothing, under any grant and after
-    //   retirement or handoff; with another body Refused(Conflict). Otherwise IIntakeRules.Samples decides; Proposed
+    //   answers Unavailable and proves neither absence nor acceptance). A recorded identity with an equal body
+    //   answers Existing with its recorded count, writing nothing, under any grant and after retirement or handoff;
+    //   with another body Refused(Conflict). Otherwise IIntakeRules.Samples decides; Proposed
     //   appends one series record past the record's accepted series end (AppendSeries: the head re-read under the
     //   write tail must still be the loaded one), then one commit pins its count, end and chain digest. Bytes
     //   appended but not pinned (a lapse, fault, Conflict or uncertain commit) are never accepted: the next append
@@ -233,8 +233,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                             return Accepted(AcceptStatus.Unavailable, null, EvidenceRequirement.Required);
                         if (decision.Proposal.NewPayload)
                         {
-                            // The native inline write currently makes one byte[] copy of this admitted snapshot.
-                            // Reserve it before the submission, in addition to the retained request/projection.
+                            // [Constraint] the native inline write makes one byte[] copy of this admitted snapshot.
+                            //   Reserve it before the submission, in addition to the retained request/projection.
                             if (!ProjectionFits(read, held + snapshot.Length + 8192L))
                                 return Accepted(AcceptStatus.Unavailable, null, EvidenceRequirement.Required);
                             StoreOutcome payload = _store.WritePayload(request.Grant, binding, item.Item.Generation, snapshot, request.Cut, cancellation);
@@ -338,8 +338,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        // [Constraint] under the own gate, IJobRules.Accept on the current record; with `recordedOnly`, null (not a
-        //   recorded job) unless the record already holds request.JobId.
         private JobAnswer AdmitJob(JobRequest request, ExecutionBinding binding, PolicyTerms terms, bool recordedOnly, CancellationToken cancellation)
         { return AdmitJobBounded(request, binding, terms, recordedOnly, cancellation); }
 
@@ -392,9 +390,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        // [Constraint] under the own gate, IJobRules.Progress on the current record; with `recordedOnly` (Completed
-        //   step 0) only a NoChange answers, anything else is null and the full path continues. Existing carries the
-        //   recorded verified output and, for Processing, the recorded attempt's number.
         private ProgressAnswer Progress(ProgressRequest request, ExecutionBinding binding, QualifiedRepresentation qualified, bool recordedOnly, CancellationToken cancellation)
         { return ProgressBounded(request, binding, qualified, recordedOnly, cancellation); }
 
@@ -665,7 +660,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         // [Constraint] only a completed current Summary of this binding establishes terminal durability. Missing or
-        // changing history leaves it unestablished; a contrary original terminal is a conflict, never replaced.
+        //   changing history leaves it unestablished; a contrary original terminal is a conflict, never replaced.
         private static HandoffAnswer Durability(ReadExecutionResult read, ExecutionBinding binding, string terminalIdentity)
         {
             if (read == null) return HandoffOf(HandoffStatus.Unavailable, null, HandoffOwedReason.None, EvidenceRefusal.None);

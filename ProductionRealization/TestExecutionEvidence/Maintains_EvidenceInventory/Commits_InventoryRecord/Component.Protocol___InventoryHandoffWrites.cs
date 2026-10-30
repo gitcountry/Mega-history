@@ -78,7 +78,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         // [Constraint] unknown/partial producer enumeration never establishes all retired. Each row is selected at
-        // the same original pin and full-prefix qualified; a positive live producer may disprove retirement early.
+        //   the same original pin and full-prefix qualified; a positive live producer may disprove retirement early.
         private Outcome AllProducersRetired(ExecutionBinding binding, InventoryReadPin pin, long? count,
             long otherHeld, MonotonicCut cut, CancellationToken cancellation, out bool? retired)
         {

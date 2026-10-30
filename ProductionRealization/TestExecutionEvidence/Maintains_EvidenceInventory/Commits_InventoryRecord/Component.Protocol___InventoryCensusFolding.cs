@@ -5,7 +5,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     internal sealed partial class InventoryCommitter
     {
         // [Constraint] this optional state belongs to the original read lease. Capacity reverts to the original
-        // first-pass candidate/probes; a public input offset never moves backwards without completing its pass.
+        //   first-pass candidate/probes; a public input offset never moves backwards without completing its pass.
         private void BeginCursorFold(long id, InventoryCursorQuery query, InventoryCursorState state)
         {
             if (state.Phase != InventoryCursorPhase.Reading || state.MainOrdinal != 0 || state.InputOffset != 0) return;

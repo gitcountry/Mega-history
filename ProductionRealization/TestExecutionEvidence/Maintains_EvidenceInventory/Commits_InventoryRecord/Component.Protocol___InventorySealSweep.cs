@@ -37,9 +37,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 }
                 if (!named)
                 {
-                    // This runs only after real readiness: handoff bound, every producer retired and every job
-                    // terminal. No accepted payload-bearing item can now be added. Each removal still admits the
-                    // original grant/tail, and a stale/failed removal merely leaves this unnamed owned file.
+                    // [Constraint] runs only after real readiness: handoff bound, every producer retired and every job
+                    //   terminal. Each removal still admits the original grant/tail; see the InventoryCommitter
+                    //   Cleanup duties Lifetime for why no item can be added and what a failed removal leaves.
                     outcome = Late(basis.Request.Cut, cancellation);
                     if (outcome != Outcome.Done) return outcome;
                     _store.RemoveUnreferenced(basis.Request.Grant, basis.Binding, after, basis.Request.Cut, cancellation);

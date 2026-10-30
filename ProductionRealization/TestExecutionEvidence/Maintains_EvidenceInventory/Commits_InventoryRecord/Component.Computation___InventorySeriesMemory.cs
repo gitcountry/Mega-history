@@ -37,10 +37,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal static long Peak(ProducerRef producer, ImmutableArray<MachineSample> samples)
         {
             long graph = Graph(producer, samples);
-            // The existing scalar writer's encoded bytes fit this graph: fixed numeric fields fit each row's
-            // object charge, raw UTF16 fits its text charge, and a null slot needs one byte versus eight per ref.
-            // Reserve input + one decoded validation row + six encoded extents for growing body/record streams,
-            // ToArray/content/final arrays and their overlap. This is simultaneous logical admission, not a heap cap.
+            // [Constraint] the scalar writer's encoded bytes fit this graph: fixed numeric fields fit each row's
+            //   object charge, raw UTF16 fits its text charge, and a null slot needs one byte versus eight per ref.
+            //   Reserve input + one decoded validation row + six encoded extents for growing body/record streams,
+            //   ToArray/content/final arrays and their overlap. This is simultaneous logical admission, not a heap cap.
             return graph > (long.MaxValue - 16384) / 8 ? long.MaxValue : 16384 + 8 * graph;
         }
     }

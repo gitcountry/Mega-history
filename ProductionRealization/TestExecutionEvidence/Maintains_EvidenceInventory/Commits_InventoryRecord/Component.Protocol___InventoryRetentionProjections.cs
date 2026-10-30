@@ -130,8 +130,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (item == null) continue;
                 bool? any = item.DeletionEstablished ? (bool?)null : found[i] ? true :
                     master.Census.Jobs.HasValue && !contradictory[i] ? (bool?)false : null;
-                // A witnessed exact pin can safely keep even with another contradictory legacy row. A negative
-                // needs the full qualified family and the original same-id/full-reference equivalence domain.
+                // [Constraint] a witnessed exact pin can safely keep even with another contradictory legacy row. A
+                //   negative needs the full qualified family and the original same-id/full-reference equivalence
+                //   domain.
                 if (!item.DeletionEstablished && !any.HasValue) return Outcome.Unavailable;
                 exact[i] = new InputPinFacts(item.Item, any);
             }

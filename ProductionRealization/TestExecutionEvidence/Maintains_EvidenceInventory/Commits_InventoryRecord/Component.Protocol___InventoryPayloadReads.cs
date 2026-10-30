@@ -30,7 +30,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     request.Offset, request.MaxBytes, _readLimits.MaxStateBytesPerRead - basis.HeldBytes,
                     _readLimits.MaxDecodedRowBytes))
                 {
-                    // Keeping an optional projection must not refuse an otherwise admitted healthy payload.
+                    // [Constraint] keeping an optional projection must not refuse an otherwise admitted healthy
+                    //   payload.
                     _terms.DropPayloadProjection(basis.Operation == null ? basis.Ticket : basis.Operation.Token);
                     basis = new InventoryPayloadBasis(basis.Status, basis.Issue, basis.Ticket, basis.Item,
                         basis.Deleted, basis.KnownItems, basis.HeldBytes - projected, basis.Operation);

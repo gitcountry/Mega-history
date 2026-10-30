@@ -19,7 +19,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal static string EncoderScratchId(string executionId, string jobId)
         { return ValueDigest.Of(ImmutableArray.Create(InventoryFormat.ExecutionKey(executionId), "cleanup", "EncoderScratch", jobId)); }
         // [Constraint] the public EvidenceGap full-producer final-report key grammar, including original execution
-        // spelling; this selects raw inputs only. Coverage relevance/ranking remains solely in ObligationRules.
+        //   spelling; this selects raw inputs only. Coverage relevance/ranking remains solely in ObligationRules.
         internal static string FinalReportId(ProducerRef producer, int slot)
         {
             string source;

@@ -19,17 +19,20 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 writer.Flush(); return stream.ToArray();
             }
         }
+        // [Constraint] the empty delta fields, in order: individual item uses, qualification identities, live retained
+        //   gaps, accepted sample increment 0 (no series step follows), live job replacements, and no handoff basis
+        //   (already bound at the original pin).
         internal static byte[] EncodeSealDeltaBeforeSource()
         {
             using (var stream = new MemoryStream())
             using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
             {
-                WriteWideFlag(writer, false, 0); // Individual item uses.
-                WriteWideFlag(writer, false, 0); // Qualification identities.
-                WriteWideFlag(writer, false, 0); // Live retained gaps.
-                writer.Write(0); // Accepted sample increment: no series step follows.
-                WriteWideFlag(writer, false, 0); // Live job replacements.
-                WriteFlag(writer, false); // Handoff basis: already bound at the original pin.
+                WriteWideFlag(writer, false, 0);
+                WriteWideFlag(writer, false, 0);
+                WriteWideFlag(writer, false, 0);
+                writer.Write(0);
+                WriteWideFlag(writer, false, 0);
+                WriteFlag(writer, false);
                 writer.Flush(); return stream.ToArray();
             }
         }
@@ -43,7 +46,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
         // [Constraint] excludes the source's own digest and includes its final seal revision. All subsequent source
-        // fragments through pinned Execution are identical in the canonical hash and durable source body.
+        //   fragments through pinned Execution are identical in the canonical hash and durable source body.
         internal static byte[] EncodeManifestPrefix(string executionId, long revision)
         {
             using (var stream = new MemoryStream())

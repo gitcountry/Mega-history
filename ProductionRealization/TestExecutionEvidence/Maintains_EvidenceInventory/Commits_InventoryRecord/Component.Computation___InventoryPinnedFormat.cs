@@ -90,7 +90,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new SealedExecution(pin, ReadExecutionSummary(stream, reader));
         }
         // [Constraint] a new seal carries the exact validated history pin and its bounded original summary.
-        // Legacy embedded headers stay in their original <=7 frames; they are never upgraded to an invented pin.
+        //   Legacy embedded headers stay in their original <=7 frames; they are never upgraded to an invented pin.
         private static void WritePinnedExecution(BinaryWriter writer, SealedExecution execution)
         {
             WriteFlag(writer, execution != null);

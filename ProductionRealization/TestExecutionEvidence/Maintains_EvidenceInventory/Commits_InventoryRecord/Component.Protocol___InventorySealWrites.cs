@@ -31,7 +31,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (summary == null || summary.Activation == null || summary.Terminal == null || summary.RecordingClosure == null)
                     return EstablishedSealBounded(request, cancellation) ?? NotReady(SealNotReadyReason.SourceUnread);
                 if (!InventoryFormat.SameBinding(binding, summary.Activation.Binding)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Conflict);
-                // Re-read CURRENT inventory after history. No ER call is made while the own gate is held.
+                // [Constraint] no ER call under the own gate; see the InventoryCommitter SealEvidenceSource Protocol.
                 if (!_gate.Enter(binding, request.Cut, cancellation)) return SealOf(SealStatusOf(Lapse(request.Cut, cancellation)), null, EvidenceRefusal.None);
                 try
                 {

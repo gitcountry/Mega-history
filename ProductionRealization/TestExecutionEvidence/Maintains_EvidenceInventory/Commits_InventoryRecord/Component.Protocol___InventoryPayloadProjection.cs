@@ -7,9 +7,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 {
     internal sealed partial class InventoryCommitter
     {
-        // null chooses the original complete semantic census. A failed actual verification never chooses it as
-        // a fallback which might conceal corruption. The operation retains its whole projection/native/output
-        // allowance through the final payload call; no returned basis points back to the table.
+        // [Constraint] null chooses the original complete semantic census. A failed actual verification never chooses
+        //   it as a fallback which might conceal corruption. The operation retains its whole projection/native/output
+        //   allowance through the final payload call; no returned basis points back to the table.
         private InventoryPayloadBasis ReusedPayloadBasis(ExecutionBinding binding, EvidenceReference requested,
             MonotonicCut cut, CancellationToken cancellation)
         {

@@ -25,15 +25,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         { return a < 0 || b < 0 || a > long.MaxValue - b ? long.MaxValue : a + b; }
 
         // [Constraint] admit codec old/new stream and ToArray overlap BEFORE encoding. Each fragment is one
-        // bounded row/header; the staged source remains on disk. Six graph extents use the existing raw-UTF16
-        // ordinary-codec bound, with fixed stream/closure carriers included, never a whole-manifest estimate.
+        //   bounded row/header; the staged source remains on disk. Six graph extents use the raw-UTF16
+        //   ordinary-codec bound, with fixed stream/closure carriers included, never a whole-manifest estimate.
         private bool SealEncodingFits(InventorySealBasis basis, long held, long graph)
         {
             long peak = graph > (long.MaxValue - 8192) / 6 ? long.MaxValue : 8192 + 6 * graph;
             return SealFits(basis, SealPlus(held, peak));
         }
 
-        // The caller has admitted the exact row's encoding peak before creating this fragment.
+        // [Constraint] the caller has admitted the exact row's encoding peak before creating this fragment.
         private Outcome SealAppend(InventorySealBasis basis, CancellationToken cancellation,
             IInventorySealWrite writer, byte[] fragment)
         {

@@ -13,8 +13,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             InventoryCensus census = basis.Inventory.Census;
             SampleSeriesReference series = census.Series == null ? null :
                 new SampleSeriesReference(census.Samples, census.Series.Digest, census.Series.Revision);
-            // Reopened source headers contain both the separately frozen policy and the original ER Summary's
-            // policy. Admit that full returned graph too, rather than writing a source this composition cannot read.
+            // [Constraint] reopened source headers contain both the separately frozen policy and the original ER
+            //   Summary's policy. Admit that full returned graph too, rather than writing a source this composition
+            //   cannot read.
             long descriptor = SealPlus(2048, SealPlus(InventoryHistoryMemory.Summary(basis.Execution.Pin, basis.Execution.Summary),
                 SealPlus(FrozenPolicyMemory.Charge(basis.Binding, policy), InventoryReadMemoryCharge.Binding(basis.Binding))));
             if (descriptor > _readLimits.MaxDecodedRowBytes || !SealFits(basis, descriptor))
@@ -78,8 +79,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         JobSummary job = read.Row == null ? null : read.Row.Job;
                         if (job == null || !SealEncodingFits(basis, read.HeldBytes, read.Row.RetainedBytes + 1024))
                             return SealOf(SealStatus.Unavailable, null, EvidenceRefusal.None);
-                        // Exact original attempt summary, including unavailable null. No attempt is reconstructed
-                        // from current worker state, a count, another job or a newly opened process.
+                        // [Constraint] exact original attempt summary, including unavailable null. No attempt is
+                        //   reconstructed from current worker state, a count, another job or a newly opened process.
                         var sealedJob = new SealedJob(job.Job, job.Producer, job.TriggerClass, job.Disposition,
                             job.VerifiedOutput, job.Failure, job.Windows, job.Attempts);
                         end = SealAppend(basis, cancellation, writer, InventoryFormat.EncodeSealedJob(sealedJob));
@@ -113,8 +114,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 InventoryCommit committed;
                 try
                 {
-                    // The retained tail is an admitted native-operation lifetime, not a held authority ledger
-                    // gate. Complete rechecks the authoritative expected head immediately before accepted writes.
+                    // [Constraint] the retained tail is an admitted native-operation lifetime, not a held authority
+                    //   ledger gate. Complete rechecks the authoritative expected head immediately before accepted
+                    //   writes.
                     _gate.MarkActing(basis.Binding, true);
                     try { committed = writer.Complete(); }
                     finally { _gate.MarkActing(basis.Binding, false); }

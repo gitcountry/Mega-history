@@ -10,8 +10,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     internal sealed partial class InventoryCommitter
     {
         // [Constraint] the returned master ticket stays Active through the caller's last fact/byte/hash use. Child
-        // reads independently reserve their overlap; only a graph admitted into the still-held master allowance is
-        // transferred out of a child read. Every lookup is at the master's exact pin and completes its full prefix.
+        //   reads independently reserve their overlap; only a graph admitted into the still-held master allowance is
+        //   transferred out of a child read. Every lookup is at the master's exact pin and completes its full prefix.
         private Outcome CandidateProjection(CandidateRequest request, bool qualificationIdentity,
             CancellationToken cancellation, out InventoryCensusRead master, out IntakeView view,
             out ItemQualification qualification, out long held)
@@ -65,8 +65,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     nextExists = collision.Row != null;
                 }
                 finally { CloseCensus(collision.Ticket); }
-                // Qualification identities append once even in an old prefix containing an orphan identity.
-                // An occupied append key cannot be overwritten by accepting a new item of that id.
+                // [Constraint] qualification identities append once even in an old prefix containing an orphan
+                //   identity. An occupied append key cannot be overwritten by accepting a new item of that id.
                 if (nextExists == false)
                 {
                     InventoryCensusRead oldQualification = WriteKeyCensus(binding, pin,

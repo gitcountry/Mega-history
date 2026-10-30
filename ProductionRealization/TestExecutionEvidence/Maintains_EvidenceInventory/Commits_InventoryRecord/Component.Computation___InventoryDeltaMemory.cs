@@ -110,8 +110,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal static long GapRequest(ImmutableArray<EvidenceGap> gaps)
         {
             if (gaps.IsDefault) return 1024;
-            // Request, projection scratch/exact/immutable and pure retirement scratch/exact/immutable arrays can
-            // overlap. Their references do not duplicate content, but every original gap graph remains held.
+            // [Constraint] request, projection scratch/exact/immutable and pure retirement scratch/exact/immutable
+            //   arrays can overlap. Their references do not duplicate content, but every original gap graph remains
+            //   held.
             long bytes = Add(1024, 7 * Array(gaps.Length));
             foreach (EvidenceGap gap in gaps) bytes = Add(bytes, Gap(gap));
             return bytes;

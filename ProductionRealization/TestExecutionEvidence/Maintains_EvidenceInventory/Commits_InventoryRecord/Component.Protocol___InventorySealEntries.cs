@@ -23,8 +23,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             {
                 long remaining = _readLimits.MaxStateBytesPerRead - SealPlus(basis.HeldBytes, held);
                 if (remaining <= 0) return Outcome.Unavailable;
-                // An empty page at the accepted end still hashes/checks the complete same file. No accepted
-                // payload bytes are materialized by the seal, including for a supported large payload.
+                // [Constraint] an empty page at the accepted end still hashes/checks the complete same file. No
+                //   accepted payload bytes are materialized by the seal, including for a supported large payload.
                 StoredPayloadPage payload = _store.ReadVerifiedPayload(basis.Binding, item.Item, item.Item.Length, 1,
                     remaining, _readLimits.MaxDecodedRowBytes, basis.Request.Cut, cancellation);
                 outcome = Late(basis.Request.Cut, cancellation);

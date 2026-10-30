@@ -150,8 +150,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         if (!_terms.ObserveCensusFold(id, row, query.WriteKey == null ? null : query.WriteKey.CandidateUse,
                             SealPlus(InventoryReadMemoryCharge.Rows(query, handled.State), nativeHeld), out bad))
                             _terms.ClearCensusFold(id);
-                        // Derived semantic failures are decided only after the native whole-prefix status. This
-                        // preserves checksum/unsupported-layout precedence of the original first reading pass.
+                        // [Constraint] derived semantic failures are decided only after the native whole-prefix
+                        //   status. This preserves checksum/unsupported-layout precedence of the original first
+                        //   reading pass.
                     }
                     row = null;
                     if (handled.Status != InventoryCursorRunStatus.Scanning) return handled;
