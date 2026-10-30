@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -76,7 +77,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             switch (request.List)
             {
                 case PublishedReviewList.Timeline:
-                    var timeline = state.Timeline.Slice((int)Math.Min(request.FromIndex, state.Timeline.Length));
+                    var timeline = state.Timeline.Skip((int)Math.Min(request.FromIndex, state.Timeline.Length)).ToImmutableArray();
                     if (timeline.Length > request.PageBudget.MaxItems) throw new InvalidOperationException("fixture page budget too small");
                     page = new PublicationPage(source, request.FromIndex, timeline, PublicationPageEnd.Complete, null); break;
                 case PublishedReviewList.Index:

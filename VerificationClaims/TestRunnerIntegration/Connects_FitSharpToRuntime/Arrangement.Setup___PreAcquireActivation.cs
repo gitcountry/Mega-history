@@ -129,7 +129,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             var browser = new PreAcquireBrowser();
             var observation = new PreAcquireObservation(Self, _case.ClockDomain);
             var processes = new OwnProcessHost(Self);
-            Run = LiveExecutionBox.Create(new LiveExecutionOptions("pair-holder-" + _index, TimeProvider.System),
+            Run = LiveExecutionBox.Create(new LiveExecutionOptions("pair-holder-" + _index, TimeProvider.System,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16)),
                 new ExecutionRecordOffer(Record, null, Record, null, null, Record), Authority, Policy,
                 browser, browser, Capture,
                 Handoff, Handoff, processes, processes, observation);

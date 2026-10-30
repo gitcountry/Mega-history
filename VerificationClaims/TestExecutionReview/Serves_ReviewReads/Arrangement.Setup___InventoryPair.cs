@@ -32,7 +32,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             Grant = new WriterGrant(Binding, "live-holder", 3, "fence-3", GrantPurpose.Live);
             Tail = new AdmittingWriteTail(Grant);
             History = new PairHistory(Binding, new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-pair", Terms(), InvalidSettingsReason.None));
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock), History, Tail, Qualification);
+            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock, ReadLimits), History, Tail, Qualification);
         }
 
         internal string RootPath { get; }
@@ -40,6 +40,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal ExecutionBinding Binding { get; }
         internal WriterGrant Grant { get; }
         internal SteppingClock Clock { get; } = new SteppingClock();
+        //◆ finite fixture admission, not a shipping profile.
+        internal SourceReadAdmissionLimits ReadLimits { get; } = new SourceReadAdmissionLimits(4,
+            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
         internal AdmittingWriteTail Tail { get; }
         internal PairHistory History { get; }
         internal SwitchedQualification Qualification { get; } = new SwitchedQualification();

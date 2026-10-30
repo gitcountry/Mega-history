@@ -29,6 +29,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
         private readonly List<Acquisition> _acquisitions = new List<Acquisition>();
         private readonly List<AcquireResult> _reconciliations = new List<AcquireResult>();
         private readonly TimeProvider _time;
+        //◆ finite fixture admission, not a shipping profile.
+        private readonly SourceReadAdmissionLimits _readLimits = new SourceReadAdmissionLimits(4,
+            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
         private bool _ownsRoot;
 
         private PublicationAliasPairSetup(TimeProvider time)
@@ -138,13 +141,71 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 
         internal EvidenceInventoryOffer Inventory(ExecutionBinding original, long liveEpoch)
         {
-            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, _time),
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, _time, _readLimits),
                 new FrozenEmptyHistory(original, liveEpoch), Writer.WriteTail, new NoPayloadQualification());
         }
 
         internal SealedReviewBundlesOffer Publication(IEvidenceRead evidence)
         {
-            return SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time), evidence, Writer.WriteTail);
+            long publicationBytes = checked(5 * _readLimits.MaxStateBytesPerRead + 2L * 1024 * 1024
+                + 2048 * 16 + 5 * 81920 + 65536 + 16L * PublicationRoot.Length);
+            return SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time,
+                new PublicationReadAdmissionLimits(2, 8L * 1024 * 1024, 16L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2)),
+                new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024),
+                _readLimits.MaxStateBytesPerRead, 1, publicationBytes, publicationBytes, 16), evidence, Writer.WriteTail);
+        }
+
+        //◆ One bounded conversation per read under its one original cut: Scanning continues, every other answer
+        //◆  returns as itself, and the issued cursor is released.
+        internal SourceAnswer OpenSource(IEvidenceRead read, ExecutionBinding binding, string manifestDigest)
+        {
+            SourceReadCursor cursor = null; MonotonicCut cut = Cut();
+            try
+            {
+                for (int call = 0; call < 128; call++)
+                {
+                    SourceAnswer answer = read.OpenSource(new OpenSourceRequest(binding, manifestDigest,
+                        new SourceReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer == null || answer.Status != SourceStatus.Scanning) return answer;
+                }
+                throw new InvalidOperationException("Source opening failed to finish.");
+            }
+            finally { read.ReleaseSourceRead(cursor); }
+        }
+
+        internal PublicationAnswer ReadPublication(IPublicationRead read, ExecutionBinding binding)
+        {
+            PublicationReadCursor cursor = null; MonotonicCut cut = Cut();
+            try
+            {
+                for (int call = 0; call < 128; call++)
+                {
+                    PublicationAnswer answer = read.ReadPublication(new ReadPublicationRequest(binding,
+                        new PublicationReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer == null || answer.Status != PublicationReadStatus.Scanning) return answer;
+                }
+                throw new InvalidOperationException("Publication qualification failed to finish.");
+            }
+            finally { read.ReleasePublicationRead(cursor); }
+        }
+
+        internal FoundationAnswer ReadFoundation(IPublicationRead read, ExecutionBinding binding)
+        {
+            PublicationReadCursor cursor = null; MonotonicCut cut = Cut();
+            try
+            {
+                for (int call = 0; call < 128; call++)
+                {
+                    FoundationAnswer answer = read.ReadFoundation(new ReadPublicationRequest(binding,
+                        new PublicationReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer == null || answer.Status != PublicationReadStatus.Scanning) return answer;
+                }
+                throw new InvalidOperationException("Foundation qualification failed to finish.");
+            }
+            finally { read.ReleasePublicationRead(cursor); }
         }
 
         //◆ Whole actual source-root files, with no knowledge of inventory framing or private filenames.
@@ -170,7 +231,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
         //◆  and proves no ER/qualification join; the actual inventory owns and persists its seal unchanged.
         private sealed class FrozenEmptyHistory : IExecutionRead
         {
-            private readonly ExecutionSnapshot _snapshot;
+            private readonly ExecutionHistoryPin _pin;
+            private readonly ExecutionSummary _summary;
             internal FrozenEmptyHistory(ExecutionBinding binding, long liveEpoch)
             {
                 var observed = new ObservationTime("alias-history-clock", false, 0, 1, Disposition.Unavailable,
@@ -180,13 +242,24 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                     new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
                     null, observed, 1, "meaning-alias", liveEpoch);
                 var terminal = new TerminalSnapshot("normal-end", TerminalOutcome.Succeeded, 0, 2, observed, null);
-                _snapshot = new ExecutionSnapshot(activation, 3, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty,
-                    terminal, new CommandRecordingClosure(3, observed));
+                _pin = new ExecutionHistoryPin(binding, 3, 384, new string('a', 64));
+                _summary = new ExecutionSummary(activation, terminal, new CommandRecordingClosure(3, observed), 0, 0, 0, null, false);
             }
             public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
             {
-                return new ReadExecutionResult(ReadExecutionStatus.Found, _snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+                if (request.Selection.Kind == ExecutionReadKind.Summary)
+                    return new ReadExecutionResult(new ExecutionReadPage(_pin, request.Selection, _summary));
+                if (request.Selection.Kind == ExecutionReadKind.CommandsPage)
+                    return new ReadExecutionResult(new ExecutionReadPage(_pin, request.Selection,
+                        new CommandReadPage(ImmutableArray<CommandFact>.Empty, ExecutionPageEnd.Complete, null)));
+                if (request.Selection.Kind == ExecutionReadKind.LifecyclePage)
+                    return new ReadExecutionResult(new ExecutionReadPage(_pin, request.Selection,
+                        new LifecycleReadPage(ImmutableArray<LifecycleFact>.Empty, ExecutionPageEnd.Complete, null)));
+                throw new InvalidOperationException("empty history selection not scripted");
             }
+
+            //◆ this substitute admits no cursor or retained read state.
+            public void ReleaseRead(ExecutionReadCursor cursor) { }
         }
     }
 }

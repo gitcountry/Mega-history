@@ -34,7 +34,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.True(pair.AwaitRecordedSamples(2), "two actual sampler ticks did not reach the inventory within the original execution cut");
 
                 Assert.Equal(RetireCaptureStatus.Retired, pair.Retire().Status);
-                EvidenceSnapshot record = pair.ReadFresh();
+                InventoryRecordRead record = pair.ReadFresh();
                 var stored = pair.ReadFreshSeries(record.Series);
                 var produced = pair.ProducedSamples;
                 Assert.True(produced.Length >= 2);
@@ -123,7 +123,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(BoundaryStatus.WindowDelivered, ended.Status);
                 Assert.Equal(RetireCaptureStatus.Retired, retired.Status);
                 Assert.Equal(1, retired.WindowsTransferred);
-                EvidenceSnapshot record = pair.Read();
+                InventoryRecordRead record = pair.Read();
                 JobSummary job = Assert.Single(record.Jobs);
                 Assert.Equal(ended.Job.JobId, job.Job.JobId);
                 Assert.Equal(TriggerId("Command", "cmd-a"), job.Job.TriggerId);
@@ -131,7 +131,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 JobWindow window = Assert.Single(job.Windows);
                 Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
                 Assert.Equal(4, record.Items.Length);
-                Assert.All(record.Items, i => Assert.Contains(i.Uses, u => u.Role == ItemRole.VideoInput && u.WindowId == window.WindowId));
+                Assert.All(record.Items, i => Assert.Contains(record.UsesOf(i), u => u.Role == ItemRole.VideoInput && u.WindowId == window.WindowId));
                 Assert.Equal(2, record.Producers.Length);
                 Assert.All(record.Producers, p => Assert.Equal(ProducerStanding.Retired, p.Standing));
                 Assert.All(record.Producers, p => Assert.Equal(GrantPurpose.Live, p.RetiredBy));
@@ -150,7 +150,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 Assert.Equal(RetireCaptureStatus.Retired, retired.Status);
                 Assert.Equal(1, retired.WindowsUnresolved);
-                EvidenceSnapshot record = pair.Read();
+                InventoryRecordRead record = pair.Read();
                 Assert.Empty(record.Jobs);
                 Assert.Empty(record.Items);
                 Assert.Empty(record.Gaps);
@@ -171,11 +171,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 Assert.Equal(BoundaryStatus.Released, pair.Boundary(verified, BoundaryPhase.EndSucceeded, null, 13.5, true).Status);
 
-                EvidenceSnapshot record = pair.Read();
+                InventoryRecordRead record = pair.Read();
                 ItemSummary still = Assert.Single(record.Items);
                 Assert.Equal(EvidenceSourceKind.BrowserFrames, still.Producer.Source);
                 Assert.Equal(At(13).SourceTick, still.Occurrence.Captured.SourceTick);
-                ItemUse use = Assert.Single(still.Uses);
+                ItemUse use = Assert.Single(record.UsesOf(still));
                 Assert.Equal(ItemRole.AdmittedStill, use.Role);
                 Assert.Equal("cmd-s", use.Command.AdmissionId);
                 Assert.Equal(EvidenceRequirement.Optional, use.Requirement);
@@ -196,7 +196,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(BoundaryStatus.WindowDelivered, pair.Boundary(first, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 13.5, false).Status);
                 Assert.Equal(BoundaryStatus.WindowAbandoned, pair.Boundary(second, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 14, false).Status);
 
-                EvidenceSnapshot record = pair.Read();
+                InventoryRecordRead record = pair.Read();
                 JobSummary accepted = Assert.Single(record.Jobs);
                 string expected = ValueDigest.Of(ImmutableArray.Create(ExecutionId.ToLowerInvariant(), "capture-use", "FailureVideo", "cmd-b", "BlockingFailure"));
                 JobWindow acceptedWindow = Assert.Single(accepted.Windows);

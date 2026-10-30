@@ -27,6 +27,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly ScriptedFrameStream _frames = new ScriptedFrameStream();
         private readonly LiveWriterAuthority _authority = new LiveWriterAuthority();
         private readonly PolicyTerms _terms = CaptureValues.Terms(1000000, 16, CaptureValues.Series);
+        //◆ finite fixture admission, not a shipping profile.
+        private readonly SourceReadAdmissionLimits _readLimits = new SourceReadAdmissionLimits(4,
+            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
         private readonly string _root;
         private readonly ExecutionBinding _binding;
         private readonly WriterGrant _grant;
@@ -72,7 +75,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private MonotonicCut Cut() { return new MonotonicCut(_time.GetTimestamp(), TimeSpan.FromSeconds(30)); }
         private EvidenceInventoryOffer ComposeInventory()
         {
-            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_binding.Root, _time), new FrozenExecutionHistory(_binding, _terms), _authority, _qualifier.Qualification);
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_binding.Root, _time, _readLimits), new FrozenExecutionHistory(_binding, _terms), _authority, _qualifier.Qualification);
         }
 
         internal CaptureAnswer Start()
@@ -117,11 +120,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return answer;
         }
 
-        internal EvidenceSnapshot ReadFresh()
+        internal InventoryRecordRead ReadFresh()
         {
-            EvidenceAnswer answer = ComposeInventory().Read.ReadEvidence(new ReadEvidenceRequest(_binding, null, Cut()), CancellationToken.None);
-            if (answer == null || answer.Status != EvidenceReadStatus.Found) throw new InvalidOperationException("the fresh inventory did not read its record");
-            return answer.Snapshot;
+            return InventoryRecordRead.Of(ComposeInventory().Read, _binding, Cut());
         }
         internal ImmutableArray<MachineSample> ReadFreshSeries(SampleSeriesReference expected)
         {

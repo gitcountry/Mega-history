@@ -36,7 +36,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             PreAcquireCase.Require(ReferenceEquals(request.Grant, _authority.Grant), "foreign local handoff grant");
             lock (_gate)
                 if (_handoff != null) return new LiveHandoffAnswer(LiveHandoffStatus.HandoffBound, _handoff, ImmutableArray<HandoffBlocker>.Empty);
-            ExecutionSnapshot view = _record.Snapshot();
+            PreAcquireRecord.View view = _record.Snapshot();
             PreAcquireCase.Require(view.Terminal != null && view.RecordingClosure != null && Cleanup(view) && Delivery(view), "handoff before recorded prerequisites");
             if (!Available)
             {
@@ -48,7 +48,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             {
                 if (_handoff == null)
                 {
-                    _handoff = new Handoff(view.Terminal.Identity, 0, ImmutableArray<OwedWork>.Empty, view.Revision + 1, request.Grant.Epoch);
+                    _handoff = new Handoff(view.Terminal.Identity, 0, view.Revision + 1, request.Grant.Epoch);
                     _boundOrder = _order.Next();
                 }
                 return new LiveHandoffAnswer(LiveHandoffStatus.HandoffBound, _handoff, ImmutableArray<HandoffBlocker>.Empty);
@@ -62,7 +62,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             CutEnd end = PreAcquireCase.End(request.Cut, cancellation);
             if (end != CutEnd.None) return new SettlementAnswer(end == CutEnd.Expired ? SettlementStatus.Expired : SettlementStatus.Cancelled, SettlementBasis.None, ImmutableArray<SettlementBlocker>.Empty);
             PreAcquireCase.Require(Earlier != null && PreAcquireCase.Same(request.Execution, Earlier.Record.Binding), "unarranged predecessor record");
-            ExecutionSnapshot view = Earlier.Record.Snapshot();
+            PreAcquireRecord.View view = Earlier.Record.Snapshot();
             PreAcquireCase.Require(view.Activation != null, "missing activation branch not arranged");
             if (view.Terminal == null) return Owed(SettlementBlocker.TerminalNotDurable);
             if (!string.IsNullOrEmpty(request.ExpectedTerminalIdentity) && request.ExpectedTerminalIdentity != view.Terminal.Identity) return Owed(SettlementBlocker.TerminalMismatch);
@@ -73,8 +73,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return new SettlementAnswer(SettlementStatus.Settled, SettlementBasis.Discharged, ImmutableArray<SettlementBlocker>.Empty);
         }
 
-        private static bool Cleanup(ExecutionSnapshot view) { return view.Events.Any(x => x.Kind == LifecycleFactKind.Cleanup && x.Effect == ObservedEffect.Observed); }
-        private static bool Delivery(ExecutionSnapshot view) { return view.Events.Any(x => x.Kind == LifecycleFactKind.TerminalDelivery && (x.Delivery == TerminalDeliveryStanding.Delivered || x.Delivery == TerminalDeliveryStanding.Undeliverable)); }
+        private static bool Cleanup(PreAcquireRecord.View view) { return view.Events.Any(x => x.Kind == LifecycleFactKind.Cleanup && x.Effect == ObservedEffect.Observed); }
+        private static bool Delivery(PreAcquireRecord.View view) { return view.Events.Any(x => x.Kind == LifecycleFactKind.TerminalDelivery && (x.Delivery == TerminalDeliveryStanding.Delivered || x.Delivery == TerminalDeliveryStanding.Undeliverable)); }
         private static SettlementAnswer Owed(SettlementBlocker blocker) { return new SettlementAnswer(SettlementStatus.Owed, SettlementBasis.None, ImmutableArray.Create(blocker)); }
         public KickAnswer Kick(KickRequest request)
         {

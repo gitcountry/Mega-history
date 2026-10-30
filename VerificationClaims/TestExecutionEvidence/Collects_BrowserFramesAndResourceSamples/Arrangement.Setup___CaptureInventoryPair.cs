@@ -26,6 +26,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     {
         private readonly EvidenceBytesOffer _qualifier;
         private readonly IQualificationRetirement _retirement;
+        //◆ finite fixture admission, not a shipping profile.
+        private readonly SourceReadAdmissionLimits _readLimits = new SourceReadAdmissionLimits(4,
+            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
         private bool _retainRoot;
 
         internal CaptureInventoryPair(PolicyTerms terms) : this(terms, null)
@@ -45,7 +48,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var authority = new LiveWriterAuthority();
                 _qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(RootPath, TimeProvider.System));
                 _retirement = arrangeRetirement == null ? _qualifier.Retirement : arrangeRetirement(_qualifier.Retirement);
-                Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Binding.Root, TimeProvider.System), new FrozenExecutionHistory(Binding, terms), authority, _qualifier.Qualification);
+                Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Binding.Root, TimeProvider.System, _readLimits), new FrozenExecutionHistory(Binding, terms), authority, _qualifier.Qualification);
                 var record = new FrozenExecutionRecord(terms, Binding);
                 var options = new BrowserFramesAndResourceSamplesOptions(TemporaryRoot, TimeProvider.System);
                 Control = BrowserFramesAndResourceSamplesBox.Create(options, Inventory.Intake, Inventory.Jobs, Stream, new UncalledHostObservation(), new UncalledOwnedProcesses(), record, authority, authority);
@@ -89,11 +92,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         //◆ the inventory's own current record of this execution, read through its public read offer.
-        internal EvidenceSnapshot Read()
+        internal InventoryRecordRead Read()
         {
-            EvidenceAnswer answer = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(Binding, null, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30))), CancellationToken.None);
-            if (answer == null || answer.Status != EvidenceReadStatus.Found) throw new InvalidOperationException("the inventory's record was not read: " + (answer == null ? "no answer" : answer.Status.ToString()));
-            return answer.Snapshot;
+            return InventoryRecordRead.Of(Inventory.Read, Binding, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)));
         }
 
         internal bool TemporaryFilesRemain()
