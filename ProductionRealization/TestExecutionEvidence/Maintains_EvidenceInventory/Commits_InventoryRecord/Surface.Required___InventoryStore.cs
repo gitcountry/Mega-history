@@ -21,6 +21,25 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     {
         InventoryHeadRead ReadHead(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] at most maxBytes raw bytes from any offset within the observed committed head; no whole-frame
+        //   minimum, byte past EndOffset, repair or integrity claim. Head is a trusted ReadHead observation, never a
+        //   caller-authored pin. Bounds/cut precede allocation; NextOffset advances only by the returned bytes.
+        InventoryRegion ReadBytes(ExecutionBinding binding, InventoryHead head, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] frame-chain progress at this trusted observed head; no open native handle. Context identity
+        //   creation joins under the original cut; null carries no context and the caller classifies its ended cut.
+        //   The caller reserves its context/input/returned metadata graphs until Close acknowledges reclamation.
+        //   A frame/hash conclusion is not body/binding/fold qualification or a usable inventory/source fact.
+        IInventoryFrameScan BeginFrameScan(ExecutionBinding binding, InventoryHead head, MonotonicCut cut,
+            CancellationToken cancellation);
+
+        // [Constraint] managed-only structural/body/chain traversal at a trusted observed head. Provisional typed
+        //   rows are not qualified fold/census facts. The committer completes the original fold laws, including
+        //   duplicate append identities, before exposing facts or absence. Admission stays held through Close.
+        IInventoryRowScan BeginRowScan(ExecutionBinding binding, InventoryHead head, long maxStateBytes,
+            long maxDecodedRowBytes, MonotonicCut cut, CancellationToken cancellation);
+
         // [Constraint] whole frames of the committed region from `fromOffset` (a frame boundary) up to head.EndOffset:
         //   at least one, then more while `maxBytes` allows; never a byte past EndOffset. Each frame's length is
         //   admitted against head.EndOffset before its bytes are allocated.
@@ -34,6 +53,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   not answer Valid, or another frame, is NotSubmitted before any native step.
         InventoryCommit Commit(WriterGrant grant, ExecutionBinding binding, InventoryHead expected, byte[] frame, MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] bounded streamed replacement for a seal frame, not a whole SourceManifest adapter. The
+        // caller qualifies/stamps the exact original census and emits every declared row in canonical order. The
+        // returned context owns only its body temporary, native control/hash buffers and write tail; maxStateBytes
+        // is reserved by the caller through actual Complete/Close. Failure is present only when no context returned.
+        IInventorySealWrite BeginSeal(WriterGrant grant, ExecutionBinding binding, InventoryHead expected,
+            long retirementHeaders, long maxStateBytes, MonotonicCut cut, CancellationToken cancellation,
+            out InventoryCommitStatus? failure);
+
         // [Constraint] the payload file named `generation` holds exactly `bytes` (InventoryCommitter's own qualified
         //   snapshot) once Committed: written to an owned temporary, flushed, then renamed over the name, so the name
         //   is published only when the bytes are established. A temporary left by a lapse or failure is removed by
@@ -46,6 +73,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         // [Constraint] at most `maxBytes` bytes from `offset`, with the file's whole length. Absent only when a read
         //   beneath this store's existing root established that no such payload file exists.
         StoredPayload ReadPayload(ExecutionBinding binding, string generation, long offset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] hashes the complete original payload through the same bytes from which it copies a bounded
+        //   page. Found follows exact whole length/digest qualification, including after an early page match. The
+        //   caller holds the stated shared allowance until actual native work and reply assembly join; Capacity is
+        //   temporary pressure, never missing/corrupt payload. No whole payload buffer or open handle escapes.
+        StoredPayloadPage ReadVerifiedPayload(ExecutionBinding binding, EvidenceReference item, long offset,
+            long maxBytes, long maxStateBytes, long maxDecodedRowBytes, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Copies the producer's scratch file into this record's storage and re-hashes the copy:
         //   Committed only when its length and SHA-256 equal `expected` (the binding qualification checked before the
@@ -68,6 +102,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   the seal step to find leftovers of a crashed process. Not a scan of any other path.
         StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] bounded form of the same owned-directory listing: zero/one canonical filename, the first
+        // ordinal name strictly after `after`. No whole-directory array or retained enumerator. Read+Empty means
+        // this complete enumeration found no later name; unavailable/capacity never authorizes any removal.
+        StoredWrites ListWrites(ExecutionBinding binding, string after, long maxStateBytes,
+            MonotonicCut cut, CancellationToken cancellation);
+
         // [Constraint] appends one series record past the accepted series end, under the grant's write tail: it
         //   re-reads the published head and acts only when that is `expected` (otherwise Conflict, or the head's own
         //   Corrupt, Foreign or Incompatible); a series file shorter than `acceptedEnd`, or missing while it is
@@ -84,6 +124,23 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   against `end` before its bytes are allocated. Absent only when no series file exists beneath this store's
         //   existing root; a file shorter than `end` or a header that is not a record's is Corrupt. Reads never repair.
         StoredSeries ReadSeries(ExecutionBinding binding, long end, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] raw bytes only, at most maxBytes and the native read step, at any offset in the trusted pinned
+        //   series end, or a subregion proved not to exceed that original accepted upper end. No record minimum,
+        //   byte past end, repair or integrity conclusion. The file's whole length is checked against this required
+        //   region end before allocation; a shorter required region is Corrupt, absence remains Absent. An older
+        //   pinned prefix need not require later bytes; its caller still validates its whole count/digest/revision.
+        StoredSeriesRegion ReadSeriesBytes(ExecutionBinding binding, long end, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] one page from a qualified original series pin. Reads/hashes the whole named prefix through
+        //   that pin before returning samples; body decoding and hashing consume the same original bytes. No whole
+        //   batch materialization. The caller holds maxStateBytes admission until this synchronous call returns;
+        //   encoded buffers, decoding overlap and the complete returned nested sample graph fit it. Capacity is
+        //   temporary admission failure, never a storage/absence conclusion. A live pin requires the exact end.
+        StoredSeriesPage ReadSeriesPage(ExecutionBinding binding, long end, SampleSeriesReference pinned,
+            bool requireEnd, long fromIndex, int maxItems, long maxStateBytes, long maxDecodedRowBytes,
+            MonotonicCut cut, CancellationToken cancellation, SeriesBatchQuery batch = null);
     }
 
     // [Constraint] Found carries a valid head of the binding. Absent only when this store's root is observed to be a
@@ -163,6 +220,34 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal long NextOffset { get; }
     }
 
+    internal sealed class StoredSeriesRegion
+    {
+        internal StoredSeriesRegion(StoredSeriesStatus status, byte[] content, long nextOffset)
+        { Status = status; Content = content; NextOffset = nextOffset; }
+        internal StoredSeriesStatus Status { get; }
+        internal byte[] Content { get; }
+        internal long NextOffset { get; }
+    }
+
+    internal enum StoredSeriesPageStatus { Found, Absent, Corrupt, Unavailable, Expired, Cancelled, Capacity }
+
+    internal sealed class StoredSeriesPage
+    {
+        internal StoredSeriesPage(StoredSeriesPageStatus status,
+            ImmutableArray<Mega.TestExecution.Observes_HostMachine.MachineSample> samples, long total,
+            bool exhausted, long retainedBytes, long peakBytes, SeriesBatchMatch batch = null, long? batches = null)
+        { Status = status; Samples = samples; Total = total; Exhausted = exhausted;
+            RetainedBytes = retainedBytes; PeakBytes = peakBytes; Batch = batch; Batches = batches; }
+        internal StoredSeriesPageStatus Status { get; }
+        internal ImmutableArray<Mega.TestExecution.Observes_HostMachine.MachineSample> Samples { get; }
+        internal long Total { get; }
+        internal bool Exhausted { get; }
+        internal long RetainedBytes { get; }
+        internal long PeakBytes { get; }
+        internal SeriesBatchMatch Batch { get; }
+        internal long? Batches { get; }
+    }
+
     internal enum StoredPayloadStatus { Read, Absent, Unavailable, Expired }
 
     internal sealed class StoredPayload
@@ -171,5 +256,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal StoredPayloadStatus Status { get; }
         internal byte[] Bytes { get; }
         internal long TotalLength { get; }
+    }
+
+    internal enum StoredPayloadPageStatus { Found, Absent, Mismatch, Unavailable, Expired, Cancelled, Capacity }
+    internal sealed class StoredPayloadPage
+    {
+        internal StoredPayloadPage(StoredPayloadPageStatus status, ImmutableArray<byte> bytes)
+        { Status = status; Bytes = bytes; }
+        internal StoredPayloadPageStatus Status { get; }
+        internal ImmutableArray<byte> Bytes { get; }
     }
 }
