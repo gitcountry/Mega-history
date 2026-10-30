@@ -1,6 +1,6 @@
-//◆ One inventory record read through the public bounded selections: the summary's pin, then the complete producer,
-//◆  item, gap and job ledgers and each item's complete use list at that same pin, so a Pair's assertions keep judging
-//◆  one prefix.
+//◆ The inventory's summary series and pin, then the complete producer, item, gap and job ledgers and each item's
+//◆  complete use list at that same pin, read through the public bounded selections, so a Pair's assertions keep judging
+//◆  one prefix. Not the whole inventory: no open-cleanup ledger, stage, handoff, completeness or payload.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,14 +11,14 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    //◆ a final answer other than Ready, a missing or changed pin, or a missing ledger throws; none becomes an
-    //◆  empty row list. Every issued cursor is released. The finite call count contains a broken arrangement and
-    //◆  is no product row limit.
-    internal sealed class InventoryRecordRead
+    //◆ a final answer other than Ready, a missing, changed or other-binding pin, or a missing ledger throws; none
+    //◆  becomes an empty row list. Every issued cursor is released. The finite call count contains a broken arrangement
+    //◆  and is no product row limit.
+    internal sealed class PinnedInventoryLedgers
     {
         private readonly Dictionary<ItemSummary, ImmutableArray<ItemUse>> _uses = new Dictionary<ItemSummary, ImmutableArray<ItemUse>>();
 
-        private InventoryRecordRead() { }
+        private PinnedInventoryLedgers() { }
 
         internal SampleSeriesReference Series { get; private set; }
         internal ImmutableArray<ProducerSummary> Producers { get; private set; }
@@ -28,23 +28,23 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal ImmutableArray<ItemUse> UsesOf(ItemSummary item) { return _uses[item]; }
 
-        internal static InventoryRecordRead Of(IEvidenceRead read, ExecutionBinding binding, MonotonicCut cut)
+        internal static PinnedInventoryLedgers ReadFrom(IEvidenceRead read, ExecutionBinding binding, MonotonicCut cut)
         {
-            var record = new InventoryRecordRead();
+            var ledgers = new PinnedInventoryLedgers();
             InventoryReadPin pin = null;
             Pages(read, binding, EvidenceReadSelection.ForSummary(), null, cut, page =>
             {
                 if (page.Summary == null) throw new InvalidOperationException("the inventory's summary was missing");
-                record.Series = page.Summary.Series;
+                ledgers.Series = page.Summary.Series;
                 if (pin == null) pin = page.Pin;
             });
-            record.Producers = Rows(read, binding, EvidenceReadSelection.ForProducers(), page => page.Producers, pin, cut);
-            record.Items = Rows(read, binding, EvidenceReadSelection.ForItems(), page => page.Items, pin, cut);
-            record.Gaps = Rows(read, binding, EvidenceReadSelection.ForGaps(), page => page.Gaps, pin, cut);
-            record.Jobs = Rows(read, binding, EvidenceReadSelection.ForJobs(), page => page.Jobs, pin, cut);
-            foreach (ItemSummary item in record.Items)
-                record._uses.Add(item, Rows(read, binding, EvidenceReadSelection.ForItemUses(item.Item), page => page.ItemUses, pin, cut));
-            return record;
+            ledgers.Producers = Rows(read, binding, EvidenceReadSelection.ForProducers(), page => page.Producers, pin, cut);
+            ledgers.Items = Rows(read, binding, EvidenceReadSelection.ForItems(), page => page.Items, pin, cut);
+            ledgers.Gaps = Rows(read, binding, EvidenceReadSelection.ForGaps(), page => page.Gaps, pin, cut);
+            ledgers.Jobs = Rows(read, binding, EvidenceReadSelection.ForJobs(), page => page.Jobs, pin, cut);
+            foreach (ItemSummary item in ledgers.Items)
+                ledgers._uses.Add(item, Rows(read, binding, EvidenceReadSelection.ForItemUses(item.Item), page => page.ItemUses, pin, cut));
+            return ledgers;
         }
 
         private static ImmutableArray<T> Rows<T>(IEvidenceRead read, ExecutionBinding binding, EvidenceReadSelection selection,
@@ -81,19 +81,17 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                         continue;
                     }
                     if (answer == null || answer.Status != EvidenceReadStatus.Ready || answer.Page == null)
-                        throw new InvalidOperationException("the inventory's record was not read: " + (answer == null ? "no answer" : answer.Status + "/" + answer.Issue));
+                        throw new InvalidOperationException("the inventory was not read: " + (answer == null ? "no answer" : answer.Status + "/" + answer.Issue));
                     EvidenceReadPage page = answer.Page;
-                    //◆ a first pin has nothing to match yet; the store's Expectation judges it on the next selection,
-                    //◆  which Of always makes. A reader that ignores its expectation would not be caught here.
-                    if (page.Pin == null || pin != null && !SamePin(pin, page.Pin))
-                        throw new InvalidOperationException("the inventory's " + selection.Kind + " page had a missing or changed pin");
+                    if (page.Pin == null || (pin == null ? !SameBinding(binding, page.Pin.Binding) : !SamePin(pin, page.Pin)))
+                        throw new InvalidOperationException("the inventory's " + selection.Kind + " page had a missing, changed or other-binding pin");
                     if (pin == null) pin = page.Pin;
                     observe(page);
                     if (page.End == SourcePageEnd.Complete) return;
                     if (page.Continuation == null) throw new InvalidOperationException("the inventory's " + selection.Kind + " page did not continue");
                     cursor = page.Continuation;
                 }
-                throw new InvalidOperationException("the inventory's finite record did not finish within 256 calls");
+                throw new InvalidOperationException("the inventory's finite read did not finish within 256 calls");
             }
             catch (Exception failure) { primary = failure; throw; }
             finally
@@ -102,17 +100,22 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 foreach (EvidenceReadCursor token in issued)
                     try { read.ReleaseEvidenceRead(token); } catch (Exception error) { errors.Add(error); }
                 if (errors.Count != 0)
-                { if (primary != null) errors.Insert(0, primary); throw new AggregateException("record read cursor release failed", errors); }
+                { if (primary != null) errors.Insert(0, primary); throw new AggregateException("inventory read cursor release failed", errors); }
             }
         }
 
         //◆ the inventory's own pin identity: ExecutionId ignores ASCII letter case; every other field is exact.
         private static bool SamePin(InventoryReadPin a, InventoryReadPin b)
         {
-            return a.Binding != null && b.Binding != null && a.Binding.Root != null && b.Binding.Root != null
-                && a.Binding.Root.Identity == b.Binding.Root.Identity && SameExecution(a.Binding.ExecutionId, b.Binding.ExecutionId)
-                && a.Binding.ActivationId == b.Binding.ActivationId && a.Revision == b.Revision
+            return SameBinding(a.Binding, b.Binding) && a.Revision == b.Revision
                 && a.CommittedEndOffset == b.CommittedEndOffset && a.TailDigest == b.TailDigest;
+        }
+
+        private static bool SameBinding(ExecutionBinding a, ExecutionBinding b)
+        {
+            return a != null && b != null && a.Root != null && b.Root != null
+                && a.Root.Identity == b.Root.Identity && SameExecution(a.ExecutionId, b.ExecutionId)
+                && a.ActivationId == b.ActivationId;
         }
 
         private static bool SameExecution(string a, string b)

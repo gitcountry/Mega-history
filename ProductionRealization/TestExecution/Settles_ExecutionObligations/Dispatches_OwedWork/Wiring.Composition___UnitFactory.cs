@@ -13,9 +13,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     {
         public static void Create(IRecovery recovery, IInvocationRead invocations, IEvidenceRead evidence, IPublicationRead publication, IIndependentLaunch independentLaunch, string dispatchExclusionDirectory, WorkerLaunchTerms worker, TimeProvider time, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget, int dispatchWindowItems, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch)
         {
-            KickTenure tenure = new KickTenure(independentLaunch, worker, time);
-            kick = tenure;
-            kickRetirement = tenure;
+            WorkerKick workerKick = new WorkerKick(independentLaunch, worker, time);
+            kick = workerKick;
+            kickRetirement = workerKick;
             dispatch = new DispatchLoop(recovery, invocations, evidence, publication, new DispatchExclusion(dispatchExclusionDirectory, time), new DispatchRun(), new CensusTally(), time, inventoryPageBudget, inventoryWorkBudget, publicationWorkBudget, dispatchWindowItems);
         }
     }

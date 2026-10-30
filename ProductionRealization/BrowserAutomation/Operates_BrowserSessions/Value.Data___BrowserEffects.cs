@@ -46,7 +46,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //◆  conclusion is unestablished, whether or not a start was observed: a withdrawal or loss (EndedByLoss) after
     //◆  provider work may have begun, a generic unknown, or a failed start or closing reading; no success, loss or
     //◆  expiry is invented from an unreadable time. NotStarted: the record's issuance answer was not FreshIssued for
-    //◆  another reason (Issuance names it) and nothing was performed. Refused: Refusal says why; nothing was performed.
+    //◆  another reason (IssueAnswer names it) and nothing was performed. Refused: Refusal says why; nothing was
+    //◆  performed.
     public enum EffectStatus { Concluded, CompletionUnknown, NotStarted, Refused, Cancelled }
 
     //◆ open provider facts stay opaque to durable consumers. Chrome's version 1 HTTP kinds are
@@ -77,8 +78,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class EffectFacts
     {
-        public EffectFacts(EffectStatus status, ObjectiveResultKind? conclusion, bool deliveryObserved, bool completionObserved, string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<PollRecord> polls, ObservationTime started, ObservationTime ended, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
-        { Status = status; Conclusion = conclusion; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Started = started; Ended = ended; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
+        public EffectFacts(EffectStatus status, ObjectiveResultKind? conclusion, bool deliveryObserved, bool completionObserved, string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<PollRecord> polls, ObservationTime started, ObservationTime ended, BrowserRefusal refusal, IssueStatus? issueAnswer, EffectIssuance issued, long endedByLoss)
+        { Status = status; Conclusion = conclusion; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Started = started; Ended = ended; Refusal = refusal; IssueAnswer = issueAnswer; Issued = issued; EndedByLoss = endedByLoss; }
         public EffectStatus Status { get; }
         //◆ the operation's objective conclusion, decided once from its closing reading, elapsed first;
         //◆  null unless Concluded. Satisfied or matched within the cut: Succeeded. A provider failure, or the cut
@@ -118,7 +119,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public BrowserRefusal Refusal { get; }
         //◆ the record's answer to the browser's own issuance request (FreshIssued only when the effect
         //◆  could proceed); null when no issuance was asked, for a read-only verification or wait.
-        public IssueStatus? Issuance { get; }
+        public IssueStatus? IssueAnswer { get; }
         public EffectIssuance Issued { get; }
         //◆ the ReadBoundary sequence of the loss that ended one of this operation's own provider calls
         //◆  before its completion or observation concluded, established only from that call's own provider answer:
@@ -137,7 +138,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public MonotonicCut Cut { get; }
     }
 
-    public enum BrowserInterveneStatus { Observed, Failed, Unknown, NothingOutstanding }
+    public enum BrowserInterveneStatus { ClosedBeforeAdmission, Failed, Unknown, NothingOutstanding }
 
     public sealed class BrowserInterveneAnswer
     {

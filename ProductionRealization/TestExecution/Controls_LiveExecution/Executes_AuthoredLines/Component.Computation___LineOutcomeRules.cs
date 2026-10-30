@@ -104,7 +104,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆  reaches these rules: AuthoredLineProtocol holds that line Unanswered, as if its call had thrown.
         internal static LineConclusion OfEffect(AuthoredLine line, EffectFacts facts, string attempt, ObservationTime arrival)
         {
-            bool issued = attempt != null && facts.Issuance == IssueStatus.FreshIssued;
+            bool issued = attempt != null && facts.IssueAnswer == IssueStatus.FreshIssued;
             switch (facts.Status)
             {
                 case EffectStatus.Concluded:
@@ -133,7 +133,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal static LineConclusion OfEstablish(SessionAnswer answer, string attempt, ObservationTime arrival)
         {
-            bool issued = answer.Issuance == IssueStatus.FreshIssued;
+            bool issued = answer.IssueAnswer == IssueStatus.FreshIssued;
             string recorded = issued ? attempt : null;
             switch (answer.Status)
             {
@@ -155,7 +155,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal static LineConclusion OfEnd(SessionEndAnswer answer, SessionRef ended, string attempt, ObservationTime arrival)
         {
-            bool issued = answer.Issuance == IssueStatus.FreshIssued;
+            bool issued = answer.IssueAnswer == IssueStatus.FreshIssued;
             string recorded = issued ? attempt : null;
             switch (answer.Status)
             {

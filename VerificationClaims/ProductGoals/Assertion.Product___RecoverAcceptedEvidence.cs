@@ -318,7 +318,7 @@ namespace Mega.Tests.ProductGoals
 
                 Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == RecoveryWatch.Settled, run.Describe());
                 Assert.True(run.RecoveryExitCode == 0, run.Describe());
-                Assert.Contains("mega: recovery kick admission Enqueued", run.Output);
+                Assert.Contains("mega: recovery kick admission Admitted", run.Output);
                 Assert.Contains("mega: kick retired: finished attempts 1; last attempt disposition Launched, creation Created", run.Output);
                 Assert.DoesNotContain("mega: refused:", run.Output);
                 Assert.All(run.Members, member => Assert.True(member.State == "exited" || member.State == "gone", run.Describe()));

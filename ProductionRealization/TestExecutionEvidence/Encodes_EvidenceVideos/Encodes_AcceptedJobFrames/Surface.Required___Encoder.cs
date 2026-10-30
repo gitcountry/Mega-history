@@ -57,6 +57,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //◆  at or above the pause percent).
     internal interface IEncodeSession
     {
+        //◆ Reads the job's frame bytes as this slice needs them, through Maintains_EvidenceInventory's ReadPayload with
+        //◆  the job's binding; the job holds references only.
         EncodeSlice EncodeFor(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation);
         EncodeOutcome Finalize(MonotonicCut cut, CancellationToken cancellation);
         EncodeOutcome Abandon(MonotonicCut cut, CancellationToken cancellation);

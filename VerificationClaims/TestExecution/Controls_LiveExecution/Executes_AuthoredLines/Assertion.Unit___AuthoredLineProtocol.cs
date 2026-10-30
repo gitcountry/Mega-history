@@ -224,7 +224,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ImmutableArray.Create<DiagnosticEntry>(null, new DiagnosticEntry("mega.http.response.v1", "", 0, LineInputs.At(31)), new DiagnosticEntry(null, null, 19, null)) })
             {
                 SessionAnswer original = LineInputs.Established(LineInputs.Session(2), ImmutableArray<ProcessRef>.Empty, SessionStatus.Established, IssueStatus.FreshIssued, 0, true);
-                var answer = new SessionAnswer(original.Status, original.Session, original.Members, original.Capture, original.ProviderCode, original.Started, original.DeliveryObserved, original.CompletionObserved, original.Observed, original.Refusal, original.Issuance, original.Issued, original.EndedByLoss, entries, collection);
+                var answer = new SessionAnswer(original.Status, original.Session, original.Members, original.Capture, original.ProviderCode, original.Started, original.DeliveryObserved, original.CompletionObserved, original.Observed, original.Refusal, original.IssueAnswer, original.Issued, original.EndedByLoss, entries, collection);
                 var end = new SessionEndAnswer(SessionEndStatus.Ended, "closed", original.Started, true, true, original.Observed, BrowserRefusal.None, IssueStatus.FreshIssued, null, 0, entries, collection);
                 CommandObservations establish = LineOutcomeRules.OfEstablish(answer, LineInputs.At(1));
                 CommandObservations ending = LineOutcomeRules.OfEnd(end, original.Session, LineInputs.At(1));

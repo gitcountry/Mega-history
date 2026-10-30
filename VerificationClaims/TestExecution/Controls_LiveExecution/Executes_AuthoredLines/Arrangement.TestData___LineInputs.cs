@@ -73,12 +73,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         //◇ a full EffectFacts with every observation field distinct, so a mapping that drops, reorders or substitutes
         //◇  one is visible.
-        internal static EffectFacts Effect(EffectStatus status, ObjectiveResultKind? conclusion, IssueStatus? issuance, long endedByLoss, bool delivered, ObservationTime ended)
+        internal static EffectFacts Effect(EffectStatus status, ObjectiveResultKind? conclusion, IssueStatus? issueAnswer, long endedByLoss, bool delivered, ObservationTime ended)
         {
             var diagnostics = ImmutableArray.Create(new DiagnosticEntry("console", "bounded message", 17, At(1400)));
             var polls = ImmutableArray.Create(new PollRecord(0, false, At(1200)), new PollRecord(1, true, At(1300)));
-            EffectIssuance issued = issuance == IssueStatus.FreshIssued ? new EffectIssuance("issued-attempt", EffectReason.First, null, 9) : null;
-            return new EffectFacts(status, conclusion, delivered, true, "provider-7", Details(), diagnostics, DiagnosticsCollection.Interrupted, polls, At(1100), ended, BrowserRefusal.None, issuance, issued, endedByLoss);
+            EffectIssuance issued = issueAnswer == IssueStatus.FreshIssued ? new EffectIssuance("issued-attempt", EffectReason.First, null, 9) : null;
+            return new EffectFacts(status, conclusion, delivered, true, "provider-7", Details(), diagnostics, DiagnosticsCollection.Interrupted, polls, At(1100), ended, BrowserRefusal.None, issueAnswer, issued, endedByLoss);
         }
 
         internal static SessionRef Session(int occurrence)
@@ -91,14 +91,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new ProcessRef(pid, new DateTimeOffset(2026, 10, 25, 12, minute, 0, TimeSpan.Zero), Scope);
         }
 
-        internal static SessionAnswer Established(SessionRef session, ImmutableArray<ProcessRef> members, SessionStatus status, IssueStatus? issuance, long endedByLoss, bool delivered)
+        internal static SessionAnswer Established(SessionRef session, ImmutableArray<ProcessRef> members, SessionStatus status, IssueStatus? issueAnswer, long endedByLoss, bool delivered)
         {
-            return new SessionAnswer(status, session, members, CaptureAttachment.Attached, "open-code", At(1100), delivered, true, At(4000), BrowserRefusal.None, issuance, null, endedByLoss);
+            return new SessionAnswer(status, session, members, CaptureAttachment.Attached, "open-code", At(1100), delivered, true, At(4000), BrowserRefusal.None, issueAnswer, null, endedByLoss);
         }
 
-        internal static SessionEndAnswer Ended(SessionEndStatus status, IssueStatus? issuance)
+        internal static SessionEndAnswer Ended(SessionEndStatus status, IssueStatus? issueAnswer)
         {
-            return new SessionEndAnswer(status, "close-code", At(1100), true, true, At(2000), BrowserRefusal.None, issuance, null, 0);
+            return new SessionEndAnswer(status, "close-code", At(1100), true, true, At(2000), BrowserRefusal.None, issueAnswer, null, 0);
         }
     }
 }

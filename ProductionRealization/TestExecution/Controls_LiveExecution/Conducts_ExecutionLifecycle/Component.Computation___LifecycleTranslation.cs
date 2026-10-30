@@ -244,15 +244,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Intervene's answer in StopStanding's declared vocabulary: Observed, Failed or Unknown as answered; Requested
-        //◆  for NothingOutstanding; Unknown when there is no answer (Intervene threw or answered nothing), since a
-        //◆  request was not established.
+        //◆ Intervene's answer in StopStanding's declared vocabulary: ClosedBeforeAdmission as Observed, Failed and
+        //◆  Unknown as answered; Requested for NothingOutstanding; Unknown when there is no answer (Intervene threw or
+        //◆  answered nothing), since a request was not established.
         internal static StopStanding Stop(BrowserInterveneAnswer answer)
         {
             if (answer == null) return StopStanding.Unknown;
             switch (answer.Status)
             {
-                case BrowserInterveneStatus.Observed: return StopStanding.Observed;
+                case BrowserInterveneStatus.ClosedBeforeAdmission: return StopStanding.Observed;
                 case BrowserInterveneStatus.Failed: return StopStanding.Failed;
                 case BrowserInterveneStatus.Unknown: return StopStanding.Unknown;
                 default: return StopStanding.Requested;
@@ -263,7 +263,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             switch (status)
             {
-                case BrowserInterveneStatus.Observed: return ObservedEffect.Observed;
+                case BrowserInterveneStatus.ClosedBeforeAdmission: return ObservedEffect.Observed;
                 case BrowserInterveneStatus.Failed: return ObservedEffect.Failed;
                 case BrowserInterveneStatus.Unknown: return ObservedEffect.Unknown;
                 default: return ObservedEffect.None;

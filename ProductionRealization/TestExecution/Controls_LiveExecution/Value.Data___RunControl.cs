@@ -226,7 +226,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
     //◆ Requested: a bounded intervention was requested and no successful stop was established, also when
     //◆  no operation was outstanding to stop; it is a coarse summary, so a consumer needing the intervention's own
     //◆  answer reads that answer's contract, never reconstructs it from Requested. Observed, Failed and Unknown state
-    //◆  the intervention's observed outcome.
+    //◆  the intervention's observed outcome; Observed may be a dispatch prevented before admission and never says a
+    //◆  running provider stopped.
     public enum StopStanding { Requested, Observed, Failed, Unknown }
 
     //◆ what the deadline path can say without storage: the lapse, the intervention so far, and whether the

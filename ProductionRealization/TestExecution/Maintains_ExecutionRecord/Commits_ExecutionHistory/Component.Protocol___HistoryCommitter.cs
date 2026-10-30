@@ -114,7 +114,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 ClassificationDecision classification = _classification.Classify(request.Meaning);
                 if (!classification.Accepted) return new AdmitResult(AdmitStatus.Refused, null, RefusalExplanation.Invalid);
                 CommandDecision decision = _commands.Admit(loaded.Decision.Commands(), new CutView(record.Terminal != null), request.Meaning, classification.Classification, request.Started);
-                if (decision.Kind == DecisionKind.NoChange) return new AdmitResult(Own(loaded, decision.Existing.Revision) ? AdmitStatus.Accepted : AdmitStatus.Existing, decision.Existing.Admission, RefusalExplanation.None);
+                if (decision.Kind == DecisionKind.NoChange) return new AdmitResult(TakeOwnSettlement(loaded, decision.Existing.Revision) ? AdmitStatus.Accepted : AdmitStatus.Existing, decision.Existing.Admission, RefusalExplanation.None);
                 if (decision.Kind != DecisionKind.Proposed) return new AdmitResult(AdmitStatus.Refused, null, decision.Refusal);
                 long revision = record.Revision + 1;
                 CommandFact proposed = decision.Proposal.Replacement;
@@ -128,7 +128,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         }
 
         //◆ FreshIssued only for a committed issuance of this attempt. On the rule's NoChange, an existing result is
-        //◆  ExistingResult and an issuance committed earlier (or an uncertainty) is UncertainIssued, never a second
+        //◆  ExistingResult and an issuance committed earlier (or an uncertainty) is ExistingIssuance, never a second
         //◆  permission. The read-back of this process's own unestablished issuance of exactly this attempt, still
         //◆  without result or uncertainty, answers FreshIssued: no FreshIssued was answered for it before.
         public IssueResult AuthorizeEffect(IssueRequest request, CancellationToken cancellation)
@@ -148,7 +148,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     CommandFact existing = decision.Existing;
                     if (existing.Result != null) return new IssueResult(IssueStatus.ExistingResult, existing.Issuance, existing, RefusalExplanation.None);
                     bool ownIssuance = Settles(loaded, existing.Revision) && existing.Issuance != null && string.Equals(existing.Issuance.AttemptId, request.AttemptId) && existing.Uncertainty == UncertaintyKind.None;
-                    if (!ownIssuance) return new IssueResult(IssueStatus.UncertainIssued, existing.Issuance, existing, RefusalExplanation.None);
+                    if (!ownIssuance) return new IssueResult(IssueStatus.ExistingIssuance, existing.Issuance, existing, RefusalExplanation.None);
                     //◆ a new effect permission from a settlement: the presented grant is admitted by the
                     //◆  real write tail, then the original cut and withdrawal decide, and only then is the entry
                     //◆  consumed. A refused grant or an ended cut leaves the entry for the legitimate holder.
@@ -161,7 +161,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     if (_store.AdmitGrant(request.Grant) != BeginTailStatus.Admitted) return new IssueResult(IssueStatus.StaleAuthority, null, null, RefusalExplanation.None);
                     CutEnd end = End(request.Cut, cancellation);
                     if (end != CutEnd.None) return new IssueResult(end == CutEnd.Withdrawn ? IssueStatus.Cancelled : IssueStatus.Expired, null, null, RefusalExplanation.None);
-                    Own(loaded, existing.Revision);
+                    TakeOwnSettlement(loaded, existing.Revision);
                     return new IssueResult(IssueStatus.FreshIssued, existing.Issuance, null, RefusalExplanation.None);
                 }
                 if (decision.Kind != DecisionKind.Proposed) return new IssueResult(IssueStatus.Refused, null, null, decision.Refusal);
@@ -194,7 +194,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 if (decision.Kind == DecisionKind.NoChange)
                 {
                     CommandFact existing = decision.Existing;
-                    return new ResultAnswer(Own(loaded, existing.Revision) ? ResultStatus.Accepted : ResultStatus.Existing, Receipt(existing, record.Terminal, existing.Revision), RefusalExplanation.None);
+                    return new ResultAnswer(TakeOwnSettlement(loaded, existing.Revision) ? ResultStatus.Accepted : ResultStatus.Existing, Receipt(existing, record.Terminal, existing.Revision), RefusalExplanation.None);
                 }
                 if (decision.Kind != DecisionKind.Proposed) return new ResultAnswer(ResultStatus.Refused, null, decision.Refusal);
                 CommandFact proposed = decision.Proposal.Replacement;
@@ -226,7 +226,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 if (loaded.Record == null) return new UncertaintyAnswer(Result(loaded.Failure), null, loaded.Refusal);
                 HistoryHeader record = loaded.Record;
                 CommandDecision decision = _commands.MarkUncertain(loaded.Decision.Commands(), request.Command, request.AttemptId, request.Kind, request.Observations);
-                if (decision.Kind == DecisionKind.NoChange) return new UncertaintyAnswer(Own(loaded, decision.Existing.Revision) ? ResultStatus.Accepted : ResultStatus.Existing, decision.Existing, RefusalExplanation.None);
+                if (decision.Kind == DecisionKind.NoChange) return new UncertaintyAnswer(TakeOwnSettlement(loaded, decision.Existing.Revision) ? ResultStatus.Accepted : ResultStatus.Existing, decision.Existing, RefusalExplanation.None);
                 if (decision.Kind != DecisionKind.Proposed) return new UncertaintyAnswer(ResultStatus.Refused, null, decision.Refusal);
                 long revision = record.Revision + 1;
                 CommandFact proposed = decision.Proposal.Replacement;
@@ -293,7 +293,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 var tenure = new LiveTenureView(record.Activation.LiveEpoch, grant.Epoch, grant.Purpose, request.Observed);
                 EndingDecision ending = _outcome.OnLiveAuthorityEnded(loaded.Decision.Ending(), Outcomes(loaded), tenure);
                 if (ending.Kind == EndingDecisionKind.NoChange)
-                    return new BoundaryLossAnswer(record.Terminal != null && Own(loaded, record.Terminal.Revision) ? BoundaryLossStatus.Elected : BoundaryLossStatus.ExistingTerminal, record.Terminal, RefusalExplanation.None);
+                    return new BoundaryLossAnswer(record.Terminal != null && TakeOwnSettlement(loaded, record.Terminal.Revision) ? BoundaryLossStatus.Elected : BoundaryLossStatus.ExistingTerminal, record.Terminal, RefusalExplanation.None);
                 if (ending.Kind != EndingDecisionKind.Proposed) return new BoundaryLossAnswer(BoundaryLossStatus.Refused, null, ending.Refusal);
                 long revision = record.Revision + 1;
                 HistoryHeader next;
@@ -655,7 +655,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     ActivationSnapshot existing = loaded.Record.Activation;
                     bool same = string.Equals(existing.MeaningDigest, presented.MeaningDigest);
                     //◆ the read-back of this process's own unestablished freeze settles it as committed.
-                    if (same && Own(loaded, existing.Revision)) return new ActivationCommitAnswer(ActivationCommitStatus.Committed, existing);
+                    if (same && TakeOwnSettlement(loaded, existing.Revision)) return new ActivationCommitAnswer(ActivationCommitStatus.Committed, existing);
                     return new ActivationCommitAnswer(same ? ActivationCommitStatus.Existing : ActivationCommitStatus.Conflict, existing);
                 }
                 if (!(loaded.Failure == Common.Refused && loaded.Refusal == RefusalExplanation.Invalid))
@@ -695,7 +695,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 if (ending.Kind == EndingDecisionKind.NoChange)
                 {
                     LifecycleFact existing = loaded.Decision.LastIdentity;
-                    bool own = existing != null && Own(loaded, existing.Revision);
+                    bool own = existing != null && TakeOwnSettlement(loaded, existing.Revision);
                     LifecycleStatus first = record.Terminal != null && record.Terminal.Revision < record.Revision ? LifecycleStatus.AppendedAfterTerminal : LifecycleStatus.Accepted;
                     return new LifecycleAnswer(own ? first : LifecycleStatus.ExistingFact, existing, record.Terminal, existing == null ? record.Revision : existing.Revision, RefusalExplanation.None);
                 }
@@ -1096,7 +1096,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         }
 
         //◆ Settles, and then this answer consumes the unsettled entry: it is the settled decision.
-        private bool Own(Loaded loaded, long factRevision)
+        private bool TakeOwnSettlement(Loaded loaded, long factRevision)
         {
             if (!Settles(loaded, factRevision)) return false;
             _unsettled.Take(loaded.Binding);

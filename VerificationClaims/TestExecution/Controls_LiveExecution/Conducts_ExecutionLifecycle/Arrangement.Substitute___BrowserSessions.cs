@@ -33,7 +33,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             _journal = journal;
             _clock = clock;
-            InterveneStatus = BrowserInterveneStatus.Observed;
+            InterveneStatus = BrowserInterveneStatus.ClosedBeforeAdmission;
         }
 
         internal BrowserInterveneStatus InterveneStatus { get; set; }

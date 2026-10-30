@@ -132,7 +132,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         //◇  cut lapses at the committer's first elapsed reading after it, so the first answer is Uncertain, no
         //◇  effect permission. The exact retry by the same participant reads back head r with the remembered digest
         //◇  and answers FreshIssued once, the only permission; it neither re-decides nor appends. A further retry is
-        //◇  UncertainIssued. The durable record holds one issuance at revision r.
+        //◇  ExistingIssuance. The durable record holds one issuance at revision r.
         [Fact]
         public void AuthorizeEffect_SettlesALandedLostReplyOnce_ForTheSameParticipant()
         {
@@ -165,7 +165,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(issuedRevision, settled.Issuance.IssuedRevision);
             IssueResult again = issue();
             if (again.Status == IssueStatus.FreshIssued) freshPermissions++;
-            Assert.Equal(IssueStatus.UncertainIssued, again.Status);
+            Assert.Equal(IssueStatus.ExistingIssuance, again.Status);
             Assert.Equal(1, freshPermissions);
             Assert.True(landed.SequenceEqual(File.ReadAllBytes(_setup.HistoryFile(binding, "head"))), "the settlement re-published the head");
             Assert.Equal(logLength, new FileInfo(_setup.HistoryFile(binding, "log")).Length);
@@ -181,7 +181,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         //◇ lost reply, landed, then a restart: the first participant's answer was Uncertain, no
         //◇  effect permission; after the real release a fresh writer and record (no memory of the unsettled commit)
-        //◇  under a new real Live grant read head r and answer the exact retry UncertainIssued with the recorded
+        //◇  under a new real Live grant read head r and answer the exact retry ExistingIssuance with the recorded
         //◇  issuance, never FreshIssued; nothing is appended and no second effect permission is ever given.
         [Fact]
         public void AuthorizeEffect_NeverReissuesALandedLostReply_AfterRestartOnAFreshParticipant()
@@ -205,7 +205,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(AcquireStatus.Acquired, again.Status);
             Assert.True(again.Grant.Epoch > live.Epoch);
             IssueResult retry = fresh.Effects.AuthorizeEffect(new IssueRequest(again.Grant, command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None);
-            Assert.Equal(IssueStatus.UncertainIssued, retry.Status);
+            Assert.Equal(IssueStatus.ExistingIssuance, retry.Status);
             Assert.Equal("attempt-1", retry.Existing.Issuance.AttemptId);
             Assert.True(landed.SequenceEqual(File.ReadAllBytes(_setup.HistoryFile(binding, "head"))), "the retry re-published the head");
             Assert.Equal(logLength, new FileInfo(_setup.HistoryFile(binding, "log")).Length);
@@ -350,9 +350,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         //◇ while the original Live grant is current, a copy with its holder, epoch, fence or
         //◇  purpose changed (binding, command and attempt kept) is refused by the real authority and never yields
-        //◇  FreshIssued; it reads the recorded issuance as UncertainIssued, and neither it nor an unrelated attempt
+        //◇  FreshIssued; it reads the recorded issuance as ExistingIssuance, and neither it nor an unrelated attempt
         //◇  consumes the holder's pending settlement: the original grant's exact retry is then FreshIssued once,
-        //◇  then UncertainIssued, with nothing appended.
+        //◇  then ExistingIssuance, with nothing appended.
         [Fact]
         public void AuthorizeEffect_NeverPermitsTheOwnSettlement_ToAChangedGrant_AndKeepsItForTheOriginal()
         {
@@ -372,7 +372,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
                 IWriteTail tail;
                 Assert.Equal(BeginTailStatus.Stale, writer.WriteTail.BeginTail(new BeginTailRequest(presented), out tail));
                 IssueResult forged = record.Effects.AuthorizeEffect(lost.Request(presented, _setup.Cut()), CancellationToken.None);
-                Assert.Equal(IssueStatus.UncertainIssued, forged.Status);
+                Assert.Equal(IssueStatus.ExistingIssuance, forged.Status);
             }
             lost.AssertNothingAppended();
             IssueResult unrelated = record.Effects.AuthorizeEffect(new IssueRequest(g, lost.Command, "attempt-2", EffectReason.First, null, ExecutionRecordSpecimen.Operation(lost.Meaning), _setup.Cut()), CancellationToken.None);
@@ -380,13 +380,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(RefusalExplanation.Invalid, unrelated.Refusal);
 
             Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(lost.Request(g, _setup.Cut()), CancellationToken.None).Status);
-            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(g, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.ExistingIssuance, record.Effects.AuthorizeEffect(lost.Request(g, _setup.Cut()), CancellationToken.None).Status);
             lost.AssertNothingAppended();
         }
 
         //◇ after the original grant ends, a different valid tenure acquired from the same real
         //◇  authority, Live or Recovery, is not the original pending permission: on the SAME record instance, which
-        //◇  still remembers the unsettled issuance, the exact retry reads it as UncertainIssued, never FreshIssued.
+        //◇  still remembers the unsettled issuance, the exact retry reads it as ExistingIssuance, never FreshIssued.
         [Fact]
         public void AuthorizeEffect_NeverPermitsTheOwnSettlement_ToALaterTenure_OnTheSameInstance()
         {
@@ -398,19 +398,20 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             AcquireResult later = _setup.Acquire(writer, lost.Binding, "live-holder-later", GrantPurpose.Live);
             Assert.Equal(AcquireStatus.Acquired, later.Status);
             Assert.True(later.Grant.Epoch > lost.Grant.Epoch);
-            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(later.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.ExistingIssuance, record.Effects.AuthorizeEffect(lost.Request(later.Grant, _setup.Cut()), CancellationToken.None).Status);
             Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, later.Grant).Status);
 
             AcquireResult recovery = _setup.Acquire(writer, lost.Binding, "recovery-holder", GrantPurpose.Recovery);
             Assert.Equal(AcquireStatus.Acquired, recovery.Status);
-            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(recovery.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.ExistingIssuance, record.Effects.AuthorizeEffect(lost.Request(recovery.Grant, _setup.Cut()), CancellationToken.None).Status);
             lost.AssertNothingAppended();
         }
 
         //◇ real participants: the exact retry's read-back of the head is stalled by a real
         //◇  file-open oplock while its cut lapses (logical time moved during the stall; real-time watchdogs); the
         //◇  settlement decision after the load uses that original cut, so the answer is Expired, never FreshIssued,
-        //◇  and the pending settlement survives: a later healthy exact retry is FreshIssued once, then UncertainIssued.
+        //◇  and the pending settlement survives: a later healthy exact retry is FreshIssued once, then
+        //◇  ExistingIssuance.
         [Fact]
         public void AuthorizeEffect_DecidesTheOwnSettlementAtTheOriginalCut_WhenItLapsesDuringTheReadBack()
         {
@@ -428,7 +429,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             }
             Assert.Equal(IssueStatus.Expired, stalled.Result.Status);
             Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
-            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.ExistingIssuance, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
             lost.AssertNothingAppended();
         }
 
@@ -453,14 +454,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             }
             Assert.Equal(IssueStatus.Cancelled, stalled.Result.Status);
             Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
-            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.ExistingIssuance, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
             lost.AssertNothingAppended();
         }
 
         //◇ after admission (controlled delivery at the real admission boundary): the exact
         //◇  retry's presented grant is admitted by the real writer tail, and the original cut then lapses before the
         //◇  answer. The settlement answers Expired and keeps the entry; the still-current holder's healthy exact retry
-        //◇  is FreshIssued once, then UncertainIssued; nothing is appended.
+        //◇  is FreshIssued once, then ExistingIssuance; nothing is appended.
         [Fact]
         public void AuthorizeEffect_KeepsTheOwnSettlement_WhenTheCutLapsesAfterTheRealAdmission()
         {
@@ -472,7 +473,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
             Assert.Equal(IssueStatus.Expired, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
             Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
-            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.ExistingIssuance, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
             lost.AssertNothingAppended();
         }
 

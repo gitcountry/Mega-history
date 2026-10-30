@@ -9,10 +9,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     //◆  launches the shared worker and never reconciles, encodes or qualifies in the caller's process.
     public interface IWorkKick
     {
-        //◆ KickSharedWorker [REQ-017, REQ-034, REQ-010]: Admit at most one bounded worker launch attempt at
-        //◆  a time, without blocking the caller and without writing. Enqueued: this request's attempt was admitted; it
-        //◆  is a requested launch, never that anything settled, and the outcome is read through readiness and final
-        //◆  wait. Busy: this owner's one attempt is still acting, so nothing was admitted for this request. Closed:
+        //◆ Kick [REQ-017, REQ-034, REQ-010]: Admit at most one bounded worker launch attempt at
+        //◆  a time, without blocking the caller and without writing. Admitted: this owner took this request's one
+        //◆  launch attempt and started it off the caller's path; it is a requested launch, never that anything settled,
+        //◆  and the outcome is read through readiness and final wait. Busy: this owner's one attempt is still acting,
+        //◆  so nothing was admitted for this request. Closed:
         //◆  retirement has begun. The launched worker starts with the kicked execution whether or not its census
         //◆  selects it (a killed host leaves no handoff); IWorkDispatch governs its bounded call-owned retry. Work
         //◆  handed off stays durably owed whatever the attempt observed. An exact recovery request answered Busy or
@@ -28,7 +29,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     //◆ The kick's own native tail, held only by the entry that called the root (never by a participant).
     public interface IKickRetirement
     {
-        //◆ RetireKick [REQ-034]: Close kick admission, then answer Retired once this owner's admitted
+        //◆ Retire [REQ-034]: Close kick admission, then answer Retired once this owner's admitted
         //◆  launch attempt has returned, otherwise Owed within the caller's cut and token. An attempt that returned at
         //◆  its cut or on withdrawal while creation still acted may leave a tail in the process owner (a late
         //◆  creation's temporary pin); that tail is the owned-process box's, joined by the root's acquisition

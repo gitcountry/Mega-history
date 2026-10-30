@@ -86,21 +86,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return status;
         }
 
-        public OperationStopRequest RequestStop(ExecutionBinding binding)
+        public OperationStopStatus RequestStop(ExecutionBinding binding)
         {
-            if (!Valid(binding)) return OperationStopRequest.Invalid;
+            if (!Valid(binding)) return OperationStopStatus.Invalid;
             Operation deliver = null;
-            OperationStopRequest answer;
+            OperationStopStatus answer;
             lock (_gate)
             {
                 if (_binding == null) _binding = binding;
-                else if (!Same(_binding, binding)) return OperationStopRequest.Foreign;
+                else if (!Same(_binding, binding)) return OperationStopStatus.Foreign;
                 _closed = true;
                 Operation current = _slot;
-                if (current == null || !current.CurrentLocked()) answer = OperationStopRequest.NothingRegistered;
+                if (current == null || !current.CurrentLocked()) answer = OperationStopStatus.NothingRegistered;
                 else
                 {
-                    answer = current.AdmittedLocked() ? OperationStopRequest.MayHaveStarted : OperationStopRequest.ClosedBeforeAdmission;
+                    answer = current.AdmittedLocked() ? OperationStopStatus.MayHaveStarted : OperationStopStatus.ClosedBeforeAdmission;
                     if (current.RequestDeliveryLocked()) deliver = current;
                 }
                 ChangedLocked();

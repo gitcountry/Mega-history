@@ -17,7 +17,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     //◆  is equivalent. Catalog order instead uses only the producer's folded ExecutionId, with strictly advancing
     //◆  physical continuations; damaged windows may advance beyond their last returned good item.
     //◆  The one original kick can ride later already-required sweeps after an unsettled or failed attempt; routing
-    //◆  never supplies Keep. Its actual answer or complete owner snapshot decides clearance, and matching owner
+    //◆  never supplies RetryNeeded. Its actual answer or complete owner snapshot decides clearance, and matching owner
     //◆  service can return it to call-owned routing if no held route remains. No other binding enters that slot.
     //◆ Run is polled in 250 ms intervals under WaiterBound. A slice closes Waiter before fresh whole discovery;
     //◆  Partial/unread discovery or product work retakes Waiter, preserving every coalesced kick's duty. Holding Run, a
@@ -91,7 +91,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                     if (held == null)
                     {
                         ExecutionBinding ignored;
-                        CensusTally census = Survey(request, run, false, false, null, out ignored, cancellation);
+                        CensusTally census = Sweep(request, run, false, false, null, out ignored, cancellation);
                         if (census.Cancelled) return Summary(DispatchExit.Cancelled, run);
                         if (census.ProductOwed || !census.Complete) continue;
                         return Summary(DispatchExit.WaiterBoundElapsed, run);
@@ -126,10 +126,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             {
                 if (cancellation.IsCancellationRequested) return DispatchExit.Cancelled;
                 ExecutionBinding nextKicked;
-                CensusTally census = Survey(request, run, true, final, kicked, out nextKicked, cancellation);
+                CensusTally census = Sweep(request, run, true, final, kicked, out nextKicked, cancellation);
                 kicked = nextKicked;
                 if (census.Cancelled) return DispatchExit.Cancelled;
-                if (!census.Complete || census.Keep)
+                if (!census.Complete || census.RetryNeeded)
                 {
                     final = false;
                     if (!Sleep(PendingBackoff, cancellation)) return DispatchExit.Cancelled;
@@ -160,7 +160,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             bool keeps = !failed && Keeps(answer);
             bool releaseDuty = !failed && answer.Status == ReconcileStatus.Pending && Contains(answer.Pending, ReconcilePending.ReleaseOwed);
             if (failed || refused) census.Fail();
-            if (keeps) census.Retry();
+            if (keeps) census.MarkRetryNeeded();
             ImmutableArray<ExecutionBinding> routes = ReadRoutes(census);
             string key = Key(binding);
             bool retained = false;
@@ -205,31 +205,31 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             }
         }
 
-        private CensusTally Survey(RunDispatchRequest request, DispatchRun run, bool acting, bool final, ExecutionBinding kicked, out ExecutionBinding retryKicked, CancellationToken cancellation)
+        private CensusTally Sweep(RunDispatchRequest request, DispatchRun run, bool acting, bool final, ExecutionBinding kicked, out ExecutionBinding retryKicked, CancellationToken cancellation)
         {
             retryKicked = kicked;
             CensusTally census = _census;
             census.Begin();
             run.BeginSweep();
-            ImmutableArray<ExecutionBinding> held = acting ? ReadRoutes(census) : ImmutableArray<ExecutionBinding>.Empty;
-            if (!acting || held.IsDefault) census.UnknownPending();
+            ImmutableArray<ExecutionBinding> routes = acting ? ReadRoutes(census) : ImmutableArray<ExecutionBinding>.Empty;
+            if (!acting || routes.IsDefault) census.UnknownPending();
             if (acting)
             {
-                for (int i = 0; !held.IsDefault && i < held.Length; i++) census.RememberService(Key(held[i]));
+                for (int i = 0; !routes.IsDefault && i < routes.Length; i++) census.RememberService(Key(routes[i]));
                 if (kicked != null)
                 {
                     census.RememberService(Key(kicked));
                     if (cancellation.IsCancellationRequested) census.Cancel();
                     else retryKicked = Reconcile(kicked, request.ReconciliationBudget, run, census, false, cancellation) ? kicked : null;
                 }
-                for (int i = 0; !held.IsDefault && i < held.Length && !census.Cancelled; i++)
+                for (int i = 0; !routes.IsDefault && i < routes.Length && !census.Cancelled; i++)
                 {
-                    if (kicked != null && Key(kicked) == Key(held[i])) continue;
+                    if (kicked != null && Key(kicked) == Key(routes[i])) continue;
                     if (cancellation.IsCancellationRequested) census.Cancel();
                     else
                     {
-                        bool retry = Reconcile(held[i], request.ReconciliationBudget, run, census, false, cancellation);
-                        if (request.Kicked != null && Key(held[i]) == Key(request.Kicked)) retryKicked = retry ? request.Kicked : null;
+                        bool retry = Reconcile(routes[i], request.ReconciliationBudget, run, census, false, cancellation);
+                        if (request.Kicked != null && Key(routes[i]) == Key(request.Kicked)) retryKicked = retry ? request.Kicked : null;
                     }
                 }
             }
@@ -471,7 +471,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         }
         private static DispatchSummary Summary(DispatchExit exit, DispatchRun run)
         {
-            return new DispatchSummary(exit, run.Reconciled, run.LastSweepPending);
+            return new DispatchSummary(exit, run.ReconciliationAttempts, run.LastSweepPending);
         }
     }
 }

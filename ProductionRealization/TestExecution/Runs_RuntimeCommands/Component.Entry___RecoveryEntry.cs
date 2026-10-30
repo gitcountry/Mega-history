@@ -10,7 +10,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ --mega-recover EXECUTION ACTIVATION names one binding under the configured logical root; refuse
         //◆  malformed/partial identity before construction. CreateRecovery only, Kick that exact binding once, then
         //◆  await its arranged KickRetirement and Processes exit. Render admission separately from the last attempt's
-        //◆  creation and disposition. Enqueued is not settlement; no reconciliation, encoding or replay runs here.
+        //◆  creation and disposition. Admitted is not settlement; no reconciliation, encoding or replay runs here.
         //◆  Exit 0 means the kick was admitted, 1 Busy/Closed, 2 invalid startup/input/output failure, only after owned
         //◆  physical retirement. Durable readiness/final wait, not this exit, says what the worker achieved.
         //◆ A Kick that throws is reported and exits 1 after retirement: no admission is established.
@@ -37,7 +37,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 {
                     KickAnswer admission = recovery.Kick.Kick(new KickRequest(binding));
                     Report("recovery kick admission " + admission + "; an admitted kick is not settlement");
-                    if (admission == KickAnswer.Enqueued) code = 0;
+                    if (admission == KickAnswer.Admitted) code = 0;
                 }
                 catch (Exception) { Report("recovery kick threw; nothing is known admitted, exit 1 after retirement"); }
                 finally { exit.AwaitRetired(); }

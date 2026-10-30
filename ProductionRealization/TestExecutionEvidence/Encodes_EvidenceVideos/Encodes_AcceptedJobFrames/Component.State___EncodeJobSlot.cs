@@ -147,7 +147,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal void Abandoning(JobRef job, PendingReason reason) { lock (_gate) { if (Held(job)) _held.Abandoning = reason; } }
         internal void ObserveCandidate(JobRef job, ContentBinding binding)
         { lock (_gate) { if (Held(job) && _held.Candidate == null) _held.Candidate = binding; } }
-        //◆ Keep InCall/charge through the actual outer finally, including after Owe/Settled/Release.
+        //◆ Keep InCall/charge through the actual outer finally, including after Owe/DropCustody/Release.
         internal void Release(JobRef job)
         {
             lock (_gate)
@@ -179,7 +179,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 entry.Owed = owed; DeferSize(entry, owed);
             }
         }
-        internal void Settled(JobRef job)
+        internal void DropCustody(JobRef job)
         {
             lock (_gate)
             {
@@ -212,7 +212,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (_held != null) return false;
                 Custody entry = Find(job);
                 if (entry == null || entry.Owed == null || entry.Owed.Encode == null) return false;
-                _held = entry; entry.Encode = entry.Owed.Encode; entry.Candidate = entry.Owed.Binding;
+                _held = entry; entry.Encode = entry.Owed.Encode; entry.Candidate = entry.Owed.Candidate;
                 entry.Owed = null; entry.Exclusion = exclusion; entry.Answer = EncodeStatus.Finalized;
                 entry.PendingSize = false;
                 return true;
@@ -275,7 +275,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         {
             entry.PendingRetained = EncodeMemoryCharge.Settlement(owed);
             entry.PendingWorking = owed.Encode == null ? EncodeMemoryCharge.Add(_readFloor,
-                EncodeMemoryCharge.KeyPeak(owed.OriginalBinding, owed.Job, owed.ScratchLocator)) : entry.Working;
+                EncodeMemoryCharge.KeyPeak(owed.Execution, owed.Job, owed.ScratchLocator)) : entry.Working;
             entry.PendingSize = true;
         }
         private void ApplyEnd(Custody entry)

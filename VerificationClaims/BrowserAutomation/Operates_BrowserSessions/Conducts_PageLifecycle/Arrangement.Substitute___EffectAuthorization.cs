@@ -7,7 +7,7 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ FreshIssued and UncertainIssued carry the attempt's EffectIssuance; every other status carries none.
+    //◆ FreshIssued and ExistingIssuance carry the attempt's EffectIssuance; every other status carries none.
     //◆  When an admitted meaning is set for an intent, a request of that intent whose actual binding differs from it
     //◆  in session id, authored target or digest (ordinal, exact) answers Refused with OperationMismatch, as the
     //◆  record does; a Unit stand-in, never the real authorization gate.
@@ -54,7 +54,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
             if (Mismatched(request.Actual)) return new IssueResult(IssueStatus.Refused, null, null, RefusalExplanation.OperationMismatch);
             IssueStatus answer = Answer;
-            EffectIssuance issued = answer == IssueStatus.FreshIssued || answer == IssueStatus.UncertainIssued ? new EffectIssuance(request.AttemptId, request.Reason, request.Justification, revision) : null;
+            EffectIssuance issued = answer == IssueStatus.FreshIssued || answer == IssueStatus.ExistingIssuance ? new EffectIssuance(request.AttemptId, request.Reason, request.Justification, revision) : null;
             return new IssueResult(answer, issued, null, RefusalExplanation.None);
         }
     }

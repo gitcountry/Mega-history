@@ -5,7 +5,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
     public interface IBrowserEffects
     {
-        //◆ PerformOperation [REQ-036, REQ-021, REQ-022]: perform one supported operation once, against the exact
+        //◆ Perform [REQ-036, REQ-021, REQ-022]: perform one supported operation once, against the exact
         //◆ session, within the request's original Cut; report objective facts only; never decide continuation or
         //◆ outcome; never repeat a state-changing effect silently.
         //◆ Protocol before provider work: validate the bounded inputs once; register as the execution's outstanding
@@ -26,14 +26,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ - samples are never fabricated.
         EffectFacts Perform(PerformRequest request, CancellationToken cancellation);
 
-        //◆ InterveneOperation [REQ-021]: for the validated exact current-host execution binding, close admission of
+        //◆ Intervene [REQ-021]: for the validated exact current-host execution binding, close admission of
         //◆ every future operation and provider start (a late FreshIssued never reopens it), read-only included and even
         //◆ before a registration is published, and request a bounded best-effort stop. No storage read or write.
         //◆ Protocol: the closure and the stop request come first, even for a lapsed or withdrawn caller; then it
         //◆ answers with the observation in hand, never waiting for a provider callback or join.
-        //◆ Outcomes: observed, failed or unknown from actual provider or integration facts, never from queued
-        //◆ cancellation alone. A start admitted before closure stays Unknown until observed; an absent issuance proves
-        //◆ no start.
+        //◆ Outcomes: ClosedBeforeAdmission, Failed or Unknown from actual provider or integration facts, never from
+        //◆ queued cancellation alone; ClosedBeforeAdmission prevented a dispatch and never says a running provider
+        //◆ stopped. A start admitted before closure stays Unknown until observed; an absent issuance proves no start.
         //◆ Lifetime: its owned cancellation tail remains due through RetireBrowser.
         BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation);
     }

@@ -6,7 +6,7 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    internal sealed class LiveWriterAuthority : IAuthorityRead, IExecutionWriteTail
+    internal sealed class AlwaysValidWriterAuthority : IAuthorityRead, IExecutionWriteTail
     {
         public ReadAuthorityResult ReadAuthority(ReadAuthorityRequest request, CancellationToken cancellation)
         {

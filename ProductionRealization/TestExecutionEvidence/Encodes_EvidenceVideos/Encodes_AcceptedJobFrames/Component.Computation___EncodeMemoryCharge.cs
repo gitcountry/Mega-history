@@ -61,8 +61,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal static long Settlement(OwedSettlement value)
         {
             if (value == null) return 0;
-            long bytes = value.Encode == null ? Add(Binding(value.OriginalBinding), Add(Job(value.Job), Text(value.ScratchLocator))) : Input(value.Encode);
-            bytes = Add(bytes, Add(192, Add(Content(value.Binding), Text(value.Reason))));
+            long bytes = value.Encode == null ? Add(Binding(value.Execution), Add(Job(value.Job), Text(value.ScratchLocator))) : Input(value.Encode);
+            bytes = Add(bytes, Add(192, Add(Content(value.Candidate), Text(value.Reason))));
             return value.Failure == null ? bytes : Add(bytes, Add(96, Add(Text(value.Failure.Reason), Time(value.Failure.Observed))));
         }
         internal static long ReadFloor(ExecutionReadAdmissionLimits history, SourceReadAdmissionLimits inventory)

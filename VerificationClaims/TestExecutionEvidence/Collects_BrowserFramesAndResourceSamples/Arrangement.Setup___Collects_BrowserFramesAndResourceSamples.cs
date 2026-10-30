@@ -34,7 +34,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             {
                 Directory.CreateDirectory(Root);
                 Record = new FrozenExecutionRecord(terms);
-                var authority = new LiveWriterAuthority();
+                var authority = new AlwaysValidWriterAuthority();
                 var options = new BrowserFramesAndResourceSamplesOptions(Root, TimeProvider.System);
                 Control = BrowserFramesAndResourceSamplesBox.Create(options, Inventory, Inventory, Stream, new UncalledHostObservation(), new UncalledOwnedProcesses(), Record, authority, authority);
             }

@@ -253,18 +253,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        //◆ Observed: the stop closed admission before any provider dispatch of the current registration;
+        //◆ ClosedBeforeAdmission: the stop closed admission before any provider dispatch of the current registration;
         //◆  Unknown: one may already be acting; Failed: a malformed or foreign binding, nothing changed. Observed is
         //◆  the reading taken after the stop request.
         public BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
-            OperationStopRequest stop = _operations.RequestStop(request.Binding);
+            OperationStopStatus stop = _operations.RequestStop(request.Binding);
             ClockReading reading = _observation.ReadClock();
             ObservationTime observed = reading == null ? null : reading.Observed;
-            if (stop == OperationStopRequest.NothingRegistered) return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, observed);
-            if (stop == OperationStopRequest.ClosedBeforeAdmission) return new BrowserInterveneAnswer(BrowserInterveneStatus.Observed, observed);
-            if (stop == OperationStopRequest.MayHaveStarted) return new BrowserInterveneAnswer(BrowserInterveneStatus.Unknown, observed);
+            if (stop == OperationStopStatus.NothingRegistered) return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, observed);
+            if (stop == OperationStopStatus.ClosedBeforeAdmission) return new BrowserInterveneAnswer(BrowserInterveneStatus.ClosedBeforeAdmission, observed);
+            if (stop == OperationStopStatus.MayHaveStarted) return new BrowserInterveneAnswer(BrowserInterveneStatus.Unknown, observed);
             return new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, observed);
         }
 
@@ -274,14 +274,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             EstablishAdmission open = _pages.CanEstablish();
             if (open != EstablishAdmission.Allowed) return RefusedSession(course, Refusal(open));
             var actual = new OperationBinding(CommandIntent.EstablishSession, "", request.StartLocation, ValueDigest.Of(ImmutableArray<string>.Empty));
-            if (!Issued(request.Attempt, actual, cut, course, cancellation) || !Admitted(operation, course)) return DecideSession(course, cut, cancellation);
+            if (!AuthorizeEffect(request.Attempt, actual, cut, course, cancellation) || !AdmitProviderUse(operation, course)) return DecideSession(course, cut, cancellation);
             SessionRef session;
             open = _pages.TryBeginEstablishment(request.Binding, out session);
             if (open != EstablishAdmission.Allowed) return RefusedSession(course, Refusal(open));
             course.Session = session;
             try
             {
-                if (!Started(course)) return DecideSession(course, cut, cancellation);
+                if (!RecordStartObservation(course)) return DecideSession(course, cut, cancellation);
                 IProviderPage page;
                 ImmutableArray<ProcessRef> members;
                 string providerCode;
@@ -305,11 +305,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (frames != null && frames.Status == FrameSubscriptionStatus.Active && frames.Bounds != null)
                 {
                     course.Capture = CaptureAttachment.Degraded;
-                    if (!Admitted(operation, course)) return ConcludedSession(course, cut, cancellation);
+                    if (!AdmitProviderUse(operation, course)) return ConcludedSession(course, cut, cancellation);
                     ScreencastOutcome subscribed = page.Subscribe(frames.Bounds, session, cut, operation.Token);
                     if (subscribed != null && subscribed.Status == ProviderStatus.Done) course.Capture = CaptureAttachment.Attached;
                 }
-                if (!Admitted(operation, course)) return ConcludedSession(course, cut, cancellation);
+                if (!AdmitProviderUse(operation, course)) return ConcludedSession(course, cut, cancellation);
                 ProviderOperationOutcome navigated = page.Execute(CommandIntent.Navigate, request.StartLocation, null, cut, operation.Token);
                 if (navigated != null)
                 {
@@ -331,7 +331,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             MonotonicCut cut = request.Cut;
             SessionRef session = request.Session;
             var actual = new OperationBinding(CommandIntent.EndSession, session.SessionId, request.AuthoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
-            if (!Issued(request.Attempt, actual, cut, course, cancellation) || !Admitted(operation, course) || !Started(course)) return DecideSession(course, cut, cancellation);
+            if (!AuthorizeEffect(request.Attempt, actual, cut, course, cancellation) || !AdmitProviderUse(operation, course) || !RecordStartObservation(course)) return DecideSession(course, cut, cancellation);
             IProviderPage page;
             PageAdmission ending = _pages.TryBeginEnd(session, out page);
             if (ending != PageAdmission.InUse) return RefusedSession(course, Refusal(ending));
@@ -343,7 +343,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 MergeProviderLosses();
                 _losses.BeginSessionClosure(session, course.Started);
                 page.Unsubscribe(cut, operation.Token);
-                if (!Admitted(operation, course)) return ConcludedSession(course, cut, cancellation);
+                if (!AdmitProviderUse(operation, course)) return ConcludedSession(course, cut, cancellation);
                 ProviderCloseOutcome closed = page.Close(cut, operation.Token);
                 ProviderStatus status = closed == null ? ProviderStatus.Unknown : closed.Status;
                 joined = status == ProviderStatus.Done && closed.CallbacksStillRunning == 0;
@@ -362,7 +362,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             MonotonicCut cut = request.Cut;
             var actual = new OperationBinding(request.Intent, request.Session.SessionId, request.AuthoredTarget, ValueDigest.Of(Values(request)));
-            if (!Issued(request.Attempt, actual, cut, course, cancellation) || !Admitted(operation, course) || !Started(course)) return DecideEffect(course, cut, cancellation);
+            if (!AuthorizeEffect(request.Attempt, actual, cut, course, cancellation) || !AdmitProviderUse(operation, course) || !RecordStartObservation(course)) return DecideEffect(course, cut, cancellation);
             ProviderOperationOutcome outcome = page.Execute(request.Intent, request.AuthoredTarget, request.Value, cut, operation.Token);
             if (outcome != null)
             {
@@ -383,7 +383,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             MonotonicCut cut = request.Cut;
             while (true)
             {
-                if (!Admitted(operation, course) || course.Started == null && !Started(course)) return DecideEffect(course, cut, cancellation);
+                if (!AdmitProviderUse(operation, course) || course.Started == null && !RecordStartObservation(course)) return DecideEffect(course, cut, cancellation);
                 ProviderObservation observed = page.Observe(request.ReadSelection, request.AuthoredTarget, cut, operation.Token);
                 ClockReading reading = _observation.ReadClock();
                 ProviderOperationStatus status = observed == null ? ProviderOperationStatus.CompletionUnknown : observed.Status;
@@ -418,7 +418,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         //◆ asks the record once; only FreshIssued continues. Any other answer keeps its exact status; a
         //◆  missing answer leaves issuance unknown (CompletionUnknown), never a fresh permission.
-        private bool Issued(EffectAttempt attempt, OperationBinding actual, MonotonicCut cut, Course course, CancellationToken cancellation)
+        private bool AuthorizeEffect(EffectAttempt attempt, OperationBinding actual, MonotonicCut cut, Course course, CancellationToken cancellation)
         {
             IssueResult issued = _effects.AuthorizeEffect(new IssueRequest(attempt.Grant, attempt.Command, attempt.AttemptId, attempt.Reason, attempt.Justification, actual, cut), cancellation);
             if (issued == null)
@@ -426,14 +426,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 course.IssuanceUnknown = true;
                 return false;
             }
-            course.Issuance = issued.Status;
+            course.IssueAnswer = issued.Status;
             course.Issued = issued.Issuance;
             if (issued.Status == IssueStatus.FreshIssued) return true;
             course.NotStarted = true;
             return false;
         }
 
-        private static bool Admitted(IOutstandingOperation operation, Course course)
+        private static bool AdmitProviderUse(IOutstandingOperation operation, Course course)
         {
             ProviderUseAdmission admission = operation.TryAdmitProviderUse();
             if (admission == ProviderUseAdmission.Admitted)
@@ -445,7 +445,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return false;
         }
 
-        private bool Started(Course course)
+        private bool RecordStartObservation(Course course)
         {
             ClockReading start = _observation.ReadClock();
             if (start == null)
@@ -627,18 +627,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static SessionAnswer RefusedSession(Course course, BrowserRefusal refusal)
         {
-            return new SessionAnswer(SessionStatus.Refused, course.Session, course.Members, course.Capture, null, null, false, false, null, refusal, course.Issuance, course.Issued, 0);
+            return new SessionAnswer(SessionStatus.Refused, course.Session, course.Members, course.Capture, null, null, false, false, null, refusal, course.IssueAnswer, course.Issued, 0);
         }
 
         private static EffectFacts RefusedEffect(Course course, BrowserRefusal refusal)
         {
-            return new EffectFacts(EffectStatus.Refused, null, false, false, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected, ImmutableArray<PollRecord>.Empty, null, null, refusal, course.Issuance, course.Issued, 0);
+            return new EffectFacts(EffectStatus.Refused, null, false, false, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected, ImmutableArray<PollRecord>.Empty, null, null, refusal, course.IssueAnswer, course.Issued, 0);
         }
 
         private SessionAnswer Session(Course course, SessionStatus status, ObservationTime observed)
         {
             FinishDiagnostics(course);
-            return new SessionAnswer(status, course.Session, course.Members, course.Capture, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.Issuance, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection());
+            return new SessionAnswer(status, course.Session, course.Members, course.Capture, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection());
         }
 
         //◆ an end answer carries the session answer's own facts, Established read as Ended; an end has
@@ -656,19 +656,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 case SessionStatus.NotStarted: status = SessionEndStatus.NotStarted; break;
                 default: status = SessionEndStatus.Unknown; break;
             }
-            return new SessionEndAnswer(status, null, answer.Started, answer.DeliveryObserved, answer.CompletionObserved, answer.Observed, answer.Refusal, answer.Issuance, answer.Issued, answer.EndedByLoss, answer.Diagnostics, answer.DiagnosticsCollection);
+            return new SessionEndAnswer(status, null, answer.Started, answer.DeliveryObserved, answer.CompletionObserved, answer.Observed, answer.Refusal, answer.IssueAnswer, answer.Issued, answer.EndedByLoss, answer.Diagnostics, answer.DiagnosticsCollection);
         }
 
         private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended)
         {
             FinishDiagnostics(course);
-            return new EffectFacts(status, null, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.Issuance, course.Issued, course.EndedByLoss);
+            return new EffectFacts(status, null, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss);
         }
 
         private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended, ObjectiveResultKind conclusion)
         {
             FinishDiagnostics(course);
-            return new EffectFacts(status, conclusion, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.Issuance, course.Issued, course.EndedByLoss);
+            return new EffectFacts(status, conclusion, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss);
         }
 
         private static bool StateChanging(CommandIntent intent)
@@ -777,7 +777,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal bool NotStarted { get; set; }
             internal bool IssuanceUnknown { get; set; }
             internal bool ReadingFailed { get; set; }
-            internal IssueStatus? Issuance { get; set; }
+            internal IssueStatus? IssueAnswer { get; set; }
             internal EffectIssuance Issued { get; set; }
             internal ObservationTime Started { get; set; }
             internal string ProviderCode { get; set; }
