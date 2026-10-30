@@ -33,6 +33,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal string RootPath { get; }
         internal StorageRoot Root { get; }
         internal UndeliveredTimerClock Clock { get; } = new UndeliveredTimerClock();
+        internal SourceReadAdmissionLimits ReadLimits { get; } = new SourceReadAdmissionLimits(4,
+            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
 
         internal ExecutionBinding Binding(string executionId) { return new ExecutionBinding(Root, executionId, "act-1"); }
 
@@ -44,9 +46,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         {
             var qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(RootPath, Clock));
             _qualifiers.Add(qualifier);
-            var history = new ScriptedExecutionRead(binding, MaintainsEvidenceInventorySetup.Resolved(MaintainsEvidenceInventorySetup.Terms()));
+            var history = new ScriptedExecutionRead(binding, MaintainsEvidenceInventorySetup.Resolved(MaintainsEvidenceInventorySetup.Terms()), Clock);
             if (configure != null) configure(history);
-            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock), history, tail, qualifier.Qualification);
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock, ReadLimits), history, tail, qualifier.Qualification);
         }
 
         internal MonotonicCut Cut(double seconds = 30) { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
@@ -59,6 +61,28 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         }
 
         internal string Folder(ExecutionBinding binding) { return Path.Combine(RootPath, binding.ExecutionId, "inventory"); }
+
+        // [Constraint] Return one public selected page, not an aggregate snapshot. Helpers own all issued cursors;
+        //   these closed fixtures require Complete for the selected arm rather than silently dropping More rows.
+        internal EvidenceReadPage Page(EvidenceInventoryOffer inventory, ExecutionBinding binding,
+            EvidenceReadSelection selection, int maxItems, InventoryReadExpectation expected = null, long from = 0)
+        {
+            EvidenceAnswer answer = MaintainsEvidenceInventorySetup.ReadSelection(inventory.Read, binding, selection,
+                maxItems, Cut(), expected, from);
+            if (answer == null || answer.Status != EvidenceReadStatus.Ready || answer.Page == null
+                || answer.Page.Pin == null || !ScriptedExecutionRead.SameBinding(answer.Page.Pin.Binding, binding)
+                || answer.Page.Selection == null || answer.Page.Selection.Kind != selection.Kind
+                || answer.Page.End != SourcePageEnd.Complete || answer.Page.Continuation != null)
+                throw new InvalidOperationException("closed Pair selection not complete: " + (answer == null ? "null" : answer.Status.ToString()));
+            return answer.Page;
+        }
+
+        internal SourceAnswer Open(EvidenceInventoryOffer inventory, ExecutionBinding binding, string digest)
+        { return MaintainsEvidenceInventorySetup.Open(inventory.Read, binding, digest, Cut()); }
+
+        internal SealedSourcePage SourcePage(EvidenceInventoryOffer inventory, SourceManifest manifest,
+            SealedSourceList list, int maxItems, EvidenceReference parent = null, long from = 0)
+        { return MaintainsEvidenceInventorySetup.SourcePage(inventory.Read, manifest, list, maxItems, Cut(), parent, from); }
 
         internal int PayloadCount(ExecutionBinding binding)
         {
