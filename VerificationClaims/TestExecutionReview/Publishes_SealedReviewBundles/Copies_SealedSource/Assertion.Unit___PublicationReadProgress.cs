@@ -29,18 +29,23 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 PublicationReadCursor cursor = null;
                 PublicationAnswer answer = null;
                 long priorPass = -1, priorOffset = -1; int scans = 0;
-                for (int call = 0; call < 16; call++)
+                try
                 {
-                    answer = store.ReadPublication(new ReadPublicationRequest(binding,
-                        new PublicationReadWorkBudget(4096), cursor, cut), CancellationToken.None);
-                    if (answer.Status != PublicationReadStatus.Scanning) break;
-                    Assert.Null(answer.Publication); Assert.Null(answer.Failure);
-                    Assert.NotNull(answer.Progress); Assert.NotNull(answer.Progress.Continuation);
-                    Assert.True(answer.Progress.CompletedPasses > priorPass
-                        || answer.Progress.CompletedPasses == priorPass && answer.Progress.NextInputOffset > priorOffset);
-                    priorPass = answer.Progress.CompletedPasses; priorOffset = answer.Progress.NextInputOffset;
-                    cursor = answer.Progress.Continuation; scans++;
+                    for (int call = 0; call < 16; call++)
+                    {
+                        answer = store.ReadPublication(new ReadPublicationRequest(binding,
+                            new PublicationReadWorkBudget(4096), cursor, cut), CancellationToken.None);
+                        cursor = answer?.Progress?.Continuation ?? cursor;
+                        if (answer.Status != PublicationReadStatus.Scanning) break;
+                        Assert.Null(answer.Publication); Assert.Null(answer.Failure);
+                        Assert.NotNull(answer.Progress); Assert.NotNull(answer.Progress.Continuation);
+                        Assert.True(answer.Progress.CompletedPasses > priorPass
+                            || answer.Progress.CompletedPasses == priorPass && answer.Progress.NextInputOffset > priorOffset);
+                        priorPass = answer.Progress.CompletedPasses; priorOffset = answer.Progress.NextInputOffset;
+                        scans++;
+                    }
                 }
+                finally { store.ReleasePublicationRead(cursor); }
                 Assert.True(scans >= 2);
                 Assert.NotNull(answer); Assert.Equal(PublicationReadStatus.Failed, answer.Status);
                 Assert.Equal(3, answer.Failure.ItemCount);
@@ -48,14 +53,19 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 Assert.Equal(new FileInfo(record).Length, answer.Failure.Record.Length);
 
                 PublicationPageAnswer page = null; cursor = null;
-                for (int call = 0; call < 16; call++)
+                try
                 {
-                    page = store.ReadPublicationPage(new ReadPublicationPageRequest(binding, answer.Failure, 0,
-                        new PublicationReadPageBudget(8, 32768), new PublicationReadWorkBudget(4096), cursor, cut),
-                        CancellationToken.None);
-                    if (page.Status != PublicationPageStatus.Scanning) break;
-                    Assert.Null(page.Page); cursor = page.Progress.Continuation;
+                    for (int call = 0; call < 16; call++)
+                    {
+                        page = store.ReadPublicationPage(new ReadPublicationPageRequest(binding, answer.Failure, 0,
+                            new PublicationReadPageBudget(8, 32768), new PublicationReadWorkBudget(4096), cursor, cut),
+                            CancellationToken.None);
+                        cursor = page?.Progress?.Continuation ?? page?.Page?.Continuation ?? cursor;
+                        if (page.Status != PublicationPageStatus.Scanning) break;
+                        Assert.Null(page.Page);
+                    }
                 }
+                finally { store.ReleasePublicationRead(cursor); }
                 Assert.NotNull(page); Assert.Equal(PublicationPageStatus.Page, page.Status);
                 Assert.Equal(PublicationPageEnd.Complete, page.Page.End);
                 Assert.Equal(3, page.Page.FailureItems.Length);
