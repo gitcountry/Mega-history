@@ -401,8 +401,9 @@ namespace Mega.ArchitectureChecks
                     {
                         // A buffer-backed stream borrows its array, so it must be explicitly read-only. An empty/capacity-allocated
                         // stream owns writable storage. Local wrapper lifetime alone does not prevent a writer mutating caller input.
-                        bool buffered = m.Parameters.Any(p => p.Type is IArrayTypeSymbol);
-                        bool readOnly = !buffered || creation != null && creation.Arguments.Any(a => a.Parameter.Name == "writable" && Special(a.Parameter.Type, SpecialType.System_Boolean) && a.Value.ConstantValue.HasValue && object.Equals(a.Value.ConstantValue.Value, false));
+                        bool owned = m.Parameters.Length == 0 || m.Parameters.Length == 1 && m.Parameters[0].RefKind == RefKind.None && Special(m.Parameters[0].Type, SpecialType.System_Int32);
+                        int writable = ReadOnlyBufferOrdinal(m);
+                        bool readOnly = owned || writable >= 0 && creation != null && creation.Arguments.Any(a => a.Parameter.Ordinal == writable && a.Value.ConstantValue.HasValue && object.Equals(a.Value.ConstantValue.Value, false));
                         return creation != null && readOnly && creation.Arguments.All(a => a.Value.Type != null && SafeType(a.Value.Type));
                     }
                     if (Framework(t, "System.Security.Cryptography.SHA256Managed")) return creation != null && creation.Arguments.Length == 0;
@@ -425,6 +426,18 @@ namespace Mega.ArchitectureChecks
                 if (Framework(t, "System.Security.Cryptography.HashAlgorithm") && Framework(Unwrap(invocation.Instance).Type, "System.Security.Cryptography.SHA256Managed"))
                     return m.Name == "ComputeHash" && m.Parameters.Length >= 1 && m.Parameters[0].Type is IArrayTypeSymbol && (m.Parameters.Length == 1 || m.Parameters.Length == 3) || m.Name == "Dispose";
                 return false;
+            }
+            // The pinned MemoryStream buffer constructors: writable is ordinal 1, or 3 after index/count; the
+            // optional fifth Boolean controls visibility, never writability. Metadata parameter spelling is irrelevant.
+            private static int ReadOnlyBufferOrdinal(IMethodSymbol m)
+            {
+                var p = m.Parameters;
+                if (p.Length != 2 && p.Length != 4 && p.Length != 5 || p.Any(x => x.RefKind != RefKind.None || x.IsParams || x.IsOptional)) return -1;
+                var bytes = p[0].Type as IArrayTypeSymbol;
+                if (bytes == null || bytes.Rank != 1 || !Special(bytes.ElementType, SpecialType.System_Byte)) return -1;
+                if (p.Length == 2) return Special(p[1].Type, SpecialType.System_Boolean) ? 1 : -1;
+                return Special(p[1].Type, SpecialType.System_Int32) && Special(p[2].Type, SpecialType.System_Int32) && Special(p[3].Type, SpecialType.System_Boolean)
+                    && (p.Length == 4 || Special(p[4].Type, SpecialType.System_Boolean)) ? 3 : -1;
             }
             private static bool AdmittedOrdinal(IMethodSymbol m, IOperation operation)
             {
@@ -570,8 +583,8 @@ namespace Mega.ArchitectureChecks
                 }
                 return reached;
             }
-            // Inert corlib reads shared by every constrained kind (operation-admission 76): a string's or array's length, ordinal
-            // static string equality and Math.Min/Max read their inputs and dispatch nothing. Corlib identity is checked.
+            // Inert corlib reads shared by pure kinds, State/Protocol, Lifetime/Entry and Composition: string/array
+            // length, static equality and Math.Min/Max read inputs and dispatch nothing. Corlib identity is checked.
             private static bool AdmittedInert(IMethodSymbol m)
             {
                 // Corlib Nullable<T> copies/reads an already evaluated closed value; these members dispatch nothing on T.
@@ -668,7 +681,7 @@ namespace Mega.ArchitectureChecks
                     if (kind == "Mechanism") return null;
                     if (AdmittedOrdinal(m, operation) || AdmittedInvariantText(m, operation) || AdmittedDuration(m) || AdmittedImmutable(m) || AdmittedInert(m) || AdmittedClosedText(m)) return null;
                     if (kind == "Lifetime" && AdmittedOwnedCollection(m, operation, owner)) return null;
-                    if (Framework(m.ContainingType, "System.Threading.CancellationToken")) return null;
+                    if (kind == "Lifetime" && Framework(m.ContainingType, "System.Threading.CancellationToken") || PassiveCancellation(m)) return null;
                     if (kind == "Lifetime" && (ActivityTarget(m, owner) || TimerDisposal(m, operation))) return null;
                     if (kind == "Entry" && StartupTarget(m)) return null;
                     return m.ToDisplayString();
@@ -677,7 +690,7 @@ namespace Mega.ArchitectureChecks
                 if (kind == "Protocol" || kind == "State")
                 {
                     if (m.MethodKind == MethodKind.Constructor && Special(m.ContainingType, SpecialType.System_Object)) return null;
-                    if (Framework(m.ContainingType, "System.Threading.CancellationToken") && m.Name == "get_None") return null;
+                    if (PassiveCancellation(m)) return null;
                     if (tk == "Computation" || tk == "Value" || SameComponent(m.ContainingType, owner)) return null;
                     // A Protocol uses the surfaces it receives through construction or implements: offered (a box or sibling Contract) or
                     // required (its unit's own port). Round-51 operational row; the admitted time rows follow below, the rest stays owed (CHECKS.md).
@@ -694,11 +707,20 @@ namespace Mega.ArchitectureChecks
                     // operation-scoped timer (Protocol only); cancellation token reads. TimeProvider.System stays an ambient capability.
                     if (SuppliedTime(m) && Received(m, owner)) return null;
                     if (kind == "Protocol" && ScopedTimer(m, operation, owner)) return null;
-                    if (Framework(m.ContainingType, "System.Threading.CancellationToken") && (m.Name == "get_IsCancellationRequested" || m.Name == "get_CanBeCanceled" || m.Name == "ThrowIfCancellationRequested")) return null;
                     if (AdmittedOwnedCollection(m, operation, owner) || AdmittedOrdinal(m, operation) || AdmittedDuration(m) || AdmittedImmutable(m) || AdmittedInert(m) || AdmittedClosedText(m)) return null;
                     return m.ToDisplayString();
                 }
                 return m.ToDisplayString();
+            }
+            // One passive token family for Entry and State/Protocol, resolved against corlib and exact shapes.
+            // Lifetime/Mechanism retain their separate activity/technology permission; this grants no registration or handle.
+            private static bool PassiveCancellation(IMethodSymbol m)
+            {
+                if (!Framework(m.ContainingType, "System.Threading.CancellationToken") || m.Arity != 0 || m.Parameters.Length != 0 || m.ReturnsByRef || m.ReturnsByRefReadonly) return false;
+                if (m.MethodKind == MethodKind.PropertyGet)
+                    return m.IsStatic ? m.Name == "get_None" && Framework(m.ReturnType, "System.Threading.CancellationToken")
+                        : (m.Name == "get_IsCancellationRequested" || m.Name == "get_CanBeCanceled") && Special(m.ReturnType, SpecialType.System_Boolean);
+                return !m.IsStatic && m.MethodKind == MethodKind.Ordinary && m.Name == "ThrowIfCancellationRequested" && m.ReturnsVoid;
             }
             // One supported runtime-construction family for both governed roots. External library internals remain adoption evidence.
             private static bool UnsupportedRuntimeTarget(IMethodSymbol m)
@@ -750,13 +772,36 @@ namespace Mega.ArchitectureChecks
                     (FullName(t.OriginalDefinition) == "System.Runtime.CompilerServices.Unsafe" && t.ContainingAssembly.Identity.Name == "System.Runtime.CompilerServices.Unsafe" ||
                      FullName(t.OriginalDefinition) == "System.Runtime.InteropServices.MemoryMarshal" && t.ContainingAssembly.Identity.Name == "System.Memory");
             }
-            // A constructor or static member of a framework WaitHandle family type that takes the object's name.
+            // Pinned named WaitHandle operations by resolved framework signature, never parameter spelling.
+            // Semaphore lives in System.dll; FrameworkAny keeps the targeting-pack anchor for all three families.
             private static bool NamedKernelObject(IMethodSymbol m)
             {
-                if (m.MethodKind != MethodKind.Constructor && !m.IsStatic) return false;
-                bool waitHandle = false;
-                for (var t = m.ContainingType; t != null && !waitHandle; t = t.BaseType) waitHandle = Framework(t, "System.Threading.WaitHandle");
-                return waitHandle && m.Parameters.Any(p => p.Name == "name" && p.Type.SpecialType == SpecialType.System_String);
+                var type = m.ContainingType;
+                bool mutex = FrameworkAny(type, "System.Threading.Mutex");
+                bool semaphore = FrameworkAny(type, "System.Threading.Semaphore");
+                bool signal = FrameworkAny(type, "System.Threading.EventWaitHandle");
+                if ((!mutex && !semaphore && !signal) || m.Arity != 0 || m.Parameters.Any(parameter => parameter.IsParams || parameter.IsOptional)) return false;
+                var p = m.Parameters;
+                string access = "System.Security.AccessControl." + (mutex ? "Mutex" : semaphore ? "Semaphore" : "EventWaitHandle");
+                if (m.MethodKind == MethodKind.Constructor && !m.IsStatic)
+                {
+                    int name = mutex ? 1 : 2;
+                    if (p.Length < name + 1 || p.Length > name + 3 || !Special(p[name].Type, SpecialType.System_String)) return false;
+                    bool prefix = mutex ? Special(p[0].Type, SpecialType.System_Boolean)
+                        : semaphore ? Special(p[0].Type, SpecialType.System_Int32) && Special(p[1].Type, SpecialType.System_Int32)
+                        : Special(p[0].Type, SpecialType.System_Boolean) && FrameworkAny(p[1].Type, "System.Threading.EventResetMode");
+                    if (!prefix || p.Take(name + 1).Any(x => x.RefKind != RefKind.None)) return false;
+                    if (p.Length == name + 1) return true;
+                    if (p[name + 1].RefKind != RefKind.Out || !Special(p[name + 1].Type, SpecialType.System_Boolean)) return false;
+                    return p.Length == name + 2 || p[name + 2].RefKind == RefKind.None && FrameworkAny(p[name + 2].Type, access + "Security");
+                }
+                if (!m.IsStatic || m.MethodKind != MethodKind.Ordinary || p.Length == 0 || p[0].RefKind != RefKind.None || !Special(p[0].Type, SpecialType.System_String)) return false;
+                if (m.Name == "OpenExisting" && SymbolEqualityComparer.Default.Equals(m.ReturnType, type))
+                    return p.Length == 1 || p.Length == 2 && p[1].RefKind == RefKind.None && FrameworkAny(p[1].Type, access + "Rights");
+                if (m.Name != "TryOpenExisting" || !Special(m.ReturnType, SpecialType.System_Boolean) || p.Length != 2 && p.Length != 3) return false;
+                int result = p.Length - 1;
+                return p[result].RefKind == RefKind.Out && SymbolEqualityComparer.Default.Equals(p[result].Type, type)
+                    && (p.Length == 2 || p[1].RefKind == RefKind.None && FrameworkAny(p[1].Type, access + "Rights"));
             }
             // Private containment is representation; the first nonprivate type is its own component boundary.
             // That boundary is reflexive and contributes no enclosing component's received inputs.
