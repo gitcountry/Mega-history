@@ -23,6 +23,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
     //◆ Issue and Complete validate the whole command reference first. Issue compares the binding even
     //◆  for an established or same-attempt retry (any difference is OperationMismatch); another attempt on an Issued
     //◆  command needs reason ConclusiveBeforeEffect or ProvenIdempotent and a recorded justification (REQ-021).
+    //◆ Issue's Invalid refusals below apply within a valid view and after the retry, closure and terminal handling
+    //◆  above (NoChange, Refused(RecordingClosed), Refused(Closed)). A fresh issuance request for one of the non-effect
+    //◆  intents above (local settings, read-only verifications and waits) is Refused(Invalid). A state-changing
+    //◆  Completed command with no issuance, its binding matching, cannot obtain a fresh issuance and is
+    //◆  Refused(Invalid). A command that already holds an issuance, asked under another attempt once Completed or
+    //◆  Uncertain, is Refused(Foreign) instead.
     //◆ The first established result is immutable: an equal retry is NoChange, a different result is
     //◆  Refused(Conflict) and another attempt Refused(Foreign). Results are equal by Kind and every observation
     //◆  (CommandObservations, ordinal text, missing and empty arrays distinct, every coordinate exactly); a result
@@ -38,7 +44,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
     //◆  start, delivery or completion, or a non-null attempt on an Admitted command is Refused(Invalid); an Issued
     //◆  command completes only under its own attempt (Refused(Foreign) otherwise), and Completed and Uncertain
     //◆  neighbours keep the rules above. It grants no effect permission: Issue refuses a Completed command.
-    //◆  Complete keeps the existing continuation and soft-failure count on every route; the writer then commits both
+    //◆ Issue, Complete and MarkUncertain keep the existing continuation and cumulative soft-failure count on every
+    //◆  route. Issue and MarkUncertain change issuance, stage and uncertainty facts, elect no continuation and consume
+    //◆  no count: an unknown result is not a newly established soft failure. The writer then commits Complete's two
     //◆  from IOutcomeRules.OnResult.
     //◆ MarkUncertain stores the request's observations with the uncertainty (null: none returned). An
     //◆  exact retry is the same attempt, kind and observations (NoChange); a changed kind or changed observations is

@@ -32,21 +32,21 @@ $HashModuleManifest = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Mi
 Import-Module -Name $HashModuleManifest -ErrorAction Stop
 
 function Get-Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
-# A named setting starts a block; adjacent comments with at least five whitespace characters after // (or after its
-# U+25C6 specification marker) continue it. Another line or unknown setting ends the block. Sentence punctuation does
-# not end a continuation.
+# A named setting starts a block; adjacent comments with at least five whitespace characters after the U+25C6
+# specification marker continue it. Another line or unknown setting ends the block. Sentence punctuation does not end a
+# continuation.
 function Get-FixtureSettings([string[]]$Lines, [hashtable]$Names) {
   $fixtureSettings = @()
   $current = $null
   foreach ($l in $Lines) {
-    if ($l -match '^\s*//\u25C6?\s+(MEGA_\w+): (.*)$') {
+    if ($l -match '^\s*//\u25C6\s+(MEGA_\w+): (.*)$') {
       $current = $null
       if ($Names.ContainsKey($matches[1])) {
         $current = [pscustomobject]@{ setting = $matches[1]; meaning = $matches[2].Trim() }
         $fixtureSettings += $current
       }
     }
-    elseif ($l -match '^\s*//\u25C6?\s{5,}(\S.*)$' -and $null -ne $current) { $current.meaning = $current.meaning + ' ' + $matches[1].Trim() }
+    elseif ($l -match '^\s*//\u25C6\s{5,}(\S.*)$' -and $null -ne $current) { $current.meaning = $current.meaning + ' ' + $matches[1].Trim() }
     else { $current = $null }
   }
   return $fixtureSettings
@@ -184,6 +184,89 @@ function Test-Stage([string]$Stage, $Manifest) {
   return $bad
 }
 
+# The -Prove configuration. This is configuration completeness only: it says each arrangement holds the keys the source
+# requires, not that any startup, owner profile or runtime qualifies.
+# A case's mode follows its first argument as the Entry's own Mode does. Nothing here launches anything.
+function Get-ProveMode([object[]]$Arguments) {
+  if (-not @($Arguments).Count) { return $null }
+  $first = [string]$Arguments[0]
+  if ($first -ceq '--mega-shared-worker') { return 'SharedWorker' }
+  if ($first -ceq '--mega-recover') { return 'Recovery' }
+  if ($first -ceq '--mega-review') { return 'Review' }
+  if ($first -ceq '--mega-final-wait') { return 'FinalWait' }
+  if ($first.StartsWith('--mega-', [StringComparison]::Ordinal)) { return $null }
+  return 'Live'
+}
+# The one named resource profile -Prove selects, by its text. Each value must hold the decimal grammar the Entry reads;
+# the owners' laws and each Count's maximum stay the runtime's to refuse. The profile's three deployment budgets stay
+# out by name, so a case's own budgets stay its own.
+function Read-ProveResourceProfile([string]$Text, [string]$Name) {
+  $selected = $Text | ConvertFrom-Json
+  if ($selected.schema -cne 'mega.runtime-launch-profile' -or $selected.version -ne 1 -or $selected.name -cne $Name) { throw "the profile read is not the resource profile $Name" }
+  $resources = [ordered]@{}
+  foreach ($setting in $selected.environment.PSObject.Properties) {
+    $number = [long]0
+    if ($setting.Value -isnot [string] -or -not [long]::TryParse($setting.Value, [Globalization.NumberStyles]::None, [Globalization.CultureInfo]::InvariantCulture, [ref]$number) -or $number -le 0) { throw "$Name holds a malformed $($setting.Name)" }
+    if ('MEGA_OPERATOR_READ_TIMEOUT_MS', 'MEGA_REPORT_WRITE_TIMEOUT_MS', 'MEGA_RETIRE_ATTEMPT_TIMEOUT_MS' -cnotcontains $setting.Name) { $resources.Add($setting.Name, $setting.Value) }
+  }
+  return [pscustomobject]@{ name = $selected.name; scope = $selected.scope; publicationRootMaximum = $selected.basis.publication_root_max_characters; resources = $resources }
+}
+# The twelve cases: name, arguments, extra environment, accepted exit codes, text the output must hold, file that must
+# exist, and 'all' where the case omits every setting on purpose. A case with settings holds its own values and the
+# profile's resource dimensions, and the profile cannot replace a value the case names; no MEGA value comes from the
+# launching environment.
+function Get-ProveCases([string]$Exe, [string]$Data, [string]$Pub, [string]$Scratch, [string]$Report, [string]$SettingsFile, $Resources) {
+  $liveEnv = [ordered]@{
+    MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_RUNTIME_EXECUTABLE = $Exe; MEGA_BROWSER_EXECUTABLE = $Exe
+    MEGA_BROWSER_VIEWPORT_WIDTH = '1280'; MEGA_BROWSER_VIEWPORT_HEIGHT = '720'; MEGA_EVIDENCE_SETTINGS = $SettingsFile
+    MEGA_CHANNEL_MAX_FRAME_BYTES = '65536'; MEGA_EXCHANGE_TIMEOUT_MS = '5000'; MEGA_WORKER_LAUNCH_TIMEOUT_MS = '5000'
+    MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'
+  }
+  $readEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
+  $finalEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000'; MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'; MEGA_REPORT_WRITE_TIMEOUT_MS = '5000' }
+  $missingPub = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = (Join-Path $Scratch 'no-such-pub'); MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
+  foreach ($held in $liveEnv, $readEnv, $finalEnv, $missingPub) { foreach ($key in $Resources.Keys) { $held.Add($key, $Resources[$key]) } }
+  return @(
+    @('no arguments', @(), @{}, @(2), 'no arguments'),
+    @('unknown mode', @('--mega-bogus'), @{}, @(2), 'unknown mode'),
+    @('live without deployment', @('x'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('worker without deployment', @('--mega-shared-worker'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('recovery without deployment', @('--mega-recover', 'e1', 'a1'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('review without deployment', @('--mega-review', 'overview', '--execution', 'e1', 'a1'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('final wait without deployment', @('--mega-final-wait', '--empty', '--report-file', $Report), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('review with an absent publication root', @('--mega-review', 'overview', '--execution', 'e1', 'a1'), $missingPub, @(2), 'MEGA_PUBLICATION_ROOT'),
+    @('live without the data root .frames', @('x'), $liveEnv, @(2), '.frames'),
+    @('live past the path checks, wrong arguments', @('x'), $liveEnv, @(2), 'live startup takes exactly'),
+    @('review of an empty data root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $readEnv, @(0), @('traversal complete: true', 'items: 0')),
+    @('final wait over an empty selection', @('--mega-final-wait', '--empty', '--report-file', (Join-Path $Scratch 'final-wait-ran.txt')), $finalEnv, @(0), @('Ready (0)', 'selected: 0'), (Join-Path $Scratch 'final-wait-ran.txt'))
+  )
+}
+# Every arrangement against the source-derived rows: a case that refuses before any read holds no setting; a case that
+# omits everything holds none, and refuses on its mode's first Required read; any other case holds every Required key.
+# A producing mode's publication root also stays within the budget the profile was derived from.
+function Assert-ProveArrangement([object[]]$Cases, [object[]]$Rows, $Resources, [int]$PublicationMaximum) {
+  $read = @($Rows | ForEach-Object { $_.setting })
+  foreach ($key in $Resources.Keys) { if ($read -cnotcontains $key) { throw "the resource profile holds $key, which no Entry row reads" } }
+  foreach ($case in $Cases) {
+    $mode = Get-ProveMode $case[1]
+    $held = $case[2]
+    if (-not $mode) {
+      if ($held.Count) { throw "-Prove case '$($case[0])' refuses before any read but holds settings" }
+      continue
+    }
+    $required = @($Rows | Where-Object { $_.$mode -ceq 'Required' } | ForEach-Object { $_.setting })
+    if (-not $required.Count) { throw "-Prove case '$($case[0])' has no Required row for $mode" }
+    if ($case[6] -ceq 'all') {
+      if ($held.Count) { throw "-Prove case '$($case[0])' names every setting omitted but holds $($held.Count)" }
+      if ($case[4] -cne "$($required[0]) is missing") { throw "-Prove case '$($case[0])' omits everything, so it refuses on $($required[0])" }
+      continue
+    }
+    $absent = @($required | Where-Object { -not $held.Contains($_) })
+    if ($absent.Count) { throw "-Prove case '$($case[0])' lacks $($absent -join ', ') for $mode" }
+    if ('Live', 'SharedWorker', 'Recovery' -ccontains $mode -and ([string]$held['MEGA_PUBLICATION_ROOT']).Length -gt $PublicationMaximum) { throw "-Prove case '$($case[0])' has a publication root over the budget of $PublicationMaximum characters (it lies under EvidenceDir)" }
+  }
+}
+
 # ---------------------------------------------------------------------------------------------------------------- Verify
 if ($Verify) {
   if (-not $StageRoot) { Fail '-Verify needs -StageRoot' }
@@ -231,30 +314,15 @@ if ($Prove) {
   $system = $env:SystemRoot
   $baseEnv = [ordered]@{ SystemRoot = $system; windir = $system; TEMP = $tmp; TMP = $tmp; PATH = (Join-Path $system 'system32') }
   $settingsFile = Join-Path $scratch 'evidence-settings.json'
-  $liveEnv = [ordered]@{
-    MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_RUNTIME_EXECUTABLE = $exe; MEGA_BROWSER_EXECUTABLE = $exe
-    MEGA_BROWSER_VIEWPORT_WIDTH = '1280'; MEGA_BROWSER_VIEWPORT_HEIGHT = '720'; MEGA_EVIDENCE_SETTINGS = $settingsFile
-    MEGA_CHANNEL_MAX_FRAME_BYTES = '65536'; MEGA_EXCHANGE_TIMEOUT_MS = '5000'; MEGA_WORKER_LAUNCH_TIMEOUT_MS = '5000'
-    MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'
+  $profilePath = Join-Path $PSScriptRoot 'LaunchProfiles\managed-review-small-v1.json'
+  try { $resource = Read-ProveResourceProfile ([IO.File]::ReadAllText($profilePath)) 'managed-review-small-v1' }
+  catch { Fail ('-Prove: ' + $_.Exception.Message + '; nothing was run') }
+  $configurationProblem = $null
+  try {
+    $cases = @(Get-ProveCases $exe $data $pub $scratch $report $settingsFile $resource.resources)
+    Assert-ProveArrangement $cases @($m.settings.entry) $resource.resources $resource.publicationRootMaximum
   }
-  $readEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
-  $finalEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000'; MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'; MEGA_REPORT_WRITE_TIMEOUT_MS = '5000' }
-  $missingPub = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = (Join-Path $scratch 'no-such-pub'); MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
-  # name, arguments, extra environment, accepted exit codes, text the output must hold
-  $cases = @(
-    @('no arguments', @(), @{}, @(2), 'no arguments'),
-    @('unknown mode', @('--mega-bogus'), @{}, @(2), 'unknown mode'),
-    @('live without deployment', @('x'), @{}, @(2), 'MEGA_DATA_ROOT is missing'),
-    @('worker without deployment', @('--mega-shared-worker'), @{}, @(2), 'MEGA_DATA_ROOT is missing'),
-    @('recovery without deployment', @('--mega-recover', 'e1', 'a1'), @{}, @(2), 'MEGA_DATA_ROOT is missing'),
-    @('review without deployment', @('--mega-review', 'overview', '--execution', 'e1', 'a1'), @{}, @(2), 'MEGA_DATA_ROOT is missing'),
-    @('final wait without deployment', @('--mega-final-wait', '--empty', '--report-file', $report), @{}, @(2), 'MEGA_DATA_ROOT is missing'),
-    @('review with an absent publication root', @('--mega-review', 'overview', '--execution', 'e1', 'a1'), $missingPub, @(2), 'MEGA_PUBLICATION_ROOT'),
-    @('live without the data root .frames', @('x'), $liveEnv, @(2), '.frames'),
-    @('live past the path checks, wrong arguments', @('x'), $liveEnv, @(2), 'live startup takes exactly'),
-    @('review of an empty data root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $readEnv, @(0), @('traversal complete: true', 'items: 0')),
-    @('final wait over an empty selection', @('--mega-final-wait', '--empty', '--report-file', (Join-Path $scratch 'final-wait-ran.txt')), $finalEnv, @(0), @('Ready (0)', 'selected: 0'), (Join-Path $scratch 'final-wait-ran.txt'))
-  )
+  catch { $configurationProblem = $_.Exception.Message }
   $facility = Join-Path (Split-Path $PSScriptRoot -Parent) 'VerificationClaims\TestFacilities\Controls_TestProcesses\Arrangement.Setup___OwnedJob.cs'
   if (-not (Test-Path -LiteralPath $facility)) { Fail "-Prove runs each child in the owned Job facility of the source tree; no $facility" }
   Add-Type -Path $facility
@@ -262,9 +330,12 @@ if ($Prove) {
   $json = Join-Path $EvidenceDir 'refusal-runs.json'
   $record = [ordered]@{
     stage = $StageRoot; verifiedBeforeRun = $true; manifestSha256 = (Get-Sha (Join-Path $StageRoot $ManifestName)); executable = $exe; executableSha256 = (Get-Sha $exe); commit = $m.source.commit; utc = (Get-Date).ToUniversalTime().ToString('o')
-    note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the named MEGA_* values (nothing of the launcher''s environment); no developer root, SDK, package cache or output folder is named. job = the actual returned Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode. Any unexpected result stops before another child.'
+    resourceProfile = [ordered]@{ name = $resource.name; sha256 = (Get-Sha $profilePath); scope = $resource.scope }
+    configurationComplete = ($null -eq $configurationProblem); configurationProblem = $configurationProblem
+    note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the case''s named MEGA_* values and, where it names any, the selected resource profile''s dimensions (nothing of the launcher''s environment); no developer root, SDK, package cache or output folder is named. job = the actual returned Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode. Any unexpected result stops before another child.'
     cases = @()
   }
+  if ($null -ne $configurationProblem) { Save-JobEvidence $json $record; Fail ('-Prove: ' + $configurationProblem + '; nothing was run') }
   $caseNumber = 0
   foreach ($case in $cases) {
     $caseNumber++
@@ -462,13 +533,22 @@ foreach ($k in $missing.Keys) { Write-Output ('unresolved=' + $k + ' (referenced
 # Sources are UTF-8 (BOM-less); Windows PowerShell would otherwise decode them with the ANSI code page.
 function Read-Source([string]$Relative) { Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root $Relative) }
 function Eval-Need([string]$Expression, $Vars) {
-  $tokens = @([regex]::Matches($Expression, 'Need\.\w+|\w+|\|\||\?|:|\(|\)') | ForEach-Object { $_.Value })
+  $pattern = 'Need\.\w+|RuntimeMode\.\w+|\w+|\|\||==|\?|:|\(|\)'
+  if (([regex]::Replace($Expression, $pattern, '')).Trim()) { throw "unsupported condition: $Expression" }
+  $tokens = @([regex]::Matches($Expression, $pattern) | ForEach-Object { $_.Value })
   $script:pos = 0
   function Peek { if ($script:pos -lt $tokens.Count) { $tokens[$script:pos] } else { '' } }
   function Primary {
     $t = $tokens[$script:pos]; $script:pos++
     if ($t -eq '(') { $v = Ternary; $script:pos++; return $v }
     if ($t.StartsWith('Need.')) { return $t.Substring(5) }
+    if ($t -ceq 'true') { return $true }
+    if ($t -ceq 'false') { return $false }
+    if ($t -ceq 'mode') {
+      if ($tokens[$script:pos] -cne '==' -or $tokens[$script:pos + 1] -cnotmatch '^RuntimeMode\.(\w+)$') { throw "unsupported condition: $Expression" }
+      $script:pos += 2
+      return $Vars['mode'] -ceq $matches[1]
+    }
     if ($Vars.ContainsKey($t)) { return [bool]$Vars[$t] }
     throw "unknown token $t in $Expression"
   }
@@ -480,45 +560,170 @@ function Eval-Need([string]$Expression, $Vars) {
     if ($c -eq $true) { return $a } else { return $b }
   }
   $v = Ternary
+  if ($script:pos -ne $tokens.Count) { throw "unsupported condition: $Expression" }
   if ($v -eq $true) { return 'Required' } elseif ($v -eq $false) { return 'Ignored' } else { return [string]$v }
+}
+# The Entry setting rows come from the two methods that read settings, in the statement shapes below and no others.
+# Modes come from the RuntimeMode enum, and each method's own bool declarators bind its condition names per mode, so a
+# name such as review keeps the meaning its own method gives it. Any other statement among the reads, an unsupported
+# shape, an unnamed, duplicate or omitted setting, or a read elsewhere in the Entry's source folder throws, and the
+# generator then fails. Two limits on what is seen: the four reader helpers' bodies and Run's flow before its
+# ReadDeployment call are not interpreted, so a changed helper body or an earlier return from Run goes undetected, and
+# only the helpers' signatures, the four environment reads and the form of that call are checked; and a reader call
+# elsewhere in the folder is recognised only in the direct form Name(, and in the other files only with a ref before its
+# statement's first semicolon, so a spaced call, a method group or, in the other files, a literal or comment holding a
+# semicolon is not seen.
+function Get-RuntimeModes([string[]]$DeployLines) {
+  $declared = @($DeployLines | Where-Object { $_ -cmatch '^\s*internal enum RuntimeMode \{ \w+(, \w+)* \}\s*$' })
+  if ($declared.Count -ne 1) { throw 'RuntimeDeployment does not declare RuntimeMode in its one-line form; the settings generator needs review' }
+  return @(($declared[0] -replace '^.*\{ | \}\s*$', '') -split ', ')
+}
+function Get-MethodStatements([string[]]$Lines, [string]$Signature) {
+  $starts = @(0..($Lines.Count - 1) | Where-Object { $Lines[$_] -cmatch ('^\s*private static ' + $Signature) })
+  if ($starts.Count -ne 1) { throw "RuntimeCommandEntry does not declare one $Signature; the settings generator needs review" }
+  $null = $Lines[$starts[0]] -match '^(\s*)'
+  $close = $matches[1] + '}'
+  $end = $starts[0] + 1
+  while ($end -lt $Lines.Count -and $Lines[$end] -cne $close) { $end++ }
+  if ($end -ge $Lines.Count) { throw "RuntimeCommandEntry has no end of $Signature; the settings generator needs review" }
+  $body = @($Lines[($starts[0] + 1)..($end - 1)] | Where-Object { $_ -notmatch '^\s*//' })
+  $text = ((($body -join ' ') -replace '\s+', ' ').Trim()) -replace '^\{ ?', ''
+  return [pscustomobject]@{ first = $starts[0]; last = $end; statements = @($text -split ';' | ForEach-Object { $_.Trim() } | Where-Object { $_ }) }
+}
+function Split-Arguments([string]$Text) {
+  $parts = @(); $depth = 0; $start = 0
+  for ($i = 0; $i -lt $Text.Length; $i++) {
+    $c = $Text[$i]
+    if ($c -eq '(') { $depth++ }
+    elseif ($c -eq ')') { $depth--; if ($depth -lt 0) { throw "unrecognised setting read statement: $Text" } }
+    elseif ($c -eq ',' -and $depth -eq 0) { $parts += $Text.Substring($start, $i - $start).Trim(); $start = $i + 1 }
+  }
+  $parts += $Text.Substring($start).Trim()
+  return $parts
+}
+function Get-ReadRow([string]$Call, [string]$Guard, [hashtable]$Scope, [string[]]$Modes, [hashtable]$Names) {
+  $max = $null
+  if ($Call -cmatch '^(Text|Budget)\(RuntimeDeployment\.(\w+Setting), (.+), ref refusal\)$') { $kind = $matches[1]; $const = $matches[2]; $expr = $matches[3] }
+  elseif ($Call -cmatch '^Count\(RuntimeDeployment\.(\w+Setting), (.+), (int\.MaxValue|\d+), ref refusal\)$') { $kind = 'Count'; $const = $matches[1]; $expr = $matches[2]; $max = $matches[3] }
+  elseif ($Call -cmatch '^Bytes\(RuntimeDeployment\.(\w+Setting), (.+), ref refusal\)$') { $kind = 'Bytes'; $const = $matches[1]; $expr = $matches[2] }
+  else { throw "unrecognised setting read: $Call" }
+  if (-not $Names.ContainsKey($const)) { throw "RuntimeCommandEntry reads $const, which RuntimeDeployment does not name" }
+  $row = [ordered]@{ setting = $Names[$const]; kind = $kind }
+  foreach ($mode in $Modes) {
+    if ($Guard -and (Eval-Need $Guard $Scope[$mode]) -ne 'Required') { $row[$mode] = 'Ignored' } else { $row[$mode] = Eval-Need $expr $Scope[$mode] }
+  }
+  if ($kind -eq 'Count' -and $max -match '^\d+$') { $row['note'] = "positive decimal at most $max" } elseif ($kind -eq 'Count') { $row['note'] = 'positive decimal' }
+  elseif ($kind -eq 'Bytes') { $row['note'] = 'positive decimal bytes' }
+  elseif ($kind -eq 'Budget') { $row['note'] = 'positive decimal milliseconds' } else { $row['note'] = 'text' }
+  return [pscustomobject]$row
+}
+function Get-MethodRows([string[]]$Statements, [string[]]$Modes, [hashtable]$Names, [string[]]$Resources) {
+  $reads = 'RuntimeDeployment\.\w+Setting|\bReadResources\('
+  $lastRead = -1
+  for ($i = 0; $i -lt $Statements.Count; $i++) { if ($Statements[$i] -cmatch $reads) { $lastRead = $i } }
+  $scope = @{}
+  foreach ($mode in $Modes) { $scope[$mode] = @{ mode = $mode } }
+  $rows = @()
+  for ($i = 0; $i -le $lastRead; $i++) {
+    $s = $Statements[$i]
+    if ($s -cmatch '^bool (.+)$') {
+      foreach ($declarator in ($matches[1] -split ', ')) {
+        if ($declarator -cnotmatch '^(\w+) = (.+)$') { throw "unsupported condition: $declarator" }
+        $name = $matches[1]; $expr = $matches[2]
+        foreach ($mode in $Modes) { $scope[$mode][$name] = (Eval-Need $expr $scope[$mode]) -eq 'Required' }
+      }
+    }
+    elseif ($s -cnotmatch $reads) { if ($s -cne 'string refusal = null') { throw "unrecognised statement among setting reads: $s" } }
+    elseif ($Resources -and $s -cmatch '^RuntimeResourceProfile \w+ = ReadResources\(mode, ref refusal\)$') { $rows += @(Get-MethodRows $Resources $Modes $Names @()) }
+    elseif ($s -cmatch '^(?:string|int|long|TimeSpan) \w+ = (\w+\(.*\))$') { $rows += Get-ReadRow $matches[1] '' $scope $Modes $Names }
+    else {
+      if ($s -cmatch '^var \w+ = (\w+) \? new \w+\((.*)\) : null$') { $guard = $matches[1]; $arguments = $matches[2] }
+      elseif ($s -cmatch '^(?:var \w+ =|return) new \w+\((.*)\)$') { $guard = ''; $arguments = $matches[1] }
+      else { throw "unrecognised setting read statement: $s" }
+      foreach ($argument in @(Split-Arguments $arguments)) {
+        if ($argument -cmatch 'RuntimeDeployment\.\w+Setting') { $rows += Get-ReadRow $argument $guard $scope $Modes $Names }
+      }
+    }
+  }
+  return $rows
+}
+function Get-EntrySettings([string[]]$EntryLines, [hashtable]$Names, [string[]]$Modes) {
+  if (@($Names.Values | Sort-Object -Unique).Count -ne $Names.Count) { throw 'RuntimeDeployment names one setting under two constants' }
+  foreach ($helper in 'Text\(string setting, Need need, ref string refusal\)', 'Budget\(string setting, Need need, ref string refusal\)',
+    'Count\(string setting, bool required, long maximum, ref string refusal\)', 'Bytes\(string setting, bool required, ref string refusal\)') {
+    if (@($EntryLines | Where-Object { $_ -cmatch ('^\s*private static \w+ ' + $helper + '\s*$') }).Count -ne 1) { throw "RuntimeCommandEntry no longer declares $helper; the settings generator needs review" }
+  }
+  $deployment = Get-MethodStatements $EntryLines 'RuntimeDeployment ReadDeployment\(RuntimeMode mode,'
+  $resources = Get-MethodStatements $EntryLines 'RuntimeResourceProfile ReadResources\(RuntimeMode mode, ref string refusal\)'
+  if (@($EntryLines | Where-Object { $_ -cmatch '\bReadDeployment\(' }).Count -ne 2 -or @($EntryLines | Where-Object { $_ -cmatch '^\s*try \{ deployment = ReadDeployment\(mode, ' }).Count -ne 1) {
+    throw 'RuntimeCommandEntry no longer has its one ReadDeployment(mode, ...) call in the expected form; the settings generator needs review'
+  }
+  $active = @($EntryLines | Where-Object { $_ -notmatch '^\s*//' })
+  $environment = @($active | Where-Object { $_ -cmatch 'EnvironmentVariable' })
+  if ($environment.Count -ne 4 -or @($environment | Where-Object { $_ -cnotmatch '^\s*string (text|value) = Environment\.GetEnvironmentVariable\(setting\);\s*$' }).Count) {
+    throw 'RuntimeCommandEntry reads the environment other than through its four reader helpers; the settings generator needs review'
+  }
+  if (@($active | Where-Object { $_ -cmatch '\bReadResources\(' }).Count -ne 2) { throw 'RuntimeCommandEntry no longer has its one ReadResources call; the settings generator needs review' }
+  for ($i = 0; $i -lt $EntryLines.Count; $i++) {
+    $line = $EntryLines[$i]
+    if ($line -match '^\s*//') { continue }
+    if ($line -cmatch '\b(Text|Budget|Count|Bytes)\((?!RuntimeDeployment\.\w+Setting\b|string setting\b)') { throw "unrecognised setting read: $($line.Trim())" }
+    $inside = ($i -ge $deployment.first -and $i -le $deployment.last) -or ($i -ge $resources.first -and $i -le $resources.last)
+    if (-not $inside -and $line -cmatch '\b\w+\(\s*RuntimeDeployment\.\w+Setting') { throw "a setting is read outside ReadDeployment and ReadResources: $($line.Trim())" }
+  }
+  $rows = @(Get-MethodRows $deployment.statements $Modes $Names $resources.statements)
+  $repeated = @($rows | Group-Object setting | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name })
+  if ($repeated.Count) { throw ('RuntimeCommandEntry reads more than once: ' + ($repeated -join ', ')) }
+  if ($rows.Count -ne $Names.Count) { throw ("generated $($rows.Count) Entry settings but RuntimeDeployment names $($Names.Count)") }
+  return $rows
+}
+# The other sources of the Entry's folder, its partial-class parts among them, neither read the environment, nor call a
+# reader, ReadDeployment or ReadResources. A reader call is recognised, qualified or not, only in the direct form Name(
+# with a ref before its statement's first semicolon: each reader takes a ref and ReviewText's own Text(value) does not,
+# and a spaced call, a method group or a literal or comment holding a semicolon ahead of the ref is not seen.
+function Assert-NoSettingRead([string]$File, [string[]]$Lines) {
+  $text = @($Lines | Where-Object { $_ -notmatch '^\s*//' }) -join ' '
+  if ($text -cmatch 'EnvironmentVariable|\b(Text|Budget|Count|Bytes)\([^;]*\bref\b|\b(ReadDeployment|ReadResources)\(') { throw "$File reads a setting outside ReadDeployment and ReadResources: $($matches[0])" }
+}
+# The run of U+25C6 specification lines from the StartupPaths path rule, with each marker omitted. A comment line in that
+# run that is not specification throws rather than being quoted or skipped.
+function Get-StartupSpecification([string[]]$Lines) {
+  $quote = @()
+  $collect = $false
+  foreach ($l in $Lines) {
+    if ($l -match '^\s*//\u25C6 Which paths each mode admits') { $collect = $true }
+    if (-not $collect) { continue }
+    if ($l -notmatch '^\s*//') { break }
+    if ($l -notmatch '^\s*//\u25C6') { throw 'the StartupPaths path specification holds a comment line that is not marked specification' }
+    $quote += ($l -replace '^\s*//\u25C6\s?', '')
+  }
+  return $quote
 }
 $deploySource = Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Value.Data___RuntimeDeployment.cs'
 $entrySource = Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Entry___RuntimeCommandEntry.cs'
 $fixtureSource = Read-Source 'ProductionRealization\TestRunnerIntegration\Exposes_FitSharpFixture\Component.Entry___FitSharpFixture.cs'
 $names = @{}
 foreach ($l in $deploySource) { if ($l -match 'const string (\w+Setting) = "(MEGA_\w+)"') { $names[$matches[1]] = $matches[2] } }
-if (-not ($entrySource -match 'kicks = live \|\| recovery')) { Fail 'RuntimeCommandEntry no longer defines kicks as live || recovery; the settings generator needs review' }
-$modes = [ordered]@{ Live = 'live'; SharedWorker = 'worker'; Recovery = 'recovery'; Review = 'review'; FinalWait = 'wait' }
+$modes = @()
 $settings = @()
-foreach ($l in $entrySource) {
-  $max = $null
-  if ($l -match '=\s*(Text|Budget)\(RuntimeDeployment\.(\w+Setting),\s*(.+),\s*ref refusal\)') { $kind = $matches[1]; $const = $matches[2]; $expr = $matches[3] }
-  elseif ($l -match '=\s*Count\(RuntimeDeployment\.(\w+Setting),\s*(\w+),\s*(\w+(?:\.\w+)?),\s*ref refusal\)') { $kind = 'Count'; $const = $matches[1]; $expr = $matches[2] + ' ? Need.Required : Need.Ignored'; $max = $matches[3] }
-  else { continue }
-  $row = [ordered]@{ setting = $names[$const]; kind = $kind }
-  foreach ($mode in $modes.Keys) {
-    $vars = @{ live = ($mode -eq 'Live'); worker = ($mode -eq 'SharedWorker'); recovery = ($mode -eq 'Recovery'); review = ($mode -eq 'Review'); wait = ($mode -eq 'FinalWait') }
-    $vars['kicks'] = $vars['live'] -or $vars['recovery']
-    $row[$mode] = Eval-Need $expr $vars
+try {
+  $modes = @(Get-RuntimeModes $deploySource)
+  $settings = @(Get-EntrySettings $entrySource $names $modes)
+  foreach ($part in @(Get-ChildItem -LiteralPath (Join-Path $root 'ProductionRealization\TestExecution\Runs_RuntimeCommands') -Filter '*.cs' -File)) {
+    if ($part.Name -cne 'Component.Entry___RuntimeCommandEntry.cs') { Assert-NoSettingRead $part.Name (Read-Source ('ProductionRealization\TestExecution\Runs_RuntimeCommands\' + $part.Name)) }
   }
-  if ($kind -eq 'Count' -and $max -eq '65536') { $row['note'] = 'positive decimal at most 65536' } elseif ($kind -eq 'Count') { $row['note'] = 'positive decimal' }
-  elseif ($kind -eq 'Budget') { $row['note'] = 'positive decimal milliseconds' } else { $row['note'] = 'text' }
-  $settings += [pscustomobject]$row
 }
-if ($settings.Count -ne $names.Count) { Fail ("generated $($settings.Count) Entry settings but RuntimeDeployment names $($names.Count)") }
+catch { Fail $_.Exception.Message }
 $fixtureNames = @{}
 foreach ($l in $fixtureSource) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
 $fixtureSettings = @(Get-FixtureSettings $fixtureSource $fixtureNames)
 if ($fixtureSettings.Count -ne $fixtureNames.Count) { Fail ("generated $($fixtureSettings.Count) fixture settings but the fixture names $($fixtureNames.Count)") }
 $layout = @()
 foreach ($l in (Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Computation___DataRootLayout.cs')) { if ($l -match 'const string (\w+Child) = "([^"]+)"') { $layout += $matches[2] } }
-$startupConstraint = @()
-$collect = $false
-foreach ($l in (Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Mechanism___StartupPaths.cs')) {
-  if ($l -match '^\s*//\u25C6 Which paths each mode admits') { $collect = $true }
-  if ($collect) { if ($l -match '^\s*//') { $startupConstraint += ($l -replace '^\s*//\u25C6?\s?', '') } else { break } }
-}
-if ($startupConstraint.Count -eq 0) { Fail 'StartupPaths lost its path Constraint; the generator needs review' }
+$startupSpecification = @()
+try { $startupSpecification = @(Get-StartupSpecification (Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Mechanism___StartupPaths.cs')) }
+catch { Fail $_.Exception.Message }
+if ($startupSpecification.Count -eq 0) { Fail 'StartupPaths lost its path specification; the generator needs review' }
 
 # host evidence (read-only observations of this machine, recorded as the STAGING host; not a capability proof)
 $host_ = Get-HostEvidence $ChromeImage
@@ -573,21 +778,21 @@ Line "- The tables below follow the source at the commit above and are regenerat
 Line ""
 Line "## 3. Provisioning duties (nothing creates these for you)"
 Line ""
-Line "Source: ``StartupPaths`` Constraint, quoted verbatim:"
+Line "``StartupPaths`` source specification (comment markers omitted):"
 Line ""
-foreach ($c in $startupConstraint) { Line ("> " + $c) }
+foreach ($c in $startupSpecification) { Line ("> " + $c) }
 Line ""
 Line ("- Fixed children of ``MEGA_DATA_ROOT``: " + (($layout | ForEach-Object { '`' + $_ + '`' }) -join ', ') + ". Only ``.frames`` must EXIST before a Live or SharedWorker start (the capture owner never creates it; a missing one refuses: ``startup path Invalid for MEGA_DATA_ROOT\.frames``). The other children are named by their owners (source shows CreateDirectory in the Chrome provider, both exclusions and the Media Foundation encoder scratch); that is read from source, not yet proved by a live run. No root is discovered, repaired or silently created.")
 Line "- ``MEGA_DATA_ROOT`` and ``MEGA_PUBLICATION_ROOT`` are separate existing physical directories on a fixed, removable or RAM drive, canonical text, no reparse ancestor, no substitution."
 Line ""
-Line "## 4. Settings of the Entry executable (generated from RuntimeCommandEntry.ReadDeployment)"
+Line "## 4. Settings of the Entry executable (generated from RuntimeCommandEntry.ReadDeployment and ReadResources)"
 Line ""
 Line "Read once from the PROCESS environment only (never a file, registry, PATH or command line). R = required, O = optional, - = ignored in that mode. All budgets are positive decimal milliseconds; there is no default."
 Line ""
-Line "| setting | Live | SharedWorker | Recovery | Review | FinalWait | value |"
-Line "|---|---|---|---|---|---|---|"
+Line ("| setting | " + ($modes -join ' | ') + " | value |")
+Line ("|---|" + (($modes | ForEach-Object { '---' }) -join '|') + "|---|")
 function Short([string]$v) { if ($v -eq 'Required') { 'R' } elseif ($v -eq 'Optional') { 'O' } else { '-' } }
-foreach ($s in $settings) { Line ("| ``$($s.setting)`` | " + (($modes.Keys | ForEach-Object { Short $s.$_ }) -join ' | ') + " | $($s.note) |") }
+foreach ($s in $settings) { Line ("| ``$($s.setting)`` | " + (($modes | ForEach-Object { Short $s.$_ }) -join ' | ') + " | $($s.note) |") }
 Line ""
 Line "## 5. Settings of the FitSharp fixture (generated from Exposes_FitSharpFixture)"
 Line ""
