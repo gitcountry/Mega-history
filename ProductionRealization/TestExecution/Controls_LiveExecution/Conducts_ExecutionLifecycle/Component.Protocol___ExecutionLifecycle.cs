@@ -1337,9 +1337,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         // [Constraint] step 4: one Cleanup fact per change of effect (Observed once capture, browser and owned
         //   processes are all Retired, otherwise Unknown), each frozen and resent unchanged until durable. The later
         //   steps need capture and owned processes Retired and the fact for the current effect durable. The lifecycle
-        //   itself gates nothing on RetireBrowser: under Root's B1 containment course (c) it stays Owed after any real
-        //   Chrome launch until containment exists (PageLifecycle's reviewed contract), so it stays reported honestly
-        //   (BrowserOwed, Cleanup Unknown) and is re-driven each attempt. Release is still held: ILiveHandoff binds
+        //   itself gates nothing on RetireBrowser: an active browser/provider/profile tail remains reported honestly
+        //   (BrowserOwed, Cleanup Unknown) and is re-driven each attempt. Browser Retired includes joined profile
+        //   attempts; a settled Retained directory is separately disclosed operational residue, not running work.
+        //   Cleanup Observed establishes this physical-end conjunction, never profile absence. Release is still
+        //   held: ILiveHandoff binds
         //   only once cleanup is observed from durable facts, so while Cleanup is Unknown the handoff owner answers
         //   Owed (CleanupNotObserved) and release waits until the browser retirement is established or Root changes
         //   that rule.

@@ -806,6 +806,12 @@ The current viewer supports light and dark presentation, text labels for statuse
 **Decided (O23):** One review foundation serves all outcomes; success and failure/interruption differ in required content.
 Separate pages are a presentation choice; historical names do not require duplicated stores or authoritative evidence.
 
+**Owner addition (October 28, 2026; acceptance still owed):** Jenkins failure investigation is part of transfer acceptance. In a specific build, an exact test name resolves directly to that run's execution occurrences and qualified evidence without browsing the artifact root. Repeated names retain runner, iteration, attempt and execution identities; one build never substitutes another build's artifacts. The external framework verdict remains distinct from Mega outcome and evidence readiness.
+
+One versioned machine-readable fact representation supplies both bounded queries and the human failure view. Preserve exact names, identities, units, source/profile provenance, unavailable data and collection limits. Cross-run comparisons keep their actual run identities and declare which profiles are comparable. Actual observed HTTP 500 responses must be retrievable by test and endpoint; console text containing `500` is not an HTTP fact. Missing, interrupted, truncated or uncollected observations must not become a clean zero. Login/session, operation and inter-command coverage must be explicit. This adds observation and retrieval, not failure election or diagnosis.
+
+Before transfer, rehearse the ordinary Jenkins route here with 10–20 representative tests and three concurrent Mega runners. Prove real success and deliberate failure propagation, run-only archives, direct-link identity/integrity, repeated and escaped names, missing evidence and cross-run queries. A fresh-context AI investigation and the owner's human walkthrough must use the normal artifacts. Preserve normal Jenkins content security; no additional dashboard, database or plugin framework is required. Receiving-host checks and company-specific access remain separate evidence.
+
 Operator final-wait results — V:
 
 | Exit | Meaning |

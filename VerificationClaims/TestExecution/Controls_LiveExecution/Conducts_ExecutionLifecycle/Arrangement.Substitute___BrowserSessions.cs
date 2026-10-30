@@ -43,6 +43,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         // [Constraint] parks the next Intervene call only, then clears itself.
         internal Hold InterveneHold { get; set; }
         internal bool InterveneThrows { get; set; }
+        internal ImmutableArray<BrowserProfileCleanup> Profiles { get; set; } = ImmutableArray<BrowserProfileCleanup>.Empty;
+        internal BrowserRetireAnswer LastRetirement { get; private set; }
 
         internal long[] ReadsAfter { get { lock (_gate) return _readsAfter.ToArray(); } }
         internal RetireBrowserRequest[] RetireRequests { get { lock (_gate) return _retireRequests.ToArray(); } }
@@ -113,7 +115,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             lock (_gate)
             {
                 BrowserRetireStatus status = _retires.Count > 0 ? _retires.Dequeue() : BrowserRetireStatus.Retired;
-                return new BrowserRetireAnswer(status, ImmutableArray<ProcessRef>.Empty, 0, status == BrowserRetireStatus.Retired ? 0 : 1);
+                LastRetirement = new BrowserRetireAnswer(status, ImmutableArray<ProcessRef>.Empty, 0, status == BrowserRetireStatus.Retired ? 0 : 1, Profiles);
+                return LastRetirement;
             }
         }
 

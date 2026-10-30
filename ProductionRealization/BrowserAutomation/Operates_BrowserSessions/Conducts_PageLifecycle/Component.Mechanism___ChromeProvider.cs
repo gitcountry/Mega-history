@@ -8,6 +8,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net.WebSockets;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -68,6 +69,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         private readonly object _gate = new object();
         private readonly List<Task> _pending = new List<Task>();
         private readonly List<SdkPage> _pages = new List<SdkPage>();
+        private readonly List<Profile> _profiles = new List<Profile>();
+        private int _opens;
+        private bool _startingBrowser;
+        private bool _removingProfiles;
         private bool _retired;
         private bool _launched;
         private int _disconnectingThread;
@@ -105,6 +110,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             page = null;
             members = ImmutableArray<ProcessRef>.Empty;
             providerCode = null;
+            lock (_gate)
+            {
+                if (_retired) { providerCode = "provider-retired"; return ProviderStatus.Failed; }
+                _opens++;
+            }
+            try { return OpenAdmitted(launch, scope, cut, cancellation, out page, out members, out providerCode); }
+            finally { lock (_gate) _opens--; }
+        }
+
+        private ProviderStatus OpenAdmitted(BrowserLaunchTerms launch, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode)
+        {
+            page = null;
+            members = ImmutableArray<ProcessRef>.Empty;
+            providerCode = null;
             if (launch == null || scope == null || string.IsNullOrEmpty(launch.BrowserImage) || string.IsNullOrEmpty(launch.ProfileRoot))
             {
                 providerCode = "invalid-launch-terms";
@@ -124,12 +143,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
             if (browser == null)
             {
+                lock (_gate)
+                {
+                    if (_retired || _startingBrowser) { providerCode = "browser-start-closed"; return ProviderStatus.Failed; }
+                    launched = _launched;
+                    if (!launched) _startingBrowser = true;
+                }
                 if (launched)
                 {
                     providerCode = Disconnected() ? "browser-lost" : "browser-not-connected";
                     return Disconnected() ? ProviderStatus.Closed : ProviderStatus.Failed;
                 }
-                ProviderStatus started = Start(launch, scope, cut, cancellation, ref members, out browser, out providerCode);
+                ProviderStatus started;
+                try { started = Start(launch, scope, cut, cancellation, ref members, out browser, out providerCode); }
+                finally { lock (_gate) _startingBrowser = false; }
                 if (started != ProviderStatus.Done) return started;
             }
             ProviderStatus opened = OpenPage(browser, launch, cut, cancellation, out page, ref providerCode);
@@ -151,7 +178,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _retired = true;
                 pages = _pages.ToArray();
             }
-            foreach (SdkPage owned in pages) owned.RequestClose();
+            foreach (SdkPage owned in pages)
+            {
+                try { owned.RequestClose(); }
+                catch (Exception) { }
+            }
             if (first)
             {
                 foreach (SdkPage owned in pages)
@@ -212,9 +243,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //   scope's OwnedJob. A root created but not published by B1, or an unidentified creation, is never a member,
         //   but it is inside that Job or was never created, so membership is still Contained. A root that exits before
         //   the connection is a Closed Open with its disconnect kept.
-        // [Constraint] Owed: the profile directory created here is never removed by this file, on any path. Its
-        //   removal, after the exact root's exit is observed, is an open obligation; until then every launch leaves
-        //   its profile under ProfileRoot.
+        // [Constraint] A successful exclusive leaf creation is retained before launch, including later failed or
+        //   withdrawn setup. A refused existing candidate is never owned. Removal is separate from SDK retirement
+        //   and requires the complete B1 scope/provider/page-use/operation conjunction supplied by the Lifetime.
         private ProviderStatus Start(BrowserLaunchTerms launch, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation, ref ImmutableArray<ProcessRef> members, out IBrowser browser, out string providerCode)
         {
             browser = null;
@@ -224,21 +255,36 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             string profile;
             try
             {
-                profile = Path.Combine(launch.ProfileRoot, "mega-profile-" + Guid.NewGuid().ToString("N"));
-                if (Directory.Exists(profile))
+                if (!PrepareProfileParent(launch.ProfileRoot, cut, cancellation))
                 {
-                    providerCode = "profile-not-fresh";
+                    admitted = Admitted(cut, cancellation);
+                    if (admitted != Ended.Completed) return Unsettled(admitted, "profile-parent-not-admitted", ref providerCode);
+                    providerCode = "profile-parent-refused";
                     return ProviderStatus.Failed;
                 }
-                Directory.CreateDirectory(profile);
+                admitted = Admitted(cut, cancellation);
+                if (admitted != Ended.Completed) return Unsettled(admitted, "profile-not-admitted", ref providerCode);
+                string leaf = "mega-profile-" + Guid.NewGuid().ToString("N");
+                profile = Path.Combine(launch.ProfileRoot, leaf);
+                admitted = Admitted(cut, cancellation);
+                if (admitted != Ended.Completed) return Unsettled(admitted, "profile-not-admitted", ref providerCode);
+                if (!CreateDirectory(profile, IntPtr.Zero))
+                {
+                    providerCode = Marshal.GetLastWin32Error() == 183 ? "profile-not-fresh" : "profile-create-refused";
+                    return ProviderStatus.Failed;
+                }
+                lock (_gate) _profiles.Add(new Profile(profile, launch.ProfileRoot, leaf));
             }
             catch (Exception failure)
             {
                 providerCode = "profile:" + Describe(failure);
                 return ProviderStatus.Failed;
             }
+            admitted = Admitted(cut, cancellation);
+            if (admitted != Ended.Completed) return Unsettled(admitted, "launch-not-admitted", ref providerCode);
             lock (_gate)
             {
+                if (_retired) { providerCode = "provider-retired"; return ProviderStatus.Failed; }
                 _launched = true;
                 _scope = scope;
             }
@@ -263,6 +309,151 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (found != ProviderStatus.Done) return found;
             return Connect(endpoint, cut, cancellation, out browser, out providerCode);
         }
+
+        public ImmutableArray<BrowserProfileCleanup> ReadProfiles()
+        {
+            lock (_gate)
+            {
+                var facts = new BrowserProfileCleanup[_profiles.Count];
+                for (int at = 0; at < facts.Length; at++) facts[at] = _profiles[at].Fact;
+                return ImmutableArray.Create(facts);
+            }
+        }
+
+        public ImmutableArray<BrowserProfileCleanup> RemoveOwnedProfiles()
+        {
+            Profile[] profiles;
+            lock (_gate)
+            {
+                if (_removingProfiles || !_retired || _opens != 0) return ReadProfiles();
+                _removingProfiles = true;
+                profiles = _profiles.ToArray();
+            }
+            try
+            {
+                foreach (Profile profile in profiles)
+                {
+                    lock (_gate)
+                        if (profile.Fact.Status != BrowserProfileCleanupStatus.Pending) continue;
+                    BrowserProfileCleanup fact = RemoveProfile(profile);
+                    lock (_gate) profile.Fact = fact;
+                }
+            }
+            finally { lock (_gate) _removingProfiles = false; }
+            return ReadProfiles();
+        }
+
+        // [Constraint] Ordinary protected local storage, as TemporaryFrames: observed reparse points are refused;
+        //   a swap between the check and native call is a disclosed platform limit. Only the recorded direct child
+        //   is deleted. Neither the shared parent nor discovered/refused/old leaves are cleanup targets.
+        private static BrowserProfileCleanup RemoveProfile(Profile profile)
+        {
+            try
+            {
+                if (!PlainChain(profile.Parent)) return ProfileFact(profile, BrowserProfileCleanupStatus.Retained, "parent-unavailable");
+                FileAttributes attributes;
+                if (AbsentBelow(profile.Path, out attributes)) return ProfileFact(profile, BrowserProfileCleanupStatus.AlreadyAbsent, null);
+                if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0 || !PlainTree(profile.Path))
+                    return ProfileFact(profile, BrowserProfileCleanupStatus.Retained, "tree-refused");
+                Directory.Delete(profile.Path, true);
+                if (PlainChain(profile.Parent) && AbsentBelow(profile.Path, out attributes))
+                    return ProfileFact(profile, BrowserProfileCleanupStatus.Removed, null);
+                return ProfileFact(profile, BrowserProfileCleanupStatus.Retained, "absence-unestablished");
+            }
+            catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException || failure is System.Security.SecurityException || failure is ArgumentException || failure is NotSupportedException)
+            {
+                return ProfileFact(profile, BrowserProfileCleanupStatus.Retained, "filesystem-refused");
+            }
+        }
+
+        private static BrowserProfileCleanup ProfileFact(Profile profile, BrowserProfileCleanupStatus status, string reason)
+        { return new BrowserProfileCleanup(profile.Leaf, status, reason); }
+
+        private bool PrepareProfileParent(string root, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (Admitted(cut, cancellation) != Ended.Completed) return false;
+            if (string.IsNullOrEmpty(root) || !Path.IsPathRooted(root) || !string.Equals(Path.GetFullPath(root).TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase)) return false;
+            string volume = Path.GetPathRoot(root);
+            if (volume == null || volume.Length != 3 || volume[1] != ':') return false;
+            if (Admitted(cut, cancellation) != Ended.Completed) return false;
+            DriveType kind = new DriveInfo(volume).DriveType;
+            if (kind != DriveType.Fixed && kind != DriveType.Removable && kind != DriveType.Ram) return false;
+            string parent = Path.GetDirectoryName(root.TrimEnd('\\'));
+            if (!SetupPlainChain(parent, cut, cancellation)) return false;
+            FileAttributes attributes;
+            if (Admitted(cut, cancellation) != Ended.Completed) return false;
+            if (AbsentBelow(root, out attributes))
+            {
+                if (Admitted(cut, cancellation) != Ended.Completed) return false;
+                if (!CreateDirectory(root, IntPtr.Zero) && Marshal.GetLastWin32Error() != 183) return false;
+            }
+            return SetupPlainChain(root, cut, cancellation);
+        }
+
+        // [Constraint] Each setup query has the same original cut/token. A prior admitted call may finish late;
+        //   that return never authorizes a subsequent query or mutation. Cleanup uses its own separate course.
+        private bool SetupPlainChain(string path, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (string.IsNullOrEmpty(path) || Admitted(cut, cancellation) != Ended.Completed) return false;
+            for (string at = Path.GetFullPath(path); !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at))
+            {
+                if (Admitted(cut, cancellation) != Ended.Completed) return false;
+                FileAttributes attributes = File.GetAttributes(at);
+                if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0) return false;
+            }
+            return true;
+        }
+
+        private static bool PlainChain(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string full = Path.GetFullPath(path);
+            for (string at = full; !string.IsNullOrEmpty(at); at = Path.GetDirectoryName(at))
+            {
+                FileAttributes attributes = File.GetAttributes(at);
+                if ((attributes & FileAttributes.Directory) == 0 || (attributes & FileAttributes.ReparsePoint) != 0) return false;
+            }
+            return true;
+        }
+
+        private static bool PlainTree(string root)
+        {
+            var pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.Count != 0)
+            {
+                foreach (string entry in Directory.EnumerateFileSystemEntries(pending.Pop()))
+                {
+                    FileAttributes attributes = File.GetAttributes(entry);
+                    if ((attributes & FileAttributes.ReparsePoint) != 0) return false;
+                    if ((attributes & FileAttributes.Directory) != 0) pending.Push(entry);
+                }
+            }
+            return true;
+        }
+
+        // [Constraint] The caller first established the parent reachable. Only an actual not-found response is
+        //   absence; denied/unavailable/failed queries throw and become Retained, never Directory.Exists false.
+        private static bool AbsentBelow(string path, out FileAttributes attributes)
+        {
+            attributes = default(FileAttributes);
+            try { attributes = File.GetAttributes(path); return false; }
+            catch (FileNotFoundException) { return true; }
+            catch (DirectoryNotFoundException) { return true; }
+        }
+
+        private sealed class Profile
+        {
+            internal Profile(string path, string parent, string leaf)
+            { Path = path; Parent = parent; Leaf = leaf; Fact = new BrowserProfileCleanup(leaf, BrowserProfileCleanupStatus.Pending, null); }
+            internal readonly string Path;
+            internal readonly string Parent;
+            internal readonly string Leaf;
+            internal BrowserProfileCleanup Fact;
+        }
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool CreateDirectory(string pathName, IntPtr securityAttributes);
 
         private static ImmutableArray<string> Arguments(BrowserLaunchTerms launch, string profile)
         {
@@ -308,7 +499,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 string[] lines = null;
                 try
                 {
-                    if (File.Exists(file)) lines = File.ReadAllLines(file);
+                    if (File.Exists(file))
+                    {
+                        Ended admitted = Admitted(cut, cancellation);
+                        if (admitted != Ended.Completed) return Unsettled(admitted, "endpoint-not-admitted", ref providerCode);
+                        lines = File.ReadAllLines(file);
+                    }
                 }
                 catch (IOException)
                 {
@@ -510,6 +706,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate)
             {
                 IBrowser late = _connecting != null && _connecting.Status == TaskStatus.RanToCompletion && _connecting.Result != null && !ReferenceEquals(_connecting.Result, _browser) ? _connecting.Result : null;
+                // [Constraint] With no acquired SDK/transport object there is no disposal task to schedule;
+                //   synchronous setup remains a separate quiet predicate, never a fabricated callback count.
+                if (_browser == null && late == null && _transport == null && _socket == null) return;
                 bool fresh = !ReferenceEquals(_browser, _cutBrowser) || !ReferenceEquals(late, _cutLate) || !ReferenceEquals(_transport, _cutTransport) || !ReferenceEquals(_socket, _cutSocket);
                 if (!_cut.TryBegin(fresh)) return;
                 IBrowser browser = _browser;
@@ -606,6 +805,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
+        private int SetupsActing()
+        {
+            lock (_gate) return _opens;
+        }
+
         // [Constraint] Retire drives every page's subscription end itself (no Unsubscribe or Close need come first):
         //   each pass ends a reservation that became quiet before counting what still acts.
         private Ended AwaitQuiet(MonotonicCut cut, CancellationToken cancellation)
@@ -615,7 +819,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 SdkPage[] pages;
                 lock (_gate) pages = _pages.ToArray();
                 foreach (SdkPage page in pages) page.TryEndCast();
-                if (Acting() == 0) return Ended.Completed;
+                if (Acting() == 0 && SetupsActing() == 0) return Ended.Completed;
                 CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
                 if (end == CutEnd.Expired) return Ended.Expired;
                 if (end == CutEnd.Withdrawn) return Ended.Cancelled;

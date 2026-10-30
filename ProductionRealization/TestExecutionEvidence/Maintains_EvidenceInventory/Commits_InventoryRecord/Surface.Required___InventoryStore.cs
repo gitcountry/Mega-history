@@ -53,8 +53,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   fails or stalls, reported as CleanupOwed. The producer's scratch stays the producer's.
         StoreOutcome AdoptScratch(WriterGrant grant, ExecutionBinding binding, string generation, string scratchLocator, ContentBinding expected, MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] Committed only after the delete returned and absence was re-read; anything less is
-        //   EndedUnestablished, and the bytes stay charged.
+        // [Constraint] Committed only after the delete returned and absence was re-read beneath the existing root.
+        //   AlreadyAbsent: the first payload observation established no name after the root was observed as an
+        //   existing directory; this call submitted no delete. A failed, denied or indeterminate first observation
+        //   is Unavailable; an unestablished delete/re-read is EndedUnestablished. Neither proves absence, and the
+        //   bytes stay charged. No other outcome authorizes confirming removal.
         StoreOutcome DeletePayload(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Precondition: only for a generation a definitive read of the committed record proved
@@ -124,8 +127,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal InventoryHead Head { get; }
     }
 
-    // [Constraint] Committed: established. NotPublished: established that the name was not published (an owned
-    //   temporary is removed, or CleanupOwed). BindingMismatch: adopted bytes differ from the qualified binding (the
+    // [Constraint] Committed: established. AlreadyAbsent: definitive initial absence under DeletePayload's constraint,
+    //   not a delete by this call. NotPublished: established that the name was not published (an owned temporary is
+    //   removed, or CleanupOwed). BindingMismatch: adopted bytes differ from the qualified binding (the
     //   producer's file changed); a refusal, not a retryable storage fault. EndedUnestablished: the outcome is unknown.
     internal enum StoreOutcomeStatus { Committed, AlreadyAbsent, NotPublished, NotSubmitted, BindingMismatch, EndedUnestablished, Stale, Closed, Unavailable }
 

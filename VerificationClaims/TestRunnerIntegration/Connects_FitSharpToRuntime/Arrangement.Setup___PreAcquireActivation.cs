@@ -130,7 +130,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             var processes = new OwnProcessHost(Self);
             Run = LiveExecutionBox.Create(new LiveExecutionOptions("pair-holder-" + _index, TimeProvider.System),
                 new ExecutionRecordOffer(Record, null, Record, null, null, Record), Authority, Policy,
-                new BrowserSessionsOffer(browser, browser, null), Capture,
+                browser, browser, Capture,
                 new ExecutionObligationsOffer(Handoff, null, Handoff, null, null), processes, observation);
             Journal = new PreAcquireJournal(Run);
             byte[] random = new byte[16];

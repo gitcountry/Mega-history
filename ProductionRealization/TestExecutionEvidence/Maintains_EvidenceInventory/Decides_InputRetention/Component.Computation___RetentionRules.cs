@@ -1,4 +1,4 @@
-// ◆ Matching verified output, no non-terminal pin, not required or an admitted still, producer retired.
+// ◆ Marks verified encoding inputs for removal; keeps stills, other uses, live producers and unfinished pins.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

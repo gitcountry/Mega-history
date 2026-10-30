@@ -204,12 +204,20 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class BrowserRetireAnswer
     {
-        public BrowserRetireAnswer(BrowserRetireStatus status, ImmutableArray<ProcessRef> stillOwned, int pageUsesActing, int outstandingOperations) { Status = status; StillOwned = stillOwned; PageUsesActing = pageUsesActing; OutstandingOperations = outstandingOperations; }
+        public BrowserRetireAnswer(BrowserRetireStatus status, ImmutableArray<ProcessRef> stillOwned, int pageUsesActing, int outstandingOperations)
+            : this(status, stillOwned, pageUsesActing, outstandingOperations, default(ImmutableArray<BrowserProfileCleanup>)) { }
+        public BrowserRetireAnswer(BrowserRetireStatus status, ImmutableArray<ProcessRef> stillOwned, int pageUsesActing, int outstandingOperations, ImmutableArray<BrowserProfileCleanup> profiles)
+        { Status = status; StillOwned = stillOwned; PageUsesActing = pageUsesActing; OutstandingOperations = outstandingOperations; Profiles = profiles; }
         public BrowserRetireStatus Status { get; }
         public ImmutableArray<ProcessRef> StillOwned { get; }
         public int PageUsesActing { get; }
         // [Constraint] registrations whose setup, provider/token use, cancellation delivery or cleanup still acts.
         //   Independent of actual page-use/process counts; no count alone establishes Retired.
         public int OutstandingOperations { get; }
+        // [Constraint] Present per-owned-leaf facts; Empty means no leaf was successfully created, default unknown.
+        //   Retired from the real owner includes only settled attempts and the activity's actual join. A Retained
+        //   leaf is passive residue, not a running effect or a claim of absence. Public identifiers/reasons are
+        //   generated/fixed codes, never locators, profile content or native exception messages.
+        public ImmutableArray<BrowserProfileCleanup> Profiles { get; }
     }
 }

@@ -83,7 +83,7 @@ $entries = @{}
 # dropped from the guard assembly fails the build instead of silently checking less.
 $requiredRules = @(1..16 | ForEach-Object { 'MEGA{0:D3}' -f $_ }) + 'EDGE001', 'LINK001', 'OWED001'
 foreach ($m in @(Get-ChildItem (Join-Path $out 'manifest') -Filter '*.txt' -ErrorAction SilentlyContinue)) {
-  $lines = Get-Content $m.FullName
+  $lines = Get-Content $m.FullName -Encoding UTF8
   $value = { param($key) @($lines | Where-Object { $_.StartsWith("$key=") } | ForEach-Object { $_.Substring($key.Length + 1) }) }
   $e = [pscustomobject]@{ Project = @(& $value 'project')[0]; Assembly = @(& $value 'assembly')[0]; Output = @(& $value 'output')[0]; RefOutput = @(& $value 'refoutput'); Sources = @(& $value 'source'); References = @(& $value 'reference'); Analyzers = @(& $value 'analyzer'); Skip = (@(& $value 'skipAnalyzers') + 'missing')[0]; ErrorLog = @(& $value 'errorlog')[0] }
   if ($entries.ContainsKey($e.Project)) { $fail.Add("two manifests for $($e.Project)") }

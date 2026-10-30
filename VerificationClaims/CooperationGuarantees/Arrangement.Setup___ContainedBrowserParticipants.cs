@@ -71,9 +71,9 @@ namespace Mega.Tests.CooperationGuarantees
             Owned = OwnedProcessesBox.Create(new OwnedProcessesOptions(TimeProvider.System, null));
             Host = HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, Guid.NewGuid()));
             Authorization = new IssuingAuthorization();
-            string profiles = Path.Combine(Path.GetTempPath(), "mega-coop-profiles");
-            Directory.CreateDirectory(profiles);
-            Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(PinnedChromeImage.Image, profiles, 800, 600), TimeProvider.System), Owned.Control, Host, Authorization);
+            Profiles = Path.Combine(Path.GetTempPath(), "mega-coop-profiles-" + id);
+            Directory.CreateDirectory(Profiles);
+            Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(PinnedChromeImage.Image, Profiles, 800, 600), TimeProvider.System), Owned.Control, Host, Authorization);
         }
 
         internal ExecutionBinding Binding { get; }
@@ -82,6 +82,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal IHostObservation Host { get; }
         internal IssuingAuthorization Authorization { get; }
         internal BrowserSessionsOffer Browser { get; }
+        internal string Profiles { get; }
         internal bool BrowserRetired { get; private set; }
         internal bool FramesRetired { get; private set; }
         internal bool AcquisitionsRetired { get; private set; }

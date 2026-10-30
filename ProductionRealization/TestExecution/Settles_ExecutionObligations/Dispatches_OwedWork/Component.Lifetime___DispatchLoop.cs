@@ -50,8 +50,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     // [Constraint] Protocol: what an exit means. Idle (or WaiterBoundElapsed) means only that this loop may stop; it
     //   is not process exit and confirms no release: after RunDispatch returns, the shared-worker Entry drives the
     //   Processes, Video and Qualification retirement and stays alive while a native owner answers Owed
-    //   (RuntimeHostComposition). StillPending counts ownership or work that remains; it is never Settled and never
-    //   Cleanup Observed. The retained route is this process's alone and is no crash-resumable record. The later
+    //   (RuntimeHostComposition). StillPending counts bindings whose latest answer kept the worker, whose ReleaseOwed
+    //   route is retained (also from an earlier call), or whose attempt threw. Refused without a retained route and
+    //   cleanup owed alone are not counted. It is never Settled and never Cleanup Observed. The retained route is
+    //   this process's alone and is no crash-resumable record. The later
     //   route for such an execution is an exact-binding kick (the kicked execution is reconciled first, and the
     //   reconciliation re-adopts the participants its durable history records, by exact PID and start time, into a
     //   new scope of its own epoch); the census selects an execution only for owed product work or an open

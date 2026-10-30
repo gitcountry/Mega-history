@@ -47,6 +47,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   the cleanup it starts progresses without a further call, and each call answers current standing. The
         //   closure and the stop requests are made first, whatever the cut or token (a lapsed or withdrawn caller never
         //   skips or cancels owned cleanup); the cut bounds only how long this call waits to observe joins.
+        //   Every admitted setup context stays retained for root retirement, even if this request/observation failed.
+        //   Retired additionally requires every owned profile attempt settled and the cleanup activity actually
+        //   joined. Per-leaf Retained is passive disclosed residue, never absence and never a running disk tail;
+        //   Pending cannot accompany Retired. Already-joined Retired is reported even to a lapsed caller; otherwise
+        //   the answer is elapsed-first Expired/Cancelled/Owed. Per-leaf facts are operational, not durable history.
         BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation);
     }
 }

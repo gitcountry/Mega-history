@@ -8,6 +8,8 @@
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System.Drawing" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <ProjectReference Include="..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.Composition.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />

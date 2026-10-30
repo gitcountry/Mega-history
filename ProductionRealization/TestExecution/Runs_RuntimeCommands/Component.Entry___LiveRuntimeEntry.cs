@@ -14,8 +14,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   with that pair throughout; Holder is this unique endpoint. Call Server.StartServing once.
         //   Failed initial serving still enters its arranged ProcessExit owner. A serving host follows its own
         //   lifecycle and peer-loss course; Server.Retire closes nothing while the authenticated peer remains.
-        //   Process exit follows RuntimeHostComposition's Server, Kick, Processes, Video, Qualification order; physical
-        //   Owed tails keep the process alive. Neither this helper nor a fixture kills a published healthy host.
+        //   Process exit follows RuntimeHostComposition's Server, Browser, Kick, Processes, Video, Qualification
+        //   order; physical Owed tails keep the process alive. Neither this helper nor a fixture kills a healthy host.
         // [Constraint] Exit code, after retirement: 0 when StartServing answered Serving, 1 when it answered Refused or
         //   Unavailable or threw; no exit code reports a test or channel outcome.
         private static class LiveRuntimeEntry

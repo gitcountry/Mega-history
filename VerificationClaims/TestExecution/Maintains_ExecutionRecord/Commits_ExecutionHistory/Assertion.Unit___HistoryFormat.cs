@@ -252,7 +252,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", HistoryFormat.Digest(new byte[0]));
         }
 
-        internal static void AssertSameFields(List<string> expected, List<string> actual)
+        private static void AssertSameFields(List<string> expected, List<string> actual)
         {
             for (int i = 0; i < Math.Min(expected.Count, actual.Count); i++) Assert.Equal(expected[i], actual[i]);
             Assert.Equal(expected.Count, actual.Count);

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Collections.Immutable;
 using System.Diagnostics;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -246,6 +247,22 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(0, launcher.ActiveProcesses());
             }
             catch (Exception failure) { failures.Add(failure); }
+            // [Constraint] The subject's filesystem work follows actual provider join and Job emptiness, before
+            //   fixture disposal. This is Mechanism/owned-Job proof, never B1 containment or shipping-host proof.
+            if (failures.Count == 0 && provider != null)
+            {
+                try
+                {
+                    ImmutableArray<BrowserProfileCleanup> profiles = provider.RemoveOwnedProfiles();
+                    Assert.False(profiles.IsDefault);
+                    foreach (BrowserProfileCleanup profile in profiles)
+                    {
+                        Assert.True(profile.Status == BrowserProfileCleanupStatus.Removed || profile.Status == BrowserProfileCleanupStatus.AlreadyAbsent);
+                        Assert.False(Directory.Exists(Path.Combine(PinnedChrome.ProfileRoot(), profile.LeafId)));
+                    }
+                }
+                catch (Exception failure) { failures.Add(failure); }
+            }
             if (failures.Count == 1) ExceptionDispatchInfo.Capture(failures[0]).Throw();
             if (failures.Count > 1) throw new AggregateException("provider retirement and owned Job cleanup failed", failures);
         }
