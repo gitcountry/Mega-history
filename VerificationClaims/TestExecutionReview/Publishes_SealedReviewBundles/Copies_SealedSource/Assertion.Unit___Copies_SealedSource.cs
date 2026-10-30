@@ -22,6 +22,78 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         { using (var s = new SourceCopy()) { Assert.Empty(s.Evidence.Calls); Assert.Empty(s.Store.Calls); Assert.Equal(0, s.Projection.Calls); Assert.Empty(s.Tail.Begun); } }
 
         [Fact]
+        public void PublishReview_KeepsTheOriginalQueryStart_WhenTimelinePagesAdvance_AndQualifiedReadbackIsComplete()
+        { PublishWithBoundSourceCourses(1); }
+
+        [Fact]
+        public void PublishReview_KeepsTheOriginalQueryStart_WhenParentAndUsePagesAdvance_AndQualifiedReadbackIsComplete()
+        { PublishWithBoundSourceCourses(2); }
+
+        private static void PublishWithBoundSourceCourses(int runRows)
+        {
+            using (var s = new SourceCopy())
+            {
+                bool failed = true;
+                try
+                {
+                    PublishRequest request = s.Request();
+                    PublicationResult result = s.NewCopy(s.Store, rows: runRows).PublishReview(request, CancellationToken.None);
+                    Assert.True(result.Status == PublicationStatus.Completed,
+                        "expected Completed, actual=" + result.Status + "; producer Refused(Foreign)=" + s.ForeignSourceQueries.Count);
+                    Assert.Empty(s.ForeignSourceQueries); Assert.Equal(0, s.SourceCoursesHeld);
+                    Assert.All(s.Evidence.SourcePages, query =>
+                    {
+                        Assert.Equal(0, query.FromIndex);
+                        Assert.Equal(request.Cut.EntryTimestamp, query.Cut.EntryTimestamp); Assert.Equal(request.Cut.Bound, query.Cut.Bound);
+                    });
+                    SealedSourceList firstPaged = runRows == 1 ? SealedSourceList.Lifecycle : SealedSourceList.ItemUses;
+                    Assert.Contains(s.Evidence.SourceAnswers, answer => answer.Page != null && answer.Page.List == firstPaged && answer.Page.FromIndex > 0);
+                    Assert.Contains(s.Evidence.SourceAnswers, answer => answer.Page != null && answer.Page.List == SealedSourceList.Entries && answer.Page.FromIndex > 0);
+                    foreach (SourceReadCursor issued in s.Evidence.SourceAnswers.Where(answer => answer.Page != null && answer.Page.End == SourcePageEnd.More).Select(answer => answer.Page.Continuation))
+                        Assert.Contains(s.Evidence.Released, released => released != null && released.Token == issued.Token);
+                    Assert.Single(s.Tail.Begun); Assert.Equal(0, s.Tail.Open);
+
+                    int sourceCalls = s.Evidence.Calls.Count;
+                    s.Evidence.OnOpenSource = query => throw new InvalidOperationException("the source is gone");
+                    s.Evidence.OnReadSourcePage = query => throw new InvalidOperationException("the source is gone");
+                    FoundationAnswer header = s.Header(); Assert.Equal(PublicationReadStatus.Found, header.Status);
+                    Assert.Equal(3L, header.Header.Counts.Timeline); Assert.Equal(5L, header.Header.Counts.Index);
+                    Assert.Equal(s.Manifest.Reference.ManifestDigest, header.Header.Source.ManifestDigest);
+                    Assert.Equal(result.Publication.FoundationFile.Sha256, s.Read().Publication.FoundationFile.Sha256);
+                    PublicationPageAnswer timeline = s.Page(result.Publication, PublishedReviewList.Timeline);
+                    Assert.Equal(PublicationPageStatus.Page, timeline.Status); Assert.Equal(PublicationPageEnd.Complete, timeline.Page.End);
+                    Assert.Equal(3, timeline.Page.Timeline.Length);
+                    AssertFields(ReviewFieldView.Of(new TimelineEntry(TimelineEntryKind.Command, s.Commands[0], null)), ReviewFieldView.Of(timeline.Page.Timeline[0]), "command");
+                    for (int at = 0; at < s.Lifecycle.Length; at++) AssertFields(ReviewFieldView.Of(new TimelineEntry(TimelineEntryKind.Lifecycle, null, s.Lifecycle[at])), ReviewFieldView.Of(timeline.Page.Timeline[at + 1]), "lifecycle" + at);
+                    PublicationPageAnswer index = s.Page(result.Publication, PublishedReviewList.Index);
+                    Assert.Equal(PublicationPageStatus.Page, index.Status); Assert.Equal(PublicationPageEnd.Complete, index.Page.End);
+                    Assert.Equal(s.Index.Length, index.Page.Index.Length);
+                    for (int at = 0; at < s.Index.Length; at++)
+                    {
+                        AssertFields(ReviewFieldView.Of(s.Index[at]), ReviewFieldView.Of(index.Page.Index[at]), "index" + at);
+                        PublicationPageAnswer uses = s.Page(result.Publication, PublishedReviewList.ItemUses, parent: s.Index[at].Item);
+                        Assert.Equal(PublicationPageStatus.Page, uses.Status); Assert.Equal(PublicationPageEnd.Complete, uses.Page.End);
+                        Assert.Equal(s.ItemUses.Length, uses.Page.ItemUses.Length);
+                        for (int ordinal = 0; ordinal < s.ItemUses.Length; ordinal++) AssertFields(ReviewFieldView.Of(s.ItemUses[ordinal]), ReviewFieldView.Of(uses.Page.ItemUses[ordinal]), "use" + at + "/" + ordinal);
+                    }
+                    PayloadAnswer payload = s.RealStore.ReadPublishedPayload(new PayloadRequest(s.Binding, s.A, 0, s.A.Length, s.Cut()), CancellationToken.None);
+                    Assert.Equal(PayloadStatus.Bytes, payload.Status); Assert.Equal(s.A.Sha256, payload.Sha256);
+                    Assert.Equal(s.A.Length, payload.TotalLength); Assert.Equal(SourceCopy.PayloadA, payload.Bytes);
+                    Assert.Equal(sourceCalls, s.Evidence.Calls.Count); Assert.Equal(0, s.SourceCoursesHeld);
+                    failed = false;
+                }
+                finally { if (failed) s.Root.Preserve(); }
+            }
+        }
+
+        private static void AssertFields(ImmutableArray<string> expected, ImmutableArray<string> actual, string row)
+        {
+            Assert.True(expected.Length == actual.Length, row + " field count expected=" + expected.Length + " actual=" + actual.Length);
+            for (int field = 0; field < expected.Length; field++)
+                Assert.True(expected[field] == actual[field], row + " field" + field + " expected=" + expected[field] + " actual=" + actual[field]);
+        }
+
+        [Fact]
         public void PublishReview_ReleasesTheTimelineMoreCursor_WhenCancellationWinsAtTheStageBoundary_AndAFreshCallPublishes()
         { CancelAfterMorePage(SealedSourceList.Lifecycle); }
 

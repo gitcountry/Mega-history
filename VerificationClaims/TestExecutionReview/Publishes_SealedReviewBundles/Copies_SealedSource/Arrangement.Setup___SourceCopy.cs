@@ -48,6 +48,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 RealStore = NewStore(Root.Path); Store = new ScriptedPublicationStore(RealStore); Copy = NewCopy(Store);
                 Evidence.OnOpenSource = request => new SourceAnswer(SourceStatus.Opened, Manifest, null, SourceReadIssue.None);
                 Evidence.OnReadSourcePage = ServePage; Evidence.OnReadPayload = ServePayload; Evidence.OnReadSeries = ServeSeries;
+                Evidence.OnReleaseSourceRead = cursor => { if (cursor != null) _sourceCourses.Remove(cursor.Token); };
             }
             catch { Root.Dispose(); throw; }
         }
@@ -79,6 +80,17 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         internal Func<ReadSeriesRequest, SeriesAnswer> SeriesScript;
         internal int PayloadPage = 3;
         internal int SeriesPage = 2;
+        private sealed class SourceCourse
+        {
+            internal SourceCourse(ReadSourcePageRequest query, long next) { Query = query; Next = next; }
+            internal readonly ReadSourcePageRequest Query;
+            internal long Next;
+        }
+        private readonly string _sourceOwner = Guid.NewGuid().ToString("N");
+        private readonly Dictionary<string, SourceCourse> _sourceCourses = new Dictionary<string, SourceCourse>();
+        private int _sourceCourseId;
+        internal int SourceCoursesHeld { get { return _sourceCourses.Count; } }
+        internal readonly List<ReadSourcePageRequest> ForeignSourceQueries = new List<ReadSourcePageRequest>();
         internal ExecutionBinding Selector = new ExecutionBinding(new StorageRoot("data"), SealedSourceValues.ExecutionId, "activation-1");
         internal ExecutionBinding Binding { get { return Selector; } }
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.Now, TimeSpan.FromMinutes(1)); }
@@ -150,33 +162,99 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         }
         private SourcePageAnswer ServePage(ReadSourcePageRequest request)
         {
-            SealedSourcePage page; long from = request.FromIndex;
+            // [Constraint] like the declared producer, a course binds the original query start. The token advances
+            //   the returned page ordinal; changing request.FromIndex with that same token is Refused(Foreign).
+            SourceCourse course = null;
+            long from = request.FromIndex;
+            if (request.Continuation != null)
+            {
+                if (!_sourceCourses.TryGetValue(request.Continuation.Token, out course))
+                    return new SourcePageAnswer(SourcePageStatus.StaleContinuation, null, null, SourceReadIssue.None);
+                if (!SameQuery(course.Query, request))
+                {
+                    ForeignSourceQueries.Add(request);
+                    return new SourcePageAnswer(SourcePageStatus.Refused, null, null, SourceReadIssue.Foreign);
+                }
+                from = course.Next;
+            }
+            int length;
             switch (request.List)
             {
-                case SealedSourceList.Commands: page = new SealedSourcePage(Manifest.Reference, from, Slice(Commands, request), End(Commands.Length, request), Next(Commands.Length, request)); break;
-                case SealedSourceList.Lifecycle: page = new SealedSourcePage(Manifest.Reference, from, Slice(Lifecycle, request), End(Lifecycle.Length, request), Next(Lifecycle.Length, request)); break;
+                case SealedSourceList.Commands: length = Commands.Length; break;
+                case SealedSourceList.Lifecycle: length = Lifecycle.Length; break;
+                case SealedSourceList.Entries: length = Index.Length; break;
+                case SealedSourceList.Jobs: length = Jobs.Length; break;
+                case SealedSourceList.Triggers: length = Triggers.Length; break;
+                case SealedSourceList.Gaps: length = Gaps.Length; break;
+                case SealedSourceList.ItemUses: length = ItemUses.Length; break;
+                default: throw new InvalidOperationException("Unexpected source list.");
+            }
+            int count = (int)Math.Min(request.PageBudget.MaxItems, Math.Max(0, length - from));
+            long nextFrom = checked(from + count);
+            SourcePageEnd end = nextFrom < length ? SourcePageEnd.More : SourcePageEnd.Complete;
+            SourceReadCursor next = null;
+            if (end == SourcePageEnd.More)
+            {
+                if (course == null)
+                {
+                    next = new SourceReadCursor(_sourceOwner + "-" + (++_sourceCourseId));
+                    _sourceCourses.Add(next.Token, new SourceCourse(request, nextFrom));
+                }
+                else { course.Next = nextFrom; next = request.Continuation; }
+            }
+            else if (request.Continuation != null) _sourceCourses.Remove(request.Continuation.Token);
+            SealedSourcePage page;
+            switch (request.List)
+            {
+                case SealedSourceList.Commands: page = new SealedSourcePage(Manifest.Reference, from, Range(Commands, (int)from, count), end, next); break;
+                case SealedSourceList.Lifecycle: page = new SealedSourcePage(Manifest.Reference, from, Range(Lifecycle, (int)from, count), end, next); break;
                 case SealedSourceList.Entries:
                     var entries = Index.Select(x => new ManifestEntry(x.Item, x.Producer, x.Occurrence, x.UseSummary, x.Payload, x.ReviewCopy)).ToImmutableArray();
-                    page = new SealedSourcePage(Manifest.Reference, from, Slice(entries, request), End(entries.Length, request), Next(entries.Length, request)); break;
-                case SealedSourceList.Jobs: page = new SealedSourcePage(Manifest.Reference, from, Slice(Jobs, request), End(Jobs.Length, request), Next(Jobs.Length, request)); break;
-                case SealedSourceList.Triggers: page = new SealedSourcePage(Manifest.Reference, from, Slice(Triggers, request), End(Triggers.Length, request), Next(Triggers.Length, request)); break;
-                case SealedSourceList.Gaps: page = new SealedSourcePage(Manifest.Reference, from, Slice(Gaps, request), End(Gaps.Length, request), Next(Gaps.Length, request)); break;
+                    page = new SealedSourcePage(Manifest.Reference, from, Range(entries, (int)from, count), end, next); break;
+                case SealedSourceList.Jobs: page = new SealedSourcePage(Manifest.Reference, from, Range(Jobs, (int)from, count), end, next); break;
+                case SealedSourceList.Triggers: page = new SealedSourcePage(Manifest.Reference, from, Range(Triggers, (int)from, count), end, next); break;
+                case SealedSourceList.Gaps: page = new SealedSourcePage(Manifest.Reference, from, Range(Gaps, (int)from, count), end, next); break;
                 case SealedSourceList.ItemUses:
-                    var uses = ItemUses; page = new SealedSourcePage(Manifest.Reference, request.ParentItem, from, Slice(uses, request), End(uses.Length, request), Next(uses.Length, request)); break;
+                    page = new SealedSourcePage(Manifest.Reference, request.ParentItem, from, Range(ItemUses, (int)from, count), end, next); break;
                 default: throw new InvalidOperationException("Unexpected source list.");
             }
             return new SourcePageAnswer(SourcePageStatus.Page, page, null, SourceReadIssue.None);
         }
+        private static bool SameQuery(ReadSourcePageRequest a, ReadSourcePageRequest b)
+        {
+            return a.FromIndex == b.FromIndex && a.List == b.List && SameSource(a.Source, b.Source) &&
+                SameItem(a.ParentItem, b.ParentItem) && a.PageBudget.MaxItems == b.PageBudget.MaxItems &&
+                a.PageBudget.MaxPayloadBytes == b.PageBudget.MaxPayloadBytes;
+        }
+        private static bool SameSource(SealedSourceReference a, SealedSourceReference b)
+        {
+            return a != null && b != null && a.Binding != null && b.Binding != null &&
+                a.Binding.Root.Identity == b.Binding.Root.Identity && AsciiId(a.Binding.ExecutionId, b.Binding.ExecutionId) &&
+                a.Binding.ActivationId == b.Binding.ActivationId && a.ManifestDigest == b.ManifestDigest &&
+                a.InventoryRevision == b.InventoryRevision && a.ManifestEncoding == b.ManifestEncoding;
+        }
+        private static bool SameItem(EvidenceReference a, EvidenceReference b)
+        {
+            return a == null || b == null ? a == b : AsciiId(a.ExecutionId, b.ExecutionId) && a.ItemId == b.ItemId &&
+                a.InventoryRevision == b.InventoryRevision && a.Generation == b.Generation && a.Length == b.Length && a.Sha256 == b.Sha256;
+        }
+        private static bool AsciiId(string a, string b)
+        {
+            if (a == null || b == null) return a == b;
+            if (a.Length != b.Length) return false;
+            for (int at = 0; at < a.Length; at++)
+            {
+                char x = a[at], y = b[at];
+                if (x >= 'A' && x <= 'Z') x = (char)(x + ('a' - 'A'));
+                if (y >= 'A' && y <= 'Z') y = (char)(y + ('a' - 'A'));
+                if (x != y) return false;
+            }
+            return true;
+        }
         internal static ImmutableArray<ItemUse> Uses()
         { return ImmutableArray.Create(new ItemUse(ItemRole.AdmittedStill, EvidenceRequirement.Required, new CommandReference(SealedSourceValues.ExecutionId, "admission-1", 4), "window-1", TriggerClass.ContinuationThreshold), new ItemUse(ItemRole.VideoOutput, EvidenceRequirement.Optional, null, null, null), null); }
-        private static ImmutableArray<T> Slice<T>(ImmutableArray<T> values, ReadSourcePageRequest request)
-        { int count = (int)Math.Min(request.PageBudget.MaxItems, values.Length - request.FromIndex); return Range(values, (int)request.FromIndex, count); }
         private static ImmutableArray<T> Range<T>(ImmutableArray<T> values, int from, int count)
         { var page = new T[count]; for (int at = 0; at < count; at++) page[at] = values[from + at]; return ImmutableArray.Create(page); }
-        private static SourcePageEnd End(int length, ReadSourcePageRequest request)
-        { return request.FromIndex + request.PageBudget.MaxItems >= length ? SourcePageEnd.Complete : SourcePageEnd.More; }
-        private static SourceReadCursor Next(int length, ReadSourcePageRequest request)
-        { return End(length, request) == SourcePageEnd.Complete ? null : new SourceReadCursor("case-" + request.List + "-" + (request.FromIndex + request.PageBudget.MaxItems)); }
         private PayloadAnswer ServePayload(PayloadRequest request)
         {
             Func<PayloadRequest, PayloadAnswer> script;
