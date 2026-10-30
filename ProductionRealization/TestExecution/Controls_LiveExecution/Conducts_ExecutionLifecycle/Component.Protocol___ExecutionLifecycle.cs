@@ -21,290 +21,262 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   the ordering below.
     // [Constraint] Excludes: decide command stages or outcomes (Maintains_ExecutionRecord rules), command semantics
     //   (Executes_AuthoredLines), windows (Collects_BrowserFramesAndResourceSamples).
-    // [Constraint] Protocol: Time: Activate, End and AwaitRelease use the incoming MonotonicCut unchanged. Only a line
-    //   is a new operation: Execute takes one ReadClock reading the moment it arrives and passes its Timestamp and its
-    //   Observed in LineContext (never a second arrival read); the line owner (Executes_AuthoredLines) stamps the
-    //   line's one cut from that timestamp and its own budget snapshot (REQ-021), so this unit never reads or
-    //   duplicates the authored timeout. The execution deadline bounds the line independently. An ending attempt
-    //   started by the deadline callback or an OwedEndingProgress wake-up is its own operation with a fixed bound of
-    //   10 s (the REQ-021 default, not the authored setting), stamped when that attempt starts.
-    // [Constraint] Protocol: Activation: one startup attempt, holding the lifecycle attempt slot from before its first
-    //   stage to after its last continuation (Startup fence). Before the slot, LifecycleTranslation.Settings gives the
-    //   effective settings, the only ones stamped, compared on a retry and frozen: the REQ-021 and REQ-020 defaults
-    //   where not overridden; an override out of range is Refused(Invalid), nothing acquired, never clamped. A call
-    //   that cannot take the slot performs nothing: Refused(Conflict) for another invocation than this host's (that
-    //   request only: the held or acquiring startup is untouched), Uncertain while the phase is Starting (another
-    //   attempt is running), otherwise the phase answer below. With an Unreleased predecessor (named by binding, or by
-    //   invocation id when its binding was never learned: BindInvocation of that id), ReadSettlement(predecessor, its
-    //   reported terminal, its ActivationAcknowledged, its OriginalHost), each passed unchanged into SettlementRequest,
-    //   before acquiring anything (Settled on either basis passes); then BindInvocation(invocation id) (the record's
-    //   pure, stable binding). If RunStanding holds a startup: another binding is Refused(Conflict); for the same
-    //   binding the phase decides. Starting, deadline not lapsed: resume after the last established stage with the held
-    //   grant and inputs, without re-reading the predecessor gate it already passed (external references or overrides
-    //   that differ from the held inputs are Refused(Conflict)). Ending (the deadline course has begun): no startup
-    //   stage runs; answer Failed with the binding (the startup-failure delivery exit below). Abandoning or Released:
-    //   Refused(Closed). Otherwise, in order, each stage recorded through the guarded RunStanding writes
-    //   (TryBeginStartup, TryHoldDeadline, TryHoldInputs, TryReach); a false guard after any external call stops the
-    //   attempt without further writes:
-    //   S1 Acquired: TryBeginAcquisition publishes the acquisition-attempt fact (false: another invocation is this
-    //     host's, Refused(Conflict), nothing acquired), then Acquire(that binding, Live); Acquired or Existing:
-    //     TryBeginStartup holds the grant. Busy or Refused: answer Refused; Unavailable, Expired or Cancelled: answer
-    //     it; nothing held, so the retry acquires again.
-    //   S2 Prepared: right after S1 holds the grant, in the same attempt and before any cancellation, cut check or
-    //     external call (so a held grant always has a running deadline and an idle host can always end), stamp the
-    //     execution's MonotonicCut once from the process TimeProvider (bound = the effective execution duration),
-    //     TryHoldDeadline, and ExecutionDeadline.Arm(binding, that cut) at once, so a blocking ResolvePolicy or
-    //     Activate is already bounded (A34: the stop contract is held from this call). Then ResolvePolicy once; derive
-    //     DeadlineCoordinates from the same stamp (ObservedDuration.ToPersistedUnits of its entry timestamp,
-    //     ClockDomain from ReadClock, this clock's context): history only, never a live bound; build the
-    //     ActivateRequest and TryHoldInputs. The execution's OwnedScope is derived, never allocated: (execution id,
-    //     Execution), used by lines, capture and retirement. If the deadline course began while ResolvePolicy ran,
-    //     TryHoldInputs is false: no inputs are held, no Activate is sent, the answer is Failed with the binding, and
-    //     D4 later reads the activation Absent. From here the deadline course is the only timer; no retry restamps it
-    //     and no later writer runs it.
+    // [Constraint] Protocol: Time: Activate, End and AwaitRelease use the incoming MonotonicCut unchanged. Execute
+    //   takes one ReadClock reading on arrival (never a second) and passes it in LineContext; the line owner
+    //   (Executes_AuthoredLines) stamps the line's one cut from it and its own budget snapshot (REQ-021), so this unit
+    //   never reads the authored timeout. The execution deadline bounds the line independently. An ending attempt
+    //   started by the deadline callback or an OwedEndingProgress wake-up is its own operation with a fixed 10 s bound
+    //   (the REQ-021 default, not the authored setting), stamped when it starts.
+    // [Constraint] Protocol: Activation: one startup attempt, holding the lifecycle attempt slot throughout (Startup
+    //   fence). The effective settings (LifecycleTranslation.Settings, before the slot) are the only ones stamped,
+    //   compared on a retry and frozen: the REQ-021 and REQ-020 defaults where not overridden; an override out of range
+    //   is Refused(Invalid), nothing acquired, never clamped. A call that cannot take the slot performs nothing:
+    //   Refused(Conflict) for another invocation than this host's (that request only; the held or acquiring startup is
+    //   untouched), Uncertain while Starting, otherwise the phase answer below. With an Unreleased predecessor (named
+    //   by binding, or by BindInvocation of its invocation id when its binding was never learned), ReadSettlement of
+    //   it, with its reported terminal, ActivationAcknowledged and OriginalHost passed unchanged, must answer Settled
+    //   (either basis) before anything is acquired. If RunStanding holds a startup, another binding is
+    //   Refused(Conflict); for the same binding the phase decides:
+    //   Starting, deadline not lapsed: resume after the last established stage with the held grant and inputs, without
+    //     re-reading the predecessor gate; external references or overrides that differ from the held inputs are
+    //     Refused(Conflict).
+    //   Ending (the deadline course has begun): no startup stage runs; answer Failed with the binding (Startup-failure
+    //     delivery exit).
+    //   Abandoning or Released: Refused(Closed).
+    //   Otherwise the stages run in order, each recorded by a guarded RunStanding write; a false guard after any
+    //   external call stops the attempt without further writes:
+    //   S1 Acquired: publish the acquisition-attempt fact (refused when another invocation is this host's:
+    //     Refused(Conflict), nothing acquired), then Acquire(that binding, Live). Acquired or Existing: the grant is
+    //     held. Busy or Refused: answer Refused; Unavailable, Expired or Cancelled: answer it; nothing is held, so the
+    //     retry acquires again.
+    //   S2 Prepared: right after S1 holds the grant, before any cancellation, cut check or external call (so a held
+    //     grant always has a running deadline and an idle host can always end), stamp the execution's MonotonicCut once
+    //     from the process TimeProvider (bound = the effective execution duration), hold it and arm ExecutionDeadline
+    //     with it at once, so a blocking ResolvePolicy or Activate is already bounded (A34: the stop contract is held
+    //     from this call). Then ResolvePolicy once and hold the inputs; DeadlineCoordinates from the same stamp are
+    //     history only, never a live bound. The execution's OwnedScope (execution id, Execution) is derived, never
+    //     allocated, and used by lines, capture and retirement. If the deadline course began while ResolvePolicy ran,
+    //     no inputs are held, no Activate is sent, the answer is Failed with the binding, and D4 later reads the
+    //     activation Absent. From here the deadline course is the only timer; no retry restamps it and no later writer
+    //     runs it.
     //   S3 ActivationDurable, inside the startup fence: Activate(held inputs, this call's cut). Accepted, or Existing
     //     whose LiveEpoch is the held grant's epoch: durable. Uncertain or Unavailable: answer it, stage stays
-    //     Prepared; the retry resends a new ActivateRequest envelope with all held semantic fields unchanged and this
-    //     retry's incoming operation Cut (never a restamped execution deadline), and its owner
-    //     (ActivatesAndIndexes_Executions) settles and compares it idempotently (Existing, Accepted or Refused). This
-    //     unit holds no activation digest and runs no settlement read of its own. Expired or Cancelled: answer it,
-    //     stage unchanged. Refused(Invalid) (nothing frozen): Abandon(NothingDurable), answer Refused.
-    //     Refused(Conflict) (an earlier activation with another meaning holds this binding) or
-    //     Refused(OriginalTenureEnded) (another host froze it): Abandon(OtherTenure), answer Refused; the execution is
-    //     a later writer's to reconcile, and its commands are never replayed. StaleAuthority: Abandon(Fenced), answer
-    //     Failed; the epoch fenced this host and the later writer holding it reconciles whatever is durable.
-    //   S4 Complete, inside the startup fence: StartCapture(held grant, the held execution cut from S2 unchanged as
-    //     ExecutionCut, this call's cut); that cut also closes the resource series' sampling. Started or Degraded:
-    //     TryReach(Complete) moves Starting to Admitting; answer Activated (Existing on a retry). Evidence faults never
-    //     hold or fail startup: capture answers Degraded with its owed stages and retries them at later boundaries.
-    //     Cancelled: answer it, stage unchanged. StaleAuthority or Refused (a stale or foreign grant; authority, not
-    //     evidence): Abandon(Fenced) without a write, Kick, answer Failed with the binding. The later writer holding
-    //     the newer epoch reconciles from recorded facts and the established end of the original live tenure, whose
-    //     cause is unobserved; nothing here claims a host death, stop or disconnect. The runner gate keeps this binding
-    //     as the unreleased predecessor until it reads Settled.
+    //     Prepared; the retry resends all held semantic fields unchanged with its own incoming operation Cut (never a
+    //     restamped execution deadline), and the owner (ActivatesAndIndexes_Executions) settles and compares it
+    //     idempotently (Existing, Accepted or Refused); this unit holds no activation digest and runs no settlement
+    //     read of its own. Expired or Cancelled: answer it, stage unchanged. Refused(Invalid) (nothing frozen):
+    //     Abandon(NothingDurable), answer Refused. Refused(Conflict) (an earlier activation with another meaning holds
+    //     this binding) or Refused(OriginalTenureEnded) (another host froze it): Abandon(OtherTenure), answer Refused;
+    //     the execution is a later writer's to reconcile, and its commands are never replayed. StaleAuthority:
+    //     Abandon(Fenced), answer Failed; the later writer holding the epoch reconciles whatever is durable.
+    //   S4 Complete, inside the startup fence: StartCapture(held grant, the S2 execution cut unchanged as ExecutionCut,
+    //     this call's cut); that cut also closes the resource series' sampling. Started or Degraded: Starting moves to
+    //     Admitting; answer Activated (Existing on a retry). Evidence faults never hold or fail startup: capture
+    //     answers Degraded and retries its owed stages at later boundaries. Cancelled: answer it, stage unchanged.
+    //     StaleAuthority or Refused (a stale or foreign grant; authority, not evidence): Abandon(Fenced) without a
+    //     write, Kick, answer Failed with the binding. The later writer holding the newer epoch reconciles from
+    //     recorded facts and the established end of the original live tenure, whose cause is unobserved; nothing here
+    //     claims a host death, stop or disconnect. The runner gate keeps this binding as the unreleased predecessor
+    //     until it reads Settled.
     // [Constraint] Protocol: Activation binding. BindInvocation only derives an identity, no evidence of acquisition.
-    //   An answer names that binding only once its execution's acquisition may have begun: S1 publishes the
-    //   acquisition-attempt fact in RunStanding, inside the slot and before crossing Acquire, and never clears it, so
-    //   a no-slot Activate of the same invocation keeps that possible work while Acquire is in flight and after it
-    //   returned, granted, refused or unknown. Before the fact every answer carries a null binding and Policy: the
-    //   predecessor read's PredecessorUnsettled, Expired and Cancelled and an invalid or conflicting precondition
-    //   included. After the fact a same-invocation retry names it on every answer, the predecessor read's included
-    //   (a retry with no held startup reads the gate again). Null never proves the invocation did not activate. A
-    //   conflicting invocation never receives this host's binding or frozen Policy. Activated and Existing carry the
-    //   completed startup's exact binding.
+    //   An answer names that binding only once acquisition may have begun: S1 publishes the acquisition-attempt fact
+    //   inside the slot, before crossing Acquire, and never clears it, so a no-slot Activate of the same invocation
+    //   keeps that possible work while Acquire is in flight and after it returned, granted, refused or unknown. Before
+    //   the fact every answer carries a null binding and Policy (PredecessorUnsettled, Expired, Cancelled and an
+    //   invalid or conflicting precondition included); after it a same-invocation retry names it on every answer, the
+    //   predecessor read's included (a retry with no held startup reads the gate again). Null never proves the
+    //   invocation did not activate. A conflicting invocation never receives this host's binding or frozen Policy.
+    //   Activated and Existing carry the completed startup's exact binding.
     // [Constraint] Protocol: Startup fence (one lifecycle, no resurrection): the whole startup attempt (S1 to S4 and
-    //   every continuation) runs only while holding the lifecycle attempt slot, taken only while the phase is Starting
-    //   and, once held, the deadline cut has not lapsed (elapsed first); the slot is kept until the last call has
-    //   returned, including a store call that overran its cut (A32). So two Activate calls never both acquire, stamp,
-    //   resolve policy or hold inputs. After each external call the guarded write decides: false (the deadline course
-    //   moved the phase to Ending meanwhile) means no live setup follows: no further stage, no Admitting, answer Failed
-    //   with the binding. What the late call established stays where its owner put it: a frozen activation is read by
-    //   D4 (Found under this tenure: the Deadline fact and Failed terminal through the normal course), and a started
-    //   capture is retired by ending step 2. Because D4 also needs the slot, its Absent or other-tenure reading can
-    //   never overlap a startup call that could still freeze an activation, and once it has entered Abandoning no
-    //   startup call can start: no activation is created after an absent read was used to abandon. D1 to D3 never take
-    //   the slot and never wait for it. No line is admitted before Complete; nothing browser-side happens before
-    //   capture starts. If the deadline lapses before Complete, the deadline course runs; before ActivationDurable its
-    //   D4, holding the slot, first calls IExecutionRead.ReadExecution(binding): Found with a frozen activation whose
-    //   LiveEpoch is the held grant's epoch: the normal course; Found with another LiveEpoch: Abandon(OtherTenure);
-    //   Absent, or Found without an activation: Abandon(NothingDurable); Changing, Unavailable or Expired: D4 stays
-    //   owed and the next attempt retries it (Owed progress). While a startup call holds the slot, D4 is likewise owed.
-    //   No line is ever admitted after the deadline.
+    //   every continuation) runs only while holding the lifecycle attempt slot, taken only while Starting and, once
+    //   held, only before the deadline cut lapses (elapsed first); it is kept until the last call has returned, even a
+    //   store call that overran its cut (A32). So two Activate calls never both acquire, stamp, resolve policy or hold
+    //   inputs. After each external call a false guarded write (the deadline course moved the phase to Ending
+    //   meanwhile) means no live setup follows: no further stage, no Admitting, answer Failed with the binding. What
+    //   the late call established stays where its owner put it: a frozen activation is read by D4 (Found under this
+    //   tenure: the Deadline fact and Failed terminal through the normal course), and a started capture is retired by
+    //   ending step 2. Because D4 also needs the slot, its Absent or other-tenure reading never overlaps a startup call
+    //   that could still freeze an activation, and once Abandoning no startup call can start: no activation is created
+    //   after an absent read was used to abandon. D1 to D3 never take or wait for the slot. No line is admitted before
+    //   Complete or ever after the deadline; nothing browser-side happens before capture starts. If the deadline lapses
+    //   before Complete, the deadline course runs; before ActivationDurable its D4, holding the slot, first reads
+    //   IExecutionRead.ReadExecution(binding):
+    //   Found with a frozen activation whose LiveEpoch is the held grant's epoch: the normal course;
+    //   Found with another LiveEpoch: Abandon(OtherTenure);
+    //   Absent, or Found without an activation: Abandon(NothingDurable);
+    //   Changing, Unavailable or Expired: D4 stays owed and the next attempt retries it (Owed progress). While a
+    //     startup call holds the slot, D4 is likewise owed.
     // [Constraint] Protocol: Startup-failure delivery exit. A startup that ends Failed, Expired or by the deadline may
     //   still have a durable execution; its terminal is delivered on the same channel as any other. End before Complete
     //   never elects a terminal of its own and never a normal Succeeded: Starting answers Owed (the deadline course or
-    //   an abandonment decides); Ending reports the terminal the deadline course established, or Owed until D4 is
-    //   durable; Abandoning answers Refused with the cause. AwaitRelease{binding, reported terminal} records Delivered
-    //   and runs the ending course as usual (Released once the handoff is bound and authority released). For
-    //   Abandoning: NothingDurable answers Released once Release is established (there is nothing to settle);
-    //   OtherTenure or Fenced answers Refused, and the runner gate stays closed for a later writer's settlement.
+    //   an abandonment decides); Ending reports the deadline course's terminal, or Owed until D4 is durable; Abandoning
+    //   answers Refused with the cause. AwaitRelease{binding, reported terminal} records Delivered and runs the ending
+    //   course as usual (Released once the handoff is bound and authority released). For Abandoning: NothingDurable
+    //   answers Released once Release is established (nothing to settle); OtherTenure or Fenced answers Refused, and
+    //   the runner gate stays closed for a later writer's settlement.
     // [Constraint] Protocol: Runner channel loss (L1). ObserveBoundary's one producer is the authenticated runner
     //   channel (RuntimeChannelServer: a Retire frame or a transport loss of the authenticated peer). An accepted
-    //   Runner Disconnected first calls RunStanding.TryLatchRunnerLoss(invocation id, observed), without the lifecycle
-    //   attempt slot and without storage, so the report is never lost to a busy slot or to S1 still in flight, and
-    //   answers Recorded once latched (a duplicate report answers Recorded too). It never answers Owed: the latch's
-    //   durable consequence, TerminalDelivery(Undeliverable), is ending step 5's. Unsupported input and one for another
-    //   invocation or binding are Ignored. Then:
-    //   - S1 still in flight, or no startup held yet: the latch waits; a startup acquired for that invocation inherits
-    //     it. An acquired grant is still held (TryBeginStartup) and S2 still stamps and arms its deadline at once, so
-    //     no grant leaks.
-    //   - Starting, any stage: no further startup stage runs (TryHoldInputs and TryReach refuse once RunnerLost). The
-    //     stage alone never proves nothing durable (Prepared may follow an S3 whose unknown reply froze an activation),
-    //     so no abandonment is inferred from it. The startup ends by its original deadline: D4 reads ReadExecution
-    //     under the slot (Found under this tenure: the Failed deadline terminal; Absent: Abandon(NothingDurable);
-    //     unknown: owed).
-    //   - Admitting: no line can arrive; the latch runs the Stop order's steps 1 and 2 at once (a line still in
-    //     progress does not delay them) as requests only, with a zero wait bound, so the report is answered without
-    //     waiting for any join (later attempts re-drive and join), and the run ends by its own deadline course (J5),
-    //     whose terminal is the deadline's.
-    //   - Ending: the normal end or the deadline already holds; only delivery changes. The latch leaves that change to
-    //     an attempt (the slot holder's or a scheduled wake-up), never one run on the reporting thread; ending step 5
-    //     then records TerminalDelivery(Undeliverable) from the latch, under the slot, even while the runner process is
-    //     alive. Owed progress then reaches Release and the controller answers Retired; the runner gate stays closed
-    //     until settled.
+    //   Runner Disconnected is first latched in RunStanding without the slot or storage, so it is never lost to a busy
+    //   slot or to S1 in flight, and answers Recorded once latched (a duplicate too). It never answers Owed: the
+    //   latch's durable consequence, TerminalDelivery(Undeliverable), is ending step 5's. Unsupported input and one for
+    //   another invocation or binding are Ignored. Then:
+    //   S1 still in flight, or no startup held yet: the latch waits and a startup acquired for that invocation inherits
+    //     it; its grant is still held and S2 still arms its deadline at once, so no grant leaks.
+    //   Starting, any stage: no further startup stage runs. The stage alone never proves nothing durable (Prepared may
+    //     follow an S3 whose unknown reply froze an activation), so no abandonment is inferred from it; the startup
+    //     ends by its original deadline, through D4's reading (Startup fence).
+    //   Admitting: no line can arrive; the latch requests the Stop order's steps 1 and 2 at once, request-only with a
+    //     zero wait bound (a line in progress does not delay them; later attempts re-drive and join), so the report
+    //     waits for no join, and the run ends by its own deadline course (J5), whose terminal is the deadline's.
+    //   Ending: the normal end or the deadline already holds; only delivery changes, by an attempt (the slot holder's
+    //     or a scheduled wake-up), never on the reporting thread: ending step 5 records TerminalDelivery(Undeliverable)
+    //     from the latch, under the slot, even while the runner process is alive. Owed progress then reaches Release
+    //     and the controller answers Retired; the runner gate stays closed until settled.
     // [Constraint] Protocol: Retirement (this host's process lifetime, owned here; the entry owns process exit):
     //   Retire(cut) answers from standing and writes no record:
-    //   - Released: no slot is needed (none can be taken any more), but the releasing attempt may still be finishing
-    //     its kick, so Owed while it holds the slot; then retire OwedEndingProgress and ExecutionDeadline (bounded
-    //     joins; any Owed join answers Owed), then Retired;
-    //   - no startup held (PredecessorUnsettled; an S1 answer without a grant, whose possible acquisition the answer's
-    //     binding still names (Activation binding); or no Activate at all): take the lifecycle attempt slot within the
-    //     cut (Owed if a call still holds it), MarkReleased so no later call can start a startup, retire both Workers
-    //     as above, then Retired;
-    //   - a held startup, Admitting, Ending or Abandoning: Owed. Nothing is started, elected or delivered to end it
+    //   Released: no slot is needed, but Owed while the releasing attempt still holds the slot (finishing its kick);
+    //     then retire OwedEndingProgress and ExecutionDeadline (bounded joins; any Owed join answers Owed), then
+    //     Retired;
+    //   no startup held (PredecessorUnsettled; an S1 answer without a grant, whose possible acquisition its binding
+    //     still names; or no Activate at all): take the lifecycle attempt slot within the cut (Owed if a call still
+    //     holds it), mark Released so no later call can start a startup, retire both Workers as above, then Retired;
+    //   a held startup, Admitting, Ending or Abandoning: Owed. Nothing is started, elected or delivered to end it
     //     sooner: a startup or an admitted run left by its runner ends by its own deadline course, and an owed ending
-    //     or abandonment progresses through Owed progress, so this answer becomes Retired by itself. Retired is about
-    //     this process only: it never opens the runner gate, never asserts the execution settled, and a binding this
-    //     host holds no startup for stays the operator's exact recovery when the gate names it.
-    // [Constraint] Protocol: Abandon(cause) (startup ended with nothing more this host may write):
-    //   RunStanding.TryEnterAbandoning(cause); then ExecutionDeadline.Retire within the operation's cut; then, once
-    //   Retire has answered Retired, the release step of Owed progress (Release while holding the lifecycle attempt
-    //   slot) if a grant is held. Retire Owed or Release Owed (a store or temporary tail still acting) is repeated by
-    //   the next attempt; the grant already stale counts as released. This private host then serves no other
-    //   invocation: every later Activate answers Refused(Closed), and nothing after Release writes.
-    // [Constraint] Protocol: Timer lifetime: one IExecutionDeadline (received from this unit's composition) per
-    //   lifecycle, armed only at S2 with the held execution cut. It is retired when the run enters Ending (any cause:
-    //   the normal end's receipt, the deadline lapse or a loss election; a lapse during the ending course is no second
-    //   terminal source) or Abandoning: Retire publishes Retired at once; from inside the deadline callback it never
-    //   waits; from any other caller it joins a running callback within that caller's cut and answers Owed otherwise.
-    //   Release waits for Retired, asked by the releasing attempt itself: an answer from inside the callback counts
-    //   only for a release that callback makes, so a release by any other thread joins a callback still running its D2
-    //   or D3. A retry, late callback or re-check never re-arms it: Arm after Retire answers false. Retire is never
-    //   called while RunStanding is held (class L, never held across a call), so the callback can always reach
-    //   RunStanding and finish.
-    // [Constraint] Protocol: Losses: at each Execute entry, End and the deadline course, read Operates_BrowserSessions
-    //   ReadBoundary after the last sequence and record each new loss as a BoundaryObservation with the loss's own
-    //   received and source times, closure scope and closure start. ControlDisconnected maps to Chrome / Disconnected,
-    //   MemberExited to Chrome / StopObserved and PageClosed to PageLifecycle / StopObserved. The fact's Command is the
-    //   full CommandReference ILineExecution.AttributedCommand(the loss's sequence) answers, copied whole (execution
-    //   id, admission id and sequence as that line's admission answered them): the returned line whose own answer's
-    //   EndedByLoss named this loss, else null; never the active, latest or same-session command, and a loss recorded
-    //   before an answer attributes it (read by the deadline course while the line ran, or received with nothing
-    //   outstanding) is never rewritten. The loss's own session (id and occurrence) is kept on the fact, an ended
-    //   session's exits included, so the record decides expected from necessary from typed facts. Session
+    //     or abandonment by Owed progress, so this answer becomes Retired by itself.
+    //   Retired is about this process only: it never opens the runner gate or asserts the execution settled, and a
+    //   binding this host holds no startup for stays the operator's exact recovery when the gate names it.
+    // [Constraint] Protocol: Abandon(cause) (startup ended with nothing more this host may write): enter Abandoning,
+    //   retire ExecutionDeadline within the operation's cut, then, once it answered Retired, release a held grant (Owed
+    //   progress's release step). Retire or Release Owed (a store or temporary tail still acting) is repeated by the
+    //   next attempt; a grant already stale counts as released. This private host then serves no other invocation:
+    //   every later Activate answers Refused(Closed), and nothing after Release writes.
+    // [Constraint] Protocol: Timer lifetime: one IExecutionDeadline (from this unit's composition) per lifecycle, armed
+    //   only at S2 with the held execution cut, and retired when the run enters Ending (any cause; a lapse during the
+    //   ending course is no second terminal source) or Abandoning. Retire publishes Retired at once; inside the
+    //   deadline callback it never waits, from any other caller it joins a running callback within that caller's cut
+    //   and answers Owed otherwise. Release waits for Retired as answered to the releasing attempt itself, so a release
+    //   by another thread joins a callback still running its D2 or D3. Nothing re-arms it: Arm after Retire answers
+    //   false. Retire is never called while RunStanding is held (class L), so the callback can always reach RunStanding
+    //   and finish.
+    // [Constraint] Protocol: Losses: at each Execute entry, End and the deadline course (the only three points; never
+    //   through ObserveBoundary in the middle of a line), read Operates_BrowserSessions ReadBoundary after the last
+    //   sequence and record each new loss as a BoundaryObservation with the loss's own received and source times,
+    //   closure scope and closure start. ControlDisconnected maps to Chrome / Disconnected, MemberExited to Chrome /
+    //   StopObserved and PageClosed to PageLifecycle / StopObserved. The fact's Command is the CommandReference
+    //   ILineExecution.AttributedCommand(the loss's sequence) answers, copied whole: the returned line whose own
+    //   answer's EndedByLoss named this loss, else null; never the active, latest or same-session command, and a loss
+    //   recorded before an answer attributes it (read by the deadline course while the line ran, or received with
+    //   nothing outstanding) is never rewritten. The loss's own session (id and occurrence) is kept on the fact, an
+    //   ended session's exits included, so the record decides expected from necessary from typed facts. Session
     //   ClosureTarget maps by exact id/occurrence to ObservedSession; Execution has no session target and None claims
-    //   no closure. Facts from the execution's own ending use Execution. Never derive context from timing proximity.
-    //   At the normal end, the losses this box received before the End receipt (receipt ticks of one clock domain:
-    //   an order of receipts, never of occurrence) are recorded before the frozen NormalEnd, and later ones append
-    //   after the terminal, so stops the ending itself requested elect nothing; Operates_BrowserSessions publishes a
-    //   loss that makes an operation's completion unknown before that operation answers, so a causal loss is always
-    //   received before the End. The deadline course records its Deadline first; losses then append. An unreadable
-    //   ReadBoundary keeps the reading owed (End Owed, TerminalOwed); it never stands for no loss. Chrome losses enter
-    //   only through ReadBoundary at these three points (Execute entry, the normal end, the deadline course), never
-    //   through ObserveBoundary in the middle of a line. A line's facts precede any loss: at Execute entry
-    //   ILineExecution.SettleOwed runs first, and a loss is recorded and a line admitted only after it answers None;
-    //   while it answers anything else Execute answers Refused and records no loss. At the normal end a refused result
-    //   or uncertainty holds the losses received before the receipt together with NormalEnd. A refused Participant
-    //   alone (OwedLineFacts.RefusedParticipantOnly, consumed as Executes_AuthoredLines declares it with SettleOwed's
-    //   offered Constraint) holds no terminal election: those losses and NormalEnd follow, while new admission and
-    //   close, handoff and release stay held (LineFactRefused). So every stop is recorded after its EndSession's
-    //   result is committed, or after a terminal, and the record needs no exemption for an EndSession still pending.
-    // [Constraint] Protocol: Deadline course (A34). Steps D1 to D3 never wait for storage, for the lifecycle attempt
-    //   slot or for any durable terminal work:
-    //   D1 lapse detected, elapsed first; standing Ending (TryEnterEnding, from Starting or Admitting); no new
-    //     admission and no further startup stage.
-    //   D2 Intervene by the exact execution binding (the browser owns its outstanding operation; bounded, no storage;
-    //     the stop is Requested, then Observed, Failed or Unknown in memory), as part of the Stop order's step 2, which
-    //     D2 runs whole with the lapse as the cutoff. An operation still waiting for issuance never starts.
+    //   no closure; facts from the execution's own ending use Execution. Never derive context from timing proximity.
+    //   At the normal end, losses received before the End receipt (receipt ticks of one clock domain: an order of
+    //   receipts, never of occurrence) are recorded before the frozen NormalEnd and later ones after the terminal, so
+    //   stops the ending itself requested elect nothing; Operates_BrowserSessions publishes a loss that makes an
+    //   operation's completion unknown before that operation answers, so a causal loss is always received before the
+    //   End. The deadline course records its Deadline first; losses then append. An unreadable ReadBoundary keeps the
+    //   reading owed (End Owed, TerminalOwed), never no loss.
+    //   A line's facts precede any loss: Execute records a loss and admits a line only after SettleOwed answers None,
+    //   and otherwise answers Refused and records no loss. At the normal end a refused result or uncertainty holds the
+    //   losses received before the receipt together with NormalEnd. A refused Participant alone
+    //   (OwedLineFacts.RefusedParticipantOnly) holds no terminal election: those losses and NormalEnd follow, while new
+    //   admission and close, handoff and release stay held (LineFactRefused). So every stop is recorded after its
+    //   EndSession's result is committed, or after a terminal, and the record needs no exemption for an EndSession
+    //   still pending.
+    // [Constraint] Protocol: Deadline course (A34). D1 to D3 never wait for storage, the lifecycle attempt slot or any
+    //   durable terminal work:
+    //   D1 lapse detected, elapsed first; standing Ending (from Starting or Admitting); no new admission or further
+    //     startup stage.
+    //   D2 the Stop order's step 2, whole, with the lapse as the cutoff; its Intervene by the exact execution binding
+    //     leaves the outstanding operation's stop to the browser, in memory (IBrowserEffects.Intervene). An operation
+    //     still waiting for issuance never starts.
     //   D3 IScriptStop.AnswerTimeout with a TimeoutNotice: Persistence Unconfirmed unless the terminal is already
     //     durable.
     //   D4, holding the lifecycle attempt slot (owed while a startup call or another attempt holds it):
     //     RecordLifecycle(Deadline) electing Failed, and the intervention fact. Then the shared ending course. Release
-    //     still requires the durable terminal (OfferLiveHandoff reads it). The deadline callback is one operation: its
-    //     cut is stamped when the callback starts, with the fixed 10 s ending-attempt bound (Time), and D4 plus the
-    //     ending course make one bounded attempt within it. A step not established by then is left Owed in RunStanding,
-    //     never retried in a loop; the next attempt resumes it from current standing (Owed progress: a public call or
-    //     an OwedEndingProgress wake-up), each with its own cut. A store call already inside native work can still
-    //     return after the cut (A32): the callback then stays running, a non-self Retire answers Owed, and Release
-    //     waits for it.
+    //     still requires the durable terminal (OfferLiveHandoff reads it).
+    //   The deadline callback is one operation, its cut stamped when it starts with the 10 s ending-attempt bound
+    //   (Time); D4 plus the ending course make one bounded attempt within it. A step not established by then is left
+    //   Owed, never retried in a loop; the next attempt (Owed progress) resumes it from current standing with its own
+    //   cut. A store call already inside native work can return after the cut (A32): the callback then stays running, a
+    //   non-self Retire answers Owed, and Release waits for it.
     // [Constraint] Protocol: Stop order, shared by the normal end, the deadline, a loss election and runner loss.
-    //   1 Close admission (class L in RunStanding: TryReceiveEnd, D1's TryEnterEnding, the loss election's
-    //     TryEnterEnding, or the runner-loss latch).
-    //   2 Request every source and browser stop, storage-free and without the lifecycle attempt slot, before any wait:
+    //   1 Close admission (class L in RunStanding: End's receipt, D1, the loss election or the runner-loss latch).
+    //   2 Before any wait, storage-free and without the lifecycle attempt slot, request every source and browser stop:
     //     ICaptureControl.StopCaptureSources(binding, the frozen cutoff: the normal end's receipt, the lapse, the
-    //     election's or the latch's observation), a nonblocking request and status with no cut or token that only calls
-    //     the nonblocking ISeriesControl.Stop and IFrameStreamControl.RetireFrames; then IBrowserEffects.Intervene for
-    //     an outstanding operation, which makes its closure and stop request first and returns with its observation,
-    //     never waiting for a provider callback; then IBrowserSessions.RetireBrowser, which makes its closure and stop
-    //     requests before it waits, then Controls_OwnedProcesses Retire; the last two are the first calls that may
-    //     wait, only to observe joins, each within its own cut. By design the forced owned-process kill comes after
-    //     RetireBrowser's wait (graceful close first), so "before any wait" holds for every capture and browser stop
-    //     request, not for that kill. No step-2 call takes the slot, storage or a source's gate across a collaborator,
-    //     so a sample read or its hand-off, a provider callback, an old store call (A32) or the slot, each held
-    //     elsewhere, delays none of these requests, and step 2 never waits for a line in progress, whose provider stop
-    //     it may need; on a store call's return the slot holder schedules owed progress (Ending). Closing admission and
-    //     issuing the requests are not physical completion: a late completion of admitted work (an acting tick's
-    //     sample, a frame before the cutoff, an opened protection's end, an A32 store answer) is kept, and the caller's
-    //     lapse or cancellation never skips or cancels the requested cleanup, which each owner's own lifetime carries
-    //     on.
-    //   3 Drain: an authored line still in progress, admitted boundary calls, an acting store call (A32) and every
-    //     native tail are joined by their owners and stay Owed until actually joined, read from their status; later
-    //     attempts re-drive the step-2 calls, which are idempotent.
+    //     election's or the latch's observation), then IBrowserEffects.Intervene for an outstanding operation, then
+    //     IBrowserSessions.RetireBrowser, then Controls_OwnedProcesses Retire; only the last two may wait, to observe
+    //     joins, each within its own cut. By design the forced owned-process kill comes after RetireBrowser's wait
+    //     (graceful close first), so "before any wait" holds for every capture and browser stop request, not for that
+    //     kill. No step-2 call holds the slot, storage or a source's gate across a collaborator, so a sample read or
+    //     its hand-off, a provider callback, an old store call (A32) or the slot, each held elsewhere, delays none of
+    //     these requests, and step 2 never waits for a line in progress, whose provider stop it may need; on a store
+    //     call's return the slot holder schedules owed progress (Ending). Requests are not physical completion: a late
+    //     completion of admitted work (an acting tick's sample, a frame before the cutoff, an opened protection's end,
+    //     an A32 store answer) is kept, and the caller's lapse or cancellation never skips or cancels the requested
+    //     cleanup, which each owner's own lifetime carries on.
+    //   3 Drain: a line in progress, admitted boundary calls, an acting store call (A32) and every native tail are
+    //     joined by their owners and stay Owed until actually joined, read from their status; later attempts re-drive
+    //     the step-2 calls, which are idempotent.
     //   4 Settle and finalise the known facts under the slot (the ending course).
     //   5 Release only when its durable and physical obligations are established.
     // [Constraint] Protocol: Normal end. End's first act, with neither slot nor storage, is RunStanding.TryReceiveEnd,
-    //   which reads the receipt timestamp and compares it, elapsed first, with the original execution cut inside its
-    //   class-L gate, the gate D1 also takes, so whoever holds the gate first also holds the earlier reading. Held:
-    //   Ending, the timer retired, the NormalEnd fact frozen with Observed = the receipt observation (built from that
-    //   frozen timestamp in the held clock domain, UTC unavailable), and the Stop order from step 2, whatever the
-    //   boundary reading or persistence later does. Lapsed at receipt: no normal end; End enters the deadline course
-    //   itself (D1) when the timer callback is late, and reports that course. The normal end's terminal step (ending
-    //   course step 1) waits for the line still in progress, if any, to return, then records SettleOwed's owed line
-    //   facts, the losses received before the receipt, then the frozen NormalEnd; while any is owed, End answers Owed
-    //   with blockers (TerminalOwed, LineFactsOwed), never an assumed no-loss or Succeeded. A permanently refused owed
-    //   line result or uncertainty (LineFactRefused) keeps NormalEnd and the losses received before the receipt
+    //   comparing the receipt timestamp, elapsed first, with the original execution cut inside the class-L gate D1 also
+    //   takes, so whoever holds the gate first also holds the earlier reading. Held: Ending, the timer retired,
+    //   NormalEnd frozen with Observed = the receipt observation (that frozen timestamp in the held clock domain, UTC
+    //   unavailable), and the Stop order from step 2, whatever the boundary reading or persistence later does. Lapsed
+    //   at receipt: no normal end; End enters the deadline course itself (D1) when the timer callback is late, and
+    //   reports that course. The terminal step (ending course step 1) waits for a line in progress to return, then
+    //   records SettleOwed's owed line facts, the losses received before the receipt, then NormalEnd; while any is
+    //   owed, End answers Owed with blockers (TerminalOwed, LineFactsOwed), never an assumed no-loss or Succeeded. A
+    //   permanently refused owed line result or uncertainty (LineFactRefused) keeps NormalEnd and those losses
     //   unrecorded: no false terminal; authority and release stay held, visible as End's and AwaitRelease's blockers
     //   and as host Retire Owed, until the operator acts.
     // [Constraint] Protocol: Ending course, shared by the normal end, the deadline and an established loss once the
-    //   Stop order's step 2 has been requested; each step needs its predecessors established and is re-read from
+    //   Stop order's step 2 has been requested. Each step needs its predecessors established and is re-read from
     //   current standing on retry, except that a definitive line-fact refusal at step 2 does not gate the physical
-    //   steps 3 to 5 (step 6's own settlement check holds close, handoff and release). Re-drive capture and browser
-    //   retirement on later attempts; no handoff or release before capture and owned processes are Retired. No step of
-    //   this course waits on a browser retirement still Owed (it is reported and re-driven: step 4), but release is
-    //   still held by the handoff owner while cleanup is unobserved; this never creates a sibling construction edge:
-    //   1 terminal durable (normal end: as Normal end above; deadline: D4; loss: its election)
+    //   steps 3 to 5 (step 6's own settlement check holds close, handoff and release). Capture and browser retirement
+    //   are re-driven on later attempts; no handoff or release before capture and owned processes are Retired. No step
+    //   waits on a browser retirement still Owed (it is reported and re-driven: step 4), but the handoff owner still
+    //   holds release while cleanup is unobserved; this never creates a sibling construction edge:
+    //   1 terminal durable (normal end: Normal end above; deadline: D4; loss: its election)
     //   2 late facts: SettleOwed again, then the losses received after the receipt or the lapse (append)
     //   3 RetireCapture, once no authored line is in progress, so that line's frozen closing boundary is admitted first
     //     (source cutoff = the frozen cutoff, which never moves; Terminal = the actual TerminalSnapshot, Succeeded
-    //     included, and the TerminalClass step 3 translates from its selected basis; capture maps that basis to its
-    //     trigger source; with no terminal see Normal end's no-terminal retirement), re-driving RetireBrowser (closes
-    //     every page and owned Chrome process and joins outstanding operation/cancellation tails; its Owed, also with
-    //     zero page uses/processes, is reported, never a gate (step 4); no authored EndSession after the terminal) and
-    //     Controls_OwnedProcesses Retire until Retired
+    //     included, with its TerminalClass; with no terminal, the no-terminal retirement), re-driving RetireBrowser
+    //     (its Owed, even with no page uses or processes, is reported, never a gate: step 4; no authored EndSession
+    //     after the terminal) and Controls_OwnedProcesses Retire until Retired
     //   4 RecordLifecycle(Cleanup: Observed, Failed or Unknown); while Cleanup is not Observed, each later attempt
-    //     re-drives step 3's retirement (closing and retiring are idempotent) and step 4, whose equal effect is
-    //     ExistingFact, so the record holds one fact per change, not per attempt; the existing 60 s wake-up bound
-    //     applies, and a host that dies first leaves it to the later writer
+    //     re-drives step 3's retirement and step 4, whose equal effect is ExistingFact, so the record holds one fact
+    //     per change, not per attempt; the existing 60 s wake-up bound applies, and a host that dies first leaves it to
+    //     the later writer
     //   5 RecordLifecycle(TerminalDelivery: Delivered on AwaitRelease; Undeliverable on an observed runner exit or
     //     channel loss)
     //   6 CloseCommandRecording, once the authored line in progress (if any) has returned and SettleOwed, run again
     //     here, answers None (a fact Run could not make durable is owed there, never in LineInProgress)
-    //   7 OfferLiveHandoff, passing TemporaryFramesRemoved from step 3's RetireCapture answer (Retired with no deferred
+    //   7 OfferLiveHandoff with TemporaryFramesRemoved from step 3's RetireCapture answer (Retired with no deferred
     //     file and no temporary operation acting)
-    //   8 Release, once ExecutionDeadline.Retire has answered Retired: the release step of Owed progress
+    //   8 Release, once ExecutionDeadline.Retire has answered Retired: Owed progress's release step
     //   9 Kick (non-blocking): Enqueued or Busy is reported, never awaited. Busy means this host's one launch attempt
     //     is still acting; the handoff bound at step 7 stays durably owed for that worker's census or a later trigger.
     //     The launch tail is not this owner's: the entry retires the kick.
     //   An Owed step stops the later steps and is reported; nothing after Release writes.
     // [Constraint] Protocol: Owed progress (ending and abandonment), owned here, within this private host:
     //   - Every attempt, whoever starts it (End, AwaitRelease, the deadline callback, an OwedEndingProgress wake-up,
-    //     ObserveBoundary's durable recording, host retirement), first takes RunStanding.TryBeginLifecycleAttempt;
-    //     without it, it performs nothing durable, answers Owed from current standing and relies on the slot holder's
-    //     Schedule, so public calls, startup calls and wake-ups never duplicate a step or overlap native work. A runner
-    //     channel loss is latched before this and never depends on the slot.
-    //   - An attempt is one operation with its own cut (a public call's incoming cut; a callback or wake-up: the fixed
-    //     10 s ending-attempt bound). It re-reads standing, runs the owed steps in order and stops at the first one
-    //     still Owed.
-    //   - When it returns with a step owed in Ending or Abandoning (the startup attempt included, when the deadline
-    //     course began while it held the slot), it calls OwedEndingProgress.Schedule(binding, established, attempt),
-    //     where `established` is the bit this attempt passes to EndLifecycleAttempt: true when it established at least
-    //     one step. One wake-up after a bounded backoff; the wake-up runs one attempt; no loop, no busy wait.
-    //   - Delivery owed with no AwaitRelease: RunStanding.RunnerLost (the latched channel retirement/loss) records
-    //     Undeliverable; an independently found Exited held Runner with an actual supplied finding also records
-    //     Undeliverable. Alive, Unknown or NotPresent leaves delivery owed (a runner still connected still owes
-    //     AwaitRelease). The neutral process probe runs on each existing ending turn until its first conclusive
-    //     standing, independently of both latch and delivery; its optional record never adds a blocker or grants
-    //     cleanup ownership.
+    //     ObserveBoundary's durable recording, host retirement), first takes the lifecycle attempt slot; without it, it
+    //     performs nothing durable, answers Owed from current standing and relies on the slot holder's Schedule, so no
+    //     step is duplicated and no native work overlaps. A runner channel loss is latched before this and never
+    //     depends on the slot.
+    //   - An attempt is one operation with its own cut (a public call's incoming cut; a callback or wake-up: the 10 s
+    //     bound). It re-reads standing, runs the owed steps in order and stops at the first one still Owed.
+    //   - Returning with a step owed in Ending or Abandoning (the startup attempt included, when the deadline course
+    //     began while it held the slot), it schedules one OwedEndingProgress wake-up after a bounded backoff, passing
+    //     whether it established at least one step; the wake-up runs one attempt; no loop, no busy wait.
+    //   - Delivery owed with no AwaitRelease: the latched runner channel loss, or an independently found Exited held
+    //     Runner with an actual supplied finding, records Undeliverable; Alive, Unknown or NotPresent leaves delivery
+    //     owed (a runner still connected still owes AwaitRelease). The neutral process probe runs on each existing
+    //     ending turn until its first conclusive standing, independently of both latch and delivery; its optional
+    //     record never adds a blocker or grants cleanup ownership.
     //   - Steps are records, retirements and release only: no browser or authored effect is retried (RetireBrowser only
     //     closes), and the handoff never waits for video.
     //   - Storage that never recovers stays Owed: at most one wake-up per 60 s and one attempt at a time, the blockers
@@ -313,48 +285,47 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   - Release step, always inside an attempt that holds the slot: IExecutionAuthority.Release. Owed or Retained (a
     //     temporary or store tail still acting, A32 included; Retained: the release could not be confirmed): the phase
     //     is unchanged, AwaitRelease never answers Released, and the attempt schedules a wake-up like any owed step, so
-    //     progress survives every Owed release with no caller. Released (or the grant already stale):
-    //     RunStanding.MarkReleased publishes the terminal phase, then OwedEndingProgress.Retire (from inside a wake-up
-    //     it does not wait for itself; otherwise bounded, and Owed only means a wake-up that cannot act is still
-    //     unwinding), then the slot is dropped. TryBeginLifecycleAttempt answers false once Released, Schedule and Arm
-    //     answer false after their Retire, and authority admission is already closed, so a wake-up or callback that was
-    //     queued earlier finds nothing it may do. Host retirement retires both received wakes within its cut (their
-    //     Retired includes disposing their timers); the kick's launch attempt is retired by the entry through
-    //     IKickRetirement, never here.
-    // [Constraint] Calls that carry no cut: Execute's entry steps (SettleOwed, ReadBoundary and the loss records
-    //   before its line) run within the held execution cut, which already bounds every line (REQ-021); an ending
-    //   step started by Execute, ObserveBoundary, the deadline callback or a wake-up runs as its own attempt with the
-    //   fixed 10 s ending-attempt bound (Time).
-    // [Constraint] Clock absence (IHostObservation.ReadClock answers null only when no raw reading was established;
-    //   a returned reading always carries its actual raw Timestamp): Execute and AwaitRelease each take their one
-    //   reading on arrival, and S2 one for the activation's observation and DeadlineCoordinates. A null reading
-    //   manufactures no 0, endpoint reading, domain or effect budget and issues no new effect; the facts actually known
-    //   stay on their unestablished or owed course: Execute answers Refused and runs nothing, S2 answers Unavailable
-    //   before ResolvePolicy, AwaitRelease records no delivery, and a Cleanup or closing observation stays owed. A
-    //   reading whose domain is unestablished is passed on unchanged, never compared as established.
+    //     progress survives every Owed release with no caller. Released (or the grant already stale): the terminal
+    //     phase is published, then OwedEndingProgress retired (inside a wake-up it does not wait for itself; otherwise
+    //     bounded, and Owed only means a wake-up that cannot act is still unwinding), then the slot dropped. Once
+    //     Released no attempt begins, Schedule and Arm answer false after their Retire, and authority admission is
+    //     already closed, so a wake-up or callback queued earlier finds nothing it may do. Host retirement retires both
+    //     received wakes within its cut (their Retired includes disposing their timers); the kick's launch attempt is
+    //     retired by the entry through IKickRetirement, never here.
+    // [Constraint] Calls that carry no cut: Execute's entry steps (SettleOwed, ReadBoundary and the loss records before
+    //   its line) run within the held execution cut, which already bounds every line (REQ-021); an ending step started
+    //   by Execute, ObserveBoundary, the deadline callback or a wake-up runs as its own attempt with the 10 s
+    //   ending-attempt bound (Time).
+    // [Constraint] Clock absence (IHostObservation.ReadClock answers null only when no raw reading was established; a
+    //   returned reading always carries its actual raw Timestamp): Execute and AwaitRelease each take their one reading
+    //   on arrival, and S2 one for the activation's observation and DeadlineCoordinates. A null reading manufactures no
+    //   0, endpoint reading, domain or effect budget and issues no new effect; the facts actually known stay
+    //   unestablished or owed: Execute answers Refused and runs nothing, S2 answers Unavailable before ResolvePolicy,
+    //   AwaitRelease records no delivery, and a Cleanup or closing observation stays owed. A reading whose domain is
+    //   unestablished is passed on unchanged, never compared as established.
     // [Constraint] Line fault: a line that ends with no truthful final answer, whether its Run threw (no answer to
     //   freeze) or the line owner answered Unestablished (its result, uncertainty, admission or retry read-back could
     //   not be settled into one), leaves its admission, attempt and facts in the line owner's custody, settled by
     //   ILineExecution.SettleOwed's exact read-back, which the normal end and the ending course consume. The lifecycle
-    //   latches line admission closed (RunStanding.TryLatchLineFault, class L), requests the Stop order's step 2 at
-    //   once as requests only, before any storage call or wait, from the fault's own frozen reading (the source cutoff
-    //   only, never a NormalEnd receipt or a terminal cause), and answers Unestablished with Stop: a thrown Run gets
-    //   the lifecycle's own answer, a returned one keeps the line owner's (both as in Line answer below). It invents no
-    //   terminal, result, NotPerformed or ProviderLost, adds no line-fault elector and replays nothing: the run ends by
-    //   a real End's normal end or, without one, by the original execution deadline; every later Execute is refused, as
-    //   the line owner itself refuses every later Run after a thrown exit.
+    //   latches line admission closed (class L) and requests the Stop order's step 2 at once, request-only, before any
+    //   storage call or wait, from the fault's own frozen reading (the source cutoff only, never a NormalEnd receipt or
+    //   a terminal cause), and answers Unestablished with Stop: a thrown Run gets the lifecycle's own answer, a
+    //   returned one keeps the line owner's (both as in Line answer). It invents no terminal, result, NotPerformed or
+    //   ProviderLost, adds no line-fault elector and replays nothing: the run ends by a real End's normal end or,
+    //   without one, by the original execution deadline; every later Execute is refused, as the line owner itself
+    //   refuses every later Run after a thrown exit.
     // [Constraint] Line answer (D2): the runner gets the line owner's own status and message, never rewritten to
-    //   Terminal, which stays reserved for a terminal this line's own command elected (an owner answer carrying one
-    //   is kept whole). An actual terminal established independently of the line (the deadline's while the line ran,
-    //   a loss election, another command's election) is carried with that status: Terminal its durable snapshot,
-    //   Durable, Continuation Stop, since the run has ended and no further line can follow. Once the ending has begun
-    //   with no durable terminal yet, the answer is Stop and Unconfirmed with no snapshot; otherwise it is unchanged.
-    //   Rewriting the status would erase the line's own established result and claim its command elected the end;
-    //   dropping the terminal would hide an established fact the runner needs for its End and AwaitRelease exit.
+    //   Terminal, which stays reserved for a terminal this line's own command elected (an owner answer carrying one is
+    //   kept whole). An actual terminal established independently of the line (the deadline's while the line ran, a
+    //   loss election, another command's election) is carried with that status: Terminal its durable snapshot, Durable,
+    //   Continuation Stop. Once the ending has begun with no durable terminal yet, the answer is Stop and Unconfirmed
+    //   with no snapshot; otherwise it is unchanged. Rewriting the status would claim the line's command elected the
+    //   end and erase its own result; dropping the terminal would hide a fact the runner needs for its End and
+    //   AwaitRelease exit.
     // [Constraint] Collaborator exceptions: one thrown inside an ending or abandonment attempt leaves that step owed
     //   with its frozen facts kept, and the holder schedules a wake-up as for any owed step; one thrown by a Stop order
-    //   step-2 request skips only that request, which later attempts re-drive. An Execute entry step that throws
-    //   admits no line (Refused); its frozen losses stay pending.
+    //   step-2 request skips only that request, which later attempts re-drive. An Execute entry step that throws admits
+    //   no line (Refused); its frozen losses stay pending.
     internal sealed class ExecutionLifecycle : IRunControl
     {
         private static readonly TimeSpan EndingAttemptBound = TimeSpan.FromSeconds(10);
