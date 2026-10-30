@@ -40,6 +40,7 @@ namespace Mega.Tests.ProductGoals
     //   this retained-video loss case's two phases (HeldPayloadWorkerInterruption owns both). hold-payload is
     //   scripted before EndExecution and interrupt-held-worker after it; the hold is released by the second phase and
     //   again when the run's observer is disposed, so no step, fault or report can leave a product read blocked.
+    //   hold-payload-during-write takes the same fields and holds at the active codec write boundary instead.
     // [Constraint] Report, appended and flushed one fact per line as each becomes known, so a run ended from outside
     //   keeps every line written before: "runner <pid> <creation UTC ticks>", "handshake <text>", per make or call
     //   "answer <result>", per observe "member <pid> <creation UTC ticks or -1> <image> <command line>" and "mapped
@@ -181,10 +182,10 @@ namespace Mega.Tests.ProductGoals
                                         nextRelease.Checkpoint(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]));
                                         continue;
                                     }
-                                    if (parts[0] == "hold-payload")
+                                    if (parts[0] == "hold-payload" || parts[0] == "hold-payload-during-write")
                                     {
-                                        if (parts.Length != 5) throw new InvalidDataException("hold-payload needs an owned report path and the case's run, test and attempt labels");
-                                        heldPayload.Hold(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), ChildText.Decode(parts[3]), ChildText.Decode(parts[4]));
+                                        if (parts.Length != 5) throw new InvalidDataException(parts[0] + " needs an owned report path and the case's run, test and attempt labels");
+                                        heldPayload.Hold(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), ChildText.Decode(parts[3]), ChildText.Decode(parts[4]), parts[0] == "hold-payload-during-write");
                                         continue;
                                     }
                                     if (parts[0] == "interrupt-held-worker")

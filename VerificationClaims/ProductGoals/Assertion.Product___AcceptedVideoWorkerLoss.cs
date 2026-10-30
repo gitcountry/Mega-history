@@ -65,8 +65,9 @@ namespace Mega.Tests.ProductGoals
         //     is durable and recoverable, and this course invents no irrecoverable failure), the execution is not
         //     final, and its readiness still names the same pending job;
         //   - the operator's exact recovery completes it: readiness Published, the job Completed with a verified
-        //     output, a published VideoOutput item, a terminal on the spine, the recovery Job's worker exit 0 and no
-        //     browser process in it;
+        //     output, a published VideoOutput item, the recovery Job's worker exit 0 and no browser process in it;
+        //   - encoder loss and recovery leave the automation outcome unchanged: the spine's terminal identity and
+        //     Failed outcome read after the loss and before recovery are the spine's terminal after recovery;
         //   - recovery neither replayed nor appended automation: the three authored command timeline lines read back
         //     byte for byte identical before and after recovery, and a repeated exact recovery leaves the sealed rows
         //     and overview unchanged: completed exactly once;
@@ -83,10 +84,15 @@ namespace Mega.Tests.ProductGoals
         //   Progress_ALaterOpening_FindsItsStatedPredecessorUnclosed_AndRefusesChangedForAnyOtherPredecessor case
         //   names it with its sibling deferral and closure cases. That controlled transition scope carries its own
         //   run; this live-interruption Fact claims none of it and is not evidence for it.
-        // [Constraint] Proof limits: this establishes interruption after a durable attempt-open at a held payload
-        //   read. It does not establish an actively executing codec or frame write (the payload read precedes the
-        //   decode, MediaFoundationEncoder's frame Constraint), nor a concurrently live peer execution; both remain
-        //   owed. "Qualified" is the product's own attestation and is real: completion runs only after
+        // [Constraint] Proof limits: the first-read Fact establishes interruption after a durable attempt-open at the
+        //   first payload read, before any frame write (the payload read precedes the decode, MediaFoundationEncoder's
+        //   frame Constraint). The active-write Fact holds a later frame instead and requires a nonempty scratch
+        //   output at the break, so the live sink writer had already written encoded output. Neither establishes a
+        //   concurrently live peer execution; the shared encoder exclusion's release on holder death is the owner's
+        //   real-process Unit case (EncoderExclusionUnitTest
+        //   RealSecondProcess_KilledWhileHolding_ReleasesTheOsHold_ThenThisProcessAcquires), and peer isolation after
+        //   runner or host loss is ConcurrentRunnerIsolationProductTest's. "Qualified" is the product's own
+        //   attestation and is real: completion runs only after
         //   EncodingAttempt's Decode actually decodes the output back, its timeline Matches and its content binding
         //   holds, before IVideoJobs.RecordWorkProgress qualifies the producer-bound MP4 once and issues the verified
         //   output. Independent consumer playback or export is NOT established here, by the digest export either; it
@@ -115,8 +121,30 @@ namespace Mega.Tests.ProductGoals
         //   this case's own OS read loss["worker-birth"] by parsing the rendered instant (invariant culture, exact
         //   round-trip format) and comparing UtcTicks -- the same absolute creation-time identity Pid already binds
         //   to the OS observation, not an assumption left unproved.
+        // [Constraint] No duplicate output, both Facts: before recovery the rows publish no VideoOutput item, so an
+        //   interrupted attempt's partial scratch is never presented as output; after the first and the repeated
+        //   recovery exactly one VideoOutput item exists and it is the completed job's own verified reference.
         [Fact]
         public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsOwnWorkerIsInterruptedAtTheHeldPayloadRead()
+        {
+            Course("hold-payload", false);
+        }
+
+        // [Constraint] Active codec write: the hold takes the accepted frame with the second-latest ReceiptTick among
+        //   at least three, so the encoder's ordered slice has already composed and submitted every earlier interval
+        //   to its live sink writer when the held read arrives (MediaFoundationEncoder.Slice writes each interval
+        //   before composing the next). Selection is not the proof: the interruption additionally requires, at the
+        //   break, exactly one scratch output under the data root's .video-scratch child whose actual length is
+        //   positive. A zero or unreadable length is a failed prerequisite, never a pass. The later attempt must
+        //   recognize the interrupted attempt as FoundUnclosed and end verified; these accepted inputs are intact, so
+        //   an Irrecoverable ending would be a product failure here, not an alternative pass.
+        [Fact]
+        public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsOwnWorkerIsInterruptedDuringTheActiveCodecWrite()
+        {
+            Course("hold-payload-during-write", true);
+        }
+
+        private static void Course(string holdStep, bool duringWrite)
         {
             // [Constraint] Static subject-navigation anchors only: they bind the two composition roots this course
             //   reaches through the shipping EXE so a reader and links.json can find them. Actual runtime reach is
@@ -144,7 +172,7 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("pause", "2000"),
                 StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Victim", "3", "Session", "VerifyProperty", "#greeting\ttext\tGoodbye Victim"),
                 StockRunnerCase.Step("pause", "3000"),
-                StockRunnerCase.Step("hold-payload", holdPath, Run, Test, Attempt),
+                StockRunnerCase.Step(holdStep, holdPath, Run, Test, Attempt),
                 StockRunnerCase.Step("call", "EndExecution"),
                 StockRunnerCase.Step("interrupt-held-worker", interruptPath),
                 StockRunnerCase.Step("observe-clock", "worker-pin-ready"),
@@ -187,6 +215,14 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("true", loss["worker-exit-observed"]);
                 Assert.Equal("9", loss["worker-exit"]);
                 Assert.Equal("true", loss["hold-released"]);
+                Assert.Equal(duringWrite ? "active-write" : "first-read", held["boundary"]);
+                if (duringWrite)
+                {
+                    Assert.True(int.Parse(held["candidate-count"], CultureInfo.InvariantCulture) >= 3, holdPath);
+                    Assert.Equal("1", loss["scratch-files"]);
+                    Assert.True(long.Parse(loss["scratch-length"], CultureInfo.InvariantCulture) > 0, interruptPath);
+                }
+                Assert.Equal(0, VideoOutputs(live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "4368")));
 
                 CommandRun after = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
                 AssertCompleted(after);
@@ -214,6 +250,8 @@ namespace Mega.Tests.ProductGoals
                 AssertCompleted(standing);
                 Assert.Contains("final: false", standing.Output);
                 Assert.Contains(Lines(standing.Output), line => line.StartsWith("  readiness: TerminalPendingWork", StringComparison.Ordinal) && line.Contains(" job " + Job(retained[0]) + " "));
+                string terminalBeforeLoss = SpineTerminal(standing.Output);
+                Assert.EndsWith(" Failed", terminalBeforeLoss);
 
                 // [Constraint] The recovery and every later read run under one publication root short enough for the
                 //   publication owner's staging paths. The victim host published nothing; its root stays the case's own.
@@ -297,7 +335,7 @@ namespace Mega.Tests.ProductGoals
                     AssertCompleted(overview);
                     Assert.Contains("final: true", overview.Output);
                     Assert.Contains("spine: execution " + execution.ExecutionId + ", references ", overview.Output);
-                    Assert.DoesNotContain(", terminal none,", overview.Output);
+                    Assert.Equal(terminalBeforeLoss, SpineTerminal(overview.Output));
 
                     WatchedRecovery again = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
                     AssertRecovered(again);
@@ -307,6 +345,7 @@ namespace Mega.Tests.ProductGoals
                     CommandRun repeatedOverview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
                     AssertCompleted(repeatedOverview);
                     Assert.Equal(overview.Output, repeatedOverview.Output);
+                    Assert.Equal(1, VideoOutputs(reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "4368")));
 
                     // [Constraint] One shipping evidence export of exactly that reference. The entry hands back only
                     //   digest-checked bytes, and the case independently recomputes the file's length and SHA-256
@@ -524,6 +563,26 @@ namespace Mega.Tests.ProductGoals
         private static string[] Lines(string output)
         {
             return output.Split(new[] { "\r\n" }, StringSplitOptions.None);
+        }
+
+        // [Constraint] The "<identity> <outcome>" between ", terminal " and ", completeness " on the overview's one
+        //   spine line (ReviewText.OverviewSpine), so recovery is held to the durable terminal itself, not to its presence.
+        private static string SpineTerminal(string overview)
+        {
+            string spine = Assert.Single(Lines(overview), line => line.StartsWith("spine: ", StringComparison.Ordinal));
+            int start = spine.IndexOf(", terminal ", StringComparison.Ordinal);
+            int end = spine.LastIndexOf(", completeness ", StringComparison.Ordinal);
+            Assert.True(start > 0 && end > start + ", terminal ".Length, spine);
+            string terminal = spine.Substring(start + ", terminal ".Length, end - start - ", terminal ".Length);
+            Assert.NotEqual("none", terminal);
+            return terminal;
+        }
+
+        // [Constraint] Published VideoOutput items in one completed rows read at the arrangement's own item bound.
+        private static int VideoOutputs(CommandRun rows)
+        {
+            AssertCompleted(rows);
+            return Lines(rows.Output).Count(line => line.StartsWith("index ", StringComparison.Ordinal) && line.Contains(" use VideoOutput "));
         }
 
         // [Constraint] The rendered birth token is ObservationTimeText.Instant's exact round-trip shape

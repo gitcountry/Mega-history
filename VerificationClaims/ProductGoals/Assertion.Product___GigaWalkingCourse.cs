@@ -98,9 +98,11 @@ namespace Mega.Tests.ProductGoals
 
             Assert.Equal(script.Calls, course.Answers.Count);
             Assert.Equal("OK", course.Answers[0]);
+            // [Constraint] A row's failure text names its index and command only, never its authored values: the
+            //   login rows carry the closed lab credentials, and a receipt, TRX or stdout must not.
             for (int at = 0; at < script.Rows.Count; at++)
                 Assert.True(course.Answers[at + 2].StartsWith("Passed: ", StringComparison.Ordinal),
-                    "row " + (at + 1) + " " + string.Join("|", script.Rows[at]) + " answered: " + course.Answers[at + 2]);
+                    "row " + (at + 1) + " " + script.Rows[at][0] + " answered: " + course.Answers[at + 2]);
             Assert.StartsWith("Released: Succeeded", course.Answers[script.Rows.Count + 2]);
             Assert.Equal(Void, course.Answers[script.Rows.Count + 3]);
 
@@ -120,7 +122,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal((at + 1).ToString(CultureInfo.InvariantCulture), meaning["authored-id"].Value);
                 Assert.Equal(GigaWalkingCourse.Page, meaning["page"].Value);
                 Assert.Equal(GigaWalkingCourse.Group, meaning["group"].Value);
-                Assert.Equal(script.Rows[at], meaning["fields"].Items.Select(field => field.Value).ToArray());
+                Assert.True(script.Rows[at].SequenceEqual(meaning["fields"].Items.Select(field => field.Value)),
+                    "row " + (at + 1) + " " + script.Rows[at][0] + ": the recorded authored fields differ from the authored row");
             }
 
             // [Constraint] ReviewText.Overview writes one "overview: <status>" line, one "final: <true|false>" line

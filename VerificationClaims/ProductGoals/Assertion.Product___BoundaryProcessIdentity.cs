@@ -1,5 +1,6 @@
 // ◆ Controlled live-scope termination of one exactly observed owned Chrome member survives into shipping rows.
-//   The typed observation and process identity are the claim; causal attribution and recovery are separate.
+//   The typed observation, process identity and unplanned labeling are the claim; causal attribution and recovery
+//   are separate.
 using System;
 using System.Globalization;
 using System.IO;
@@ -56,7 +57,7 @@ namespace Mega.Tests.ProductGoals
                 !entry.Fact["participant"].IsNone).ToArray();
             Assert.NotEmpty(losses);
 
-            Assert.Contains(losses, loss =>
+            TimelineLifecycle killed = Assert.Single(losses, loss =>
             {
                 TimelineNode participant = loss.Fact["participant"];
                 long start = long.Parse(participant["start-ticks"].Value, CultureInfo.InvariantCulture);
@@ -64,6 +65,16 @@ namespace Mega.Tests.ProductGoals
                 return participant["pid"].Value == member.Pid.ToString(CultureInfo.InvariantCulture) &&
                     start - offset == member.CreatedTicks && participant["role"].Value == "BrowserMember";
             });
+            // [Constraint] Unplanned, not Mega's own closure: the kill falls after row 2 answered and before row 3's
+            //   Execute entry reads the boundary, so the loss arrives with nothing outstanding and no closure begun. Its
+            //   fact claims closure scope None with no target and no observed closure start, and no command (no
+            //   returned line's EndedByLoss named it). A stop recorded only by EndExecution's own retirement carries
+            //   Execution and fails here.
+            Assert.Equal("None", killed.Fact["closure-scope"].Value);
+            Assert.True(killed.Fact["closure-target"].IsNone, killed.Line);
+            TimelineNode began = killed.Fact["own-closure-began"];
+            Assert.True(began.IsNone || began.TimeFields[4] != "Observed", killed.Line);
+            Assert.True(killed.Fact["command"].IsNone, killed.Line);
         }
     }
 }

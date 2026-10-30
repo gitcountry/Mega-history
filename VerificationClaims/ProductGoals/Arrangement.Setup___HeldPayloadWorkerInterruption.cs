@@ -49,7 +49,7 @@ namespace Mega.Tests.ProductGoals
         private int _workerPid;
         private long _workerBirth, _length;
         private int _reads;
-        private bool _released;
+        private bool _released, _duringWrite;
 
         internal HeldPayloadWorkerInterruption(int runnerPid, string runnerImage, Func<int> remaining, Action<string> report)
         {
@@ -65,14 +65,17 @@ namespace Mega.Tests.ProductGoals
         //   is required; an absent file, a published length the file does not have, or a disposition past Pending
         //   refuses the arrangement instead of guessing. How many frames the product accepted is not a precondition:
         //   every other accepted input is left untouched. The length is read from the directory entry, never by
-        //   opening the file, so nothing here consumes the grant the oplock then takes.
-        internal void Hold(string reportPath, string run, string test, string attempt)
+        //   opening the file, so nothing here consumes the grant the oplock then takes. duringWrite selects the
+        //   active-codec-write boundary (Accepted) and adds the scratch witness at the break (Interrupt).
+        internal void Hold(string reportPath, string run, string test, string attempt, bool duringWrite)
         {
             var fields = new Dictionary<string, string>(StringComparer.Ordinal);
             fields.Add("phase", "hold");
+            fields.Add("boundary", duringWrite ? "active-write" : "first-read");
             try
             {
                 if (_hold != null) throw new InvalidOperationException("this run already holds a payload open");
+                _duringWrite = duringWrite;
                 Inputs();
                 string root = Path.GetDirectoryName(reportPath);
                 CommandRun located = Read(root, reportPath, fields, "locate", "--mega-review", "locate", "--run", run, "--test", test, "--attempt", attempt, "--max-items", "20", "--max-bytes", "1048576");
@@ -140,6 +143,7 @@ namespace Mega.Tests.ProductGoals
                 string processing = Job(pinned.Output, "Processing");
                 fields.Add("processing-job", processing);
                 if (!SameJob(_pendingJob, processing)) throw new InvalidDataException("the durably Processing job is not the job that was Pending at the hold");
+                if (_duringWrite) Scratch(fields);
                 Interrupted(fields);
             }
             catch (Exception failure)
@@ -161,6 +165,24 @@ namespace Mega.Tests.ProductGoals
             try { Write(reportPath, fields); }
             catch (Exception failure) { _report("held-payload report-fault " + ChildText.Encode(failure.ToString())); }
             _report("held-payload " + phase + " " + ChildText.Encode(reportPath));
+        }
+
+        // [Constraint] The active-write witness, taken while the worker is blocked at the held read: exactly one file
+        //   in this data root's .video-scratch child (the current DataRootLayout.VideoScratchChild, a stimulus
+        //   dependency like the payload path, never an oracle) and its actual length through a read handle that
+        //   shares read, write and delete with the live sink writer. A directory entry's size can be stale while a
+        //   writer holds the file, so it is not used. A missing, ambiguous, unreadable or empty scratch output fails
+        //   the phase before anything is terminated.
+        private void Scratch(Dictionary<string, string> fields)
+        {
+            string[] files = Directory.GetFiles(Path.Combine(_dataRoot, ".video-scratch"));
+            fields.Add("scratch-files", Number(files.Length));
+            if (files.Length != 1 || !files[0].EndsWith(".mp4", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("the data root's encoder scratch does not hold exactly one MP4 output at the break");
+            long length;
+            using (var output = new FileStream(files[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) length = output.Length;
+            fields.Add("scratch-length", Number(length));
+            if (length <= 0) throw new InvalidDataException("the live sink writer had written no encoded output before the held read");
         }
 
         // [Constraint] Terminates only the handle whose birth, image, vector and current own Job membership were
@@ -287,7 +309,9 @@ namespace Mega.Tests.ProductGoals
         //   smallest ReceiptTick. The encoder represents a window's frames ordered by ReceiptTick and compares them
         //   at that tick, never at SourceTick (EncodeTimeline.Represented), so this is the frame its first payload
         //   read reaches. Selection is a deterministic choice of which committed input to hold; it is not proof that
-        //   the encoder read it, which only the actual oplock break establishes.
+        //   the encoder read it, which only the actual oplock break establishes. At the active-write boundary the
+        //   second-latest of at least three distinct ticks is held instead: a later frame bounds its interval, and
+        //   every earlier interval is written before the encoder composes it.
         // [Constraint] Membership of the selected frame in the target job rests on the producer path, not on the
         //   window label alone: EvidenceSubmissionFromRegistrationToRetirement.SubmitWindow accepts each frame it
         //   read with a VideoInput use naming that window and then submits exactly those frames as the one job's
@@ -332,15 +356,27 @@ namespace Mega.Tests.ProductGoals
             }
             var ordered = new List<long>(ticks);
             ordered.Sort();
-            if (ordered.Count > 1 && ordered[0] == ordered[1])
-                throw new InvalidDataException("two published accepted VideoInput frames share the earliest receipt tick, so the first represented frame is ambiguous");
-            long earliest = ordered[0];
-            string[] selected = candidates[ticks.IndexOf(earliest)];
+            long chosen;
+            if (!_duringWrite)
+            {
+                if (ordered.Count > 1 && ordered[0] == ordered[1])
+                    throw new InvalidDataException("two published accepted VideoInput frames share the earliest receipt tick, so the first represented frame is ambiguous");
+                chosen = ordered[0];
+            }
+            else
+            {
+                int at = ordered.Count - 2;
+                if (at < 1) throw new InvalidDataException("the active-write boundary needs at least three published accepted VideoInput frames");
+                if (ordered[at - 1] == ordered[at] || ordered[at] == ordered[at + 1])
+                    throw new InvalidDataException("the second-latest published accepted VideoInput frame shares a receipt tick with a neighbour, so its represented interval is ambiguous");
+                chosen = ordered[at];
+            }
+            string[] selected = candidates[ticks.IndexOf(chosen)];
             _generation = selected[0];
             _length = long.Parse(selected[1], NumberStyles.None, CultureInfo.InvariantCulture);
             _window = window;
             fields.Add("selected-item", selected[3]);
-            fields.Add("selected-receipt-tick", Number(earliest));
+            fields.Add("selected-receipt-tick", Number(chosen));
             fields.Add("clock-domain", domain);
         }
 
