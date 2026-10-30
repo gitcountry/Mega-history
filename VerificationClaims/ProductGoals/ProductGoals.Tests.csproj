@@ -8,6 +8,10 @@
   <ItemGroup>
     <Compile Include="*.cs" />
     <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <Content Include="..\..\BuildVerification\LaunchProfiles\receiving-v1.json">
+      <Link>receiving-v1.json</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.Composition.csproj" />

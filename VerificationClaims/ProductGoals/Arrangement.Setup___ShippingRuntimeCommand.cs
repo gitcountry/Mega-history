@@ -128,12 +128,14 @@ namespace Mega.Tests.ProductGoals
         internal string Root { get { return _root; } }
 
         // [Constraint] The complete process environment the EXE receives: the platform's SystemRoot, this case's TEMP
-        //   and TMP, and every RuntimeDeployment setting with an ordinary valid value; a case removes or replaces names
-        //   to establish its condition. Nothing of the test host's environment reaches the child.
+        //   and TMP, the five per-launch paths and the whole shipped receiving-v1 profile, which alone supplies every
+        //   other RuntimeDeployment setting (ReceivingLaunchProfile refuses a gap or a duplicate). A case that removes
+        //   or replaces a name to establish a settings refusal says so in its own Constraint. Nothing of the test
+        //   host's environment reaches the child.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
                 { "TEMP", temp },
@@ -142,18 +144,10 @@ namespace Mega.Tests.ProductGoals
                 { "MEGA_PUBLICATION_ROOT", PublicationRoot },
                 { "MEGA_RUNTIME_EXECUTABLE", ExecutablePath },
                 { "MEGA_BROWSER_EXECUTABLE", ExecutablePath },
-                { "MEGA_BROWSER_VIEWPORT_WIDTH", "1280" },
-                { "MEGA_BROWSER_VIEWPORT_HEIGHT", "720" },
                 { "MEGA_EVIDENCE_SETTINGS", Path.Combine(_root, "settings", "evidence.json") },
-                { "MEGA_CHANNEL_MAX_FRAME_BYTES", "65536" },
-                { "MEGA_EXCHANGE_TIMEOUT_MS", "1500" },
-                { "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "5000" },
-                { "MEGA_RECONCILIATION_TIMEOUT_MS", "5000" },
-                { "MEGA_WORKER_WAITER_TIMEOUT_MS", "2000" },
-                { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "2000" },
-                { "MEGA_OPERATOR_READ_TIMEOUT_MS", "5000" },
-                { "MEGA_REPORT_WRITE_TIMEOUT_MS", "5000" },
             };
+            ReceivingLaunchProfile.AddTo(environment);
+            return environment;
         }
 
         // [Constraint] The EXE this test assembly's declared reference copied beside it.

@@ -163,40 +163,34 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] The complete environment the Slim child receives, which the runner, the fixture, the private
         //   host and Chrome inherit: the platform's SystemRoot, windir and SystemDrive, this case's TEMP and TMP, every
-        //   fixture-entry setting and every live RuntimeDeployment setting. RuntimeImage is the shipping EXE beside
-        //   this assembly for the ordinary constructor, or the explicit staged EXE for the deployment profile. The
-        //   browser is the pinned image. Nothing else of the test host's environment reaches the child.
+        //   fixture-entry setting, the five per-launch paths and the whole shipped receiving-v1 profile, which alone
+        //   supplies every other RuntimeDeployment setting (ReceivingLaunchProfile refuses a gap or a duplicate).
+        //   RuntimeImage is the shipping EXE beside this assembly for the ordinary constructor, or the explicit staged
+        //   EXE for the deployment profile. The browser is the pinned image. Nothing else of the test host's
+        //   environment reaches the child.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 { "SystemRoot", System.Environment.GetEnvironmentVariable("SystemRoot") },
                 { "windir", System.Environment.GetEnvironmentVariable("windir") },
                 { "SystemDrive", System.Environment.GetEnvironmentVariable("SystemDrive") },
                 { "TEMP", temp },
                 { "TMP", temp },
-                { "MEGA_RUNTIME_EXECUTABLE", RuntimeImage },
-                { "MEGA_CHANNEL_MAX_FRAME_BYTES", "65536" },
                 { "MEGA_FIXTURE_START_TIMEOUT_MS", "60000" },
                 { "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS", "60000" },
                 { "MEGA_FIXTURE_RELEASE_TIMEOUT_MS", "60000" },
                 { "MEGA_FIXTURE_ROW_TIMEOUT_MS", "120000" },
                 { "MEGA_FIXTURE_RETIRE_TIMEOUT_MS", "60000" },
+                { "MEGA_RUNTIME_EXECUTABLE", RuntimeImage },
+                { "MEGA_BROWSER_EXECUTABLE", PinnedBrowserImage.Image },
                 { "MEGA_DATA_ROOT", DataRoot },
                 { "MEGA_PUBLICATION_ROOT", PublicationRoot },
-                { "MEGA_BROWSER_EXECUTABLE", PinnedBrowserImage.Image },
-                { "MEGA_BROWSER_VIEWPORT_WIDTH", "960" },
-                { "MEGA_BROWSER_VIEWPORT_HEIGHT", "600" },
                 { "MEGA_EVIDENCE_SETTINGS", SettingsFile },
-                { "MEGA_EXCHANGE_TIMEOUT_MS", "30000" },
-                { "MEGA_WORKER_LAUNCH_TIMEOUT_MS", "30000" },
-                { "MEGA_RECONCILIATION_TIMEOUT_MS", "30000" },
-                { "MEGA_WORKER_WAITER_TIMEOUT_MS", "30000" },
-                { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "10000" },
-                { "MEGA_OPERATOR_READ_TIMEOUT_MS", "30000" },
-                { "MEGA_REPORT_WRITE_TIMEOUT_MS", "30000" },
             };
+            ReceivingLaunchProfile.AddTo(environment);
+            return environment;
         }
 
         // [Constraint] One step for SlimSteps: an action and its fields, each any text but null.

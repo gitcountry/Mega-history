@@ -188,7 +188,7 @@ namespace Mega.Tests.ProductGoals
             _ = nameof(global::Mega.Automation.RunnerIntegration.Mega);
             var live = new NextTestChannelLossCase();
             Dictionary<string, string> bootstrapEnvironment = live.StockBudgets();
-            Assert.Equal("30000", bootstrapEnvironment["MEGA_EXCHANGE_TIMEOUT_MS"]);
+            Assert.Equal(ReceivingLaunchProfile.Environment["MEGA_EXCHANGE_TIMEOUT_MS"], bootstrapEnvironment["MEGA_EXCHANGE_TIMEOUT_MS"]);
             Assert.Equal("60000", bootstrapEnvironment["MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS"]);
             string[] bootstrapSteps =
             {
@@ -255,7 +255,7 @@ namespace Mega.Tests.ProductGoals
 
             // ---- the subject run: a fresh S1 of that same invocation, with its epoch held ----
             Dictionary<string, string> environment = live.ClientBudgets();
-            Assert.Equal("30000", environment["MEGA_EXCHANGE_TIMEOUT_MS"]);
+            Assert.Equal(ReceivingLaunchProfile.Environment["MEGA_EXCHANGE_TIMEOUT_MS"], environment["MEGA_EXCHANGE_TIMEOUT_MS"]);
             Assert.Equal(NextTestChannelLossCase.ClientBudgetMs, environment["MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS"]);
             string[] steps =
             {
