@@ -261,7 +261,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 case EncodeStatus.StartupFailed:
                     return Done(job, Defer(request, PendingReason.StartupFailed, null, _slot.HeldOpening(job), cancellation));
                 case EncodeStatus.Failed:
-                    return Failed(request, encode, "the encoder refused the job's inputs before encoding", cancellation);
+                    return Failed(request, encode, string.IsNullOrEmpty(outcome.Failure) ? "the encoder refused the job's inputs before encoding" : outcome.Failure, cancellation);
                 case EncodeStatus.Busy:
                     return Keep(job, Busy());
                 default:

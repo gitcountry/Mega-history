@@ -7,10 +7,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
     internal sealed class Disclosures
     {
-        internal Disclosures(DisclosureCard card, bool heldBorder, bool missingBand, DisclosureBoundary boundary) { Card = card; HeldBorder = heldBorder; MissingBand = missingBand; Boundary = boundary; }
+        internal Disclosures(DisclosureCard card, bool heldBorder, bool missingBand, DisclosureBoundary boundary, bool unestablishedSelection = false) { Card = card; HeldBorder = heldBorder; MissingBand = missingBand; Boundary = boundary; UnestablishedSelection = unestablishedSelection; }
         internal DisclosureCard Card { get; }
         internal bool HeldBorder { get; }
         internal bool MissingBand { get; }
         internal DisclosureBoundary Boundary { get; }
+        internal bool UnestablishedSelection { get; }
     }
 }

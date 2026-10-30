@@ -412,7 +412,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     BufferBegin begun = _protection.Begin(new CaptureScope(facts.Grant.Binding, terms.Capture, facts.Grant));
                     if (begun != null && (begun.Status == BufferBeginStatus.Begun || begun.Status == BufferBeginStatus.Existing))
                     {
-                        FrameBounds bounds = new FrameBounds(terms.Capture.MaxJpegBytes, terms.Capture.FrameWidth, terms.Capture.FrameHeight, terms.Capture.FrameCadence);
+                        FrameBounds bounds = new FrameBounds(terms.Capture.MaxJpegBytes, terms.Capture.FrameWidth, terms.Capture.FrameHeight, terms.Capture.FrameCadence, terms.Capture.JpegQuality);
                         FrameControlAnswer started = _frames.StartFrames(new StartFramesRequest(facts.Grant.Binding, bounds, cut), _sink, cancellation);
                         reached = started != null && started.Status == FrameControlStatus.Started;
                     }
