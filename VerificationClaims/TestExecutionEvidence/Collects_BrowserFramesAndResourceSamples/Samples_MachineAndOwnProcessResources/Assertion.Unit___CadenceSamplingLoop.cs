@@ -35,6 +35,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         //   ends only with its loop quiescent; a loop that does not join fails the case.
         public void Dispose()
         {
+            _clock.ThrowBeforeTimerDispose = false;
+            _clock.ThrowOnTimerDispose = false;
+            _clock.ReleaseDisposal();
             _host.Release();
             _host.Release();
             var joined = new ManualResetEventSlim(false);
@@ -56,7 +59,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         private MonotonicCut ExecutionCut(TimeSpan bound) { return new MonotonicCut(_clock.GetTimestamp(), bound); }
 
-        private void Start(MonotonicCut cut) { _loop.Start(Cadence, Root, ScriptedOwnedMembers.Scope, cut); }
+        private SeriesStartAnswer Start(MonotonicCut cut) { return _loop.Start(Cadence, Root, ScriptedOwnedMembers.Scope, cut); }
 
         private void AwaitWaiting(int arms) { Assert.True(_clock.AwaitArms(arms), "the loop never waited for due time " + arms); }
 
@@ -161,6 +164,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AwaitWaiting(1);
             _loop.Stop();
             Assert.True(_clock.AwaitNoTimers(), "the waiting loop did not end at Stop");
+            Assert.True(_clock.DisposingThread.Join(JoinBound), "the sampling Thread did not end after its timer was removed");
             _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
             Assert.Single(_host.Requests);
@@ -239,7 +243,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Single(_host.Requests);
         }
 
-        // [Constraint] a timer disposal that throws after a normal end changes nothing reported: Stopped, not Faulted.
+        // [Constraint] a timer disposal that removed its timer before throwing is still unestablished to its owner:
+        //   a later disposal must return normally before the completed normal sampling can answer Stopped.
         [Fact]
         public void TimerDisposalFault_AfterANormalEnd_StillAnswersStopped()
         {
@@ -247,9 +252,105 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Start(ExecutionCut(TimeSpan.FromMinutes(1)));
             AwaitWaiting(1);
             _loop.Stop();
+            Assert.True(_clock.AwaitDisposalFaults(1), "the after-removal disposal fault did not occur");
+            Assert.Equal(0, _clock.LiveTimers);
+            _clock.ThrowOnTimerDispose = false;
             Join();
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
             Assert.Empty(_submission.Gaps);
+        }
+
+        // [Constraint] a genuine failure before disposal leaves a live timer and an unended sampling Thread. A later
+        //   Stop is one cleanup progress signal; it never waits for disposal, and the same activity retries once.
+        [Fact]
+        public void Stop_KeepsTheLiveTimerOwedUntilALaterCleanupSignal_AndThenJoinsTheExactThread()
+        {
+            _clock.ThrowBeforeTimerDispose = true;
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            Assert.Equal(SeriesStopAnswer.Owed, _loop.Stop());
+            Assert.True(_clock.AwaitDisposalFaults(1), "the pre-disposal fault did not occur");
+            Assert.Equal(1, _clock.LiveTimers);
+            Assert.True(_clock.DisposingThread.IsAlive);
+
+            Assert.Equal(SeriesStopAnswer.Owed, _loop.Stop());
+            Assert.True(_clock.AwaitDisposalFaults(2), "a Stop after closure did not admit the cleanup retry");
+            Assert.Equal(2, _clock.DisposalAttempts);
+            _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(5));
+            Assert.Single(_submission.Samples);
+            Assert.Equal(1, _clock.LiveTimers);
+
+            _clock.ThrowBeforeTimerDispose = false;
+            _loop.Stop();
+            Join();
+            Assert.Equal(0, _clock.LiveTimers);
+            Assert.False(_clock.DisposingThread.IsAlive);
+            Assert.True(_clock.DisposingThread.Join(0));
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Assert.Empty(_submission.Gaps);
+        }
+
+        // [Constraint] a Stop arriving inside an admitted disposal attempt returns while that disposal is held. Its
+        //   progress signal survives the ensuing failure and admits exactly one successful retry on the same thread.
+        [Fact]
+        public void Stop_DoesNotLoseTheCleanupSignal_WhenItArrivesDuringAFailingDisposal()
+        {
+            _clock.ThrowBeforeTimerDispose = true;
+            _clock.HoldNextDisposal();
+            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            AwaitWaiting(1);
+            _loop.Stop();
+            Assert.True(_clock.AwaitDisposalHeld(), "the disposal attempt was not held");
+            var returned = new ManualResetEventSlim(false);
+            SeriesStopAnswer reply = SeriesStopAnswer.Stopped;
+            Exception stopFailure = null;
+            var caller = new Thread(() =>
+            {
+                try { reply = _loop.Stop(); }
+                catch (Exception failure) { stopFailure = failure; }
+                finally { returned.Set(); }
+            }) { IsBackground = true };
+            bool returnedBeforeRelease;
+            try
+            {
+                caller.Start();
+                returnedBeforeRelease = returned.Wait(JoinBound);
+            }
+            finally
+            {
+                _clock.ThrowBeforeTimerDispose = false;
+                _clock.ReleaseDisposal();
+            }
+            bool callerEnded = caller.Join(JoinBound);
+            if (callerEnded) returned.Dispose();
+            Assert.True(callerEnded, "the Stop caller did not end");
+            Assert.Null(stopFailure);
+            Assert.True(returnedBeforeRelease, "Stop waited for timer disposal");
+            Assert.Equal(SeriesStopAnswer.Owed, reply);
+            Join();
+            Assert.Equal(2, _clock.DisposalAttempts);
+            Assert.Equal(0, _clock.LiveTimers);
+            Assert.False(_clock.DisposingThread.IsAlive);
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+        }
+
+        // [Constraint] the actual first start fails before admission, then the same original cut lapses. The retry
+        //   answers Closed rather than certifying a thread, admits no work, and never reopens under a later cut.
+        [Fact]
+        public void Start_AnswersClosedWithoutActivity_WhenTheOriginalCutLapsesAfterAFailedStart()
+        {
+            MonotonicCut original = ExecutionCut(TimeSpan.FromSeconds(1));
+            _clock.ThrowOnNextTimestamp = true;
+            Assert.Throws<InvalidOperationException>(() => Start(original));
+            _clock.Advance(TimeSpan.FromSeconds(2));
+
+            Assert.Equal(SeriesStartAnswer.Closed, Start(original));
+            Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Assert.Equal(SeriesStartAnswer.Closed, Start(ExecutionCut(TimeSpan.FromMinutes(1))));
+            Assert.Empty(_host.Requests);
+            Assert.Empty(_submission.Samples);
+            Assert.Empty(_submission.Gaps);
+            Assert.Equal(0, _clock.LiveTimers);
         }
 
         // [Constraint] a members read answering no member list (not a throw) also keeps the machine sample with no
@@ -402,7 +503,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             Assert.Throws<InvalidOperationException>(() => Start(cut));
             Assert.Empty(_host.Requests);
-            Start(cut);
+            Assert.Equal(SeriesStartAnswer.Started, Start(cut));
             AwaitWaiting(1);
             Join();
 
@@ -410,6 +511,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(_host.Answered[0], Assert.Single(_submission.Samples));
             Assert.Empty(_submission.Gaps);
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
+            Assert.Equal(SeriesStartAnswer.Started, Start(cut));
+            Assert.Single(_host.Requests);
         }
 
         // [Constraint] a Start that threw before its loop ran leaves nothing acting: a Stop then answers Stopped at
@@ -424,7 +527,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
             Join();
-            Start(cut);
+            Assert.Equal(SeriesStartAnswer.Closed, Start(cut));
             _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
 
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
@@ -437,7 +540,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         public void StopBeforeStart_AnswersStopped_AndStartStartsNothing()
         {
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
-            Start(ExecutionCut(TimeSpan.FromMinutes(1)));
+            Assert.Equal(SeriesStartAnswer.Closed, Start(ExecutionCut(TimeSpan.FromMinutes(1))));
             _clock.AdvanceAndDeliver(TimeSpan.FromSeconds(3));
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
             Assert.Empty(_host.Requests);

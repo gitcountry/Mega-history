@@ -26,20 +26,20 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   SetOperationTimeout: Command, Target(empty), Milliseconds (whole, invariant decimal digits only).
     //   ConfigureViewport: Command, Target(empty), Value.
     //   EnterText, SelectOption: Command, Target, Value.
-    //   VerifyProperty: Command, Target, Property, Expected.
-    //   VerifyCollection: Command, Target, RowKey, Expected+.
-    //   WaitCondition: Command, Target, Neutral|Verification, Condition, Expected (zero or more).
+    //   VerifyProperty: Command, Target, text|value, Expected.
+    //   VerifyCollection: Command, Target, KeyColumn, RowKey, (Column, Expected)+.
+    //   WaitCondition: Command, Target, Neutral|Verification, visible/v1 (no Expected), or text_equals/v1, Expected.
     //   Value, Property, RowKey and Condition are the ProtectedValue (RowKey is also CollectionRowKey); Expected cells
     //   are the ExpectedValues in order; a shape with no such field carries an empty ProtectedValue and no
     //   ExpectedValues, so no unused field is ever counted as a consumed value. "Target" (not marked empty) must be
     //   non-empty; a Target marked "(empty)" must be empty. A row with fewer or more cells than its shape, or any
     //   other field, is refused, never trimmed or padded. AuthoredId is the row number in invariant decimal; Group
-    //   and Page are the request's own.
-    // [Constraint] Answer maps a runtime LineAnswer to FitSharp's row answer: Passed is true only for
-    //   LineStatus.Passed (false means not established passing, never an observed failure: FitSharp's external
-    //   verdict stays separate from Mega's objective outcome, REQ-042); ContinueScript is exactly Continuation
-    //   Continue; Message begins with the exact LineStatus name, then ": " and the runtime's message. No answer
-    //   (null) is Unestablished with Stop.
+    //   and Page are the request's own. KeyColumn and Columns are nonempty exact names; Columns are unique, in authored
+    //   order. RowKey may be empty but must be supplied. Qualifiers never default, alias or trim.
+    // [Constraint] Answer maps named runtime LineStatus values to the boundary's closed ScriptRowStatus. Passed is
+    //   true only for Passed; Neutral remains distinct from failure (REQ-041/042). Unestablished, no answer and an
+    //   unknown kind stop; every other known kind preserves actual Continue/Stop. Message begins with the mapped
+    //   status name, then ": " and the runtime's opaque message; it never determines status or continuation.
     internal static class FitSharpVocabulary
     {
         private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
@@ -66,14 +66,34 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, "ConfigureViewport")) return Unused(target, command) ?? Exactly(cells, 3, command);
             if (Is(command, "EnterText") || Is(command, "SelectOption"))
                 return Required(target, command) ?? Exactly(cells, 3, command);
-            if (Is(command, "VerifyProperty")) return Required(target, command) ?? Exactly(cells, 4, command);
+            if (Is(command, "VerifyProperty"))
+            {
+                string shape = Required(target, command) ?? Exactly(cells, 4, command);
+                if (shape != null) return shape;
+                return Is(cells[2], "text") || Is(cells[2], "value") ? null : "unsupported Property field";
+            }
             if (Is(command, "VerifyCollection"))
-                return Required(target, command) ?? (cells.Length < 4 ? "missing Expected field for VerifyCollection" : null);
+            {
+                string shape = Required(target, command);
+                if (shape != null) return shape;
+                if (cells.Length < 6 || (cells.Length - 4) % 2 != 0) return "VerifyCollection needs KeyColumn, RowKey and Column/Expected pairs";
+                if (string.IsNullOrEmpty(cells[2])) return "missing KeyColumn field";
+                for (int at = 4; at < cells.Length; at += 2)
+                {
+                    if (string.IsNullOrEmpty(cells[at])) return "missing Column field";
+                    for (int prior = 4; prior < at; prior += 2)
+                        if (string.Equals(cells[prior], cells[at])) return "duplicate Column field";
+                }
+                return null;
+            }
             if (Is(command, "WaitCondition"))
             {
                 string shape = Required(target, command) ?? (cells.Length < 4 ? "missing field for WaitCondition" : null);
                 if (shape != null) return shape;
-                return Is(cells[2], "Neutral") || Is(cells[2], "Verification") ? null : "malformed wait kind for WaitCondition";
+                if (!Is(cells[2], "Neutral") && !Is(cells[2], "Verification")) return "malformed wait kind for WaitCondition";
+                if (Is(cells[3], "visible/v1")) return Exactly(cells, 4, command);
+                if (Is(cells[3], "text_equals/v1")) return Exactly(cells, 5, command);
+                return "unsupported Condition field";
             }
             return "unsupported command " + command;
         }
@@ -89,62 +109,76 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             if (Is(command, "SetOperationTimeout"))
             {
                 TimeSpan setting = new TimeSpan(Milliseconds(cells[2]) * TimeSpan.TicksPerMillisecond);
-                return Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, target, "", none, null);
+                return Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, target, "", none, null, Selection(BrowserReadKind.None));
             }
             if (Is(command, "WaitCondition"))
             {
                 WaitIntent wait = Is(cells[2], "Neutral") ? WaitIntent.Neutral : WaitIntent.Verification;
-                return Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null);
+                BrowserReadKind kind = Is(cells[3], "visible/v1") ? BrowserReadKind.Visibility : BrowserReadKind.TextContent;
+                return Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null, Selection(kind));
             }
             if (Is(command, "VerifyProperty"))
-                return Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), null);
+                return Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), null,
+                    Selection(Is(cells[2], "text") ? BrowserReadKind.TextContent : BrowserReadKind.ControlValue));
             if (Is(command, "VerifyCollection"))
-                return Line(row, authoredId, CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), cells[2]);
+                return Line(row, authoredId, CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, target, cells[3],
+                    Alternating(cells, 5), cells[3], new BrowserReadSelection(BrowserReadKind.TableRow, cells[2], cells[3], Alternating(cells, 4)));
             if (Is(command, "ConfigureViewport"))
-                return Line(row, authoredId, CommandIntent.ConfigureViewport, WaitIntent.NotAWait, null, target, cells[2], none, null);
+                return Line(row, authoredId, CommandIntent.ConfigureViewport, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "EnterText"))
-                return Line(row, authoredId, CommandIntent.EnterText, WaitIntent.NotAWait, null, target, cells[2], none, null);
+                return Line(row, authoredId, CommandIntent.EnterText, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "SelectOption"))
-                return Line(row, authoredId, CommandIntent.SelectOption, WaitIntent.NotAWait, null, target, cells[2], none, null);
+                return Line(row, authoredId, CommandIntent.SelectOption, WaitIntent.NotAWait, null, target, cells[2], none, null, Selection(BrowserReadKind.None));
             if (Is(command, "Navigate"))
-                return Line(row, authoredId, CommandIntent.Navigate, WaitIntent.NotAWait, null, target, "", none, null);
+                return Line(row, authoredId, CommandIntent.Navigate, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, "ActivateTarget"))
-                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, target, "", none, null);
+                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, "EstablishSession"))
-                return Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, "", none, null);
+                return Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
             if (Is(command, "EndSession"))
-                return Line(row, authoredId, CommandIntent.EndSession, WaitIntent.NotAWait, null, target, "", none, null);
-            return Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, target, "", none, null);
+                return Line(row, authoredId, CommandIntent.EndSession, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
+            return Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, target, "", none, null, Selection(BrowserReadKind.None));
         }
 
         internal static ScriptRowAnswer Answer(LineAnswer answer)
         {
-            if (answer == null) return new ScriptRowAnswer(false, false, "Unestablished: no line answer");
-            bool passed = answer.Status == LineStatus.Passed;
-            bool continueScript = answer.Continuation == ContinuationKind.Continue;
-            return new ScriptRowAnswer(passed, continueScript, Name(answer.Status) + ": " + (answer.Message ?? ""));
+            if (answer == null) return new ScriptRowAnswer(ScriptRowStatus.Unestablished, false, "Unestablished: no line answer");
+            ScriptRowStatus status = RowStatus(answer.Status);
+            return new ScriptRowAnswer(status, answer.Continuation == ContinuationKind.Continue, status + ": " + (answer.Message ?? ""));
         }
 
-        // [Constraint] the exact LineStatus member name.
-        internal static string Name(LineStatus status)
+        private static ScriptRowStatus RowStatus(LineStatus status)
         {
             switch (status)
             {
-                case LineStatus.Passed: return "Passed";
-                case LineStatus.FailedContinue: return "FailedContinue";
-                case LineStatus.FailedStop: return "FailedStop";
-                case LineStatus.Neutral: return "Neutral";
-                case LineStatus.Terminal: return "Terminal";
-                case LineStatus.Refused: return "Refused";
-                case LineStatus.Expired: return "Expired";
-                case LineStatus.Cancelled: return "Cancelled";
-                default: return "Unestablished";
+                case LineStatus.Passed: return ScriptRowStatus.Passed;
+                case LineStatus.FailedContinue: return ScriptRowStatus.FailedContinue;
+                case LineStatus.FailedStop: return ScriptRowStatus.FailedStop;
+                case LineStatus.Neutral: return ScriptRowStatus.Neutral;
+                case LineStatus.Terminal: return ScriptRowStatus.Terminal;
+                case LineStatus.Refused: return ScriptRowStatus.Refused;
+                case LineStatus.Expired: return ScriptRowStatus.Expired;
+                case LineStatus.Cancelled: return ScriptRowStatus.Cancelled;
+                case LineStatus.Unestablished: return ScriptRowStatus.Unestablished;
+                default: return ScriptRowStatus.Unestablished;
             }
         }
 
-        private static AuthoredLine Line(ScriptRowRequest row, string authoredId, CommandIntent intent, WaitIntent wait, TimeSpan? timeout, string target, string value, ImmutableArray<string> expected, string rowKey)
+        private static AuthoredLine Line(ScriptRowRequest row, string authoredId, CommandIntent intent, WaitIntent wait, TimeSpan? timeout, string target, string value, ImmutableArray<string> expected, string rowKey, BrowserReadSelection selection)
         {
-            return new AuthoredLine(authoredId, row.Row, row.Cells[0], intent, wait, timeout, target, value, expected, row.Group, row.Page, row.Cells, rowKey);
+            return new AuthoredLine(authoredId, row.Row, row.Cells[0], intent, wait, timeout, target, value, expected, row.Group, row.Page, row.Cells, rowKey, selection);
+        }
+
+        private static BrowserReadSelection Selection(BrowserReadKind kind)
+        {
+            return new BrowserReadSelection(kind, null, null, ImmutableArray<string>.Empty);
+        }
+
+        private static ImmutableArray<string> Alternating(ImmutableArray<string> cells, int first)
+        {
+            var values = new string[(cells.Length - first + 1) / 2];
+            for (int at = first, index = 0; at < cells.Length; at += 2) values[index++] = cells[at];
+            return ImmutableArray.Create(values);
         }
 
         private static ImmutableArray<string> Tail(ImmutableArray<string> cells, int from)

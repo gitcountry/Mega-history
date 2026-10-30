@@ -1,5 +1,5 @@
 // ◆ Real-effects arrangement for MediaFoundationEncoder: an owned scratch root, the actual encoder over a scripted
-//   payload read, real JPEG frames written by System.Drawing, and jobs built from them; retired and removed at the end.
+//   payload read, real JPEG frames written by System.Drawing, and jobs built from them; retired, with files retained.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -20,18 +20,30 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     // [Constraint] The scratch root is a fresh GUID directory under the process TEMP. Dispose releases any held read,
-    //   retires the encoder (its owner thread tears Media Foundation down) and requires Retired before deleting the
-    //   root, so no native call is left acting on a deleted file; a failed retirement is reported, never hidden.
+    //   retires the encoder (its owner thread tears Media Foundation down) and requires Retired. Every root is printed
+    //   before creation and retained, including unexpected assertion failures; failed retirement is reported.
     internal sealed class EncoderScratchSetup : IDisposable
     {
         internal const string Domain = "mega-clock-encoder";
         internal const string Execution = "exec-encoder";
         private static readonly TimeSpan RetireBound = TimeSpan.FromSeconds(60);
         private readonly List<byte[]> _frames = new List<byte[]>();
+        // [Constraint] Rooted-relative challenge paths resolve inside this setup under the present current drive.
+        //   Both CWD and TEMP must be on that drive; no process-global current directory is changed.
+        internal string DriveRelativeLeaf(string leaf)
+        {
+            string current = Path.GetFullPath(Environment.CurrentDirectory).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+            string drive = Path.GetPathRoot(Root);
+            if (!string.Equals(drive, Path.GetPathRoot(current), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("the relative-path challenge requires CWD and TEMP on the same drive");
+            string relative = Uri.UnescapeDataString(new Uri(current).MakeRelativeUri(new Uri(Path.Combine(Root, leaf))).ToString());
+            return drive.TrimEnd('\\', '/') + relative.Replace('/', Path.DirectorySeparatorChar);
+        }
 
         internal EncoderScratchSetup()
         {
             Root = Path.Combine(Path.GetTempPath(), "mega-encoder-scratch-" + Guid.NewGuid().ToString("N"));
+            Console.Error.WriteLine("retained encoder evidence root: " + Root);
             Directory.CreateDirectory(Root);
             Binding = new ExecutionBinding(new StorageRoot(Path.Combine(Root, "storage")), Execution, "activation-1");
             Evidence = new ScriptedEvidenceRead(Binding);
@@ -129,8 +141,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new CaptureTerms(TimeSpan.FromMilliseconds(250), frameWidth, frameHeight, 55, maxJpegBytes, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 1616, 50000000, 0, TimeSpan.FromSeconds(1), 64);
         }
 
-        // [Constraint] The product profile's video (PRODUCT "Video": 960 x 600, 4 fps, 700000 bit/s).
-        internal static VideoSpecification ProductVideo() { return new VideoSpecification(960, 600, 4, 700000, 100663296, 64, 64000000, 4); }
+        // [Constraint] The product size/bitrate (960x600,700000bit/s), default4fps or a case's accepted rate override.
+        internal static VideoSpecification ProductVideo(int fps = 4) { return new VideoSpecification(960, 600, fps, 700000, 100663296, 64, 64000000, 4); }
 
         // [Constraint] Gap-only windows of the given durations (100 ns), each starting where the previous ended, so
         //   no Between segment is added and each window is exactly one sample.
@@ -158,7 +170,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal EncodeOutcome EncodeWhole(EncodeJob job)
         {
             IEncodeSession session;
-            EncodeStatus begun = Encoder.Begin(job, Cut(TimeSpan.FromSeconds(30)), CancellationToken.None, out session);
+            EncodeStatus begun = Encoder.Begin(job, Cut(TimeSpan.FromSeconds(30)), CancellationToken.None, out session).Status;
             if (begun != EncodeStatus.Started) throw new InvalidOperationException("Begin answered " + begun);
             for (int round = 0; round < 1000; round++)
             {
@@ -194,7 +206,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Evidence.Release();
             EncoderRetirement retired = Encoder.Retire(Cut(RetireBound), CancellationToken.None);
             if (retired.Status != EncoderRetirementStatus.Retired) throw new InvalidOperationException("the encoder did not retire: " + retired.Status);
-            Directory.Delete(Root, true);
         }
     }
 }

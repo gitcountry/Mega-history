@@ -27,8 +27,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   execution history: terminal, command facts with their results, and lifecycle facts) encode losslessly by the
     //   same rules. A delta without them encodes the same bytes as before they were written, so earlier Version 1
     //   frames read unchanged.
-    // [Constraint] format versions: every frame and head is written at Version 4; Versions 1 to 4 are read, and a
-    //   higher one is Incompatible (unsupported, not corrupt or absent). Version 4 admits AttemptState.Deferred (4) in
+    // [Constraint] format versions: every frame and head is written at Version 5; Versions 1 to 5 are read, and a
+    //   higher one is Incompatible (unsupported, not corrupt or absent). Version 5 adds requested ReadSelection in
+    //   sealed command meaning (manifest encoding 4). Version 4 admits AttemptState.Deferred (4) in
     //   a job's attempt facts, every byte otherwise as Version 3; Versions 1 to 3 bound that enum at FoundUnclosed.
     //   Version 2 adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's
     //   facts read with Session null (unknown). Version 3 adds CommandFact.Observations after Uncertainty in each
@@ -38,7 +39,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   their scalar Elapsed as the value stored. A frame is decoded by its own version, so committed
     //   earlier-version bytes, chain digests and the manifest digests stored with them are read as written and never
     //   rewritten. A manifest's digest covers the manifest version it was sealed under (ManifestDigestOf): its frame's
-    //   version up to 3, ManifestVersion in a Version 4 frame.
+    //   version up to 3, encoding 3 in a Version 4 frame, and encoding 4 in a Version 5 frame.
     // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
     //   keeps its earlier bytes. The private series file is a chain of batch records: magic, SeriesVersion, the
     //   revision that pins the batch, its batch index, its first sample index, its sample count, the previous record's
@@ -50,10 +51,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   of the frame Version: a frame format change never changes or orphans a stored series.
     internal static class InventoryFormat
     {
-        internal const int Version = 4;
-        // [Constraint] the manifest's own encoding and digest version: Version 4 changed no sealed field, so a manifest
-        //   in a Version 4 frame is written, read and digested as Version 3.
-        internal const int ManifestVersion = 3;
+        // [Constraint] Frame 5 writes manifest encoding 4 with explicit ReadSelection. An old frame 4 seal keeps
+        //   encoding 3; set-once seals remain in their original log frame when later deltas change cleanup.
+        internal const int Version = 5;
+        // [Constraint] the manifest's own encoding/digest version. Frame 4 changed no sealed field, so its manifest
+        //   remains encoding 3. Frame 5's new manifest encoding 4 includes explicit requested ReadSelection.
+        internal const int ManifestVersion = 4;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
         // [Constraint] a mechanism value, not a product limit: the most bytes a head file may have.
         internal const int MaxHeadBytes = 8192;
@@ -935,7 +938,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             SampleSeriesReference series = ReadSeries(s, r);
             Completeness completeness = (Completeness)ReadEnum(r, (int)Completeness.Unknown);
             ImmutableArray<EvidenceGap> gaps = ReadGaps(s, r);
-            return new SourceManifest(executionId, digest, revision, entries, jobs, triggers, policy, series, completeness, gaps, ReadExecution(s, r, Math.Min(version, ManifestVersion)));
+            int manifestVersion = version >= 5 ? 4 : Math.Min(version, 3);
+            return new SourceManifest(executionId, digest, revision, entries, jobs, triggers, policy, series, completeness, gaps, ReadExecution(s, r, manifestVersion));
         }
 
         // [Constraint] the manifest digest: SHA-256, lowercase hex, of the codec Version followed by the manifest's
@@ -1347,7 +1351,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteFlag(w, f != null);
             if (f == null) return;
             if (version >= 3 && !Canonical(f.Stage, f.Result, f.Observations)) throw new ArgumentException("inventory bytes");
-            WriteCommandAdmission(w, f.Admission);
+            WriteCommandAdmission(w, f.Admission, version);
             w.Write((int)f.Stage);
             WriteIssuance(w, f.Issuance);
             WriteResult(w, f.Result, version);
@@ -1376,7 +1380,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private static CommandFact ReadCommandFact(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
-            CommandAdmission admission = ReadCommandAdmission(s, r);
+            CommandAdmission admission = ReadCommandAdmission(s, r, version);
             CommandStage stage = (CommandStage)ReadEnum(r, (int)CommandStage.Uncertain);
             EffectIssuance issuance = ReadIssuance(s, r);
             ObjectiveResult result = ReadResult(s, r, version);
@@ -1388,22 +1392,22 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new CommandFact(admission, stage, issuance, result, uncertainty, observations, continuation, soft, r.ReadInt64());
         }
 
-        private static void WriteCommandAdmission(BinaryWriter w, CommandAdmission a)
+        private static void WriteCommandAdmission(BinaryWriter w, CommandAdmission a, int version)
         {
             WriteFlag(w, a != null);
             if (a == null) return;
             WriteCommand(w, a.Reference);
-            WriteMeaning(w, a.Meaning);
+            WriteMeaning(w, a.Meaning, version);
             w.Write((int)a.Classification);
             WriteTime(w, a.Started);
             w.Write(a.Revision);
         }
 
-        private static CommandAdmission ReadCommandAdmission(MemoryStream s, BinaryReader r)
+        private static CommandAdmission ReadCommandAdmission(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             CommandReference reference = ReadCommand(s, r);
-            ProtectedCommandMeaning meaning = ReadMeaning(s, r);
+            ProtectedCommandMeaning meaning = ReadMeaning(s, r, version);
             EffectiveClassification classification = (EffectiveClassification)ReadEnum(r, (int)EffectiveClassification.Neutral);
             ObservationTime started = ReadTime(s, r);
             return new CommandAdmission(reference, meaning, classification, started, r.ReadInt64());
@@ -1428,7 +1432,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new EffectIssuance(attempt, reason, justification, r.ReadInt64());
         }
 
-        private static void WriteMeaning(BinaryWriter w, ProtectedCommandMeaning m)
+        private static void WriteMeaning(BinaryWriter w, ProtectedCommandMeaning m, int version)
         {
             WriteFlag(w, m != null);
             if (m == null) return;
@@ -1447,9 +1451,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteText(w, m.CollectionRowKey);
             w.Write(m.EffectiveTimeout.Ticks);
             WriteText(w, m.TimeoutSource);
+            if (version >= 4) WriteSelection(w, m.ReadSelection);
         }
 
-        private static ProtectedCommandMeaning ReadMeaning(MemoryStream s, BinaryReader r)
+        private static ProtectedCommandMeaning ReadMeaning(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             string authored = ReadText(s, r);
@@ -1465,7 +1470,30 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ImmutableArray<string> fields = ReadTexts(s, r);
             string rowKey = ReadText(s, r);
             TimeSpan timeout = new TimeSpan(r.ReadInt64());
-            return new ProtectedCommandMeaning(authored, row, intent, command, target, group, session, digest, wait, page, fields, rowKey, timeout, ReadText(s, r));
+            string timeoutSource = ReadText(s, r);
+            BrowserReadSelection selection = version >= 4 ? ReadSelection(s, r) : null;
+            return new ProtectedCommandMeaning(authored, row, intent, command, target, group, session, digest, wait, page, fields, rowKey, timeout, timeoutSource, selection);
+        }
+
+        private static void WriteSelection(BinaryWriter w, BrowserReadSelection value)
+        {
+            WriteFlag(w, value != null);
+            if (value == null) return;
+            if ((int)value.Kind < 0 || value.Kind > BrowserReadKind.TableRow) throw new ArgumentException("read selection");
+            w.Write((int)value.Kind);
+            WriteText(w, value.KeyColumn);
+            WriteText(w, value.RowKey);
+            WriteArrayFlag(w, value.Columns.IsDefault, value.Columns.IsDefault ? 0 : value.Columns.Length);
+            if (!value.Columns.IsDefault) for (int at = 0; at < value.Columns.Length; at++) WriteText(w, value.Columns[at]);
+        }
+
+        private static BrowserReadSelection ReadSelection(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            BrowserReadKind kind = (BrowserReadKind)ReadEnum(r, (int)BrowserReadKind.TableRow);
+            string keyColumn = ReadText(s, r);
+            string rowKey = ReadText(s, r);
+            return new BrowserReadSelection(kind, keyColumn, rowKey, ReadTexts(s, r));
         }
 
         private static ImmutableArray<string> ReadTexts(MemoryStream s, BinaryReader r)

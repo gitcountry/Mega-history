@@ -391,14 +391,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             while (true)
             {
                 if (!Admitted(operation, course) || course.Started == null && !Started(course)) return DecideEffect(course, cut, cancellation);
-                ProviderObservation observed = page.Observe(request.Intent, request.AuthoredTarget, cut, operation.Token);
+                ProviderObservation observed = page.Observe(request.ReadSelection, request.AuthoredTarget, cut, operation.Token);
                 ClockReading reading = _observation.ReadClock();
                 ProviderOperationStatus status = observed == null ? ProviderOperationStatus.CompletionUnknown : observed.Status;
                 bool satisfied = false;
                 if (observed != null)
                 {
-                    ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, request.ExpectedValues);
-                    satisfied = status == ProviderOperationStatus.Completed && ObservedComparison.Satisfied(details, request.ExpectedValues);
+                    ImmutableArray<string> expected = ObservedComparison.Expected(request.ReadSelection, request.ExpectedValues);
+                    ImmutableArray<CommandDetail> details = ObservedComparison.Compare(observed.Details, expected);
+                    satisfied = status == ProviderOperationStatus.Completed && ObservedComparison.Satisfied(details, expected);
+                    course.ProviderCode = observed.ProviderCode;
                     course.Details = details;
                     course.Collect(observed.Diagnostics, observed.Collection);
                 }
@@ -707,10 +709,46 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //   ExpectedValues, an Attempt exactly when state-changing, and a positive PollInterval for a read-only one.
         private static bool Valid(PerformRequest request)
         {
-            if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault) return false;
+            if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;
             if (StateChanging(request.Intent)) return Valid(request.Attempt);
             bool readOnly = request.Intent == CommandIntent.VerifyProperty || request.Intent == CommandIntent.VerifyCollection || request.Intent == CommandIntent.WaitCondition;
             return readOnly && request.Attempt == null && request.PollInterval > TimeSpan.Zero;
+        }
+
+        private static bool ValidRead(PerformRequest request)
+        {
+            BrowserReadSelection read = request.ReadSelection;
+            if (read == null || read.Columns.IsDefault) return false;
+            if (read.Kind == BrowserReadKind.TableRow)
+            {
+                if (request.Intent != CommandIntent.VerifyCollection || string.IsNullOrEmpty(read.KeyColumn)
+                    || read.RowKey == null || read.Columns.Length == 0 || read.Columns.Length != request.ExpectedValues.Length) return false;
+                for (int at = 0; at < read.Columns.Length; at++)
+                {
+                    if (string.IsNullOrEmpty(read.Columns[at])) return false;
+                    for (int prior = 0; prior < at; prior++)
+                        if (string.Equals(read.Columns[prior], read.Columns[at])) return false;
+                }
+            }
+            else
+            {
+                if (read.KeyColumn != null || read.RowKey != null || read.Columns.Length != 0) return false;
+                if (request.Intent == CommandIntent.VerifyProperty)
+                {
+                    if (read.Kind != BrowserReadKind.TextContent && read.Kind != BrowserReadKind.ControlValue
+                        || request.ExpectedValues.Length != 1) return false;
+                }
+                else if (request.Intent == CommandIntent.WaitCondition)
+                {
+                    if (!(read.Kind == BrowserReadKind.Visibility && request.ExpectedValues.Length == 0
+                        || read.Kind == BrowserReadKind.TextContent && request.ExpectedValues.Length == 1)) return false;
+                }
+                else if (read.Kind != BrowserReadKind.None || request.Intent == CommandIntent.VerifyCollection) return false;
+            }
+            if (request.Intent != CommandIntent.ConfigureViewport && string.IsNullOrEmpty(request.AuthoredTarget)) return false;
+            if (read.Kind != BrowserReadKind.None)
+                for (int at = 0; at < request.ExpectedValues.Length; at++) if (request.ExpectedValues[at] == null) return false;
+            return true;
         }
 
         private static bool Valid(EffectAttempt attempt)

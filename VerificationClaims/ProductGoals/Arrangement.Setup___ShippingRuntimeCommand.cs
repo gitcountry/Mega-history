@@ -3,7 +3,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Runtime.ExceptionServices;
+using System.Runtime.InteropServices;
 using System.Text;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
@@ -12,22 +15,116 @@ namespace Mega.Tests.ProductGoals
     {
         internal const string Executable = "Mega.TestExecution.Runs_RuntimeCommands.Entry.exe";
         private readonly string _root;
+        private readonly List<string> _publicationRoots = new List<string>();
         private int _runs;
+        private bool _retainOriginalEvidence;
 
         // [Constraint] dataRootLeaf may hold spaces; the data root, its .frames child and the publication root exist,
-        //   nothing else is provisioned. The child's TEMP and TMP are this case's own folder.
+        //   nothing else is provisioned. The child's TEMP and TMP are this case's own folder. The publication root is
+        //   a short folder of the platform temp path, within PublicationRootBudget.MaxLength. Check that precondition
+        //   before creating either root, so an unsuitable TEMP cannot masquerade as a startup-path refusal.
         internal ShippingRuntimeCommand(string dataRootLeaf)
         {
-            _root = Path.Combine(Path.GetTempPath(), "mega-rc-" + Guid.NewGuid().ToString("N"));
-            DataRoot = Path.Combine(_root, dataRootLeaf);
-            PublicationRoot = Path.Combine(_root, "publication");
-            Directory.CreateDirectory(Path.Combine(DataRoot, ".frames"));
-            Directory.CreateDirectory(PublicationRoot);
-            Directory.CreateDirectory(Path.Combine(_root, "temp"));
+            string parent = Path.GetTempPath().TrimEnd('\\');
+            int publicationLength = parent.Length + 1 + 8;
+            if (publicationLength > PublicationRootBudget.MaxLength)
+                throw new InvalidOperationException("the platform TEMP leaves no room for the publication-root budget");
+            _root = NewDirectory(parent, 40, "mega-rc-");
+            try
+            {
+                DataRoot = Path.Combine(_root, dataRootLeaf);
+                Directory.CreateDirectory(Path.Combine(DataRoot, ".frames"));
+                PublicationRoot = PublicationRootOfLength(publicationLength);
+                Directory.CreateDirectory(Path.Combine(_root, "temp"));
+            }
+            catch (Exception setup)
+            {
+                try { PreserveFailureEvidence(); }
+                catch (Exception evidence) { throw new AggregateException("setup failed; original roots retained", setup, evidence); }
+                setup.Data["ShippingRuntimeCommandFailureEvidence"] = FailureEvidenceRoot;
+                try { Dispose(); }
+                catch (Exception cleanup) { throw new AggregateException("setup and cleanup failed", setup, cleanup); }
+                throw;
+            }
+        }
+
+        // [Constraint] Captures the assertion before cleanup so a cleanup fault cannot replace it. Failed cases keep
+        //   complete copies of all owned roots, or retain the originals if copying fails. Run already joined its Job.
+        internal static void WithRoots(string dataRootLeaf, Action<ShippingRuntimeCommand> body)
+        {
+            ShippingRuntimeCommand command = null;
+            Exception failure = null;
+            try { command = new ShippingRuntimeCommand(dataRootLeaf); body(command); }
+            catch (Exception primary) { failure = primary; }
+            finally
+            {
+                if (command != null)
+                {
+                    if (failure != null)
+                    {
+                        try { command.PreserveFailureEvidence(); }
+                        catch (Exception evidence) { failure = new AggregateException("case and evidence preservation failed", failure, evidence); }
+                        failure.Data["ShippingRuntimeCommandFailureEvidence"] = command.FailureEvidenceRoot;
+                    }
+                    try { command.Dispose(); }
+                    catch (Exception cleanup)
+                    {
+                        failure = failure == null ? cleanup : new AggregateException("case and cleanup failed", failure, cleanup);
+                    }
+                }
+            }
+            if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
+        }
+
+        // [Constraint] Creates one new, empty publication-root folder directly under the platform temp path whose full
+        //   path is exactly length characters, and removes it on Dispose. The precondition is that the temp path leaves
+        //   room for a name of at least one character; a longer temp path fails the case rather than shortening it.
+        internal string PublicationRootOfLength(int length)
+        {
+            string parent = Path.GetTempPath().TrimEnd('\\');
+            int leaf = length - parent.Length - 1;
+            if (leaf < 1) throw new InvalidOperationException("the platform temp path " + parent + " leaves no room for a " + length + "-character root");
+            string path = NewDirectory(parent, leaf, "");
+            _publicationRoots.Add(path);
+            return path;
+        }
+
+        // [Constraint] A new absolute path of at most the budget that does not exist, under the platform temp path.
+        internal string AbsentShortPath()
+        {
+            string parent = Path.GetTempPath().TrimEnd('\\');
+            if (parent.Length + 1 + 8 > PublicationRootBudget.MaxLength)
+                throw new InvalidOperationException("the platform TEMP exceeds the publication-root budget");
+            for (int attempt = 0; attempt < 32; attempt++)
+            {
+                string path = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 8));
+                try { File.GetAttributes(path); }
+                catch (FileNotFoundException) { return path; }
+                catch (DirectoryNotFoundException) { return path; }
+            }
+            throw new IOException("could not select an absent publication path");
+        }
+
+        // [Constraint] CreateDirectory's native create-new answer owns the directory; an existing file or directory
+        //   is never adopted or later deleted. Retry only name collisions, before any product operation begins.
+        internal static string NewDirectory(string parent, int leafLength, string prefix)
+        {
+            if (leafLength < prefix.Length + 1 || leafLength > 255)
+                throw new InvalidOperationException("the requested root leaves no supported directory name");
+            for (int attempt = 0; attempt < 32; attempt++)
+            {
+                string random = Guid.NewGuid().ToString("N") + new string('p', leafLength);
+                string path = Path.Combine(parent, prefix + random.Substring(0, leafLength - prefix.Length));
+                if (CreateDirectory(path, IntPtr.Zero)) return path;
+                int error = Marshal.GetLastWin32Error();
+                if (error != 80 && error != 183) throw new IOException("could not create owned root " + path + ": " + error);
+            }
+            throw new IOException("could not create a fresh owned root after name collisions");
         }
 
         internal string DataRoot { get; }
         internal string PublicationRoot { get; }
+        internal string FailureEvidenceRoot { get; private set; }
         internal string Root { get { return _root; } }
 
         // [Constraint] The complete process environment the EXE receives: the platform's SystemRoot, this case's TEMP
@@ -92,10 +189,54 @@ namespace Mega.Tests.ProductGoals
             return text.Append('\\', slashes * 2).Append('"').ToString();
         }
 
+        private void PreserveFailureEvidence()
+        {
+            _retainOriginalEvidence = true;
+            string evidence = NewDirectory(Path.GetTempPath().TrimEnd('\\'), 47, "mega-rc-failed-");
+            FailureEvidenceRoot = evidence;
+            Console.Error.WriteLine("shipping command failed evidence: " + evidence + "; original case: " + _root);
+            File.WriteAllText(Path.Combine(evidence, "roots.txt"), _root + Environment.NewLine +
+                string.Join(Environment.NewLine, _publicationRoots));
+            CopyRoot(_root, Path.Combine(evidence, "case"));
+            for (int index = 0; index < _publicationRoots.Count; index++)
+                CopyRoot(_publicationRoots[index], Path.Combine(evidence, "publication-" + index));
+            _retainOriginalEvidence = false;
+        }
+
+        private static void CopyRoot(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (string file in Directory.GetFiles(source))
+                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+            foreach (string directory in Directory.GetDirectories(source))
+                CopyRoot(directory, Path.Combine(destination, Path.GetFileName(directory)));
+        }
+
         public void Dispose()
         {
-            if (Directory.Exists(_root)) Directory.Delete(_root, true);
+            if (_retainOriginalEvidence) return;
+            var failures = new List<Exception>();
+            try
+            {
+                foreach (string path in _publicationRoots)
+                {
+                    try { Directory.Delete(path, true); }
+                    catch (DirectoryNotFoundException) { }
+                    catch (Exception failure) { failures.Add(new IOException("publication cleanup failed: " + path, failure)); }
+                }
+            }
+            finally
+            {
+                try { Directory.Delete(_root, true); }
+                catch (DirectoryNotFoundException) { }
+                catch (Exception failure) { failures.Add(new IOException("case cleanup failed: " + _root, failure)); }
+            }
+            if (failures.Count != 0) throw new AggregateException("owned shipping-command cleanup failed", failures);
         }
+
+        [DllImport("kernel32.dll", EntryPoint = "CreateDirectoryW", CharSet = CharSet.Unicode, SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool CreateDirectory(string path, IntPtr securityAttributes);
     }
 
     internal sealed class CommandRun

@@ -6,6 +6,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle;
+using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -63,15 +64,56 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(OwnClosureScope.Session, disconnected.ClosureScope);
             Assert.Equal(3, disconnected.ClosureTarget.Occurrence);
             Assert.Equal("session-1", disconnected.Session.SessionId);
+            Assert.Null(disconnected.Participant);
             Assert.Equal(BoundaryKind.Chrome, exited.Boundary);
             Assert.Equal(BoundaryObservationKind.StopObserved, exited.Observation);
             Assert.Equal(OwnClosureScope.Execution, exited.ClosureScope);
             Assert.Null(exited.Command);
+            Assert.Null(exited.Participant);
             Assert.Equal(string.Empty, exited.Source.ClockDomain);
             Assert.Equal(BoundaryKind.PageLifecycle, closed.Boundary);
             Assert.Equal(BoundaryObservationKind.StopObserved, closed.Observation);
             Assert.Null(closed.Session);
+            Assert.Null(closed.Participant);
             Assert.Equal(string.Empty, closed.OwnClosureBegan.ClockDomain);
+        }
+
+        [Fact]
+        public void Loss_PreservesWhichKnownMemberExited_IncludingSamePidWithDifferentBirth()
+        {
+            var birth = new DateTimeOffset(2026, 10, 26, 12, 34, 56, TimeSpan.FromMinutes(330)).AddTicks(17);
+            var scope = new OwnedScope("exec-1", OwnedScopeKind.Execution);
+            var members = new[] { new ProcessRef(7001, birth, scope), new ProcessRef(7002, birth, scope),
+                new ProcessRef(7001, birth.AddTicks(1), scope) };
+            var session = new SessionRef("exec-1", "session-1", 3);
+            var command = new CommandReference("exec-1", "admission-1", 1);
+            ObservationTime received = Time("finding", 20), source = Time("exit", 7), began = Time("closure", 5);
+            foreach (ProcessRef member in members)
+            {
+                var loss = new BrowserLoss(8, BrowserLossKind.MemberExited, session, member, received, source,
+                    ClosureScope.Session, session, began);
+
+                LifecycleFact fact = LifecycleTranslation.Loss(loss, command);
+
+                Assert.NotNull(fact.Participant);
+                Assert.Equal(member.Pid, fact.Participant.Pid);
+                Assert.Equal(member.StartTime.Ticks, fact.Participant.StartTime.Ticks);
+                Assert.Equal(member.StartTime.Offset, fact.Participant.StartTime.Offset);
+                Assert.Equal("BrowserMember", fact.Participant.Role);
+                Assert.Null(fact.ParticipantId);
+                Assert.Equal("loss:8", fact.Identity);
+                Assert.Equal(LifecycleFactKind.BoundaryObservation, fact.Kind);
+                Assert.Equal(BoundaryKind.Chrome, fact.Boundary);
+                Assert.Equal(BoundaryObservationKind.StopObserved, fact.Observation);
+                Assert.Same(command, fact.Command);
+                Assert.Same(received, fact.Observed);
+                Assert.Same(source, fact.Source);
+                Assert.Same(began, fact.OwnClosureBegan);
+                Assert.Equal("session-1", fact.Session.SessionId);
+                Assert.Equal(3, fact.Session.Occurrence);
+                Assert.Equal(OwnClosureScope.Session, fact.ClosureScope);
+                Assert.Equal(3, fact.ClosureTarget.Occurrence);
+            }
         }
 
         // [Constraint] Receipt order uses receipt ticks of one established domain; equal ticks count as before, and

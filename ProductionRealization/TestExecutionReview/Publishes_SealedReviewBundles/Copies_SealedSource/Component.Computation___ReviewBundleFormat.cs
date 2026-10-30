@@ -30,10 +30,14 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //   gains, loses or renumbers a member no longer matches its count, and the encoding needs a new Version.
     internal static class ReviewBundleFormat
     {
-        internal const int Version = 1;
+        // [Constraint] Version 2 retains requested ReadSelection in meaning. Version 1 is still read with that
+        //   descriptor unestablished; old bytes and their digests are verified without re-encoding.
+        internal const int Version = 2;
         internal const string FoundationPath = "foundation";
         internal const string SeriesPath = "series";
         private const string PayloadDirectory = "payloads/";
+        // [Constraint] the longest relative path a bundle stages: PayloadPath, "payloads/" and a 64-digit digest.
+        internal const int LongestPath = 9 + 64;
         private const byte FoundationKind = 1;
         private const byte SeriesKind = 2;
         private const byte FailureKind = 3;
@@ -57,6 +61,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         internal const int ContinuationKindMembers = 2;
         internal const int CommandIntentMembers = 12;
         internal const int WaitIntentMembers = 3;
+        internal const int BrowserReadKindMembers = 5;
         internal const int DiagnosticsCollectionMembers = 4;
         internal const int DispositionMembers = 3;
         internal const int LifecycleFactKindMembers = 7;
@@ -93,8 +98,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 using (var s = new MemoryStream(bytes, false))
                 using (var r = new BinaryReader(s, new UTF8Encoding(false, true), true))
                 {
-                    Header(s, r, FoundationKind);
-                    ReviewFoundation value = Foundation(s, r);
+                    int version = Header(s, r, FoundationKind);
+                    ReviewFoundation value = Foundation(s, r, version);
                     End(s);
                     return value;
                 }
@@ -230,11 +235,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             w.Write(Version);
         }
 
-        private static void Header(MemoryStream s, BinaryReader r, byte kind)
+        private static int Header(MemoryStream s, BinaryReader r, byte kind)
         {
             if (r.ReadByte() != 'M' || r.ReadByte() != 'B' || r.ReadByte() != 'N' || r.ReadByte() != 'D') throw new ArgumentException("Not a review bundle file.");
             if (r.ReadByte() != kind) throw new ArgumentException("Another bundle file kind.");
-            if (r.ReadInt32() != Version) throw new ArgumentException("An unknown bundle format version.");
+            int version = r.ReadInt32();
+            if (version < 1 || version > Version) throw new ArgumentException("An unknown bundle format version.");
+            return version;
         }
 
         private static void End(MemoryStream s)
@@ -259,7 +266,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             Text(w, f.SourceManifestDigest);
         }
 
-        private static ReviewFoundation Foundation(MemoryStream s, BinaryReader r)
+        private static ReviewFoundation Foundation(MemoryStream s, BinaryReader r, int version)
         {
             if (!Present(r)) return null;
             var content = (ContentKind)Enum(r, ContentKindMembers);
@@ -267,7 +274,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             int count = Array(s, r);
             bool timelineMissing = count < 0;
             TimelineEntry[] timeline = new TimelineEntry[Math.Max(count, 0)];
-            for (int i = 0; i < count; i++) timeline[i] = Timeline(s, r);
+            for (int i = 0; i < count; i++) timeline[i] = Timeline(s, r, version);
             count = Array(s, r);
             bool indexMissing = count < 0;
             IndexEntry[] index = new IndexEntry[Math.Max(count, 0)];
@@ -500,11 +507,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             Lifecycle(w, v.Lifecycle);
         }
 
-        private static TimelineEntry Timeline(MemoryStream s, BinaryReader r)
+        private static TimelineEntry Timeline(MemoryStream s, BinaryReader r, int version)
         {
             if (!Present(r)) return null;
             var kind = (TimelineEntryKind)Enum(r, TimelineEntryKindMembers);
-            CommandFact command = Command(s, r);
+            CommandFact command = Command(s, r, version);
             return new TimelineEntry(kind, command, Lifecycle(s, r));
         }
 
@@ -541,14 +548,14 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             w.Write(v.Revision);
         }
 
-        private static CommandFact Command(MemoryStream s, BinaryReader r)
+        private static CommandFact Command(MemoryStream s, BinaryReader r, int version)
         {
             if (!Present(r)) return null;
             CommandAdmission admission = null;
             if (Present(r))
             {
                 CommandReference reference = CommandRef(s, r);
-                ProtectedCommandMeaning meaning = Meaning(s, r);
+                ProtectedCommandMeaning meaning = Meaning(s, r, version);
                 var classification = (EffectiveClassification)Enum(r, EffectiveClassificationMembers);
                 ObservationTime started = Time(s, r);
                 admission = new CommandAdmission(reference, meaning, classification, started, r.ReadInt64());
@@ -592,9 +599,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             Text(w, v.CollectionRowKey);
             w.Write(v.EffectiveTimeout.Ticks);
             Text(w, v.TimeoutSource);
+            Selection(w, v.ReadSelection);
         }
 
-        private static ProtectedCommandMeaning Meaning(MemoryStream s, BinaryReader r)
+        private static ProtectedCommandMeaning Meaning(MemoryStream s, BinaryReader r, int version)
         {
             if (!Present(r)) return null;
             string authoredId = Text(s, r);
@@ -610,7 +618,27 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             ImmutableArray<string> fields = Texts(s, r);
             string rowKey = Text(s, r);
             TimeSpan timeout = new TimeSpan(r.ReadInt64());
-            return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group, sessionId, digest, waitIntent, page, fields, rowKey, timeout, Text(s, r));
+            string timeoutSource = Text(s, r);
+            BrowserReadSelection selection = version >= 2 ? Selection(s, r) : null;
+            return new ProtectedCommandMeaning(authoredId, row, intent, originalCommand, originalTarget, group, sessionId, digest, waitIntent, page, fields, rowKey, timeout, timeoutSource, selection);
+        }
+
+        private static void Selection(BinaryWriter w, BrowserReadSelection value)
+        {
+            if (!Present(w, value != null)) return;
+            Enum(w, (int)value.Kind, BrowserReadKindMembers);
+            Text(w, value.KeyColumn);
+            Text(w, value.RowKey);
+            Texts(w, value.Columns);
+        }
+
+        private static BrowserReadSelection Selection(MemoryStream s, BinaryReader r)
+        {
+            if (!Present(r)) return null;
+            var kind = (BrowserReadKind)Enum(r, BrowserReadKindMembers);
+            string keyColumn = Text(s, r);
+            string rowKey = Text(s, r);
+            return new BrowserReadSelection(kind, keyColumn, rowKey, Texts(s, r));
         }
 
         private static void Observations(BinaryWriter w, CommandObservations v)

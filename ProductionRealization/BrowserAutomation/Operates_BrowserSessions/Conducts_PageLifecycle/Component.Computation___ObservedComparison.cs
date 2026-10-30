@@ -10,6 +10,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     internal static class ObservedComparison
     {
         internal const string Matcher = "ordinal-equals";
+        private static readonly ImmutableArray<string> Visible = ImmutableArray.Create("true");
+
+        internal static ImmutableArray<string> Expected(BrowserReadSelection selection, ImmutableArray<string> authored)
+        {
+            return selection.Kind == BrowserReadKind.Visibility ? Visible : authored;
+        }
 
         // [Constraint] each cell keeps the provider's row, column, observation and observed text and gains its paired
         //   expected value (null when unpaired), this matcher and Matched: an Observed cell whose text equals its
@@ -41,19 +47,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ImmutableArray.Create(details);
         }
 
-        // [Constraint] with expected values: every one paired with a matched cell and no cell left unpaired. Without
-        //   any: some detail was Observed (the awaited target was present). A missing list is never satisfied.
+        // [Constraint] Every expected value is paired with a matched cell and no cell is unpaired. Visibility's
+        //   fixed expected true is supplied by Expected, never inferred from the presence of a detail.
         internal static bool Satisfied(ImmutableArray<CommandDetail> compared, ImmutableArray<string> expected)
         {
             if (compared.IsDefault || expected.IsDefault) return false;
-            if (expected.Length == 0)
-            {
-                for (int d = 0; d < compared.Length; d++)
-                {
-                    if (compared[d] != null && compared[d].Observation == Disposition.Observed) return true;
-                }
-                return false;
-            }
+            if (expected.Length == 0) return false;
             int cells = 0;
             for (int d = 0; d < compared.Length; d++)
             {

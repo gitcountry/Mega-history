@@ -24,13 +24,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class PerformRequest
     {
-        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut)
-        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; }
+        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut, BrowserReadSelection readSelection)
+        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; }
         public SessionRef Session { get; }
         public CommandIntent Intent { get; }
         public string AuthoredTarget { get; }
         public string Value { get; }
         public ImmutableArray<string> ExpectedValues { get; }
+        public BrowserReadSelection ReadSelection { get; }
         // [Constraint] Required for a state-changing operation; null for a read-only verification or wait.
         public EffectAttempt Attempt { get; }
         public TimeSpan PollInterval { get; }

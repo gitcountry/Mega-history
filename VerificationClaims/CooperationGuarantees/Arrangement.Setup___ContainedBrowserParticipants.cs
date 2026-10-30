@@ -47,8 +47,8 @@ namespace Mega.Tests.CooperationGuarantees
     //   the ProcessRef's start time) before the retirement boundary, so the real host observer can still open the
     //   exited process object after B1 releases its own pin: the handle keeps the process object observable, not the
     //   process alive. An open that fails, or a different start time, is an arrangement failure, never a death.
-    //   Dispose re-drives RetireBrowser until Retired or the watchdog, retires frames and B1's acquisitions, and only
-    //   then closes the held handles; it never throws, so a case's own failure stays the reported one.
+    //   Run preserves the case failure while independently attempting every owned retirement and held-handle close.
+    //   A missing observation, adverse answer or failed close remains a cleanup failure.
     internal sealed class ContainedBrowserParticipants : IDisposable
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
@@ -57,6 +57,8 @@ namespace Mega.Tests.CooperationGuarantees
         private const uint QueryLimitedInformation = 0x00001000;
         private readonly object _gate = new object();
         private readonly List<IntPtr> _held = new List<IntPtr>();
+        private readonly HashSet<IntPtr> _unestablishedCloses = new HashSet<IntPtr>();
+        private RetireFramesRequest _frameRetirement;
         private long _commands;
 
         internal ContainedBrowserParticipants()
@@ -80,6 +82,29 @@ namespace Mega.Tests.CooperationGuarantees
         internal IHostObservation Host { get; }
         internal IssuingAuthorization Authorization { get; }
         internal BrowserSessionsOffer Browser { get; }
+        internal bool BrowserRetired { get; private set; }
+        internal bool FramesRetired { get; private set; }
+        internal bool AcquisitionsRetired { get; private set; }
+        internal int HeldPins { get { lock (_gate) return _held.Count; } }
+
+        // [Constraint] the local cleanup checkpoint exercises a teardown failure without replacing an owner.
+        //   Every actual retirement and held pin is still attempted afterward.
+        internal void Run(Action<ContainedBrowserParticipants> assertion, Action cleanupCheckpoint = null)
+        {
+            Exception primary = null;
+            try { assertion(this); }
+            catch (Exception failure) { primary = failure; throw; }
+            finally
+            {
+                try { DisposeAfter(cleanupCheckpoint); }
+                catch (Exception cleanup)
+                {
+                    if (primary != null)
+                        throw new AggregateException("contained-browser assertion and cleanup failed", primary, cleanup);
+                    throw;
+                }
+            }
+        }
 
         internal MonotonicCut Cut(TimeSpan bound)
         {
@@ -96,13 +121,12 @@ namespace Mega.Tests.CooperationGuarantees
         {
             IntPtr handle = OpenProcess(Synchronize | QueryLimitedInformation, false, root.Pid);
             if (handle == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error(), "the B1 root could not be opened by pid " + root.Pid);
+            lock (_gate) _held.Add(handle);
             long creation, exit, kernel, user;
             if (!GetProcessTimes(handle, out creation, out exit, out kernel, out user) || DateTimeOffset.FromFileTime(creation) != root.StartTime)
             {
-                CloseHandle(handle);
                 throw new InvalidOperationException("pid " + root.Pid + " is not the B1 root started at " + root.StartTime.ToString("O"));
             }
-            lock (_gate) _held.Add(handle);
         }
 
         // [Constraint] re-drives RetireBrowser, each call under its own short cut, as the execution lifecycle does,
@@ -115,7 +139,7 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 answer = Browser.Sessions.RetireBrowser(new RetireBrowserRequest(Binding, Scope, Cut(TimeSpan.FromSeconds(5))), CancellationToken.None);
             }
-            while (answer.Status != BrowserRetireStatus.Retired && DateTime.UtcNow < deadline);
+            while (answer != null && answer.Status != BrowserRetireStatus.Retired && DateTime.UtcNow < deadline);
             return answer;
         }
 
@@ -147,24 +171,101 @@ namespace Mega.Tests.CooperationGuarantees
 
         public void Dispose()
         {
-            try
+            DisposeAfter(null);
+        }
+
+        private void DisposeAfter(Action cleanupCheckpoint)
+        {
+            var failures = new List<Exception>();
+            if (cleanupCheckpoint != null) CleanupAttempt(failures, "local cleanup checkpoint", cleanupCheckpoint);
+            if (!BrowserRetired) CleanupAttempt(failures, "browser retirement", () =>
             {
-                RetireUntilSettled();
-                ClockReading reading = Host.ReadClock();
-                Browser.Frames.RetireFrames(new RetireFramesRequest(Binding, reading == null ? null : reading.Observed));
-                Owned.Retirement.Retire(Cut(Budget), CancellationToken.None);
-            }
-            catch (Exception)
+                BrowserRetireAnswer retired = RetireUntilSettled();
+                if (retired == null || retired.Status != BrowserRetireStatus.Retired ||
+                    retired.StillOwned.IsDefault || !retired.StillOwned.IsEmpty || retired.PageUsesActing != 0 ||
+                    retired.OutstandingOperations != 0)
+                    throw new InvalidOperationException(BrowserCleanupFacts(retired));
+                BrowserRetired = true;
+            });
+            if (!FramesRetired) CleanupAttempt(failures, "frame retirement", () =>
             {
-            }
-            finally
-            {
-                lock (_gate)
+                if (_frameRetirement == null)
                 {
-                    foreach (IntPtr handle in _held) CloseHandle(handle);
-                    _held.Clear();
+                    ClockReading reading = Host.ReadClock();
+                    if (reading == null || reading.Observed == null)
+                        throw new InvalidOperationException("the frame cutoff was not observed");
+                    _frameRetirement = new RetireFramesRequest(Binding, reading.Observed);
                 }
+                DateTime deadline = DateTime.UtcNow + Watchdog;
+                FrameRetireAnswer retired;
+                do
+                {
+                    retired = Browser.Frames.RetireFrames(_frameRetirement);
+                    if (retired != null && retired.Status == FrameRetireStatus.Retired) break;
+                    if (retired == null || retired.Status != FrameRetireStatus.Owed)
+                        throw new InvalidOperationException(FrameCleanupFacts(retired));
+                    Thread.Sleep(50);
+                } while (DateTime.UtcNow < deadline);
+                if (retired == null || retired.Status != FrameRetireStatus.Retired)
+                    throw new InvalidOperationException(FrameCleanupFacts(retired));
+                FramesRetired = true;
+            });
+            if (!AcquisitionsRetired) CleanupAttempt(failures, "acquisition retirement", () =>
+            {
+                AcquisitionRetirementStatus retired = Owned.Retirement.Retire(Cut(Budget), CancellationToken.None);
+                if (retired != AcquisitionRetirementStatus.Retired)
+                    throw new InvalidOperationException("owned-process acquisition retirement answered " + retired);
+                AcquisitionsRetired = true;
+            });
+            lock (_gate)
+            {
+                foreach (IntPtr handle in _held.ToArray()) CleanupAttempt(failures, "held process pin close", () =>
+                {
+                    if (_unestablishedCloses.Contains(handle))
+                        throw new InvalidOperationException("an earlier held-pin close is unestablished");
+                    if (!CloseHandle(handle))
+                    {
+                        int error = Marshal.GetLastWin32Error();
+                        _unestablishedCloses.Add(handle);
+                        throw new Win32Exception(error, "the held process pin close was not established");
+                    }
+                    _held.Remove(handle);
+                });
             }
+            if (failures.Count != 0) throw new AggregateException("contained-browser cleanup failed", failures);
+        }
+
+        private static void CleanupAttempt(List<Exception> failures, string stage, Action cleanup)
+        {
+            try { cleanup(); }
+            catch (Exception failure) { failures.Add(new InvalidOperationException(stage, failure)); }
+        }
+
+        private static string BrowserCleanupFacts(BrowserRetireAnswer answer)
+        {
+            if (answer == null) return "browser retirement answer is unestablished";
+            var facts = new StringBuilder("browser retirement answered ").Append(answer.Status)
+                .Append("; pageUsesActing=").Append(answer.PageUsesActing)
+                .Append("; outstandingOperations=").Append(answer.OutstandingOperations).Append("; stillOwned=");
+            if (answer.StillOwned.IsDefault) facts.Append("unestablished");
+            else
+            {
+                facts.Append(answer.StillOwned.Length).Append('[');
+                foreach (ProcessRef member in answer.StillOwned)
+                {
+                    if (member == null) facts.Append("unestablished;");
+                    else facts.Append(member.Pid).Append('@').Append(member.StartTime.ToString("O")).Append(';');
+                }
+                facts.Append(']');
+            }
+            return facts.ToString();
+        }
+
+        private static string FrameCleanupFacts(FrameRetireAnswer answer)
+        {
+            return answer == null ? "frame retirement answer is unestablished" :
+                "frame retirement answered " + answer.Status + "; owedStage=" + answer.Owed +
+                "; delivered=" + answer.Delivered + "; discarded=" + answer.Discarded;
         }
 
         [DllImport("kernel32.dll", SetLastError = true)] private static extern IntPtr OpenProcess(uint access, bool inheritHandle, int processId);

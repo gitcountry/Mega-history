@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -16,7 +17,7 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void RuntimeCommand_RefusesWithExit2BeforeAnyRoot_WhenTheModeOrItsArgumentsAreMalformed()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 Dictionary<string, string> environment = command.CompleteEnvironment();
                 AssertRefused(command, environment, "no arguments");
@@ -45,13 +46,13 @@ namespace Mega.Tests.ProductGoals
                 AssertRefused(command, environment, "--poll-ms accepts", "--mega-final-wait", "--report-file", report, "--empty", "--poll-ms", "10001");
                 AssertRefused(command, environment, "unknown final-wait token", "--mega-final-wait", "--report-file", report, "--empty", "--wait");
                 Assert.False(File.Exists(report));
-            }
+            });
         }
 
         [Fact]
         public void OfflineReview_RefusesWithExit2BeforeAnyRead_WhenTheViewOrItsFieldsAreMalformed()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 Dictionary<string, string> environment = command.CompleteEnvironment();
                 string[] binding = { "--execution", "execution-1", "activation-1" };
@@ -87,7 +88,7 @@ namespace Mega.Tests.ProductGoals
                 noRead.Remove("MEGA_OPERATOR_READ_TIMEOUT_MS");
                 AssertRefused(command, noRead, "MEGA_OPERATOR_READ_TIMEOUT_MS is missing", Join(new[] { "--mega-review", "overview" }, binding));
                 Assert.False(File.Exists(outFile));
-            }
+            });
         }
 
         // [Constraint] A real read-only locate over an empty provisioned data root succeeds, including the largest
@@ -95,7 +96,7 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void OfflineReview_LocatesNoExecution_InAnEmptyDataRoot()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 Dictionary<string, string> environment = command.CompleteEnvironment();
                 environment.Remove("MEGA_REPORT_WRITE_TIMEOUT_MS");
@@ -107,13 +108,13 @@ namespace Mega.Tests.ProductGoals
                 CommandRun boundary = command.Run(environment, RefusalBoundMs, "--mega-review", "locate", "--execution", "A" + new string('x', 92) + "_9z", "--max-items", "20", "--max-bytes", "1048576");
                 Assert.True(boundary.Launch.NormalCompletion && boundary.Launch.SingleProcess && boundary.Launch.ExitCode == 0, boundary.Describe());
                 Assert.Contains("items: 0", boundary.Output);
-            }
+            });
         }
 
         [Fact]
         public void RuntimeCommand_RefusesMalformedExecutionIds_BeforeAnyRecoveryDispatchWaitOrRead()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 Dictionary<string, string> environment = command.CompleteEnvironment();
                 string report = Path.Combine(command.Root, "invalid-id.txt");
@@ -127,13 +128,13 @@ namespace Mega.Tests.ProductGoals
                 }
                 Assert.False(Directory.Exists(Path.Combine(command.DataRoot, ".dispatch-exclusion")));
                 Assert.False(File.Exists(report));
-            }
+            });
         }
 
         [Fact]
         public void RuntimeCommand_RefusesMalformedOutputPaths_BeforeTheWaitOrEvidenceRead()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 Dictionary<string, string> environment = command.CompleteEnvironment();
                 foreach (string path in new[] { "relative.txt", command.Root + "\\", "C:\\", Path.Combine(command.Root, "NUL.txt"), Path.Combine(command.Root, "tail.") })
@@ -141,7 +142,7 @@ namespace Mega.Tests.ProductGoals
                     AssertRefused(command, environment, "--report-file must be an absolute local directory and file name", "--mega-final-wait", "--report-file", path, "--execution", "execution-1", "activation-1", "--timeout-seconds", "86400");
                     AssertRefused(command, environment, "--out-file must be an absolute local directory and file name", "--mega-review", "evidence", "--execution", "execution-1", "activation-1", "--item-id", "item-1", "--inventory-revision", "0", "--generation", "generation-1", "--length", "1", "--sha256", new string('a', 64), "--offset", "0", "--max-bytes", "1", "--out-file", path);
                 }
-            }
+            });
         }
 
         private static string[] Join(params string[][] parts)
@@ -163,7 +164,7 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenAModeRequiredSettingIsMissingOrNotAPositiveFiniteValue()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 string report = Path.Combine(command.Root, "report.txt");
                 Dictionary<string, string> missing = command.CompleteEnvironment();
@@ -201,15 +202,16 @@ namespace Mega.Tests.ProductGoals
                 permitted.Remove("MEGA_OPERATOR_READ_TIMEOUT_MS");
                 permitted.Remove("MEGA_REPORT_WRITE_TIMEOUT_MS");
                 AssertLiveAcceptedWithoutPeer(command, permitted, "endpoint-settings-" + Guid.NewGuid().ToString("N"), "1", "1");
-            }
+            });
         }
 
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenAConfiguredPathIsNotAnExistingLocalPhysicalPath()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 string missingDirectory = Path.Combine(command.Root, "absent");
+                string absentPublication = command.AbsentShortPath();
                 foreach (KeyValuePair<string, string> setting in new[]
                 {
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", "data"),
@@ -217,7 +219,7 @@ namespace Mega.Tests.ProductGoals
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", command.DataRoot + "\\.\\"),
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", "\\\\localhost\\c$\\mega"),
                     new KeyValuePair<string, string>("MEGA_DATA_ROOT", missingDirectory),
-                    new KeyValuePair<string, string>("MEGA_PUBLICATION_ROOT", missingDirectory),
+                    new KeyValuePair<string, string>("MEGA_PUBLICATION_ROOT", absentPublication),
                     new KeyValuePair<string, string>("MEGA_RUNTIME_EXECUTABLE", command.DataRoot),
                     new KeyValuePair<string, string>("MEGA_BROWSER_EXECUTABLE", Path.Combine(command.Root, "absent.exe")),
                     new KeyValuePair<string, string>("MEGA_EVIDENCE_SETTINGS", "evidence.json"),
@@ -233,12 +235,79 @@ namespace Mega.Tests.ProductGoals
                 noFrames["MEGA_DATA_ROOT"] = bare;
                 AssertRefused(command, noFrames, "startup path Invalid for MEGA_DATA_ROOT\\.frames", "endpoint-a", "1", "1", Digest);
                 Assert.False(Directory.Exists(missingDirectory));
+                Assert.False(Directory.Exists(absentPublication));
                 Assert.Empty(Directory.GetFileSystemEntries(bare));
 
                 // [Constraint] The evidence settings file does not exist: it is a location, not a startup gate.
                 Assert.False(File.Exists(command.CompleteEnvironment()["MEGA_EVIDENCE_SETTINGS"]));
                 AssertLiveAcceptedWithoutPeer(command, command.CompleteEnvironment(), "endpoint-paths-" + Guid.NewGuid().ToString("N"), "1", "1");
-            }
+            });
+        }
+
+        // [Constraint] Writer admission is mode-specific and uses the box's declared budget, before any
+        //   worker/browser starts. This does not impose a staging budget on DataRoot or the read-only modes.
+        [Fact]
+        public void RuntimeCommand_RefusesWithExit2_WhenAProducingModesPublicationRootExceedsThePublicationPathBudget()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                int budget = PublicationRootBudget.MaxLength;
+                foreach (int length in new[] { budget + 1, 120 })
+                {
+                    Dictionary<string, string> environment = command.CompleteEnvironment();
+                    string root = command.PublicationRootOfLength(length);
+                    Assert.Equal(length, root.Length);
+                    environment["MEGA_PUBLICATION_ROOT"] = root;
+                    string reason = "startup path Invalid for MEGA_PUBLICATION_ROOT: the root exceeds the publication path budget of " +
+                        budget + " characters";
+                    AssertRefused(command, environment, reason, "endpoint-a", "1", "1", Digest);
+                    AssertRefused(command, environment, reason, "--mega-shared-worker", command.DataRoot, "execution-1", "activation-1");
+                    AssertRefused(command, environment, reason, "--mega-recover", "execution-1", "activation-1");
+                    Assert.Empty(Directory.GetFileSystemEntries(root));
+                }
+            });
+        }
+
+        [Fact]
+        public void RuntimeCommand_AcceptsAProducingModesPublicationRootOfExactlyThePublicationPathBudget()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                string root = command.PublicationRootOfLength(PublicationRootBudget.MaxLength);
+                Assert.Equal(PublicationRootBudget.MaxLength, root.Length);
+                environment["MEGA_PUBLICATION_ROOT"] = root;
+                AssertLiveAcceptedWithoutPeer(command, environment, "endpoint-budget-" + Guid.NewGuid().ToString("N"), "1", "1");
+            });
+        }
+
+        // [Constraint] The read modes admit a physical publication root above the writer staging budget. A real nested
+        //   file establishes readable storage here; the publication owner's record case proves its bundle format.
+        [Fact]
+        public void ReadOnlyModes_AdmitAHealthyPublicationRoot_AboveThePublicationPathBudget()
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string root = command.PublicationRootOfLength(120);
+                string folder = Path.Combine(root, new string('b', 60), new string('c', 50));
+                Directory.CreateDirectory(folder);
+                string file = Path.Combine(folder, new string('d', 250 - folder.Length - 1));
+                Assert.Equal(250, file.Length);
+                File.WriteAllBytes(file, new byte[] { 1, 2, 3 });
+                Assert.Equal(new byte[] { 1, 2, 3 }, File.ReadAllBytes(file));
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                environment["MEGA_PUBLICATION_ROOT"] = root;
+                string report = Path.Combine(command.Root, "read-only-long-root.txt");
+                CommandRun wait = command.Run(environment, RefusalBoundMs, "--mega-final-wait", "--empty", "--timeout-seconds", "0", "--poll-ms", "50", "--report-file", report);
+                Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess && wait.Launch.ExitCode == 0, wait.Describe());
+                Assert.DoesNotContain("mega: refused:", wait.Output);
+                Assert.Contains("exit: Ready (0)", File.ReadAllText(report));
+                CommandRun locate = command.Run(environment, RefusalBoundMs, "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
+                Assert.True(locate.Launch.NormalCompletion && locate.Launch.SingleProcess && locate.Launch.ExitCode == 0, locate.Describe());
+                Assert.DoesNotContain("mega: refused:", locate.Output);
+                Assert.Contains("items: 0", locate.Output);
+                Assert.True(File.Exists(file));
+            });
         }
 
         // [Constraint] Real live composition with no FitSharp peer: StartServing's Accept ends at the exchange budget,
@@ -247,13 +316,13 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void LiveHost_ExitsOneAfterOwnedRetirement_WhenNoAuthenticatedPeerArrivesWithinTheExchangeBudget()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 CommandRun run = AssertLiveAcceptedWithoutPeer(command, command.CompleteEnvironment(), "endpoint-live-" + Guid.NewGuid().ToString("N"), "2147483647", "3155378975999999999");
                 Assert.Contains("live host serving answer", run.Output);
                 Assert.DoesNotContain("serving answer Serving", run.Output);
                 Assert.True(run.Launch.ElapsedMs >= 1500, run.Describe());
-            }
+            });
         }
 
         // [Constraint] The shipping final wait applies IFinalWait's empty-selection rule (0), writes a new report,
@@ -261,7 +330,7 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void FinalWait_WritesANewReportAndRefusesToOverwriteIt_WhenTheSelectionIsExplicitlyEmpty()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 string report = Path.Combine(command.Root, "final wait report.txt");
                 CommandRun first = command.Run(command.CompleteEnvironment(), RefusalBoundMs, "--mega-final-wait", "--empty", "--timeout-seconds", "0", "--poll-ms", "50", "--report-file", report);
@@ -272,7 +341,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(second.Launch.NormalCompletion && second.Launch.ExitCode == 2, second.Describe());
                 Assert.Contains("report not written: AlreadyExists", second.Output);
                 Assert.Equal(written, File.ReadAllBytes(report));
-            }
+            });
         }
 
         // [Constraint] The final wait reads no read budget: its request carries only its own overall timeout and poll,
@@ -280,7 +349,7 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void FinalWait_RunsToItsReport_WhenTheOperatorReadBudgetIsNotConfigured()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 string report = Path.Combine(command.Root, "no-read-budget.txt");
                 Dictionary<string, string> environment = command.CompleteEnvironment();
@@ -289,7 +358,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess && run.Launch.ExitCode == 0, run.Describe());
                 Assert.DoesNotContain("mega: refused:", run.Output);
                 Assert.Contains("exit: Ready (0)", File.ReadAllText(report));
-            }
+            });
         }
 
         // [Constraint] IFinalWait: a selected binding a complete clean catalog traversal does not list is NotIndexed,
@@ -297,7 +366,7 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void FinalWait_ReportsNotIndexedAndExits2_WhenTheSelectedBindingIsNotInTheCatalog()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 string report = Path.Combine(command.Root, "not-indexed.txt");
                 CommandRun run = command.Run(command.CompleteEnvironment(), RefusalBoundMs, "--mega-final-wait", "--report-file", report, "--execution", "execution-1", "activation-1", "--timeout-seconds", "10", "--poll-ms", "50");
@@ -307,7 +376,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("exit: InvalidOrReportFailure (2)", text);
                 Assert.Contains("execution execution-1 activation activation-1", text);
                 Assert.Contains("readiness: NotIndexed", text);
-            }
+            });
         }
 
         private static void AssertRefused(ShippingRuntimeCommand command, IDictionary<string, string> environment, string reason, params string[] arguments)

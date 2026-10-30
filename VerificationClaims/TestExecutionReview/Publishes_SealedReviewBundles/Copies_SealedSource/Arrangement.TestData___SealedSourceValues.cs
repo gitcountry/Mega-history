@@ -61,7 +61,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             var command = new CommandReference(ExecutionId, "admission-1", 4);
             var session = new ObservedSession("session-1", 2);
             var meaning = new ProtectedCommandMeaning("authored-1", 9, CommandIntent.WaitCondition, "wait", "#target", null, "session-1", "input-digest",
-                WaitIntent.Verification, "page", ImmutableArray.Create("f1", null, ""), null, TimeSpan.FromSeconds(30), "settings");
+                WaitIntent.Verification, "page", ImmutableArray.Create("f1", null, ""), null, TimeSpan.FromSeconds(30), "settings", new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty));
             var cells = ImmutableArray.Create(new ComparisonCell(1, "col", "exp", Disposition.Absent, null, "matcher", true), null);
             var observations = new CommandObservations("provider-code", ImmutableArray.Create(new CommandDetail("d1", null, "stage", Disposition.Unavailable, Time(3), cells)),
                 ImmutableArray.Create(new ResultDiagnostic("kind", "message \uDC00", 5, null)), DiagnosticsCollection.Interrupted,

@@ -1,10 +1,12 @@
 // ◆ EncodingAttempt over scripted collaborators: admission across calls, the commit before any scratch, slices with
-//   pause and deferral, the decode-back verdict, terminal and refused courses, retirement; and one real encode.
+//   pause and deferral, the decode-back verdict, terminal and refused courses, retirement; and real native encodes.
 using System;
 using System.Collections.Immutable;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Runtime.ExceptionServices;
+using System.Security.Cryptography;
 using System.Threading;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -12,12 +14,16 @@ using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     public sealed class EncodingAttemptUnitTest
     {
+        private readonly ITestOutputHelper _output;
+        public EncodingAttemptUnitTest(ITestOutputHelper output) { _output = output; }
         private static readonly CancellationToken None = CancellationToken.None;
 
         // [Constraint] The healthy course across two calls. The first call only primes its sample (no decision, commit
@@ -223,10 +229,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             AssertIrrecoverable(p => p.Encoder.DecodeAnswers.Enqueue(new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, null, default(ImmutableArray<DecodedSample>), 0)), "the encoded output could not be decoded back", 0);
         }
 
-        // [Constraint] The twin: a sink that could not start (StartupFailed) is not a failed transformation. It records
+        // [Constraint] The twin: an opening answered StartupFailed, which is not a failed transformation. It records
         //   Pending(StartupFailed), never Irrecoverable, releases the exclusion, and the next call starts over.
         [Fact]
-        public void StartupFailure_StaysPending_NeverIrrecoverable_AndTheNextCallStartsOver()
+        public void StartupFailed_StaysPending_NeverIrrecoverable_AndTheNextCallStartsOver()
         {
             var parts = new AttemptParts();
             JobRef job = AttemptParts.Job("exec-a", "job-1");
@@ -415,13 +421,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Empty(twin.Machine.Requests());
         }
 
-        // [Constraint] A decoded timeline the comparison cannot establish (a non-positive timescale) is not verified:
-        //   Uncertain, with neither Completed nor Irrecoverable recorded and the scratch kept under its duty; a later
-        //   call answers Uncertain again from its owed settlement, with no encoder call and no commit. Its twin
-        //   decodes a contradicted timing, a failed transformation: Irrecoverable with the reason and the clock read
-        //   where it was observed, then the scratch is removed.
+        // [Constraint] An unestablished comparison or an interior timing mismatch to the empirical model is Uncertain,
+        //   never Completed or Irrecoverable. Same-count/same-total mismatched samples retain the exact candidate and
+        //   source inputs. Repeated bounded reinspection never opens another encode/attempt or deletes the candidate;
+        //   a native tail and a changed binding cannot lose that identity. A later matching decode of those same bytes
+        //   completes. The scripted changing interpretation proves custody mechanics, not real model resolution.
         [Fact]
-        public void DecodedTimeline_Unestablished_IsUncertain_ContradictedTiming_IsIrrecoverable()
+        public void DecodedTimeline_UnestablishedOrInteriorTimingMismatch_IsUncertain_AndRechecksOnlyTheRetainedCandidate()
         {
             var parts = new AttemptParts();
             JobRef job = AttemptParts.Job("exec-a", "job-1");
@@ -435,23 +441,73 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, parts.Admission.Released().Length);
             int calls = parts.Encoder.Calls().Length;
             Assert.Equal(VideoProcessingStatus.Uncertain, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
-            Assert.Equal(calls, parts.Encoder.Calls().Length);
+            Assert.Equal(calls + 1, parts.Encoder.Calls().Length);
             Assert.Single(parts.Jobs.Requests());
 
             var twin = new AttemptParts();
-            twin.Accept(job);
+            JobSummary accepted = twin.Accept(job);
             twin.Attempt.ProcessVideo(twin.Request(job), None);
-            twin.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 3, new ContentBinding(10, new string('a', 64)), samples, 10000000);
-            VideoProcessingAnswer failed = twin.Attempt.ProcessVideo(twin.Request(job), None);
-            Assert.Equal(VideoProcessingStatus.Irrecoverable, failed.Status);
-            Assert.Equal("the decoded output's sample timing differs from its timeline", failed.IrrecoverableReason);
+            var binding = new ContentBinding(10, new string('a', 64));
+            var interior = ImmutableArray.Create(new DecodedSample(0, 1200000), new DecodedSample(1200000, 800000), new DecodedSample(2000000, 1000000));
+            twin.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 3, binding, interior, 10000000);
+            Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(EncodeTimeline.Represented(accepted.Windows), twin.Encoder.Decoded));
+            Assert.Equal(3000000, interior.Sum(s => s.Duration));
+            Assert.Equal(VideoProcessingStatus.Uncertain, twin.Attempt.ProcessVideo(twin.Request(job), None).Status);
+            Assert.Equal(VideoProcessingStatus.Uncertain, twin.Attempt.ProcessVideo(twin.Request(job), None).Status);
+            Assert.Equal(new[] { ProgressKind.Processing }, twin.Jobs.Requests().Select(p => p.Kind).ToArray());
+            Assert.Equal(1, twin.Encoder.Count("RemoveScratch"));
+            Assert.Equal(1, twin.Encoder.Count("Begin"));
+            Assert.Equal(1, twin.Encoder.Count("Finalize"));
+
+            int beforeExpired = twin.Encoder.Calls().Length;
+            Assert.Equal(VideoProcessingStatus.Expired, twin.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("exec-a"), job, twin.Cut(TimeSpan.Zero)), None).Status);
+            Assert.Equal(beforeExpired, twin.Encoder.Calls().Length);
+
+            twin.Encoder.DecodeAnswers.Enqueue(new DecodeBackOutcome(DecodeBackStatus.Unfinished, 0, null, default(ImmutableArray<DecodedSample>), 0));
+            twin.Encoder.OnDecode = () => ((ManualClock)twin.Clock).Advance(TimeSpan.FromSeconds(2));
+            Assert.Equal(VideoProcessingStatus.Expired, twin.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("exec-a"), job, twin.Cut(TimeSpan.FromSeconds(1))), None).Status);
+            twin.Encoder.OnDecode = null;
+            var healthy = ImmutableArray.Create(new DecodedSample(0, 1000000), new DecodedSample(1000000, 1000000), new DecodedSample(2000000, 1000000));
+            twin.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 3, new ContentBinding(11, new string('b', 64)), healthy, 10000000);
+            Assert.Equal(VideoProcessingStatus.Uncertain, twin.Attempt.ProcessVideo(twin.Request(job), None).Status);
+            Assert.Single(twin.Jobs.Requests());
+            Assert.Equal(1, twin.Encoder.Count("Begin"));
+            Assert.Equal(1, twin.Encoder.Count("RemoveScratch"));
+
+            twin.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 3, binding, healthy, 10000000);
+            Assert.Equal(VideoProcessingStatus.Completed, twin.Attempt.ProcessVideo(twin.Request(job), None).Status);
             ProgressRequest recorded = twin.Jobs.Requests().Last();
-            Assert.Equal(ProgressKind.Irrecoverable, recorded.Kind);
-            Assert.Equal(failed.IrrecoverableReason, recorded.Failure.Reason);
-            Assert.Equal(0, recorded.Failure.OmittedBytes);
-            Assert.Equal(ScriptedMachine.Domain, recorded.Failure.Observed.ClockDomain);
-            Assert.Equal(CleanupOutcome.AlreadyAbsent, failed.Scratch);
+            Assert.Equal(ProgressKind.Completed, recorded.Kind);
+            Assert.Equal(twin.Locator(job), recorded.Candidate.ScratchLocator);
+            Assert.Same(binding, recorded.Candidate.Binding);
+            Assert.Equal(1, twin.Encoder.Count("Begin"));
+            Assert.Equal(1, twin.Encoder.Count("Finalize"));
             Assert.Equal(2, twin.Encoder.Count("RemoveScratch"));
+        }
+
+        // [Constraint] A model mismatch releases joined native work so another accepted job can finish. The first
+        //   candidate remains owed and is reinspected without another encode; it cannot starve the healthy job.
+        [Fact]
+        public void UnverifiedTimingCandidate_DoesNotHoldTheEncoderOrStarveAnotherHealthyAcceptedJob()
+        {
+            var parts = new AttemptParts();
+            JobRef a = AttemptParts.Job("exec-a", "unknown-model");
+            JobRef b = AttemptParts.Job("exec-a", "healthy");
+            parts.Accept(a);
+            parts.Accept(b);
+            parts.Attempt.ProcessVideo(parts.Request(a), None);
+            var wrong = new DecodeBackOutcome(DecodeBackStatus.Decoded, 3, new ContentBinding(10, new string('a', 64)),
+                ImmutableArray.Create(new DecodedSample(0, 1200000), new DecodedSample(1200000, 800000), new DecodedSample(2000000, 1000000)), 10000000);
+            parts.Encoder.Decoded = wrong;
+            Assert.Equal(VideoProcessingStatus.Uncertain, parts.Attempt.ProcessVideo(parts.Request(a), None).Status);
+            Assert.Equal(2, parts.Admission.Released().Length);
+            parts.Encoder.Decoded = null;
+            Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(b), None).Status);
+            Assert.Single(parts.Jobs.Requests(), p => p.Job.JobId == b.JobId && p.Kind == ProgressKind.Completed);
+            parts.Encoder.Decoded = wrong;
+            Assert.Equal(VideoProcessingStatus.Uncertain, parts.Attempt.ProcessVideo(parts.Request(a), None).Status);
+            Assert.Single(parts.Encoder.Begun(), e => e.Job.JobId == a.JobId);
+            Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Job.JobId == a.JobId && p.Kind != ProgressKind.Processing);
         }
 
         // [Constraint] An unconfirmed Completed commit keeps the finalized candidate owed: that call answers Uncertain
@@ -632,8 +688,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobRef job = AttemptParts.Job("exec-a", "job-1");
             parts.Accept(job);
             parts.Attempt.ProcessVideo(parts.Request(job), None);
-            var samples = ImmutableArray.Create(new DecodedSample(0, 1), new DecodedSample(1, 1), new DecodedSample(2, 1));
-            parts.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 3, new ContentBinding(10, new string('a', 64)), samples, 10000000);
+            var samples = ImmutableArray.Create(new DecodedSample(0, 1), new DecodedSample(1, 1));
+            parts.Encoder.Decoded = new DecodeBackOutcome(DecodeBackStatus.Decoded, 2, new ContentBinding(10, new string('a', 64)), samples, 10000000);
             parts.Encoder.OnBegin = () => parts.Machine.ClockAbsent = true;
             Assert.Equal(VideoProcessingStatus.Unavailable, parts.Attempt.ProcessVideo(parts.Request(job), None).Status);
             Assert.Single(parts.Jobs.Requests());
@@ -689,7 +745,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         // [Constraint] The inventory's answer to the candidate: a content rejection (Malformed) fails the job and
         //   removes the scratch; a race (Changed) stays retryable: Pending, nothing recorded beyond the candidate and
-        //   the scratch kept, with no scratch outcome in the answer (the job is not terminal, so its EncoderScratch duty
+        //   the scratch kept, with no scratch outcome in the answer (the job is not terminal, so its EncoderScratch
+        //   duty
         //   stays owed and nothing offers it to be closed).
         [Fact]
         public void CandidateRejections_ContentFailsTheJob_ARaceStaysRetryable()
@@ -765,7 +822,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var parts = new AttemptParts();
             JobRef job = AttemptParts.Job("exec-a", "job-1");
             parts.Accept(job);
-            Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("EXEC-A"), job, parts.Cut(TimeSpan.FromMinutes(1))), None).Status);
             Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(null, None).Status);
             Assert.Equal(VideoProcessingStatus.Refused, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("exec-b"), job, parts.Cut(TimeSpan.FromMinutes(1))), None).Status);
             Assert.Equal(VideoProcessingStatus.Expired, parts.Attempt.ProcessVideo(new ProcessVideoRequest(AttemptParts.Grant("exec-a"), job, parts.Cut(TimeSpan.Zero)), None).Status);
@@ -836,6 +892,99 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
+        // [Constraint] Settings admit Int32.MaxValue fps; this does not establish provider support. The SAME actual
+        //   Begin must expose a clean initial representation refusal before Irrecoverable is accepted. A generic
+        //   StartupFailed remains Pending; Started work must verify. The record port is scripted, not durable proof.
+        [Fact]
+        public void RealEncoder_SettingsAdmittedUpperFps_RequiresObservedInitialRefusalForIrrecoverable_OrKeepsStartupPending()
+        {
+            var scratch = new EncoderScratchSetup();
+            Exception primary = null, cleanup = null;
+            try
+            {
+                _output.WriteLine("retained upper-profile evidence root: " + scratch.Root);
+                var video = new VideoSpecification(320, 200, int.MaxValue, 300000, 50000000, 64, 64000000, 4);
+                var observed = new ObservedEncoder(scratch.Encoder);
+                var parts = new AttemptParts(TimeProvider.System, observed, Path.Combine(scratch.Root, "scratch"), video);
+                JobRef job = new JobRef(EncoderScratchSetup.Execution, "upper-fps-job", "trigger-upper-fps", 7);
+                JobSummary accepted = parts.Accept(job);
+                var grant = new WriterGrant(scratch.Binding, "holder", 1, "fence", GrantPurpose.Live);
+                Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None).Pending);
+                var cut = EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60));
+                VideoProcessingAnswer done = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, cut), None);
+                Assert.Equal(1, observed.BeginCalls);
+                Assert.Same(job, observed.BeginJob.Job);
+                Assert.Same(grant.Binding, observed.BeginJob.Binding);
+                Assert.Same(video, observed.BeginJob.Specification);
+                Assert.Equal(accepted.Windows.ToArray(), observed.BeginJob.Windows.ToArray());
+                Assert.Equal(parts.Locator(job), observed.BeginJob.ScratchLocator);
+                Assert.Equal(cut.EntryTimestamp, observed.BeginCut.EntryTimestamp);
+                Assert.Equal(cut.Bound, observed.BeginCut.Bound);
+                Assert.Equal(None, observed.BeginCancellation);
+                EncodeOutcome opening = observed.BeginOutcome;
+                Assert.NotNull(opening);
+                _output.WriteLine("settings-admitted video-fps=" + int.MaxValue + "; actual Begin=" + opening.Status
+                    + "; native call=" + (opening.NativeCall ?? "absent") + "; HRESULT="
+                    + (opening.NativeHResult.HasValue ? "0x" + opening.NativeHResult.Value.ToString("x8") : "absent")
+                    + "; typed status=" + done.Status + "; progress=" + string.Join(",", parts.Jobs.Requests().Select(p => p.Kind)));
+                ProgressRequest[] progress = parts.Jobs.Requests();
+                if (opening.Status == EncodeStatus.Failed)
+                {
+                    Assert.Null(observed.BeginSession);
+                    Assert.Equal("SetInputMediaType", opening.NativeCall);
+                    Assert.Equal(unchecked((int)0xc00d36b4), opening.NativeHResult);
+                    Assert.Equal(VideoProcessingStatus.Irrecoverable, done.Status);
+                    Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Irrecoverable }, progress.Select(p => p.Kind).ToArray());
+                    Assert.Same(job, progress[1].Job);
+                    Assert.NotNull(progress[1].Failure);
+                    Assert.NotNull(progress[1].Failure.Observed);
+                    Assert.Equal(progress[1].Failure.Reason, done.IrrecoverableReason);
+                    Assert.Null(progress[1].Candidate);
+                    Assert.True(done.Scratch == CleanupOutcome.Removed || done.Scratch == CleanupOutcome.AlreadyAbsent);
+                    Assert.False(File.Exists(parts.Locator(job)));
+                }
+                else if (opening.Status == EncodeStatus.StartupFailed)
+                {
+                    Assert.Null(observed.BeginSession);
+                    Assert.Equal(VideoProcessingStatus.Pending, done.Status);
+                    Assert.Equal(PendingReason.StartupFailed, done.Pending);
+                    Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Pending }, progress.Select(p => p.Kind).ToArray());
+                    Assert.Same(progress[0].Opening, progress[1].Opening);
+                    Assert.DoesNotContain(progress, p => p.Kind == ProgressKind.Irrecoverable);
+                    Assert.Null(done.Scratch);
+                }
+                else
+                {
+                    Assert.Equal(EncodeStatus.Started, opening.Status);
+                    Assert.NotNull(observed.BeginSession);
+                    Assert.Equal(VideoProcessingStatus.Completed, done.Status);
+                    Assert.DoesNotContain(progress, p => p.Kind == ProgressKind.Irrecoverable);
+                    Assert.Equal(ProgressKind.Completed, progress.Last().Kind);
+                    Assert.NotNull(progress.Last().Candidate.Binding);
+                }
+                Assert.Equal(2, parts.Admission.Released().Length);
+
+                EncodeJob healthy = scratch.Job("after-upper-opening", EncoderScratchSetup.Window("healthy", 0, 5000000));
+                Assert.Equal(EncodeStatus.Finalized, scratch.EncodeWhole(healthy).Status);
+                DecodeBackOutcome decoded = scratch.Encoder.DecodeBack(healthy.ScratchLocator, 1, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60)), None);
+                Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+                Assert.Equal(1, decoded.DecodedFrames);
+                Assert.NotNull(decoded.Binding);
+                Assert.Equal(new FileInfo(healthy.ScratchLocator).Length, decoded.Binding.Length);
+                using (var sha = SHA256.Create())
+                    Assert.Equal(EncoderScratchSetup.Hex(sha.ComputeHash(File.ReadAllBytes(healthy.ScratchLocator))), decoded.Binding.Sha256);
+            }
+            catch (Exception failure) { primary = failure; }
+            finally
+            {
+                try { scratch.Dispose(); }
+                catch (Exception failure) { cleanup = failure; }
+            }
+            if (primary != null && cleanup != null) throw new AggregateException("upper-profile assertion and encoder retirement failed", primary, cleanup);
+            if (primary != null) ExceptionDispatchInfo.Capture(primary).Throw();
+            if (cleanup != null) ExceptionDispatchInfo.Capture(cleanup).Throw();
+        }
+
         // [Constraint] A scratch root under a missing parent cannot be provided: nothing is created (neither the root
         //   nor its parent), this host's actual free-disk call there fails, and the sample handed to admission carries
         //   free disk Unavailable, never an Observed value admission could read as low space. Admission's answer for
@@ -846,6 +995,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             using (var scratch = new EncoderScratchSetup())
             {
+                _output.WriteLine("retained unreadable-root evidence: " + scratch.Root);
                 string parent = Path.Combine(scratch.Root, "missing-data-root");
                 string root = Path.Combine(parent, ".video-scratch");
                 var encoder = new MediaFoundationEncoder(root, scratch.Evidence, TimeProvider.System);

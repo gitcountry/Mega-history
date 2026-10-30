@@ -8,7 +8,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   grammar and this fixed key order: execution, admission, meaning, classification, started, admission-revision,
     //   issuance, result, uncertainty, fact-observations, soft-failures. The keys started, effect-started and
     //   observed (in the fact, details, diagnostics, polls and observations) hold a time, and no other key does.
-    //   ProtectedInputDigest is not printed; it digests the protected input values.
+    //   Meaning text version 2 carries the actual requested ReadSelection. Prior stored meanings print
+    //   UNESTABLISHED; None is an explicit kind, never a fill for historical absence. Input digests are not printed.
     internal static class CommandFactText
     {
         internal static string Format(CommandFact fact)
@@ -26,10 +27,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static string Meaning(ProtectedCommandMeaning meaning)
         {
             if (meaning == null) return "none";
-            return "( authored-id " + FactValueText.Quote(meaning.AuthoredId) + " row " + FactValueText.Number(meaning.Row) + " intent " + meaning.Intent + " command " + FactValueText.Quote(meaning.OriginalCommand) +
+            return "( version 2 authored-id " + FactValueText.Quote(meaning.AuthoredId) + " row " + FactValueText.Number(meaning.Row) + " intent " + meaning.Intent + " command " + FactValueText.Quote(meaning.OriginalCommand) +
                 " target " + FactValueText.Quote(meaning.OriginalTarget) + " group " + FactValueText.Quote(meaning.Group) + " page " + FactValueText.Quote(meaning.Page) + " fields " + Strings(meaning.OriginalFields) +
                 " session " + FactValueText.Quote(meaning.SessionId) + " wait " + meaning.WaitIntent + " row-key " + FactValueText.Quote(meaning.CollectionRowKey) +
+                " read-selection " + Selection(meaning.ReadSelection) +
                 " timeout-ticks " + FactValueText.Number(meaning.EffectiveTimeout.Ticks) + " timeout-source " + FactValueText.Quote(meaning.TimeoutSource) + " )";
+        }
+
+        private static string Selection(BrowserReadSelection value)
+        {
+            if (value == null) return "UNESTABLISHED";
+            return "( kind " + value.Kind + " key-column " + FactValueText.Quote(value.KeyColumn)
+                + " row-key " + FactValueText.Quote(value.RowKey) + " columns " + Strings(value.Columns) + " )";
         }
 
         private static string Issuance(EffectIssuance issuance)

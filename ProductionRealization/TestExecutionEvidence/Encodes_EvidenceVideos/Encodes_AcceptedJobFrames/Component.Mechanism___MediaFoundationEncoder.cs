@@ -1,7 +1,8 @@
-// ◆ Media Foundation H.264 sink writer and source reader, GDI+ decoding into a managed BGRA staging buffer then
-//   the native NV12 samples, and MPEG-4 timing read-back, on one owner thread: owns its call protocol, the scratch
-//   files, painting what FrameDisclosure decides and the mapping of frame reads to faults.
+// ◆ Media Foundation H.264 sink writing, source reading, GDI+ to NV12, and MPEG-4 timing on one owner thread;
+//   owns scratch files, FrameDisclosure painting and frame-read fault mapping. Scratch-root provision and removal
+//   run on the caller separately from that thread.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -20,16 +21,16 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     // [Constraint] Owner thread protocol (IEncoder's native owner thread): every Media Foundation call of this
-    //   instance runs on its one dedicated MTA thread, started by the first admitted call; MFStartup there before the
+    //   instance runs on one dedicated MTA thread, started while preparing the first native call; MFStartup precedes
     //   first native object, MFShutdown there at retirement. One call acts at a time. A caller waits on its own cut,
     //   elapsed first: if the cut or token ended before submission nothing is submitted (Expired); if it lapses while
     //   the call acts, or the call's reply comes after it, the caller gets Unfinished and the call is never cancelled
     //   (a slice or decode stops at its own next check of that cut; an Open or Finalize runs to its end). Every
-    //   operation is idempotent on the owner's state, so a later call for the same key (Key: the exact binding and
-    //   JobRef for a session, the locator for DecodeBack) resumes: it waits for the acting call and then answers from
-    //   the state that call left (the same live session, the stored finalization). A call for another key while one
-    //   acts or is queued, or while another key's session is live, is Busy. After Retire begins, every new call is
-    //   Busy.
+    //   operation retains its owner state: session keys fold only execution spelling, decode keys use the locator.
+    //   An opening keeps its exact Work/result and partial owner through late waits; an admitted matching return
+    //   consumes only clean fact delivery. Partial cleanup failure stays owned and observable as an escaped failure.
+    //   Another key is Busy while work/session is held. Retirement or uncertain cleanup closes new native admission;
+    //   observing an already retained failure admits no native work. Caller storage operations remain separate.
     // [Constraint] Presentation: one MP4 sample per EncodeTimeline interval, in order, submitted with its exact time
     //   and duration (100 ns, the persisted unit) on a contiguous timeline from zero (the container then quantizes as
     //   EncodeTimeline.Compare states); each sample shows the image or card and the bands FrameDisclosure decides,
@@ -47,10 +48,27 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private Thread _thread;
         private Work _queued;
         private Work _acting;
+        private Work _teardown;
+        private Work _opening;
+        private SinkWriterSession _openingOwner;
         private SinkWriterSession _live;
         private bool _retiring;
         private bool _tornDown;
         private bool _started;
+        private string _decodePath;
+        private FileStream _decodeFile;
+        private SHA256Managed _decodeHash;
+        private IMFSourceReader _decodeReader;
+        private IMFMediaType _decodeType;
+        private IMFSample _decodeSample;
+        private Exception _decodePrimary;
+        private bool _decodeReleaseBatchDone, _decodeSampleReleaseFailed;
+        private readonly List<Exception> _decodeCleanup = new List<Exception>(5);
+
+        private bool DecodeResourcesOwned
+        {
+            get { return _decodeCleanup.Count != 0 || _decodeFile != null || _decodeHash != null || _decodeReader != null || _decodeType != null || _decodeSample != null; }
+        }
 
         // [Constraint] Frame bytes come through the evidence read the Adapter is given; it reads only the references in
         //   the job.
@@ -61,24 +79,71 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             _time = time;
         }
 
-        public EncodeStatus Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session)
+        // [Constraint] One opening Work retains its exact owner/result until an admitted delivery. Waiters recheck
+        //   that reference after every wait; a consumed/replaced Work is Busy, never a new implicit opening. A
+        //   partial owner's escaped failure stays observable without admitting work or replaying cleanup.
+        public EncodeOutcome Begin(EncodeJob job, MonotonicCut cut, CancellationToken cancellation, out IEncodeSession session)
         {
             session = null;
-            if (job == null || job.Job == null || job.Specification == null || !UnderRoot(job.ScratchLocator) || !Bound(job)) return Before(cut, cancellation, EncodeStatus.Failed);
+            if (job == null || job.Job == null || job.Specification == null || !UnderRoot(job.ScratchLocator) || !Bound(job)) return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Failed), null, null, null, null);
             ImmutableArray<TimelineInterval> timeline = EncodeTimeline.Represented(job.Windows);
-            if (timeline.IsDefault || timeline.Length == 0 || !Encodable(job.Specification, job.Capture)) return Before(cut, cancellation, EncodeStatus.Failed);
+            if (timeline.IsDefault || timeline.Length == 0 || !Encodable(job.Specification, job.Capture)) return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Failed), job.ScratchLocator, null, null, null);
             string key = Key(job);
-            var created = new SinkWriterSession(this, job, key, timeline);
-            EncodeStatus refused;
-            object result = Run(key, job.Job, created.Path, cut, cancellation, created.Open, out refused);
-            if (result == null) return refused;
-            EncodeStatus answered = After(cut, cancellation, (EncodeStatus)result);
-            if (answered != EncodeStatus.Started) return answered;
             lock (_gate)
             {
-                session = _live != null && _live.Key == key ? _live : null;
+                while (_opening == null)
+                {
+                    if (_retiring || _tornDown) return OpeningAnswer(EncodeStatus.Busy, job.ScratchLocator, null);
+                    Work other = _acting ?? _queued;
+                    if (other != null)
+                    {
+                        if (other.Key != key) return OpeningAnswer(EncodeStatus.Busy, job.ScratchLocator, null);
+                        if (!WaitTurn(cut, cancellation)) return OpeningAnswer(EncodeStatus.Unfinished, job.ScratchLocator, null);
+                        continue;
+                    }
+                    if (_live != null && _live.Key != key) return OpeningAnswer(EncodeStatus.Busy, job.ScratchLocator, null);
+                    if (!Admitted(cut, cancellation)) return OpeningAnswer(EncodeStatus.Expired, job.ScratchLocator, null);
+                    var created = new SinkWriterSession(this, job, key, timeline);
+                    var admitted = new Work(key, job.Job, created.Path, created.Open);
+                    EnsureThread();
+                    if (!Admitted(cut, cancellation)) return OpeningAnswer(EncodeStatus.Expired, job.ScratchLocator, null);
+                    _openingOwner = created;
+                    _opening = _queued = admitted;
+                    Monitor.PulseAll(_gate);
+                }
+                Work work = _opening;
+                if (work.Key != key || _tornDown || (_retiring && !(work.Failure != null && _openingOwner.HasResources))) return OpeningAnswer(EncodeStatus.Busy, job.ScratchLocator, null);
+                while (!work.Done)
+                {
+                    bool waiting = WaitTurn(cut, cancellation);
+                    if (!ReferenceEquals(_opening, work)) return OpeningAnswer(EncodeStatus.Busy, job.ScratchLocator, null);
+                    if (!waiting && !work.Done) return OpeningAnswer(EncodeStatus.Unfinished, work.Path, null);
+                }
+                if (!ReferenceEquals(_opening, work) || _tornDown || (_retiring && !(work.Failure != null && _openingOwner.HasResources))) return OpeningAnswer(EncodeStatus.Busy, job.ScratchLocator, null);
+                EncodeOutcome result = work.Result as EncodeOutcome;
+                if (!Admitted(cut, cancellation)) return OpeningAnswer(EncodeStatus.Unfinished, work.Path, result ?? _openingOwner.PrimaryOpening);
+                if (work.Failure != null)
+                {
+                    if (!_openingOwner.HasResources) { _opening = null; _openingOwner = null; }
+                    throw new InvalidOperationException("the encoder's opening call failed", work.Failure);
+                }
+                if (result.Status == EncodeStatus.Started)
+                {
+                    session = _live != null && _live.Key == key ? _live : null;
+                    if (session == null) result = OpeningAnswer(EncodeStatus.StartupFailed, work.Path, null);
+                }
+                _opening = null;
+                _openingOwner = null;
+                return result;
             }
-            return session != null ? answered : EncodeStatus.StartupFailed;
+        }
+
+        // [Constraint] This status projection keeps only this completed opening's immutable facts. A final admitted
+        //   return consumes the exact Work under the gate; no later After can turn that delivery into Unfinished.
+        private static EncodeOutcome OpeningAnswer(EncodeStatus status, string path, EncodeOutcome fact)
+        {
+            return new EncodeOutcome(status, path, fact == null ? null : fact.Failure,
+                fact == null ? null : fact.NativeCall, fact == null ? (int?)null : fact.NativeHResult);
         }
 
         public DecodeBackOutcome DecodeBack(string scratchLocator, int expectedFrames, MonotonicCut cut, CancellationToken cancellation)
@@ -94,12 +159,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
             var decoded = (DecodeBackOutcome)result;
             if (Admitted(cut, cancellation) && decoded.Status != DecodeBackStatus.Expired) return decoded;
-            return new DecodeBackOutcome(DecodeBackStatus.Unfinished, decoded.DecodedFrames, decoded.Binding, decoded.Samples, decoded.TimescaleHz);
+            return new DecodeBackOutcome(DecodeBackStatus.Unfinished, decoded.DecodedFrames, decoded.Binding, decoded.Samples, decoded.TimescaleHz, decoded.NativeCall, decoded.NativeHResult);
         }
 
         // [Constraint] Removed or AlreadyAbsent only when no file remains at the locator afterwards: Removed when this
         //   call deleted it, AlreadyAbsent when a not-found answer of a successful query came before any deletion.
-        //   Remaining while a live session or an acting or queued call may use it, when the cut ended first, or when the
+        //   Remaining while a live session or an acting or queued call may use it, when the cut ended first, or when
+        //   the
         //   file stays or its absence cannot be established (a denied or failed query never counts as absent).
         public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -110,6 +176,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (_live != null && string.Equals(_live.Path, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
                 if (_acting != null && string.Equals(_acting.Path, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
                 if (_queued != null && string.Equals(_queued.Path, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
+                if (_openingOwner != null && string.Equals(_openingOwner.Path, full, StringComparison.OrdinalIgnoreCase) && _openingOwner.HasResources) return CleanupOutcome.Remaining;
+                if (DecodeResourcesOwned && string.Equals(_decodePath, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
             }
             try
             {
@@ -123,17 +191,19 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        // [Constraint] The root must be a full path; its parent is the directory part of its full form. A refused or
-        //   failed query or creation leaves the root as it was.
+        // [Constraint] The root must be a full path. Only an established not-found query permits the nonrecursive
+        //   CreateDirectoryW call; it cannot recreate an ancestor removed between that query and creation. A failed
+        //   query remains unknown. The following disk sample, never this void call, establishes volume readability.
         public void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation)
         {
             if (string.IsNullOrEmpty(_scratchRoot) || !Path.IsPathRooted(_scratchRoot) || !Admitted(cut, cancellation)) return;
             try
             {
-                string root = Path.GetFullPath(_scratchRoot).TrimEnd('\\', '/');
-                string parent = Path.GetDirectoryName(root);
-                if (string.IsNullOrEmpty(parent) || Directory.Exists(root) || !Directory.Exists(parent)) return;
-                Directory.CreateDirectory(root);
+                string pathRoot = Path.GetPathRoot(_scratchRoot);
+                if (string.IsNullOrEmpty(pathRoot) || pathRoot.Length < 3) return;
+                string root = Path.GetFullPath(_scratchRoot);
+                if (root.Length > pathRoot.Length) root = root.TrimEnd('\\', '/');
+                if (Absent(root) && Admitted(cut, cancellation)) Native.CreateDirectoryW(root, IntPtr.Zero);
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException || failure is ArgumentException || failure is NotSupportedException || failure is System.Security.SecurityException)
             {
@@ -170,13 +240,18 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) != CutEnd.None) return RetireAnswer(cut, cancellation);
             lock (_gate)
             {
-                while (_acting != null || _queued != null)
+                while (_teardown == null && (_acting != null || _queued != null))
                 {
                     if (!WaitTurn(cut, cancellation)) return RetireAnswer(cut, cancellation);
                 }
-                teardown = new Work("retire", null, null, TearDown);
-                _queued = teardown;
-                Monitor.PulseAll(_gate);
+                if (_teardown == null)
+                {
+                    if (!Admitted(cut, cancellation)) return RetireAnswer(cut, cancellation);
+                    _teardown = new Work("retire", null, null, TearDown);
+                    _queued = _teardown;
+                    Monitor.PulseAll(_gate);
+                }
+                teardown = _teardown;
                 while (!teardown.Done)
                 {
                     if (!WaitTurn(cut, cancellation)) return RetireAnswer(cut, cancellation);
@@ -185,9 +260,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return RetireAnswer(cut, cancellation);
         }
 
-        // [Constraint] Retired only once the teardown ran on the owner thread; otherwise the acting call's job (or none
-        //   when only the teardown itself still acts) is Owed, and a cut that had already ended before anything acted
-        //   is Expired.
+        // [Constraint] Retired requires successful native-context teardown. One submitted teardown stays owned even
+        //   after an adverse result: its Work keeps the actual failure and later Retire calls never replay it. The
+        //   acting job (or none for teardown) is Owed; a cut ended before submission is Expired.
         private EncoderRetirement RetireAnswer(MonotonicCut cut, CancellationToken cancellation)
         {
             lock (_gate)
@@ -195,22 +270,38 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (_tornDown) return new EncoderRetirement(EncoderRetirementStatus.Retired, null);
                 if (_acting != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _acting.Job ?? (_live == null ? null : _live.Job.Job));
                 if (_live != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, _live.Job.Job);
+                if (_opening != null && (!_opening.Done || _openingOwner.HasResources)) return new EncoderRetirement(EncoderRetirementStatus.Owed, _opening.Job);
+                if (_teardown != null) return new EncoderRetirement(EncoderRetirementStatus.Owed, null);
             }
             return new EncoderRetirement(cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.Expired ? EncoderRetirementStatus.Expired : EncoderRetirementStatus.Owed, null);
         }
 
         private object TearDown()
         {
-            SinkWriterSession live;
+            SinkWriterSession live, opening;
             lock (_gate)
             {
                 live = _live;
+                opening = _openingOwner;
             }
-            if (live != null) live.Release();
-            if (_started) Native.MFShutdown();
+            var failures = new List<Exception>();
+            try { if (live != null) live.Release(); }
+            catch (Exception failure) { failures.Add(failure); }
+            try { if (opening != null && !ReferenceEquals(opening, live)) opening.Release(); }
+            catch (Exception failure) { failures.Add(failure); }
+            try { ReleaseDecodeResources(); }
+            catch (Exception failure) { failures.Add(failure); }
+            if (failures.Count != 0) throw new AggregateException("encoder owners retain unresolved cleanup", failures);
+            if (_started)
+            {
+                int shutdown = Native.MFShutdown();
+                if (shutdown != 0) throw new COMException("MFShutdown did not establish platform teardown", shutdown);
+            }
             lock (_gate)
             {
                 _live = null;
+                _opening = null;
+                _openingOwner = null;
                 _started = false;
                 _tornDown = true;
             }
@@ -255,8 +346,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 if (!Admitted(cut, cancellation)) return null;
                 var work = new Work(key, job, path, body);
-                _queued = work;
                 EnsureThread();
+                if (!Admitted(cut, cancellation)) return null;
+                _queued = work;
                 Monitor.PulseAll(_gate);
                 // [Constraint] A body that finished by the time the lapse is seen is returned (its caller answers it
                 //   Unfinished through After, keeping its facts), never dropped for a bare refusal.
@@ -287,12 +379,28 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.None;
         }
 
+        // [Constraint] Called under the gate, before publishing work. The sole starter configures a local candidate;
+        //   failure before Start cannot leave a reservation. A failed Start drops only a positively unstarted thread;
+        //   ambiguous ownership is retained and closes admission. No IsAlive snapshot proves absence or completion.
         private void EnsureThread()
         {
             if (_thread != null) return;
-            _thread = new Thread(OwnerLoop) { IsBackground = true, Name = "mega-media-foundation-encoder" };
-            _thread.SetApartmentState(ApartmentState.MTA);
-            _thread.Start();
+            var candidate = new Thread(OwnerLoop) { IsBackground = true, Name = "mega-media-foundation-encoder" };
+            candidate.SetApartmentState(ApartmentState.MTA);
+            try { candidate.Start(); }
+            catch
+            {
+                bool unstarted;
+                try { unstarted = (candidate.ThreadState & ThreadState.Unstarted) != 0; }
+                catch { unstarted = false; }
+                if (!unstarted)
+                {
+                    _thread = candidate;
+                    _retiring = true;
+                }
+                throw;
+            }
+            _thread = candidate;
         }
 
         private void OwnerLoop()
@@ -321,6 +429,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 {
                     work.Result = result;
                     work.Failure = failure;
+                    if (failure != null && ReferenceEquals(_opening, work) && _openingOwner.HasResources) _retiring = true;
+                    if (failure != null && (DecodeResourcesOwned || (_live != null && _live.CleanupUncertain))) _retiring = true;
                     work.Done = true;
                     _acting = null;
                     Monitor.PulseAll(_gate);
@@ -378,14 +488,23 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return specification.Width >= 2 && specification.Height >= 2 && specification.Width % 2 == 0 && specification.Height % 2 == 0 && (long)specification.Width * specification.Height * 4 <= int.MaxValue && specification.FramesPerSecond >= 1 && specification.TargetBitsPerSecond >= 1;
         }
 
-        // [Constraint] A session's key is the exact binding (root identity, execution, activation) and the exact JobRef
-        //   (execution, job, trigger, accepted revision): equal job ids under another binding or attempt are another
-        //   key. Each field is length-prefixed, so no field text can make two keys equal.
+        // [Constraint] A session key folds ASCII case only in the two execution identity fields. Root, activation,
+        //   job, trigger and accepted revision remain exact. Every field keeps its own length and null framing;
+        //   neither the serialized key nor a stored locator is case-folded.
         private static string Key(EncodeJob job)
         {
             ExecutionBinding binding = job.Binding;
             JobRef reference = job.Job;
-            return Length("job") + Length(binding.Root.Identity) + Length(binding.ExecutionId) + Length(binding.ActivationId) + Length(reference.ExecutionId) + Length(reference.JobId) + Length(reference.TriggerId) + Length(reference.AcceptedRevision.ToString(CultureInfo.InvariantCulture));
+            return Length("job") + Length(binding.Root.Identity) + Length(ExecutionKey(binding.ExecutionId)) + Length(binding.ActivationId) + Length(ExecutionKey(reference.ExecutionId)) + Length(reference.JobId) + Length(reference.TriggerId) + Length(reference.AcceptedRevision.ToString(CultureInfo.InvariantCulture));
+        }
+
+        private static string ExecutionKey(string identity)
+        {
+            if (identity == null) return null;
+            char[] text = identity.ToCharArray();
+            for (int i = 0; i < text.Length; i++)
+                if (text[i] >= 'a' && text[i] <= 'z') text[i] = (char)(text[i] - ('a' - 'A'));
+            return new string(text);
         }
 
         private static string Length(string field)
@@ -414,107 +533,143 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   materialized beyond a bound: the whole file is hashed in 1 MiB chunks (the binding is its length and
         //   SHA-256), only the top-level 'moov' box is read, and only when it is at most 1 MiB plus 64 bytes per
         //   counted sample; at most min(expectedFrames + 1, file length) samples are expanded or decoded, since every
-        //   sample occupies at least one byte. A file that cannot be read is Unavailable, a Media Foundation context
-        //   that cannot start is Unavailable (a provider fault, not a file fact), and a body stopped by the cut is
+        //   sample occupies at least one byte. A read/materialization/provider/resource failure is Unavailable,
+        //   never a synthetic zero-frame or Undecodable verdict. Positive supported-container contradictions remain
+        //   Undecodable. Actual partial cleanup stays owned; a body stopped by the cut is
         //   Expired here (the caller reports it Unfinished).
         private DecodeBackOutcome Decode(string full, int expectedFrames, MonotonicCut cut, CancellationToken cancellation)
         {
-            var unavailable = new DecodeBackOutcome(DecodeBackStatus.Unavailable, 0, null, default(ImmutableArray<DecodedSample>), 0);
-            var stopped = new DecodeBackOutcome(DecodeBackStatus.Expired, 0, null, default(ImmutableArray<DecodedSample>), 0);
-            ContentBinding binding;
-            byte[] moov;
-            int limit;
+            if (DecodeResourcesOwned) throw new InvalidOperationException("decode cleanup is still owned", _decodePrimary);
+            _decodePath = full;
+            _decodePrimary = null;
+            _decodeReleaseBatchDone = false;
+            ContentBinding binding = null;
+            byte[] moov = null;
+            int limit = 0;
+            bool limited = false;
             try
             {
-                using (var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read))
-                using (var sha = new SHA256Managed())
+                _decodeFile = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.Read);
+                _decodeHash = new SHA256Managed();
+                long length = _decodeFile.Length;
+                limit = (int)Math.Min(expectedFrames + 1L, Math.Max(length, 0));
+                var chunk = new byte[1 << 20];
+                while (true)
                 {
-                    long length = stream.Length;
-                    limit = (int)Math.Min(expectedFrames + 1L, Math.Max(length, 0));
-                    var chunk = new byte[1 << 20];
-                    while (true)
-                    {
-                        if (!Admitted(cut, cancellation)) return stopped;
-                        int read = stream.Read(chunk, 0, chunk.Length);
-                        if (read == 0) break;
-                        sha.TransformBlock(chunk, 0, read, null, 0);
-                    }
-                    sha.TransformFinalBlock(chunk, 0, 0);
-                    if (stream.Length != length) return unavailable;
-                    binding = new ContentBinding(length, Hex(sha.Hash));
-                    moov = Mp4Track.Moov(stream, length, (1L << 20) + 64L * limit);
+                    if (!Admitted(cut, cancellation)) return DecodeObservation(DecodeBackStatus.Expired, binding);
+                    int read = _decodeFile.Read(chunk, 0, chunk.Length);
+                    if (read == 0) break;
+                    _decodeHash.TransformBlock(chunk, 0, read, null, 0);
                 }
+                _decodeHash.TransformFinalBlock(chunk, 0, 0);
+                if (_decodeFile.Length != length) return DecodeObservation(DecodeBackStatus.Unavailable, null);
+                binding = new ContentBinding(length, Hex(_decodeHash.Hash));
+                moov = Mp4Track.Moov(_decodeFile, length, (1L << 20) + 64L * limit, out limited);
             }
-            catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
+            catch (Exception failure) { _decodePrimary = failure; }
+            finally { ReleaseDecodeResources(); }
+            if (_decodePrimary != null || limited) return DecodeObservation(DecodeBackStatus.Unavailable, binding);
+            Mp4Track track;
+            try { track = moov == null ? null : Mp4Track.Read(moov, limit); }
+            catch (OutOfMemoryException failure)
             {
-                return unavailable;
+                _decodePrimary = failure;
+                return DecodeObservation(DecodeBackStatus.Unavailable, binding);
             }
-            Mp4Track track = moov == null ? null : Mp4Track.Read(moov, limit);
-            if (track == null) return new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, binding, default(ImmutableArray<DecodedSample>), 0);
+            if (track == null) return DecodeObservation(DecodeBackStatus.Undecodable, binding);
             if (!Admitted(cut, cancellation)) return new DecodeBackOutcome(DecodeBackStatus.Expired, 0, binding, track.Samples, track.TimescaleHz);
+            int decoded = 0;
+            _decodeReleaseBatchDone = false;
             try
             {
                 StartContext();
-            }
-            catch (COMException)
-            {
-                return new DecodeBackOutcome(DecodeBackStatus.Unavailable, 0, binding, track.Samples, track.TimescaleHz);
-            }
-            int decoded;
-            try
-            {
                 decoded = CountDecoded(full, limit, cut, cancellation);
             }
-            catch (COMException)
-            {
-                return new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, binding, track.Samples, track.TimescaleHz);
-            }
+            catch (Exception failure) { if (_decodePrimary == null) _decodePrimary = failure; }
+            finally { ReleaseDecodeResources(); }
+            if (_decodePrimary != null) return DecodeObservation(DecodeBackStatus.Unavailable, binding);
             if (decoded < 0) return new DecodeBackOutcome(DecodeBackStatus.Expired, 0, binding, track.Samples, track.TimescaleHz);
             if (decoded > expectedFrames || track.Samples.Length > expectedFrames) return new DecodeBackOutcome(DecodeBackStatus.ExcessSamples, decoded, binding, track.Samples, track.TimescaleHz);
             return new DecodeBackOutcome(DecodeBackStatus.Decoded, decoded, binding, track.Samples, track.TimescaleHz);
         }
 
-        // [Constraint] -1 when the cut or token ended between samples (no further sample is requested).
+        // [Constraint] A native counting failure is no synthetic count or content verdict. The actual owner retains
+        //   each acquired reader/type/sample until release returns; primary and cleanup uncertainty stay separate.
         private int CountDecoded(string path, int limit, MonotonicCut cut, CancellationToken cancellation)
         {
-            IMFSourceReader reader = null;
-            IMFMediaType type = null;
-            try
+            Native.Check(Native.MFCreateSourceReaderFromURL(path, null, out _decodeReader), "MFCreateSourceReaderFromURL");
+            Native.Check(_decodeReader.SetStreamSelection(Native.AllStreams, false), "SetStreamSelection(all)");
+            Native.Check(_decodeReader.SetStreamSelection(Native.FirstVideoStream, true), "SetStreamSelection(video)");
+            Native.Check(Native.MFCreateMediaType(out _decodeType), "MFCreateMediaType");
+            Guid major = Native.MediaTypeVideo, subtype = Native.FormatNv12;
+            Guid majorKey = Native.MtMajorType, subtypeKey = Native.MtSubtype;
+            Native.Check(_decodeType.SetGUID(ref majorKey, ref major), "SetGUID(major)");
+            Native.Check(_decodeType.SetGUID(ref subtypeKey, ref subtype), "SetGUID(subtype)");
+            Native.Check(_decodeReader.SetCurrentMediaType(Native.FirstVideoStream, IntPtr.Zero, _decodeType), "SetCurrentMediaType");
+            int count = 0;
+            while (count < limit)
             {
-                Native.Check(Native.MFCreateSourceReaderFromURL(path, null, out reader), "MFCreateSourceReaderFromURL");
-                Native.Check(reader.SetStreamSelection(Native.AllStreams, false), "SetStreamSelection(all)");
-                Native.Check(reader.SetStreamSelection(Native.FirstVideoStream, true), "SetStreamSelection(video)");
-                Native.Check(Native.MFCreateMediaType(out type), "MFCreateMediaType");
-                Guid major = Native.MediaTypeVideo, subtype = Native.FormatNv12;
-                Guid majorKey = Native.MtMajorType, subtypeKey = Native.MtSubtype;
-                Native.Check(type.SetGUID(ref majorKey, ref major), "SetGUID(major)");
-                Native.Check(type.SetGUID(ref subtypeKey, ref subtype), "SetGUID(subtype)");
-                Native.Check(reader.SetCurrentMediaType(Native.FirstVideoStream, IntPtr.Zero, type), "SetCurrentMediaType");
-                int count = 0;
-                while (count < limit)
+                if (!Admitted(cut, cancellation)) return -1;
+                uint actual, flags;
+                long timestamp;
+                Native.Check(_decodeReader.ReadSample(Native.FirstVideoStream, 0, out actual, out flags, out timestamp, out _decodeSample), "ReadSample");
+                if (_decodeSample != null)
                 {
-                    if (!Admitted(cut, cancellation)) return -1;
-                    uint actual, flags;
-                    long timestamp;
-                    IMFSample sample;
-                    Native.Check(reader.ReadSample(Native.FirstVideoStream, 0, out actual, out flags, out timestamp, out sample), "ReadSample");
-                    if (sample != null)
+                    count++;
+                    try { Marshal.ReleaseComObject(_decodeSample); _decodeSample = null; }
+                    catch (Exception failure)
                     {
-                        count++;
-                        Marshal.ReleaseComObject(sample);
+                        _decodeSampleReleaseFailed = true;
+                        _decodeCleanup.Add(failure);
+                        throw;
                     }
-                    if ((flags & Native.EndOfStream) != 0) break;
-                    if ((flags & Native.StreamError) != 0) throw new COMException("source reader stream error", unchecked((int)0x80004005));
                 }
-                return count;
+                if ((flags & Native.StreamError) != 0) throw new InvalidOperationException("source reader reported a stream error");
+                if ((flags & Native.EndOfStream) != 0) break;
             }
-            finally
+            return count;
+        }
+
+        private DecodeBackOutcome DecodeObservation(DecodeBackStatus status, ContentBinding binding)
+        {
+            var native = _decodePrimary as NativeCallFailure;
+            return new DecodeBackOutcome(status, 0, binding, default(ImmutableArray<DecodedSample>), 0,
+                native == null ? null : native.Call, native == null ? (int?)null : native.ErrorCode);
+        }
+
+        // [Constraint] Independent references are attempted in this batch even after another fails. A failed release
+        //   remains reachable and is never replayed; neither normal Unavailable nor Retired can hide that uncertainty.
+        private void ReleaseDecodeResources()
+        {
+            if (_decodeReleaseBatchDone && _decodeCleanup.Count != 0) throw new AggregateException("decode cleanup remains unestablished", _decodeCleanup);
+            if (!_decodeSampleReleaseFailed) ReleaseDecodedCom(ref _decodeSample);
+            ReleaseDecodedCom(ref _decodeType);
+            ReleaseDecodedCom(ref _decodeReader);
+            if (_decodeHash != null)
             {
-                if (type != null) Marshal.ReleaseComObject(type);
-                if (reader != null) Marshal.ReleaseComObject(reader);
+                try { _decodeHash.Dispose(); _decodeHash = null; }
+                catch (Exception failure) { _decodeCleanup.Add(failure); }
+            }
+            if (_decodeFile != null)
+            {
+                try { _decodeFile.Dispose(); _decodeFile = null; }
+                catch (Exception failure) { _decodeCleanup.Add(failure); }
+            }
+            _decodeReleaseBatchDone = true;
+            if (_decodeCleanup.Count != 0)
+            {
+                var cleanup = new AggregateException("decode cleanup is unestablished", _decodeCleanup);
+                if (_decodePrimary != null) throw new AggregateException("decode operation and cleanup failed", _decodePrimary, cleanup);
+                throw cleanup;
             }
         }
 
+        private void ReleaseDecodedCom<T>(ref T reference) where T : class
+        {
+            if (reference == null) return;
+            try { Marshal.ReleaseComObject(reference); reference = null; }
+            catch (Exception failure) { _decodeCleanup.Add(failure); }
+        }
         private static string Hex(byte[] digest)
         {
             const string Digits = "0123456789abcdef";
@@ -541,8 +696,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   before its buffer exists; its bytes are read through ReadPayload with the job's binding and checked against
         //   the reference's length and SHA-256; its JPEG header dimensions are checked against the frozen FrameWidth
         //   and FrameHeight before GDI+ decodes it. Definitive input faults (Retired, Missing, Refused, an
-        //   expected-data-missing or digest-mismatch Unavailable, a length or digest disagreement, a malformed JPEG or
-        //   one over a frozen bound) end the session Failed with a bounded reason; a storage Unavailable, Expired or
+        //   expected-data-missing or digest-mismatch Unavailable, a length or digest disagreement, a malformed header
+        //   or one over a frozen bound) end the session Failed with a bounded reason; storage Unavailable, Expired or
         //   Cancelled read ends only the slice, with no progress and the session still open, so it can never become
         //   verified output.
         private sealed class SinkWriterSession : IEncodeSession
@@ -552,6 +707,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             private readonly ImmutableArray<TimelineInterval> _timeline;
             private readonly ImmutableArray<bool> _firstOf;
             private IMFSinkWriter _writer;
+            private IMFAttributes _openingAttributes;
+            private IMFMediaType _openingOutput, _openingInput;
             private Bitmap _surface;
             private byte[] _pixels;
             private byte[] _planes;
@@ -559,6 +716,20 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             private int _written;
             private long _presented;
             private EncodeOutcome _ended;
+            private EncodeOutcome _operationFault, _finalizeObserved;
+            private Exception _operationPrimary;
+            private IMFMediaBuffer _buffer;
+            private IMFSample _sample;
+            private bool _bufferLocked;
+            private bool _bufferUnlockAttempted;
+            private MemoryStream _frameStream;
+            private Image _frameImage;
+            private Graphics _frameGraphics;
+            private BitmapData _frameLock;
+            private EncodeOutcome _primaryOpening;
+            private NativeCallFailure _primaryNativeFailure;
+            private readonly List<Exception> _cleanupFailures = new List<Exception>(12);
+            private Exception _cleanupFailure;
 
             internal SinkWriterSession(MediaFoundationEncoder owner, EncodeJob job, string key, ImmutableArray<TimelineInterval> timeline)
             {
@@ -573,6 +744,17 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal EncodeJob Job { get; }
             internal string Key { get; }
             internal string Path { get; }
+            internal EncodeOutcome PrimaryOpening
+            {
+                get
+                {
+                    if (_primaryOpening != null || _primaryNativeFailure == null) return _primaryOpening;
+                    return new EncodeOutcome(EncodeStatus.StartupFailed, Path, _primaryNativeFailure.Message,
+                        _primaryNativeFailure.Call, _primaryNativeFailure.ErrorCode);
+                }
+            }
+            internal bool CleanupUncertain { get { return _cleanupFailures.Count != 0; } }
+            internal bool HasResources { get { return CleanupUncertain || _writer != null || _surface != null || _openingInput != null || _openingOutput != null || _openingAttributes != null || _sample != null || _buffer != null || _frameImage != null || _frameStream != null || _frameGraphics != null || _frameLock != null; } }
 
             public EncodeSlice EncodeFor(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation)
             {
@@ -597,9 +779,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 EncodeStatus refused;
                 object result = _owner.Run(Key, Job.Job, Path, cut, cancellation, () => Close(finalize), out refused);
-                if (result == null) return new EncodeOutcome(refused, Path, null);
+                if (result == null) return new EncodeOutcome(refused, Path, null, null, null);
                 var done = (EncodeOutcome)result;
-                return new EncodeOutcome(_owner.After(cut, cancellation, done.Status), done.ScratchLocator, done.Failure);
+                return new EncodeOutcome(_owner.After(cut, cancellation, done.Status), done.ScratchLocator, done.Failure, done.NativeCall, done.NativeHResult);
             }
 
             // [Constraint] Owner thread: a live session of this key answers Started without a second sink; another
@@ -610,56 +792,71 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 lock (_owner._gate)
                 {
-                    if (_owner._live != null) return _owner._live.Key == Key ? EncodeStatus.Started : EncodeStatus.Busy;
+                    if (_owner._live != null) return new EncodeOutcome(_owner._live.Key == Key ? EncodeStatus.Started : EncodeStatus.Busy, _owner._live.Path, null, null, null);
                 }
-                IMFAttributes attributes = null;
-                IMFMediaType output = null, input = null;
+                Exception primary = null;
+                bool initialInputRejected = false;
                 try
                 {
                     _owner.StartContext();
                     Directory.CreateDirectory(System.IO.Path.GetDirectoryName(Path));
-                    Native.Check(Native.MFCreateAttributes(out attributes, 3), "MFCreateAttributes");
+                    Native.Check(Native.MFCreateAttributes(out _openingAttributes, 3), "MFCreateAttributes");
                     Guid container = Native.TranscodeContainerType, mpeg4 = Native.ContainerMpeg4, hardware = Native.ReadWriteEnableHardwareTransforms, throttling = Native.SinkWriterDisableThrottling;
-                    Native.Check(attributes.SetGUID(ref container, ref mpeg4), "SetGUID(container)");
-                    Native.Check(attributes.SetUINT32(ref hardware, 0), "SetUINT32(hardware)");
-                    Native.Check(attributes.SetUINT32(ref throttling, 1), "SetUINT32(throttling)");
-                    Native.Check(Native.MFCreateSinkWriterFromURL(Path, IntPtr.Zero, attributes, out _writer), "MFCreateSinkWriterFromURL");
+                    Native.Check(_openingAttributes.SetGUID(ref container, ref mpeg4), "SetGUID(container)");
+                    Native.Check(_openingAttributes.SetUINT32(ref hardware, 0), "SetUINT32(hardware)");
+                    Native.Check(_openingAttributes.SetUINT32(ref throttling, 1), "SetUINT32(throttling)");
+                    Native.Check(Native.MFCreateSinkWriterFromURL(Path, IntPtr.Zero, _openingAttributes, out _writer), "MFCreateSinkWriterFromURL");
                     VideoSpecification video = Job.Specification;
-                    output = VideoType(Native.FormatH264, video);
+                    VideoType(Native.FormatH264, video, ref _openingOutput);
                     Guid bitrate = Native.MtAvgBitrate, profile = Native.MtMpeg2Profile;
-                    Native.Check(output.SetUINT32(ref bitrate, video.TargetBitsPerSecond), "SetUINT32(bitrate)");
-                    Native.Check(output.SetUINT32(ref profile, Native.H264ProfileBase), "SetUINT32(profile)");
-                    Native.Check(_writer.AddStream(output, out _stream), "AddStream");
-                    input = VideoType(Native.FormatNv12, video);
+                    Native.Check(_openingOutput.SetUINT32(ref bitrate, video.TargetBitsPerSecond), "SetUINT32(bitrate)");
+                    Native.Check(_openingOutput.SetUINT32(ref profile, Native.H264ProfileBase), "SetUINT32(profile)");
+                    Native.Check(_writer.AddStream(_openingOutput, out _stream), "AddStream");
+                    VideoType(Native.FormatNv12, video, ref _openingInput);
                     Guid stride = Native.MtDefaultStride;
-                    Native.Check(input.SetUINT32(ref stride, video.Width), "SetUINT32(stride)");
-                    Native.Check(_writer.SetInputMediaType(_stream, input, null), "SetInputMediaType");
+                    Native.Check(_openingInput.SetUINT32(ref stride, video.Width), "SetUINT32(stride)");
+                    int inputResult = _writer.SetInputMediaType(_stream, _openingInput, null);
+                    // [Constraint] MF_E_INVALIDMEDIATYPE at this INITIAL call rejects the frozen representation.
+                    //   No streaming/dynamic change has begun; other failures remain startup uncertainty.
+                    initialInputRejected = inputResult == unchecked((int)0xc00d36b4);
+                    Native.Check(inputResult, "SetInputMediaType");
                     Native.Check(_writer.BeginWriting(), "BeginWriting");
                     _surface = new Bitmap(video.Width, video.Height, PixelFormat.Format32bppArgb);
                     _pixels = new byte[video.Width * video.Height * 4];
                     _planes = new byte[video.Width * video.Height * 3 / 2];
                 }
-                catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException || failure is ArgumentException || failure is ExternalException)
+                catch (Exception failure)
                 {
-                    Release();
-                    return EncodeStatus.StartupFailed;
+                    primary = failure;
+                    if (failure is IOException || failure is UnauthorizedAccessException || failure is ArgumentException || failure is ExternalException)
+                    {
+                        _primaryNativeFailure = failure as NativeCallFailure;
+                        bool rejected = initialInputRejected && _primaryNativeFailure != null;
+                        string reason = rejected ? "the configured encoder rejected the job's frozen representation" : failure.Message;
+                        _primaryOpening = new EncodeOutcome(rejected ? EncodeStatus.Failed : EncodeStatus.StartupFailed, Path,
+                            reason.Length > MaximumReason ? reason.Substring(0, MaximumReason) : reason,
+                            _primaryNativeFailure == null ? null : _primaryNativeFailure.Call,
+                            _primaryNativeFailure == null ? (int?)null : _primaryNativeFailure.ErrorCode);
+                    }
                 }
-                catch
+                ReleaseOpeningTypes();
+                if (primary != null || CleanupUncertain)
                 {
-                    Release();
-                    throw;
-                }
-                finally
-                {
-                    if (input != null) Marshal.ReleaseComObject(input);
-                    if (output != null) Marshal.ReleaseComObject(output);
-                    if (attributes != null) Marshal.ReleaseComObject(attributes);
+                    ReleasePersistent();
+                    if (CleanupUncertain)
+                    {
+                        _cleanupFailure = new AggregateException("opening resource cleanup is unestablished", _cleanupFailures);
+                        if (primary != null) throw new AggregateException("opening and cleanup failed", primary, _cleanupFailure);
+                        throw _cleanupFailure;
+                    }
+                    if (_primaryOpening == null) throw primary;
+                    return _primaryOpening;
                 }
                 lock (_owner._gate)
                 {
                     _owner._live = this;
                 }
-                return EncodeStatus.Started;
+                return new EncodeOutcome(EncodeStatus.Started, Path, null, null, null);
             }
 
             // [Constraint] Owner thread: writes intervals in order until the slice's time on the received clock is
@@ -669,26 +866,34 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             private object Slice(TimeSpan slice, MonotonicCut cut, CancellationToken cancellation)
             {
                 if (_ended != null) return new EncodeSlice(_ended.Status, _written, _written == _timeline.Length);
+                if (_finalizeObserved != null)
+                {
+                    Release();
+                    _ended = _finalizeObserved;
+                    return new EncodeSlice(_ended.Status, _written, true);
+                }
+                if (_operationFault != null) return new EncodeSlice(_operationFault.Status, _written, false);
                 long began = _owner._time.GetTimestamp();
                 VideoSpecification video = Job.Specification;
-                byte[] pixels = _pixels;
-                byte[] planes = _planes;
                 while (_written < _timeline.Length && _owner._time.GetElapsedTime(began) < slice && _owner.Admitted(cut, cancellation))
                 {
                     TimelineInterval interval = _timeline[_written];
                     string failure;
-                    Composed composed = Compose(interval, pixels, cut, cancellation, out failure);
+                    Composed composed = Compose(interval, _pixels, cut, cancellation, out failure);
                     if (composed == Composed.Transient) break;
                     if (composed == Composed.Failed) return Fail(failure);
+                    if (composed == Composed.Unavailable) return new EncodeSlice(EncodeStatus.Unavailable, _written, false);
                     if (!_owner.Admitted(cut, cancellation)) break;
                     try
                     {
-                        ToNv12(pixels, planes, video.Width, video.Height);
-                        WriteSample(planes, _presented, interval.End - interval.Start);
+                        ToNv12(_pixels, _planes, video.Width, video.Height);
+                        WriteSample(_planes, _presented, interval.End - interval.Start);
                     }
-                    catch (COMException thrown)
+                    catch (Exception thrown)
                     {
-                        return Fail("WriteSample failed: 0x" + thrown.ErrorCode.ToString("x8", CultureInfo.InvariantCulture));
+                        if (_operationFault == null) ObserveUnavailable(thrown);
+                        ThrowCleanup(thrown);
+                        return new EncodeSlice(EncodeStatus.Unavailable, _written, false);
                     }
                     _presented += interval.End - interval.Start;
                     _written++;
@@ -698,51 +903,124 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             private EncodeSlice Fail(string reason)
             {
-                _ended = new EncodeOutcome(EncodeStatus.Failed, Path, reason.Length > MaximumReason ? reason.Substring(0, MaximumReason) : reason);
+                _operationFault = new EncodeOutcome(EncodeStatus.Failed, Path, Bounded(reason), null, null);
                 Release();
+                _ended = _operationFault;
                 return new EncodeSlice(EncodeStatus.Failed, _written, false);
             }
 
+            private static string Bounded(string reason)
+            {
+                return reason == null || reason.Length <= MaximumReason ? reason : reason.Substring(0, MaximumReason);
+            }
+
+            private void ObserveUnavailable(Exception primary)
+            {
+                _operationPrimary = primary;
+                var native = primary as NativeCallFailure;
+                _operationFault = new EncodeOutcome(EncodeStatus.Unavailable, Path, Bounded(primary.Message),
+                    native == null ? null : native.Call, native == null ? (int?)null : native.ErrorCode);
+            }
+
+            // [Constraint] A fault or completed Finalize observation is not a clean ending. Release must positively
+            //   return before Failed/Finalized/Abandoned is cached. Effects and ambiguous releases are never replayed.
             private object Close(bool finalize)
             {
                 if (_ended != null) return _ended;
-                if (!finalize || _written < _timeline.Length)
+                if (_finalizeObserved != null)
                 {
                     Release();
-                    _ended = finalize ? new EncodeOutcome(EncodeStatus.Failed, Path, "finalize before every interval was written") : new EncodeOutcome(EncodeStatus.Abandoned, Path, null);
-                    return _ended;
+                    return _ended = _finalizeObserved;
+                }
+                if (_operationFault != null && _operationFault.Status == EncodeStatus.Failed)
+                {
+                    Release();
+                    return _ended = _operationFault;
+                }
+                if (!finalize)
+                {
+                    Release();
+                    return _ended = new EncodeOutcome(EncodeStatus.Abandoned, Path,
+                        _operationFault == null ? null : _operationFault.Failure,
+                        _operationFault == null ? null : _operationFault.NativeCall,
+                        _operationFault == null ? (int?)null : _operationFault.NativeHResult);
+                }
+                if (_operationFault != null) return _operationFault;
+                if (_written < _timeline.Length)
+                {
+                    _operationFault = new EncodeOutcome(EncodeStatus.Failed, Path, "finalize before every interval was written", null, null);
+                    Release();
+                    return _ended = _operationFault;
                 }
                 try
                 {
                     Native.Check(_writer.DoFinalize(), "Finalize");
-                    _ended = new EncodeOutcome(EncodeStatus.Finalized, Path, null);
+                    _finalizeObserved = new EncodeOutcome(EncodeStatus.Finalized, Path, null, null, null);
                 }
-                catch (COMException failure)
+                catch (Exception failure)
                 {
-                    _ended = new EncodeOutcome(EncodeStatus.Failed, Path, "Finalize failed: 0x" + failure.ErrorCode.ToString("x8", CultureInfo.InvariantCulture));
+                    ObserveUnavailable(failure);
+                    return _operationFault;
                 }
                 Release();
-                return _ended;
+                return _ended = _finalizeObserved;
             }
 
-            // [Constraint] Owner thread: releases the sink writer and the drawing surface and clears the live session;
-            //   idempotent.
+            // [Constraint] Attempt independent cleanup once, preserving dependent lock/surface and image/stream
+            //   ownership on uncertainty. No clean ending or retired context bypasses retained references.
             internal void Release()
             {
-                if (_writer != null)
-                {
-                    Marshal.ReleaseComObject(_writer);
-                    _writer = null;
-                }
-                if (_surface != null)
-                {
-                    _surface.Dispose();
-                    _surface = null;
-                }
+                if (_cleanupFailure != null) throw _cleanupFailure;
+                ReleaseFrameLock();
+                ReleaseFrameDrawing();
+                ReleaseSample();
+                ReleaseOpeningTypes();
+                ReleasePersistent();
+                ThrowCleanup(_operationPrimary, true);
                 lock (_owner._gate)
                 {
                     if (_owner._live == this) _owner._live = null;
                 }
+            }
+
+            private void ThrowCleanup(Exception primary, bool independentAttempted = false)
+            {
+                if (_cleanupFailures.Count == 0) return;
+                if (_cleanupFailure == null)
+                {
+                    if (_operationFault == null && _finalizeObserved == null) ObserveUnavailable(primary ?? _cleanupFailures[0]);
+                    if (!independentAttempted)
+                    {
+                        ReleaseOpeningTypes();
+                        ReleasePersistent();
+                    }
+                    _cleanupFailure = new AggregateException("session resource cleanup is unestablished", _cleanupFailures);
+                }
+                if (primary != null) throw new AggregateException("session operation and cleanup failed", primary, _cleanupFailure);
+                throw _cleanupFailure;
+            }
+            private void ReleaseOpeningTypes()
+            {
+                ReleaseCom(ref _openingInput);
+                ReleaseCom(ref _openingOutput);
+                ReleaseCom(ref _openingAttributes);
+            }
+
+            private void ReleasePersistent()
+            {
+                ReleaseCom(ref _writer);
+                if (_surface != null && _frameGraphics == null && _frameLock == null)
+                {
+                    try { _surface.Dispose(); _surface = null; }
+                    catch (Exception failure) { _cleanupFailures.Add(failure); }
+                }
+            }
+
+            private void ReleaseCom<T>(ref T reference) where T : class
+            {
+                if (reference == null) return;
+                try { Marshal.ReleaseComObject(reference); reference = null; }
+                catch (Exception failure) { _cleanupFailures.Add(failure); }
             }
 
             // [Workaround] The sink writer's inserted RGB32-to-NV12 video processor re-times variable-duration samples
@@ -782,37 +1060,76 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             private void WriteSample(byte[] pixels, long time, long duration)
             {
-                IMFMediaBuffer buffer = null;
-                IMFSample sample = null;
+                Exception primary = null;
                 try
                 {
-                    Native.Check(Native.MFCreateMemoryBuffer(pixels.Length, out buffer), "MFCreateMemoryBuffer");
+                    Native.Check(Native.MFCreateMemoryBuffer(pixels.Length, out _buffer), "MFCreateMemoryBuffer");
                     IntPtr data;
                     int max, current;
-                    Native.Check(buffer.Lock(out data, out max, out current), "Lock");
-                    try
-                    {
-                        Marshal.Copy(pixels, 0, data, pixels.Length);
-                    }
-                    finally
-                    {
-                        buffer.Unlock();
-                    }
-                    Native.Check(buffer.SetCurrentLength(pixels.Length), "SetCurrentLength");
-                    Native.Check(Native.MFCreateSample(out sample), "MFCreateSample");
-                    Native.Check(sample.AddBuffer(buffer), "AddBuffer");
-                    Native.Check(sample.SetSampleTime(time), "SetSampleTime");
-                    Native.Check(sample.SetSampleDuration(duration), "SetSampleDuration");
-                    Native.Check(_writer.WriteSample(_stream, sample), "WriteSample");
+                    Native.Check(_buffer.Lock(out data, out max, out current), "Lock");
+                    _bufferLocked = true;
+                    Marshal.Copy(pixels, 0, data, pixels.Length);
+                    _bufferUnlockAttempted = true;
+                    Native.Check(_buffer.Unlock(), "Unlock");
+                    _bufferLocked = false;
+                    _bufferUnlockAttempted = false;
+                    Native.Check(_buffer.SetCurrentLength(pixels.Length), "SetCurrentLength");
+                    Native.Check(Native.MFCreateSample(out _sample), "MFCreateSample");
+                    Native.Check(_sample.AddBuffer(_buffer), "AddBuffer");
+                    Native.Check(_sample.SetSampleTime(time), "SetSampleTime");
+                    Native.Check(_sample.SetSampleDuration(duration), "SetSampleDuration");
+                    Native.Check(_writer.WriteSample(_stream, _sample), "WriteSample");
                 }
-                finally
+                catch (Exception failure)
                 {
-                    if (sample != null) Marshal.ReleaseComObject(sample);
-                    if (buffer != null) Marshal.ReleaseComObject(buffer);
+                    primary = failure;
+                    ObserveUnavailable(failure);
                 }
+                ReleaseSample();
+                ThrowCleanup(primary);
+                if (primary != null) throw primary;
             }
 
-            private enum Composed { Done, Transient, Failed }
+            private void ReleaseSample()
+            {
+                if (_bufferLocked && !_bufferUnlockAttempted)
+                {
+                    _bufferUnlockAttempted = true;
+                    try { Native.Check(_buffer.Unlock(), "Unlock"); _bufferLocked = false; _bufferUnlockAttempted = false; }
+                    catch (Exception failure) { _cleanupFailures.Add(failure); }
+                }
+                else if (_bufferLocked && _bufferUnlockAttempted && _cleanupFailures.Count == 0)
+                    _cleanupFailures.Add(_operationPrimary ?? new InvalidOperationException("buffer unlock completion is unknown"));
+                ReleaseCom(ref _sample);
+                if (!_bufferLocked) ReleaseCom(ref _buffer);
+            }
+
+            private void ReleaseFrameLock()
+            {
+                if (_frameLock == null) return;
+                try { _surface.UnlockBits(_frameLock); _frameLock = null; }
+                catch (Exception failure) { _cleanupFailures.Add(failure); }
+            }
+
+            private void ReleaseFrameDrawing()
+            {
+                if (_frameGraphics != null)
+                {
+                    try { _frameGraphics.Dispose(); _frameGraphics = null; }
+                    catch (Exception failure) { _cleanupFailures.Add(failure); }
+                }
+                if (_frameImage != null)
+                {
+                    try { _frameImage.Dispose(); _frameImage = null; }
+                    catch (Exception failure) { _cleanupFailures.Add(failure); }
+                }
+                if (_frameImage == null && _frameStream != null)
+                {
+                    try { _frameStream.Dispose(); _frameStream = null; }
+                    catch (Exception failure) { _cleanupFailures.Add(failure); }
+                }
+            }
+            private enum Composed { Done, Transient, Failed, Unavailable }
 
             // [Constraint] Fills `pixels` (the managed top-down BGRA staging buffer, later converted into the native
             //   NV12 sample) for one interval with the image or card and the bands FrameDisclosure decides; it decides
@@ -864,45 +1181,56 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     failure = "frame " + frame.Item.ItemId + " dimensions exceed the frozen frame size";
                     return Composed.Failed;
                 }
+                Composed result = Composed.Done;
+                Exception primary = null;
                 try
                 {
-                    using (var stream = new MemoryStream(bytes, false))
-                    using (Image image = Image.FromStream(stream, false, true))
+                    _frameStream = new MemoryStream(bytes, false);
+                    _frameImage = Image.FromStream(_frameStream, false, true);
+                    if (_frameImage.RawFormat.Guid != ImageFormat.Jpeg.Guid || _frameImage.Width != sourceWidth || _frameImage.Height != sourceHeight)
                     {
-                        if (image.RawFormat.Guid != ImageFormat.Jpeg.Guid || image.Width != sourceWidth || image.Height != sourceHeight)
-                        {
-                            failure = "frame " + frame.Item.ItemId + " did not decode as the JPEG its header describes";
-                            return Composed.Failed;
-                        }
-                        double scale = Math.Min((double)width / image.Width, (double)height / image.Height);
-                        int drawnWidth = Math.Max(1, (int)Math.Round(image.Width * scale));
-                        int drawnHeight = Math.Max(1, (int)Math.Round(image.Height * scale));
-                        using (Graphics graphics = Graphics.FromImage(_surface))
-                        {
-                            graphics.Clear(Color.Black);
-                            graphics.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                            graphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                            graphics.DrawImage(image, new Rectangle((width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight));
-                        }
+                        failure = "frame " + frame.Item.ItemId + " did not decode as the JPEG its header describes";
+                        _operationFault = new EncodeOutcome(EncodeStatus.Failed, Path, Bounded(failure), null, null);
+                        result = Composed.Failed;
                     }
-                    BitmapData locked = _surface.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-                    try
+                    else
                     {
-                        for (int y = 0; y < height; y++) Marshal.Copy(locked.Scan0 + y * locked.Stride, pixels, y * width * 4, width * 4);
-                    }
-                    finally
-                    {
-                        _surface.UnlockBits(locked);
+                        double scale = Math.Min((double)width / _frameImage.Width, (double)height / _frameImage.Height);
+                        int drawnWidth = Math.Max(1, (int)Math.Round(_frameImage.Width * scale));
+                        int drawnHeight = Math.Max(1, (int)Math.Round(_frameImage.Height * scale));
+                        _frameGraphics = Graphics.FromImage(_surface);
+                        _frameGraphics.Clear(Color.Black);
+                        _frameGraphics.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                        _frameGraphics.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        _frameGraphics.DrawImage(_frameImage, new Rectangle((width - drawnWidth) / 2, (height - drawnHeight) / 2, drawnWidth, drawnHeight));
                     }
                 }
-                catch (Exception thrown) when (thrown is ArgumentException || thrown is OutOfMemoryException || thrown is ExternalException)
+                catch (Exception thrown)
                 {
-                    failure = "frame " + frame.Item.ItemId + " could not be decoded";
-                    return Composed.Failed;
+                    primary = thrown;
+                    ObserveUnavailable(thrown);
+                    failure = _operationFault.Failure;
+                    result = Composed.Unavailable;
                 }
-                return Composed.Done;
+                ReleaseFrameDrawing();
+                ThrowCleanup(primary);
+                if (result != Composed.Done) return result;
+                try
+                {
+                    _frameLock = _surface.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                    for (int y = 0; y < height; y++) Marshal.Copy(_frameLock.Scan0 + y * _frameLock.Stride, pixels, y * width * 4, width * 4);
+                }
+                catch (Exception thrown)
+                {
+                    primary = thrown;
+                    ObserveUnavailable(thrown);
+                    failure = _operationFault.Failure;
+                    result = Composed.Unavailable;
+                }
+                ReleaseFrameLock();
+                ThrowCleanup(primary);
+                return result;
             }
-
             private Composed ReadFrame(EvidenceReference item, MonotonicCut cut, CancellationToken cancellation, out byte[] bytes, out string failure)
             {
                 bytes = null;
@@ -954,9 +1282,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return Composed.Done;
             }
 
-            private static IMFMediaType VideoType(Guid subtype, VideoSpecification video)
+            private static void VideoType(Guid subtype, VideoSpecification video, ref IMFMediaType type)
             {
-                IMFMediaType type;
                 Native.Check(Native.MFCreateMediaType(out type), "MFCreateMediaType");
                 Guid majorKey = Native.MtMajorType, subtypeKey = Native.MtSubtype, major = Native.MediaTypeVideo, interlace = Native.MtInterlaceMode, size = Native.MtFrameSize, rate = Native.MtFrameRate, aspect = Native.MtPixelAspectRatio;
                 Native.Check(type.SetGUID(ref majorKey, ref major), "SetGUID(major)");
@@ -965,7 +1292,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 Native.Check(type.SetUINT64(ref size, ((long)video.Width << 32) | (uint)video.Height), "SetUINT64(size)");
                 Native.Check(type.SetUINT64(ref rate, ((long)video.FramesPerSecond << 32) | 1u), "SetUINT64(rate)");
                 Native.Check(type.SetUINT64(ref aspect, (1L << 32) | 1u), "SetUINT64(aspect)");
-                return type;
             }
 
             private static void Card(byte[] pixels, int width, int height)
@@ -1011,10 +1337,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             internal long TimescaleHz { get; }
             internal ImmutableArray<DecodedSample> Samples { get; }
 
-            // [Constraint] The body of the first top-level 'moov' box, walking box headers by seeking; null when there
-            //   is none, a header is truncated, or the body exceeds `ceiling` (never materialized beyond it).
-            internal static byte[] Moov(FileStream stream, long length, long ceiling)
+            // [Constraint] The first top-level 'moov' body, walking headers by seeking. A positive absent/truncated
+            //   or inconsistent box yields null; limited separately marks an unmaterialized over-ceiling body.
+            internal static byte[] Moov(FileStream stream, long length, long ceiling, out bool limited)
             {
+                limited = false;
                 var header = new byte[16];
                 long at = 0;
                 while (at + 8 <= length)
@@ -1035,7 +1362,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     if (type == "moov")
                     {
                         long bodyLength = size - headerLength;
-                        if (bodyLength > ceiling || bodyLength > int.MaxValue) return null;
+                        if (bodyLength > ceiling || bodyLength > int.MaxValue) { limited = true; return null; }
                         var body = new byte[bodyLength];
                         return Fill(stream, body, (int)bodyLength) ? body : null;
                     }
@@ -1183,6 +1510,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
         // [Constraint] Media Foundation declarations: vtable slots in the SDK's declaration order (mfobjects.h,
         //   mfreadwrite.h); slots this owner never calls are declared only to keep the order and are never invoked.
+        private sealed class NativeCallFailure : COMException
+        {
+            internal NativeCallFailure(string call, int hresult) : base(call + " failed", hresult) { Call = call; }
+            internal string Call { get; }
+        }
+
         private static class Native
         {
             internal const int MfVersion = 0x00020070;
@@ -1212,8 +1545,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 
             internal static void Check(int hresult, string call)
             {
-                if (hresult < 0) throw new COMException(call + " failed", hresult);
+                if (hresult < 0) throw new NativeCallFailure(call, hresult);
             }
+
+            [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+            [return: MarshalAs(UnmanagedType.Bool)]
+            internal static extern bool CreateDirectoryW(string path, IntPtr securityAttributes);
 
             [DllImport("mfplat.dll", ExactSpelling = true)]
             internal static extern int MFStartup(int version, int flags);

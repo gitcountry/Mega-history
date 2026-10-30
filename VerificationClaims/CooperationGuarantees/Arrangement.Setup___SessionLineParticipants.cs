@@ -118,7 +118,7 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal static ProtectedCommandMeaning Meaning(string id, int row, CommandIntent intent, string session, string target, ImmutableArray<string> values)
         {
-            return new ProtectedCommandMeaning(id, row, intent, intent.ToString(), target, "real-gate", session, ValueDigest.Of(values), WaitIntent.NotAWait, "local-witness", ImmutableArray.Create(target), null, LineBudget, "test-authored");
+            return new ProtectedCommandMeaning(id, row, intent, intent.ToString(), target, "real-gate", session, ValueDigest.Of(values), WaitIntent.NotAWait, "local-witness", ImmutableArray.Create(target), null, LineBudget, "test-authored", intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", null, ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
         }
 
         // [Constraint] Opens the exact root while it is alive and keeps its process object observable after B1's pin

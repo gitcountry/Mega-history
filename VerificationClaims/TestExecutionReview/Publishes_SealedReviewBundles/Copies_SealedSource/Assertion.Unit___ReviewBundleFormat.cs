@@ -1,6 +1,7 @@
 // ◆ Cases for ReviewBundleFormat: hand-written byte vectors for each file kind, field-by-field lossless round trips,
 //   and refusal of truncated, trailing, versioned, mislabelled and out-of-range input.
 using System;
+using System.Linq;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Text;
@@ -18,6 +19,85 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 {
     public sealed class ReviewBundleFormatUnitTest
     {
+        [Fact]
+        public void Foundation_ReadSelectionIsExplicitEvenForAZeroObservationExpiry_AndKeepsAllDescriptorFields()
+        {
+            var choices = new[] { null, BrowserReadSelection.None,
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.ControlValue, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "Key \uD800", "", ImmutableArray.Create("Second", "First")),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "", null, default(ImmutableArray<string>)) };
+            foreach (BrowserReadSelection choice in choices)
+            {
+                ReviewFoundation f = SealedSourceValues.Foundation("manifest", null, ImmutableArray<IndexEntry>.Empty);
+                CommandFact original = f.Timeline[0].Command;
+                ProtectedCommandMeaning m = original.Admission.Meaning;
+                var meaning = new ProtectedCommandMeaning(m.AuthoredId, m.Row, m.Intent, m.OriginalCommand, m.OriginalTarget, m.Group, m.SessionId, m.ProtectedInputDigest,
+                    m.WaitIntent, m.Page, m.OriginalFields, m.CollectionRowKey, m.EffectiveTimeout, m.TimeoutSource, choice);
+                var admission = new CommandAdmission(original.Admission.Reference, meaning, original.Admission.Classification, original.Admission.Started, original.Admission.Revision);
+                var empty = new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
+                    DiagnosticsCollection.NotCollected, ImmutableArray<ResultPoll>.Empty, null, null, false, false, TimeSpan.FromSeconds(1), null);
+                var fact = new CommandFact(admission, CommandStage.Completed, null, new ObjectiveResult(ObjectiveResultKind.WaitExpired, empty), UncertaintyKind.None, null, ContinuationKind.Continue, 1, original.Revision);
+                var selected = new ReviewFoundation(f.Content, f.Spine, ImmutableArray.Create(new TimelineEntry(TimelineEntryKind.Command, fact, null)), f.Index, f.Jobs, f.Triggers, f.Gaps, f.SourceManifestDigest);
+                byte[] bytes = ReviewBundleFormat.EncodeFoundation(selected);
+                ReviewFoundation found = ReviewBundleFormat.DecodeFoundation(bytes);
+                SameFoundation(selected, found);
+                Assert.Empty(found.Timeline[0].Command.Result.Observations.Details);
+                Assert.Empty(found.Timeline[0].Command.Result.Observations.Polls);
+                Assert.Equal(bytes, ReviewBundleFormat.EncodeFoundation(found));
+                if (choice != null && choice.KeyColumn == "Key \uD800")
+                {
+                    int kind = TextOffset(bytes, choice.KeyColumn) - 4;
+                    int count = kind + 4 + 5 + choice.KeyColumn.Length * 2 + 5 + choice.RowKey.Length * 2 + 1;
+                    foreach (Tuple<int, byte[]> change in new[] { Tuple.Create(kind - 1, new byte[] { 2 }), Tuple.Create(kind, BitConverter.GetBytes(5)), Tuple.Create(count, BitConverter.GetBytes(int.MaxValue)) })
+                    {
+                        byte[] damaged = (byte[])bytes.Clone();
+                        Array.Copy(change.Item2, 0, damaged, change.Item1, change.Item2.Length);
+                        Assert.Null(ReviewBundleFormat.DecodeFoundation(damaged));
+                    }
+                }
+            }
+        }
+
+        // [Constraint] Locate a literal UTF-16 text field in this case's output, independently of the decoder.
+        private static int TextOffset(byte[] bytes, string text)
+        {
+            var pattern = new byte[5 + text.Length * 2];
+            pattern[0] = 1;
+            Array.Copy(BitConverter.GetBytes(text.Length), 0, pattern, 1, 4);
+            for (int i = 0; i < text.Length; i++) { pattern[5 + i * 2] = (byte)text[i]; pattern[6 + i * 2] = (byte)(text[i] >> 8); }
+            int found = -1;
+            for (int i = 0; i + pattern.Length <= bytes.Length; i++)
+            {
+                int at = 0;
+                while (at < pattern.Length && bytes[i + at] == pattern[at]) at++;
+                if (at != pattern.Length) continue;
+                Assert.Equal(-1, found);
+                found = i;
+            }
+            Assert.True(found >= 0);
+            return found;
+        }
+        [Fact]
+        public void PriorVersion1Foundation_ReadsActualOldBytes_WithUnestablishedSelectors()
+        {
+            byte[] bytes = PriorReadSelectionBytes.Foundation();
+            Assert.Equal("45b69c5d404d6e94dbbc579c11c8a8e3f6fc9b139a5c334a663f1420a50fa225", ReviewBundleFormat.Sha256(bytes));
+            ReviewFoundation foundation = ReviewBundleFormat.DecodeFoundation(bytes);
+            Assert.NotNull(foundation);
+            Assert.Equal("c5ba6b7b18b3e82dbde0be2d5d7fe84b996ab35627dbd9154b7578c2509fb3e8", foundation.SourceManifestDigest);
+            int commands = 0;
+            foreach (TimelineEntry entry in foundation.Timeline)
+            {
+                if (entry.Kind != TimelineEntryKind.Command) continue;
+                Assert.Null(entry.Command.Admission.Meaning.ReadSelection);
+                commands++;
+            }
+            Assert.Equal(4, commands);
+            Assert.Equal(2, ReviewBundleFormat.DecodeSeries(PriorReadSelectionBytes.Series()).Length);
+            Assert.Equal(bytes, PriorReadSelectionBytes.Foundation());
+        }
         // [Constraint] header "MBND", kind 3, version 1; present; reason SourcePayloadMismatch; one item; digest "d".
         private const string FailureVector =
             "4D 42 4E 44 03 01 00 00 00 " +
@@ -67,7 +147,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             byte[] encoded = ReviewBundleFormat.EncodeFailure(failure);
             PublicationFailure decoded = ReviewBundleFormat.DecodeFailure(Bytes(FailureVector));
 
-            Assert.Equal(Bytes(FailureVector), encoded);
+            Assert.Equal(VersionTwoVector(FailureVector), encoded);
             Assert.Equal(PublicationFailureReason.SourcePayloadMismatch, decoded.Reason);
             Assert.Equal("d", decoded.ManifestDigest);
             SameReference(failure.Items[0], Assert.Single(decoded.Items));
@@ -85,7 +165,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             byte[] encoded = ReviewBundleFormat.EncodeSeries(ImmutableArray.Create(sample));
             ImmutableArray<MachineSample> decoded = ReviewBundleFormat.DecodeSeries(Bytes(SeriesVector));
 
-            Assert.Equal(Bytes(SeriesVector), encoded);
+            Assert.Equal(VersionTwoVector(SeriesVector), encoded);
             SameSample(sample, Assert.Single(decoded));
         }
 
@@ -100,7 +180,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             byte[] encoded = ReviewBundleFormat.EncodeFoundation(foundation);
             ReviewFoundation decoded = ReviewBundleFormat.DecodeFoundation(Bytes(FoundationVector));
 
-            Assert.Equal(Bytes(FoundationVector), encoded);
+            Assert.Equal(VersionTwoVector(FoundationVector), encoded);
             SameFoundation(foundation, decoded);
             Assert.True(decoded.Jobs.IsDefault);
             Assert.False(decoded.Triggers.IsDefault);
@@ -119,6 +199,35 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 
             SameFoundation(foundation, decoded);
             Assert.Equal(encoded, ReviewBundleFormat.EncodeFoundation(decoded));
+        }
+
+        [Fact]
+        public void Foundation_KeepsTheKnownBoundaryProcess_InThePublishedTimeline()
+        {
+            var birth = new DateTimeOffset(2026, 10, 26, 12, 34, 56, TimeSpan.FromMinutes(330)).AddTicks(17);
+            var known = new LifecycleFact("loss:1", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
+                BoundaryObservationKind.StopObserved, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                new ParticipantIdentity(7002, birth, "BrowserMember"), null, SealedSourceValues.Time(20),
+                SealedSourceValues.Time(7), null, OwnClosureScope.None, null, new ObservedSession("session-1", 3), null, 2);
+            var unknown = new LifecycleFact("loss:2", LifecycleFactKind.BoundaryObservation, BoundaryKind.Chrome,
+                BoundaryObservationKind.Disconnected, ObservedEffect.None, TerminalDeliveryStanding.None, null, null,
+                null, SealedSourceValues.Time(21), null, null, OwnClosureScope.None, null, null, null, 3);
+            ReviewFoundation basis = SealedSourceValues.Foundation("retained-source-digest", null, ImmutableArray<IndexEntry>.Empty);
+            var timeline = ImmutableArray.Create(new TimelineEntry(TimelineEntryKind.Lifecycle, null, known),
+                new TimelineEntry(TimelineEntryKind.Lifecycle, null, unknown));
+            var foundation = new ReviewFoundation(basis.Content, basis.Spine, timeline, basis.Index, basis.Jobs,
+                basis.Triggers, basis.Gaps, basis.SourceManifestDigest);
+
+            ReviewFoundation found = ReviewBundleFormat.DecodeFoundation(ReviewBundleFormat.EncodeFoundation(foundation));
+
+            Assert.NotNull(found);
+            Assert.Equal("retained-source-digest", found.SourceManifestDigest);
+            Assert.Equal(7002, found.Timeline[0].Lifecycle.Participant.Pid);
+            Assert.Equal(birth.Ticks, found.Timeline[0].Lifecycle.Participant.StartTime.Ticks);
+            Assert.Equal(birth.Offset, found.Timeline[0].Lifecycle.Participant.StartTime.Offset);
+            Assert.Equal("BrowserMember", found.Timeline[0].Lifecycle.Participant.Role);
+            Assert.Null(found.Timeline[1].Lifecycle.Participant);
+            SameFoundation(foundation, found);
         }
 
         [Fact]
@@ -163,7 +272,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             byte[] magic = Bytes(FailureVector);
             magic[3] = (byte)'E';
             byte[] version = Bytes(FailureVector);
-            version[5] = 2;
+            version[5] = 3;
 
             Assert.Null(ReviewBundleFormat.DecodeFailure(magic));
             Assert.Null(ReviewBundleFormat.DecodeFailure(version));
@@ -259,6 +368,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Members(typeof(UncertaintyKind), ReviewBundleFormat.UncertaintyKindMembers, "UncertaintyKind");
             Members(typeof(ContinuationKind), ReviewBundleFormat.ContinuationKindMembers, "ContinuationKind");
             Members(typeof(CommandIntent), ReviewBundleFormat.CommandIntentMembers, "CommandIntent");
+            Members(typeof(BrowserReadKind), ReviewBundleFormat.BrowserReadKindMembers, "BrowserReadKind");
             Members(typeof(WaitIntent), ReviewBundleFormat.WaitIntentMembers, "WaitIntent");
             Members(typeof(DiagnosticsCollection), ReviewBundleFormat.DiagnosticsCollectionMembers, "DiagnosticsCollection");
             Members(typeof(Disposition), ReviewBundleFormat.DispositionMembers, "Disposition");
@@ -325,6 +435,16 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Assert.Null(ReviewBundleFormat.DecodeFailure(bytes));
             Assert.True(ReviewBundleFormat.DecodeSeries(bytes).IsDefault);
             Assert.Null(ReviewBundleFormat.DecodeFoundation(bytes));
+        }
+
+        // [Constraint] These three vectors have no command meaning. Version 2 changes only their declared header;
+        //   the original literal Version 1 vectors above remain independent read controls.
+        private static byte[] VersionTwoVector(string hex)
+        {
+            byte[] bytes = Bytes(hex);
+            Assert.Equal(1, bytes[5]);
+            bytes[5] = 2;
+            return bytes;
         }
 
         private static byte[] Bytes(string hex)
@@ -437,6 +557,16 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 {
                     Assert.Equal(new object[] { m.AuthoredId, m.Row, m.Intent, m.OriginalCommand, m.OriginalTarget, m.Group, m.SessionId, m.ProtectedInputDigest, m.WaitIntent, m.Page, m.CollectionRowKey, m.EffectiveTimeout, m.TimeoutSource },
                         new object[] { n.AuthoredId, n.Row, n.Intent, n.OriginalCommand, n.OriginalTarget, n.Group, n.SessionId, n.ProtectedInputDigest, n.WaitIntent, n.Page, n.CollectionRowKey, n.EffectiveTimeout, n.TimeoutSource });
+                    if (m.ReadSelection == null) Assert.Null(n.ReadSelection);
+                    else
+                    {
+                        Assert.NotNull(n.ReadSelection);
+                        Assert.Equal(m.ReadSelection.Kind, n.ReadSelection.Kind);
+                        Assert.Equal(m.ReadSelection.KeyColumn, n.ReadSelection.KeyColumn);
+                        Assert.Equal(m.ReadSelection.RowKey, n.ReadSelection.RowKey);
+                        Assert.Equal(m.ReadSelection.Columns.IsDefault, n.ReadSelection.Columns.IsDefault);
+                        if (!m.ReadSelection.Columns.IsDefault) Assert.Equal(m.ReadSelection.Columns.ToArray(), n.ReadSelection.Columns.ToArray());
+                    }
                     Each(m.OriginalFields, n.OriginalFields, (x, y) => Assert.Equal(x, y));
                 }
                 Assert.Equal(e.Admission.Classification, a.Admission.Classification);

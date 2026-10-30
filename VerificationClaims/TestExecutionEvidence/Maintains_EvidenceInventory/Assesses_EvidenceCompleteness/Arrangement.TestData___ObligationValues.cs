@@ -43,7 +43,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             EffectiveClassification classification = EffectiveClassification.ContinuationPermitted, CommandIntent intent = CommandIntent.ActivateTarget,
             WaitIntent wait = WaitIntent.NotAWait, DiagnosticsCollection collection = DiagnosticsCollection.Observed, int softFailures = 0)
         {
-            var meaning = new ProtectedCommandMeaning("authored-" + n, n, intent, "command", "target", null, "session-1", "digest", wait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var meaning = new ProtectedCommandMeaning("authored-" + n, n, intent, "command", "target", null, "session-1", "digest", wait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default", intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", null, ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
             var admission = new CommandAdmission(Command(n), meaning, classification, Time(n * 10), n);
             ObjectiveResult objective = result.HasValue
                 ? new ObjectiveResult(result.Value, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, collection, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), false, true, TimeSpan.FromSeconds(1), Time(n * 10 + 2)))
@@ -55,7 +55,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         //   retained none when `collection` is null.
         internal static CommandFact UncertainFact(int n, DiagnosticsCollection? collection)
         {
-            var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "command", "target", null, "session-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "command", "target", null, "session-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default", BrowserReadSelection.None);
             var admission = new CommandAdmission(Command(n), meaning, EffectiveClassification.Blocking, Time(n * 10), n);
             CommandObservations observations = collection.HasValue
                 ? new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, collection.Value, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), true, false, TimeSpan.FromSeconds(1), Time(n * 10 + 2))
@@ -67,7 +67,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         //   own observations (carrying `own`): a shape no canonical record writes, for the stage-selection case.
         internal static CommandFact Holding(int n, CommandStage stage, DiagnosticsCollection result, DiagnosticsCollection own)
         {
-            var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "command", "target", null, "session-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "command", "target", null, "session-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default", BrowserReadSelection.None);
             var admission = new CommandAdmission(Command(n), meaning, EffectiveClassification.Blocking, Time(n * 10), n);
             var held = new ObjectiveResult(ObjectiveResultKind.Failed, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, result, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 1), true, true, TimeSpan.FromSeconds(1), Time(n * 10 + 2)));
             var observations = new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, own, ImmutableArray<ResultPoll>.Empty, null, Time(n * 10 + 3), true, false, TimeSpan.FromSeconds(2), Time(n * 10 + 4));

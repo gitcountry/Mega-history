@@ -95,7 +95,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         internal ExecuteRequest Line(string requestId)
         {
-            var line = new AuthoredLine("line-" + requestId, 1, "click", CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, "#go", "", ImmutableArray<string>.Empty, "group", "page", ImmutableArray.Create("click", "#go"), null);
+            var line = new AuthoredLine("line-" + requestId, 1, "click", CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, "#go", "", ImmutableArray<string>.Empty, "group", "page", ImmutableArray.Create("click", "#go"), null, BrowserReadSelection.None);
             return new ExecuteRequest(Binding, requestId, line);
         }
 

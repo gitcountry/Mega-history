@@ -17,6 +17,20 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         public MonotonicCut Cut { get; }
     }
 
+    // [Constraint] The one publication-root budget: the longest publication root, in characters of the normalized,
+    //   fully qualified string the box receives, at which a producing runtime (Live, SharedWorker, Recovery) stages
+    //   every review bundle and failure record of any legal execution id. It is the current declared conservative
+    //   path profile, which assumes no long-path policy (a file path of at most 259 characters, a directory path of at
+    //   most 247), not a universal Windows limit; the publication store's private layout honours it. A producing
+    //   mode's startup must refuse a longer root as a configuration fault; read-only modes do not apply it. Above
+    //   this budget, individual writes may still fit: the store refuses a write only when its calculated staged paths
+    //   exceed the private file or directory profile, and that refusal makes publication Unavailable.
+    public sealed class PublicationRootBudget
+    {
+        private PublicationRootBudget() { }
+        public const int MaxLength = 46;
+    }
+
     public sealed class PublishedFile
     {
         public PublishedFile(string relativePath, long length, string sha256) { RelativePath = relativePath; Length = length; Sha256 = sha256; }

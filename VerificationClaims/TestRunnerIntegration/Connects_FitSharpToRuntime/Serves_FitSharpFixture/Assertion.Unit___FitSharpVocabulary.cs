@@ -13,6 +13,17 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
 {
     public sealed class FitSharpVocabularyUnitTest
     {
+        [Fact]
+        public void BrowserReads_RefuseUnknownOrEmptyQualifiers_InsteadOfReadingUnrelatedValues()
+        {
+            Refused("VerifyProperty", "#field", "not-a-property", "actual value");
+            Refused("VerifyProperty", "#field", "", "actual value");
+            Refused("WaitCondition", "#field", "Neutral", "hidden");
+            Refused("WaitCondition", "#field", "Neutral", "");
+            Crosses("VerifyProperty", "#field", "text", "");
+            Crosses("VerifyProperty", "#field", "value", "actual value");
+        }
+
         private static ScriptRowRequest Row(params string[] cells)
         {
             return new ScriptRowRequest(7, ImmutableArray.Create(cells), "group-g", "page-p", TimeSpan.FromSeconds(5));
@@ -103,29 +114,43 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(CommandIntent.VerifyProperty, property.Intent);
             Assert.Equal("text", property.ProtectedValue);
             Assert.Equal(new[] { "42" }, property.ExpectedValues.ToArray());
-            AuthoredLine collection = Crosses("VerifyCollection", "#grid", "row-3", "a", "b", "c");
+            AuthoredLine collection = Crosses("VerifyCollection", "#grid", "Id", "row-3", "Name", "a", "Total", "b", "Kind", "c");
             Assert.Equal(CommandIntent.VerifyCollection, collection.Intent);
             Assert.Equal("row-3", collection.ProtectedValue);
             Assert.Equal("row-3", collection.CollectionRowKey);
             Assert.Equal(new[] { "a", "b", "c" }, collection.ExpectedValues.ToArray());
+            Assert.Equal(BrowserReadKind.TableRow, collection.ReadSelection.Kind);
+            Assert.Equal("Id", collection.ReadSelection.KeyColumn);
+            Assert.Equal("row-3", collection.ReadSelection.RowKey);
+            Assert.Equal(new[] { "Name", "Total", "Kind" }, collection.ReadSelection.Columns.ToArray());
+            Assert.Equal("", Crosses("VerifyCollection", "#grid", "Id", "", "Name", "").ReadSelection.RowKey);
             Refused("VerifyProperty", "#total", "text");
             Refused("VerifyProperty", "#total", "text", "42", "43");
             Refused("VerifyProperty", "", "text", "42");
             Refused("VerifyCollection", "#grid", "row-3");
             Refused("VerifyCollection", "", "row-3", "a");
+            Refused("VerifyCollection", "#grid", "Id", "row-3", "Name", "a", "orphan");
+            Refused("VerifyCollection", "#grid", "", "row-3", "Name", "a");
+            Refused("VerifyCollection", "#grid", "Id", "row-3", "", "a");
+            Refused("VerifyCollection", "#grid", "Id", "row-3", "Name", "a", "Name", "b");
         }
 
         [Fact]
         public void WaitCondition_TakesExactlyNeutralOrVerification_ThenItsCondition_AndRefusesAnyOtherKind()
         {
-            AuthoredLine neutral = Crosses("WaitCondition", "#spinner", "Neutral", "hidden");
+            AuthoredLine neutral = Crosses("WaitCondition", "#spinner", "Neutral", "visible/v1");
             Assert.Equal(CommandIntent.WaitCondition, neutral.Intent);
             Assert.Equal(WaitIntent.Neutral, neutral.WaitIntent);
-            Assert.Equal("hidden", neutral.ProtectedValue);
+            Assert.Equal("visible/v1", neutral.ProtectedValue);
+            Assert.Equal(BrowserReadKind.Visibility, neutral.ReadSelection.Kind);
             Assert.Empty(neutral.ExpectedValues);
-            AuthoredLine verification = Crosses("WaitCondition", "#status", "Verification", "text", "Done");
+            AuthoredLine verification = Crosses("WaitCondition", "#status", "Verification", "text_equals/v1", "Done");
             Assert.Equal(WaitIntent.Verification, verification.WaitIntent);
             Assert.Equal(new[] { "Done" }, verification.ExpectedValues.ToArray());
+            Assert.Equal(BrowserReadKind.TextContent, verification.ReadSelection.Kind);
+            Refused("WaitCondition", "#status", "Verification", "visible/v1", "extra");
+            Refused("WaitCondition", "#status", "Verification", "text_equals/v1");
+            Refused("WaitCondition", "#status", "Verification", "text_equals/v1", "a", "extra");
             Refused("WaitCondition", "#spinner", "neutral", "hidden");
             Refused("WaitCondition", "#spinner", "NotAWait", "hidden");
             Refused("WaitCondition", "#spinner", "1", "hidden");
@@ -176,24 +201,73 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
         }
 
         [Fact]
-        public void Answer_IsPassedOnlyForPassed_ContinuesExactlyOnContinue_AndNamesTheExactStatus()
+        public void Answer_KeepsTypedStatusAndPassedMeaning_AndStopsUnestablished()
         {
             var statuses = new[] { LineStatus.Passed, LineStatus.FailedContinue, LineStatus.FailedStop, LineStatus.Neutral, LineStatus.Terminal, LineStatus.Refused, LineStatus.Expired, LineStatus.Cancelled, LineStatus.Unestablished };
+            var mapped = new[] { ScriptRowStatus.Passed, ScriptRowStatus.FailedContinue, ScriptRowStatus.FailedStop, ScriptRowStatus.Neutral, ScriptRowStatus.Terminal, ScriptRowStatus.Refused, ScriptRowStatus.Expired, ScriptRowStatus.Cancelled, ScriptRowStatus.Unestablished };
             var names = new[] { "Passed", "FailedContinue", "FailedStop", "Neutral", "Terminal", "Refused", "Expired", "Cancelled", "Unestablished" };
             for (int at = 0; at < statuses.Length; at++)
             {
                 foreach (ContinuationKind continuation in new[] { ContinuationKind.Continue, ContinuationKind.Stop })
                 {
                     ScriptRowAnswer answer = FitSharpVocabulary.Answer(new LineAnswer(statuses[at], "why", continuation, null, TerminalPersistence.NotApplicable));
+                    Assert.Equal(mapped[at], answer.Status);
                     Assert.Equal(statuses[at] == LineStatus.Passed, answer.Passed);
-                    Assert.Equal(continuation == ContinuationKind.Continue, answer.ContinueScript);
+                    Assert.Equal(statuses[at] != LineStatus.Unestablished && continuation == ContinuationKind.Continue, answer.ContinueScript);
                     Assert.Equal(names[at] + ": why", answer.Message);
                 }
             }
             ScriptRowAnswer none = FitSharpVocabulary.Answer(null);
+            Assert.Equal(ScriptRowStatus.Unestablished, none.Status);
             Assert.False(none.Passed);
             Assert.False(none.ContinueScript);
             Assert.StartsWith("Unestablished: ", none.Message);
+        }
+
+        [Fact]
+        public void RowAnswer_UsesOneClosedStatus_AndUnknownOrUnestablishedCannotPassOrContinue()
+        {
+            Assert.Equal(ScriptRowStatus.Unestablished, default(ScriptRowStatus));
+            var known = new[] { ScriptRowStatus.Unestablished, ScriptRowStatus.Passed, ScriptRowStatus.FailedContinue, ScriptRowStatus.FailedStop, ScriptRowStatus.Neutral, ScriptRowStatus.Terminal, ScriptRowStatus.Refused, ScriptRowStatus.Expired, ScriptRowStatus.Cancelled };
+            foreach (ScriptRowStatus status in known)
+                foreach (bool continuation in new[] { false, true })
+                {
+                    var answer = new ScriptRowAnswer(status, continuation, "Passed: opaque diagnostic");
+                    Assert.Equal(status, answer.Status);
+                    Assert.Equal(status == ScriptRowStatus.Passed, answer.Passed);
+                    Assert.Equal(status != ScriptRowStatus.Unestablished && continuation, answer.ContinueScript);
+                    Assert.Equal("Passed: opaque diagnostic", answer.Message);
+                }
+            foreach (ScriptRowStatus unknown in new[] { (ScriptRowStatus)(-1), (ScriptRowStatus)9, (ScriptRowStatus)int.MaxValue })
+            {
+                var answer = new ScriptRowAnswer(unknown, true, "Neutral: opaque diagnostic");
+                Assert.Equal(ScriptRowStatus.Unestablished, answer.Status);
+                Assert.False(answer.Passed);
+                Assert.False(answer.ContinueScript);
+            }
+        }
+
+        [Fact]
+        public void Answer_DoesNotInferStatusFromMessageOrContinuation_AndUnknownRuntimeKindsStop()
+        {
+            ScriptRowAnswer neutral = FitSharpVocabulary.Answer(new LineAnswer(LineStatus.Neutral, "Passed: misleading", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+            Assert.Equal(ScriptRowStatus.Neutral, neutral.Status);
+            Assert.False(neutral.Passed);
+            Assert.True(neutral.ContinueScript);
+            Assert.Equal("Neutral: Passed: misleading", neutral.Message);
+            ScriptRowAnswer passed = FitSharpVocabulary.Answer(new LineAnswer(LineStatus.Passed, "Refused: diagnostic", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable));
+            Assert.Equal(ScriptRowStatus.Passed, passed.Status);
+            Assert.True(passed.Passed);
+            Assert.False(passed.ContinueScript);
+            Assert.Equal("Passed: Refused: diagnostic", passed.Message);
+            foreach (LineStatus unknown in new[] { (LineStatus)(-1), (LineStatus)9, (LineStatus)int.MaxValue })
+            {
+                ScriptRowAnswer answer = FitSharpVocabulary.Answer(new LineAnswer(unknown, "Neutral: misleading", ContinuationKind.Continue, null, TerminalPersistence.NotApplicable));
+                Assert.Equal(ScriptRowStatus.Unestablished, answer.Status);
+                Assert.False(answer.Passed);
+                Assert.False(answer.ContinueScript);
+                Assert.Equal("Unestablished: Neutral: misleading", answer.Message);
+            }
         }
     }
 }

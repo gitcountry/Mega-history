@@ -26,7 +26,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         internal static ProtectedCommandMeaning Meaning(CommandIntent intent, WaitIntent wait = WaitIntent.NotAWait)
         {
             return new ProtectedCommandMeaning("line-1", 1, intent, "cmd", "target", "group", "session-1", "digest", wait,
-                "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default");
+                "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default", intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "", ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
         }
 
         // [Constraint] the committed projection of one line: its reference is the stored one (execution exec-1 and

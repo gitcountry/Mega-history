@@ -32,7 +32,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   field), and their scalar Elapsed reads as the value stored.
         //   Frames and heads already written are never rewritten, and their bytes and chain digests stay as written;
         //   one log may hold earlier-version revisions followed by later ones.
-        internal const int Version = 3;
+        // [Constraint] Version 4 appends requested ReadSelection to command meaning. Earlier meanings read with
+        //   unestablished selection (null), never reconstructed from authored fields or filled as None.
+        internal const int Version = 4;
         internal const int FirstVersion = 1;
         // [Constraint] a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
         internal const int ChunkPayloadMax = 256 * 1024;
@@ -449,7 +451,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             long size = 1 + MReference(a.Reference);
             ProtectedCommandMeaning m = a.Meaning;
             if (m == null) size += 1;
-            else size += 1 + MText(m.AuthoredId) + 4 + 4 + MText(m.OriginalCommand) + MText(m.OriginalTarget) + MText(m.Group) + MText(m.SessionId) + MText(m.ProtectedInputDigest) + 4 + MText(m.Page) + MTexts(m.OriginalFields) + MText(m.CollectionRowKey) + 8 + MText(m.TimeoutSource);
+            else size += 1 + MText(m.AuthoredId) + 4 + 4 + MText(m.OriginalCommand) + MText(m.OriginalTarget) + MText(m.Group) + MText(m.SessionId) + MText(m.ProtectedInputDigest) + 4 + MText(m.Page) + MTexts(m.OriginalFields) + MText(m.CollectionRowKey) + 8 + MText(m.TimeoutSource) + MSelection(m.ReadSelection);
             return size + 4 + MTime(a.Started) + 8;
         }
 
@@ -882,7 +884,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private static CommandFact ReadCommand(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
-            CommandAdmission admission = ReadAdmission(s, r);
+            CommandAdmission admission = ReadAdmission(s, r, version);
             CommandStage stage = (CommandStage)r.ReadInt32();
             EffectIssuance issuance = null;
             if (ReadFlag(r))
@@ -941,13 +943,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 WriteText(w, meaning.CollectionRowKey);
                 WriteSpan(w, meaning.EffectiveTimeout);
                 WriteText(w, meaning.TimeoutSource);
+                WriteSelection(w, meaning.ReadSelection);
             }
             w.Write((int)value.Classification);
             WriteTime(w, value.Started);
             w.Write(value.Revision);
         }
 
-        private static CommandAdmission ReadAdmission(MemoryStream s, BinaryReader r)
+        private static CommandAdmission ReadAdmission(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             CommandReference reference = ReadReference(s, r);
@@ -968,11 +971,38 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 string rowKey = ReadText(s, r);
                 TimeSpan timeout = ReadSpan(r);
                 string timeoutSource = ReadText(s, r);
-                meaning = new ProtectedCommandMeaning(authoredId, row, intent, command, target, group, session, inputDigest, wait, page, fields, rowKey, timeout, timeoutSource);
+                BrowserReadSelection selection = version >= 4 ? ReadSelection(s, r) : null;
+                meaning = new ProtectedCommandMeaning(authoredId, row, intent, command, target, group, session, inputDigest, wait, page, fields, rowKey, timeout, timeoutSource, selection);
             }
             EffectiveClassification classification = (EffectiveClassification)r.ReadInt32();
             ObservationTime started = ReadTime(s, r);
             return new CommandAdmission(reference, meaning, classification, started, r.ReadInt64());
+        }
+
+        private static long MSelection(BrowserReadSelection value)
+        {
+            return value == null ? 1 : 1 + 4 + MText(value.KeyColumn) + MText(value.RowKey) + MTexts(value.Columns);
+        }
+
+        private static void WriteSelection(BinaryWriter w, BrowserReadSelection value)
+        {
+            WriteFlag(w, value != null);
+            if (value == null) return;
+            if (value.Kind < BrowserReadKind.None || value.Kind > BrowserReadKind.TableRow) throw new ArgumentException("read selection");
+            w.Write((int)value.Kind);
+            WriteText(w, value.KeyColumn);
+            WriteText(w, value.RowKey);
+            WriteTexts(w, value.Columns);
+        }
+
+        private static BrowserReadSelection ReadSelection(MemoryStream s, BinaryReader r)
+        {
+            if (!ReadFlag(r)) return null;
+            int kind = r.ReadInt32();
+            if (kind < 0 || kind > (int)BrowserReadKind.TableRow) throw new ArgumentException("read selection");
+            string keyColumn = ReadText(s, r);
+            string rowKey = ReadText(s, r);
+            return new BrowserReadSelection((BrowserReadKind)kind, keyColumn, rowKey, ReadTexts(s, r));
         }
 
         private static void WriteSession(BinaryWriter w, ObservedSession value)

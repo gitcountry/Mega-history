@@ -18,9 +18,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 HeldQualificationRetirement held = null;
                 var pair = new CaptureInventoryPair(CaptureValues.Terms(), actual => held = new HeldQualificationRetirement(actual, answer));
                 string retained = Path.Combine(pair.RootPath, "retained.txt");
-                File.WriteAllText(retained, "the native owner may still need this root");
                 pair.Run(_ =>
                 {
+                    File.WriteAllText(retained, "the native owner may still need this root");
                     try
                     {
                         Exception observed = Record.Exception(() => pair.Dispose());
@@ -45,10 +45,16 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         public void Run_PreservesTheOriginalPrimaryFailure_WhenActualQualificationRetirementCompletes()
         {
             var pair = new CaptureInventoryPair(CaptureValues.Terms());
+            string retained = Path.Combine(pair.RootPath, "primary-input.txt");
             var primary = new InvalidOperationException("primary Pair assertion failed");
-            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => pair.Run(_ => { throw primary; }));
+            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => pair.Run(_ =>
+            {
+                File.WriteAllText(retained, "retain the available primary-failure input");
+                throw primary;
+            }));
             Assert.Same(primary, failure);
-            Assert.False(Directory.Exists(pair.RootPath));
+            Assert.True(Directory.Exists(pair.RootPath));
+            Assert.Equal("retain the available primary-failure input", File.ReadAllText(retained));
         }
 
         [Fact]
@@ -56,9 +62,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         {
             HeldQualificationRetirement held = null;
             var pair = new CaptureInventoryPair(CaptureValues.Terms(), actual => held = new HeldQualificationRetirement(actual, QualificationRetirement.Owed));
+            string retained = Path.Combine(pair.RootPath, "primary-cleanup-input.txt");
             var primary = new InvalidOperationException("primary Pair assertion failed");
             pair.Run(_ =>
             {
+                File.WriteAllText(retained, "retain through later cleanup success");
                 try
                 {
                     AggregateException failure = Assert.Throws<AggregateException>(() => pair.Run(__ => { throw primary; }));
@@ -74,7 +82,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     held.Release = true;
                 }
             });
-            Assert.False(Directory.Exists(pair.RootPath));
+            Assert.True(Directory.Exists(pair.RootPath));
+            Assert.True(held.ActuallyRetired);
+            Assert.Equal("retain through later cleanup success", File.ReadAllText(retained));
         }
     }
 }

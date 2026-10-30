@@ -1,8 +1,10 @@
-// ◆ Product cases for RecoverAcceptedEvidence: the shipping shared-worker start and the recovery kick's native worker
-//   launch through the EXE; the named-kill case stays owed and fails when selected.
+// ◆ Product cases for RecoverAcceptedEvidence: the named runtime killed before encoding and completed by exact
+//   recovery, the shipping shared-worker start, and the recovery kick's native worker launch, all through the EXE.
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Text;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -15,11 +17,150 @@ namespace Mega.Tests.ProductGoals
         //   least that long before its final census and exit.
         private const int WorkerBoundMs = 240000;
 
-        [global::Xunit.Fact]
+        // [Constraint] The recovery watch's bound: the worker reconciles, encodes, seals and publishes one short job.
+        private const int RecoveryBoundMs = 300000;
+        private const int ReadBoundMs = 180000;
+
+        // [Constraint] C14 over the shipping path: the stock FitSharp runner drives the pinned fixture, whose private
+        //   host (the named runtime) runs an owned Chrome session under evidence terms that request FailureVideo for
+        //   the failure classes. One verification fails, so the host accepts its failure window as retained-video work.
+        //   The case then kills that exact host (its pid and creation time, observed in the Job) before any encode, and
+        //   the host's owned Job ends its Chrome with it.
+        // [Constraint] Validated pre-encoding boundary: after the kill and before recovery, the shipping rows read is
+        //   not final and holds exactly one job, of the failed verification's ContinuedFailure trigger, Pending with
+        //   no output. The work was accepted and nothing encoded it.
+        // [Constraint] Replacement runtime: the operator's exact recovery (the shipping EXE in recovery mode under the
+        //   recovery-watch Job root) kicks the shared worker, which reconciles as the later writer, encodes the job,
+        //   seals and publishes.
+        // [Constraint] Oracle:
+        //   - the final wait reads Published. That needs the bound handoff, and the later writer binds it only after
+        //     it recorded its recovered Cleanup Observed (an Unknown one stops its attempt owed). So the participants
+        //     that ended with the killed host were established absent, never left Unknown;
+        //   - the sealed rows hold that job Completed with a verified output and exactly the three authored commands;
+        //   - the spine carries a terminal;
+        //   - the recovery Job ran the worker to exit 0 and never a Chrome process: recovery replays no browser
+        //     effect;
+        //   - a repeated exact recovery is admitted, its worker exits 0 without a Chrome process, and the sealed
+        //     rows and final overview read back byte for byte unchanged: nothing is replayed or appended.
+        [Fact]
         public void RecoverAcceptedEvidence_CompletesInReplacementRuntime_WhenNamedRuntimeKilledBeforeEncoding()
         {
             _ = nameof(global::Mega.TestExecution.Runs_RuntimeCommands.RuntimeHostComposition.CreateLiveHost);
-            throw new global::System.NotImplementedException("owed: C14: source-bound to the B7 named kill at the validated pre-encoding boundary; no-replay of a browser effect is planned, not implemented");
+            var live = new StockRunnerCase();
+            var terms = new List<string>(StockRunnerCase.EvidenceSettings.Where(line => line != "end"));
+            terms.Add("obligation=FailureVideo,Required,ContinuedFailure");
+            terms.Add("obligation=FailureVideo,Required,BlockingFailure");
+            terms.Add("obligation=FailureVideo,Required,ContinuationThreshold");
+            terms.Add("end");
+            File.WriteAllText(live.SettingsFile, string.Join("\n", terms) + "\n", new UTF8Encoding(false));
+
+            SlimRun run = live.Run(
+                StockRunnerCase.Step("make"),
+                StockRunnerCase.Step("call", "BeginExecution", "attempt-K", "", "invocation-K", "runner-K", "script-K", "", "", ""),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Recovery", "1", "Session", "SetOperationTimeout", "\t3000"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Recovery", "2", "Session", "EstablishSession", live.Page),
+                StockRunnerCase.Step("pause", "2000"),
+                StockRunnerCase.Step("call", "ExecuteAuthoredRow", "Recovery", "3", "Session", "VerifyProperty", "#greeting\ttext\tGoodbye Mega"),
+                StockRunnerCase.Step("pause", "3000"),
+                StockRunnerCase.Step("observe"),
+                StockRunnerCase.Step("kill-host", ShippingRuntimeCommand.ExecutablePath),
+                StockRunnerCase.Step("call", "EndExecution"),
+                StockRunnerCase.Step("call", "Dispose"));
+            Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
+            Assert.True(run.Transport == null && run.RunnerExit == "0" && run.Drained, run.Describe());
+            Assert.Equal("OK", run.Answers[0]);
+            Assert.StartsWith("Passed: ", run.Answers[3]);
+            Assert.DoesNotContain("Released", run.Answers[5]);
+            SlimMember host = run.Observations.Single().Members.Single(m => string.Equals(m.Image, ShippingRuntimeCommand.ExecutablePath, StringComparison.OrdinalIgnoreCase));
+            Assert.True(run.Killed != null && run.Killed.Refusal == null && run.Killed.Pid == host.Pid && run.Killed.CreatedTicks == host.CreatedTicks && run.Killed.ExitCode == 9, run.Describe());
+
+            LocatedExecution execution = live.Locate().ByReferences("run runner-K, test script-K, attempt attempt-K");
+            Assert.True(execution != null && run.Answers[1] == "Mega " + execution.ExecutionId, run.Describe());
+            CommandRun before = live.Command("--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+            string[] pending = before.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Where(l => l.StartsWith("job ", StringComparison.Ordinal)).ToArray();
+            AssertCompleted(before);
+            Assert.True(before.Output.Contains("final: false") && pending.Length == 1 && pending[0].EndsWith(" ContinuedFailure Pending output none", StringComparison.Ordinal), before.Describe());
+
+            // [Constraint] The recovery and every later read run under one publication root short enough for the
+            //   publication owner's staging paths. The live host published nothing; its root stays the case's own.
+            string publication = live.NewRetainedPublicationRoot();
+            Dictionary<string, string> recovering = live.CompleteEnvironment();
+            recovering["MEGA_PUBLICATION_ROOT"] = publication;
+            ShippingRuntimeCommand.WithRoots("reads", reads =>
+            {
+                WatchedRecovery recovery = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
+                Assert.True(recovery.Launch.NormalCompletion && recovery.Launch.ExitCode == RecoveryWatch.Settled && recovery.RecoveryExitCode == 0, recovery.Describe());
+                Assert.Contains("mega: kick retired: finished attempts 1; last attempt disposition Launched, creation Created", recovery.Output);
+                WatchedMember worker = recovery.Members.Single(m => m.StartedImage);
+                Assert.True(worker.Parent == recovery.RecoveryPid && worker.ExitCode == 0, recovery.Describe());
+                Assert.True(CompleteProcessObservation(recovery), recovery.Describe());
+                Assert.DoesNotContain(recovery.Members, m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+
+                string report = live.NewFile("final-wait.txt");
+                CommandRun wait = reads.Run(recovering, ReadBoundMs, "--mega-final-wait", "--report-file", report, "--execution", execution.ExecutionId, execution.ActivationId, "--timeout-seconds", "120", "--poll-ms", "500");
+                string waited = File.Exists(report) ? File.ReadAllText(report) : "(no report)";
+                Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
+                CommandRun rows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                AssertCompleted(rows);
+                string[] lines = rows.Output.Split(new[] { "\r\n" }, StringSplitOptions.None);
+                Assert.Equal(3, lines.Count(l => l.StartsWith("timeline command ", StringComparison.Ordinal)));
+                Assert.Contains(lines, l => l.StartsWith("job ", StringComparison.Ordinal) && l.Contains(" Completed output ") && !l.EndsWith(" output none", StringComparison.Ordinal));
+                CommandRun overview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+                AssertCompleted(overview);
+                Assert.Contains("final: true", overview.Output);
+                Assert.Contains("spine: execution " + execution.ExecutionId + ", references ", overview.Output);
+                Assert.DoesNotContain(", terminal none,", overview.Output);
+
+                WatchedRecovery again = RecoveryWatchLaunch.Run(live.NewFile(""), recovering, RecoveryBoundMs, "--mega-recover", execution.ExecutionId, execution.ActivationId);
+                Assert.True(again.Launch.NormalCompletion && again.Launch.ExitCode == RecoveryWatch.Settled && again.RecoveryExitCode == 0, again.Describe());
+                WatchedMember repeated = again.Members.Single(m => m.StartedImage);
+                Assert.True(repeated.Parent == again.RecoveryPid && repeated.ExitCode == 0, again.Describe());
+                Assert.True(CompleteProcessObservation(again), again.Describe());
+                Assert.DoesNotContain(again.Members, m => string.Equals(m.Image, PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase));
+                CommandRun repeatedRows = reads.Run(recovering, ReadBoundMs, "--mega-review", "rows", "--execution", execution.ExecutionId, execution.ActivationId, "--max-items", "100");
+                AssertCompleted(repeatedRows);
+                Assert.Equal(rows.Output, repeatedRows.Output);
+                CommandRun repeatedOverview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
+                AssertCompleted(repeatedOverview);
+                Assert.Equal(overview.Output, repeatedOverview.Output);
+            });
+        }
+
+        // [Constraint] Cumulative Job creation accounting includes even children which ended before the watch's first
+        //   listing. Every creation must be accounted by the watch, the started root, or a fully identified member.
+        //   Unknown/missed members cannot substantiate a no-browser-replay claim; command output never replaces exit.
+        private static bool CompleteProcessObservation(WatchedRecovery run)
+        {
+            return run.Launch.NormalCompletion && !run.Launch.MembershipChanged &&
+                run.Launch.TotalProcesses == run.Members.Length + 2 &&
+                run.Members.All(m => m.Created.HasValue && m.Parent >= 0 && !string.IsNullOrEmpty(m.Image) && !string.IsNullOrEmpty(m.CommandLine) &&
+                    m.State == "exited" && m.ExitCode.HasValue && m.Exited.HasValue);
+        }
+
+        private static void AssertCompleted(CommandRun run)
+        {
+            Assert.True(run.Launch.NormalCompletion && !run.Launch.MembershipChanged && run.Launch.ExitCode == 0, run.Describe());
+        }
+
+        // [Constraint] The inner ordinary command must end before its parent ends, hence before RecoveryWatch begins
+        //   listing. The generic Job still counts it. This actual missed-child challenge makes incomplete process
+        //   observation explicit, while the old absence-of-Chrome-in-observed-arguments condition remains true.
+        //   Both command images are explicit; the child's echo establishes its body ran without relying on PATH.
+        [Fact]
+        public void RecoveryWatch_MissedShortLivedChildCannotProveNoReplay_EvenWhenObservedArgumentsNameNoBrowser()
+        {
+            ShippingRuntimeCommand.WithRoots("watch-calibration", command =>
+            {
+                string image = Path.Combine(Environment.GetEnvironmentVariable("SystemRoot"), "System32", "cmd.exe");
+                WatchedRecovery watched = RecoveryWatchLaunch.RunImage(command.Root, command.CompleteEnvironment(), RefusalBoundMs,
+                    image, "/d", "/c", image, "/d", "/c", "echo", "mega-recovery-missed-child");
+                Console.Error.WriteLine("missed-child calibration: " + watched.Describe());
+                Assert.True(watched.Launch.NormalCompletion && watched.Launch.ExitCode == RecoveryWatch.Settled && watched.RecoveryExitCode == 0, watched.Describe());
+                Assert.Contains("mega-recovery-missed-child", watched.Output);
+                Assert.DoesNotContain(watched.Members, m => m.CommandLine != null && m.CommandLine.IndexOf(PinnedBrowserImage.Image, StringComparison.OrdinalIgnoreCase) >= 0);
+                Assert.True(watched.Launch.TotalProcesses > watched.Members.Length + 2, watched.Describe());
+                Assert.False(CompleteProcessObservation(watched), watched.Describe());
+            });
         }
 
         // [Constraint] shared-worker startup over the actual executable with a literal vector whose root holds a space.
@@ -30,18 +171,18 @@ namespace Mega.Tests.ProductGoals
         [Fact]
         public void RecoverAcceptedEvidence_StartsTheSharedWorker_ForTheExactKickedVector()
         {
-            using (var command = new ShippingRuntimeCommand("mega data\\root"))
+            ShippingRuntimeCommand.WithRoots("mega data\\root", command =>
             {
                 Assert.Contains(" ", command.DataRoot);
                 CommandRun run = command.Run(command.CompleteEnvironment(), WorkerBoundMs, WorkerMode, command.DataRoot, "execution-1", "activation-1");
                 AssertIdleWorker(run, command);
-            }
+            });
         }
 
         [Fact]
         public void RecoverAcceptedEvidence_RefusesTheSharedWorkerStart_WhenTheVectorIsMalformed()
         {
-            using (var command = new ShippingRuntimeCommand("mega data\\root"))
+            ShippingRuntimeCommand.WithRoots("mega data\\root", command =>
             {
                 Dictionary<string, string> environment = command.CompleteEnvironment();
                 string root = command.DataRoot;
@@ -56,17 +197,18 @@ namespace Mega.Tests.ProductGoals
                 AssertRefused(command, environment, "root differs", WorkerMode, Path.Combine(command.Root, "other"), "execution-1", "activation-1");
                 // [Constraint] No fallback dispatch ran: the healthy worker's dispatch exclusion child is absent.
                 Assert.False(Directory.Exists(Path.Combine(command.DataRoot, ".dispatch-exclusion")));
-            }
+            });
         }
 
         // [Constraint] Observable at the shipping boundary: a missing or non-positive-finite budget refuses startup and
-        //   a configured one starts the worker. That the configured value reaches every reconciliation attempt unchanged
+        //   a configured one starts the worker. That the configured value reaches every reconciliation attempt
+        //   unchanged
         //   has no shipping observable; it is the dispatch owner's (WorkDispatchBoxTest's two-budget case and
         //   DispatchLoop's unit case), over the Entry's unchanged forwarding into RunDispatchRequest.
         [Fact]
         public void RecoverAcceptedEvidence_TakesTheReconciliationBudget_FromTheWorkersTypedConfiguration()
         {
-            using (var command = new ShippingRuntimeCommand("data"))
+            ShippingRuntimeCommand.WithRoots("data", command =>
             {
                 Dictionary<string, string> absent = command.CompleteEnvironment();
                 absent.Remove("MEGA_RECONCILIATION_TIMEOUT_MS");
@@ -83,7 +225,7 @@ namespace Mega.Tests.ProductGoals
                 configured.Remove("MEGA_RUNTIME_EXECUTABLE");
                 configured["MEGA_WORKER_LAUNCH_TIMEOUT_MS"] = "ignored malformed setting";
                 AssertIdleWorker(command.Run(configured, WorkerBoundMs, WorkerMode, command.DataRoot, "execution-2", "activation-2"), command);
-            }
+            });
         }
 
         private static void AssertIdleWorker(CommandRun run, ShippingRuntimeCommand command)
@@ -131,11 +273,11 @@ namespace Mega.Tests.ProductGoals
         public void RecoverAcceptedEvidence_RoundTripsTheLiteralKickedVector_ThroughTheNativeKickWorkerLaunch()
         {
             _ = nameof(global::Mega.TestExecution.Runs_RuntimeCommands.RuntimeHostComposition.CreateRecovery);
-            using (var command = new ShippingRuntimeCommand("mega data\\root"))
+            ShippingRuntimeCommand.WithRoots("mega data\\root", command =>
             {
                 string[] expected = { WorkerMode, Path.Combine(command.Root, "mega data", "root"), "execution-1", "activation-1" };
                 Assert.Contains(" ", expected[1]);
-                WatchedRecovery run = RecoveryWatchLaunch.Run(command, command.CompleteEnvironment(), WatchBoundMs, RecoverMode, "execution-1", "activation-1");
+                WatchedRecovery run = RecoveryWatchLaunch.Run(command.Root, command.CompleteEnvironment(), WatchBoundMs, RecoverMode, "execution-1", "activation-1");
 
                 Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == RecoveryWatch.Settled, run.Describe());
                 Assert.True(run.RecoveryExitCode == 0, run.Describe());
@@ -155,7 +297,7 @@ namespace Mega.Tests.ProductGoals
 
                 Assert.True(Directory.Exists(Path.Combine(command.DataRoot, ".dispatch-exclusion")), run.Describe());
                 Assert.Equal(new[] { "execution-1" }, Array.FindAll(Array.ConvertAll(Directory.GetDirectories(command.DataRoot), Path.GetFileName), leaf => leaf[0] != '.'));
-            }
+            });
         }
     }
 }

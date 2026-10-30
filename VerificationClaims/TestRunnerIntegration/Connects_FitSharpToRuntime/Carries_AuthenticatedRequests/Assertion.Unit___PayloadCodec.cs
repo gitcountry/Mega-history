@@ -1,4 +1,4 @@
-// ◆ PayloadCodec unit claims against hand-written version-1 vectors: exact bytes, present versus null, the header-only
+// ◆ PayloadCodec unit claims against hand-written version-2 vectors: exact bytes, present versus null, the header-only
 //   reply discriminator, the maxFrameBytes ceiling and refusal of malformed, truncated, unknown-tag and trailing payloads.
 using System;
 using System.Collections.Immutable;
@@ -19,6 +19,46 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static readonly IPayloadCodec Codec = new PayloadCodec(4096);
         private static readonly MonotonicCut SenderCut = new MonotonicCut(111, TimeSpan.FromSeconds(1));
         private static readonly MonotonicCut ReceiverCut = new MonotonicCut(999, TimeSpan.FromSeconds(7));
+
+        [Fact]
+        public void Execute_ReadSelectionKeepsEveryFieldAndPresence_AndRefusesMalformedTailBeforeAllocation()
+        {
+            var selections = new[] { null, BrowserReadSelection.None,
+                new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.ControlValue, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty),
+                new BrowserReadSelection(BrowserReadKind.TableRow, " Key \uD800", "", ImmutableArray.Create("Second", "First")),
+                new BrowserReadSelection(BrowserReadKind.TableRow, "", null, default(ImmutableArray<string>)) };
+            foreach (BrowserReadSelection read in selections)
+            {
+                var line = new AuthoredLine("a", 1, "same", CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, "#table", "same", ImmutableArray.Create("b", "a"), "g", "p", ImmutableArray.Create("same", "raw"), "", read);
+                ImmutableArray<byte> bytes = Codec.EncodeExecute(new ExecuteRequest(null, "not-on-wire", line));
+                ExecuteRequest found = Codec.DecodeExecute(bytes, "actual-frame-id");
+                Assert.NotNull(found);
+                Assert.Equal(line.OriginalFields.ToArray(), found.Line.OriginalFields.ToArray());
+                if (read == null) Assert.Null(found.Line.ReadSelection);
+                else
+                {
+                    Assert.Equal(read.Kind, found.Line.ReadSelection.Kind);
+                    Assert.Equal(read.KeyColumn, found.Line.ReadSelection.KeyColumn);
+                    Assert.Equal(read.RowKey, found.Line.ReadSelection.RowKey);
+                    Assert.Equal(read.Columns.IsDefault, found.Line.ReadSelection.Columns.IsDefault);
+                    if (!read.Columns.IsDefault) Assert.Equal(read.Columns.ToArray(), found.Line.ReadSelection.Columns.ToArray());
+                }
+                Assert.Equal(bytes.Length, new PayloadCodec(bytes.Length).EncodeExecute(new ExecuteRequest(null, "id", line)).Length);
+                Assert.True(new PayloadCodec(bytes.Length - 1).EncodeExecute(new ExecuteRequest(null, "id", line)).IsDefault);
+            }
+            byte[] vector = PayloadVectors.ExecuteTimeout;
+            int selection = vector.Length - 17;
+            Assert.Null(Codec.DecodeExecute(Changed(vector, selection, 2), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(vector, selection + 1, 5), "id"));
+            byte[] oversized = (byte[])vector.Clone();
+            Array.Copy(BitConverter.GetBytes(int.MaxValue), 0, oversized, oversized.Length - 4, 4);
+            Assert.Null(Codec.DecodeExecute(Of(oversized), "id"));
+            for (int length = selection; length < vector.Length; length++) Assert.Null(Codec.DecodeExecute(Cut(vector, length), "id"));
+            Assert.Null(Codec.DecodeExecute(Extended(vector), "id"));
+            Assert.Null(Codec.DecodeExecute(Changed(vector, 0, 1), "id"));
+        }
 
         private static ImmutableArray<byte> Of(byte[] bytes)
         {
@@ -92,7 +132,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void Decode_RefusesAnotherVersion_AnotherTag_TrailingBytes_AndAMissingPayload()
         {
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x02), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x01), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x03), ReceiverCut));
             Assert.Null(Codec.DecodeActivate(Of(PayloadVectors.ExecuteTimeout), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ActivateAcknowledged), "r"));
             Assert.Null(Codec.DecodeActivate(Extended(PayloadVectors.ActivateAcknowledged), ReceiverCut));
@@ -104,7 +145,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void Execute_CarriesTheTypedLine_WithOperationTimeoutPresentOrNull_AndTheFramesRequestId()
         {
-            var line = new AuthoredLine("a", 7, "c", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, TimeSpan.FromMilliseconds(1500), null, "", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null);
+            var line = new AuthoredLine("a", 7, "c", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, TimeSpan.FromMilliseconds(1500), null, "", ImmutableArray<string>.Empty, null, null, default(ImmutableArray<string>), null, BrowserReadSelection.None);
             Assert.Equal(PayloadVectors.ExecuteTimeout, Codec.EncodeExecute(new ExecuteRequest(null, "not-on-wire", line)).ToArray());
             ExecuteRequest decoded = Codec.DecodeExecute(Of(PayloadVectors.ExecuteTimeout), "r9");
             Assert.Equal("r9", decoded.RequestId);
@@ -218,7 +259,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ReplyPayloadKind.Result, Codec.ReplyKindOf(Of(PayloadVectors.ReleasedEmpty)));
             Assert.Equal(ReplyPayloadKind.Timeout, Codec.ReplyKindOf(Of(PayloadVectors.TimeoutUnconfirmed)));
             Assert.Null(Codec.ReplyKindOf(Changed(PayloadVectors.LineUnestablished, 1, 0x85)));
-            Assert.Null(Codec.ReplyKindOf(Changed(PayloadVectors.LineUnestablished, 0, 0x02)));
+            Assert.Null(Codec.ReplyKindOf(Changed(PayloadVectors.LineUnestablished, 0, 0x01)));
+            Assert.Null(Codec.ReplyKindOf(Changed(PayloadVectors.LineUnestablished, 0, 0x03)));
             Assert.Null(Codec.ReplyKindOf(Of(PayloadVectors.EndR)));
             Assert.Null(Codec.ReplyKindOf(default(ImmutableArray<byte>)));
             Assert.Null(Codec.DecodeLineAnswer(Of(PayloadVectors.TimeoutUnconfirmed)));

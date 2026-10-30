@@ -43,27 +43,27 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         internal static AuthoredLine Line(string authoredId, CommandIntent intent, string target, string value)
         {
-            return new AuthoredLine(authoredId, 7, "authored " + authoredId, intent, WaitIntent.NotAWait, null, target, value, ImmutableArray<string>.Empty, "group-a", "page-a", ImmutableArray.Create("|cell 1|", "cell  2 "), "row-k");
+            return new AuthoredLine(authoredId, 7, "authored " + authoredId, intent, WaitIntent.NotAWait, null, target, value, ImmutableArray<string>.Empty, "group-a", "page-a", ImmutableArray.Create("|cell 1|", "cell  2 "), "row-k", intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "row-k", ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
         }
 
         internal static AuthoredLine Verify(string authoredId, CommandIntent intent, string expected)
         {
-            return new AuthoredLine(authoredId, 8, "check " + authoredId, intent, WaitIntent.NotAWait, null, "#target", "", ImmutableArray.Create(expected), "group-a", "page-a", ImmutableArray.Create("check", expected), "");
+            return new AuthoredLine(authoredId, 8, "check " + authoredId, intent, WaitIntent.NotAWait, null, "#target", "", ImmutableArray.Create(expected), "group-a", "page-a", ImmutableArray.Create("check", expected), "", intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "", ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
         }
 
         internal static AuthoredLine Wait(string authoredId, WaitIntent wait)
         {
-            return new AuthoredLine(authoredId, 9, "wait " + authoredId, CommandIntent.WaitCondition, wait, null, "#ready", "visible", ImmutableArray<string>.Empty, "group-a", "page-a", ImmutableArray.Create("wait"), "");
+            return new AuthoredLine(authoredId, 9, "wait " + authoredId, CommandIntent.WaitCondition, wait, null, "#ready", "visible", ImmutableArray<string>.Empty, "group-a", "page-a", ImmutableArray.Create("wait"), "", new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty));
         }
 
         internal static AuthoredLine SetTimeout(string authoredId, TimeSpan setting)
         {
-            return new AuthoredLine(authoredId, 3, "set timeout", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, "", "", ImmutableArray<string>.Empty, "", "", ImmutableArray.Create("set timeout"), "");
+            return new AuthoredLine(authoredId, 3, "set timeout", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, "", "", ImmutableArray<string>.Empty, "", "", ImmutableArray.Create("set timeout"), "", BrowserReadSelection.None);
         }
 
         internal static AuthoredLine ResetTimeout(string authoredId)
         {
-            return new AuthoredLine(authoredId, 4, "reset timeout", CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, "", "", ImmutableArray<string>.Empty, "", "", ImmutableArray.Create("reset timeout"), "");
+            return new AuthoredLine(authoredId, 4, "reset timeout", CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, "", "", ImmutableArray<string>.Empty, "", "", ImmutableArray.Create("reset timeout"), "", BrowserReadSelection.None);
         }
 
         internal static ImmutableArray<CommandDetail> Details()

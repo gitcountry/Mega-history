@@ -96,10 +96,32 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public TimeSpan Budget { get; }
     }
 
+    public enum ScriptRowStatus { Unestablished, Passed, FailedContinue, FailedStop, Neutral, Terminal, Refused, Expired, Cancelled }
+
+    // [Constraint] Status is the boundary's closed row result, independent of diagnostic text. Default, unknown and
+    //   explicit Unestablished stop; Passed is derived only from Passed, never from Neutral or continuation.
     public sealed class ScriptRowAnswer
     {
-        public ScriptRowAnswer(bool passed, bool continueScript, string message) { Passed = passed; ContinueScript = continueScript; Message = message; }
-        public bool Passed { get; }
+        public ScriptRowAnswer(ScriptRowStatus status, bool continueScript, string message)
+        {
+            switch (status)
+            {
+                case ScriptRowStatus.Unestablished:
+                case ScriptRowStatus.Passed:
+                case ScriptRowStatus.FailedContinue:
+                case ScriptRowStatus.FailedStop:
+                case ScriptRowStatus.Neutral:
+                case ScriptRowStatus.Terminal:
+                case ScriptRowStatus.Refused:
+                case ScriptRowStatus.Expired:
+                case ScriptRowStatus.Cancelled: Status = status; break;
+                default: Status = ScriptRowStatus.Unestablished; break;
+            }
+            ContinueScript = Status != ScriptRowStatus.Unestablished && continueScript;
+            Message = message;
+        }
+        public ScriptRowStatus Status { get; }
+        public bool Passed { get { return Status == ScriptRowStatus.Passed; } }
         public bool ContinueScript { get; }
         public string Message { get; }
     }

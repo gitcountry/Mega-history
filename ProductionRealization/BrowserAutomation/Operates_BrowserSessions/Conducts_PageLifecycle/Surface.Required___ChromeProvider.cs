@@ -58,7 +58,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     internal interface IProviderPage
     {
         ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation);
-        ProviderObservation Observe(CommandIntent intent, string authoredTarget, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] Observe only the received typed selection. Expected values and comparison remain with B.
+        //   Visibility is one Observed cell "visibility" with actual "true"/"false"; absent and unknown are distinct.
+        ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation);
         // [Constraint] BeginSubscription must succeed before callback registration begins. Keep that reservation
         //   through partial registration, every callback and disposal; EndSubscription only after all actually joined,
         //   including a callback suspended before entering ingress. Refused reservation registers nothing.
@@ -110,13 +112,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
     internal sealed class ProviderObservation
     {
-        internal ProviderObservation(ProviderOperationStatus status, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection) { Status = status; Details = details; Diagnostics = diagnostics; Collection = collection; }
+        internal ProviderObservation(ProviderOperationStatus status, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection, string providerCode) { Status = status; Details = details; Diagnostics = diagnostics; Collection = collection; ProviderCode = providerCode; }
         // [Constraint] the entries received over this call's span (the Adapter's cursor, so overlapping reads never
         //   repeat an entry), and the collection fact over that same span (as for ProviderOperationOutcome.Collection).
         internal ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         internal DiagnosticsCollection Collection { get; }
         internal ProviderOperationStatus Status { get; }
         internal ImmutableArray<CommandDetail> Details { get; }
+        internal string ProviderCode { get; }
     }
 
     internal sealed class ScreencastOutcome

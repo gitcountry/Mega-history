@@ -32,7 +32,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   for the other's; the resource series always (O75): StartCapture first holds the request's ExecutionCut
     //   (CaptureStanding.HoldExecutionCut); ISeriesControl.Start(cadence, sample root, scope, that held cut
     //   unchanged), never a call's own cut or a new duration. An owed series start retried from any call (StartCapture,
-    //   a boundary, a submission or Flush) passes the same held cut, so after its lapse it admits no tick. Media only
+    //   a boundary, a submission or Flush) passes the same held cut, so after its lapse it admits no tick. A series
+    //   whose Start attempt failed and a later attempt started keeps its schedule from that actual start, and the
+    //   failed start is disclosed once by its late-start ResourceSeries gap (RecordLateSeriesStart). Media only
     //   when requested: when the frozen terms hold a frame-consuming obligation (FailureVideo or VerificationStills),
     //   ProtectedFrameBuffer.Begin(execution, terms, live grant) and StartFrames(sink); otherwise neither runs, no
     //   protection is ever opened and no media gap is recorded (nothing was requested). Raw full-run frames are not a
@@ -219,7 +221,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             string owed = Continue(facts, request.Cut, cancellation, out stale);
             if (stale) return new CaptureAnswer(CaptureStatus.StaleAuthority, null, null);
             if (owed != null) return new CaptureAnswer(CaptureStatus.Degraded, facts.FrameProducer, owed);
-            if (_standing.Phase == CapturePhase.Starting) _standing.Move(CapturePhase.Started, CaptureOwedStage.None);
+            if (!_standing.TryPublishStarted()) return new CaptureAnswer(CaptureStatus.Degraded, facts.FrameProducer, "cutoff");
             return new CaptureAnswer(CaptureStatus.Started, facts.FrameProducer, null);
         }
 
@@ -289,6 +291,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             if (!_standing.Fencing)
             {
                 RetireCaptureStatus? ended = Deliver(facts, request, frames, media, cancellation);
+                if (ended == RetireCaptureStatus.Owed) return Owe(CaptureOwedStage.Producer, 0);
                 if (ended.HasValue) return Retire(ended.Value, CaptureOwedStage.None, 0);
                 _standing.BeginFencing();
             }
@@ -309,7 +312,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         //   and unprotected command by the request's Terminal, one at a time and each still owned until its own Hold or
         //   End, give each pending course one last bounded drive (Still before Window), Flush, then record the final
         //   frame-loss summaries. Answers the attempt's own ending (StaleAuthority, Expired or Cancelled; the pending
-        //   stage is preserved for a fresh attempt), or null to go on to the fences.
+        //   stage is preserved for a fresh attempt), Owed while the late-start gap is still capture-owned after a
+        //   throwing hand-off, or null to go on to the fences. No producer is fenced before that gap is handed over.
         private RetireCaptureStatus? Deliver(CaptureFacts facts, RetireCaptureRequest request, FrameRetireAnswer frames, bool media, CancellationToken cancellation)
         {
             if (media)
@@ -326,6 +330,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                     if (outcome.Step == CourseStep.Cancelled) return RetireCaptureStatus.Cancelled;
                 }
             }
+            if (!RecordLateSeriesStart(facts, request.Cut, cancellation)) return RetireCaptureStatus.Owed;
             SubmissionAnswer flushed = _submission.Flush(request.Grant, request.Cut, cancellation);
             SubmissionStatus flush = flushed == null ? SubmissionStatus.Owed : flushed.Status;
             if (flush == SubmissionStatus.StaleAuthority) return RetireCaptureStatus.StaleAuthority;
@@ -342,8 +347,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         // [Constraint] performs every owed start step this caller can reserve, each its own step and only before the
         //   latch: Begin first (it needs no registration), then each applicable producer's Register, then (with media)
         //   the buffer's Begin and StartFrames, then the series start with the held execution cut. A step that throws
-        //   or is not established stays owed (evidence never fails startup). Answers the first owed stage's name, or
-        //   null once every applicable step is established; `stale` when a registration answered StaleAuthority.
+        //   or is not established stays owed (evidence never fails startup). Closed series admission is resolved
+        //   separately from actual SeriesStarted and is never retried. Answers the first owed stage's name, or the
+        //   resolved series-closed degradation, or null once all steps started; `stale` on StaleAuthority registration.
         private string Continue(CaptureFacts facts, MonotonicCut cut, CancellationToken cancellation, out bool stale)
         {
             stale = false;
@@ -424,23 +430,51 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
                 bool reached = false;
                 try
                 {
-                    _series.Start(terms.Capture.SampleCadence, _sampleRoot, facts.Scope, _standing.ExecutionCut);
-                    reached = true;
+                    SeriesStartAnswer started = _series.Start(terms.Capture.SampleCadence, _sampleRoot, facts.Scope, _standing.ExecutionCut);
+                    reached = started == SeriesStartAnswer.Started;
+                    if (started == SeriesStartAnswer.Closed) _standing.Reached(CaptureStartSteps.SeriesClosed);
                 }
                 catch (Exception)
                 {
                     reached = false;
+                    _standing.SeriesStartFailed();
                 }
                 finally
                 {
                     _standing.EndStep(CaptureStartSteps.SeriesStarted, reached);
                 }
             }
+            RecordLateSeriesStart(facts, cut, cancellation);
             CaptureStartSteps established = _standing.Established;
             if ((established & CaptureStartSteps.Registered) == 0) return "registration";
             if (media && (established & CaptureStartSteps.FramesStarted) == 0) return "frames";
+            if ((established & CaptureStartSteps.SeriesClosed) != 0) return "series-closed";
             if ((established & CaptureStartSteps.SeriesStarted) == 0) return "series";
             return null;
+        }
+
+        // [Constraint] the late start of the resource series: once a series Start attempt failed and a later attempt
+        //   established the step, its one frozen ResourceSeries gap (CaptureRecords.LateSeriesStartGap) is handed to
+        //   RecordGap under ResourceProducer, at every Continue and at retirement's delivery until one call returns;
+        //   submission then owns it (an unknown reply stays owed there and travels in the producer's final gaps). A
+        //   call that throws leaves it owed here for the next attempt and answers false, so retirement cannot fence
+        //   its producer yet. True when nothing remains capture-owned. Never before the step is established, and
+        //   never for a series that never started (the seal's SourceNeverStarted discloses that).
+        private bool RecordLateSeriesStart(CaptureFacts facts, MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (facts.ResourceProducer == null) return true;
+            EvidenceGap gap = _standing.LateSeriesStart(CaptureRecords.LateSeriesStartGap(facts.Grant.Binding.ExecutionId, facts.Samples));
+            if (gap == null) return true;
+            try
+            {
+                _submission.RecordGap(facts.Grant, facts.ResourceProducer, gap, cut, cancellation);
+                _standing.LateSeriesStartHanded();
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
 
         // [Constraint] reads the frozen activation by the grant's binding and fixes the facts once; null while the

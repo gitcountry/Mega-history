@@ -46,6 +46,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         private readonly TimeProvider _time;
         private readonly object _gate = new object();
         private bool _started;
+        private bool _starting;
+        private bool _startClosed;
         private bool _stopRequested;
         private bool _acting;
         private bool _stopAtKnown;
@@ -53,7 +55,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         private long _t0;
         private long _wakes;
         private bool _faulted;
-        private bool _timerRetired;
+        private bool _wakeClosed;
+        private bool _cleanupRequested;
+        private Thread _activity;
 
         internal CadenceSamplingLoop(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time)
         {
@@ -64,38 +68,55 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         }
 
         // [Constraint] Lifetime: the one series of this instance. The first admitted Start stamps t0 and starts the
-        //   loop's own thread, so no read or hand-off runs on the caller's thread; a later Start, a Start after Stop or
-        //   a Start whose cut already lapsed starts nothing (no tick, no gap: no due time came while admission was
-        //   open). A Start that throws before its loop runs (its t0 reading, or the thread's construction,
+        //   loop's own thread, so no read or hand-off runs on the caller's thread. Started is published only after
+        //   Thread.Start succeeds, and wins on every later idempotent call even after Stop or physical end; a reserved
+        //   start still admitting answers Owed. Without an admitted activity, Stop or a lapsed cut closes admission
+        //   permanently and answers Closed (no tick or gap: no due time came while admission was open). A Start that
+        //   throws before its loop runs (its t0 reading, or the thread's construction,
         //   initialization or start) has started nothing: the series stays unstarted and nothing is left acting, so
         //   the caller keeps its step owed, a Stop or Dispose meanwhile is never held by it, and a retry with the same
         //   held cut starts the one series; it is never reported as started.
-        public void Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut)
+        public SeriesStartAnswer Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut)
         {
             if (cadence <= TimeSpan.Zero) throw new ArgumentException("The sample cadence is positive.", nameof(cadence));
             if (scope == null) throw new ArgumentNullException(nameof(scope));
             long t0;
             lock (_gate)
             {
-                if (_started || _stopRequested) return;
+                if (_started) return SeriesStartAnswer.Started;
+                if (_starting) return SeriesStartAnswer.Owed;
+                if (_stopRequested || _startClosed) return SeriesStartAnswer.Closed;
                 t0 = _time.GetTimestamp();
                 bool lapsed = executionCut.Lapsed(_time.GetElapsedTime(executionCut.EntryTimestamp, t0));
-                _started = true;
-                if (lapsed) return;
+                if (lapsed)
+                {
+                    _startClosed = true;
+                    return SeriesStartAnswer.Closed;
+                }
+                _starting = true;
                 _t0 = t0;
                 _acting = true;
             }
             try
             {
                 var activity = new Thread(() => Run(cadence, storageRoot, scope, executionCut, t0)) { IsBackground = true, Name = "Mega resource sampling" };
+                lock (_gate) _activity = activity;
                 activity.Start();
+                lock (_gate)
+                {
+                    _started = true;
+                    _starting = false;
+                }
+                return SeriesStartAnswer.Started;
             }
             catch (Exception)
             {
                 lock (_gate)
                 {
                     _started = false;
+                    _starting = false;
                     _acting = false;
+                    _activity = null;
                     _wakes++;
                     Monitor.PulseAll(_gate);
                 }
@@ -105,6 +126,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
 
         public SeriesStopAnswer Stop()
         {
+            Thread activity;
+            SeriesStopAnswer answer;
             lock (_gate)
             {
                 if (!_stopRequested)
@@ -118,9 +141,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
                     _wakes++;
                     Monitor.PulseAll(_gate);
                 }
+                _cleanupRequested = true;
+                Monitor.PulseAll(_gate);
                 if (_acting) return SeriesStopAnswer.Owed;
-                return _faulted ? SeriesStopAnswer.Faulted : SeriesStopAnswer.Stopped;
+                activity = _activity;
+                answer = _faulted ? SeriesStopAnswer.Faulted : SeriesStopAnswer.Stopped;
             }
+            return activity != null && !activity.Join(0) ? SeriesStopAnswer.Owed : answer;
         }
 
         // [Constraint] Lifetime: closes admission as Stop does, then returns only once the loop's own activity has
@@ -129,10 +156,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         public void Dispose()
         {
             Stop();
+            Thread activity;
             lock (_gate)
             {
                 while (_acting) Monitor.Wait(_gate);
+                activity = _activity;
             }
+            if (activity != null) activity.Join();
         }
 
         // [Constraint] the loop's whole activity. Every admission decision reads the clock once and decides on that one
@@ -147,11 +177,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //   then owns the hole itself, keeping the original due indices: one MissedScheduledInterval from the first due
         //   time it had not finished handling to the close, through QueueSamplingGap (local admission, no intake call,
         //   no delivery certificate), and ends Faulted. Only a fault of that final hand-off leaves the hole without a
-        //   gap. A timer disposal fault changes nothing reported.
-        // [Workaround] CONVENTIONS asks a Lifetime to join its admitted timer callbacks, and ITimer.Dispose does not
-        //   wait for a callback in flight. The join is established by the gate instead: Wake runs wholly under it, and
-        //   the timer is retired under it in the same step that ends the activity, so every callback either finished
-        //   before that step or finds the timer retired and does nothing.
+        //   gap. A timer disposal fault keeps this same activity owed until a later cleanup attempt returns normally;
+        //   it restarts no sample or hand-off and invents no missing-sample fact.
+        // [Constraint] Wake's admitted critical-section work finishes under the gate before wake admission closes;
+        //   a later callback delivery does nothing. This proves no further Wake work, not the physical exit of an OS
+        //   callback thread or successful timer disposal. The retained sampling Thread has its own physical join.
         private void Run(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut, long t0)
         {
             ITimer timer = null;
@@ -206,20 +236,41 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             }
             finally
             {
-                try
-                {
-                    if (timer != null) timer.Dispose();
-                }
-                catch (Exception)
-                {
-                }
+                lock (_gate) _wakeClosed = true;
+                RetireTimer(timer);
                 lock (_gate)
                 {
-                    _timerRetired = true;
                     _faulted = faulted;
                     _acting = false;
                     _wakes++;
                     Monitor.PulseAll(_gate);
+                }
+            }
+        }
+
+        // [Constraint] this same activity owns timer cleanup. Its first cleanup attempt consumes any existing stop
+        //   signal. A throwing Dispose establishes no disposal: Wake work stays closed, and one later progress signal
+        //   admits one retry outside the gate. Signals during an attempt survive its failure; repeated signals before
+        //   admission coalesce into one pending attempt, never a retry burst. No tick or hand-off is restarted.
+        private void RetireTimer(ITimer timer)
+        {
+            if (timer == null) return;
+            bool retry = false;
+            while (true)
+            {
+                lock (_gate)
+                {
+                    while (retry && !_cleanupRequested) Monitor.Wait(_gate);
+                    _cleanupRequested = false;
+                }
+                try
+                {
+                    timer.Dispose();
+                    return;
+                }
+                catch (Exception)
+                {
+                    retry = true;
                 }
             }
         }
@@ -318,7 +369,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         {
             lock (_gate)
             {
-                if (_timerRetired) return;
+                if (_wakeClosed) return;
                 _wakes++;
                 Monitor.PulseAll(_gate);
             }
