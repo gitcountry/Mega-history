@@ -99,9 +99,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         {
             return _inner.ReadSeriesBytes(binding, end, fromOffset, maxBytes, cut, cancellation);
         }
+        // Neutral rendezvous after the existing required call has returned, before its unchanged answer is returned.
+        internal System.Action<StoredSeriesPage> SeriesPageReturned { get; set; }
         public StoredSeriesPage ReadSeriesPage(ExecutionBinding binding, long end, SampleSeriesReference pinned, bool requireEnd, long fromIndex, int maxItems, long maxStateBytes, long maxDecodedRowBytes, MonotonicCut cut, CancellationToken cancellation, SeriesBatchQuery batch = null)
         {
-            return _inner.ReadSeriesPage(binding, end, pinned, requireEnd, fromIndex, maxItems, maxStateBytes, maxDecodedRowBytes, cut, cancellation, batch);
+            StoredSeriesPage page = _inner.ReadSeriesPage(binding, end, pinned, requireEnd, fromIndex, maxItems, maxStateBytes, maxDecodedRowBytes, cut, cancellation, batch);
+            if (SeriesPageReturned != null) SeriesPageReturned(page);
+            return page;
         }
         private void RowStep(long caller, InventoryRowScanStep step)
         {
