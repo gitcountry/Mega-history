@@ -1,7 +1,6 @@
-// ◆ The compiled children the real cases start, and their owned roots: a worker, a tree worker with a real grandchild,
-//   an inheritance probe and a launcher that drives the actual host or protocol from inside an owned Job, plus the
-//   console probe (cmd.exe) and the launcher-owned standard pipes of the stdio cases, and the test's own read of who
-//   holds a pid now (PidHolder). No outcome is scripted here.
+// ◆ The compiled children the real cases start and their owned roots: a worker, a tree worker with a real grandchild,
+//   an inheritance probe, a launcher driving the actual host or protocol inside an owned Job, the console probe and
+//   launcher-owned stdio pipes, and the test's own read of who holds a pid (PidHolder). No outcome is scripted here.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -24,8 +23,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     //   handle value names the parent's inheritable event by resetting it. A launcher runs one action against the
     //   actual NativeProcessHost or OwnedProcesses and writes what it observed to its report file.
     // [Constraint] A tree worker's first act records the pid list of the Job it is immediately in, before it creates
-    //   anything; it then starts one ordinary worker in its root's grandchild folder (its own real
-    //   descendant), publishes like a worker, and on its own release releases that grandchild before exiting with 29.
+    //   anything; it then starts one ordinary worker in its root's grandchild folder (its own real descendant),
+    //   publishes like a worker, and on its own release releases that grandchild before exiting with 29.
     internal static class LaunchedChild
     {
         internal const int WorkerExitCode = 29;

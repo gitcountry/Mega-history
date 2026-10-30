@@ -1,7 +1,6 @@
 // ◆ Box cases for WorkDispatch and the kick through ExecutionObligationsBox.Create, consumer-local neighbours and
 //   controlled time: the kick's vector and retirement, the kicked-first worker and its census, each attempt's
-//   reconciliation budget, and boxes over one exclusion directory coordinating through the real Run and Waiter lock
-//   files.
+//   reconciliation budget, and boxes over one exclusion directory coordinating by the real Run and Waiter lock files.
 using System;
 using System.Linq;
 using System.Threading;

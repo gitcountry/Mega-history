@@ -772,11 +772,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        // [Constraint] repeated censuses against the encoder's declared course (Root F3 ruling): job 1 is encoded once,
-        //   its finalized candidate retained, and later calls only recheck its unfinished qualification (Uncertain
-        //   twice, then Completed); job 2's output is positively over its bound and recorded Irrecoverable by the
-        //   encoder, so it is never processed again; job 3 completes at once. Each attempt hands job 1 the exact
-        //   listed job, and only its completion records its scratch, so the third census settles and publishes.
+        // [Constraint] repeated censuses against the encoder's declared course: job 1 is encoded once, its finalized
+        //   candidate retained, and later calls only recheck its unfinished qualification (Uncertain twice, then
+        //   Completed); job 2's output is positively over its bound and recorded Irrecoverable by the encoder, so it is
+        //   never processed again; job 3 completes at once. Each attempt hands job 1 the exact listed job, and only its
+        //   completion records its scratch, so the third census settles and publishes.
         [Fact]
         public void ReconcileExecution_SettlesAcrossCensuses_WithoutReencodingARetainedCandidate()
         {

@@ -1,4 +1,5 @@
-// ◆ Held-out coordinator cases. Actual Protocol and State; only the native port and time are controlled.
+// ◆ Boundary cases for passive release, scope isolation and duplicate pins over the actual Protocol and State; only
+//   the native port and time are controlled.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

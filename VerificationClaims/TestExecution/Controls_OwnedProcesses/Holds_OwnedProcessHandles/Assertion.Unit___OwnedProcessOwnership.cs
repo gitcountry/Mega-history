@@ -454,10 +454,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        // [Constraint] Replaces the old Retire-only oracle that no kill follows the caller's cut (Root's retirement
-        //   decision): the caller's cut bounds only its wait. Both stops are requested before any exit is awaited, a
-        //   lapse of the caller's cut during the first wait ends only the caller's wait (Expired, both references
-        //   still owned and unreleased), and the cleanup goes on: a later Retire finds both released once.
+        // [Constraint] The caller's cut bounds only its wait, not the cleanup's kills. Both stops are requested before
+        //   any exit is awaited, a lapse of the caller's cut during the first wait ends only the caller's wait
+        //   (Expired, both references still owned and unreleased), and the cleanup goes on: a later Retire finds both
+        //   released once.
         [Fact]
         public void Retire_LapseDuringTheWait_StillRequestsEveryStop_AndAnswersExpiredWithBothListed()
         {

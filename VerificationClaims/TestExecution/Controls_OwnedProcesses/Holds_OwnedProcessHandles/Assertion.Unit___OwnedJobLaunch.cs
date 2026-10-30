@@ -205,8 +205,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, o.Host.Count("ObserveMembers"));
         }
 
-        // [Constraint] A new member pinned in time becomes an ordinary exact member of the scope, which ReadMembers then
-        //   lists; the round receives every pin the scope already holds in its Job, so none is opened again.
+        // [Constraint] A new member pinned in time becomes an ordinary exact member of the scope, which ReadMembers
+        //   then lists; the round receives every pin the scope already holds in its Job, so none is opened again.
         [Fact]
         public void ObserveContainedMembers_ANewJobMemberInTime_IsAdmittedAsAnOrdinaryExactMember()
         {
@@ -316,8 +316,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
 
         // [Constraint] A held membership round never delays the stop of the scope's known Job: while the round holds
-        //   the Job, Retire requests the Job's stop (lent) and every pin's stop and answers Owed, and ReleaseContainment
-        //   waits until the round returned its claim; a later attempt then claims, reads empty and releases the Job.
+        //   the Job, Retire requests the Job's stop (lent) and every pin's stop and answers Owed, and
+        //   ReleaseContainment waits until the round returned its claim; a later attempt then claims, reads empty and
+        //   releases the Job.
         [Fact]
         public void Retire_WhileARoundHoldsTheJob_StillRequestsItsStop_AndReleasesItOnlyAfterTheRoundReturns()
         {
@@ -442,8 +443,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        // [Constraint] When that cleanup cannot read the Job empty, it requests the root's stop, releases the root after
-        //   its observed exit and leaves the Job owned by the scope, unreleased; the scope's Retire then ends it.
+        // [Constraint] When that cleanup cannot read the Job empty, it requests the root's stop, releases the root
+        //   after its observed exit and leaves the Job owned by the scope, unreleased; the scope's Retire then ends it.
         [Fact]
         public void Launch_OwnedJob_UnpublishedCleanupThatCannotReadTheJobEmpty_LeavesItOwnedByTheScope_UntilRetire()
         {
