@@ -52,12 +52,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public sealed class SettlementRequest
     {
         public SettlementRequest(ExecutionBinding execution, string expectedTerminalIdentity, bool activationAcknowledged, ProcessRef originalHost, MonotonicCut cut) { Execution = execution; ExpectedTerminalIdentity = expectedTerminalIdentity; ActivationAcknowledged = activationAcknowledged; OriginalHost = originalHost; Cut = cut; }
-        //◆ the predecessor's binding. Its activation is expected when ActivationAcknowledged is true or a
-        //◆  terminal was reported; an expected activation whose record cannot be found is Unavailable, never
-        //◆  NeverActivated. With neither expectation, the activation counts as never frozen only when a history read
-        //◆  made after the exact OriginalHost was established unable to write further — observed exited, or observed
-        //◆  NotPresent — finds it definitively Absent (the NeverActivated basis). An inventory an unpinned read
-        //◆  positively finds absent is Owed(HandoffNotBound).
         public ExecutionBinding Execution { get; }
         //◆ a past acknowledgement of this exact predecessor's activation: true only when the fixture
         //◆  received that predecessor's successful ScriptActivateStatus.Activated, including a correctly translated

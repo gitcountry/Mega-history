@@ -77,8 +77,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return new string(folded);
         }
 
-        //◆ the declared enum names, spelled out (here and in EffectName): they are persisted identity
-        //◆  text, so a later rename of a member never silently changes an identity.
+        //◇ the declared enum names, spelled out (here and in EffectName): they are persisted identity text, so a later
+        //◇  rename of a member never silently changes an identity.
         private static string SourceName(EvidenceSourceKind source)
         {
             switch (source)

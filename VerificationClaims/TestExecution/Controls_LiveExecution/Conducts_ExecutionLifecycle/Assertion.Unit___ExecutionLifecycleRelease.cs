@@ -20,8 +20,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Unit scope as ExecutionLifecycleStartupUnitTest. Released here is the lifecycle's own answer
-    //◆  over substitutes that answered Released or HandoffBound; it proves no real authority or handoff join.
+    //◆ Unit scope as ExecutionLifecycleStartupUnitTest. Released here is the lifecycle's own answer over substitutes
+    //◆  that answered Released or HandoffBound; it proves no real authority or handoff join.
     public sealed class ExecutionLifecycleReleaseUnitTest
     {
         [Fact]
@@ -152,8 +152,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Channel retirement/loss is only the old memory latch. An independent exact process finding
-        //◆  on an owned ending turn is retained neutrally, with the port's full occurrence/finding and no adoption.
         [Fact]
         public void RunnerProcess_RecordsIndependentExitAfterDisconnectFirst_WithoutCallbackObservationOrStorage()
         {
@@ -342,8 +340,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ These are actual consumed browser answers. Pending activity retains the existing blocker;
-        //◆  a settled Retained directory permits physical release without claiming the profile was removed.
         [Fact]
         public void Cleanup_ReleasesAfterSettledProfileRefusal_WhileActiveProfileWorkKeepsTheBrowserBlocker()
         {
@@ -371,10 +367,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The healthy course: after the terminal report, AwaitRelease records Delivered (observed at its
-        //◆  own arrival reading) and runs, in order, capture retirement, one Observed Cleanup, delivery, the
-        //◆  recording's closure, the handoff (temporary frames removed), the timer retired before Release, Release
-        //◆  and the kick; Released once, nothing after it repeats, the host closes and host retirement completes.
         [Fact]
         public void AwaitRelease_AfterTheTerminalReport_RunsTheCourseInOrder_AndReleasesOnce()
         {
@@ -414,8 +406,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An AwaitRelease naming another terminal is refused and records no delivery; one before any
-        //◆  terminal report is Owed (TerminalOwed).
         [Fact]
         public void AwaitRelease_NamingAnotherTerminal_IsRefused_AndBeforeTheReportIsOwed()
         {
@@ -435,9 +425,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ With no AwaitRelease, an observed exit of the held runner makes delivery Undeliverable (observed
-        //◆  at that finding) and the course releases; a runner still Alive, or of Unknown standing, leaves delivery
-        //◆  owed and authority held.
+        //◆ With no AwaitRelease, an observed exit of the held runner makes delivery Undeliverable (observed at that
+        //◆  finding) and the course releases; a runner Alive, Unknown or NotPresent leaves delivery owed and authority
+        //◆  held.
         [Fact]
         public void Delivery_WithoutAwaitRelease_IsUndeliverableOnlyOnceTheRunnerIsObservedExited()
         {
@@ -471,8 +461,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Clock absence at AwaitRelease records no delivery (Owed, HandoffOwed); the next AwaitRelease
-        //◆  with a reading records it and releases.
         [Fact]
         public void AwaitRelease_WithoutAnArrivalReading_RecordsNoDelivery_AndTheNextOneReleases()
         {
@@ -494,8 +482,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A Release answering Owed keeps the phase and authority: AwaitRelease answers Owed
-        //◆  (AuthorityOwed), a wake-up retries only the release step, and nothing established before is sent again.
         [Fact]
         public void Release_Owed_KeepsThePhase_AndAWakeUpRetriesOnlyTheReleaseStep()
         {
@@ -520,8 +506,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Exact retry: a record write answered Uncertain or Unavailable is owed and resent as the same
-        //◆  frozen fact (the same value, still observed at the receipt), never rebuilt from a later reading.
         [Fact]
         public void UncertainOrUnavailableRecords_AreResentAsTheSameFrozenFact()
         {
@@ -552,12 +536,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Cleanup not observed: while the browser retirement stays Owed each attempt re-drives it and the
-        //◆  record holds one Unknown Cleanup (not one per attempt); the first Retired adds one Observed Cleanup. No
-        //◆  lifecycle step waits on the browser: delivery and closure proceed and it is reported as BrowserOwed, while
-        //◆  release is held by the handoff owner, which answers Owed (CleanupNotObserved) as its contract says while
-        //◆  cleanup is unobserved. Twin: a browser that never retires keeps release held by that same contract-valid
-        //◆  answer, with its Cleanup recorded Unknown.
         [Fact]
         public void Cleanup_NotObserved_IsReDrivenEachAttempt_AndRecordedOncePerChange()
         {
@@ -603,9 +581,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A command-elected terminal keeps its basis, and RetireCapture receives the class the record's
-        //◆  own committed command gives it: a Blocking failure is BlockingFailure; a ContinuationPermitted one over
-        //◆  the frozen soft maximum is ContinuationThreshold.
         [Fact]
         public void CommandTerminal_RetiresCaptureWithItsBasis_AndTheClassOfItsCommittedCommand()
         {
@@ -630,11 +605,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The class translates only the elected terminal's selected committed basis. A NormalEnd basis
-        //◆  (here electing Failed) and a Succeeded terminal give no class; a command basis whose committed command the
-        //◆  read-back does not hold gives none either, and RetireCapture waits rather than assert one. Each class
-        //◆  itself: the command-terminal case (both command classes), the deadline and loss-election cases
-        //◆  (ExecutionTimeout, InterruptionOrBoundaryLoss) and the translation cases.
+        //◆ Each class itself is proved elsewhere: the command-terminal case (both command classes), the deadline and
+        //◆  loss-election cases (ExecutionTimeout, InterruptionOrBoundaryLoss) and the translation cases.
         [Fact]
         public void TerminalClass_TranslatesOnlyTheSelectedEstablishedBasis()
         {
@@ -667,10 +639,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A stale grant answered during the ending fences this host: no further record write, End and
-        //◆  AwaitRelease Refused, and the stale grant released after physical retirement, with the later writer kicked.
-        //◆  Twin: a browser retirement still Owed (containment course (c), a Partial membership) holds no fenced
-        //◆  release once the owned processes are Retired.
         [Fact]
         public void StaleAuthority_DuringTheEnding_FencesTheHost_ReleasingAfterPhysicalRetirement()
         {
@@ -700,9 +668,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The startup-failure delivery exit: an activation whose reply was lost before the lapse is read
-        //◆  back by D4 under this tenure, so the Deadline elects Failed and End and AwaitRelease follow the normal
-        //◆  course. Twin: an activation frozen under another epoch abandons as OtherTenure and stays Refused.
         [Fact]
         public void LapseAfterALostActivationReply_ReadsBackThisTenure_AndDeliversTheDeadlineTerminal()
         {
@@ -728,9 +693,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Host retirement with nothing acquired takes the slot, closes the host (a later Activate is
-        //◆  Refused(Closed) and acquires nothing) and retires both Workers; while a run is held it answers Owed and
-        //◆  starts, elects or delivers nothing.
         [Fact]
         public void Retire_WithNothingAcquired_ClosesTheHost_WhileAHeldRunAnswersOwedAndStartsNothing()
         {
@@ -751,9 +713,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An unknown read never permits abandonment: when D4's pre-activation read-back answers
-        //◆  Unavailable or Changing the startup stays owed (no Abandoning, no release, AwaitRelease not Released); the
-        //◆  next read that finds this tenure's activation records the Deadline through the normal course.
         [Fact]
         public void D4_WithAnUnreadableReadBack_NeverAbandons_AndTheNextReadFindsThisTenure()
         {
@@ -784,8 +743,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Host retirement answers Retired only once the releasing attempt has finished: while that
-        //◆  attempt is still in its kick after Released was published it answers Owed.
         [Fact]
         public void Retire_WhileTheReleasingAttemptStillKicks_AnswersOwed_ThenRetired()
         {

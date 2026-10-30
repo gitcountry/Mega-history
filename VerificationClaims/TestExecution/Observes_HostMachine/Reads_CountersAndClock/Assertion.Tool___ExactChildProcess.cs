@@ -7,9 +7,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
     public sealed class ExactChildProcessToolTest
     {
-        //◆ a child that reports malformed readiness makes construction fail with the parse error; before
-        //◆  rethrowing, the arrangement ended that started child: the owned Job confirmed cleanup with no live member,
-        //◆  and the reported PID, read once the failure has returned, names no running process started before then.
+        //◇ Oracle: the owned Job confirms cleanup with no live member, and the reported PID, read once the failure has
+        //◇  returned, names no running process started before then.
         [Fact]
         public void Construction_EndsTheStartedChild_WhenItsReadinessIsMalformed()
         {

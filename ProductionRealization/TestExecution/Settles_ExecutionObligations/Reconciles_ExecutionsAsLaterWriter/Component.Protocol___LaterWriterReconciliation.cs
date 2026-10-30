@@ -1,5 +1,4 @@
-//◆ Owns later-writer reconciliation of one execution; called only by the shared worker, for its kicked execution and
-//◆  its census.
+//◆ Owns later-writer reconciliation of one execution.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -864,9 +863,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
         }
 
-        //◆ freeze only the next runnable reference from this same census before a job-local call can
-        //◆  spend the cut. A global/acting outcome keeps the current job; a finished local outcome can advance without
-        //◆  reading after expiry. This preserves the old exact held-job match across a later census's re-spelling.
+        //◆ freeze only the next runnable reference from this same census before a job-local call can spend the cut. A
+        //◆  global/acting outcome keeps the current job; a finished local outcome can advance without reading after
+        //◆  expiry, and the exact held-job match survives a later census's re-spelling.
         private ReconcileStatus? NextRunnableJob(ExecutionBinding binding, InventoryReadPin pin, long from, long? until,
             MonotonicCut cut, out JobRef next, CancellationToken cancellation)
         {

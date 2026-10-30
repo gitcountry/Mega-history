@@ -118,7 +118,6 @@ namespace Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts
             Assert.Equal(TimeSpan.Zero, new MonotonicCut(0, TimeSpan.MinValue).Remaining(TimeSpan.MinValue));
         }
 
-        //◆ Both happened: the lapse is reported, whatever the token says.
         [Fact]
         public void End_ReadsElapsedTimeBeforeCancellation()
         {

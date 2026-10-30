@@ -11,8 +11,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 {
     public sealed class StartupStandingUnitTest
     {
-        //◆ ExecutionBinding's declared identity: execution ids differing only in ASCII letter case are
-        //◆  one execution; the storage root and activation id compare exactly.
         [Fact]
         public void Names_ComparesTheRootAndActivationExactly_AndTheExecutionIdIgnoringCase()
         {

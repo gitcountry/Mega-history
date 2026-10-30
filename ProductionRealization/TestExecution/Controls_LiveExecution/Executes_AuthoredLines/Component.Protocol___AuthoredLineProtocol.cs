@@ -91,10 +91,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //◆ REQ-021's existing bounded polling interval, private to this owner and passed unchanged in every
         //◆  PerformRequest; it never repeats an action.
         private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(20);
-        //◆ the one bounded attempt to record an operation's already-obtained answer (Participant facts,
-        //◆  then the result or uncertainty, then the closing boundary): ten seconds, private to this owner and stamped
-        //◆  once from the moment the operation returned. It is not an operation budget, never restarts or extends the
-        //◆  line's cut, and authorizes no browser call.
         private static readonly TimeSpan SettlementBound = TimeSpan.FromSeconds(10);
         private readonly IExecutionHistoryRecord _history;
         private readonly IExecutionRead _read;
@@ -322,12 +318,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return WithResult(line, line.OriginalAttempt, false, Recorded(issuedStatus), Recorded(issuedStatus) == FactStanding.Durable ? issued.Receipt : null);
         }
 
-        //◆ an Unanswered line's settlement, by the one exact read-back (IExecutionRead, the binding, pinned
-        //◆  at the admission's revision, this call's cut); never AuthorizeEffect, never a browser call. A line that
-        //◆  asked no issuance (a read-only verification or wait) has nothing the record can hold for a missing
-        //◆  response: Unresolved, with no read. Issued under the original attempt: Uncertain(DeliveryUnconfirmed), no
-        //◆  observations, under that attempt. NotIssued: nothing is recorded and its protection closes NotPerformed.
-        //◆  Foreign: kept refused. Owed: kept owed and read again by the next SettleOwed.
+        //◆ an Unanswered line's settlement (Protocol: exceptional exit) by its one exact read-back: IExecutionRead, the
+        //◆  binding, pinned at the admission's revision, this call's cut.
         private OwedLine SettleUnanswered(OwedLine line, MonotonicCut cut, CancellationToken cancellation)
         {
             if (line.OriginalAttempt == null) return WithConclusion(line, LineOutcomeRules.Unresolved());

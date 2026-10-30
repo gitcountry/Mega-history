@@ -1,5 +1,4 @@
-//◆ The current execution's line settings: the operation timeout (10 s default, set within 100 ms to 90 s, reset to
-//◆  default) and the session its establish line opened.
+//◆ The current execution's line settings: the operation timeout and the session its establish line opened.
 using System;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 
@@ -88,7 +87,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
-        //◆ Under the gate: a different execution starts from the defaults.
+        //◆ Called under the gate.
         private void Select(string executionId)
         {
             string key = AsciiLower(executionId);
@@ -99,7 +98,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _session = null;
         }
 
-        //◆ The execution id with only 'A' to 'Z' folded to lower case; null stays null.
         private static string AsciiLower(string executionId)
         {
             if (executionId == null) return null;

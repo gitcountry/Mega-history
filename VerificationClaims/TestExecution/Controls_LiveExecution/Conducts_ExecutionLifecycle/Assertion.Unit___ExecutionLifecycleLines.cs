@@ -22,8 +22,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
     //◆ Unit scope as ExecutionLifecycleStartupUnitTest.
     public sealed class ExecutionLifecycleLinesUnitTest
     {
-        //◆ The line's start is the one arrival reading: its raw timestamp and its Observed pass into
-        //◆  LineContext unchanged, with the held grant, scope and frozen settings; no second reading is taken.
         [Fact]
         public void Execute_PassesTheOneArrivalReading_AndTheHeldStartupFacts_IntoTheLine()
         {
@@ -48,8 +46,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ At Execute entry SettleOwed runs first; while it answers Owed the line is refused and no
-        //◆  loss is read or recorded. Twin: once it answers None the loss is recorded after it, then the line runs.
         [Fact]
         public void Execute_WithOwedLineFacts_SettlesThemFirst_AndRecordsNoLossUntilTheyAreDurable()
         {
@@ -73,7 +69,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Clock absence at arrival: no raw reading, no line; nothing is read, settled or run.
         [Fact]
         public void Execute_WithoutAnArrivalReading_RefusesAndRunsNothing()
         {
@@ -91,9 +86,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Attribution: the loss the returned line's own EndedByLoss named carries that line's whole
-        //◆  CommandReference; another loss read at the same entry carries none; each keeps its own kind mapping,
-        //◆  session and receipt. Twin: with no loss nothing is recorded.
         [Fact]
         public void Losses_AtTheNextEntry_CarryTheNamingLinesCommand_AndOthersNone_WithTheirOwnKindAndSession()
         {
@@ -136,9 +128,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A loss received with nothing outstanding is recorded at the next entry with Command null and
-        //◆  is never rewritten when a later answer names it. Twin: a loss the line names before it is recorded
-        //◆  carries that line's command.
         [Fact]
         public void Loss_RecordedBeforeAnyLineNamedIt_IsNeverRewritten_WhileALossNamedFirstCarriesItsCommand()
         {
@@ -165,9 +154,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The loss election: a loss whose own record elects the terminal ends the run at Execute entry
-        //◆  (no line runs), retires the timer and requests every stop from the election's observation; the course
-        //◆  then retires capture with that loss as basis and InterruptionOrBoundaryLoss, and End reports it.
         [Fact]
         public void LossElection_AtExecuteEntry_EndsTheRunFromTheElectionsObservation_AndEndReportsIt()
         {
@@ -204,10 +190,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A line whose Run throws closes further admission and requests every source and browser stop at
-        //◆  once (request-only, before any storage call), from the fault's own reading and not the ending's cutoff; it
-        //◆  answers Unestablished with Stop, no terminal and NotApplicable. The next Execute is refused without any
-        //◆  entry step. Twin: a line that returns keeps admission open.
         [Fact]
         public void LineFault_ClosesAdmission_RequestsEveryStopAtOnce_AndAnswersUnestablished()
         {
@@ -242,10 +224,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ After a line fault a real End is the normal end: its terminal step waits for the line owner's
-        //◆  own settlement of the faulted line (SettleOwed Owed, then None) and records NormalEnd at End's receipt, not
-        //◆  at the fault; the record's own election (Failed for the unfinished command) is reported. The lifecycle
-        //◆  records no command fact and replays nothing.
         [Fact]
         public void LineFault_ThenEnd_EndsThroughTheNormalEnd_AfterTheLineOwnersSettlement()
         {
@@ -275,8 +253,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ After a line fault with no End, the original execution deadline supplies the terminal; the
-        //◆  timeout notice names no outstanding request, since the faulted Execute answered.
         [Fact]
         public void LineFault_WithoutAnEnd_LeavesTheTerminalToTheExecutionDeadline()
         {
@@ -299,7 +275,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A terminal independently durable before the fault is kept in the Unestablished answer.
         [Fact]
         public void LineFault_AfterAnEarlierDurableTerminal_KeepsThatTerminalInItsAnswer()
         {
@@ -318,10 +293,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A line owner's Unestablished answer takes the line-fault course: line admission closes and every
-        //◆  source and browser stop is requested at once (request-only) right after the line returns; the owner's own
-        //◆  answer is returned whole, and the run then ends by its End or, here, the original deadline's terminal.
-        //◆  Twin: an owner's FailedStop leaves admission to the owner and requests no stop, returned whole.
         [Fact]
         public void UnestablishedLineAnswer_ClosesAdmission_RequestsEveryStopAtOnce_AndTheDeadlineSuppliesTheTerminal()
         {
@@ -358,8 +329,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An entry step that throws admits no line (Refused); the loss frozen before it stays pending and
-        //◆  the next entry resends the same frozen fact before its line runs.
         [Fact]
         public void Execute_WhenAnEntryStepThrows_AdmitsNoLine_AndTheNextEntryResendsTheFrozenLoss()
         {
@@ -381,9 +350,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ One line at a time: an Execute arriving while a line runs is refused at once, before any entry
-        //◆  step, and never replaces the running line's request id, which the timeout notice still names. Twin: the
-        //◆  loss read later is not recorded early by the refused call.
+        //◇ A loss is published before the second Execute so that any entry step by the refused call would record it
+        //◇  early; here it is recorded only after the Deadline.
         [Fact]
         public void Execute_DuringARunningLine_IsRefusedAtOnce_AndKeepsTheRunningLinesRequestId()
         {
@@ -411,12 +379,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A race made deterministic: an Execute whose arrival reading has returned, and which has passed
-        //◆  every check made before the slot while no line runs, is parked there (at the lapse check's clock-frequency
-        //◆  read, before it takes the slot) while another line begins and runs. Resuming, it takes the free slot, finds
-        //◆  the running line under it and is refused (LineRunning) with no entry step: it settles nothing, reads no
-        //◆  boundary, records no loss and leaves the running line's request id, which the timeout notice then names.
-        //◆  Twin: an Execute refused at entry drops its id under the slot, so a later notice names none.
+        //◇ The race is made deterministic by parking the Execute at the lapse check's clock-frequency read, after every
+        //◇  check made before the slot and before it takes the slot, while another line begins and runs. Twin (the owed
+        //◇  rig): an Execute refused at entry drops its id under the slot, so a later notice names none; that is what
+        //◇  makes keeping the running line's request id non-vacuous.
         [Fact]
         public void Execute_ArrivingBeforeAnotherLineBegan_IsRefusedUnderTheSlot_AndLeavesTheRunningLinesRequestId()
         {
@@ -473,8 +439,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Execute's entry steps run within the held execution cut (the run's own bound), not an ending
-        //◆  attempt's fixed bound.
         [Fact]
         public void Execute_RunsItsEntryStepsWithinTheHeldExecutionCut()
         {
@@ -492,8 +456,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The deadline lapsing while Execute's entry is in a store call admits no line: the entry
-        //◆  re-checks the held cut before TryBeginLine, enters D1 itself and answers the terminal course.
         [Fact]
         public void Execute_WhenTheDeadlineLapsesDuringItsEntry_AdmitsNoLine_AndEntersTheDeadlineCourse()
         {

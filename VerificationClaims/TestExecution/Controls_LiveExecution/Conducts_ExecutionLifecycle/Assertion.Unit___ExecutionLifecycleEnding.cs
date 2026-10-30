@@ -18,9 +18,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Unit scope as ExecutionLifecycleStartupUnitTest: a substitute's answer is only a contract-valid
-    //◆  stand-in, and "before any wait" is the journal order of the step-2 requests against the first call that may
-    //◆  wait (RetireBrowser) or a held store call.
+    //◆ Unit scope as ExecutionLifecycleStartupUnitTest: a substitute's answer is only a contract-valid stand-in.
+    //◇ "Before any wait" is the journal order of the step-2 requests against the first call that may wait
+    //◇  (RetireBrowser) or a held store call.
     public sealed class ExecutionLifecycleEndingUnitTest
     {
         [Fact]
@@ -57,10 +57,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         private static readonly string[] StopOrder = { "StopCaptureSources", "Intervene", "RetireBrowser", "RetireOwned" };
 
-        //◆ The healthy normal end: the receipt is End's first act, every stop is requested before the
-        //◆  first call that may wait and before any record write, the NormalEnd fact carries the receipt itself (its
-        //◆  tick in the held domain, UTC Unavailable), the timer is retired, and the terminal is reported; a repeated
-        //◆  End records nothing again.
         [Fact]
         public void End_BeforeTheLapse_RequestsEveryStopFirst_AndFreezesNormalEndAtItsReceipt()
         {
@@ -97,10 +93,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A32: a store call acting under the attempt slot (Execute entry's loss record) does not delay
-        //◆  End's receipt or its stop requests; End answers Owed (TerminalOwed) and records nothing; when the store
-        //◆  call returns, the line is refused, its holder schedules the ending, and the wake-up records NormalEnd
-        //◆  after that loss. The healthy twin is the case above.
         [Fact]
         public void End_WhileAStoreCallHoldsTheSlot_RequestsEveryStopWithoutIt_ThenOwedProgressRecordsTheNormalEnd()
         {
@@ -132,9 +124,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A34: the same held store call does not delay D1 to D3 either: the timer's callback requests
-        //◆  every stop and answers the outstanding Execute's timeout (Unconfirmed), and D4 is owed until the store
-        //◆  call returns; the wake-up then records the Deadline before the intervention fact.
         [Fact]
         public void Deadline_WhileAStoreCallHoldsTheSlot_RunsD1ToD3WithoutIt_AndD4AfterItReturns()
         {
@@ -166,10 +155,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Held collaborators: with the slot held, StopCaptureSources answering Owed and End's own cut
-        //◆  already lapsed and its token withdrawn, End still makes every stop request (none is skipped or waits on
-        //◆  the held store call); after release a later attempt re-drives the source stop to Stopped with the same
-        //◆  frozen cutoff and asks no Retired retirement again.
         [Fact]
         public void End_WithHeldCollaboratorsALapsedCutAndAWithdrawnToken_SkipsNoStopRequest_AndALaterAttemptReadsStopped()
         {
@@ -204,10 +189,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ End received before the lapse with ReadBoundary Unavailable and the history slow: Ending at
-        //◆  the receipt, the timer retired, End Owed (TerminalOwed); a lapse afterwards elects nothing; recovery
-        //◆  records the loss received before the receipt, then NormalEnd still observed at the receipt, never a
-        //◆  Deadline. The twin (readable and fast) is the first case above.
         [Fact]
         public void End_WithTheBoundaryUnreadableAndHistorySlow_KeepsTheReceipt_AndLaterRecordsTheLossThenNormalEnd()
         {
@@ -239,10 +220,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ End received after the lapse while the timer callback is late is no normal end: End enters
-        //◆  D1 itself (one timeout notice), records the Deadline and reports Failed; the late callback then does
-        //◆  nothing. Twin: an End one tick before the lapse is the normal end, and the callback after it does
-        //◆  nothing either.
         [Fact]
         public void End_AfterTheLapseWithALateCallback_EntersTheDeadlineCourse_WhileOneTickEarlierIsTheNormalEnd()
         {
@@ -273,10 +250,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The deadline with a line in progress whose provider must stop: D1 to D3 and D4 run without
-        //◆  waiting for it (the loss the course reads while it runs has Command null), RetireCapture waits for its
-        //◆  return, and its late facts are settled before capture retires with the Deadline basis. Twin: with no
-        //◆  line in progress, capture retires in the D4 attempt itself.
+        //◇ Loss 1 is attributed to the running line, yet the course reads it while that line still runs, so it is
+        //◇  recorded with Command null.
         [Fact]
         public void Deadline_WithALineInProgress_StopsWithoutWaitingForIt_AndRetiresCaptureOnlyAfterItReturns()
         {
@@ -318,10 +293,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ D2: a line still running when the original deadline elects the terminal is answered with its own
-        //◆  status and message (never Terminal), carrying the deadline's durable terminal with Stop. Twins: an owner
-        //◆  answer that carries the terminal its own command elected is returned whole; a line returning after End
-        //◆  began the ending, with no durable terminal yet, keeps its status with Stop and Unconfirmed and no snapshot.
         [Fact]
         public void LineRunningAtTheDeadline_AnswersItsOwnResult_CarryingTheDeadlineTerminal_NeverAsTerminal()
         {
@@ -375,9 +346,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ End while a line is still in progress: the stops are requested at the receipt without waiting
-        //◆  for the line, End answers Owed (TerminalOwed), and NormalEnd and RetireCapture follow only that line's
-        //◆  return and its settlement. The twin with no line in progress is the first case above.
         [Fact]
         public void End_WithALineInProgress_RequestsTheStopsAtOnce_AndRecordsNormalEndOnlyAfterTheLineReturns()
         {
@@ -407,10 +375,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A returned line whose result write failed leaves its result owed in the line unit, never in
-        //◆  LineInProgress: End's terminal step runs SettleOwed itself (Owed: TerminalOwed and LineFactsOwed, nothing
-        //◆  recorded), and once it answers None records the loss and then NormalEnd. Twin: settled at once, as the
-        //◆  first case.
         [Fact]
         public void End_WithAReturnedLinesResultOwed_SettlesItItself_BeforeTheLossAndNormalEnd()
         {
@@ -434,9 +398,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Losses by receipt: one received before End's receipt is recorded before NormalEnd; the exits
-        //◆  the ending's own RetireBrowser caused are received after it and append after the terminal, each with its
-        //◆  exact session. Twin: with no loss only NormalEnd is recorded.
         [Fact]
         public void Losses_ReceivedBeforeTheReceiptPrecedeNormalEnd_AndTheEndingsOwnExitsAppendAfterIt()
         {
@@ -469,9 +430,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A permanently refused owed line result: no NormalEnd and no other terminal, even after the
-        //◆  lapse; End and AwaitRelease report LineFactRefused; physical retirement still reaches Retired; host
-        //◆  retirement stays Owed. Twin: a Participant-only refusal does not hold NormalEnd (the case below).
         [Fact]
         public void RefusedLineResult_KeepsNormalEndUnrecorded_AndReportsLineFactRefused_WhileTheBrowserStillRetires()
         {
@@ -501,10 +459,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ After a real pre-lapse End, a permanently refused result never becomes a deadline terminal. That
-        //◆  End froze the winning receipt and retired the timer, so after the lapse neither a wake-up nor a repeated
-        //◆  End elects anything: no Deadline fact, no timeout notice, the source cutoff stays End's receipt, and
-        //◆  TerminalOwed with LineFactRefused hold recording close, handoff and release.
         [Fact]
         public void RealEnd_ThenARefusedResult_NeverElectsTheDeadline_AndKeepsTheHold()
         {
@@ -536,10 +490,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ After a real End whose result is refused for good (no line in progress, SettleOwed attempted),
-        //◆  capture is physically retired with Terminal null (not established, never success), no TerminalClass and
-        //◆  End's frozen receipt as the source cutoff, while TerminalOwed and LineFactRefused still hold recording
-        //◆  close, handoff and release. Twin: a transient Owed retires nothing.
         [Fact]
         public void RefusedResult_WithNoTerminal_RetiresCapturePhysically_AndReleaseStaysHeld()
         {
@@ -574,11 +524,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The no-terminal course's other answers. While RetireCapture answers Owed, End and AwaitRelease
-        //◆  report CaptureOwed beside TerminalOwed and LineFactRefused and each attempt asks again with Terminal still
-        //◆  null; once it answers Retired only CaptureOwed drops, and release stays held throughout. Twin: a stale
-        //◆  grant (StaleAuthority) fences the host as anywhere in the ending: End and AwaitRelease answer Refused,
-        //◆  nothing more is written, and only the stale grant is released, so no next-test release follows.
         [Fact]
         public void NoTerminalRetirement_OwedOrStale_KeepsReleaseHeld_ReportingCaptureOwed()
         {
@@ -621,12 +566,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The line owner's Participant-only refusal (OwedLineFacts.RefusedParticipantOnly) is never read
-        //◆  as None: Execute is refused with no loss recorded and no line run. At the normal end it holds no terminal
-        //◆  election: the loss received before the receipt and then NormalEnd are recorded, capture is retired and
-        //◆  Cleanup recorded and the TerminalDelivery fact recorded (it does not depend on line facts), while the
-        //◆  close step's own settlement check holds close, handoff and release (LineFactRefused). Twin: a refused
-        //◆  result holds NormalEnd itself (the case above).
         [Fact]
         public void ParticipantOnlyRefusal_RefusesNewWork_LetsTheNormalEndElect_AndHoldsCloseHandoffAndRelease()
         {
@@ -658,10 +597,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Runner loss while Admitting: latched at once (Recorded), it closes line admission and runs the
-        //◆  Stop order's step 2 from the latch's own observation; the run ends by its deadline, whose terminal is
-        //◆  the deadline's, and delivery becomes Undeliverable with that observation, so release needs no
-        //◆  AwaitRelease. Twin: without the loss, delivery stays owed until AwaitRelease (the release cases).
         [Fact]
         public void RunnerLoss_WhileAdmitting_StopsFromTheLatch_AndTheDeadlineElectsLater_WithDeliveryUndeliverable()
         {
@@ -695,8 +630,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ One latch per host: a duplicate report is Recorded without a second stop, another
-        //◆  invocation's report and any other observation are Ignored.
         [Fact]
         public void RunnerLoss_Duplicate_IsRecordedOnce_AndAnotherInvocationOrObservationIsIgnored()
         {
@@ -719,9 +652,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ The runner-loss report needs no slot: while Execute's entry holds it in a store call, the
-        //◆  report is latched at once (Recorded) and every stop is requested on the reporting thread; the held entry
-        //◆  then admits no line.
         [Fact]
         public void RunnerLoss_WhileAStoreCallHoldsTheSlot_IsLatchedAndStopsAtOnce_AndTheEntryAdmitsNoLine()
         {
@@ -748,9 +678,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Runner loss in Ending: the latch alone changes delivery. It is answered Recorded with no record
-        //◆  write on the reporting thread; a wake-up then records Undeliverable from the latch and the course reaches
-        //◆  release with no AwaitRelease.
         [Fact]
         public void RunnerLoss_AfterTheNormalEnd_RecordsUndeliverable_AndReleasesWithoutAwaitRelease()
         {
@@ -776,9 +703,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ D4 decides the intervention fact only from D2's own Intervene answer: while the timer's
-        //◆  callback is still inside Intervene, an End's attempt records the Deadline terminal but no intervention
-        //◆  fact (writers owed); the callback's own attempt then records it from that answer.
         [Fact]
         public void D4_WhileTheCallbacksInterveneIsUnanswered_RecordsOnlyTheDeadline_AndTheCallbackRecordsTheIntervention()
         {
@@ -803,11 +727,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Once the Deadline terminal is durable, no line is in progress and step 2 has run SettleOwed, a
-        //◆  definitive refusal does not gate RetireCapture (actual basis, class and the lapse cutoff), the Cleanup fact
-        //◆  or the TerminalDelivery fact; the close step's own settlement check then holds recording close, handoff and
-        //◆  release on LineFactRefused. Twin: a transient Owed retires no capture, keeping the frozen endpoints and
-        //◆  joins.
         [Fact]
         public void RefusedLineFact_AfterADurableDeadline_StillRetiresCapture_AndHoldsCloseHandoffAndRelease()
         {
@@ -844,9 +763,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ A collaborator throwing inside an ending attempt leaves that step owed with its frozen fact
-        //◆  (End answers Owed, nothing escapes the caller) and the next wake-up records it; a throwing Intervene in the
-        //◆  deadline callback skips only itself: every other stop, the timeout notice (Stop Unknown) and D4 follow.
         [Fact]
         public void CollaboratorExceptions_LeaveTheStepOwed_AndSkipOnlyTheThrowingStopRequest()
         {
@@ -875,10 +791,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ An Intervene that throws in D2 establishes neither a request nor an answer, so the timeout
-        //◆  notice says Unknown and D4 records the Intervention fact with an Unknown effect at the lapse, after the
-        //◆  Deadline.
-        //◆  Twin: Intervene's NothingOutstanding claims only Requested in the notice and records no Intervention fact.
         [Fact]
         public void Deadline_WhenInterveneThrows_NoticesUnknown_AndRecordsAnUnknownIntervention()
         {
@@ -905,9 +817,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ Release waits for the deadline's Retired asked by the releasing attempt itself: while the
-        //◆  deadline callback still runs its D3, a release by another thread joins it within that caller's cut and
-        //◆  answers Owed (AuthorityOwed) with no Release; the callback's own attempt then releases once.
         [Fact]
         public void Release_ByAnotherThread_WaitsForTheRunningDeadlineCallback_AndTheCallbackReleasesOnce()
         {

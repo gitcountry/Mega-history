@@ -10,8 +10,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Every wait a case makes on another thread is joined under this test's independent real-time
-    //◆  watchdog, so a Lifetime that parks fails its case by name.
+    //◇ Every wait a case makes on another thread is joined under this test's independent real-time watchdog, so a
+    //◇  Lifetime that parks fails its case by name.
     public sealed class OwedEndingProgressUnitTest
     {
         private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
@@ -28,9 +28,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(0, clock.Created);
         }
 
-        //◆ 1 s after an attempt that established a step; otherwise double the previous delay up to 60 s;
-        //◆  the first wake-up ever, having no previous delay, waits 1 s. One timer serves every Schedule, each
-        //◆  replacing the pending wake-up.
         [Fact]
         public void Schedule_FollowsTheBoundedBackoff_WithOneTimerAndOnePendingWakeUp()
         {
@@ -49,7 +46,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(0, clock.DeliverEarly());
         }
 
-        //◆ A due runs the latest scheduled attempt once; an earlier attempt it replaced never runs.
         [Fact]
         public void Wake_RunsTheLatestAttemptOnce_PerDue()
         {
@@ -68,9 +64,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(2, latest);
         }
 
-        //◆ A due that arrives while an attempt runs is coalesced: no second attempt runs at the same time.
-        //◆  If no Schedule followed it by the attempt's end, one wake-up is re-armed at once, so the due is not lost;
-        //◆  the twin, an attempt that schedules after the coalesced due, keeps its own backoff delay instead.
         [Fact]
         public void Wake_WhileAnAttemptRuns_IsCoalesced_NeverConcurrent_AndNotLost()
         {
@@ -112,8 +105,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             ScheduledAfterTheCoalescedDue_KeepsItsOwnDelay();
         }
 
-        //◆ Retired is terminal: the timer is disposed once, Schedule answers false and creates nothing, and
-        //◆  a due that begins after retirement runs no attempt.
         [Fact]
         public void Retire_DisposesTheTimerOnce_AndNoAttemptRunsAfterIt()
         {
@@ -135,9 +126,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(0, attempts);
         }
 
-        //◆ The join waits for a running attempt only within the caller's own cut and token (Owed when
-        //◆  withdrawn), answers Retired once it returned, and an attempt retiring the Worker itself is answered Retired
-        //◆  without waiting for itself.
         [Fact]
         public void Retire_JoinsARunningAttemptWithinTheCallersToken_AndNeverWaitsForItself()
         {
@@ -173,9 +161,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(1, selfClock.Timer(0).Disposals);
         }
 
-        //◆ The twin of the deadline's inside Retire with another callback running: here a due coalesced
-        //◆  while the attempt runs leaves within its admission step, so the attempt that then retires the Worker is
-        //◆  answered Retired, and its ending re-arms nothing on the Retired slot.
         [Fact]
         public void Retire_FromInsideTheAttempt_AfterACoalescedDue_AnswersRetired()
         {
@@ -203,8 +188,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(new[] { "Change", "Dispose" }, clock.Timer(0).Events);
         }
 
-        //◆ A first Schedule that loses its publication to Retire disposes the timer it created, changes
-        //◆  nothing and answers false.
         [Fact]
         public void Schedule_LosingItsPublicationToRetire_DisposesItsTimer_AndSchedulesNothing()
         {
@@ -225,9 +208,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(0, clock.Timer(0).Changes);
         }
 
-        //◆ Each Schedule's Change is counted, the first on the newly created timer and a later one
-        //◆  replacing the pending wake-up alike: a Retire arriving while it is in flight answers Retired at once (no
-        //◆  callback runs) but leaves the disposal to that Change, which disposes the timer once after applying.
         [Fact]
         public void Retire_DuringASchedulesChange_DisposesTheTimerOnlyAfterThatChange()
         {
@@ -235,9 +215,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(new[] { "Change", "Change", "Dispose" }, RetiredDuringTheChangeOfSchedule(2));
         }
 
-        //◆ The re-arm of a coalesced due is a counted Change too. The attempt has left the running set by
-        //◆  then, so a Retire arriving while that Change is in flight answers Retired before the handed-off disposal,
-        //◆  which follows the Change.
         [Fact]
         public void Retire_DuringTheCoalescedReArm_DisposesTheTimerOnlyAfterThatChange()
         {
@@ -278,8 +255,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.False(clock.Timer(0).ChangedAfterDisposal);
         }
 
-        //◆ The join waits for a running attempt only within the caller's own cut: a caller whose cut lapses
-        //◆  is answered Owed at its delivered wait timer while the attempt still runs, and Retired once it returned.
         [Fact]
         public void Retire_JoinsARunningAttempt_OnlyWithinTheCallersCut()
         {

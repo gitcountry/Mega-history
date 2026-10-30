@@ -9,8 +9,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Every wait a case makes on another thread is joined under this test's independent real-time
-    //◆  watchdog (Watched), so a Lifetime that parks fails its case by name.
+    //◇ Every wait a case makes on another thread is joined under this test's independent real-time watchdog (Watched),
+    //◇  so a Lifetime that parks fails its case by name.
     public sealed class ExecutionDeadlineUnitTest
     {
         private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
@@ -27,9 +27,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.False(deadline.Lapsed(Binding()));
         }
 
-        //◆ The one timer is armed for the cut's remainder; only a delivery after the lapse expires the run,
-        //◆  once, and a late callback after the expiry neither expires nor re-arms; a repeated Arm with the same cut
-        //◆  adds nothing while another cut is refused.
         [Fact]
         public void Arm_ArmsOneTimerForTheRemainder_AndExpiresOnceAfterTheLapse()
         {
@@ -71,8 +68,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(1, expiries);
         }
 
-        //◆ A timer is not the clock: an early wake reads the elapsed time, does not expire the run and
-        //◆  re-arms for exactly the remainder.
         [Fact]
         public void EarlyWake_ReArmsForTheRemainder_WithoutExpiring()
         {
@@ -91,8 +86,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(1, expiries);
         }
 
-        //◆ Lapsed reads the elapsed time first: with the timer's delivery held the lapse is still known,
-        //◆  and nothing expires; another binding holds no cut here. The twin is the same reading before the lapse.
         [Fact]
         public void Lapsed_ReadsElapsedFirst_WhileTheTimerIsHeld()
         {
@@ -113,8 +106,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(0, expiries);
         }
 
-        //◆ Retired is terminal: the timer is disposed exactly once, a later Arm creates nothing, a callback
-        //◆  already queued that begins after retirement does nothing, and a repeated Retire changes nothing.
         [Fact]
         public void Retire_DisposesTheTimerOnce_AndNothingRevivesIt()
         {
@@ -160,9 +151,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.False(deadline.Lapsed(binding));
         }
 
-        //◆ A Retire that arrives while an early wake's re-arming Change is in flight takes the timer from
-        //◆  the slot but leaves its disposal to that Change, which disposes it once after applying; no Change follows
-        //◆  a disposal. Retire answers Owed while that callback runs and Retired once it left.
         [Fact]
         public void Retire_DuringAReArm_DisposesTheTimerOnlyAfterThatChange()
         {
@@ -194,9 +182,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.False(clock.Timer(0).ChangedAfterDisposal);
         }
 
-        //◆ The join waits for a running expiry only within the caller's own cut and token: a withdrawn
-        //◆  caller is answered Owed at once, a caller whose cut lapses is answered Owed at its delivered wait timer,
-        //◆  and once the expiry returns the join answers Retired.
         [Fact]
         public void Retire_JoinsARunningExpiry_OnlyWithinTheCallersCutAndToken()
         {
@@ -233,8 +218,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(1, clock.Timer(0).Disposals);
         }
 
-        //◆ The expiry itself may retire the deadline (the run entered Ending): it is answered Retired at
-        //◆  once, never waiting for itself, and the timer is disposed.
         [Fact]
         public void Retire_FromInsideTheExpiry_AnswersRetiredWithoutWaitingForItself()
         {
@@ -253,8 +236,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(WorkerRetireAnswer.Retired, Watched(() => deadline.Retire(binding, Cut(clock), CancellationToken.None)));
         }
 
-        //◆ The twin: an expiry that retires the deadline while another admitted callback still runs never
-        //◆  waits for it and is answered Owed; that callback then acts on nothing and an external Retire joins it.
         [Fact]
         public void Retire_FromInsideTheExpiry_WithAnotherCallbackRunning_AnswersOwedWithoutWaiting()
         {
@@ -292,8 +273,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(1, clock.Timer(0).Disposals);
         }
 
-        //◆ A callback decides on the slot as it is when it decides, after its elapsed reading: one admitted
-        //◆  before Retire and still reading when Retired is published expires nothing, although the cut has lapsed.
         [Fact]
         public void Wake_AdmittedBeforeRetire_DecidesOnTheRetiredSlot_AndExpiresNothing()
         {
@@ -325,9 +304,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(1, clock.Timer(0).Disposals);
         }
 
-        //◆ Arm's own first Change is counted like a re-arm: a Retire arriving while it is in flight answers
-        //◆  Retired at once (no callback runs) but leaves the disposal to that Change, which disposes the timer once
-        //◆  after applying; no Change follows a disposal.
         [Fact]
         public void Retire_DuringArmsFirstChange_DisposesTheTimerOnlyAfterThatChange()
         {
@@ -359,8 +335,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.False(clock.Timer(0).ChangedAfterDisposal);
         }
 
-        //◆ An Arm whose timer cannot be armed throws and leaves no unarmed timer behind: that timer is
-        //◆  disposed and no cut is held, so a later Arm with the same cut creates and arms a new timer that expires.
         [Fact]
         public void Arm_WhoseChangeFails_LeavesTheSlotReArmable()
         {
@@ -390,9 +364,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(1, expiries);
         }
 
-        //◆ The twin with Retire inside the failing arming: Retire takes the timer while that Change is in
-        //◆  flight, so the slot stays Retired; the failing Change's own end disposes the timer exactly once, and a
-        //◆  later Arm answers false and creates nothing.
         [Fact]
         public void Arm_WhoseChangeFailsWhileRetireTakesTheTimer_StaysRetired_AndDisposesOnce()
         {
@@ -417,9 +388,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(1, clock.Created);
         }
 
-        //◆ The held binding is matched whole: another storage root, a storage root differing only in
-        //◆  letter case, no storage root, or an activation id differing only in letter case is another binding (Lapsed
-        //◆  false, Arm refused); an execution id differing only in ASCII letter case is the same execution.
         [Fact]
         public void Binding_IsMatchedWhole_TheRootAndTheActivationOrdinally()
         {

@@ -5,8 +5,8 @@ using Xunit;
 
 namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
 {
-    //◆ Every expected conversion is a literal computed outside Mega with arbitrary-precision integers
-    //◆  (floor of timestamp * 10^7 / frequency).
+    //◇ Every expected conversion is a literal computed outside Mega with arbitrary-precision integers (floor of
+    //◇  timestamp * 10^7 / frequency).
     public sealed class ObservedDurationUnitTest
     {
         private const long Max = long.MaxValue;

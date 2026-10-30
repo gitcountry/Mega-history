@@ -123,9 +123,9 @@ namespace Mega.TestExecution.Controls_LiveExecution
 
     public sealed class ExecuteRequest
     {
-        //◆ No bound here: ExecutionLifecycle takes the arrival timestamp when the line arrives, and
-        //◆  Executes_AuthoredLines stamps the line's one cut from it and its own budget snapshot (REQ-021); the
-        //◆  execution deadline bounds it independently.
+        //◇ No bound here: ExecutionLifecycle takes the arrival timestamp when the line arrives, and
+        //◇  Executes_AuthoredLines stamps the line's one cut from it and its own budget snapshot (REQ-021); the
+        //◇  execution deadline bounds it independently.
         public ExecuteRequest(ExecutionBinding binding, string requestId, AuthoredLine line) { Binding = binding; RequestId = requestId; Line = line; }
         public ExecutionBinding Binding { get; }
         public string RequestId { get; }

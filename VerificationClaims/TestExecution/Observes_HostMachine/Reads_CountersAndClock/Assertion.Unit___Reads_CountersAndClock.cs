@@ -25,8 +25,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private static Measured<TimeSpan> Time(long ticks) { return new Measured<TimeSpan>(Disposition.Observed, new TimeSpan(ticks)); }
         private static Measured<TimeSpan> Missing() { return new Measured<TimeSpan>(Disposition.Unavailable, TimeSpan.Zero); }
 
-        //◆ the one interval rule: (Δpart / Δcapacity) x 100, clamped at 100, and Unavailable for another or
-        //◆  empty domain, any input not Observed, a counter that went back, or no capacity elapsed.
         [Fact]
         public void Share_IsTheDeltaRatio_OverOneMeasurableInterval_AndUnavailableOtherwise()
         {
@@ -53,8 +51,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(Disposition.Unavailable, ResourceInterval.Share(d, d, Time(100), Time(100), Time(1000), Time(1000)).Disposition);
         }
 
-        //◆ the port's standings come back unchanged, in request order: the same objects, so source time,
-        //◆  finding time and exit facts are never relabelled, and an Unknown row is never made Exited.
         [Fact]
         public void ObserveProcesses_ReturnsThePortStandingsUnchanged_InRequestOrder()
         {
@@ -69,8 +65,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(ProcessState.Unknown, result.Standings[1].State);
         }
 
-        //◆ a missing, extra, reordered, foreign (other PID or other start time) or empty port row makes the
-        //◆  whole reading Unavailable with no standings; the exact rows of the twin case above are Found.
         [Fact]
         public void ObserveProcesses_AnswersUnavailable_ForAnyRowThatIsNotExactlyTheRequestedProcess()
         {
@@ -96,9 +90,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◆ admission and the final answer use the original cut and token, elapsed first: ended before the
-        //◆  call, nothing reaches the port; lapsed or withdrawn after the port step returns (controlled delivery), the
-        //◆  answer is Expired or Cancelled with no standings; the same request with the cut open is Found.
         [Fact]
         public void ObserveProcesses_AnswersFromTheOriginalCut_BeforeAndAfterThePortStep()
         {
@@ -130,9 +121,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(3, _port.ProcessReads);
         }
 
-        //◆ a first sample has every readable field Observed and no CPU share; the next sample's machine CPU
-        //◆  is Δbusy / Δcapacity over the interval from the caller's Previous, and an own process's share uses the same
-        //◆  machine capacity, matched to its previous entry by exact PID and start time only.
         [Fact]
         public void SampleMachine_DerivesMachineAndOwnShares_OverTheIntervalSinceTheCallersPrevious()
         {
@@ -166,8 +154,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(Disposition.Unavailable, second.Sample.Own[1].CpuPercentOfMachine.Disposition);
         }
 
-        //◆ each unreadable machine or own-process field is Unavailable on its own, and a previous sample of
-        //◆  another clock domain gives no CPU share, while the readable fields stay Observed.
         [Fact]
         public void SampleMachine_MarksEachUnreadableField_AndAnotherDomain_Unavailable()
         {
@@ -203,9 +189,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(Disposition.Observed, unreadableCpu.MemoryInUseBytes.Disposition);
         }
 
-        //◆ admission and the final answer use the original cut: ended before, the port is never asked;
-        //◆  lapsed exactly after the machine step, no process is read; lapsed or withdrawn exactly after the process
-        //◆  step, the answer is Expired or Cancelled with no sample; with the cut open it is Found.
         [Fact]
         public void SampleMachine_AnswersFromTheOriginalCut_BeforeAndAfterEachPortStep()
         {
@@ -241,9 +224,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(ReadingStatus.Found, observation.SampleMachine(request(Cut()), CancellationToken.None).Status);
         }
 
-        //◆ ReadClock keeps the tick (persisted units of the received timestamp) and the clock domain, and
-        //◆  makes only UTC Unavailable when a backward step is detected inside the one read; an equal pair of reads is
-        //◆  no step, and an unresolved (empty) domain is passed through.
         [Fact]
         public void ReadClock_MakesOnlyUtcUnavailable_ForABackwardStepInsideTheRead()
         {
@@ -267,12 +247,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal("", unresolved.Observed.ClockDomain);
         }
 
-        //◆ ReadClock carries the raw timestamp of the same reading beside its persisted observation, so an
-        //◆  elapsed-first decision against a MonotonicCut uses TimeProvider.GetElapsedTime(entry, that timestamp). With
-        //◆  a frequency of 3 per second the persisted coordinates overstate this 2/3 s interval by one unit: the raw
-        //◆  reading leaves a cut of 6666667 units open while the persisted ticks would call it lapsed. The observation
-        //◆  keeps the read's asymmetric UTC bracket and the clock's precision (one 1/3 s period, rounded up), with no
-        //◆  source time.
+        //◇ A frequency of 3 per second makes the persisted coordinates overstate this 2/3 s interval by one unit: the
+        //◇  raw reading leaves a cut of 6666667 units open while the persisted ticks would call it lapsed.
         [Fact]
         public void ReadClock_ExposesTheRawTimestampOfTheSameReading_BesideItsFloorConvertedObservation()
         {
@@ -297,9 +273,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.True(cut.Lapsed(new TimeSpan(reading.Observed.ReceiptTick - ObservedDuration.ToPersistedUnits(entry, coarse.TimestampFrequency))));
         }
 
-        //◆ ClockReading.Observed with an unestablished domain: a received reading with no domain (null)
-        //◆  keeps it null, never a substituted or empty one, beside the same reading's raw timestamp, its persisted
-        //◆  tick and its asymmetric UTC bracket.
         [Fact]
         public void ReadClock_KeepsAnUnknownDomainUnknown_WithTheSameRawTimestampAndBracket()
         {
@@ -319,8 +292,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(new TimeSpan(3333334), reading.Observed.Precision);
         }
 
-        //◆ IHostObservation.ReadClock: with no raw reading established, it answers null, never a made-up
-        //◆  reading; an established one is answered as read, even a raw 0 whose domain is unestablished.
         [Fact]
         public void ReadClock_AnswersNull_OnlyWhenNoRawReadingWasEstablished()
         {
@@ -336,9 +307,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Null(zero.Observed.ClockDomain);
         }
 
-        //◆ an OS-recorded exit is related as the UTC interval [exit, exit + resolution] only between the
-        //◆  process start and a usable finding; otherwise source coordinates and UTC are Unavailable. No source tick is
-        //◆  derived, and ReceiptTick is always the finding's.
         [Fact]
         public void ExitTime_IsRelatedOnlyBetweenStartAndAUsableFinding_WithNoDerivedSourceTick()
         {

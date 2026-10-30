@@ -15,9 +15,6 @@ using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◆ these cases pair what Windows answers with what this unit's reading establishes from it, and say
-    //◆  nothing about any settlement. The refused open that means no process has the pid, and a readable other birth,
-    //◆  are the two nonpresence facts and read NotPresent; a denied open stays Unknown.
     public sealed class ExactProcessPresenceUnitTest
     {
         private const uint Synchronize = 0x00100000;
@@ -33,14 +30,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             _context = UnitFactory.CreateClockContextSource().Acquire();
         }
 
-        //◆ the exit is first established while this case still pins the child, and the probe is calibrated
-        //◆  on that same pinned identity (it opens it and reads its actual creation), so a later refusal is a change in
-        //◆  the OS answer and not a probe that never could open anything. Once Dispose has released every handle this
-        //◆  case and its launcher held, the open of that identifier is refused with ERROR_INVALID_PARAMETER, while this
-        //◆  unit's reading of the same identity answers NotPresent with no exit code and no occurrence. An open that
-        //◆  succeeds after the release leaves the error-87 premise unestablished and fails the case. Classifying that
-        //◆  refusal submits nothing further, so it stands even when the cut lapses right after the open, while the
-        //◆  reading as a whole is still decided elapsed-first and answers Expired with no standings.
+        //◇ The probe is calibrated on the pinned identity (it opens it and reads its actual creation), so the later
+        //◇  refusal is a change in the OS answer and not a probe that never could open anything; an open that succeeds
+        //◇  after the release leaves the error-87 premise unestablished and fails the case.
         [Fact]
         public void OpenOfTheReleasedIdentity_IsRefusedWithError87_AndIsReadNotPresent()
         {
@@ -94,11 +86,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             });
         }
 
-        //◆ a second, live child whose DACL grants this user SYNCHRONIZE alone: the open of that exact
-        //◆  running identity is refused with ERROR_ACCESS_DENIED, a different OS answer from the refusal above, and
-        //◆  this unit's reading keeps it Unknown — a denied observation is never nonpresence and never an exit, since
-        //◆  the process is in fact running. The rights are restored through the handle this case already holds, before
-        //◆  the child is stopped, so the owned Job's own observation and join are not refused.
+        //◇ The rights are restored through the handle this case already holds, before the child is stopped, so the
+        //◇  owned Job's own observation and join are not refused.
         [Fact]
         public void OpenOfALiveIdentityWithTheQueryRightDenied_IsRefusedWithError5_AndStaysUnknown()
         {
@@ -124,11 +113,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             });
         }
 
-        //◆ a third, live child read with its own identifier but another requested birth: the probe reads
-        //◆  the child's actual creation time through an open that succeeds, so the mismatch against the requested one
-        //◆  is a measured OS fact, and this unit's reading of that requested identity answers NotPresent with no exit
-        //◆  code and no occurrence. A readable live process named with another birth is never Exited and never Alive,
-        //◆  and the exact identity beside it is still Alive.
+        //◇ The probe reads the child's actual creation time through an open that succeeds, so the mismatch against the
+        //◇  requested birth is a measured OS fact.
         [Fact]
         public void ReadableLiveIdentityNamedWithAnotherBirth_ShowsTheActualCreation_AndIsReadNotPresent()
         {

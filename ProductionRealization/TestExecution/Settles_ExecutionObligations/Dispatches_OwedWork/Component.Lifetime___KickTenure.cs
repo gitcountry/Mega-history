@@ -9,13 +9,11 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    //◆ Lifetime: Open, then Closed by Retire (terminal, never reopened). One attempt slot: Kick admits an
-    //◆  attempt only while Open and the slot is empty, stamps the attempt's one cut from LaunchBudget at admission
-    //◆  (never restamped) and runs IIndependentLaunch.LaunchIndependent on this owner's own activity, so the caller
-    //◆  never waits; otherwise Busy or Closed, and nothing is admitted or remembered for that request. A finished
-    //◆  attempt replaces the one retained result and advances the finished count, then frees the slot. Retire closes
-    //◆  admission first, then joins the admitted attempt within the caller's own cut and token: Retired once it has
-    //◆  returned, otherwise Owed; it never waits for the launched worker, its census or any video.
+    //◆ Lifetime: Open, then Closed by Retire (terminal, never reopened). One attempt slot: Kick admits an attempt only
+    //◆  while Open and the slot is empty, stamps the attempt's one cut from LaunchBudget at admission (never restamped)
+    //◆  and runs IIndependentLaunch.LaunchIndependent on this owner's own activity, so the caller never waits;
+    //◆  otherwise Busy or Closed, and nothing is admitted or remembered for that request. A finished attempt replaces
+    //◆  the one retained result and advances the finished count, then frees the slot.
     //◆ Excludes: deciding what work is owed, writing anything, or coalescing different requests into one
     //◆  dispatch.
     //◆ The attempt submits exactly the WorkerLaunchTerms vector for the kicked binding and no caller token:

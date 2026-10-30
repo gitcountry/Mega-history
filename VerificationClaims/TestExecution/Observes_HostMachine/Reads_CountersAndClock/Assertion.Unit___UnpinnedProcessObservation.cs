@@ -14,9 +14,6 @@ using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◆ an exit this unit established while a handle was held stops being establishable once no handle
-    //◆  remains: what follows is NotPresent, which states only that nothing holds that identity, and is not the exit,
-    //◆  not its code or occurrence, not a settled successor and no evidence the process was alive.
     public sealed class UnpinnedProcessObservationUnitTest
     {
         private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
@@ -31,15 +28,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             _domain = "mega-clock-" + _context.ToString("N");
         }
 
-        //◆ one owned child, one identity, four recorded phases read through this unit's own composition:
-        //◆  Alive while the case pins it; Exited with the code the child actually exited with and its exit interval,
-        //◆  with the pin still held (the control); then Dispose releases every handle the case and its launcher held,
-        //◆  the case's process handle, the launcher's retained root handle and the owned Job handle, and joins the
-        //◆  launcher with the Job's cleanup confirmed; the same identity is then NotPresent with no exit code and no
-        //◆  occurrence, so the established exit is gone and nonpresence takes its place. Exited in that last reading
-        //◆  would mean a handle still kept the process object, so the unpinned condition was not established and this
-        //◆  case fails; Alive would mean the identifier now names another running process. No handle is kept anywhere
-        //◆  to preserve the second reading's answer.
+        //◇ The pinned Exited reading is the control. Dispose then releases the case's process handle, the launcher's
+        //◇  retained root handle and the owned Job handle. Exited in the last reading would mean a handle still kept
+        //◇  the process object, so the unpinned condition was not established; Alive would mean the identifier now
+        //◇  names another running process. No handle is kept anywhere to preserve the second reading's answer.
         [Fact]
         public void ObserveProcesses_LosesTheEstablishedExit_WhenEveryHandleToTheOwnedChildIsReleased()
         {

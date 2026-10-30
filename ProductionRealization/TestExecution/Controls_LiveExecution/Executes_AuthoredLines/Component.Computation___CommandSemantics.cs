@@ -54,13 +54,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return true;
         }
 
-        //◆ Precondition: IsWellFormed(line). The protected meaning of one admitted line: authored identity,
-        //◆  order, Command and Target verbatim as OriginalCommand and OriginalTarget, group, page, OriginalFields and
+        //◆ Precondition: IsWellFormed(line). The protected meaning of one admitted line: authored identity, order,
+        //◆  Command and Target verbatim as OriginalCommand and OriginalTarget, group, page, OriginalFields and
         //◆  collection row key unchanged, the typed intent and wait intent, the session the line acts in (empty for an
         //◆  establish line), the budget and its winning source the line arrived under, and ProtectedInputDigest =
-        //◆  ValueDigest.Of(ConsumedValues(line)) (SharedPrimitives/Computes_ValueDigests), the same function the
-        //◆  browser applies for an issued action. Read-only inputs additionally bind the typed selector and explicit
-        //◆  partition counts, while the descriptor remains an actual stored fact independent of its digest.
+        //◆  ValueDigest.Of(ConsumedValues(line)), the same function the browser applies for an issued action. Read-only
+        //◆  inputs additionally bind the typed selector and explicit partition counts, while the descriptor remains an
+        //◆  actual stored fact independent of its digest.
         internal static ProtectedCommandMeaning Meaning(Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, string sessionId, TimeSpan effectiveTimeout, string timeoutSource)
         {
             return new ProtectedCommandMeaning(line.AuthoredId, line.Row, line.Intent, line.Command, line.Target, line.Group, sessionId, ValueDigest.Of(ConsumedValues(line)), line.WaitIntent, line.Page, line.OriginalFields, line.CollectionRowKey, effectiveTimeout, timeoutSource, line.ReadSelection);
@@ -104,10 +104,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return ImmutableArray.Create(values);
         }
 
-        //◆ Precondition: IsWellFormed(line). The operation timeout a set or reset line asks to govern later
-        //◆  lines: a set's requested setting (possibly outside the product range, which InSettableRange decides) or
-        //◆  DefaultTimeout for a reset; null for every other line. A value, not out parameters: a pure body writes no
-        //◆  by-reference state.
+        //◆ Precondition: IsWellFormed(line). The operation timeout a set or reset line asks to govern later lines: a
+        //◆  set's requested setting (possibly outside the product range, which InSettableRange decides) or
+        //◆  DefaultTimeout for a reset; null for every other line.
         internal static TimeSpan? RequestedTimeout(Mega.TestExecution.Controls_LiveExecution.AuthoredLine line)
         {
             if (line.Intent == CommandIntent.ResetOperationTimeout) return DefaultTimeout;
@@ -115,7 +114,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return null;
         }
 
-        //◆ 100 ms through 90 s, both inclusive.
         internal static bool InSettableRange(TimeSpan requested)
         {
             return requested >= ShortestTimeout && requested <= LongestTimeout;

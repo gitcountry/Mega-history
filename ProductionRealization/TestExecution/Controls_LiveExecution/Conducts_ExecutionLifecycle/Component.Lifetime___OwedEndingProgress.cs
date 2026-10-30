@@ -6,14 +6,14 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ Lifetime: one terminal slot for the lifecycle's life: Idle, then Scheduled, then Retired, with the
-    //◆  same publication, admission and disposal rules as ExecutionDeadline (one ITimer created by the first Schedule
-    //◆  that finds the slot not Retired, changed only while published, disposed exactly once by Retire). It exists
-    //◆  because after runner loss and a transient storage failure no End, AwaitRelease or host retirement may ever
-    //◆  arrive, while this host still holds authority, so a later writer sees Busy. It wakes only; ExecutionLifecycle
-    //◆  decides and performs every step. One private timer, never a thread per attempt, a new process or a supervisor;
-    //◆  it settles only this live execution and never polls video. A wake-up arriving while an admitted attempt still
-    //◆  runs is coalesced into that attempt's own Schedule at its end, so there are never two attempts at once.
+    //◆ Lifetime: one terminal slot for the lifecycle's life: Idle, then Scheduled, then Retired, with the same
+    //◆  publication, admission and disposal rules as ExecutionDeadline (one ITimer created by the first Schedule that
+    //◆  finds the slot not Retired, changed only while published, disposed exactly once by Retire). One private timer,
+    //◆  never a thread per attempt, a new process or a supervisor; it settles only this live execution and never polls
+    //◆  video. A wake-up arriving while an admitted attempt still runs is coalesced into that attempt's own Schedule at
+    //◆  its end, so there are never two attempts at once.
+    //◇ It exists because after runner loss and a transient storage failure no End, AwaitRelease or host retirement may
+    //◇  ever arrive while this host still holds authority, so a later writer sees Busy.
     //◆ Every decision and publication is a memory step under this owner's monitor; creating, changing and
     //◆  disposing the timer, reading the clock and calling the attempt run outside it. A coalesced wake-up is not
     //◆  lost: if no Schedule followed it by the time the running attempt ends, one wake-up is re-armed at once. A
@@ -43,13 +43,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             _time = time;
         }
 
-        //◆ Idle or Scheduled to Scheduled: one wake-up after the next delay of a fixed bounded backoff,
-        //◆  replacing any pending wake-up; never two pending, never a busy loop. The delay is 1 s when `established` is
-        //◆  true (the caller's attempt established at least one step), otherwise double the previous delay, at most 60
-        //◆  s; the first Schedule, having no previous delay, waits 1 s. The Worker learns progress only from that
-        //◆  argument; it never reads its owner's standing or infers it from `attempt`. Retired: false and nothing
-        //◆  scheduled. Precondition: Schedule calls never overlap; the lifecycle schedules only from the attempt that
-        //◆  holds its lifecycle attempt slot, so the newest call's delay and attempt are the ones pending.
+        //◆ Idle or Scheduled to Scheduled, never a busy loop. The delay is 1 s when `established` is true (the caller's
+        //◆  attempt established at least one step), otherwise double the previous delay, at most 60 s; the first
+        //◆  Schedule, having no previous delay, waits 1 s. The Worker learns progress only from that argument; it never
+        //◆  reads its owner's standing or infers it from `attempt`. Because calls never overlap
+        //◆  (IOwedEndingProgress.Schedule's precondition), the newest call's delay and attempt are the ones pending.
         public bool Schedule(ExecutionBinding binding, bool established, Action attempt)
         {
             TimeSpan delay;
@@ -89,10 +87,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return true;
         }
 
-        //◆ as ExecutionDeadline.Retire: Retired published at once, the timer disposed exactly once,
-        //◆  admitted attempts joined within the caller's own cut and token (Owed while one runs). From inside the
-        //◆  running attempt it never waits: Retired when no other admitted callback runs, otherwise Owed. Here no
-        //◆  other can be running then, since a callback that runs no attempt leaves within its admission step.
+        //◆ as ExecutionDeadline.Retire; from inside the running attempt no other admitted callback can be running then,
+        //◆  since a callback that runs no attempt leaves within its admission step.
         public WorkerRetireAnswer Retire(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer dispose = null;
@@ -234,7 +230,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Under the monitor: this callback leaves the running set.
+        //◆ Called under the monitor.
         private void Leave(int self)
         {
             if (_acting == self) _acting = 0;

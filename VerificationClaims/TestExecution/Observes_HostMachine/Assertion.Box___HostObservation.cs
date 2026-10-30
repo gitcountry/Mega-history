@@ -14,9 +14,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
 {
     public sealed class HostObservationBoxTest
     {
-        //◆ REQ-015: the exact test process is Alive with its exit code Absent; the same PID with another
-        //◆  start time (as after PID reuse) is NotPresent in the same answer, never Exited: nothing holds that named
-        //◆  identity, which is no exit of the process actually on that PID.
         [Fact]
         public void ObserveProcesses_ReportsTheExactProcessAlive_AndAnotherStartTimeNotPresent()
         {
@@ -30,8 +27,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.Same(reused, result.Standings[1].Process);
         }
 
-        //◆ the original cut and token decide, elapsed first: a cut that already lapsed answers Expired and
-        //◆  a withdrawn call Cancelled, each with no standings; the open-cut twin is the case above.
         [Fact]
         public void ObserveProcesses_AnswersExpiredOrCancelled_FromTheOriginalCut()
         {
@@ -49,9 +44,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             }
         }
 
-        //◆ REQ-016: a first sample has no CPU share and Observed memory and free disk; the next sample,
-        //◆  given the first as Previous, has a machine CPU share and the test process's share of the machine over that
-        //◆  one interval, both within 0..100, the process's share positive after it spent processor time.
         [Fact]
         public void SampleMachine_GivesMachineAndOwnShares_OverTheIntervalFromTheCallersPrevious()
         {
@@ -83,8 +75,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.True(ObservedDuration.Between(first.Sample.Observed, second.Sample.Observed).Value >= TimeSpan.FromMilliseconds(300));
         }
 
-        //◆ a storage root that does not exist makes only the free-disk value Unavailable; every other
-        //◆  machine field stays Observed.
         [Fact]
         public void SampleMachine_MarksOnlyFreeDiskUnavailable_ForAMissingStorageRoot()
         {
@@ -97,9 +87,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.Equal(Disposition.Observed, result.Sample.Own[0].ProcessorTime.Disposition);
         }
 
-        //◆ REQ-025: UTC Observed within the caller's bracket, the tick in persisted units of the process
-        //◆  clock, and the options' producing clock domain ("mega-clock-" and the acquired context) on every reading,
-        //◆  whose tick difference covers the time that passed between them.
         [Fact]
         public void ReadClock_GivesUtcTheTickAndTheContextsDomain_AcrossReads()
         {
@@ -118,9 +105,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.True(second.Observed.ReceiptTick - first.Observed.ReceiptTick >= TimeSpan.FromMilliseconds(50).Ticks);
         }
 
-        //◆ ReadClock's raw timestamp, through the box on the process's real clock: the reading's raw
-        //◆  timestamp lies within the caller's own timestamp bracket on the same TimeProvider, and its tick is that
-        //◆  same timestamp converted once (not a second read), so a cut stamped on this clock can be decided from it.
         [Fact]
         public void ReadClock_GivesTheRawTimestampOfTheSameReading_ThatItsTickWasConvertedFrom()
         {
@@ -132,9 +116,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.Equal(ObservedDuration.ToPersistedUnits(reading.Timestamp, TimeProvider.System.TimestampFrequency), reading.Observed.ReceiptTick);
         }
 
-        //◆ two views over one actual context (two boxes from the same options) name one domain, and the
-        //◆  clock reading, process findings and machine sample of one box all carry it; a box over a separately
-        //◆  acquired context names another.
         [Fact]
         public void Domain_IsOneForOneContext_AcrossViewsAndReadings_AndAnotherForAnotherContext()
         {
@@ -150,8 +131,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.NotEqual(domain, ObservesHostMachineSetup.Compose().ReadClock().Observed.ClockDomain);
         }
 
-        //◆ the acquisition path draws a fresh, non-empty namespace on every Acquire; Create refuses an
-        //◆  unacquired (empty) context as a startup failure, and composes with an acquired one.
         [Fact]
         public void ClockContext_IsAcquiredFresh_AndAnUnacquiredContextFailsAtCreate()
         {
@@ -163,8 +142,6 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.Equal("mega-clock-" + first.ToString("N"), HostMachineBox.Create(new HostMachineOptions(TimeProvider.System, first)).ReadClock().Observed.ClockDomain);
         }
 
-        //◆ a test clock is bound like the system clock: its context names the domain and two samples over
-        //◆  it give a machine CPU share (one interval of one domain); there is no fake-clock exception.
         [Fact]
         public void SampleMachine_GivesAShare_OverATestClockBoundToItsContext()
         {
@@ -180,9 +157,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.InRange(second.Sample.CpuPercent.Value, 0.0, 100.0);
         }
 
-        //◆ observations of two different producing clock contexts give no duration by ticks (Unavailable),
-        //◆  while two of one context do (Observed). Order is not tested here: these findings have no known source time,
-        //◆  so ObservedOrder uses only their UTC whatever their domains; the discriminating order case is
+        //◆ Order is not tested here: these findings have no known source time, so ObservedOrder uses only their UTC
+        //◆  whatever their domains; the discriminating order case is
         //◆  ReadExecution_InAnotherProcess_KeepsTheStoredClockCoordinates_AndTheirOriginalDomains in
         //◆  TestExecution/Maintains_ExecutionRecord/Assertion.Box___ExecutionRead.cs.
         [Fact]

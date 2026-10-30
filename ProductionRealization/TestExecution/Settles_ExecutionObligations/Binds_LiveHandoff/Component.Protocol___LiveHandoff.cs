@@ -174,10 +174,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             }
         }
 
-        //◆ only a standing naming this exact host (same PID and start time) counts, and only Exited or
-        //◆  NotPresent, which establish just one thing: that writer can write nothing further. NotPresent is not read
-        //◆  as an exit and contributes no code, time or cause. A host not named, Alive, Unknown, a standing naming a
-        //◆  different requested identity, and a reading that is not Found all stay Owed(OriginalHostMayStillWrite).
         private SettlementAnswer NeverActivated(SettlementRequest request, CancellationToken cancellation)
         {
             ProcessRef host = request.OriginalHost;
@@ -197,7 +193,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             return Owed(SettlementBlocker.OriginalHostMayStillWrite);
         }
 
-        //◆ the same required second history read as before: the earlier absence decides nothing by itself.
         private SettlementAnswer AfterOriginalHostCannotWrite(SettlementRequest request, CancellationToken cancellation)
         {
             ReadExecutionResult again = ReadSummary(request.Execution, request.Cut, cancellation);

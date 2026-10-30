@@ -13,8 +13,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 {
     public sealed class LifecycleFaultCases
     {
-        //◆ a thrown Release replaces the previous Delivery/HandoffOwed blocker. The catch stamps the
-        //◆  actual later reading once; a peer stays healthy and the original wake releases without latching Fault.
         [Fact]
         public void Release_Thrown_ReplacesStaleBlockers_ObservesAtTheCatch_AndAHealthyWakeReleases()
         {
@@ -72,8 +70,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ before any terminal exists, the public End carries the caught inability rather than an
-        //◆  invented terminal result. Its time differs from the frozen original NormalEnd receipt and is retained.
+        //◇ The catch's reading differs from the frozen NormalEnd receipt, so the two times cannot be confused.
         [Fact]
         public void End_ThrownBeforeTerminal_ReportsFaultWithTheActualLaterObservation_ThenResumesTheSameFact()
         {
@@ -115,8 +112,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ neither a null nor a throwing catch-clock fabricates time or replaces the primary category.
-        //◆  A thrown cancellation is an observed collaborator failure, not proof that the caller token cancelled.
+        //◇ A thrown cancellation is an observed collaborator failure, not proof that the caller's token cancelled.
         [Fact]
         public void Release_Thrown_WithUnreadableCatchClock_KeepsTimeUnknownAndTheOriginalCategory_ThenReleases()
         {
@@ -150,8 +146,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        //◆ an exception after authority release cannot undo that established phase or imply a process
-        //◆  death. The once-only Kick stays once-only and the answer carries only the last observation as history.
         [Fact]
         public void Kick_ThrownAfterRelease_ReportsItsActualReleasedPhase_WithoutInventingOwedOrRetryingKick()
         {

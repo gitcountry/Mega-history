@@ -267,7 +267,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Under the monitor: this callback leaves the running set.
+        //◆ Called under the monitor.
         private void Leave(int self)
         {
             if (_acting == self) _acting = 0;

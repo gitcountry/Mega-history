@@ -36,7 +36,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //◆  lapse check), so every member answers at once and none is ever held across a collaborator call.
     internal sealed class RunStanding
     {
-        //◆ the ending cause TryReceiveEnd latches; D1 and the loss election pass their own.
         internal const string NormalEndCause = "NormalEnd";
 
         private readonly object _gate = new object();
@@ -85,8 +84,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private ImmutableArray<ReleaseBlocker> _blockers = ImmutableArray<ReleaseBlocker>.Empty;
         private LifecycleFaultObservation _lastFault;
 
-        //◆ time is the process TimeProvider, read only inside this State's gate: TryReceiveEnd's receipt,
-        //◆  TryEnterDeadline's reading and the startup writes' elapsed-first lapse check of the held execution cut.
         internal RunStanding(TimeProvider time)
         {
             if (time == null) throw new ArgumentNullException(nameof(time));
@@ -96,7 +93,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal RunPhase Phase { get { lock (_gate) return _phase; } }
         //◆ null until this host acquires for an invocation; then the one startup this host may resume. A
         //◆  second invocation is always refused (one execution per private host), during and after this one.
-        //◆ one consistent immutable snapshot under this State's short gate; old snapshots never change.
         internal StartupStanding Startup { get { lock (_gate) return _startup; } }
         //◆ each startup write below succeeds only while the phase is Starting (and, once held, the deadline
         //◆  cut has not lapsed); false means the caller stops startup. TryHoldInputs and TryReach also refuse once
@@ -393,9 +389,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             lock (_gate) _phase = RunPhase.Released;
         }
 
-        //◆ the ending cause D1 latches.
         internal const string DeadlineCause = "Deadline";
-        //◆ the ending cause a loss election latches through TryEnterEnding.
         internal const string LossCause = "Loss";
 
         //◆ D1, class L like TryReceiveEnd and inside the same gate: reads one timestamp and compares it,

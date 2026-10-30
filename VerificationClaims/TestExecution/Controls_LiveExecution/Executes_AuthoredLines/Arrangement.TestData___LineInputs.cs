@@ -71,8 +71,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return ImmutableArray.Create(new CommandDetail("d-1", null, "lookup", Disposition.Observed, At(1500), ImmutableArray.Create(new ComparisonCell(2, "name", "exp-digest", Disposition.Observed, "obs-digest", "equals", false))));
         }
 
-        //◆ a full EffectFacts with every observation field distinct, so a mapping that drops, reorders
-        //◆  or substitutes one is visible.
+        //◇ a full EffectFacts with every observation field distinct, so a mapping that drops, reorders or substitutes
+        //◇  one is visible.
         internal static EffectFacts Effect(EffectStatus status, ObjectiveResultKind? conclusion, IssueStatus? issuance, long endedByLoss, bool delivered, ObservationTime ended)
         {
             var diagnostics = ImmutableArray.Create(new DiagnosticEntry("console", "bounded message", 17, At(1400)));

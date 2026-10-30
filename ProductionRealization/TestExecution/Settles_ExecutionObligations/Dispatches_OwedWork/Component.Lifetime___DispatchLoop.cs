@@ -19,11 +19,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
     //◆  The one original kick can ride later already-required sweeps after an unsettled or failed attempt; routing
     //◆  never supplies Keep. Its actual answer or complete owner snapshot decides clearance, and matching owner
     //◆  service can return it to call-owned routing if no held route remains. No other binding enters that slot.
-    //◆ Run is polled in 250 ms intervals under WaiterBound. A slice closes Waiter before fresh whole
-    //◆  discovery; Partial/unread discovery or product work retakes Waiter, preserving every coalesced kick's duty.
-    //◆  Holding Run, a positive Pending/Busy/pressure result or incomplete discovery brings a 5 s backoff. After a
-    //◆  complete sweep and held-route service, Refused/null/throw with no positive retry reason answers Unavailable;
-    //◆  durable duty stays owed. No refusal history, pending membership, expiry, eviction or permanent service.
+    //◆ Run is polled in 250 ms intervals under WaiterBound. A slice closes Waiter before fresh whole discovery;
+    //◆  Partial/unread discovery or product work retakes Waiter, preserving every coalesced kick's duty. Holding Run, a
+    //◆  positive Pending/Busy/pressure result or incomplete discovery brings a 5 s backoff. No refusal history, pending
+    //◆  membership, expiry, eviction or permanent service.
     //◆ Idle requires a complete no-product sweep, IdleBound, then another whole fresh no-product sweep.
     //◆  Cleanup alone and genuinely held routes alone do not keep the worker alive. The final observation still
     //◆  services held routes, but does not repeat ordinary auxiliary cleanup. Every lock closes in finally, and each

@@ -21,7 +21,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("default", source);
         }
 
-        //◆ A set governs later reads with source "set"; a reset restores 10 s with source "reset".
         [Fact]
         public void SetAndReset_GovernLaterReads_WithTheirWinningSource()
         {
@@ -39,8 +38,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("reset", afterReset);
         }
 
-        //◆ A setting outside 100 ms to 90 s is never applied: the call is refused and the setting and its
-        //◆  source stay as they were; both inclusive ends apply.
         [Fact]
         public void SetTimeout_OutsideTheRange_IsRefusedAndChangesNothing()
         {
@@ -57,8 +54,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TimeSpan.FromSeconds(90), standing.Timeout("exec-1", out source));
         }
 
-        //◆ Executions never inherit settings or sessions; the same execution id in other ASCII case is the
-        //◆  same execution.
         [Fact]
         public void AnotherExecution_StartsFromTheDefaults_WhileTheSameIdInOtherCaseKeepsItsStanding()
         {
@@ -82,8 +77,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(otherSession);
         }
 
-        //◆ The twin: only ASCII letters fold. Ids differing in a non-ASCII letter's case are different
-        //◆  keys, so the second starts from the defaults (a culture or Unicode case fold would merge them).
+        //◇ Ids differing in a non-ASCII letter's case discriminate the ASCII-only fold: a culture or Unicode case fold
+        //◇  would merge them.
         [Fact]
         public void ExecutionKey_FoldsOnlyAsciiLetters()
         {
@@ -97,8 +92,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("default", source);
         }
 
-        //◆ The fold covers the whole ASCII range 'A' to 'Z', both ends included: an id spelled with them
-        //◆  in upper case is the same execution.
+        //◇ Ids spelled with 'A' and 'Z' discriminate both ends of the folded range.
         [Fact]
         public void ExecutionKey_FoldsEveryAsciiLetter_AThroughZ()
         {
@@ -112,8 +106,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("set", source);
         }
 
-        //◆ Only the end of exactly the current session (same id and occurrence) clears it; twins: the same
-        //◆  id with another occurrence, and another id with the same occurrence, leave it.
         [Fact]
         public void SessionEnded_ClearsOnlyExactlyTheCurrentSession()
         {

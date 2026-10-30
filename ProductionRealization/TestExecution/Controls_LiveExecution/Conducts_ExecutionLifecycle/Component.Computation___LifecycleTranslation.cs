@@ -153,9 +153,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return Own(DeliveryIdentity, LifecycleFactKind.TerminalDelivery, ObservedEffect.None, delivery, observed, cutoff);
         }
 
-        //◆ one browser loss as the BoundaryObservation that ExecutionLifecycle's Losses declare (kind to
-        //◆  boundary and observation, its own times, closure and session); Command is the attribution as answered.
-        //◆  Only MemberExited can name an established process here; BrowserMember claims no specific browser role.
+        //◆ one browser loss as the BoundaryObservation that ExecutionLifecycle's Losses declare; Command is the
+        //◆  attribution as answered. Only MemberExited can name an established process here; BrowserMember claims no
+        //◆  specific browser role.
         internal static LifecycleFact Loss(BrowserLoss loss, CommandReference command)
         {
             BoundaryKind boundary = loss.Kind == BrowserLossKind.PageClosed ? BoundaryKind.PageLifecycle : BoundaryKind.Chrome;
@@ -244,9 +244,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ Intervene's answer in StopStanding's declared vocabulary (its home: Value.Data___RunControl):
-        //◆  Observed, Failed or Unknown as answered; Requested for NothingOutstanding; Unknown when there is no answer
-        //◆  (Intervene threw or answered nothing), since a request was not established.
+        //◆ Intervene's answer in StopStanding's declared vocabulary: Observed, Failed or Unknown as answered; Requested
+        //◆  for NothingOutstanding; Unknown when there is no answer (Intervene threw or answered nothing), since a
+        //◆  request was not established.
         internal static StopStanding Stop(BrowserInterveneAnswer answer)
         {
             if (answer == null) return StopStanding.Unknown;
@@ -270,11 +270,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        //◆ the TerminalClass (ExecutionLifecycle step 3 owns this translation; the mapping is stated here
-        //◆  and on LifecycleClass) of the committed command an elected terminal's selected basis names: a translation
-        //◆  of established record facts, never a fresh classification or election, and not EI's own trigger
-        //◆  classification. A command classified ContinuationPermitted gives ContinuationThreshold; any other electing
-        //◆  command (Blocking or Neutral) gives BlockingFailure; no command, no class.
+        //◆ the TerminalClass, for ExecutionLifecycle step 3, of the committed command an elected terminal's selected
+        //◆  basis names: a translation of established record facts, never a fresh classification or election, and not
+        //◆  EI's own trigger classification. A command classified ContinuationPermitted gives ContinuationThreshold;
+        //◆  any other electing command (Blocking or Neutral) gives BlockingFailure; no command, no class.
         internal static TriggerClass? CommandClass(CommandFact command)
         {
             if (command == null || command.Admission == null) return null;

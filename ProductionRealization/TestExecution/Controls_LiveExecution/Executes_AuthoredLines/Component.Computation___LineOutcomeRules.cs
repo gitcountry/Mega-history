@@ -303,13 +303,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new LineAnswer(status, null, fact.Continuation, null, TerminalPersistence.NotApplicable);
         }
 
-        //◆ the terminal names this exact command as its basis (Command, its AdmissionId).
         private static bool ElectedBy(TerminalSnapshot terminal, CommandReference command)
         {
             return terminal != null && terminal.Basis != null && terminal.Basis.Kind == BasisKind.Command && command != null && string.Equals(terminal.Basis.FactId, command.AdmissionId);
         }
 
-        //◆ an answer with Stop, no terminal and NotApplicable persistence.
         internal static LineAnswer Plain(LineStatus status)
         {
             return new LineAnswer(status, null, ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
