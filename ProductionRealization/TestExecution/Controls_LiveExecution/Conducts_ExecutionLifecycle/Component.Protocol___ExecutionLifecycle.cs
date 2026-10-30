@@ -52,7 +52,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //◆ - S2 Prepared: right after S1 holds the grant, before any cancellation, cut check or external call (so a held
     //◆   grant always has a running deadline and an idle host can always end), stamp the execution's MonotonicCut once
     //◆   from the process TimeProvider (bound = the effective execution duration), hold it and arm ExecutionDeadline
-    //◆   with it at once, so a blocking ResolvePolicy or Activate is already bounded (A34: the stop contract is held
+    //◆   with it at once, so a blocking ResolvePolicy or Activate is already bounded (the stop contract is held
     //◆   from this call). Then ResolvePolicy once and hold the inputs; DeadlineCoordinates from the same stamp are
     //◆   history only, never a live bound. The execution's OwnedScope (execution id, Execution) is derived, never
     //◆   allocated, and used by lines, capture and retirement. If the deadline course began while ResolvePolicy ran, no
@@ -107,7 +107,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //◆ Protocol: Startup-failure delivery exit. A startup that ends Failed, Expired or by the deadline may still have a
     //◆ durable execution; its terminal is delivered on the same channel as any other, End and AwaitRelease answering as
     //◆ IRunControl states (an abandoned startup's Refused carries its cause).
-    //◆ Protocol: Runner channel loss (L1). ObserveBoundary's one producer is the authenticated runner channel
+    //◆ Protocol: Runner channel loss. ObserveBoundary's one producer is the authenticated runner channel
     //◆ (RuntimeChannelServer: a Retire frame or a transport loss of the authenticated peer). An accepted Runner
     //◆ Disconnected is first latched in RunStanding without the slot or storage, so it is never lost to a busy slot or
     //◆ to S1 in flight; the latch's durable consequence, TerminalDelivery(Undeliverable), is ending step 5's. Then:
@@ -159,7 +159,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //◆ admission and close, handoff and release stay held (LineFactRefused). So every stop is recorded after its
     //◆ EndSession's result is committed, or after a terminal, and the record needs no exemption for an EndSession still
     //◆ pending.
-    //◆ Protocol: Deadline course (A34). D1 to D3 never wait for storage, the lifecycle attempt slot or any durable
+    //◆ Protocol: Deadline course. D1 to D3 never wait for storage, the lifecycle attempt slot or any durable
     //◆ terminal work:
     //◆ - D1 lapse detected, elapsed first; standing Ending (from Starting or Admitting); no new admission or further
     //◆   startup stage.
