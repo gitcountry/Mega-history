@@ -108,8 +108,8 @@ One rule covers every authored C# source: production, tests, TestFacilities and 
   - Bare `//`, `/* */`, `///` and trailing comments are not used.
 
   The kinds mean:
-  - **Specification** states required truth: responsibility, promise, precondition or refusal, invariant, required order, identity, time or custody, and outcome meaning. An exposed limit on any of these, or on what a composition or test proves, is specification.
-  - **Rationale** states a necessary reason: a nonobvious cause, an external fact or limitation, a dangerous simplification, or what a test discriminates. Rationale does not itself create a product promise.
+  - **Specification** states required truth: responsibility, promise, precondition or refusal, invariant, required order, identity, time or custody, and outcome meaning. A designed scope or limit on any of these, or on the inference an oracle or composition permits, is specification.
+  - **Rationale** states a necessary reason: a nonobvious cause, an external fact or limitation, a dangerous simplification, or what a test discriminates. A measured historical result or contingent host observation, when it is the necessary reason, is rationale, not a newly binding promise. Rationale does not itself create a product promise.
     - Removing a rationale first validates its causal basis.
     - A causal trap, an external-dependency assumption or a test-discrimination reason stays.
     - An obsolete or redundant reason goes, with the reason for removing it recorded.
@@ -149,7 +149,7 @@ One rule covers every authored C# source: production, tests, TestFacilities and 
   - An owed Fact fails when selected.
   - A `nameof` subject is compile-bound intent, not coverage.
   - A test comment does not restate production specification. The reason a case discriminates stays as `◇`.
-  - Composition and proof limits are stated as `◆` where they bind.
+  - Composition and proof limits are stated as `◆` where they bind. Neither a stated limit nor a recorded result makes an unexecuted test coverage.
 - **Changes.**
   - An equivalent rewording or wrap is ordinary review.
   - Removing or moving a fact records its disposition in the ordinary review evidence: duplicate → named home, non-promise detail, or moved → destination.

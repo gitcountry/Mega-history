@@ -8,7 +8,7 @@
   <PropertyGroup>
     <MegaDeclarationsRoot>$(MSBuildThisFileDirectory)</MegaDeclarationsRoot>
     <MegaSourceRoot>$(MSBuildThisFileDirectory)ProductionRealization\</MegaSourceRoot>
-    <!-- Test arrangements live beside src, one project per arrangement folder; the guard derives each identity from it. -->
+    <!-- Test arrangements live beside ProductionRealization, one project per arrangement folder; the guard derives each identity from it. -->
     <MegaTestRoot>$(MSBuildThisFileDirectory)VerificationClaims\</MegaTestRoot>
     <MegaIsTest>$(MSBuildProjectFullPath.StartsWith($(MegaTestRoot)))</MegaIsTest>
     <!-- Every build writes one fresh output folder (build.ps1 passes MegaOut); nothing is cleaned recursively. -->
