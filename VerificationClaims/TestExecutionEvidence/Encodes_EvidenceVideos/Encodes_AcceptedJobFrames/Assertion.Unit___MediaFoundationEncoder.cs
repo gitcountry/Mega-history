@@ -299,8 +299,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void DecodeBack_TooFewExpected_IsExcessSamples_GarbageIsUndecodable_AbsentOrForeignIsUnavailable()
         {
-            EncodeJob job = _setup.Job("excess", EncoderScratchSetup.Window("a", 0, 5000000), EncoderScratchSetup.Window("b", 0, 5000000), EncoderScratchSetup.Window("c", 0, 5000000));
+            // Three distinct half-second spans: membership changes at both joins, so literal three samples remain
+            // after overlap removal. The finite healthy read establishes this same file before the too-small read.
+            EncodeJob job = _setup.Job("excess", EncoderScratchSetup.Window("a", 0, 5000000), EncoderScratchSetup.Window("b", 5000000, 10000000), EncoderScratchSetup.Window("c", 10000000, 15000000));
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
+            DecodeBackOutcome healthy = _setup.Encoder.DecodeBack(job.ScratchLocator, 3, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Decoded, healthy.Status);
+            Assert.Equal(3, healthy.DecodedFrames);
+            Assert.Equal(4000, healthy.TimescaleHz);
+            Assert.Equal(new long[] { 2000, 2000, 2000 }, healthy.Samples.Select(s => s.Duration).ToArray());
+            AssertBinding(job.ScratchLocator, healthy.Binding);
             DecodeBackOutcome excess = _setup.Encoder.DecodeBack(job.ScratchLocator, 2, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.Equal(DecodeBackStatus.ExcessSamples, excess.Status);
             Assert.Equal(TimelineVerdict.ExcessSamples, EncodeTimeline.Compare(EncodeTimeline.Represented(job.Windows), excess));
@@ -318,17 +326,23 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void DecodeBack_TheLiveSessionsOwnFile_IsBusy_AndTheExpectedCountIsBoundedNotTrusted()
         {
-            EncodeJob finished = _setup.Job("finished", EncoderScratchSetup.Window("a", 0, 5000000), EncoderScratchSetup.Window("b", 0, 5000000));
+            EncodeJob finished = _setup.Job("finished", EncoderScratchSetup.Window("a", 0, 5000000), EncoderScratchSetup.Window("b", 5000000, 10000000));
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(finished).Status);
             EncodeJob live = _setup.Job("live", EncoderScratchSetup.Window("a", 0, 5000000));
             IEncodeSession session;
             Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(live, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
             Assert.Equal(DecodeBackStatus.Busy, _setup.Encoder.DecodeBack(live.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(DecodeBackStatus.Unavailable, _setup.Encoder.DecodeBack(finished.ScratchLocator, int.MaxValue, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
-            DecodeBackOutcome bounded = _setup.Encoder.DecodeBack(finished.ScratchLocator, int.MaxValue - 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            // A syntactically valid huge count cannot fit the actual finite TEST memory profile. It is capacity
+            // pressure, not the healthy corpus; an adequate finite upper bound must still report the actual two.
+            Assert.Equal(DecodeBackStatus.Busy, _setup.Encoder.DecodeBack(finished.ScratchLocator, int.MaxValue - 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            DecodeBackOutcome bounded = _setup.Encoder.DecodeBack(finished.ScratchLocator, 3, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.Equal(DecodeBackStatus.Decoded, bounded.Status);
             Assert.Equal(2, bounded.DecodedFrames);
             Assert.Equal(2, bounded.Samples.Length);
+            Assert.Equal(4000, bounded.TimescaleHz);
+            Assert.Equal(new long[] { 2000, 2000 }, bounded.Samples.Select(s => s.Duration).ToArray());
+            AssertBinding(finished.ScratchLocator, bounded.Binding);
             Assert.Equal(EncodeStatus.Abandoned, session.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(DecodeBackStatus.Undecodable, _setup.Encoder.DecodeBack(live.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
@@ -662,9 +676,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             IEncodeSession session;
             Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session).Status);
             _setup.Evidence.Hold("held");
-            EncodeSlice unfinished = session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Short), CancellationToken.None);
+            var originalCut = EncoderScratchSetup.Cut(Short);
+            EncodeSlice unfinished = session.EncodeFor(TimeSpan.FromSeconds(5), originalCut, CancellationToken.None);
             Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
-            Assert.True(_setup.Evidence.WaitHolding(TimeSpan.FromSeconds(10)));
+            bool holding = _setup.Evidence.WaitHolding(TimeSpan.FromSeconds(10));
+            _output.WriteLine("held-call stage=payload-witness holding=" + holding + " first=" + unfinished.Status +
+                " frames=" + unfinished.FramesWritten + " reads=" + _setup.Evidence.Requests().Length +
+                " charged=" + _setup.Memory.ChargedBytes + " nativeHeld=" + _setup.Memory.NativeMemoryHeld);
+            Assert.True(holding, "stage=payload-witness: the held item read must actually start before testing late completion");
+            Assert.Equal(TimeSpan.Zero, originalCut.Remaining(TimeProvider.System.GetElapsedTime(originalCut.EntryTimestamp)));
 
             IEncodeSession none;
             EncodeJob otherJob = _setup.Job("waiting", EncoderScratchSetup.Window("w", 0, 5000000));
@@ -678,8 +698,15 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
             _setup.Evidence.Release();
             EncodeSlice resumed = session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            string resumeStage = "stage=first-resume-after-held-release status=" + resumed.Status +
+                " frames=" + resumed.FramesWritten + " all=" + resumed.AllFramesWritten +
+                " reads=" + _setup.Evidence.Requests().Length + " originalCutRemaining=" +
+                originalCut.Remaining(TimeProvider.System.GetElapsedTime(originalCut.EntryTimestamp)) +
+                " charged=" + _setup.Memory.ChargedBytes + " sessionHeld=" + _setup.Memory.SessionMemoryHeld +
+                " nativeHeld=" + _setup.Memory.NativeMemoryHeld;
+            _output.WriteLine(resumeStage);
             Assert.Equal(EncodeStatus.Started, resumed.Status);
-            Assert.True(resumed.FramesWritten >= 1);
+            Assert.True(resumed.FramesWritten >= 1, resumeStage + "; the first resumed slice must report at least one cumulative frame");
             IEncodeSession again;
             Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out again).Status);
             Assert.Same(session, again);
