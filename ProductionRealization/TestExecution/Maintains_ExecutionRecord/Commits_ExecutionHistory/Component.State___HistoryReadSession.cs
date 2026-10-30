@@ -47,6 +47,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal bool Unknown { get { return _unknown; } }
         internal bool PageBudget { get { return _pageBudget; } }
         internal bool Capacity { get { return _capacity; } }
+        internal long HeldBytes { get { return _valueBytes; } }
         internal HistoryCommandLocation Loading { get { return _loading; } }
         internal bool MetadataPass { get { return _metadataPass; } }
         internal long LastCommandOffset { get { return _lastCommandOffset; } }

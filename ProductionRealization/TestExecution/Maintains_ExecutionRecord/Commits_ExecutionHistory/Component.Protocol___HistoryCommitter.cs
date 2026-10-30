@@ -487,7 +487,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     if (decoded.Status != HistoryFrameStatus.Valid) return ReadDecodeFailure(decoded.Status);
                     if (session.Validating)
                     {
-                        if (!decision.Observe(decoded, readFrame.LastStartOffset, readFrame.NextOffset, readFrame.LastPreviousDigest, readFrame.LastHadTerminal, readFrame.LastHadClosure))
+                        // [Constraint] a page this pass already holds shares the per-read bound with the decision
+                        //   state that grows after it.
+                        if (!decision.Observe(decoded, readFrame.LastStartOffset, readFrame.NextOffset, readFrame.LastPreviousDigest, readFrame.LastHadTerminal, readFrame.LastHadClosure)
+                            || decision.RetainedBytes > _limits.Read.MaxRetainedBytesPerScan - session.HeldBytes)
                             return ReadFailure(ReadExecutionStatus.Unavailable, ReadUnavailableReason.ReaderCapacity, RefusalExplanation.None);
                         session.ObserveLifecycle(decoded.Delta.Appended, decoded.Parts.Fact, decision.RetainedBytes);
                     }

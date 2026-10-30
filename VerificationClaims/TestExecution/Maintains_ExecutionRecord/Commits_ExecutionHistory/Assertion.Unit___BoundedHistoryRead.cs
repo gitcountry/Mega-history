@@ -160,5 +160,53 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 Assert.Equal(ReadExecutionStatus.Ready, test.Finish(ExecutionReadSelection.ForAuthoredCommand("c")).Status);
             }
         }
+
+        // [Constraint] one read retains its decision state and its held page together. Expected from the decoder's
+        //   32 + 2n text charge: the decision base is about 2.14 MB (4096 + 512 * 64 + 2 MiB encoded revision + a few
+        //   KB of request and probe), and a 250000-char fact or terminal identity retains about 0.5 MB. 2900000 covers
+        //   the base with either one (about 2.64 MB) but not both (about 3.14 MB); 3600000 covers both.
+        [Fact]
+        public void LifecyclePage_ChargesItsHeldFactWithTheLaterTerminal_InEitherOrder_WhileSummaryAndACoveringBoundRead()
+        {
+            var fact = new HistoryDelta(null, null, 0, ReadHistoryValues.Fact(new string('f', 250000), 2, ObservedEffect.Observed), null, null);
+            var terminal = new HistoryDelta(null, null, 0, null, new TerminalSnapshot(new string('t', 250000), TerminalOutcome.Failed, 0, 3,
+                HistorySpecimen.Time(4), new TerminalBasis(BasisKind.Lifecycle, "held-fact")), null);
+            ExecutionReadSelection page = ExecutionReadSelection.ForLifecycle(null);
+            using (var test = new BoundedReadCase(retainedPerScan: 2900000))
+            {
+                test.Seed(HistorySpecimen.ActivationDelta(test.Binding, "held"), fact);
+                ReadExecutionResult alone = test.Finish(page);
+                Assert.Equal(ReadExecutionStatus.Ready, alone.Status);
+                Assert.Equal(250000, alone.Page.Lifecycle.Items[0].Identity.Length);
+            }
+            using (var test = new BoundedReadCase(retainedPerScan: 2900000))
+            {
+                test.Seed(HistorySpecimen.ActivationDelta(test.Binding, "held"), fact, terminal);
+                ReadExecutionResult held = test.Finish(page);
+                Assert.Equal(ReadExecutionStatus.Unavailable, held.Status);
+                Assert.Equal(ReadUnavailableReason.ReaderCapacity, held.Unavailable);
+                Assert.Null(held.Page);
+                ReadExecutionResult summary = test.Finish(ExecutionReadSelection.ForSummary());
+                Assert.Equal(ReadExecutionStatus.Ready, summary.Status);
+                Assert.Equal(250000, summary.Page.Summary.Terminal.Identity.Length);
+                Assert.Equal(1, summary.Page.Summary.LifecycleCount);
+            }
+            using (var test = new BoundedReadCase(retainedPerScan: 2900000))
+            {
+                test.Seed(HistorySpecimen.ActivationDelta(test.Binding, "held"), terminal, fact);
+                ReadExecutionResult held = test.Finish(page);
+                Assert.Equal(ReadExecutionStatus.Unavailable, held.Status);
+                Assert.Equal(ReadUnavailableReason.ReaderCapacity, held.Unavailable);
+            }
+            using (var test = new BoundedReadCase(retainedPerScan: 3600000))
+            {
+                test.Seed(HistorySpecimen.ActivationDelta(test.Binding, "held"), fact, terminal);
+                ReadExecutionResult covered = test.Finish(page);
+                Assert.Equal(ReadExecutionStatus.Ready, covered.Status);
+                Assert.Single(covered.Page.Lifecycle.Items);
+                Assert.Equal(new string('f', 250000), covered.Page.Lifecycle.Items[0].Identity);
+                Assert.Equal(ExecutionPageEnd.Complete, covered.Page.Lifecycle.End);
+            }
+        }
     }
 }

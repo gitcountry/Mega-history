@@ -21,9 +21,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         internal HistoryHead Head;
         internal byte[] Log;
 
-        internal BoundedReadCase(int commandCapacity = 64, int scans = 2, TimeSpan? lease = null)
+        internal BoundedReadCase(int commandCapacity = 64, int scans = 2, TimeSpan? lease = null, long retainedPerScan = 8 * 1024 * 1024)
         {
-            var read = new ExecutionReadAdmissionLimits(scans, 8 * 1024 * 1024, scans * 8L * 1024 * 1024,
+            var read = new ExecutionReadAdmissionLimits(scans, retainedPerScan, scans * 8L * 1024 * 1024,
                 2 * 1024 * 1024, 8 * 1024 * 1024, lease ?? TimeSpan.FromMinutes(2));
             Limits = new HistoryMemoryLimits(read, commandCapacity, 4, 1024 * 1024, 32 * 1024 * 1024, 96 * 1024 * 1024);
             Reader = new HistoryCommitter(null, null, null, Store, Clock, 2 * 1024 * 1024, Limits);
