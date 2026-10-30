@@ -609,9 +609,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(sealedAnswer.Manifest.Reference.ManifestDigest, opened.Manifest.Reference.ManifestDigest);
         }
 
-        // [Constraint] decision 5 through the sealed copy: an Uncertain command's own observations (a missing array, an
-        //   observed empty one, a false poll) are sealed with the execution and read back unchanged by OpenSource from
-        //   a fresh composition; the record's facts are copied, never recomputed.
+        // [Constraint] CommandFact.Observations through the sealed copy: an Uncertain command's own observations (a
+        //   missing array, an observed empty one, a false poll) are sealed with the execution and read back unchanged
+        //   by OpenSource from a fresh composition; the record's facts are copied, never recomputed.
         [Fact]
         public void TheSeal_KeepsAnUncertainCommandsObservations_ThroughOpenSource_FromAFreshComposition()
         {

@@ -34,8 +34,8 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal StorageRoot Root { get; }
         internal TimeProvider Time { get { return _time; } }
-        // [Constraint] Proposed finite TEST profile; Root/nonbuilder approval and coherent producer proof precede run.
-        //   R=D=1MiB is a source-charge envelope, not encoded bytes or a shipping/heap adequacy claim.
+        // [Constraint] Finite TEST profile; R=D=1MiB is a source-charge envelope, not encoded bytes or a shipping/heap
+        //   adequacy claim.
         internal SourceReadAdmissionLimits EvidenceLimits { get; } = new SourceReadAdmissionLimits(4,
             16L * 1024 * 1024, 64L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
         internal ExecutionReadAdmissionLimits HistoryLimits { get; } = new ExecutionReadAdmissionLimits(2,

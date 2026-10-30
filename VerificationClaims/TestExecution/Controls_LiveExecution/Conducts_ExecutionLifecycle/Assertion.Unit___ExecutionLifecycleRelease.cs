@@ -669,7 +669,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] A stale grant answered during the ending fences this host: no further record write, End and
         //   AwaitRelease Refused, and the stale grant released after physical retirement, with the later writer kicked.
-        //   Twin: a browser retirement still Owed holds no fenced release once the owned processes are Retired.
+        //   Twin: a browser retirement still Owed (containment course (c), a Partial membership) holds no fenced
+        //   release once the owned processes are Retired.
         [Fact]
         public void StaleAuthority_DuringTheEnding_FencesTheHost_ReleasingAfterPhysicalRetirement()
         {

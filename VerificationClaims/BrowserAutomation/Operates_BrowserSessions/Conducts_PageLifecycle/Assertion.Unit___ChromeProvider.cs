@@ -280,7 +280,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         // [Constraint] the initial proof as far as the Mechanism reaches: an actual blank page, capture attached before
         //   navigation, one effect and one read, a real frame and a real console fact, then every owned tail joined.
-        //   The provider's own disconnect on Retire is its own act and is never recorded as a control loss (M2). The
+        //   The provider's own disconnect on Retire is its own act and is never recorded as a control loss. The
         //   root is requested into the scope's OwnedJob, membership is then Contained, and B1 is asked to observe the
         //   contained members after the Open and after the completed navigation (containment course (a)), each on its
         //   own held task, so the case waits (bounded) for each count.
@@ -518,7 +518,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] M2: a control loss the provider's own disconnect did not raise is kept even while Retire acts.
+        // [Constraint] a control loss the provider's own disconnect did not raise is kept even while Retire acts.
         //   The root is killed inside Retire's wait for the page close it requested, before the provider cuts the
         //   connection; the loss is recorded with its receipt and Retire still joins everything.
         [Fact]
@@ -547,7 +547,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] M3: a renderer crash that arrives while Mega's own Close acts stays the page's closure after
+        // [Constraint] a renderer crash that arrives while Mega's own Close acts stays the page's closure after
         //   that Close answers Done. Message handling is held behind a screencast callback while the crash is caused;
         //   the hold is released inside Close's own wait, so the crash is handled while that Close acts.
         [Fact]
@@ -577,7 +577,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] M1: a call whose cut lapses while it waits for this page's earlier unsettled call dispatches
+        // [Constraint] a call whose cut lapses while it waits for this page's earlier unsettled call dispatches
         //   nothing once that call completes. The cut is lapsed (by the clock's offset) inside that wait, and the
         //   earlier navigation completes before any timer fires; the click it would have sent never reaches the page.
         [Fact]
@@ -604,7 +604,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] M6: only the SDK's settled negatives answer Failed. A selector that matches nothing is Failed;
+        // [Constraint] only the SDK's settled negatives answer Failed. A selector that matches nothing is Failed;
         //   a click the SDK gives up on for an element it cannot click (a plain PuppeteerException) is
         //   CompletionUnknown, never a concluded negative.
         [Fact]

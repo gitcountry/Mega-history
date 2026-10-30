@@ -1,5 +1,5 @@
-// ◆ Boundary cases for passive release, scope isolation and duplicate pins over the actual Protocol and State; only
-//   the native port and time are controlled.
+// ◆ Boundary cases for a cut or cancellation during Register's exit observation, passive release, scope
+//   isolation and duplicate pins over the actual Protocol and State; only the native port and time are controlled.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

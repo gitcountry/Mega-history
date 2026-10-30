@@ -34,7 +34,7 @@ namespace Mega.Tests.CooperationGuarantees
     //   C deadline supplies the terminal and retires capture. No browser action, shipping process or corpus is reused.
     internal sealed class PendingJobAttributionCase
     {
-        // [Constraint] Proposed finite TEST read/encoder profile, shared by this case's actual reconstructions.
+        // [Constraint] Finite TEST read/encoder profile, shared by this case's actual reconstructions.
         //   These logical allowances and the opaque native assumption are not shipping or physical adequacy.
         private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
             1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));

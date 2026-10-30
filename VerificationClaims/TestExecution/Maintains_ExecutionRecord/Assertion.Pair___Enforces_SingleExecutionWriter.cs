@@ -225,10 +225,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(read.Page.Pin.Revision, read.Page.Commands.Items[0].Issuance.IssuedRevision);
         }
 
-        // [Constraint] 244 C6 returning false with the temporary head still present: established as not committed. A
-        //   real holder of the head without delete sharing makes the real rename fail with the cut open; the store's
-        //   read-back finds head r-1 and the answer is Unavailable, never Committed or Uncertain, no permission. After
-        //   the holder closes, the exact retry decides again, truncates the unpublished bytes and commits once.
+        // [Constraint] the head rename returning false with the temporary head still present: established as not
+        //   committed. A real holder of the head without delete sharing makes the real rename fail with the cut open;
+        //   the store's read-back finds head r-1 and the answer is Unavailable, never Committed or Uncertain, no
+        //   permission. After the holder closes, the exact retry decides again, truncates the unpublished bytes and
+        //   commits once.
         [Fact]
         public void AuthorizeEffect_AnswersUnavailableForARenameThatDidNotLand_ThenCommitsOnceOnRetry()
         {

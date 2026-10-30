@@ -38,7 +38,7 @@ namespace Mega.Tests.CooperationGuarantees
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
         private readonly QueuedVideoParticipants _participants;
         private readonly string _holder;
-        // [Constraint] Explicit finite TEST proposal; same producer-limit objects reach ER/EI and the encoder.
+        // [Constraint] Explicit finite TEST profile; same producer-limit objects reach ER/EI and the encoder.
         //   Opaque native reserve is an assumption to qualify, not a measured heap or shipping allowance.
         private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
             1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));

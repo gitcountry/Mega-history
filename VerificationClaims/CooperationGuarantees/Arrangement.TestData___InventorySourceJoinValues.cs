@@ -34,7 +34,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
         internal static string SettingsText()
         {
-            // [Constraint] Proposed finite TEST corpus; assessment also requires baseline ResourceSeries.
+            // [Constraint] Finite TEST corpus; assessment also requires baseline ResourceSeries.
             //   No completeness/video/physical performance claim follows from the one authored optional obligation.
             return "MEGA-EVIDENCE-SETTINGS-V1\nschema=" + EvidenceSettingsSchema.Current + "\n" +
                 "frame-cadence-ms=250\nframe-width=16\nframe-height=12\njpeg-quality=60\nmax-jpeg-bytes=65536\n" +

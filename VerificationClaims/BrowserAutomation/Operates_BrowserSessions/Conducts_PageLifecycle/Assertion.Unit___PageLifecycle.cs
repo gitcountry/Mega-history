@@ -607,7 +607,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
         }
 
-        // [Constraint] Root's contained-retirement conjunction: B1's Retired counts only with its ownership fact
+        // [Constraint] the contained-retirement conjunction: B1's Retired counts only with its ownership fact
         //   present and empty. A Retired answer with a missing (default) StillOwned, or one still listing a process,
         //   proves nothing and leaves the browser Owed; the complete answer then retires it.
         [Fact]
@@ -782,7 +782,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new OperationBinding(intent, sessionId, authoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
         }
 
-        // [Constraint] session-line ruling: both session lines consume no ProtectedValue or ExpectedValues, so each
+        // [Constraint] session lines: both session lines consume no ProtectedValue or ExpectedValues, so each
         //   binds ValueDigest.Of the empty sequence, never a digest of the value the line authored (here a nonempty
         //   "remember-me" the provider never consumes); against admitted meanings with that empty digest both issue.
         [Fact]
@@ -805,7 +805,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] session-line ruling: the exact original targets are preserved, never normalized: the
+        // [Constraint] session lines: the exact original targets are preserved, never normalized: the
         //   establishment binds and navigates to its StartLocation byte for byte, and EndSession binds the received
         //   AuthoredTarget byte for byte.
         [Fact]
@@ -835,7 +835,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("session-1", issued[1].Actual.SessionId);
         }
 
-        // [Constraint] session-line ruling: a changed consumed start location, or a changed session, is refused by the
+        // [Constraint] session lines: a changed consumed start location, or a changed session, is refused by the
         //   record (OperationMismatch) and nothing is performed: no Open, no Unsubscribe or Close.
         [Fact]
         public void PageLifecycle_PerformsNothing_WhenTheConsumedStartLocationOrSessionChanged()
@@ -855,7 +855,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, world.Log.Count("page1.Close"));
         }
 
-        // [Constraint] session-line ruling: a changed EndSession authored target is refused and closes nothing; a null
+        // [Constraint] session lines: a changed EndSession authored target is refused and closes nothing; a null
         //   target is Refused Invalid before any issuance; the exact admitted target then ends the session (healthy
         //   twin).
         [Fact]

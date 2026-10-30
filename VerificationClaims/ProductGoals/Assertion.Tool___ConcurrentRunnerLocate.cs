@@ -7,9 +7,9 @@ namespace Mega.Tests.ProductGoals
 {
     // [Constraint] Every CommandRun/JobLaunchResult here is a controlled value constructed honestly (JobLaunchResult's
     //   own public fields set so NormalCompletion computes true, never bypassed by reflection); nothing here launches
-    //   a process, so it establishes no actual pid, console or cleanup evidence and grants the Product Facts nothing.
-    //   The Locate() method's own CLI-calling loop and its MaxLocatePages bound need a live Read() and are not
-    //   exercised here.
+    //   a process, so it establishes no actual pid, console or cleanup evidence and grants nothing; actual native/Unit
+    //   acceptance receipts for the Product Facts remain separate from this file. The Locate() method's own
+    //   CLI-calling loop and its MaxLocatePages bound need a live Read() and are not exercised here.
     public sealed class ConcurrentRunnerLocateToolTest
     {
         private const string ExecutionA = "exec-A";

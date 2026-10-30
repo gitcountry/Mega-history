@@ -124,7 +124,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             {
                 HistoryHead head;
                 byte[] log = sample.MalformedSuffix(trailing, out head);
-                Assert.NotNull(head.TailDigest); // The chunk chain is valid; the body's invalid presence/trailing byte fails.
+                // [Constraint] The chunk chain is valid; the body's invalid presence/trailing byte fails.
+                Assert.NotNull(head.TailDigest);
                 Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, sample.Binding).Status);
                 foreach (HistorySelection selection in Selections()) AssertFailure(log, sample.Binding, head, selection, HistoryFrameStatus.Corrupt);
             }
@@ -219,8 +220,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         }
 
         // [Constraint] The admitted codec can store a first command without Admission or Reference. The original
-        //   full Fold retains that value. Its later array replacement still assumes keys; this case does not repair
-        //   that old limitation or turn a missing key into a fabricated sequence/Corrupt/established absence.
+        //   full Fold retains that value. Its later array replacement still assumes keys; HistoryFormat.Select does not
+        //   repair that old limitation or turn a missing key into a fabricated sequence/Corrupt/established absence.
         [Fact]
         public void Select_KeylessCommandKeepsHeaderValidWithoutInventingAnExactAbsence()
         {
