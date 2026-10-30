@@ -90,7 +90,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         {
             _catalog = new ScriptedCatalogStore(_calls);
             _history = new ScriptedHistory(_calls);
-            _subject = new ActivationCatalog(Root, _history, _history, _catalog, _pause, _clock, _pageBudget, _workBudget);
+            _subject = new ActivationCatalog(Root, _history, _history, _catalog, _pause, _clock, _pageBudget, _workBudget, ActivationSpecimen.CatalogReadLimits(1));
         }
 
         private MonotonicCut Cut() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
