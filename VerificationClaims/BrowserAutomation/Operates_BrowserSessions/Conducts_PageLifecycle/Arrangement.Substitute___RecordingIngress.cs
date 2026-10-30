@@ -83,8 +83,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] while set, an Enqueue of a Frame event throws before keeping it, as a failing ingress would; every
-        //   other event (a Degradation report) is kept as usual.
+        // [Constraint] while set, an Enqueue of a Frame event throws before keeping it, as a failing ingress would;
+        //   every other event (a Degradation report) is kept as usual.
         internal bool ThrowOnFrames
         {
             get { return Volatile.Read(ref _throwOnFrames) != 0; }

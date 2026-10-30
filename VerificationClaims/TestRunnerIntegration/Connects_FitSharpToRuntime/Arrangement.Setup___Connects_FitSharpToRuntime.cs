@@ -81,8 +81,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             Fixture = FitSharpToRuntimeBox.CreateFixture(new FixtureOptions("C:\\not-launched\\host.exe", MaxFrameBytes, TimeProvider.System), Processes, Processes, runner);
         }
 
-        // [Constraint] Serving starts on its own thread (Accept waits for the fixture's Connect); Start then connects the
-        //   fixture and waits for serving to answer.
+        // [Constraint] Serving starts on its own thread (Accept waits for the fixture's Connect); Start then connects
+        //   the fixture and waits for serving to answer.
         internal StartRuntimeAnswer Start()
         {
             _serving = new Thread(() =>

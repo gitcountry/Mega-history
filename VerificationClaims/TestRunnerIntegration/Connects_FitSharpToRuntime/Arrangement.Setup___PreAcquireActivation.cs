@@ -21,7 +21,7 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
     // [Constraint] Every shell is registered before composition/Start. Per-case roots and transcripts stay on both
-    //   success and failure. One existing20s cleanup cut covers independent attempts over all registered owners.
+    //   success and failure. One existing 20 s cleanup cut covers independent attempts over all registered owners.
     internal sealed class PreAcquireCase
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(20);

@@ -1,4 +1,5 @@
-// ◆ The real fixture/codec/gate consumes a real lifecycle's numeric-invalid pre-acquisition refusal without adopting it.
+// ◆ The real fixture/codec/gate consumes a real lifecycle's numeric-invalid pre-acquisition refusal without adopting
+//   it.
 using System.Linq;
 using System.Threading;
 using Mega.TestExecution.Controls_LiveExecution;

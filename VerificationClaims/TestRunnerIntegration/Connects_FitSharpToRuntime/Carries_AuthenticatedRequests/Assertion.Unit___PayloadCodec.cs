@@ -1,5 +1,6 @@
 // ◆ PayloadCodec unit claims against hand-written version-3 vectors: exact bytes, present versus null, the header-only
-//   reply discriminator, the maxFrameBytes ceiling and refusal of malformed, truncated, unknown-tag and trailing payloads.
+//   reply discriminator, the maxFrameBytes ceiling and refusal of malformed, truncated, unknown-tag and trailing
+//   payloads.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

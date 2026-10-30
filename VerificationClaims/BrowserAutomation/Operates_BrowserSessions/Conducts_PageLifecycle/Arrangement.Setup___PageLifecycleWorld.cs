@@ -162,8 +162,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return false;
         }
 
-        // [Constraint] waits at most the watchdog, as before. On timeout the failure names the real elapsed wait and, when
-        //   the case supplies it, what the case saw at that moment (for a real-Chrome case: the frames and degradations
+        // [Constraint] waits at most the watchdog. On timeout the failure names the real elapsed wait and, when the
+        //   case supplies it, what the case saw at that moment (for a real-Chrome case: the frames and degradations
         //   that reached ingress, the navigation's state and the provider's connection and page state), so a timeout
         //   distinguishes a browser that sent nothing from a callback that dropped what it received. The description
         //   never changes the wait and never throws out of the failure.

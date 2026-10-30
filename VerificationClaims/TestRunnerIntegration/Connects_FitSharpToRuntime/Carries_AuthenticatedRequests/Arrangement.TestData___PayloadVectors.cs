@@ -53,8 +53,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         internal const int ActivateAcknowledgementOffset = 40;
 
         // [Constraint] Execute: no binding; line "a", row 7, command "c", SetOperationTimeout (3), NotAWait (0),
-        //   OperationTimeout 1500 ms (15000000 ticks), target null, protected value "", expected values empty, group and
-        //   page null, original fields missing, collection row key null; explicit selection None, null table fields, present empty Columns.
+        //   OperationTimeout 1500 ms (15000000 ticks), target null, protected value "", expected values empty, group
+        //   and page null, original fields missing, collection row key null; explicit selection None, null table
+        //   fields, present empty Columns.
         internal static readonly byte[] ExecuteTimeout =
         {
             0x03, 0x02,
@@ -114,13 +115,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         // [Constraint] ActivationAnswer Failed (4), no binding, Policy present Unavailable (4), Refusal None.
         internal static readonly byte[] ActivationPolicyUnavailable = { 0x03, 0x81, 0x04, 0x00, 0x00, 0x00, 0x00, 0x01, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
-        // [Constraint] ActivationAnswer Refused (3), no binding, no Policy, Refusal Conflict (3): the shape of an answer given
-        //   before any acquisition of the invocation began.
+        // [Constraint] ActivationAnswer Refused (3), no binding, no Policy, Refusal Conflict (3): the shape of an
+        //   answer given before any acquisition of the invocation began.
         internal static readonly byte[] ActivationNoBinding = { 0x03, 0x81, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00 };
 
-        // [Constraint] ActivationAnswer Uncertain (5), binding (root "r", execution "e", activation "a"), Policy present
-        //   Resolved (0), Refusal None: the shape of an answer given once the invocation's acquisition may have begun.
-        //   Offsets: binding flag 6, root flag 7, execution text length 14, Policy flag 26, Refusal 31.
+        // [Constraint] ActivationAnswer Uncertain (5), binding (root "r", execution "e", activation "a"), Policy
+        //   present Resolved (0), Refusal None: the shape of an answer given once the invocation's acquisition may have
+        //   begun. Offsets: binding flag 6, root flag 7, execution text length 14, Policy flag 26, Refusal 31.
         internal static readonly byte[] ActivationWithBinding = { 0x03, 0x81, 0x05, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x72, 0x00, 0x01, 0x00, 0x00, 0x00, 0x65, 0x00, 0x01, 0x00, 0x00, 0x00, 0x61, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
         internal const int ActivationBindingFlagOffset = 6;
         internal const int ActivationRootFlagOffset = 7;
@@ -148,8 +149,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         internal const int AwaitReleaseTerminalIdentityOffset = 26;
 
-        // [Constraint] TimeoutNotice with every nested shape present. Lapsed: domain "d", SourceKnown true, SourceTick 3,
-        //   ReceiptTick 4, UtcDisposition Unavailable (2), UtcBefore ticks 0x900000000 at +1 h (offset ticks
+        // [Constraint] TimeoutNotice with every nested shape present. Lapsed: domain "d", SourceKnown true, SourceTick
+        //   3, ReceiptTick 4, UtcDisposition Unavailable (2), UtcBefore ticks 0x900000000 at +1 h (offset ticks
         //   0x861C46800), UtcAfter ticks 0xA00000000 at +0, Shape Interval (1), Precision 5 ticks. Stop Observed (1),
         //   Durable (2). Terminal: identity "t", Outcome Interrupted (2), AdmittedThroughSequence 6, Revision 7, no
         //   Observed, Basis Lifecycle (1) with fact "f".
@@ -182,8 +183,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         };
 
         // [Constraint] Activate with every nested request shape present: invocation "i"; references (Run "a", Test
-        //   null, Attempt "b"); duration overridden to 8 ticks; soft maximum not overridden (0); runner pid 42 started at
-        //   ticks 0x900000000 at +1 h with scope "s" SharedWorker (1); predecessor Unreleased (1), invocation "p",
+        //   null, Attempt "b"); duration overridden to 8 ticks; soft maximum not overridden (0); runner pid 42 started
+        //   at ticks 0x900000000 at +1 h with scope "s" SharedWorker (1); predecessor Unreleased (1), invocation "p",
         //   execution (no root, execution "e", activation null), reported terminal "t", acknowledged true, no host.
         internal static readonly byte[] ActivateFull =
         {

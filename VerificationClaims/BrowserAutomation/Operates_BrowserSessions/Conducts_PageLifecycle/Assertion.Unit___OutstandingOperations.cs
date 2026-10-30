@@ -211,7 +211,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(waiting.Result());
         }
 
-        // [Constraint] F1 regression: a wake that fires early on the received clock is followed by a re-arm for the
+        // [Constraint] a wake that fires early on the received clock is followed by a re-arm for the
         //   rest of the interval (observed as that arming), and the wait still ends at the interval, not before.
         [Fact]
         public void OutstandingOperations_ReArmsAPollWait_WhenItsWakeFiresEarly()
@@ -228,7 +228,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(waiting.Result());
         }
 
-        // [Constraint] F1 regression for Retire: an early wake re-arms for the cut's remainder, and Retire answers
+        // [Constraint] Retire: an early wake re-arms for the cut's remainder, and Retire answers
         //   Expired with the acting use at the cut instead of waiting with nothing left to wake it.
         [Fact]
         public void OutstandingOperations_ReArmsARetireWait_WhenItsWakeFiresEarly()
@@ -248,7 +248,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, outstanding);
         }
 
-        // [Constraint] F1 regression for Finish: while its delivery is held, an early wake re-arms and Finish answers
+        // [Constraint] Finish: while its delivery is held, an early wake re-arms and Finish answers
         //   Expired at its cut, keeping the tail owed.
         [Fact]
         public void OutstandingOperations_ReArmsAFinishWait_WhenItsWakeFiresEarly()

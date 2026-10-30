@@ -96,7 +96,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(after.Exact);
             window.Reset();
             Assert.True(window.Admit(true, 500, false, 80));
-            Assert.Equal(2, after.Dropped); // already-returned snapshots remain unchanged.
+            // [Constraint] already-returned snapshots remain unchanged.
+            Assert.Equal(2, after.Dropped);
             Assert.Equal(0, window.Read().Dropped);
             var next = new BrowserDiagnosticWindow(128, 100, 20);
             Assert.True(next.Admit(true, 500, false, 80));

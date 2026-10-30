@@ -46,8 +46,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         // [Constraint] two JPEG slots in FIFO order with consecutive Sequences; beyond the bounds (bytes, width)
         //   answers Oversize and a missing image Invalid, both before Full; all are Ingress Ordinary losses (Invalid
-        //   adds no reason flag) whose envelope is the represented
-        //   sample point (receipt 200..500), not the old held image time (10), with no image UTC carried over.
+        //   adds no reason flag) whose envelope is the represented sample point (receipt 200..500), not the old held
+        //   image time (10), with no image UTC carried over.
         [Fact]
         public void TryEnqueue_KeepsTwoInFifo_AndRecordsFullAndOversizeAtTheSamplePoint()
         {
@@ -105,9 +105,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         // [Constraint] once closing latched (cutoff 1000) a JPEG is judged by its sample point: a held old image (50)
         //   sampled at 2000 is trailing Closed with no loss while the same old image sampled at 600 is admitted; an
-        //   unknown-provenance image sampled at 500 is admitted;
-        //   1001 (unordered) and a sample with no observation are Closed and recorded only as Ingress Cutoff; the
-        //   earlier Full envelope (120) is not widened.
+        //   unknown-provenance image sampled at 500 is admitted; 1001 (unordered) and a sample with no observation are
+        //   Closed and recorded only as Ingress Cutoff; the earlier Full envelope (120) is not widened.
         [Fact]
         public void TryEnqueue_ClassifiesBySamplePoint_AndKeepsCutoffUncertaintySeparate_WhenClosing()
         {

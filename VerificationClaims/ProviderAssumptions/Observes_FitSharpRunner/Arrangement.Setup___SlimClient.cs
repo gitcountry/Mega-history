@@ -42,8 +42,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
         }
     }
 
-    // [Constraint] Stock Slim constructs this no-argument fixture inside Runner.exe.
-    //   No expected path or value enters it.
+    // [Constraint] Stock Slim constructs this no-argument fixture inside Runner.exe. No expected path or value enters
+    //   it.
     public sealed class RunnerEnvironmentProbe
     {
         private readonly EnvironmentSnapshot _environment = EnvironmentSnapshot.Capture();
@@ -513,7 +513,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             return "\"" + path + "\"";
         }
 
-        // [Constraint] The complete stock2022.11.13/lib/net462 set, verified before and after copying;
+        // [Constraint] The complete stock 2022.11.13/lib/net462 set, verified before and after copying;
         //   never a fork or download.
         private static readonly string[] StockPins =
         {

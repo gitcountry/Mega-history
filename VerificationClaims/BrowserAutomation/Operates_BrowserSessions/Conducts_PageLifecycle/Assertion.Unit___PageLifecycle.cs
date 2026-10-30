@@ -51,7 +51,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             SessionAnswer missing = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Null(missing);
             Assert.Equal(0, world.Log.Count("page1.Execute:Navigate"));
-            // The arrangement's normal teardown still retires the actually returned page and operation activity.
+            // [Constraint] The arrangement's normal teardown still retires the actually returned page and operation
+            //   activity.
         }
 
         [Fact]
@@ -275,7 +276,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Same(idle, facts.Diagnostics[0]);
             Assert.Equal("log line", facts.Diagnostics[1].Message);
             Assert.Same(tail, facts.Diagnostics[2]);
-            Assert.Equal(2, page.EndSpanCalls); // establishment had its own final snapshot.
+            // [Constraint] the establishment had its own final snapshot.
+            Assert.Equal(2, page.EndSpanCalls);
             Assert.Equal(IssueStatus.FreshIssued, facts.Issuance);
             page.Prefix = ImmutableArray<DiagnosticEntry>.Empty;
             page.OnEndSpan = null;
@@ -652,7 +654,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
-        // [Constraint] containment course (a), F2(b) settled: a RetireBrowser whose caller had already lapsed, or had
+        // [Constraint] containment course (a): a RetireBrowser whose caller had already lapsed, or had
         //   withdrawn, still passes B1's Retire the caller's original cut and token, once on that caller thread with no
         //   substitute cut or fallback; independent cleanup attempts have their own thread/cut. While B1 owes the
         //   scope the answer is Expired or Cancelled, never Retired. The clock moves between each request and its
@@ -876,7 +878,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
-        // [Constraint] F2 regression: a page whose Close waits out its whole cut must not leave the owned-process
+        // [Constraint] a page whose Close waits out its whole cut must not leave the owned-process
         //   stop to be requested under a lapsed cut, where B1 submits no termination.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenAPageCloseWaitsItsWholeCut()
@@ -899,7 +901,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(world.Log.IndexOf("page1.Close") < world.Log.IndexOf("Retire"));
         }
 
-        // [Constraint] F2 regression, provider side: a provider Retire that waits out its whole cut must not leave the
+        // [Constraint] provider side: a provider Retire that waits out its whole cut must not leave the
         //   owned-process stop to be requested under a lapsed cut; the request pass gives it no budget of its own.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenTheProviderRetireWaitsItsWholeCut()
@@ -918,7 +920,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Chrome.RetiresOn(Thread.CurrentThread.ManagedThreadId));
         }
 
-        // [Constraint] F4 regression: a page whose close does not join never keeps a later page from having its own
+        // [Constraint] a page whose close does not join never keeps a later page from having its own
         //   Unsubscribe and Close requested in the same retirement pass.
         [Fact]
         public void PageLifecycle_RequestsEveryIdlePageClose_WhenAnEarlierPageCloseDidNotJoin()
@@ -936,7 +938,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(world.Log.IndexOf("page2.Close") < world.Log.IndexOf("Retire"));
         }
 
-        // [Constraint] F3 regression: a poll whose own call answered ConnectionLost publishes and names that loss even
+        // [Constraint] a poll whose own call answered ConnectionLost publishes and names that loss even
         //   when the readings after it fail, its receipt time then explicitly absent.
         [Fact]
         public void PageLifecycle_PublishesAndNamesAPollsConnectionLoss_WhenItsReadingFails()
@@ -959,7 +961,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(session.SessionId, loss.Session.SessionId);
         }
 
-        // [Constraint] F6: the provider's own Retire not joined keeps the browser Owed although B1 retired, no use
+        // [Constraint] the provider's own Retire not joined keeps the browser Owed although B1 retired, no use
         //   or operation acts and membership is Exact; its twin with Done is Retired.
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenTheProviderRetireIsNotDone()

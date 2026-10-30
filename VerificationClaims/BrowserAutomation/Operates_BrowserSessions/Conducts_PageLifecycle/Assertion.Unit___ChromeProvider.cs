@@ -624,7 +624,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] review 12febff R1: the contained-member observation runs on its own held task, so a completed
+        // [Constraint] the contained-member observation runs on its own held task, so a completed
         //   Navigate answers without waiting for it. The navigation's observation is held 10 s by the launcher; the
         //   Navigate still answers Completed well inside that, the observation does happen, and Retire joins it.
         [Fact]
