@@ -381,7 +381,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         public void LateReply_AfterTheBodyRan_IsUnfinishedNeverExpired_AndTheSameSessionContinues()
         {
             var clock = new ManualClock();
-            var encoder = new MediaFoundationEncoder(Path.Combine(_setup.Root, "scratch"), _setup.Evidence, clock);
+            var encoder = EncoderMemorySetup.Encoder(Path.Combine(_setup.Root, "scratch"), _setup.Evidence, clock);
             EncoderRetirement retired;
             try
             {
@@ -695,7 +695,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Retire_Unused_RetiresAtOnce_WithoutANativeContext_AndRefusesLaterWork()
         {
-            var unused = new MediaFoundationEncoder(Path.Combine(_setup.Root, "scratch"), _setup.Evidence, TimeProvider.System);
+            var unused = EncoderMemorySetup.Encoder(Path.Combine(_setup.Root, "scratch"), _setup.Evidence, TimeProvider.System);
             Assert.Equal(EncoderRetirementStatus.Retired, unused.Retire(EncoderScratchSetup.Cut(Short), CancellationToken.None).Status);
             IEncodeSession none;
             Assert.Equal(EncodeStatus.Busy, unused.Begin(_setup.Job("after", EncoderScratchSetup.Window("w", 0, 5000000)), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none).Status);
@@ -746,12 +746,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(Directory.Exists(root));
 
             string parent = Path.Combine(_setup.Root, "missing-data-root");
-            var orphan = new MediaFoundationEncoder(Path.Combine(parent, ".video-scratch"), _setup.Evidence, TimeProvider.System);
+            var orphan = EncoderMemorySetup.Encoder(Path.Combine(parent, ".video-scratch"), _setup.Evidence, TimeProvider.System);
             orphan.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.False(Directory.Exists(parent));
 
             string lateRoot = Path.Combine(_setup.Root, "late");
-            var late = new MediaFoundationEncoder(lateRoot, _setup.Evidence, TimeProvider.System);
+            var late = EncoderMemorySetup.Encoder(lateRoot, _setup.Evidence, TimeProvider.System);
             late.PrepareScratchRoot(EncoderScratchSetup.Cut(TimeSpan.Zero), CancellationToken.None);
             Assert.False(Directory.Exists(lateRoot));
 
@@ -768,14 +768,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _output.WriteLine("retained retry evidence: " + _setup.Root);
             string file = Path.Combine(_setup.Root, "not-a-directory");
             File.WriteAllText(file, "kept");
-            var blocked = new MediaFoundationEncoder(file, _setup.Evidence, TimeProvider.System);
+            var blocked = EncoderMemorySetup.Encoder(file, _setup.Evidence, TimeProvider.System);
             blocked.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.Equal("kept", File.ReadAllText(file));
             Assert.False(Directory.Exists(file));
 
             string parent = Path.Combine(_setup.Root, "later-parent");
             string leaf = Path.Combine(parent, "scratch");
-            var retry = new MediaFoundationEncoder(leaf, _setup.Evidence, TimeProvider.System);
+            var retry = EncoderMemorySetup.Encoder(leaf, _setup.Evidence, TimeProvider.System);
             retry.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.False(Directory.Exists(parent));
             Assert.Equal(EncoderRetirementStatus.Retired, retry.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
@@ -797,7 +797,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             {
                 string full = Path.GetFullPath(path);
                 Assert.True(full.StartsWith(_setup.Root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
-                var encoder = new MediaFoundationEncoder(path, _setup.Evidence, TimeProvider.System);
+                var encoder = EncoderMemorySetup.Encoder(path, _setup.Evidence, TimeProvider.System);
                 encoder.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
                 Assert.False(Directory.Exists(full));
                 Assert.Equal(EncoderRetirementStatus.Retired, encoder.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
