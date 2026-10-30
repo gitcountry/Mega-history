@@ -8,19 +8,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆ Lifetime: Idle, Running after Start, Stopped after a joined Stop (terminal). Three activities over
     //◆  the received transport and OutstandingRequests State: the reader keeps reading while a dispatch is blocked, so
     //◆  a loss during a long line is still seen; the dispatch runs one admitted request at a time; the writer performs
-    //◆  every transport write, so answers from different threads never write concurrently. Reserve Start setup before
-    //◆  creating its one source or starting any activity. Reader, dispatch and writer may start privately, but no
-    //◆  request is admitted/dispatched until all three have successfully published startup. Failure closes admission
-    //◆  permanently and answers Failed; every activity/resource already created stays this owner's work. Stop racing
-    //◆  pending setup closes it at once; late setup never reopens or publishes work and is cleaned before Joined. One
-    //◆  connection CancellationTokenSource supplies transport read/write tokens. Stop may notify cancellation because
-    //◆  the transport guarantees short nonblocking registrations; native completion remains the transport's own
-    //◆  activity. Track any in-flight cancellation/control call. Do not hold a memory lock over Cancel, transport calls
-    //◆  or disposal. Keep the source until all setup, reader/dispatch/writer, cancellation calls and transport work
-    //◆  have actually joined and Close answered Closed; only then dispose it exactly once. Concurrent Stop/Start cannot
-    //◆  race a disposed source. A failed or unfinished disposal remains owed. Joined means all of this completed, not
-    //◆  merely that three known workers ended. Each operation keeps its own cut/token. A callback that asks Stop cannot
-    //◆  claim its own whole join; report what still acts.
+    //◆  every transport write, so answers from different threads never write concurrently. One connection
+    //◆  CancellationTokenSource supplies transport read/write tokens. Any in-flight cancellation/control call is
+    //◆  tracked, and a failed or unfinished disposal remains owed. No memory lock is held over Cancel, any transport
+    //◆  call or disposal. Setup reservation, admission after all three publish startup, Stop's join and the source's
+    //◆  single disposal: IRunnerConnection.Start and Stop.
     //◆ The reader's own internal operations, each with its named finite budget: one Read waits at most
     //◆  ReadWaitBudget (Expired is silence, never a loss; the transport resumes the held read) and an admission refusal
     //◆  is written within RefusalWriteBudget of its frame's receipt. Silence, a timed-out request and an Expired reply

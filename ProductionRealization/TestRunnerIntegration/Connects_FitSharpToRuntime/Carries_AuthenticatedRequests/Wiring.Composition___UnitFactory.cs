@@ -10,7 +10,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆  new instances and forwards no operation.
     public static class UnitFactory
     {
-        //◆ the fixture side of the channel with its named-pipe transport Mechanism.
         public static IChannelClient CreateClient(int maxFrameBytes, TimeProvider time)
         {
             return new RuntimeChannelClient(new NamedPipeTransport(time), maxFrameBytes);
@@ -22,8 +21,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return new PayloadCodec(maxFrameBytes);
         }
 
-        //◆ the host side of the channel with its own named-pipe transport Mechanism, one
-        //◆  OutstandingRequests State and the runner connection Lifetime over both, offered as the box's script server.
         public static IScriptServer CreateServer(IRunControl run, IHostObservation observation, string endpoint, int maxFrameBytes, TimeSpan exchangeBudget, TimeProvider time)
         {
             NamedPipeTransport transport = new NamedPipeTransport(time);

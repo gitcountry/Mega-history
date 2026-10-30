@@ -13,8 +13,7 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
     //◆ Each field is written in IPayloadCodec's fixed version-3 order by its own statement here, never by
-    //◆  reflection or constructor order; every write first checks that the payload stays within the ceiling, and
-    //◆  every enum write that its value is a declared member.
+    //◆  reflection or constructor order.
     internal sealed class PayloadCodec : IPayloadCodec
     {
         private const byte Version = 3;
@@ -31,7 +30,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
 
         private readonly int _ceiling;
 
-        //◆ ceiling: the connection's configured maxFrameBytes, the most bytes one payload may hold.
         internal PayloadCodec(int ceiling)
         {
             _ceiling = ceiling;

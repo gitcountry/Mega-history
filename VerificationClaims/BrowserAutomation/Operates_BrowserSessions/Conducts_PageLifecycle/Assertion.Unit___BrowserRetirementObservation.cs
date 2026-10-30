@@ -11,8 +11,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 {
     public sealed class BrowserRetirementObservationUnitTest
     {
-        //◆ zero exposed counts do not establish provider completion or containment. Preserve the actual
-        //◆  first-unmet order, a healthy peer, and autonomous progress through the same activity's actual Join.
         [Fact]
         public void Retirement_ReportsProviderBeforePartialMembership_WithZeroCounts_ThenJoinsWithoutAnotherRequest()
         {
@@ -88,8 +86,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ a genuine throwing provider port records the original fault even when the catch-time clock
-        //◆  is null or throws. That history never becomes a permanent prerequisite after a healthy retained retry.
         [Fact]
         public void Retirement_ProviderThrow_KeepsUnknownCatchTimeAndCategory_ThenHealthyAutonomousWorkJoins()
         {
@@ -159,8 +155,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ an incomplete new pass cannot reuse the previous complete prerequisite observation. The
-        //◆  fault's actual later reading is one catch read, not the earlier request or a later healthy retry time.
+        //◇ The fault's actual later reading is one catch read, not the earlier request or a later healthy retry time.
         [Fact]
         public void Retirement_ThrownMembershipRead_ClearsPriorPassObservation_StampsOnce_AndHealthyWorkJoins()
         {
@@ -233,8 +228,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ a complete physical pass is still insufficient while the actual profile activity is held.
-        //◆  Only the real activity's subsequent join establishes None/Retired, including for a zero-budget caller.
         [Fact]
         public void Retirement_ReportsProfilesWhileTheirRealActivityIsHeld_ThenRetiredRequiresItsJoin()
         {

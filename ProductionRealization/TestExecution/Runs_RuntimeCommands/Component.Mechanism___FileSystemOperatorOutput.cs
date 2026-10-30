@@ -15,8 +15,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //◆  this call created but did not finish writing/closing has cleanup attempted before the answer; failed close or
     //◆  deletion stays owned and Retire retries it before reporting Retired. A finished, closed file is kept even when
     //◆  the answer is not Written. An existing name is AlreadyExists and is never opened for writing.
-    //◇ Final-name creation is not atomic publication: abrupt process/power loss may leave a truncated
-    //◇  file under that name; a later CreateNew still refuses it as AlreadyExists.
+    //◆ Final-name creation is not atomic publication: abrupt process/power loss may leave a truncated
+    //◆  file under that name; a later CreateNew still refuses it as AlreadyExists.
     internal sealed class FileSystemOperatorOutput : IOperatorOutputFile
     {
         private const int StepBytes = 64 * 1024;

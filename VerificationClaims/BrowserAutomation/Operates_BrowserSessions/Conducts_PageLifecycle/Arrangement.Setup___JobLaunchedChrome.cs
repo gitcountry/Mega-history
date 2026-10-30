@@ -13,7 +13,7 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ the one local proof image Root pinned: Chrome for Testing 149.0.7827.55 at this path, verified by
+    //◆ the one pinned local proof image: Chrome for Testing 149.0.7827.55 at this path, verified by
     //◆  its SHA-256 before every use; never a system Chrome substitute or a download.
     internal static class PinnedChrome
     {
@@ -207,8 +207,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return quoted.Append('\\', slashes * 2).Append('"').ToString();
         }
 
-        //◆ how long the arrangement waits for its root to exit after its own kill: generous, because under
-        //◆  heavy machine load a terminated Chrome root was seen to take more than 20 s (native-done-8).
+        //◆ how long the arrangement waits for its root to exit after its own kill.
+        //◇ Generous, because under heavy machine load a terminated Chrome root was seen to take more than 20 s.
         internal const uint ExitWaitMilliseconds = 60000;
         private const uint CreateSuspended = 0x00000004;
         private const uint CreateNoWindow = 0x08000000;

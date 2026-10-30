@@ -68,10 +68,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         private FrameRetireAnswer RetireUntilRetired(long cutoff) { return RetireUntil(cutoff, a => a.Status == FrameRetireStatus.Retired); }
 
-        //◆ healthy stream: Active subscription, each admitted frame delivered once in Sequence,
-        //◆  Owed(Callbacks) with both counted as delivered while the reservation is held, then (after EndSubscription
-        //◆  alone) Retired with all delivered, observed-empty summaries, the final mark retained and identical answers
-        //◆  on retry.
         [Fact]
         public void Stream_DeliversEveryAdmittedFrame_AndRetiresWithEmptySummaries_WhenHealthy()
         {
@@ -103,10 +99,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.False(_ingress.BeginSubscription());
         }
 
-        //◆ with the sink held inside an offer: RetireFrames returns at once as Owed(Delivery) once the
-        //◆  last reservation ended. Every sequence admitted before the past-dated latch, the one sampled after the
-        //◆  cutoff (3000) included, drains once inside the mark already published (3), which never shrinks; no loss
-        //◆  is invented, and Retired follows the sink's return. Trailing exclusion is the consumer's window membership.
+        //◇ Trailing exclusion is the consumer's window membership, so the sequence sampled after the cutoff (3000)
+        //◇ still drains inside the published mark.
         [Fact]
         public void Stream_IsOwedDeliveryWhileTheSinkIsHeld_AndDrainsEveryAdmittedSequenceOfThePublishedMark()
         {

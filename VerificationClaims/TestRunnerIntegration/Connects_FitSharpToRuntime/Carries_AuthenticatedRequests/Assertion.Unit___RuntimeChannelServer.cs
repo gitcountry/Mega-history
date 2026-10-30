@@ -455,7 +455,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void AReplyWhoseWholeFrameExceedsMaxFrameBytes_IsNeverQueuedAnswered_ThoughItsPayloadFitsTheCeiling()
         {
-            //◆ a LineAnswer payload is 19 + 2 x message units; its reply envelope for id "r2" adds 13.
+            //◇ a LineAnswer payload is 19 + 2 x message units; its reply envelope for id "r2" adds 13.
             var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 34), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             var over = new LineAnswer(LineStatus.Unestablished, new string('m', 35), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             Assert.Equal(87, new PayloadCodec(100).EncodeLineAnswer(fits).Length);

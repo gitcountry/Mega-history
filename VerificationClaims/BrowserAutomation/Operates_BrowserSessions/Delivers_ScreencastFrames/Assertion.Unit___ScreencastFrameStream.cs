@@ -44,9 +44,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(answer.Status == FrameControlStatus.Refused && answer.Refusal == refusal, answer.Status + " " + answer.Refusal);
         }
 
-        //◆ malformed requests are Invalid; a lapsed cut is Expired even when the caller also withdrew
-        //◆  (elapsed first); a withdrawn running cut is Cancelled. None of them binds or starts delivery; a valid
-        //◆  request then starts it once with the request's bounds.
         [Fact]
         public void StartFrames_RefusesInvalidExpiredOrCancelled_WithoutBinding()
         {
@@ -111,9 +108,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        //◆ one binding: another execution's StartFrames is Foreign, a repeat of the exact binding with
-        //◆  another sink is ActiveSessionExists, and delivery keeps the first sink. Read reports Active with the
-        //◆  exact bounds object for the bound execution, OtherExecution for another, Retired after RetireFrames.
         [Fact]
         public void StartFrames_BindsOnce_AndReadReportsTheBinding()
         {
@@ -139,8 +133,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(retired.Status == FrameSubscriptionStatus.Retired && retired.Bounds == null, retired.Status.ToString());
         }
 
-        //◆ RetireFrames before any StartFrames answers Retired at once with observed-empty summaries; a
-        //◆  later StartFrames never opens the source and no reservation is admitted.
         [Fact]
         public void RetireFrames_AnswersRetiredBeforeStart_AndALaterStartNeverOpens()
         {
@@ -156,11 +148,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
         }
 
-        //◆ while a reservation is held RetireFrames answers Owed(Callbacks) at once with no summaries and
-        //◆  requests no delivery stop, carrying the delivered count so far; a later latch keeps the first cutoff. Only
-        //◆  accepted JPEGs wake delivery. The last EndSubscription itself seals the queue and requests the stop, with
-        //◆  no further call. Then Owed(Delivery) until the activity reports Joined, and Retired with the final
-        //◆  summaries, identical on retry, and the exact binding's final mark (foreign 0).
         [Fact]
         public void RetireFrames_IsOwedCallbacksWhileAReservationIsHeld_AndTheLastEndSubscriptionStopsDelivery()
         {
@@ -202,9 +189,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2")));
         }
 
-        //◆ an ingress callback held inside Enqueue (its delivery wake is held) keeps RetireFrames at
-        //◆  Owed(Callbacks), and RetireFrames returns while it is held; when that callback leaves, it seals the queue
-        //◆  and requests the delivery stop itself, and RetireFrames then answers Retired.
         [Fact]
         public void RetireFrames_IsOwedCallbacksWhileAnIngressCallbackIsHeld_AndThatCallbackStopsDeliveryWhenItLeaves()
         {
@@ -230,9 +214,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameRetireStatus.Retired, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
         }
 
-        //◆ when delivery refuses to start after Bind (Stopped: retirement stopped it first, or
-        //◆  AlreadyStarted), StartFrames answers SessionClosed or ActiveSessionExists and ingress stays unopened: a
-        //◆  frame is a NotStarted refusal, the mark stays 0 and retirement reports no admitted frame stranded.
         [Fact]
         public void StartFrames_AdmitsNothing_WhenDeliveryRefusesToStart()
         {
@@ -258,10 +239,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        //◆ once bound, RetireFrames naming another binding (another activation, or a different id) throws
-        //◆  ArgumentException and latches nothing: Read stays Active and reservations are still admitted. The bound id
-        //◆  in another letter case is the same execution: StartFrames answers ActiveSessionExists and RetireFrames
-        //◆  retires.
         [Fact]
         public void RetireFrames_RefusesAnotherBindingWithoutLatching_AndAcceptsTheBoundIdInAnyLetterCase()
         {

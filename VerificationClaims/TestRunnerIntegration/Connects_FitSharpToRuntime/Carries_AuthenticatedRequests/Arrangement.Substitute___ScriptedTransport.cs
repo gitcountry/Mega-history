@@ -199,7 +199,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        //◆ A disposed CancellationTokenSource refuses its WaitHandle; a live or default token does not.
+        //◇ A disposed CancellationTokenSource refuses its WaitHandle; a live or default token does not.
         internal static bool IsDisposed(CancellationToken token)
         {
             try

@@ -43,13 +43,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         internal ReviewOutput(bool json, int segmentCharacters, int copyBufferBytes, long maximumTransientBytes)
         {
-            //◆ segmentCharacters>=3 keeps base64 parts nonempty; copyBufferBytes>=4 lets surrogate
-            //◆  backoff advance. The 6*segment buffers cover escaped text and UTF16LE/base64 parts.
+            //◇ segmentCharacters>=3 keeps base64 parts nonempty; copyBufferBytes>=4 lets surrogate
+            //◇ backoff advance. The 6*segment buffers cover escaped text and UTF16LE/base64 parts.
             if (segmentCharacters < 3 || copyBufferBytes < 4)
                 throw new ArgumentException("positive fixed output buffers required");
             int escaped = checked(segmentCharacters * 6);
-            //◆ Logical source-derived managed storage: this owner's152-byte carrier, explicit encoding
-            //◆  arrays, FileStream's configured buffer, JsonTokens'72-byte carrier/three64-element arrays, visible
+            //◆ Logical source-derived managed storage: this owner's 152-byte carrier, explicit encoding
+            //◆  arrays, FileStream's configured buffer, JsonTokens' 72-byte carrier/three 64-element arrays, visible
             //◆  digest conversion workspace and one scalar time/enum workspace. No opaque provider/native size is
             //◆  invented. SHA256/FileStream/path-provider physical qualification remains separately owed.
             _fixedBytes = checked(152 + FactValueText.TextBytes(escaped) + ByteArrayBytes(Math.Max(escaped, copyBufferBytes))
@@ -155,7 +155,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             int read;
             while ((read = _stage.Read(_bytes, 0, _copyBufferBytes)) != 0)
             {
-                //◆ Write may publish a prefix before throwing. Set this before the first attempt.
+                //◇ Write may publish a prefix before throwing. Set this before the first attempt.
                 _outputAttempted = true;
                 output.Write(_bytes, 0, read);
             }
@@ -1858,7 +1858,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 int unitsPerPart = _owner._segmentCharacters - _owner._segmentCharacters % 3;
                 for (int from = 0; from < value.Length;)
                 {
-                    //◆ every nonfinal part has 2*3*n bytes, so base64 padding appears only at the end.
+                    //◇ every nonfinal part has 2*3*n bytes, so base64 padding appears only at the end.
                     int count = Math.Min(unitsPerPart, value.Length - from);
                     for (int i = 0; i < count; i++)
                     { char c = value[from + i]; _owner._bytes[2 * i] = (byte)c; _owner._bytes[2 * i + 1] = (byte)(c >> 8); }

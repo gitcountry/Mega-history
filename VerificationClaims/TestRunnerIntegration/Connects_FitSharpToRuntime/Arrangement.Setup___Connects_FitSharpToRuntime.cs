@@ -153,11 +153,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
 
-        //◆ the server's retirement after the fixture closed its channel. The server reports the peer's end
-        //◆  before it closes its admission, so a Retire between the two answers Owed; as the server's Retire clause
-        //◆  says, Owed is asked again with a new budget. Each ask is a new operation whose request budget and watchdog
-        //◆  are the case budget's remainder, and asking stops at the first Retired or when the case budget has passed,
-        //◆  returning the last answer.
+        //◆ the server's retirement after the fixture closed its channel. Each ask is a new operation whose request
+        //◆  budget and watchdog are the case budget's remainder, and asking stops at the first Retired or when the
+        //◆  case budget has passed, returning the last answer.
+        //◇ The server reports the peer's end before it closes its admission, so a Retire between the two answers
+        //◇ Owed; as the server's Retire clause says, Owed is asked again with a new budget.
         internal ServeRetireAnswer RetireServer()
         {
             return RetireServer(Budget);

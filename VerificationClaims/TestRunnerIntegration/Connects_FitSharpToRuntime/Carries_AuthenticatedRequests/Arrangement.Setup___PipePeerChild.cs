@@ -284,8 +284,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return false;
         }
 
-        //◆ xUnit supplies this assembly's generated config in its own AppDomain: the bound output entry,
-        //◆  not a shadow-copy image.
+        //◇ xUnit supplies this assembly's generated config in its own AppDomain: the bound output entry,
+        //◇ not a shadow-copy image.
         internal static string BoundEntry()
         {
             string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;

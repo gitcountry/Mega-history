@@ -507,9 +507,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         //◆ One connection over the scripted transport. Its onRequest plays the server's answer: one reply
         //◆  (payload 5A) through OutstandingRequests with a cut stamped from the receipt and ExchangeBudget, after the
-        //◆  dispatch gate opens, then NotifyReplyQueued when that answer was First, as the server's Constraint says.
-        //◆  Dispose releases every hold and stops within the watchdog without throwing, so a primary failure is never
-        //◆  masked; each case asserts its own join.
+        //◆  dispatch gate opens, then NotifyReplyQueued when that answer was First, as RuntimeChannelServer's Protocol
+        //◆  says. Dispose releases every hold and stops within the watchdog without throwing, so a primary failure is
+        //◆  never masked; each case asserts its own join.
         private sealed class Harness : IDisposable
         {
             internal static readonly TimeSpan ExchangeBudget = TimeSpan.FromSeconds(7);

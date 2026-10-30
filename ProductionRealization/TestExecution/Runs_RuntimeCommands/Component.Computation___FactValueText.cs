@@ -17,7 +17,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //◆  Array: none is a missing array; [ ] is present and empty; otherwise [ item item ].
     //◆  A group is ( key value ... ). A session is ( id STRING occurrence NUMBER ).
     //◆  Time: none, or the ObservationTimeText nine fields with the clock domain quoted as a string (never null;
-    //◆  an unknown domain is ""). Which keys hold a time is stated by each fact line's own Constraint.
+    //◆  an unknown domain is ""). Which keys hold a time is stated by each fact line's own specification.
     //◆  Numbers are signed invariant decimals; TimeSpan values are Int64 ticks; an unmeasured duration is none.
     internal static class FactValueText
     {
@@ -118,9 +118,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal static long SessionPeakBytes(ObservedSession value)
         { return value == null ? 0 : checked(QuotePeakBytes(value.SessionId) + TextBytes(20) + TextBytes(SessionCharacters(value)) + ArrayBytes(5)); }
 
-        //◆ Instant's nine fixed-width fields total 33 characters; Digits can hold its numeric text,
-        //◆  zero padding and joined field. The final 17 operands include one sign-character string. Format has
-        //◆  nine fields/17 operands: 3 signed Int64s, 2 instants, 2 bounded enums, a boolean and the supplied domain.
+        //◇ Instant's nine fixed-width fields total 33 characters; Digits can hold its numeric text, zero padding
+        //◇ and joined field. The final 17 operands include one sign-character string. Format has nine fields/17
+        //◇ operands: 3 signed Int64s, 2 instants, 2 bounded enums, a boolean and the supplied domain.
         internal static long InstantPeakBytes
         { get { return checked(3 * (TextBytes(4) + 7 * TextBytes(2) + TextBytes(7)) + TextBytes(33) + ArrayBytes(17) + TextBytes(1)); } }
         internal static long TimeCharacters(ObservationTime time, string domain)

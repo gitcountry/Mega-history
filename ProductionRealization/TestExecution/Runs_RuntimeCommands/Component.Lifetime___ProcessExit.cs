@@ -88,8 +88,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
 
         //◆ One owner invocation, its own attempt: null when it answered Retired, otherwise its standing.
-        //◆  Server receives the configured duration unchanged and stamps its own cut; every other owner receives one
-        //◆  cut stamped here, never a remainder of an earlier attempt.
         private string Attempt(int owner)
         {
             if (owner == 0) return _server.Retire(new ServeRetireRequest(_attemptBudget), CancellationToken.None) == ServeRetireAnswer.Retired ? null : "Owed";

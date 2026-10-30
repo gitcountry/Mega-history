@@ -51,8 +51,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             SessionAnswer missing = world.Pages.EstablishSession(world.Establish(Budget), CancellationToken.None);
             Assert.Null(missing);
             Assert.Equal(0, world.Log.Count("page1.Execute:Navigate"));
-            //◆ The arrangement's normal teardown still retires the actually returned page and operation
-            //◆  activity.
+            //◇ The arrangement's normal teardown still retires the actually returned page and operation
+            //◇ activity.
         }
 
         [Fact]
@@ -276,7 +276,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Same(idle, facts.Diagnostics[0]);
             Assert.Equal("log line", facts.Diagnostics[1].Message);
             Assert.Same(tail, facts.Diagnostics[2]);
-            //◆ the establishment had its own final snapshot.
+            //◇ the establishment had its own final snapshot.
             Assert.Equal(2, page.EndSpanCalls);
             Assert.Equal(IssueStatus.FreshIssued, facts.Issuance);
             page.Prefix = ImmutableArray<DiagnosticEntry>.Empty;
@@ -306,8 +306,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.NotEqual(session.SessionId, next.Session.SessionId);
         }
 
-        //◆ the actual establishment navigation's diagnostics survive its answer; partial collection
-        //◆  remains partial independently of a successful session and a later healthy operation still progresses.
         [Fact]
         public void PageLifecycle_EstablishCarriesActualDiagnostics_WithoutInferringCompleteCollection()
         {
@@ -576,8 +574,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRefusal.SessionClosed, after.Refusal);
         }
 
-        //◆ containment course (c): the known member's exit and every other join do not make a Partial
-        //◆  membership Retired; its twin with Exact membership is the case above.
+        //◇ Its twin with Exact membership is the case above.
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenProcessMembershipIsPartial()
         {
@@ -607,9 +604,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
         }
 
-        //◆ the contained-retirement conjunction: B1's Retired counts only with its ownership fact
-        //◆  present and empty. A Retired answer with a missing (default) StillOwned, or one still listing a process,
-        //◆  proves nothing and leaves the browser Owed; the complete answer then retires it.
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenB1AnswersRetiredWithoutAPresentEmptyStillOwned()
         {
@@ -654,11 +648,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
-        //◆ containment course (a): a RetireBrowser whose caller had already lapsed, or had
-        //◆  withdrawn, still passes B1's Retire the caller's original cut and token, once on that caller thread with no
-        //◆  substitute cut or fallback; independent cleanup attempts have their own thread/cut. While B1 owes the
-        //◆  scope the answer is Expired or Cancelled, never Retired. The clock moves between each request and its
-        //◆  call, so a substitute cut would differ.
+        //◇ The clock moves between each request and its call, so a substitute cut would differ.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheOriginalCut_WhenTheCallerHadAlreadyLapsedOrWithdrawn()
         {
@@ -690,9 +680,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ U02 interleaving: RetireBrowser arrives while the establishment's Subscribe is held; the stop
-        //◆  reaches that call through its token, Navigate is never dispatched, and the page it subscribed is then
-        //◆  unsubscribed and closed by the retirement.
         [Fact]
         public void PageLifecycle_StopsStreamItBegan_WhenStopSupersedesHeldStart()
         {
@@ -782,9 +769,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return new OperationBinding(intent, sessionId, authoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
         }
 
-        //◆ session lines: both session lines consume no ProtectedValue or ExpectedValues, so each
-        //◆  binds ValueDigest.Of the empty sequence, never a digest of the value the line authored (here a nonempty
-        //◆  "remember-me" the provider never consumes); against admitted meanings with that empty digest both issue.
+        //◇ Each line authors a nonempty "remember-me" the provider never consumes, so a digest of the authored value
+        //◇ would differ from the empty consumed sequence.
         [Fact]
         public void PageLifecycle_BindsTheEmptyConsumedPayload_ForBothSessionLines_WhateverValueTheLineAuthored()
         {
@@ -805,9 +791,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        //◆ session lines: the exact original targets are preserved, never normalized: the
-        //◆  establishment binds and navigates to its StartLocation byte for byte, and EndSession binds the received
-        //◆  AuthoredTarget byte for byte.
         [Fact]
         public void PageLifecycle_PreservesTheExactOriginalTargets_OfBothSessionLines()
         {
@@ -835,8 +818,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal("session-1", issued[1].Actual.SessionId);
         }
 
-        //◆ session lines: a changed consumed start location, or a changed session, is refused by the
-        //◆  record (OperationMismatch) and nothing is performed: no Open, no Unsubscribe or Close.
         [Fact]
         public void PageLifecycle_PerformsNothing_WhenTheConsumedStartLocationOrSessionChanged()
         {
@@ -855,9 +836,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, world.Log.Count("page1.Close"));
         }
 
-        //◆ session lines: a changed EndSession authored target is refused and closes nothing; a null
-        //◆  target is Refused Invalid before any issuance; the exact admitted target then ends the session (healthy
-        //◆  twin).
         [Fact]
         public void PageLifecycle_PerformsNothing_WhenTheEndSessionAuthoredTargetChanged()
         {
@@ -878,8 +856,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Log.Count("page1.Close"));
         }
 
-        //◆ a page whose Close waits out its whole cut must not leave the owned-process
-        //◆  stop to be requested under a lapsed cut, where B1 submits no termination.
+        //◇ Under a lapsed cut B1 submits no termination, so a close that waits out its whole cut must not leave the
+        //◇ owned-process stop to be requested after it.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenAPageCloseWaitsItsWholeCut()
         {
@@ -888,8 +866,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             var page = new ScriptedPage(world.Log, "page1");
             page.OnClose = call =>
             {
-                //◆ This fault spends only the public caller's close cut, not an independent cleanup
-                //◆  attempt's own budget. A nonzero caller close would still lapse its later B1 request.
+                //◇ This fault spends only the public caller's close cut, not an independent cleanup
+                //◇ attempt's own budget. A nonzero caller close would still lapse its later B1 request.
                 if (Thread.CurrentThread.ManagedThreadId == caller)
                     world.Clock.Advance(call.Cut.Remaining(world.Clock.GetElapsedTime(call.Cut.EntryTimestamp)));
                 return new ProviderCloseOutcome(ProviderStatus.Expired, 1);
@@ -901,8 +879,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(world.Log.IndexOf("page1.Close") < world.Log.IndexOf("Retire"));
         }
 
-        //◆ provider side: a provider Retire that waits out its whole cut must not leave the
-        //◆  owned-process stop to be requested under a lapsed cut; the request pass gives it no budget of its own.
+        //◇ The request pass gives the owned-process stop no budget of its own, so it must not be left to a lapsed cut.
         [Fact]
         public void PageLifecycle_RequestsProcessRetirementUnderTheLiveCut_WhenTheProviderRetireWaitsItsWholeCut()
         {
@@ -920,8 +897,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, world.Chrome.RetiresOn(Thread.CurrentThread.ManagedThreadId));
         }
 
-        //◆ a page whose close does not join never keeps a later page from having its own
-        //◆  Unsubscribe and Close requested in the same retirement pass.
         [Fact]
         public void PageLifecycle_RequestsEveryIdlePageClose_WhenAnEarlierPageCloseDidNotJoin()
         {
@@ -938,8 +913,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(world.Log.IndexOf("page2.Close") < world.Log.IndexOf("Retire"));
         }
 
-        //◆ a poll whose own call answered ConnectionLost publishes and names that loss even
-        //◆  when the readings after it fail, its receipt time then explicitly absent.
         [Fact]
         public void PageLifecycle_PublishesAndNamesAPollsConnectionLoss_WhenItsReadingFails()
         {
@@ -961,8 +934,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(session.SessionId, loss.Session.SessionId);
         }
 
-        //◆ the provider's own Retire not joined keeps the browser Owed although B1 retired, no use
-        //◆  or operation acts and membership is Exact; its twin with Done is Retired.
+        //◇ Its twin with Done is Retired.
         [Fact]
         public void PageLifecycle_RetireStaysOwed_WhenTheProviderRetireIsNotDone()
         {
@@ -976,8 +948,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(BrowserRetireStatus.Retired, world.Pages.RetireBrowser(world.Retire(Budget), CancellationToken.None).Status);
         }
 
-        //◆ a call whose page closed under it names that PageClosed loss (the provider's reported closure),
-        //◆  published with its session and the provider's receipt before the answer.
         [Fact]
         public void PageLifecycle_PublishesAndNamesThePageClosure_WhenItsOwnCallAnswersPageClosed()
         {
@@ -1000,8 +970,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(session.SessionId, loss.Session.SessionId);
         }
 
-        //◆ closure context: a loss received after the session's EndSession began carries Session scope
-        //◆  with that session and its begin reading; one received after RetireBrowser began carries Execution scope.
         [Fact]
         public void PageLifecycle_TagsLossesWithWhatThisBoxHadBegunClosing()
         {
@@ -1027,8 +995,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.NotNull(disconnect.ClosureBegan);
         }
 
-        //◆ a second operation while the first one's registration still acts is refused OperationOwed
-        //◆  with nothing dispatched or issued.
         [Fact]
         public void PageLifecycle_RefusesASecondOperationAsOwed_WhileTheFirstStillActs()
         {
@@ -1053,8 +1019,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(0, world.Log.Count("page1.Execute:EnterText"));
         }
 
-        //◆ an end whose Close settles as a provider failure is Failed with CompletionObserved and no
-        //◆  delivery; the session no longer accepts operations.
         [Fact]
         public void PageLifecycle_AnswersEndFailed_WhenTheProviderCloseFails()
         {

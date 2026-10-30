@@ -29,11 +29,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public TimeProvider Time { get; }
     }
 
-    //◆ One originating runner process's fixture-side scope. Stock FitSharp creates a new fixture object per
-    //◆  test, so the next-test gate cannot live in a fixture object: the fixture entry creates one scope per runner
-    //◆  process and passes it to every CreateFixture. Opaque outside this box, and opaque to this composition too: it
-    //◆  carries the fixture unit's memberless IRunnerGate; the gate behind it (NextTestGate) is internal to that unit,
-    //◆  which alone creates and operates it.
+    //◆ One originating runner process's fixture-side scope: the fixture entry creates one per runner process and
+    //◆  passes it to every CreateFixture. Opaque outside this box, and to this composition too: it carries the
+    //◆  fixture unit's memberless IRunnerGate.
+    //◇ Stock FitSharp creates a new fixture object per test, so the next-test gate cannot live in a fixture object.
     public sealed class RunnerScope
     {
         internal RunnerScope(Serves_FitSharpFixture.IRunnerGate gate) { Gate = gate; }

@@ -38,9 +38,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆  operation started after Close or a cancellation ended admission is cancelled the same way as soon as its start
     //◆  returns. Every Mega call that uses the pipe handle runs inside a counted setup, operation, start or
     //◆  cancellation, and none begins once the release is claimed.
-    //◆ Both ends are blocking-mode (PIPE_WAIT) byte pipes, whose WriteFile completes only once every
-    //◆  requested byte is written or it fails; the framework's EndWrite reports that failure and exposes no count,
-    //◆  so a write that ends without failure transferred its whole frame.
+    //◇ Both ends are blocking-mode (PIPE_WAIT) byte pipes, whose WriteFile completes only once every
+    //◇ requested byte is written or it fails; the framework's EndWrite reports that failure and exposes no count,
+    //◇ so a write that ends without failure transferred its whole frame.
     internal sealed class NamedPipeTransport : ITransport
     {
         private const int HandshakeBytes = 65536;

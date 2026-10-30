@@ -411,10 +411,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(decoded.Predecessor.Host);
         }
 
-        //◆ Limit: this proves the decoder refuses these offsets, not which guard refuses them. The
-        //◆  DateTimeOffset constructor admits exactly the offsets version 3 admits (whole minutes within +-14 h) and
-        //◆  throws ArgumentException otherwise, which the decoder catches, so no byte input reaches ReadMoment's own
-        //◆  check alone; that check is redundant with the constructor and no case can discriminate it.
+        //◆ Limit: this proves the decoder refuses these offsets, not which guard refuses them.
+        //◇ The DateTimeOffset constructor admits exactly the offsets version 3 admits (whole minutes within +-14 h)
+        //◇ and throws ArgumentException otherwise, which the decoder catches, so no byte input reaches ReadMoment's
+        //◇ own check alone; that check is redundant with the constructor and no case can discriminate it.
         [Fact]
         public void DecodeActivate_RefusesAnOffsetThatIsNotWholeMinutes_OrBeyondFourteenHours()
         {

@@ -1,4 +1,5 @@
-//◆ Owns the real C1/D2 pipe Pair, its partial starts, explicit public progress and independent joined cleanup.
+//◆ Owns the real pre-acquisition pipe Pair, its partial starts, explicit public progress and independent joined
+//◆  cleanup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

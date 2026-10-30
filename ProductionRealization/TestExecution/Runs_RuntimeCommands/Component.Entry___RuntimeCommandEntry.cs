@@ -61,7 +61,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //◆  clock to HostMachineOptions; read roots have no producing-context consumer. Composition stays inert.
     //◆  Arrange each root's process-exit owner, and operator-output retirement before any CreateNew. Normal/error
     //◆  exits preserve the primary answer but do not let the process exit while a constructed owner remains Owed.
-    //◆  Read roots have no native box retirement; their actual operator-output I/O has its own physical-tail course.
     //◆ Throws: pre-admission deployment/root construction failures visibly refuse with 2. Each helper
     //◆  catches its primary operation's failure and then runs its arranged physical exit; retirement is never caught
     //◆  as a completed exit. Console reporting is best effort and cannot interrupt an owned retirement.

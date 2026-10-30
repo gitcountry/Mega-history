@@ -19,7 +19,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆  Any result but Written is 2; otherwise preserve the wait's 0/1/3 finalization exit, never an automation
         //◆  verdict. Report output overwrites nothing. The routine's observation is bounded by wait plus output cuts;
         //◆  Main retains output retirement before actual process exit, also on failed/partial/late output setup.
-        //◆  This read root has no process/video/qualification box retirement; output I/O is a distinct owned tail.
         //◆ --report-file has LocalPathText's canonical directory-plus-leaf shape at grammar time;
         //◆  CreateNew still admits the physical destination. Each EXECUTION is a valid ExecutionId. Flags may appear
         //◆  in any order after the mode token. A throwing WaitForFinalization is reported and exits 2 with no report.

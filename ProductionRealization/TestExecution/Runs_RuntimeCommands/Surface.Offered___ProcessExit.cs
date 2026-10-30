@@ -9,7 +9,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆  Owed or exceptional/partial exit retains ownership, reports nonsecret standing and paces another attempt;
         //◆  no busy spin, finite native-completion claim, healthy-host kill, Dispose hook or later call is required.
         //◆  Normal return requires every held retirement plus this activity's wake/callback/disposal resources joined.
-        //◆  Operator output is its own tail even when the read root holds no native box retirement.
         void AwaitRetired();
     }
 }

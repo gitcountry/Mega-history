@@ -32,20 +32,21 @@ $HashModuleManifest = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Mi
 Import-Module -Name $HashModuleManifest -ErrorAction Stop
 
 function Get-Sha([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
-# A named setting starts a block; adjacent comments with at least five whitespace characters after // continue it.
-# Another line or unknown setting ends the block. Sentence punctuation does not end a continuation.
+# A named setting starts a block; adjacent comments with at least five whitespace characters after // (or after its
+# U+25C6 specification marker) continue it. Another line or unknown setting ends the block. Sentence punctuation does
+# not end a continuation.
 function Get-FixtureSettings([string[]]$Lines, [hashtable]$Names) {
   $fixtureSettings = @()
   $current = $null
   foreach ($l in $Lines) {
-    if ($l -match '^\s*//\s+(MEGA_\w+): (.*)$') {
+    if ($l -match '^\s*//\u25C6?\s+(MEGA_\w+): (.*)$') {
       $current = $null
       if ($Names.ContainsKey($matches[1])) {
         $current = [pscustomobject]@{ setting = $matches[1]; meaning = $matches[2].Trim() }
         $fixtureSettings += $current
       }
     }
-    elseif ($l -match '^\s*//\s{5,}(\S.*)$' -and $null -ne $current) { $current.meaning = $current.meaning + ' ' + $matches[1].Trim() }
+    elseif ($l -match '^\s*//\u25C6?\s{5,}(\S.*)$' -and $null -ne $current) { $current.meaning = $current.meaning + ' ' + $matches[1].Trim() }
     else { $current = $null }
   }
   return $fixtureSettings
@@ -458,7 +459,8 @@ foreach ($k in $missing.Keys) { Write-Output ('unresolved=' + $k + ' (referenced
 }
 
 # settings, generated from the shipping sources
-function Read-Source([string]$Relative) { Get-Content -LiteralPath (Join-Path $root $Relative) }
+# Sources are UTF-8 (BOM-less); Windows PowerShell would otherwise decode them with the ANSI code page.
+function Read-Source([string]$Relative) { Get-Content -Encoding UTF8 -LiteralPath (Join-Path $root $Relative) }
 function Eval-Need([string]$Expression, $Vars) {
   $tokens = @([regex]::Matches($Expression, 'Need\.\w+|\w+|\|\||\?|:|\(|\)') | ForEach-Object { $_.Value })
   $script:pos = 0
@@ -513,8 +515,8 @@ foreach ($l in (Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCom
 $startupConstraint = @()
 $collect = $false
 foreach ($l in (Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Mechanism___StartupPaths.cs')) {
-  if ($l -match '^\s*// \[Constraint\] Which paths each mode admits') { $collect = $true }
-  if ($collect) { if ($l -match '^\s*//') { $startupConstraint += ($l -replace '^\s*//\s?', '') } else { break } }
+  if ($l -match '^\s*//\u25C6 Which paths each mode admits') { $collect = $true }
+  if ($collect) { if ($l -match '^\s*//') { $startupConstraint += ($l -replace '^\s*//\u25C6?\s?', '') } else { break } }
 }
 if ($startupConstraint.Count -eq 0) { Fail 'StartupPaths lost its path Constraint; the generator needs review' }
 

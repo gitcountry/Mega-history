@@ -46,11 +46,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆  decoded Uncertain, Unavailable or Expired answer without a binding that lasts until the budget ends or a
     //◆  withdrawal (the runtime answers those before any acquisition began), a reply refused before dispatch
     //◆  (OverBound, even on a re-ask after such a decoded answer), a local refusal and an activation that began on an
-    //◆  open gate record nothing, and a known successful activation with its real release advances as usual. Recovery
-    //◆  limit: the record is cleared only by a later Activate for that same invocation id whose answer names its
-    //◆  binding; the older predecessor's release, time and other invocations do not clear it. If that outcome cannot be
-    //◆  learned with the supported operations, the runner process stays blocked: there is no automatic recovery within
-    //◆  the runner.
+    //◆  open gate record nothing, and a known successful activation with its real release advances as usual. What
+    //◆  clears the record, and the blocked runner when it cannot be cleared: NextTestGate's lost-activation hold.
     //◆ Protocol: the Activate frame's fields. Runner is the Started launch answer's Runner, never read
     //◆  again or replaced. DurationOverride and SoftMaximumOverride: null is not overridden; otherwise one or more
     //◆  invariant decimal digits (whole seconds for the duration, a count for the soft maximum), parsed here and never
@@ -84,7 +81,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆  (closed by invocation id once the Activate frame was reachable, untouched by a local refusal). This fixture
     //◆  never kills, stops or relaunches the host; it holds only Start (IRuntimeLaunch) and Send (IChannelClient), and
     //◆  the host settles and exits through its own lifecycle. A predecessor the runtime can never settle remains the
-    //◆  operator's exact recovery (design 6.8, section 14).
+    //◆  operator's exact recovery.
     //◆ Protocol: Execute, after Activated: FitSharpVocabulary.Refusal, then Translate, one Execute frame
     //◆  (the frame's own id) within the row's budget, and FitSharpVocabulary.Answer of the strictly decoded LineAnswer.
     //◆  Any answer that is not established (an Undelivered reply, a malformed or undecodable answer, the client's
@@ -101,15 +98,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆  the host owing delivery: the runtime records the channel loss and Undeliverable; the gate stays closed until
     //◆  ReadSettlement reads Settled. On such an exit the answer's Message names the last End or AwaitRelease blockers
     //◆  (for example TerminalOwed or LineFactRefused), so a held defect is visible to the runner; the blockers never
-    //◆  change the exit. An End or AwaitRelease answered
-    //◆  Undelivered, or with a malformed answer, keeps the release unknown: it is never asked again on that status,
-    //◆  the exit is ReleaseOwed, and nothing reports a terminal or a release. No other answer is asked again: End is
-    //◆  never repeated, and a reply refused before dispatch (Busy), a Timeout reply, a refusal, a lost transport or
-    //◆  any answer that did not establish Owed ends the course with its exit. A Disconnected channel answers
-    //◆  RuntimeGone. OutcomeKnown is true only when End reported a terminal.
-    //◆ Protocol: a Retire frame is one-way (IChannelClient.Send): its answer is never read as a reply.
-    //◆  When a lapsed cut prevents its write, the following Close ends the transport, which the host reports as the
-    //◆  same channel loss.
+    //◆  change the exit. An End or AwaitRelease answered Undelivered, or with a malformed answer, keeps the release
+    //◆  unknown: it is never asked again on that status, the exit is ReleaseOwed, and nothing reports a terminal or a
+    //◆  release. No other answer is asked again: End is never repeated, and a reply refused before dispatch (Busy), a
+    //◆  Timeout reply, a refusal, a lost transport or any answer that did not establish Owed ends the course with its
+    //◆  exit. A Disconnected channel answers RuntimeGone. OutcomeKnown is true only when End reported a terminal.
     //◆ Protocol: Connection exit, owned here on every completed end path. EndExecution: after Released (the
     //◆  gate already opened by OpenAfterRelease) or after its one Retire frame, IChannelClient.Close within the same
     //◆  budget. The startup-failure delivery exit: after its End, AwaitRelease or Retire-frame course, Close. Close
@@ -142,10 +135,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
         private bool _retireFrameReached;
         private long _frames;
 
-        //◆ The gate is the runner scope's, shared by every fixture object of this runner process; the
-        //◆  channel, codec, launch and retry pause are this fixture's own. It arrives as this unit's opaque IRunnerGate
-        //◆  and is recovered here as the NextTestGate UnitFactory.CreateGate made; any other IRunnerGate is refused at
-        //◆  construction.
+        //◆ The gate is the runner scope's, shared by every fixture object of this runner process (IRunnerGate); the
+        //◆  channel, codec, launch and retry pause are this fixture's own.
         internal FixtureEndpoint(IChannelClient channel, IRuntimeLaunch launch, IPayloadCodec codec, IRunnerGate gate, IRetryPause pause, TimeProvider time)
         {
             NextTestGate own = gate as NextTestGate;
@@ -366,11 +357,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
             _launch.Retire(cut, cancellation);
         }
 
-        //◆ End exactly once, then AwaitRelease for the same binding, all within the one cut (never
-        //◆  restamped). Only a decoded Owed release answer is asked again, each re-ask after one IRetryPause interval
-        //◆  and only while the cut holds and the caller has not withdrawn (both read before every request). Released
-        //◆  opens the gate for exactly this binding. Every other course returns its exit without sending a Retire
-        //◆  frame (the caller sends it).
+        //◆ EndExecution's End and AwaitRelease course (class Protocol) for this binding within the one cut; a course
+        //◆  other than Released returns its exit without sending a Retire frame (the caller sends it).
         private ScriptEndAnswer EndAndRelease(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ImmutableArray<ReleaseBlocker> blockers = ImmutableArray<ReleaseBlocker>.Empty;

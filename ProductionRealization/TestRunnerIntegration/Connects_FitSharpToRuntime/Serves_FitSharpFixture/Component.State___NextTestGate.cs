@@ -31,9 +31,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆  calls nothing. Two bindings are the same execution when their storage root identities match exactly, their
     //◆  execution ids match ignoring ASCII letter case (ExecutionBinding's rule) and their activation ids match
     //◆  exactly; a binding naming no root or execution id is never the held one.
-    //◆ Lifetime: one per runner process, created by UnitFactory.CreateGate and carried outside this unit
-    //◆  only as its opaque IRunnerGate (in the box composition's RunnerScope); only FixtureEndpoint, given it back,
-    //◆  operates it. The acknowledgement adds no owner, store or lifetime: it lives in this gate's held predecessor.
+    //◆ Lifetime: one per runner process (IRunnerGate states its creation and carriage). The acknowledgement adds
+    //◆  no owner, store or lifetime: it lives in this gate's held predecessor.
     internal sealed class NextTestGate : IRunnerGate
     {
         private readonly object _gate = new object();

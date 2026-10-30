@@ -26,7 +26,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆  IRunControl for the frame's kind (Activate supplies this server as IScriptStop), then
     //◆  OutstandingRequests.TryAnswerFirst(id, reply, that cut), and when it answers First,
     //◆  IRunnerConnection.NotifyReplyQueued() outside the State's gate. Every reply is Answered with the codec's
-    //◆  Result payload of the request's own answer type, unless it cannot be delivered (next Constraint).
+    //◆  Result payload of the request's own answer type, unless it cannot be delivered (the next Protocol).
     //◆ Protocol: one course (Undelivered) for a reply that cannot be delivered as Answered: the codec
     //◆  answered no payload (over the ceiling, an undeclared enum value, or a null answer or notice), or the whole
     //◆  reply envelope (ChannelEnvelope.Length: 9 bytes, 2 per request id unit, the payload) exceeds maxFrameBytes, so
@@ -48,7 +48,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆  line was not admitted (an established fact, not Unestablished); Stop because the two sides disagree about the
     //◆  wire, and later lines must not run past a line that was skipped. A malformed End is answered EndStatus.Refused
     //◆  (ReleaseOwed, no blockers) and a malformed AwaitRelease ReleaseStatus.Refused, each undispatched. An Observe
-    //◆  frame has no version-1 payload: it gets an undispatched refusal, Answered with an empty payload that no v1
+    //◆  frame has no payload (IPayloadCodec): it gets an undispatched refusal, Answered with an empty payload that no
     //◆  decoder accepts; it is no answer.
     //◆ Protocol: an Activate answered Refused or Failed (the server's own undispatched Refused/Invalid
     //◆  for a malformed payload, or run control's Refused or Failed) carries RunActivationStatus's meaning for both:
@@ -57,11 +57,12 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //◆  answer (a Failed keeps its binding), undispatched, never Activated. The latch activates nothing, so retirement
     //◆  stays governed by the peer's end as before. Execute, End and AwaitRelease frames are still decoded and
     //◆  dispatched, and run control answers them: a Failed with a binding needs its startup-failure delivery exit
-    //◆  (End, then AwaitRelease). No two Activates are ever dispatched concurrently, so latching after the dispatch
-    //◆  answered loses no window: StartServing admits one connection, whose one dispatch activity calls onRequest
-    //◆  serially, and OutstandingRequests keeps a request's admission until its dispatch has returned (a frame
-    //◆  arriving meanwhile is answered Busy, undispatched), so the next Activate is admitted only after this
-    //◆  dispatch, and its latch, are done.
+    //◆  (End, then AwaitRelease).
+    //◇ No two Activates are ever dispatched concurrently, so latching after the dispatch answered loses no window:
+    //◇ StartServing admits one connection, whose one dispatch activity calls onRequest serially, and
+    //◇ OutstandingRequests keeps a request's admission until its dispatch has returned (a frame arriving meanwhile
+    //◇ is answered Busy, undispatched), so the next Activate is admitted only after this dispatch, and its latch,
+    //◇ are done.
     //◆ Protocol: AnswerTimeout(request): stamp one cut now from the exchange budget and
     //◆  TryAnswerFirst(request id, the timeout reply, that cut): First answers Enqueued after
     //◆  IRunnerConnection.NotifyReplyQueued() (outside the State's gate); AlreadyAnswered or

@@ -9,8 +9,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //◆  new instances and forwards no operation.
     public static class UnitFactory
     {
-        //◆ the runner process's one next-test gate, returned as its opaque identity: only this unit can
-        //◆  operate it.
         public static IRunnerGate CreateGate()
         {
             return new NextTestGate();

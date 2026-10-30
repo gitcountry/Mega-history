@@ -247,8 +247,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new ReviewOutput(json, resources.OutputSegmentCharacters, resources.OutputCopyBufferBytes, resources.OutputTransientBytes);
         }
 
-        //◆ The one create-new operator output instance, constructed inertly. Its native tail remains
-        //◆  separately retired even though the read root holds no native box retirement.
+        //◆ The one create-new operator output instance, constructed inertly; its native tail is retired separately
+        //◆ (the read roots above).
         internal static IOperatorOutputFile CreateOperatorOutput(ReadEntryOptions options)
         {
             RequireOneClock("ReadEntryOptions", Clocks(options.Records), options.Time);
@@ -332,8 +332,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static void RequireOneClock(string options, TimeProvider[] records, params TimeProvider[] additional)
         {
             TimeProvider first = null;
-            //◆ Closed arrays make this construction check inert: no caller iterator or deferred Concat
-            //◆  executes here.
+            //◇ Closed arrays make this construction check inert: no caller iterator or deferred Concat
+            //◇ executes here.
             for (int group = 0; group < 2; group++)
             {
                 TimeProvider[] carried = group == 0 ? records : additional;

@@ -45,8 +45,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
                 FrameControlAnswer late = owned.ReleaseAndJoinStart();
                 Assert.Equal(expected, late.Status);
                 Assert.Equal(refusal, late.Refusal);
-                //◆ a late, incorrectly adopted binding can still return Refused because delivery stopped.
-                //◆  The never-bound public contract must still permit this DIFFERENT binding's retirement afterward.
+                //◇ a late, incorrectly adopted binding can still return Refused because delivery stopped.
+                //◇ The never-bound public contract must still permit this DIFFERENT binding's retirement afterward.
                 AssertRetired(owned.Frames.RetireFrames(owned.ForeignRetirement));
                 Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Binding));
                 Assert.Equal(0, owned.Frames.ReadAdmitted(owned.Other));
