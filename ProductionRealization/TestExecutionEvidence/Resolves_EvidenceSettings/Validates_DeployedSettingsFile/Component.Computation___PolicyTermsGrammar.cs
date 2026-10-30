@@ -1,4 +1,4 @@
-//◆ Validates exact bytes into complete finite terms or a typed failure; no defaults.
+//◆ Validates exact bytes into complete finite terms or a typed failure; no default but the omitted sample cadence.
 using System;
 using System.Collections.Immutable;
 using System.Security.Cryptography;

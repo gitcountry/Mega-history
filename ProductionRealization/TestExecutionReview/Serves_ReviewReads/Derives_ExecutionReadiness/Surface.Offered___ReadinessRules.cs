@@ -20,7 +20,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
         //◆  only record is that inventory) and never ExpectedRecordMissing on the strength of the frozen activation,
         //◆  which pins only the history; Unavailable(ReadFailed) for a failed read; Unavailable(ExpectedRecordMissing)
         //◆  only for a record its own surviving reference pins: the history under a frozen activation, a payload under
-        //◆  a sealed entry (O88).
+        //◆  a sealed entry (each pin: ReadinessUnavailable).
         //◆ Ready inputs contain qualified summaries only. PendingJobs is the complete ordered set at
         //◆  that inventory pin, with the qualified pending count unchanged; default or disagreement is unreadable,
         //◆  never empty. This rule performs no read, clock observation or acquisition.

@@ -13,7 +13,8 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
     //◆    those bytes;
     //◆  3 the answer is decided elapsed first after the read returned: a lapsed cut is Expired, else a withdrawn
     //◆    caller is Cancelled, else the classification. Only a Resolved answer carries terms, and only an answer
-    //◆    from read bytes carries their digest; no answer is ever a default or partial terms.
+    //◆    from read bytes carries their digest; no answer is ever partial terms or a default, except the grammar's
+    //◆    omitted sample cadence.
     internal sealed class SettingsResolution : IPolicyResolutionRead
     {
         private readonly ISettingsFile _file;

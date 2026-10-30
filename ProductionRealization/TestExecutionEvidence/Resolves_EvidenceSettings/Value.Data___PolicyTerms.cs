@@ -1,4 +1,5 @@
-//◆ The validated finite terms one execution freezes; values come from the reviewed file, not from code.
+//◆ The validated finite terms one execution freezes; values come from the reviewed file, not from code,
+//◆  except the omitted sample cadence's default.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

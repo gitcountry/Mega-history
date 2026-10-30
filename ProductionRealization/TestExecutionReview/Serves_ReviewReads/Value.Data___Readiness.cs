@@ -14,7 +14,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     public enum ReadinessKind { Running, TerminalPendingWork, Published, FinalizationFailed, ActivationAbsent, Unavailable, NotIndexed }
 
     //◆ why a readiness is Unavailable. ReadFailed: a read failed or expired. ExpectedRecordMissing: a
-    //◆  surviving reference pins exactly the record that is absent (O88): a frozen activation pins the history only
+    //◆  surviving reference pins exactly the record that is absent: a frozen activation pins the history only
     //◆  (never the evidence inventory: a host can die after the freeze and before StartCapture), a sealed entry pins
     //◆  its payload, and a publication record pins its source manifest and so the inventory. AcceptanceUnknown: a
     //◆  terminal exists and the inventory is absent with no inventory-specific reference (no publication record), so
