@@ -61,9 +61,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] The unpublished cleanup of a created OwnedJob launch that will not be admitted, on the calling
         //   thread, under this owner's own cut and no token: TerminateContainment, ReleaseContainment only after the
         //   Job was observed Empty; the root's stop is requested when the Job was not, then its exit awaited and
-        //   Release only after it was observed. Whatever stays unreleased (also when the port throws) is settled into the
-        //   scope's containment and entry (SettleContained), owed until the scope's Retire. Answers whether the root
-        //   was released; an unreleased Job stays owed by the scope with no reference.
+        //   Release only after it was observed. Whatever stays unreleased (also when the port throws) is settled into
+        //   the scope's containment and entry (SettleContained), owed until the scope's Retire. Answers whether the
+        //   root was released; an unreleased Job stays owed by the scope with no reference.
         bool SettleUnpublishedContained(Reservation reservation, NativeContainedLaunch created);
     }
 
@@ -87,13 +87,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     internal enum HandoffStatus { Delivered, Lapsed, Withdrawn, Closed }
 
     // [Constraint] Delivered carries the native result: Created for a Create, Pinned for a Pin (the port's NativePin;
-    //   null when nothing was submitted), Contained for a CreateContained, Membership for an ObserveMembers round, or Fault when the
-    //   port threw. A Fault arrives already settled by the slot: its reservation ended (a contained one with no Job),
-    //   an observation's claim returned, or, while the host still keeps an owned creation (a contained root with its
-    //   Job included) it could not issue, held owed by the slot until its paced retry or its root retirement observes
-    //   the host Settled; the caller only rethrows
-    //   it. Lapsed, Withdrawn and Closed carry nothing: none of them establishes whether anything was created or
-    //   pinned.
+    //   null when nothing was submitted), Contained for a CreateContained, Membership for an ObserveMembers round, or
+    //   Fault when the port threw. A Fault arrives already settled by the slot: its reservation ended (a contained one
+    //   with no Job), an observation's claim returned, or, while the host still keeps an owned creation (a contained
+    //   root with its Job included) it could not issue, held owed by the slot until its paced retry or its root
+    //   retirement observes the host Settled; the caller only rethrows it. Lapsed, Withdrawn and Closed carry nothing:
+    //   none of them establishes whether anything was created or pinned.
     internal sealed class AcquisitionHandoff
     {
         internal AcquisitionHandoff(HandoffStatus status, NativeLaunchOutcome created, NativePin pinned, NativeContainedLaunch contained, NativeMembership membership, Exception fault)

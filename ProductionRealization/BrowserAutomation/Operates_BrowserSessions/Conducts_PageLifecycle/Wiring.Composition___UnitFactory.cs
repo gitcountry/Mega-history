@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Conducts_PageLifecycle (box Operates_BrowserSessions): inert wiring of its own
-//   components and Adapters.
+// ◆ Inert wiring of the page lifecycle with its Chrome provider Mechanism, State and Lifetime components.
 using System;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -12,7 +11,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the page lifecycle with its own Chrome provider Adapter, offered as sessions and effects.
+        // [Constraint] the page lifecycle with its own Chrome provider Mechanism, offered as sessions and effects.
         public static void Create(IOwnedProcessControl processes, IHostObservation observation, IFrameIngress ingress, IFrameSubscription subscription, IEffectAuthorization effectAuthorization, BrowserLaunchTerms launch, TimeProvider time, out IBrowserSessions sessions, out IBrowserEffects effects, out IBrowserRetirement retirement)
         {
             var table = new PageTable();

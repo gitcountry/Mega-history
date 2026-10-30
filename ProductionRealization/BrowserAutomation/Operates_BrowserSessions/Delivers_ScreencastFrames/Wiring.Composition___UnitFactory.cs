@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Delivers_ScreencastFrames (box Operates_BrowserSessions): inert wiring of its own
-//   components and Adapters.
+// ◆ Inert wiring of the bounded screencast frame stream and its delivery activity.
 using System;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames

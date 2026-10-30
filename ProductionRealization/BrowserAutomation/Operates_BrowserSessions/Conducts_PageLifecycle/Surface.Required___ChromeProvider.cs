@@ -42,7 +42,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         ImmutableArray<BrowserProfileCleanup> RemoveOwnedProfiles();
 
         // [Constraint] Non-blocking: the first control-connection loss of the browser this provider launched or
-        //   connected, with its receipt time, recorded by the Adapter's callback from the start of Open, so a loss
+        //   connected, with its receipt time, recorded by the Mechanism's callback from the start of Open, so a loss
         //   before or without a page is kept. The page shares that one connection. Only a disconnect the provider
         //   positively attributes to its own disconnect request is not a loss; any other or unattributable disconnect
         //   is kept, including one arriving while Retire acts.
@@ -117,7 +117,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         internal bool DeliveryObserved { get; }
         internal string ProviderCode { get; }
         internal ImmutableArray<DiagnosticEntry> Diagnostics { get; }
-        // [Constraint] the Adapter's own console-subscription fact over this call's span: from the operation's
+        // [Constraint] the Mechanism's own console-subscription fact over this call's span: from the operation's
         //   BeginOperationSpan (for its first call) or the end of the same operation's previous call, to this call's
         //   return; time before the operation is never included. Observed: attached and unbroken through the whole
         //   span; Interrupted: attached late in it, lost, or lost and reattached; NotCollected: not attached at any
@@ -128,7 +128,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     internal sealed class ProviderObservation
     {
         internal ProviderObservation(ProviderOperationStatus status, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection, string providerCode) { Status = status; Details = details; Diagnostics = diagnostics; Collection = collection; ProviderCode = providerCode; }
-        // [Constraint] the entries received over this call's span (the Adapter's cursor, so overlapping reads never
+        // [Constraint] the entries received over this call's span (the Mechanism's cursor, so overlapping reads never
         //   repeat an entry), and the collection fact over that same span (as for ProviderOperationOutcome.Collection).
         internal ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         internal DiagnosticsCollection Collection { get; }

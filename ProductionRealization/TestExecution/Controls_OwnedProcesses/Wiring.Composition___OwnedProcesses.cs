@@ -1,6 +1,6 @@
-// ◆ Box Controls_OwnedProcesses. Owns exact owned processes: launch, adoption, intervention and retirement by pinned
-//   identity, each handle retained until exit is observed, plus the one unowned launch of the configured independent
-//   image. Hides Windows process and handle semantics and identity pinning.
+// ◆ Owns exact owned processes: launch, adoption, intervention and retirement by pinned identity, each handle
+//   retained until exit is observed, plus the one unowned launch of the configured independent image. Hides Windows
+//   process and handle semantics and identity pinning.
 using System;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses

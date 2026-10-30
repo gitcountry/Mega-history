@@ -33,7 +33,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class EstablishSessionRequest
     {
-        // [Constraint] Launch terms come from BrowserSessionOptions; the start location is the authored line's target.
+        // [Constraint] Launch terms come from BrowserSessionsOptions; the start location is the authored line's target.
         public EstablishSessionRequest(ExecutionBinding binding, OwnedScope scope, string startLocation, EffectAttempt attempt, MonotonicCut cut) { Binding = binding; Scope = scope; StartLocation = startLocation; Attempt = attempt; Cut = cut; }
         public ExecutionBinding Binding { get; }
         public OwnedScope Scope { get; }
@@ -166,6 +166,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //   Retire was acting at the time: such a closure is reported, with that closure as its context.
     public enum BrowserLossKind { ControlDisconnected, MemberExited, PageClosed }
 
+    public enum ClosureScope { None, Session, Execution }
+
     // [Constraint] Received: when this box first observed the loss (provider callback receipt or exit observation).
     //   SourceTime: the process exit occurrence from ProcessStanding.SourceTime, with exactly its source availability
     //   and uncertainty; Unavailable otherwise. ProcessStanding.Observed is a finding, never substituted as the exit
@@ -175,8 +177,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //   consumer gains or loses outcome authority from this order. Session: the exact session whose member or control
     //   connection the loss concerns, kept also when that session's authored EndSession answered Ended (the record,
     //   not this box, decides from that typed answer whether the stop was expected).
-    public enum ClosureScope { None, Session, Execution }
-
     public sealed class BrowserLoss
     {
         public BrowserLoss(long sequence, BrowserLossKind kind, SessionRef session, ProcessRef participant, ObservationTime received, ObservationTime sourceTime, ClosureScope closureScope, SessionRef closureTarget, ObservationTime closureBegan)

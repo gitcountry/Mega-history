@@ -1,5 +1,5 @@
-// ◆ Construction surface of unit Holds_OwnedProcessHandles (box Controls_OwnedProcesses): inert wiring of its own
-//   components and Adapters.
+// ◆ Inert wiring of the owned-process handles: the native host Mechanism, one registry, the acquisition slot and the
+//   scope-cleanup activity.
 using System;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
@@ -8,7 +8,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the owned processes with their native host Adapter, one registry, the one acquisition slot and
+        // [Constraint] the owned processes with their native host Mechanism, one registry, the one acquisition slot and
         //   the one scope-cleanup activity, offered as control, as read and as the independent launch, and the slot
         //   (which joins the cleanup) as the root-only retirement. Construction starts no activity.
         public static void Create(TimeProvider time, string independentImage, out IOwnedProcessControl control, out IOwnedProcessRead read, out IIndependentLaunch independent, out IOwnedProcessesRetirement retirement)

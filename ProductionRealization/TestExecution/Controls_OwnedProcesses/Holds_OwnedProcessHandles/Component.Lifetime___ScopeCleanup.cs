@@ -200,10 +200,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        // [Constraint] One attempt under its own cut: claim, request every stop (Jobs first, then pins), then await each
-        //   Job's emptiness and each pin's exit and release only an observed one, returning each finished claim to the
-        //   registry (released or, after a failed Release, unreleased so the next attempt claims it again). A Job lent
-        //   to a membership round in flight is stopped and read the same way but never released or held: a later
+        // [Constraint] One attempt under its own cut: claim, request every stop (Jobs first, then pins), then await
+        //   each Job's emptiness and each pin's exit and release only an observed one, returning each finished claim to
+        //   the registry (released or, after a failed Release, unreleased so the next attempt claims it again). A Job
+        //   lent to a membership round in flight is stopped and read the same way but never released or held: a later
         //   attempt claims it once the round returned its claim. Answers how many were released.
         private int Attempt(OwnedScope[] scopes)
         {
@@ -302,8 +302,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         // [Constraint] Awaits the held Job's emptiness under the attempt cut and releases it only after it was observed
-        //   Empty, returning the scope's containment claim with the Job dropped; anything else (not yet empty, a refused
-        //   reading, a throw) keeps it held, claimed, for the next attempt.
+        //   Empty, returning the scope's containment claim with the Job dropped; anything else (not yet empty, a
+        //   refused reading, a throw) keeps it held, claimed, for the next attempt.
         private bool EndJob(HeldJob job, MonotonicCut cut)
         {
             try

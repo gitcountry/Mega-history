@@ -19,13 +19,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     //   call; Owed(Delivery) until that activity has drained and ended; Retired then includes the immutable final loss
     //   summaries. Repeated retirement keeps that cutoff, summaries and exact binding's final admitted JPEG mark.
     //   ReadAdmitted retains that immutable mark after retirement and on every retry: only never-bound/foreign binding
-    //   answers0. An earlier mark alone proves neither coverage nor provider quiescence. A sink receives each queued
+    //   answers 0. An earlier mark alone proves neither coverage nor provider quiescence. A sink receives each queued
     //   Sequence even when its own store refuses.
     // [Constraint] StartFrames order: Invalid (missing binding/root/execution id/sink, or a non-positive bound or
-    //   cadence, or JPEG quality outside1..100), then the cut elapsed-first (Expired, else Cancelled), then Bind: once closing latched
-    //   SessionClosed; the exact bound binding again ActiveSessionExists; another binding Foreign. Then delivery
-    //   Start: only Started activates ingress, so when retirement stopped delivery first (SessionClosed) nothing was
-    //   or will be admitted. Between Bind and activation Read already answers Active and ingress answers NotStarted.
+    //   cadence, or JPEG quality outside 1..100), then the cut elapsed-first (Expired, else Cancelled), then Bind:
+    //   once closing latched SessionClosed; the exact bound binding again ActiveSessionExists; another binding
+    //   Foreign. Then delivery Start: only Started activates ingress, so when retirement stopped delivery first
+    //   (SessionClosed) nothing was or will be admitted. Between Bind and activation Read already answers Active and
+    //   ingress answers NotStarted.
     // [Constraint] RetireFrames' binding precondition has its home at IFrameStreamControl.RetireFrames; it is
     //   checked atomically inside FrameIngressQueue.BeginClosing, so a refused request mutates nothing.
     // [Constraint] Delivered on every answer is the delivery activity's completed sink-offer attempts so far, a

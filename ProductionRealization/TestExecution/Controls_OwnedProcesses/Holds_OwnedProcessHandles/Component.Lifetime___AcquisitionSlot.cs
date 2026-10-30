@@ -373,7 +373,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         // [Constraint] Arms one retry of the kept creations after UnsettledRetryPause on the received clock, outside
         //   the monitor. A timer that cannot be created leaves the retry unarmed for good: those reservations stay
-        //   owed until root retirement's own Continue, as before this retry existed.
+        //   owed until root retirement's own Continue.
         private void ArmRetry()
         {
             ITimer timer;

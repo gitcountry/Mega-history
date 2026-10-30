@@ -26,6 +26,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         public MonotonicCut Cut { get; }
     }
 
+    public enum FrameLossStage { Provider, Ingress, TemporaryStorage }
+    public enum FrameLossGroup { Ordinary, Cutoff }
+    public enum FrameLossReason { None = 0, Full = 1, Oversize = 2, Provider = 8, OverBound = 16, WriteFailed = 32, UnorderedCutoff = 64 }
     // [Constraint] counters/flags of actually observed losses, never a synthesized screenshot count. Counts saturate;
     //   CountComplete becomes false on a countless report or overflow. SourceComplete only when every contribution has
     //   a comparable observed source: First/Last are then an envelope, never an exact missing interval. Partial known
@@ -36,9 +39,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //   (FrameOffer.Source convention), not the image's older production time. Provider First/LastSource are the actual
     //   reported loss extent, never a notification time; incomplete/unmapped extent stays incomplete rather than
     //   inventing a sampled occurrence.
-    public enum FrameLossStage { Provider, Ingress, TemporaryStorage }
-    public enum FrameLossGroup { Ordinary, Cutoff }
-    public enum FrameLossReason { None = 0, Full = 1, Oversize = 2, Provider = 8, OverBound = 16, WriteFailed = 32, UnorderedCutoff = 64 }
     public sealed class FrameLoss
     {
         public FrameLoss(FrameLossStage stage, FrameLossGroup group, FrameLossReason reasons, long knownCount, bool countComplete, long reports,

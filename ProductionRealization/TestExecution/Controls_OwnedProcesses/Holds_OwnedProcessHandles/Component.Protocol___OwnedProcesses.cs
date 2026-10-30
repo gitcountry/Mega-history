@@ -39,11 +39,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   claimable by retirement by handle, never by pid.
     // [Constraint] Excludes: deciding when a run ends or what process loss means.
     // [Constraint] Refused before any native call: Invalid for a malformed request (a missing scope, argument list,
-    //   environment or entry; an empty or '='-bearing name or a null value; names equal ignoring case; a pid not
-    //   above zero; an expected start time before the FILETIME epoch, which no Windows creation time can be, so no
-    //   identity was established; an unknown kind or containment), InvalidImage for an image that is not a full local or UNC path,
-    //   Unsupported for the owed InterventionKind.Stop and StdioInheritance.OwnedPipes, RetiredScope for a launch or
-    //   registration into a scope whose retirement closed it.
+    //   environment or entry; an empty or '='-bearing name or a null value; names equal ignoring case; a pid not above
+    //   zero; an expected start time before the FILETIME epoch, which no Windows creation time can be, so no identity
+    //   was established; an unknown kind or containment), InvalidImage for an image that is not a full local or UNC
+    //   path, Unsupported for the owed InterventionKind.Stop and StdioInheritance.OwnedPipes, RetiredScope for a launch
+    //   or registration into a scope whose retirement closed it.
     // [Constraint] Kill is the only intervention. Intervene acts through the claimed entry's retained capability under
     //   the caller's cut and never releases; Retire's stops and releases are the cleanup activity's (IScopeCleanup),
     //   and it and ReleaseExited release a pin only after the port answered Exited for it. ExitObserved carries the

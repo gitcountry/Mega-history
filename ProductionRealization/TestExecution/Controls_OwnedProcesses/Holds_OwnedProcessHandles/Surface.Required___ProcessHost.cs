@@ -91,17 +91,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   created keeps the root and its Job in this host (SettleUnissued), never closing the Job unobserved.
         NativeContainedLaunch CreateContained(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] One round over the containment's own members under the caller's cut: an accounting reading,
-        //   one listing, each listed member examined in turn, then a second accounting reading. A listed pid of a held
-        //   pin counts as Held and is not opened again (the held handle keeps that pid from reuse). Any other listed
-        //   member is pinned only through one handle that is opened with Pin's control rights, confirmed a member of
-        //   this Job through that handle, and then gives its start time through that same handle; otherwise it counts
-        //   as Gone (no process has that pid any more), Outside (the pid now names a process outside this Job) or
-        //   Unestablished (refused, unreadable, or not reached because the cut ended), and nothing stays open for it.
-        //   Each new pin is a capability owed to Release, returned with every status, also when the round stopped
-        //   early.
-        //   Failed (default or closed held pins, a closed containment, or a refused first reading or listing) carries
-        //   no pin. See MembershipCoverage for what the round establishes.
+        // [Constraint] One round over the containment's own members under the caller's cut: an accounting reading, one
+        //   listing, each listed member examined in turn, then a second accounting reading. A listed pid of a held pin
+        //   counts as Held and is not opened again (the held handle keeps that pid from reuse). Any other listed member
+        //   is pinned only through one handle that is opened with Pin's control rights, confirmed a member of this Job
+        //   through that handle, and then gives its start time through that same handle; otherwise it counts as Gone
+        //   (no process has that pid any more), Outside (the pid now names a process outside this Job) or Unestablished
+        //   (refused, unreadable, or not reached because the cut ended), and nothing stays open for it. Each new pin is
+        //   a capability owed to Release, returned with every status, also when the round stopped early. Failed
+        //   (default or closed held pins, a closed containment, or a refused first reading or listing) carries no pin.
+        //   See MembershipCoverage for what the round establishes.
         NativeMembership ObserveMembers(ContainmentJob containment, ImmutableArray<PinnedProcess> held, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] Terminates every member of the containment (exit code 137) and then waits, bounded by the
@@ -215,10 +214,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
     // [Constraint] Counts of the round's one listing: Listed = Held + Pinned.Length + Gone + Outside + Unestablished.
     //   Only a completed listing is counted: a stopped or failed listing leaves every count 0 with Coverage Unknown,
-    //   which is not an empty Job.
-    //   Before and After are the round's opening and closing readings, null when not taken; a TotalProcesses that
-    //   differs between them says only that some process was associated during the round. No field is a count of
-    //   members never pinned.
+    //   which is not an empty Job. Before and After are the round's opening and closing readings, null when not taken;
+    //   a TotalProcesses that differs between them says only that some process was associated during the round. No
+    //   field is a count of members never pinned.
     internal sealed class NativeMembership
     {
         internal NativeMembership(NativeMembershipStatus status, ImmutableArray<PinnedProcess> pinned, int listed, int held, int gone, int outside, int unestablished, JobAccounting before, JobAccounting after, MembershipCoverage coverage, int win32Error, DateTimeOffset observedUtc)

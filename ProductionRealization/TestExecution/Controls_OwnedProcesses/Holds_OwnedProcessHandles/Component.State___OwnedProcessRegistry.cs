@@ -329,8 +329,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         // [Constraint] StillOwned lists established identities only; an unidentified retained capability is owed with
         //   no reference.
-        // [Constraint] Retired only when the scope has no entry at all (no pending acquisition, no capability, no claim)
-        //   and no Job pending or owned.
+        // [Constraint] Retired only when the scope has no entry at all (no pending acquisition, no capability, no
+        //   claim) and no Job pending or owned.
         internal RetireOwnedResult ReadRetirement(OwnedScope scope)
         {
             lock (_gate)

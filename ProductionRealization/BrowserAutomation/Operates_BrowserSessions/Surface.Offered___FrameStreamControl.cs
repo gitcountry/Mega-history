@@ -11,7 +11,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
         // [Constraint] the exact once-bound execution's nonblocking admitted JPEG sequence, retained after RetireFrames
         //   as its immutable FINAL mark and returned unchanged on later reads/retries. Capture may decide a terminal
-        //   window/still snapshot only after that join. Only a never-bound stream or a different binding answers0;
+        //   window/still snapshot only after that join. Only a never-bound stream or a different binding answers 0;
         //   retiring never clears/relabels the mark. Before retirement this finite mark neither predicts future
         //   admission nor proves coverage/provider quiescence; after retirement it retains membership, not an invented
         //   source timestamp.

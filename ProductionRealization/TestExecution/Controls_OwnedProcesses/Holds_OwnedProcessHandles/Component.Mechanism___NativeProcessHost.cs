@@ -250,11 +250,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new UnissuedSettlement(still == 0 ? UnissuedStatus.Settled : UnissuedStatus.Owed, still);
         }
 
-        // [Constraint] A kept uncontained process ends as KilledAndExited. A kept contained root ends only when its Job,
-        //   terminated, was read empty within the cut (TerminateContainment) and then, behind its own check, a wait on
-        //   the root's kept handle for the cut's remaining time observed it signalled (a Job read empty can precede
-        //   its root's signal, and a kill of a dying root is refused, so no instant poll decides it); anything less
-        //   keeps both.
+        // [Constraint] A kept uncontained process ends as KilledAndExited. A kept contained root ends only when its
+        //   Job, terminated, was read empty within the cut (TerminateContainment) and then, behind its own check, a
+        //   wait on the root's kept handle for the cut's remaining time observed it signalled (a Job read empty can
+        //   precede its root's signal, and a kill of a dying root is refused, so no instant poll decides it); anything
+        //   less keeps both.
         private bool KeptEnded(KeptProcess process, MonotonicCut cut, CancellationToken cancellation)
         {
             if (process.Job == null) return KilledAndExited(process.Handle, process.Raw, cut, cancellation);
@@ -616,7 +616,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         // [Constraint] The Job-list attribute is formatted in this process's memory, holding the Job handle referenced
         //   until CreateProcess returned. After that setup, and immediately before CreateProcess, the caller's original
         //   cut and token are checked again (elapsed first); when either has ended, nothing is created, the stop is
-        //   returned in beforeCreation and the setup is freed. No standard handle is given, as for Create (UseStdHandles).
+        //   returned in beforeCreation and the setup is freed. No standard handle is given, as for Create
+        //   (UseStdHandles).
         private bool StartInJob(SafeWaitHandle job, string image, StringBuilder commandLine, string environment, MonotonicCut cut, CancellationToken cancellation, out ProcessInformation created, out int error, out CutEnd beforeCreation)
         {
             created = default(ProcessInformation);

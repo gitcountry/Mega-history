@@ -1,6 +1,5 @@
 // ◆ PuppeteerSharp CDP mechanics over a B1-launched Chrome; the SDK browser, transport and pages stay in this file's
-//   private classes behind IChromeProvider and IProviderPage. Its real-child tests launch through a test-owned Job
-//   launcher, not B1; the B1 launch route is owed to the Pair.
+//   private classes behind IChromeProvider and IProviderPage.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -50,6 +49,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   pinned only by B1, through ObserveContainedMembers on a held task started after each Open and each completed
     //   Navigate, as the scope's exact members for its samplers and retirement; they are never this provider's
     //   session members, so a child's routine exit (a renderer swap, a page close) is not a boundary loss here.
+    //   Proof limit: the real-child unit tests launch through a test-owned Job launcher, not B1; the B1 launch route
+    //   is owed to the Pair.
     // [Constraint] Every wait reads the received clock: elapsed first, then cancellation; a lapse answers Expired and
     //   a withdrawal leaves the call unsettled (Unknown/CompletionUnknown), its task still held.
     // [Constraint] Admission: every SDK or launch submission, the first of a call and each one after an internal
@@ -1023,7 +1024,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return failure;
         }
 
-        // [Constraint] Framework4.7.2 exposes a char-array slice, not a string slice. Bounded scratch and
+        // [Constraint] Framework 4.7.2 exposes a char-array slice, not a string slice. Bounded scratch and
         //   surrogate-safe block boundaries preserve the existing Encoding.UTF8 count without copying the tail.
         private static int CountOmittedUtf8(string text, int start)
         {
@@ -1110,8 +1111,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         // [Constraint] Holds the SDK context and page objects for one session. Its callbacks only record (console and
-        //   page-error and actual server-error response entries, the page's closure, each with its receipt reading) or enqueue into ingress; the
-        //   screencast callback also submits that frame's ack, held in the ledger. None calls back into the Protocol.
+        //   page-error and actual server-error response entries, the page's closure, each with its receipt reading) or
+        //   enqueue into ingress; the screencast callback also submits that frame's ack, held in the ledger. None calls
+        //   back into the Protocol.
         // [Constraint] a call that returned unsettled (Expired or withdrawn) keeps its SDK task held; the next Execute
         //   or Observe on this page waits for it within its own cut and dispatches nothing while it acts (answering
         //   Expired or CompletionUnknown), then is re-admitted on its own cut and token before it dispatches. Close
@@ -1188,7 +1190,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _operationEverAttached = true;
                 _spanLosses = owner.Losses();
                 _operationLosses = _spanLosses;
-                _operationAttached = false; // page attachment occurs after establishment began.
+                // [Constraint] page attachment occurs after establishment began.
+                _operationAttached = false;
             }
 
             public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
@@ -1625,16 +1628,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) return ActingLocked();
             }
 
-            // [Constraint] a screencast frame message is never dropped without a trace. A message this callback cannot turn
-            //   into an event (an unreadable message or payload, a clock reading that throws, an ack that cannot be
-            //   submitted) is reported through ingress as a provider Degradation of one known lost frame with unknown
-            //   source and receipt (stage "frame-unprocessed"). If the ingress call itself throws, the frame's fate
-            //   there is unknown (it may have been admitted), so the report carries no count (stage "enqueue-failed",
-            //   KnownCount 0, CountComplete false, one unknown-count report). Neither report reads the clock again,
-            //   because the clock may be what failed. A message arriving after the cast closed is trailing, not a
-            //   loss. Residuals: a report that ingress itself throws on cannot be delivered by any course this
-            //   callback has; and a message too malformed to carry its sessionId cannot be acknowledged, so Chrome
-            //   sends no further frames for it. The callback never throws into the SDK's receive loop.
+            // [Constraint] a screencast frame message is never dropped without a trace. A message this callback cannot
+            //   turn into an event (an unreadable message or payload, a clock reading that throws, an ack that cannot
+            //   be submitted) is reported through ingress as a provider Degradation of one known lost frame with
+            //   unknown source and receipt (stage "frame-unprocessed"). If the ingress call itself throws, the frame's
+            //   fate there is unknown (it may have been admitted), so the report carries no count (stage
+            //   "enqueue-failed", KnownCount 0, CountComplete false, one unknown-count report). Neither report reads
+            //   the clock again, because the clock may be what failed. A message arriving after the cast closed is
+            //   trailing, not a loss. Residuals: a report that ingress itself throws on cannot be delivered by any
+            //   course this callback has; and a message too malformed to carry its sessionId cannot be acknowledged, so
+            //   Chrome sends no further frames for it. The callback never throws into the SDK's receive loop.
             private void OnCastMessage(object sender, MessageEventArgs message)
             {
                 if (message == null || message.MessageID != "Page.screencastFrame") return;
@@ -1702,8 +1705,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, width, height, source, null, null);
             }
 
-            // [Constraint] best effort, never throwing: reports a frame message that could not be completed as a provider
-            //   Degradation (see OnCastMessage). With no session there is nothing to name, so nothing is reported.
+            // [Constraint] best effort, never throwing: reports a frame message that could not be completed as a
+            //   provider Degradation (see OnCastMessage). With no session there is nothing to name, so nothing is
+            //   reported.
             private void ReportUnprocessedFrame(SessionRef session, bool handedToIngress)
             {
                 if (session == null) return;
@@ -1988,8 +1992,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
 
             // [Constraint] Failed only for the SDK's settled negatives (no node for the selector, the page's own
-            //   evaluation error, a navigation the browser refused); any other PuppeteerException, which may follow input
-            //   already dispatched, and every other failure is CompletionUnknown.
+            //   evaluation error, a navigation the browser refused); any other PuppeteerException, which may follow
+            //   input already dispatched, and every other failure is CompletionUnknown.
             private ProviderOperationStatus Classify(Exception failure, MonotonicCut cut)
             {
                 Exception inner = Unwrap(failure);

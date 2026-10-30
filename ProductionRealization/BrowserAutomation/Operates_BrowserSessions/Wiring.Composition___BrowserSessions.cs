@@ -1,6 +1,6 @@
-// ◆ Box Operates_BrowserSessions. Owns the execution's browser sessions: page lifecycle (creation, effects, loss
-//   observation, retirement) and bounded screencast frame delivery. Hides CDP and the PuppeteerSharp SDK, page
-//   lifetime and screencast ingress. Changes for provider behaviour or the REQ-023 vocabulary.
+// ◆ Owns the execution's browser sessions: page lifecycle (creation, effects, loss observation, retirement) and
+//   bounded screencast frame delivery. Hides CDP and the PuppeteerSharp SDK, page lifetime and screencast ingress.
+//   Changes for provider behaviour or the REQ-023 vocabulary.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Maintains_ExecutionRecord;

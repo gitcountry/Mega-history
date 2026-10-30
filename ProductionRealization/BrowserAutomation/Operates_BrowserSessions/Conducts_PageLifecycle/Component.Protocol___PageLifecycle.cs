@@ -16,32 +16,32 @@ using Mega.TestExecution.Observes_HostMachine;
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     // [Constraint] Creation, use and retirement of a page change together (provider behaviour, page lifetime), so one
-    //   unit owns them. The provider page is reached only through the IProviderPage capability its Port returned;
-    //   nothing looks it up by id. EstablishSession, one admitted operation: Open (blank page); IFrameSubscription.Read
-    //   (the request's execution id): Active -> Subscribe(its exact FrameBounds, this session) before
-    //   Navigate, so capture covers the login (REQ-030), and Capture Attached or Degraded by the Subscribe outcome;
-    //   NotConfigured, Retired or OtherExecution -> no CDP Subscribe and Capture NotConfigured (neither success nor a
-    //   claim about what was requested: capture's frozen terms decide whether that is a gap); then Execute Navigate to
-    //   the authored start location. A session established while frames were not yet configured is not subscribed
-    //   later; capture names the missing interval. Perform builds EffectFacts from its provider calls (one Execute, or
-    //   a wait's or verification's Observe calls): Diagnostics are every entry those calls returned, in order and once
-    //   each. Perform first calls BeginOperationSpan, so the first call's span starts at this operation's start and
-    //   each later span at the operation's previous call: the spans cover the operation's whole represented interval
-    //   (the moments before the first call and the gaps between polls included) and nothing before it, so a detach and
-    //   reattach in idle time does not itself mark the line Interrupted. Idle console text is excluded; separately
-    //   marked HTTP windows may be carried without claiming command causality. Session answers retain the obtained
-    //   diagnostics, and the final span drain preserves bounded omissions independently of outcome election.
-    //   DiagnosticsCollection is Observed only when every span was Observed, NotCollected when no span was attached at
-    //   any point, and Interrupted otherwise (late attachment, a gap, loss or reconnection), whatever the action's
-    //   outcome; omitted bytes stay with their entries. ReadBoundary merges the provider's recorded disconnect
-    //   (IChromeProvider.ReadDisconnect, kept from the start of Open), the page's reported closure (ReadPageClosed)
-    //   and Observes_HostMachine's exit observations of the members, keeping each loss once, in first-observed order,
-    //   with the time this box received it and the exact session it concerns (an Ended session's exits included);
-    //   that retained order survives RetireBrowser and stays readable. A loss that makes an operation's completion
-    //   unknown is merged before that operation answers. An answer's EndedByLoss is set only from one of that
-    //   operation's own provider calls answering ConnectionLost or PageClosed (Open: Closed), naming the merged loss
-    //   of that kind (the provider's disconnect or the page's closure); never from a MemberExited, from a call that
-    //   settled otherwise, or from a loss merely observed while the operation was outstanding.
+    //   unit owns them. The provider page is reached only through the IProviderPage capability IChromeProvider.Open
+    //   returned; nothing looks it up by id. EstablishSession, one admitted operation: Open (blank page);
+    //   IFrameSubscription.Read (the request's execution id): Active -> Subscribe(its exact FrameBounds, this session)
+    //   before Navigate, so capture covers the login (REQ-030), and Capture Attached or Degraded by the Subscribe
+    //   outcome; NotConfigured, Retired or OtherExecution -> no CDP Subscribe and Capture NotConfigured (neither
+    //   success nor a claim about what was requested: capture's frozen terms decide whether that is a gap); then
+    //   Execute Navigate to the authored start location. A session established while frames were not yet configured is
+    //   not subscribed later; capture names the missing interval. Perform builds EffectFacts from its provider calls
+    //   (one Execute, or a wait's or verification's Observe calls): Diagnostics are every entry those calls returned,
+    //   in order and once each. Perform first calls BeginOperationSpan, so the first call's span starts at this
+    //   operation's start and each later span at the operation's previous call: the spans cover the operation's whole
+    //   represented interval (the moments before the first call and the gaps between polls included) and nothing before
+    //   it, so a detach and reattach in idle time does not itself mark the line Interrupted. Idle console text is
+    //   excluded; separately marked HTTP windows may be carried without claiming command causality. Session answers
+    //   retain the obtained diagnostics, and the final span drain preserves bounded omissions independently of outcome
+    //   election. DiagnosticsCollection is Observed only when every span was Observed, NotCollected when no span was
+    //   attached at any point, and Interrupted otherwise (late attachment, a gap, loss or reconnection), whatever the
+    //   action's outcome; omitted bytes stay with their entries. ReadBoundary merges the provider's recorded disconnect
+    //   (IChromeProvider.ReadDisconnect, kept from the start of Open), the page's reported closure (ReadPageClosed) and
+    //   Observes_HostMachine's exit observations of the members, keeping each loss once, in first-observed order, with
+    //   the time this box received it and the exact session it concerns (an Ended session's exits included); that
+    //   retained order survives RetireBrowser and stays readable. A loss that makes an operation's completion unknown
+    //   is merged before that operation answers. An answer's EndedByLoss is set only from one of that operation's own
+    //   provider calls answering ConnectionLost or PageClosed (Open: Closed), naming the merged loss of that kind (the
+    //   provider's disconnect or the page's closure); never from a MemberExited, from a call that settled otherwise, or
+    //   from a loss merely observed while the operation was outstanding.
     // [Constraint] Protocol: each establishing, ending or Perform operation takes its readings through the received
     //   IHostObservation.ReadClock (the composition's one clock). Started is the reading taken once its provider work
     //   is admitted (and, for a state-changing one, after FreshIssued); no provider call is dispatched until that
@@ -61,7 +61,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   observation and retirement.
     // [Constraint] Excludes: admit commands, decide issuance or outcomes (Controls_LiveExecution,
     //   Maintains_ExecutionRecord), or keep frames (Collects_BrowserFramesAndResourceSamples). It asks the record for
-    //   fresh issuance at the effect boundary, as a storage Adapter asks for a write tail; it never accepts an
+    //   fresh issuance at the effect boundary, as a storage Mechanism asks for a write tail; it never accepts an
     //   authorization from its caller.
     // [Constraint] Protocol: all establishing/ending/Perform operations register through the received
     //   IOutstandingOperations before issuance/provider work. Each provider dispatch asks its exact operation for
@@ -85,15 +85,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   pins observed exited and its OwnedJob observed empty), with a present, empty StillOwned; with the provider's
     //   membership None or Contained; every profile attempt is settled and the retirement activity actually joined.
     //   A settled Retained directory is disclosed passive residue, not an absence claim or a permanent release gate.
-    //   A cleanup request, a returned stop or Job termination request, kill-on-close
-    //   intent, the root process returning, or the caller's cut lapsing is never that result. A missing (null or
-    //   default), Partial or unknown fact never proves it: the answer stays Owed, or the caller's elapsed-first
-    //   Expired/Cancelled.
-    // [Constraint] Limits on Retired (owed, routed with the Contained decision): the provider's Done joins only what
-    //   that file holds. A PuppeteerSharp message-dispatch flow outside its ledger is not joined: an event queued
-    //   before the disconnect may still enter a handler after its Retire counted zero, and such a flow can still wait
-    //   in the SDK's transport disposal (ChromeProvider N1 row 6). So Retired does not establish that no SDK flow
-    //   still unwinds; B1's kill of the scope bounds them physically. Proving or bounding them is owed to the Pair.
+    //   A cleanup request, a returned stop or Job termination request, kill-on-close intent, the root process
+    //   returning, or the caller's cut lapsing is never that result. A missing (null or default), Partial or unknown
+    //   fact never proves it: the answer stays Owed, or the caller's elapsed-first Expired/Cancelled.
+    // [Constraint] Limits on Retired (owed): the provider's Done joins only what that file holds. A PuppeteerSharp
+    //   message-dispatch flow outside its ledger is not joined: an event queued before the disconnect may still enter
+    //   a handler after its Retire counted zero, and such a flow can still wait in the SDK's transport disposal
+    //   (ChromeProvider N1 row 6). So Retired does not establish that no SDK flow still unwinds; B1's kill of the
+    //   scope bounds them physically. Proving or bounding them is owed to the Pair.
     // [Constraint] Supported launch profile and its coverage limit, stated once: the ChromeProvider's one launch
     //   profile submits every browser launch into B1's own no-breakaway OwnedJob, and Contained is that conditional
     //   guarantee (B1: assignment before execution, no uncontained fallback, one Job per scope, late and unpublished
@@ -294,8 +293,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 course.Settled(usable || opened == ProviderStatus.Failed, false, opened == ProviderStatus.Failed);
                 course.DeliveryObserved = usable;
                 _pages.RecordOpened(session, usable ? page : null, members);
-                // An absent attachment observation cannot be encoded as confirmed never-attached. Preserve the
-                //   incomplete-answer route; the page/members remain owned for cleanup even without this answer.
+                // [Constraint] An absent attachment observation cannot be encoded as confirmed never-attached.
+                //   Preserve the incomplete-answer route; the page/members remain owned for cleanup even without this
+                //   answer.
                 if (opening == null) return null;
                 course.Collect(opening.Entries, opening.Collection);
                 if (opened == ProviderStatus.Closed) course.EndedByLoss = MergeDisconnect();

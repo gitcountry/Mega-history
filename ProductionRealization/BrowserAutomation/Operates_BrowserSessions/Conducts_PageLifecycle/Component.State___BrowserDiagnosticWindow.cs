@@ -6,7 +6,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     // [Constraint] concrete process-memory accounting only. Received is partitioned into retained, dropped,
     //   malformed, non-HTTP and excluded-status notifications. Marker bytes are reserved before response admission;
     //   reading counts never replenishes the budget. Console accounting is 2*(Kind.Length+Message.Length),
-    //   independent of per-message UTF8 omissions; one final marker is reserved. Only HTTP500..599 are retained;
+    //   independent of per-message UTF8 omissions; one final marker is reserved. Only HTTP 500..599 are retained;
     //   no endpoint-reachability claim.
     internal sealed class BrowserDiagnosticWindow
     {

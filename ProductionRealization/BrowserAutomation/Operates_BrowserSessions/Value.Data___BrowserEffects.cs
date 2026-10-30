@@ -49,9 +49,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
     //   another reason (Issuance names it) and nothing was performed. Refused: Refusal says why; nothing was performed.
     public enum EffectStatus { Concluded, CompletionUnknown, NotStarted, Refused, Cancelled }
 
-    // [Constraint] open provider facts stay opaque to durable consumers. Chrome's version1 HTTP kinds are
-    //   mega.http.response.v1 (actual HTTP/S500..599 metadata) and mega.http.collection.v1 (begin/end window).
-    //   Their complete ASCII JSON is at most2048 bytes with OmittedBytes0; body/headers are never read. Reserved
+    // [Constraint] open provider facts stay opaque to durable consumers. Chrome's version 1 HTTP kinds are
+    //   mega.http.response.v1 (actual HTTP/S 500..599 metadata) and mega.http.collection.v1 (begin/end window).
+    //   Their complete ASCII JSON is at most 2048 bytes with OmittedBytes 0; body/headers are never read. Reserved
     //   markers identify exact session occurrence/window/response ordinals and retain their own ObservationTime;
     //   statuses excluded by admission, drops, malformed/unresolved notifications and limits are disclosed at end.
     //   Endpoint selects scheme/authority/path without user-info/query/fragment; omissions prevent exact matching.
