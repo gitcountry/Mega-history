@@ -9,7 +9,7 @@
     "MEGA_ER_RETAINED_BYTES_TOTAL": "134217728",
     "MEGA_ER_ENCODED_REVISION_BYTES": "4195840",
     "MEGA_ER_DECODED_REVISION_BYTES": "67110912",
-    "MEGA_ER_SCAN_LIFETIME_MS": "90000",
+    "MEGA_ER_SCAN_LIFETIME_MS": "600000",
     "MEGA_ER_PAGE_ITEMS": "1",
     "MEGA_ER_PAGE_BYTES": "12582912",
     "MEGA_ER_WORK_BYTES": "262240",
@@ -54,9 +54,16 @@
     "MEGA_REVIEW_OUTPUT_SEGMENT_CHARACTERS": "1024",
     "MEGA_REVIEW_OUTPUT_COPY_BUFFER_BYTES": "4096",
     "MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES": "7073564160",
-    "MEGA_OPERATOR_READ_TIMEOUT_MS": "10000",
-    "MEGA_REPORT_WRITE_TIMEOUT_MS": "10000",
-    "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS": "5000"
+    "MEGA_OPERATOR_READ_TIMEOUT_MS": "600000",
+    "MEGA_REPORT_WRITE_TIMEOUT_MS": "22500",
+    "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS": "10000",
+    "MEGA_BROWSER_VIEWPORT_WIDTH": "960",
+    "MEGA_BROWSER_VIEWPORT_HEIGHT": "600",
+    "MEGA_CHANNEL_MAX_FRAME_BYTES": "65536",
+    "MEGA_EXCHANGE_TIMEOUT_MS": "120000",
+    "MEGA_WORKER_LAUNCH_TIMEOUT_MS": "30000",
+    "MEGA_RECONCILIATION_TIMEOUT_MS": "1200000",
+    "MEGA_WORKER_WAITER_TIMEOUT_MS": "30000"
   },
   "basis": {
     "envelope": "PRODUCT.md Bounds: 4,096 execution frames; 8 windows x 404 frames; 196,608-byte JPEG; 23,592,960-byte evidence extraction; 20-item lookup page; 10,000 commands; about 5 isolated runners",
@@ -75,6 +82,8 @@
     "derivation": "BuildVerification/LaunchProfiles/profile-derivation.md; every value there cites its source formula; values marked PENDING await measurement and are not course-tuned"
   },
   "boundaries": {
+    "launcher_supplied": "MEGA_DATA_ROOT, MEGA_PUBLICATION_ROOT, MEGA_RUNTIME_EXECUTABLE, MEGA_BROWSER_EXECUTABLE and MEGA_EVIDENCE_SETTINGS are per-launch paths set by the launcher, never profile values",
+    "inheritance": "Set every profile setting in the environment of the process that starts the stock runner (or Live/Recovery host); the kicked shared worker inherits it (NativeProcessHost.cs:119-127), so one profile serves Live, SharedWorker and Recovery",
     "fixed_output_bytes": 26120,
     "logical_reservations": "Review and scratch values are logical admission reservations compared by owners, not simultaneous physical allocations",
     "negative_overrides": "A negative or pressure test names its own changed setting(s); this profile is unchanged and no acceptance course retunes it"

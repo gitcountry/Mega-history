@@ -255,8 +255,7 @@ if ($Prove) {
   $settingsFile = Join-Path $scratch 'evidence-settings.json'
   $liveEnv = [ordered]@{
     MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_RUNTIME_EXECUTABLE = $exe; MEGA_BROWSER_EXECUTABLE = $exe
-    MEGA_BROWSER_VIEWPORT_WIDTH = '1280'; MEGA_BROWSER_VIEWPORT_HEIGHT = '720'; MEGA_EVIDENCE_SETTINGS = $settingsFile
-    MEGA_CHANNEL_MAX_FRAME_BYTES = '65536'; MEGA_EXCHANGE_TIMEOUT_MS = '5000'; MEGA_WORKER_LAUNCH_TIMEOUT_MS = '5000'
+    MEGA_EVIDENCE_SETTINGS = $settingsFile
   }
   $readEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub }
   $finalEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub }
