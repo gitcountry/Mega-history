@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -140,7 +141,8 @@ namespace Mega.Tests.CooperationGuarantees
         //   so its window becomes one accepted video job (Pending, not started). Naming it as the unreleased
         //   predecessor is refused (PredecessorUnsettled) while its release is unconfirmed, which calibrates the gate.
         //   Once it is released the next test activates, ends and is released while that job is still Pending and
-        //   unencoded, the first test's frames retained; the release kicked the shared worker for the first execution.
+        //   unencoded, and a fresh reader host reads that job and every accepted input byte-identical; the release
+        //   kicked the shared worker for the first execution.
         //   Only then does the worker's real dispatch (reconciliation, the real encoder, the verified output) encode
         //   the video, settle the first execution and go idle.
         [Fact]
@@ -155,12 +157,16 @@ namespace Mega.Tests.CooperationGuarantees
                 JobSummary queued = OnlyJob(first.Host, first.Binding);
                 Assert.Equal(JobDisposition.Pending, queued.Disposition);
                 Assert.Equal(PendingReason.NotStarted, queued.Pending);
-                Assert.NotEmpty(queued.Windows.SelectMany(window => window.Frames));
+                JobFrame[] frames = queued.Windows.SelectMany(window => window.Frames).ToArray();
+                Assert.NotEmpty(frames);
+                byte[][] original = frames.Select(frame => ReadInput(first.Host, first.Binding, frame.Item)).ToArray();
 
                 QueuedVideoHost next = RunNextTest(participants, first);
-                JobSummary stillQueued = OnlyJob(first.Host, first.Binding);
+                QueuedVideoHost reader = participants.NewHost("queued-fresh-reader");
+                JobSummary stillQueued = OnlyJob(reader, first.Binding);
                 Assert.Equal(JobDisposition.Pending, stillQueued.Disposition);
                 Assert.Equal(queued.Job.JobId, stillQueued.Job.JobId);
+                AssertDurableInputs(reader, first.Binding, frames, original, stillQueued);
 
                 QueuedVideoHost worker = participants.NewHost("shared-worker-host");
                 DispatchSummary dispatched;
@@ -273,8 +279,9 @@ namespace Mega.Tests.CooperationGuarantees
         // [Constraint] The same first test, but the worker is already encoding its video when the next test starts: the
         //   encoder's Processing commit is durable (the job is Processing with an open attempt) and the encoder's call
         //   is held inside the port (HoldingVideoJobs: a slow reply from storage, not a product hook). While it is held
-        //   the next test activates, ends and is released, and the first test's job is still Processing and not
-        //   terminal; only after the hold is released does the encode run to a verified output and the worker go idle.
+        //   the next test activates, ends and is released, and a fresh reader host finds the first test's job still
+        //   Processing with every accepted input byte-identical; only after the hold is released does the encode run
+        //   to a verified output and the worker go idle.
         [Fact]
         public void NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsProcessing_ThenTheEncodeCompletes()
         {
@@ -308,9 +315,13 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(JobDisposition.Processing, processing.Disposition);
                 Assert.Equal(AttemptState.Open, processing.Attempts.Latest.State);
 
+                JobFrame[] frames = processing.Windows.SelectMany(window => window.Frames).ToArray();
+                byte[][] original = frames.Select(frame => ReadInput(first.Host, first.Binding, frame.Item)).ToArray();
                 QueuedVideoHost next = RunNextTest(participants, first);
-                JobSummary stillProcessing = OnlyJob(first.Host, first.Binding);
+                QueuedVideoHost reader = participants.NewHost("processing-fresh-reader");
+                JobSummary stillProcessing = OnlyJob(reader, first.Binding);
                 Assert.Equal(JobDisposition.Processing, stillProcessing.Disposition);
+                AssertDurableInputs(reader, first.Binding, frames, original, stillProcessing);
 
                 holding.Release();
                 Assert.True(dispatching.Join(TimeSpan.FromSeconds(120)), "the worker's dispatch did not return after the hold was released");
@@ -337,6 +348,106 @@ namespace Mega.Tests.CooperationGuarantees
             Conclude(primary, participants);
         }
 
+        // [Constraint] The same first test, but the worker's real encoder is held inside a native owner-thread call:
+        //   its first frame payload read from the real inventory is kept (HoldingPayloadRead) until that reconciliation's
+        //   own cut has lapsed, so the producer's call outlives its caller. While it is held the next test activates,
+        //   ends and is released within NextTestBound, and a fresh reader host finds the first job durably Processing
+        //   with one open attempt and every accepted input byte-identical. After release the same worker's later
+        //   reconciliation resumes that attempt under a new cut (a later payload read carries another cut), opens no
+        //   second attempt, completes the verified output and goes idle.
+        [Fact]
+        public void NextTestRelease_RunsTheNextTest_WhileThePredecessorEncodersNativeCallOutlivesItsCut_ThenTheSameAttemptCompletes()
+        {
+            var participants = new QueuedVideoParticipants();
+            HoldingPayloadRead holding = null;
+            Thread dispatching = null;
+            DispatchSummary dispatched = null;
+            Exception dispatchFailure = null;
+            Exception primary = null;
+            try
+            {
+                participants.Prepare();
+                FirstTest first = RunFirstTest(participants, false);
+                JobSummary queued = OnlyJob(first.Host, first.Binding);
+                JobFrame[] frames = queued.Windows.SelectMany(window => window.Frames).ToArray();
+                Assert.NotEmpty(frames);
+                byte[][] original = frames.Select(frame => ReadInput(first.Host, first.Binding, frame.Item)).ToArray();
+
+                QueuedVideoHost worker = participants.NewHost("shared-worker-host", null, read => holding = new HoldingPayloadRead(read));
+                holding.Arm();
+                dispatching = new Thread(() =>
+                {
+                    try
+                    {
+                        // [Constraint] A local test watchdog; the reconciliation budget is this case's short operation
+                        //   cut, so the held native call outlives it. The worker's other bounds are unchanged.
+                        using (var bound = new CancellationTokenSource(TimeSpan.FromSeconds(150)))
+                            dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding, HeldReconciliationBudget), bound.Token);
+                    }
+                    catch (Exception failure) { dispatchFailure = failure; }
+                }) { Name = "Mega cooperation shared worker", IsBackground = true };
+                dispatching.Start();
+                Assert.True(holding.AwaitHeld(TimeSpan.FromSeconds(60)), "the worker's encoder never read a frame payload: " + (dispatchFailure == null ? "dispatch still running" : dispatchFailure.ToString()));
+
+                QueuedVideoHost next = RunNextTest(participants, first);
+                MonotonicCut heldCut = holding.HeldCut;
+                Assert.True(heldCut.Bound > TimeSpan.Zero && heldCut.Bound <= HeldReconciliationBudget, "the held read did not carry the dispatch's reconciliation cut: " + heldCut.Bound);
+                DateTime lapse = DateTime.UtcNow + HeldReconciliationBudget + TimeSpan.FromSeconds(10);
+                while (!heldCut.Lapsed(TimeProvider.System.GetElapsedTime(heldCut.EntryTimestamp)) && DateTime.UtcNow < lapse) Thread.Sleep(100);
+                Assert.True(heldCut.Lapsed(TimeProvider.System.GetElapsedTime(heldCut.EntryTimestamp)), "the held read's cut did not lapse within its own bound");
+
+                QueuedVideoHost reader = participants.NewHost("held-fresh-reader");
+                JobSummary processing = OnlyJob(reader, first.Binding);
+                Assert.Equal(JobDisposition.Processing, processing.Disposition);
+                Assert.Equal(AttemptState.Open, processing.Attempts.Latest.State);
+                Assert.Equal(1, processing.Attempts.AttemptsOpened);
+                AssertDurableInputs(reader, first.Binding, frames, original, processing);
+
+                holding.Release();
+                Assert.True(dispatching.Join(TimeSpan.FromSeconds(150)), "the worker's dispatch did not return after the hold was released");
+                Assert.False(holding.Expired, "the hold's own bound, not the case, released the encoder");
+                Assert.Null(dispatchFailure);
+                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.LastSweepPending == 0L, "the worker did not go idle: " + DispatchState(first, dispatched));
+                JobSummary completed = OnlyJob(first.Host, first.Binding);
+                Assert.True(completed.Disposition == JobDisposition.Completed, "the held video was not completed: " + DispatchState(first, dispatched));
+                Assert.Equal(1, completed.Attempts.AttemptsOpened);
+                MonotonicCut[] cuts = holding.Cuts();
+                Assert.Contains(cuts, cut => cut.Bound > TimeSpan.Zero && cut.EntryTimestamp != heldCut.EntryTimestamp);
+                PublicationAnswer published = BoundedCooperationReads.Publication(first.Host.Publication.Read,
+                    new ReadPublicationRequest(first.Binding, first.Host.PublicationWork, null, first.Host.Cut(TimeSpan.FromSeconds(30))));
+                Assert.Equal(PublicationReadStatus.Found, published.Status);
+                Assert.NotNull(completed.VerifiedOutput);
+                RecordEncoderOutcome(first.Host, first.Binding, completed.VerifiedOutput);
+                _output.WriteLine("held native read: payload reads " + cuts.Length + ", held cut " + heldCut.EntryTimestamp + "; " + DispatchState(first, dispatched));
+            }
+            catch (Exception failure) { primary = failure; }
+            if (holding != null) holding.Release();
+            bool joined = dispatching == null || (dispatching.ThreadState & ThreadState.Unstarted) != 0 || dispatching.Join(TimeSpan.FromSeconds(150));
+            if (!joined) primary = QueuedVideoParticipants.Combine(primary, new InvalidOperationException("the worker's dispatch thread did not join; its held read remains owned until that call ends"));
+            if (joined && holding != null)
+            {
+                try { holding.Dispose(); }
+                catch (Exception failure) { primary = QueuedVideoParticipants.Combine(primary, failure); }
+            }
+            Conclude(primary, participants);
+        }
+
+        // [Constraint] The reconciliation budget of the held-native case: long enough for one ordinary encode of the
+        //   first test's window on this host, short enough that the case's hold outlives it.
+        private static readonly TimeSpan HeldReconciliationBudget = TimeSpan.FromSeconds(15);
+
+        // [Constraint] Accepted work is durable while its video is pending or processing: the job a fresh host reads
+        //   keeps the same identity and the same inputs, and each input reads back byte-identical from disk.
+        private static void AssertDurableInputs(QueuedVideoHost reader, ExecutionBinding binding, JobFrame[] frames, byte[][] original, JobSummary job)
+        {
+            JobFrame[] kept = job.Windows.SelectMany(window => window.Frames).ToArray();
+            Assert.Equal(frames.Length, kept.Length);
+            for (int i = 0; i < frames.Length; i++)
+            {
+                AssertSameInput(frames[i].Item, kept[i].Item);
+                Assert.Equal(original[i], ReadInput(reader, binding, kept[i].Item));
+            }
+        }
 
         // [Constraint] What the worker left, for a failure message: how its dispatch ended and the first execution's
         //   job as the inventory holds it (disposition, pending reason, attempts, and the recorded failure of an
@@ -435,7 +546,12 @@ namespace Mega.Tests.CooperationGuarantees
 
         private static RunDispatchRequest DispatchRequest(QueuedVideoParticipants participants, ExecutionBinding kicked)
         {
-            return new RunDispatchRequest(participants.Storage, TimeSpan.FromMilliseconds(1500), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60), kicked);
+            return DispatchRequest(participants, kicked, TimeSpan.FromSeconds(60));
+        }
+
+        private static RunDispatchRequest DispatchRequest(QueuedVideoParticipants participants, ExecutionBinding kicked, TimeSpan reconciliationBudget)
+        {
+            return new RunDispatchRequest(participants.Storage, TimeSpan.FromMilliseconds(1500), TimeSpan.FromSeconds(10), reconciliationBudget, kicked);
         }
 
         // [Constraint] No browser runs, so no authored line does: this case stands in for the line owner's calls to

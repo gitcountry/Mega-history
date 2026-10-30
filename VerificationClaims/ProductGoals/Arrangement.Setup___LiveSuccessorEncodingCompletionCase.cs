@@ -297,6 +297,7 @@ namespace Mega.Tests.ProductGoals
         internal SuccessorRead ArmRead;
         internal SuccessorIndexRow HeldFrame;
         internal string HeldPayloadPath;
+        internal byte[] HeldFrameBytes;
         internal bool MarkerPublished;
         internal bool BreakObserved;
         internal long BreakWaitedMs = -1;
@@ -491,6 +492,17 @@ namespace Mega.Tests.ProductGoals
             _witness.HeldFrame = frame;
             _witness.HeldPayloadPath = payload;
             if (!File.Exists(payload)) { Refuse("the accepted frame's composed payload locator does not exist: " + payload); return false; }
+
+            // [Constraint] The frame's accepted bytes come through the shipping evidence read before the hold is
+            //   armed, so this read is never the break the observer waits for; the Fact judges the bytes.
+            string exported = _runner.NewFile("held-frame.jpg");
+            CommandRun export = ObserverRead("A held frame export", "--mega-review", "evidence", "--execution", _witness.VideoExecution.ExecutionId,
+                _witness.VideoExecution.ActivationId, "--item-id", frame.ItemId, "--inventory-revision", frame.InventoryRevision,
+                "--generation", frame.Generation, "--length", frame.Length, "--sha256", frame.Sha256, "--offset", "0",
+                "--max-bytes", frame.Length, "--out-file", exported);
+            if (export == null || !export.Launch.NormalCompletion || export.Launch.ExitCode != 0 || !File.Exists(exported))
+            { Refuse("A's held frame was not exported through the shipping evidence read: " + (export == null ? "course ended" : export.Describe())); return false; }
+            _witness.HeldFrameBytes = File.ReadAllBytes(exported);
 
             FileOpenOplock hold = FileOpenOplock.Open(payload);
             lock (_gate) _hold = hold;

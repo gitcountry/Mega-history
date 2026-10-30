@@ -259,6 +259,45 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(DecodedPlanesSetup.Chroma(choiceFrame, Width, Height, 0, 10, 150, 117, 118) < 120, "selection uncertainty does not invent a timing/membership band");
         }
 
+        // [Constraint] Independent union oracle on the real file: distinct windows w1 0.10..0.60 s (red at 0.10 s,
+        //   green at 0.50 s) and w2 0.25..0.50 s (blue at 0.30 s) decode to exactly four samples of 600, 200, 800 and
+        //   400 units at 4000 Hz from zero, 2000 units (0.5 s) in all, never 3000 (0.75 s, the per-window sum). The
+        //   centre of each decoded sample is red, red, blue, green (BT.601: red V near 240, blue U near 240, green U
+        //   and V near 90 and 80). These literals are written out, not derived from EncodeTimeline.
+        [Fact]
+        public void Union_DistinctOverlappingWindows_DecodeToHalfASecondOfFourSamples_NotThreeQuarters()
+        {
+            const int Width = 320, Height = 240;
+            EvidenceReference red = _setup.Image("union-red", Width, Height, Color.Red);
+            EvidenceReference blue = _setup.Image("union-blue", Width, Height, Color.Blue);
+            EvidenceReference green = _setup.Image("union-green", Width, Height, Color.Green);
+            JobWindow first = EncoderScratchSetup.Window("w1", 1000000, 6000000, EncoderScratchSetup.Frame(red, 1000000, false), EncoderScratchSetup.Frame(green, 5000000, false));
+            JobWindow second = EncoderScratchSetup.Window("w2", 2500000, 5000000, EncoderScratchSetup.Frame(blue, 3000000, false));
+            EncodeJob job = _setup.Job("union", new VideoSpecification(Width, Height, 4, 1500000, 50000000, 64, 64000000, 4), first, second);
+            Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
+            DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, 4, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Decoded, decoded.Status);
+            Assert.Equal(4, decoded.DecodedFrames);
+            Assert.Equal(4000, decoded.TimescaleHz);
+            Assert.Equal(new long[] { 0, 600, 800, 1600 }, decoded.Samples.Select(s => s.Presentation).ToArray());
+            Assert.Equal(new long[] { 600, 200, 800, 400 }, decoded.Samples.Select(s => s.Duration).ToArray());
+            Assert.Equal(2000, decoded.Samples.Sum(s => s.Duration));
+
+            System.Collections.Generic.List<byte[]> frames = DecodedPlanesSetup.Frames(job.ScratchLocator, Width, Height, 5);
+            Assert.Equal(4, frames.Count);
+            string[] expected = { "red", "red", "blue", "green" };
+            for (int i = 0; i < frames.Count; i++)
+            {
+                double u = DecodedPlanesSetup.Chroma(frames[i], Width, Height, 0, 60, 100, 50, 70);
+                double v = DecodedPlanesSetup.Chroma(frames[i], Width, Height, 1, 60, 100, 50, 70);
+                string seen = "sample " + i + " expected " + expected[i] + ": centreU=" + u + " centreV=" + v;
+                _output.WriteLine(seen);
+                if (expected[i] == "red") Assert.True(v > 180 && u < 120, seen);
+                else if (expected[i] == "blue") Assert.True(u > 180 && v < 128, seen);
+                else Assert.True(u < 110 && v < 110, seen);
+            }
+        }
+
         [Fact]
         public void Encode_RealJpegFramesHeldAndGap_FinalizesAndDecodesBack_EveryReadUsesTheJobsBindingAndItems()
         {

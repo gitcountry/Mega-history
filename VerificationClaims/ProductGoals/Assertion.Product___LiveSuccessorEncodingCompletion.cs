@@ -92,6 +92,7 @@ namespace Mega.Tests.ProductGoals
 
                 AssertCleanPage(witness.ArmRead);
                 Assert.True(witness.HeldFrame != null && witness.HeldFrame.IsVideoInputUse, witness.Describe());
+                AssertCapturedAtTheFrozenQuality(witness.HeldFrame, witness.HeldFrameBytes);
                 Assert.True(witness.MarkerPublished && !string.IsNullOrEmpty(witness.HeldPayloadPath), witness.Describe());
                 Assert.True(witness.BreakObserved, witness.Describe());
 
@@ -213,6 +214,66 @@ namespace Mega.Tests.ProductGoals
         private static void AssertCleanPage(SuccessorRead read)
         {
             Assert.True(read != null && read.CleanPage, read == null ? "a required read was never taken" : read.Describe());
+        }
+
+        // [Constraint] Nondefault JPEG quality reaches the real frame request: the settings' frozen jpeg-quality (not
+        //   60) must equal the quality whose standard IJG luminance table (Annex K, scaled as libjpeg's
+        //   jpeg_set_quality with baseline clamping) Chrome's encoder wrote into A's accepted frame, and 60's table must
+        //   differ. That Chrome encodes screencast frames with libjpeg's standard scaled tables is the provider
+        //   observation this relies on; the table is computed here, never read from the subject.
+        private static void AssertCapturedAtTheFrozenQuality(SuccessorIndexRow frame, byte[] bytes)
+        {
+            string setting = StockRunnerCase.EvidenceSettings.Single(line => line.StartsWith("jpeg-quality=", StringComparison.Ordinal));
+            int quality = int.Parse(setting.Substring("jpeg-quality=".Length), CultureInfo.InvariantCulture);
+            Assert.NotEqual(60, quality);
+            Assert.True(bytes != null, "A's held frame bytes were not exported");
+            Assert.Equal(long.Parse(frame.Length, CultureInfo.InvariantCulture), bytes.LongLength);
+            Assert.Equal(frame.Sha256, LiveSuccessorEncodingCompletionCase.Sha256Hex(bytes), StringComparer.OrdinalIgnoreCase);
+            int[] written = LuminanceTable(bytes);
+            Assert.Equal(ScaledLuminance(quality), written);
+            Assert.NotEqual(ScaledLuminance(60), written);
+        }
+
+        // [Constraint] The DQT table with destination 0, in its stored (zigzag) order; 8- or 16-bit precision.
+        private static int[] LuminanceTable(byte[] jpeg)
+        {
+            Assert.True(jpeg.Length > 4 && jpeg[0] == 0xFF && jpeg[1] == 0xD8, "not a JPEG stream");
+            int at = 2;
+            while (at + 4 <= jpeg.Length && jpeg[at] == 0xFF)
+            {
+                int marker = jpeg[at + 1], length = (jpeg[at + 2] << 8) | jpeg[at + 3];
+                if (marker == 0xDA || length < 2) break;
+                if (marker == 0xDB)
+                {
+                    int table = at + 4, end = at + 2 + length;
+                    while (table < end)
+                    {
+                        int precision = jpeg[table] >> 4, destination = jpeg[table] & 0x0F, width = precision == 0 ? 1 : 2;
+                        Assert.True(table + 1 + 64 * width <= end, "a truncated DQT table");
+                        var values = new int[64];
+                        for (int i = 0; i < 64; i++)
+                            values[i] = width == 1 ? jpeg[table + 1 + i] : (jpeg[table + 1 + 2 * i] << 8) | jpeg[table + 2 + 2 * i];
+                        if (destination == 0) return values;
+                        table += 1 + 64 * width;
+                    }
+                }
+                at += 2 + length;
+            }
+            throw new InvalidOperationException("the JPEG has no luminance quantization table before its scan");
+        }
+
+        // [Constraint] ITU-T T.81 Annex K.1 luminance table in zigzag order, scaled by quality q as IJG libjpeg does:
+        //   scale = q < 50 ? 5000 / q : 200 - 2q; value = (base * scale + 50) / 100 clamped to 1..255.
+        private static readonly int[] AnnexKLuminanceZigzag =
+        {
+            16, 11, 12, 14, 12, 10, 16, 14, 13, 14, 18, 17, 16, 19, 24, 40, 26, 24, 22, 22, 24, 49, 35, 37, 29, 40, 58, 51, 61, 60, 57, 51,
+            56, 55, 64, 72, 92, 78, 64, 68, 87, 69, 55, 56, 80, 109, 81, 87, 95, 98, 103, 104, 103, 62, 77, 113, 121, 112, 100, 120, 92, 101, 103, 99,
+        };
+
+        private static int[] ScaledLuminance(int quality)
+        {
+            int scale = quality < 50 ? 5000 / quality : 200 - 2 * quality;
+            return AnnexKLuminanceZigzag.Select(value => Math.Min(255, Math.Max(1, (value * scale + 50) / 100))).ToArray();
         }
 
         private static string Execution(string answer)

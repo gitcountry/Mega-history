@@ -1293,5 +1293,73 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.False(File.Exists(parts.Locator(job)));
             }
         }
+
+        // [Constraint] Native: the producer's own cut lapses while the real encoder's owner-thread payload read is held
+        //   (the held read stands in for a native call outliving its caller; MediaFoundationEncoderUnitTest owns the
+        //   mechanism-level proof). ProcessVideo answers Expired with the one Processing commit, the slot and the
+        //   exclusion kept and nothing else recorded; another job is Busy (EncoderBusy) without a read, commit or
+        //   exclusion. After release the same job's next call resumes the same attempt: it opens no second Processing,
+        //   consumes the retained late slice, reads afresh under its own cut, decodes back Matching, hands over and
+        //   removes its scratch; the other job then completes.
+        [Fact]
+        public void RealEncoder_ProducerCutLapsesDuringAHeldNativeRead_TheSameAttemptResumesAndCompletes_OthersWait()
+        {
+            using (var scratch = new EncoderScratchSetup())
+            {
+                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, Path.Combine(scratch.Root, "scratch"), null, scratch.Memory);
+                var grant = new WriterGrant(scratch.Binding, "holder", 1, "fence", GrantPurpose.Live);
+                EvidenceReference held = scratch.Image("held", 320, 200, Color.Orange);
+                EvidenceReference later = scratch.Image("later", 320, 200, Color.Purple);
+                JobRef job = new JobRef(EncoderScratchSetup.Execution, "acting-job", "trigger-acting", 7);
+                JobRef other = new JobRef(EncoderScratchSetup.Execution, "waiting-job", "trigger-waiting", 7);
+                parts.Accept(job, windows: ImmutableArray.Create(EncoderScratchSetup.Window("w", 0, 5000000,
+                    EncoderScratchSetup.Frame(held, 0, false), EncoderScratchSetup.Frame(later, 2500000, false))));
+                Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None).Pending);
+
+                scratch.Evidence.Hold("held");
+                int acquired = parts.Admission.Acquired().Length, released = parts.Admission.Released().Length;
+                var lapsing = new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(5)));
+                VideoProcessingAnswer lapsed = parts.Attempt.ProcessVideo(lapsing, None);
+                Assert.True(scratch.Evidence.WaitHolding(TimeSpan.FromSeconds(10)), "the held frame read never started; the call answered " + lapsed.Status);
+                Assert.Equal(VideoProcessingStatus.Expired, lapsed.Status);
+                PayloadRequest heldRead = Assert.Single(scratch.Evidence.Requests());
+                Assert.Equal("held", heldRead.Item.ItemId);
+                Assert.Equal(lapsing.Cut, heldRead.Cut);
+                ProgressRequest processing = Assert.Single(parts.Jobs.Requests());
+                Assert.Equal(ProgressKind.Processing, processing.Kind);
+                Assert.Equal(acquired + 1, parts.Admission.Acquired().Length);
+                Assert.Equal(released, parts.Admission.Released().Length);
+
+                parts.Accept(other);
+                VideoProcessingAnswer busy = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, other, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(5))), None);
+                Assert.Equal(VideoProcessingStatus.Busy, busy.Status);
+                Assert.Equal(PendingReason.EncoderBusy, busy.Pending);
+                Assert.Single(parts.Jobs.Requests());
+                Assert.Equal(acquired + 1, parts.Admission.Acquired().Length);
+
+                scratch.Evidence.Release();
+                var resuming = new ProcessVideoRequest(grant, job, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60)));
+                VideoProcessingAnswer done = parts.Attempt.ProcessVideo(resuming, None);
+                ProgressRequest[] records = parts.Jobs.Requests();
+                _output.WriteLine("resumed " + done.Status + "/" + done.Pending + " records " + string.Join(",", records.Select(r => r.Kind)) +
+                    " reads " + scratch.Evidence.Requests().Length + " running decisions " + parts.Admission.Inputs().Count(d => d.Running));
+                Assert.True(VideoProcessingStatus.Completed == done.Status, "answered " + done.Status + " " + done.Pending + ": " + done.IrrecoverableReason);
+                Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Completed }, records.Select(r => r.Kind).ToArray());
+                Assert.Equal(parts.Locator(job), records[1].Candidate.ScratchLocator);
+                Assert.True(records[1].Candidate.Binding.Length > 0);
+                PayloadRequest[] fresh = scratch.Evidence.Requests().Skip(1).ToArray();
+                Assert.Contains(fresh, read => read.Item.ItemId == "later");
+                Assert.All(fresh, read => Assert.Equal(resuming.Cut, read.Cut));
+                Assert.Equal(acquired + 1, parts.Admission.Acquired().Length);
+                Assert.Equal(released + 1, parts.Admission.Released().Length);
+                Assert.Equal(CleanupOutcome.Removed, done.Scratch);
+                Assert.False(File.Exists(parts.Locator(job)));
+
+                VideoProcessingAnswer next = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, other, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None);
+                if (next.Status == VideoProcessingStatus.Pending && next.Pending == PendingReason.NotStarted)
+                    next = parts.Attempt.ProcessVideo(new ProcessVideoRequest(grant, other, EncoderScratchSetup.Cut(TimeSpan.FromSeconds(60))), None);
+                Assert.True(VideoProcessingStatus.Completed == next.Status, "the waiting job answered " + next.Status + " " + next.Pending);
+            }
+        }
     }
 }

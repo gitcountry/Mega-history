@@ -50,15 +50,21 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "empty", 100, 900), B(1, "instant", 900, 950), B(2, "beyond", 950, 1000), G(2, "beyond", 1000, 1500));
         }
 
+        // [Constraint] Distinct windows 100..600 and 250..500 represent their union once: 500 units, not 750. A
+        //   duplicate WindowId is a separate invalid input refused at acceptance (Decides_VideoJobTransitions), never
+        //   part of this overlap oracle.
         [Fact]
-        public void Represented_DuplicateAndOverlappingWindows_KeepAllContributors_WhileElapsedTimeIsShownOnce()
+        public void Represented_DistinctOverlappingWindows_KeepAllContributors_WhileElapsedTimeIsShownOnce()
         {
             JobWindow first = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
-            JobWindow again = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
             JobWindow overlapping = Window("w2", 250, 500, Frame(100, false), Frame(300, false));
-            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(first, again, overlapping)),
-                F(1, "w1", 0, 100, 250, false), F(2, "w2", 0, 250, 300, false),
-                F(2, "w2", 1, 300, 500, false), F(1, "w1", 1, 500, 600, false));
+            ImmutableArray<TimelineInterval> actual = EncodeTimeline.Represented(ImmutableArray.Create(first, overlapping));
+            AssertIntervals(actual,
+                F(0, "w1", 0, 100, 250, false), F(1, "w2", 0, 250, 300, false),
+                F(1, "w2", 1, 300, 500, false), F(0, "w1", 1, 500, 600, false));
+            long total = 0;
+            foreach (TimelineInterval interval in actual) total += interval.End - interval.Start;
+            Assert.Equal(500, total);
         }
 
         // [Constraint] Literal coordinate-union rows: every requested membership boundary remains, footage is

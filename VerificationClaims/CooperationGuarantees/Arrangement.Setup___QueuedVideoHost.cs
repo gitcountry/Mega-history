@@ -30,7 +30,8 @@ namespace Mega.Tests.CooperationGuarantees
     //   runs), its frame stream is ScriptedFrameSource, and the obligations offer the live control receives carries a
     //   RecordingWorkKick in place of the shipping kick, so no worker process is launched; the shipping worker is
     //   replaced by an in-process call of the real RunDispatch on another QueuedVideoHost. A case may wrap the
-    //   video-job port the encoder receives (HoldingVideoJobs); every other owner receives the real inventory.
+    //   video-job port (HoldingVideoJobs) or the evidence read (HoldingPayloadRead) the video box receives; every
+    //   other owner receives the real inventory.
     //   Construction acquires nothing; Cleanup returns every failure for the assertion to combine with its primary
     //   failure.
     internal sealed class QueuedVideoHost
@@ -72,7 +73,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal RecordingScriptStop Stop { get; private set; }
         internal IRunControl Run { get; private set; }
 
-        internal void Compose(Func<IVideoJobs, IVideoJobs> encoderJobsView)
+        internal void Compose(Func<IVideoJobs, IVideoJobs> encoderJobsView, Func<IEvidenceRead, IEvidenceRead> encoderReadView)
         {
             TimeProvider time = TimeProvider.System;
             Owned = OwnedProcessesBox.Create(new OwnedProcessesOptions(time, null));
@@ -96,7 +97,8 @@ namespace Mega.Tests.CooperationGuarantees
             Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(_participants.VideoScratch, _participants.VideoExclusion, time,
                 new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 64),
                 new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024),
-                _historyReadLimits, _inventoryReadLimits, _encoderMemory), encoderJobsView == null ? Inventory.Jobs : encoderJobsView(Inventory.Jobs), Inventory.Read, Record.Read, Host, Owned.Read);
+                _historyReadLimits, _inventoryReadLimits, _encoderMemory), encoderJobsView == null ? Inventory.Jobs : encoderJobsView(Inventory.Jobs),
+                encoderReadView == null ? Inventory.Read : encoderReadView(Inventory.Read), Record.Read, Host, Owned.Read);
             ExecutionObligationsOffer shipping = ExecutionObligationsBox.Create(new ExecutionObligationsOptions(new WorkerLaunchTerms(TimeSpan.FromSeconds(5)), _participants.DispatchExclusion, time,
                 new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16),
                 new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), PublicationWork, 2, 4),
