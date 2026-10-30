@@ -104,7 +104,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             var o = new ControlledOwnedProcesses();
             var pin = new HeldCall();
-            o.Host.OnPin = (pid, cut, token) => pin.Hold(ScriptedProcessHost.Process(pid));
+            o.Host.OnPin = (pid, cut, token) => pin.Hold(ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid)));
             var caller = new Caller<RegisterResult>(() => o.Unbounded.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None));
             caller.Start();
 
@@ -165,7 +165,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             var o = new ControlledOwnedProcesses();
             var taking = new TakenAfterReady(o.Clock);
-            o.Host.OnPin = (pid, cut, token) => taking.Before(ScriptedProcessHost.Process(pid));
+            o.Host.OnPin = (pid, cut, token) => taking.Before(ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid)));
 
             RegisterResult expired = taking.Take(() => o.Unbounded.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None), o.Lapse);
 
@@ -287,7 +287,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         {
             var o = new ControlledOwnedProcesses();
             var pin = new HeldCall();
-            o.Host.OnPin = (pid, cut, token) => pin.Hold(ScriptedProcessHost.Process(pid));
+            o.Host.OnPin = (pid, cut, token) => pin.Hold(ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid)));
             var caller = new Caller<RegisterResult>(() => o.Unbounded.Register(o.Register(77, ScriptedProcessHost.StartOf, o.Cut()), CancellationToken.None));
             caller.Start();
             Assert.True(pin.AwaitEntered());
@@ -349,7 +349,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             var register = new ControlledOwnedProcesses();
             var pin = new HeldCall();
-            register.Host.OnPin = (pid, cut, token) => pin.Hold(ScriptedProcessHost.Process(pid));
+            register.Host.OnPin = (pid, cut, token) => pin.Hold(ScriptedProcessHost.Pinned(ScriptedProcessHost.Process(pid)));
             RegisterResult registerExpired = LapsedThenRetired(register, pin, () => register.Unbounded.Register(register.Register(77, ScriptedProcessHost.StartOf, register.Cut()), CancellationToken.None));
 
             var independent = new ControlledOwnedProcesses(ControlledOwnedProcesses.Image);

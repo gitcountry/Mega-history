@@ -1,5 +1,6 @@
-// ◆ Pure translation between the lifecycle's collaborators and its own record: fact values and identities,
-//   observations from frozen readings, the frozen policy, trigger classes, stop standings and release blockers.
+// ◆ Pure translation between the lifecycle's collaborators and its own record: the effective lifecycle settings
+//   (REQ-020/021 defaults and ranges), fact values and identities, observations from frozen readings, the frozen
+//   policy, trigger classes, stop standings and release blockers.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -120,6 +121,37 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return received.ReceiptTick <= receipt.ReceiptTick;
         }
 
+        // [Constraint] REQ-021: the whole-execution production default is exactly 20 minutes, with accepted overrides
+        //   from 20 seconds through 20 minutes inclusive.
+        private const long DefaultExecutionTicks = 20 * 60 * TimeSpan.TicksPerSecond;
+        private const long ShortestExecutionTicks = 20 * TimeSpan.TicksPerSecond;
+        private const long LongestExecutionTicks = DefaultExecutionTicks;
+        // [Constraint] REQ-020: the continuation counter's global default soft maximum is 4; a per-execution override
+        //   is an integer from 0 through 4.
+        private const int DefaultSoftFailureMaximum = 4;
+        private const int LargestSoftFailureMaximum = 4;
+
+        // [Constraint] the activation's effective lifecycle settings, the only values the lifecycle stamps, compares
+        //   and freezes: a value not overridden is the default above and the request's carried value is ignored; an
+        //   overridden value is taken exactly when inside its range. Null when any override is outside its range
+        //   (never clamped), so the caller refuses the request.
+        internal static LifecycleSettings Settings(RunActivationRequest request)
+        {
+            TimeSpan duration = TimeSpan.FromTicks(DefaultExecutionTicks);
+            if (request.DurationOverridden)
+            {
+                if (request.Duration.Ticks < ShortestExecutionTicks || request.Duration.Ticks > LongestExecutionTicks) return null;
+                duration = request.Duration;
+            }
+            int softMaximum = DefaultSoftFailureMaximum;
+            if (request.SoftMaximumOverridden)
+            {
+                if (request.SoftMaximum < 0 || request.SoftMaximum > LargestSoftFailureMaximum) return null;
+                softMaximum = request.SoftMaximum;
+            }
+            return new LifecycleSettings(duration, request.DurationOverridden, softMaximum, request.SoftMaximumOverridden);
+        }
+
         // [Constraint] the resolution exactly as ResolvePolicy answered it; Expired and Cancelled are no resolution
         //   and are never frozen (the caller answers them).
         internal static FrozenPolicyResolution Frozen(PolicyResolutionResult result)
@@ -177,20 +209,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        // [Constraint] the ending class (ExecutionLifecycle step 3) of the command a terminal's basis names, from
-        //   IOutcomeRules.OnResult's offered election rule: a Blocking or Neutral failure elects at once
-        //   (BlockingFailure); a ContinuationPermitted one elects only as the failure over the frozen maximum
-        //   (ContinuationThreshold). No owner offers this derivation for RetireCaptureRequest (Raised).
+        // [Constraint] the TerminalClass (ExecutionLifecycle step 3, which owns the mapping under Root's TerminalClass
+        //   ruling) of the committed command an elected terminal's selected basis names: a translation of established
+        //   record facts, never a fresh classification or election, and not EI's own trigger classification. A command
+        //   classified ContinuationPermitted gives ContinuationThreshold; any other electing command (Blocking or
+        //   Neutral) gives BlockingFailure; no command, no class.
         internal static TriggerClass? CommandClass(CommandFact command)
         {
             if (command == null || command.Admission == null) return null;
             return command.Admission.Classification == EffectiveClassification.ContinuationPermitted ? TriggerClass.ContinuationThreshold : TriggerClass.BlockingFailure;
         }
 
-        // [Constraint] the ending class of the lifecycle fact a terminal's basis names, from IOutcomeRules'
-        //   offered election rules: a Deadline is ExecutionTimeout; an electing boundary observation (an established
-        //   necessary loss of a required boundary, or a recovery's LiveAuthorityEnded) is InterruptionOrBoundaryLoss;
-        //   NormalEnd and every other fact give none.
+        // [Constraint] the TerminalClass of the lifecycle fact an elected terminal's selected basis names (the same
+        //   step 3 translation): a Deadline gives ExecutionTimeout; an electing required-boundary or loss observation
+        //   (an established necessary loss of a required boundary, or a recovery's LiveAuthorityEnded) gives
+        //   InterruptionOrBoundaryLoss; NormalEnd and every other fact give none.
         internal static TriggerClass? LifecycleClass(LifecycleFact fact)
         {
             if (fact == null) return null;

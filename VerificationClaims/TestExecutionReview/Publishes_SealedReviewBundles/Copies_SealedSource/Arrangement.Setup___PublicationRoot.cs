@@ -1,0 +1,37 @@
+// ◆ One case's own publication root: a fresh directory under the run's temporary path, removed when the case ends.
+using System;
+using System.IO;
+
+namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
+{
+    internal sealed class PublicationRoot : IDisposable
+    {
+        internal PublicationRoot()
+        {
+            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ssc-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path);
+        }
+
+        internal string Path { get; }
+
+        internal string Namespace(string key)
+        {
+            return System.IO.Path.Combine(Path, key);
+        }
+
+        // [Constraint] every entry beneath the root, as root-relative paths with '/' separators, sorted ordinally.
+        internal string[] Entries()
+        {
+            string[] all = Directory.GetFileSystemEntries(Path, "*", SearchOption.AllDirectories);
+            var relative = new string[all.Length];
+            for (int i = 0; i < all.Length; i++) relative[i] = all[i].Substring(Path.Length + 1).Replace(System.IO.Path.DirectorySeparatorChar, '/');
+            Array.Sort(relative, StringComparer.Ordinal);
+            return relative;
+        }
+
+        public void Dispose()
+        {
+            if (Directory.Exists(Path)) Directory.Delete(Path, true);
+        }
+    }
+}

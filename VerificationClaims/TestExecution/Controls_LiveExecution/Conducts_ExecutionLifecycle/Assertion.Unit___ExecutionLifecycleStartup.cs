@@ -370,6 +370,333 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        // [Constraint] The fixture's gate case (Root's binding-before-acquisition ruling): an answer the predecessor
+        //   read gives before anything is acquired names no binding and no Policy, so a gate holding the unsettled
+        //   predecessor is never replaced by an execution that was never acquired: PredecessorUnsettled, the read's
+        //   Expired and Cancelled, and an unreleased predecessor with no identity (Refused(Invalid)). Neighbour: once
+        //   the read answers Settled, the host acquires once and answers Activated with the exact binding.
+        [Fact]
+        public void Activate_PredecessorReadAnswers_NameNoBindingBeforeAnyAcquisition_AndTheSettledNeighbourActivates()
+        {
+            using (var unsettled = new LifecycleRig())
+            using (var expired = new LifecycleRig())
+            using (var cancelled = new LifecycleRig())
+            using (var invalid = new LifecycleRig())
+            {
+                RunnerPredecessor predecessor = NamedPredecessor();
+                unsettled.Obligations.QueueSettlement(SettlementStatus.Owed);
+                expired.Obligations.QueueSettlement(SettlementStatus.Expired);
+                cancelled.Obligations.QueueSettlement(SettlementStatus.Cancelled);
+                var unknown = new RunnerPredecessor(PredecessorStanding.Unreleased, null, null, null, false, null);
+
+                RunActivationAnswer early = unsettled.Run.Activate(unsettled.Activation(predecessor), unsettled.Stop, CancellationToken.None);
+                RunActivationAnswer lapsed = expired.Run.Activate(expired.Activation(predecessor), expired.Stop, CancellationToken.None);
+                RunActivationAnswer withdrawn = cancelled.Run.Activate(cancelled.Activation(predecessor), cancelled.Stop, CancellationToken.None);
+                RunActivationAnswer refused = invalid.Run.Activate(invalid.Activation(unknown), invalid.Stop, CancellationToken.None);
+                int acquiresBefore = unsettled.Authority.AcquireRequests.Length;
+                RunActivationAnswer passed = unsettled.Run.Activate(unsettled.Activation(predecessor), unsettled.Stop, CancellationToken.None);
+
+                AssertNoBinding(early, RunActivationStatus.PredecessorUnsettled);
+                AssertNoBinding(lapsed, RunActivationStatus.Expired);
+                AssertNoBinding(withdrawn, RunActivationStatus.Cancelled);
+                AssertNoBinding(refused, RunActivationStatus.Refused);
+                Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
+                Assert.Equal(0, acquiresBefore);
+                Assert.Empty(expired.Authority.AcquireRequests);
+                Assert.Empty(cancelled.Authority.AcquireRequests);
+                Assert.Empty(invalid.Authority.AcquireRequests);
+                Assert.Equal(RunActivationStatus.Activated, passed.Status);
+                AssertNamesThisInvocation(passed);
+                Assert.Equal(FrozenPolicyKind.NoConfiguredCoverage, passed.Policy);
+                AssertNamesThisInvocation(Assert.Single(unsettled.Authority.AcquireRequests).Binding);
+            }
+        }
+
+        // [Constraint] The acquisition-attempt fact is published before Acquire is crossed: a no-slot Activate of the
+        //   same invocation while the predecessor read runs answers Uncertain with no binding (nothing can have been
+        //   acquired yet), and while Acquire is in flight Uncertain naming the binding (its effect may already have
+        //   happened) with no Policy yet. A conflicting invocation answers with no binding at either point, and is
+        //   Refused(Conflict) once this invocation's acquisition began; its runner-loss report is then Ignored and the
+        //   holder still completes Activated.
+        [Fact]
+        public void Activate_NoSlotReply_NamesTheBindingOnlyOnceAcquireMayHaveBegun_NeverForAConflictingInvocation()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                RunnerPredecessor predecessor = NamedPredecessor();
+                Hold read = rig.NewHold("settlement");
+                Hold acquire = rig.NewHold("acquire");
+                rig.Obligations.SettlementHold = read;
+                rig.Authority.AcquireHold = acquire;
+                RunActivationAnswer first = null;
+                CaseThread holder = rig.Start(() => first = rig.Run.Activate(rig.Activation(predecessor), rig.Stop, CancellationToken.None));
+                Assert.True(read.AwaitEntered());
+
+                RunActivationAnswer beforeAcquire = rig.Watched(() => rig.Run.Activate(rig.Activation(predecessor), rig.Stop, CancellationToken.None));
+                RunActivationAnswer otherBefore = rig.Watched(() => rig.Run.Activate(OtherInvocation(rig), rig.Stop, CancellationToken.None));
+                read.Release();
+                Assert.True(acquire.AwaitEntered());
+                RunActivationAnswer inFlight = rig.Watched(() => rig.Run.Activate(rig.Activation(predecessor), rig.Stop, CancellationToken.None));
+                RunActivationAnswer otherInFlight = rig.Watched(() => rig.Run.Activate(OtherInvocation(rig), rig.Stop, CancellationToken.None));
+                var loss = new BoundaryObservationRequest("invocation-2", null, BoundaryKind.Runner, BoundaryObservationKind.Disconnected, LifecycleRig.Runner(), rig.Observed());
+                ObservationAnswer otherLoss = rig.Watched(() => rig.Run.ObserveBoundary(loss, CancellationToken.None));
+                acquire.Release();
+                Assert.True(holder.Join(LifecycleRig.Watchdog));
+
+                AssertNoBinding(beforeAcquire, RunActivationStatus.Uncertain);
+                AssertNoBinding(otherBefore, RunActivationStatus.Uncertain);
+                Assert.Equal(RunActivationStatus.Uncertain, inFlight.Status);
+                AssertNamesThisInvocation(inFlight);
+                Assert.Null(inFlight.Policy);
+                AssertNoBinding(otherInFlight, RunActivationStatus.Refused);
+                Assert.Equal(RefusalExplanation.Conflict, otherInFlight.Refusal);
+                Assert.Equal(ObservationAnswer.Ignored, otherLoss);
+                Assert.Equal(RunActivationStatus.Activated, first.Status);
+                AssertNamesThisInvocation(first);
+                Assert.Single(rig.Authority.AcquireRequests);
+                Assert.Single(rig.Obligations.SettlementRequests);
+            }
+        }
+
+        // [Constraint] Reply fields come from one matching-invocation view: while S3 is held after a Resolved policy
+        //   was frozen, a no-slot Activate of the same invocation answers Uncertain with the binding and that Policy,
+        //   and a conflicting invocation Refused(Conflict) with neither; after completion the same invocation's retry
+        //   is Existing with both, and a conflicting invocation that takes the free slot is still Refused(Conflict)
+        //   with neither and acquires nothing.
+        [Fact]
+        public void Activate_ConflictingInvocation_NeverReceivesThisHostsBindingOrPolicy_WhileTheMatchingOneKeepsBoth()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Policy.Queue(ScriptedPolicy.Resolved());
+                Hold activate = rig.NewHold("activate");
+                rig.Record.ActivateHold = activate;
+                RunActivationAnswer first = null;
+                CaseThread holder = rig.Start(() => first = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None));
+                Assert.True(activate.AwaitEntered());
+
+                RunActivationAnswer matching = rig.Watched(() => rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None));
+                RunActivationAnswer conflicting = rig.Watched(() => rig.Run.Activate(OtherInvocation(rig), rig.Stop, CancellationToken.None));
+                activate.Release();
+                Assert.True(holder.Join(LifecycleRig.Watchdog));
+                RunActivationAnswer retried = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+                RunActivationAnswer conflictAfter = rig.Run.Activate(OtherInvocation(rig), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Uncertain, matching.Status);
+                AssertNamesThisInvocation(matching);
+                Assert.Equal(FrozenPolicyKind.Resolved, matching.Policy);
+                AssertNoBinding(conflicting, RunActivationStatus.Refused);
+                Assert.Equal(RefusalExplanation.Conflict, conflicting.Refusal);
+                Assert.Equal(RunActivationStatus.Activated, first.Status);
+                Assert.Equal(RunActivationStatus.Existing, retried.Status);
+                AssertNamesThisInvocation(retried);
+                Assert.Equal(FrozenPolicyKind.Resolved, retried.Policy);
+                AssertNoBinding(conflictAfter, RunActivationStatus.Refused);
+                Assert.Equal(RefusalExplanation.Conflict, conflictAfter.Refusal);
+                AssertNamesThisInvocation(Assert.Single(rig.Authority.AcquireRequests).Binding);
+            }
+        }
+
+        // [Constraint] Once Acquire was crossed, its unknown or refused answers keep the binding with no Policy (the
+        //   acquisition may have taken effect; a Busy writer may hold this execution): Expired, Cancelled, Unavailable,
+        //   and Busy as Refused. The earlier acquisition is not undone by a later answer of the same invocation:
+        //   retries whose predecessor read answers Expired, then Unavailable (PredecessorUnsettled), still name it and
+        //   acquire nothing. An Uncertain S3 keeps the binding and the held Policy.
+        [Fact]
+        public void Activate_AnswersAfterAcquireWasCrossed_KeepTheBinding_AnUnknownAcquireAndALaterPredecessorReadIncluded()
+        {
+            using (var expired = new LifecycleRig())
+            using (var cancelled = new LifecycleRig())
+            using (var unavailable = new LifecycleRig())
+            using (var busy = new LifecycleRig())
+            using (var uncertain = new LifecycleRig())
+            {
+                RunnerPredecessor predecessor = NamedPredecessor();
+                expired.Obligations.QueueSettlement(SettlementStatus.Settled, SettlementStatus.Expired, SettlementStatus.Unavailable);
+                expired.Authority.QueueAcquire(AcquireStatus.Expired);
+                cancelled.Authority.QueueAcquire(AcquireStatus.Cancelled);
+                unavailable.Authority.QueueAcquire(AcquireStatus.Unavailable);
+                busy.Authority.QueueAcquire(AcquireStatus.Busy);
+                uncertain.Policy.Queue(ScriptedPolicy.Resolved());
+                uncertain.Record.QueueActivate(ActivateStatus.Uncertain);
+
+                RunActivationAnswer unknown = expired.Run.Activate(expired.Activation(predecessor), expired.Stop, CancellationToken.None);
+                RunActivationAnswer reread = expired.Run.Activate(expired.Activation(predecessor), expired.Stop, CancellationToken.None);
+                RunActivationAnswer unsettled = expired.Run.Activate(expired.Activation(predecessor), expired.Stop, CancellationToken.None);
+                RunActivationAnswer withdrawn = cancelled.Run.Activate(cancelled.Activation(), cancelled.Stop, CancellationToken.None);
+                RunActivationAnswer unanswered = unavailable.Run.Activate(unavailable.Activation(), unavailable.Stop, CancellationToken.None);
+                RunActivationAnswer held = busy.Run.Activate(busy.Activation(), busy.Stop, CancellationToken.None);
+                RunActivationAnswer unsent = uncertain.Run.Activate(uncertain.Activation(), uncertain.Stop, CancellationToken.None);
+
+                AssertNamedWithoutPolicy(unknown, RunActivationStatus.Expired);
+                AssertNamedWithoutPolicy(reread, RunActivationStatus.Expired);
+                AssertNamedWithoutPolicy(unsettled, RunActivationStatus.PredecessorUnsettled);
+                Assert.Single(expired.Authority.AcquireRequests);
+                Assert.Equal(3, expired.Obligations.SettlementRequests.Length);
+                AssertNamedWithoutPolicy(withdrawn, RunActivationStatus.Cancelled);
+                AssertNamedWithoutPolicy(unanswered, RunActivationStatus.Unavailable);
+                AssertNamedWithoutPolicy(held, RunActivationStatus.Refused);
+                Assert.Equal(RunActivationStatus.Uncertain, unsent.Status);
+                AssertNamesThisInvocation(unsent);
+                Assert.Equal(FrozenPolicyKind.Resolved, unsent.Policy);
+            }
+        }
+
+        // [Constraint] D-RP-2: a request that overrides nothing, in the shape the fixture sends (Duration zero, soft
+        //   maximum 0, both not overridden), gets REQ-021's 20-minute default and REQ-020's default 4: the stamped
+        //   and armed deadline, the capture's execution cut and the frozen settings all carry them, and a retry of the
+        //   same shape agrees with the held inputs (Existing, not Conflict). A false flag's placeholder never wins and
+        //   is never range-checked: non-default placeholders in range (30 s, 2) and out of range (5 s, 9) still
+        //   activate with 20 minutes and 4.
+        [Fact]
+        public void Activate_WithoutOverrides_AppliesTheTwentyMinuteAndSoftMaximumFourDefaults_IgnoringTheCarriedValues()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                rig.Record.QueueActivate(ActivateStatus.Uncertain);
+                RunActivationRequest plain = Overrides(rig, false, TimeSpan.Zero, false, 0);
+
+                RunActivationAnswer uncertain = rig.Run.Activate(plain, rig.Stop, CancellationToken.None);
+                RunActivationAnswer existing = rig.Run.Activate(Overrides(rig, false, TimeSpan.Zero, false, 0), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Uncertain, uncertain.Status);
+                Assert.Equal(RunActivationStatus.Existing, existing.Status);
+                LifecycleSettings frozen = rig.Record.ActivateRequests[0].Settings;
+                Assert.Equal(TimeSpan.FromMinutes(20), frozen.ExecutionDuration);
+                Assert.False(frozen.DurationOverridden);
+                Assert.Equal(4, frozen.SoftFailureMaximum);
+                Assert.False(frozen.SoftFailureOverridden);
+                Assert.Equal(TimeSpan.FromMinutes(20), rig.Clock.Timer(0).Dues[0]);
+                Assert.Equal(TimeSpan.FromMinutes(20), Assert.Single(rig.Capture.StartRequests).ExecutionCut.Bound);
+                Assert.Single(rig.Authority.AcquireRequests);
+            }
+            foreach (var placeholder in new[] { Tuple.Create(TimeSpan.FromSeconds(30), 2), Tuple.Create(TimeSpan.FromSeconds(5), 9) })
+            {
+                using (var rig = new LifecycleRig())
+                {
+                    RunActivationAnswer activated = rig.Run.Activate(Overrides(rig, false, placeholder.Item1, false, placeholder.Item2), rig.Stop, CancellationToken.None);
+
+                    Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                    LifecycleSettings frozen = Assert.Single(rig.Record.ActivateRequests).Settings;
+                    Assert.Equal(TimeSpan.FromMinutes(20), frozen.ExecutionDuration);
+                    Assert.False(frozen.DurationOverridden);
+                    Assert.Equal(4, frozen.SoftFailureMaximum);
+                    Assert.False(frozen.SoftFailureOverridden);
+                    Assert.Equal(TimeSpan.FromMinutes(20), rig.Clock.Timer(0).Dues[0]);
+                }
+            }
+        }
+
+        // [Constraint] Overrides at both ends of their ranges are taken exactly and recorded as overridden: 20
+        //   seconds with soft maximum 0, and 20 minutes with soft maximum 4.
+        [Fact]
+        public void Activate_WithOverridesAtTheirRangeBounds_TakesThemExactly()
+        {
+            using (var shortest = new LifecycleRig())
+            using (var longest = new LifecycleRig())
+            {
+                RunActivationAnswer low = shortest.Run.Activate(Overrides(shortest, true, TimeSpan.FromSeconds(20), true, 0), shortest.Stop, CancellationToken.None);
+                RunActivationAnswer high = longest.Run.Activate(Overrides(longest, true, TimeSpan.FromMinutes(20), true, 4), longest.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Activated, low.Status);
+                LifecycleSettings lowSettings = Assert.Single(shortest.Record.ActivateRequests).Settings;
+                Assert.Equal(TimeSpan.FromSeconds(20), lowSettings.ExecutionDuration);
+                Assert.True(lowSettings.DurationOverridden);
+                Assert.Equal(0, lowSettings.SoftFailureMaximum);
+                Assert.True(lowSettings.SoftFailureOverridden);
+                Assert.Equal(TimeSpan.FromSeconds(20), shortest.Clock.Timer(0).Dues[0]);
+                Assert.Equal(RunActivationStatus.Activated, high.Status);
+                LifecycleSettings highSettings = Assert.Single(longest.Record.ActivateRequests).Settings;
+                Assert.Equal(TimeSpan.FromMinutes(20), highSettings.ExecutionDuration);
+                Assert.True(highSettings.DurationOverridden);
+                Assert.Equal(4, highSettings.SoftFailureMaximum);
+                Assert.True(highSettings.SoftFailureOverridden);
+            }
+        }
+
+        // [Constraint] An override outside its range is a visible refusal, never clamped: Refused(Invalid) with no
+        //   binding or Policy, before the predecessor read, Acquire or any timer; the refusal is the request's alone,
+        //   so the same host then activates a valid request.
+        [Fact]
+        public void Activate_WithAnOverrideOutOfRange_IsRefusedInvalid_BeforeAnythingIsAcquired()
+        {
+            var shapes = new[]
+            {
+                Tuple.Create(true, TimeSpan.FromSeconds(20) - TimeSpan.FromTicks(1), false, 0),
+                Tuple.Create(true, TimeSpan.FromMinutes(20) + TimeSpan.FromTicks(1), false, 0),
+                Tuple.Create(true, TimeSpan.Zero, false, 0),
+                Tuple.Create(true, TimeSpan.FromSeconds(-20), false, 0),
+                Tuple.Create(false, TimeSpan.Zero, true, -1),
+                Tuple.Create(false, TimeSpan.Zero, true, 5)
+            };
+            foreach (var shape in shapes)
+            {
+                using (var rig = new LifecycleRig())
+                {
+                    RunActivationAnswer refused = rig.Run.Activate(Overrides(rig, shape.Item1, shape.Item2, shape.Item3, shape.Item4, NamedPredecessor()), rig.Stop, CancellationToken.None);
+                    int reads = rig.Obligations.SettlementRequests.Length;
+                    int acquires = rig.Authority.AcquireRequests.Length;
+                    int timers = rig.Clock.Created;
+                    RunActivationAnswer valid = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                    AssertNoBinding(refused, RunActivationStatus.Refused);
+                    Assert.Equal(RefusalExplanation.Invalid, refused.Refusal);
+                    Assert.Equal(0, reads);
+                    Assert.Equal(0, acquires);
+                    Assert.Equal(0, timers);
+                    Assert.Equal(RunActivationStatus.Activated, valid.Status);
+                }
+            }
+        }
+
+        // [Constraint] an Activate of the rig's invocation with exactly these override flags and values.
+        private static RunActivationRequest Overrides(LifecycleRig rig, bool durationOverridden, TimeSpan duration, bool softOverridden, int soft, RunnerPredecessor predecessor = null)
+        {
+            return new RunActivationRequest(LifecycleRig.Invocation, new ExternalReferences("run-1", "test-1", "attempt-1"), durationOverridden, duration, softOverridden, soft, LifecycleRig.Runner(),
+                predecessor ?? new RunnerPredecessor(PredecessorStanding.None, null, null, null, false, null), rig.Cut());
+        }
+
+        // [Constraint] an unreleased predecessor named by its own binding, as the fixture's gate holds it.
+        private static RunnerPredecessor NamedPredecessor()
+        {
+            var earlier = new ExecutionBinding(ScriptedRecord.Root, "exec-invocation-0", "act-invocation-0");
+            return new RunnerPredecessor(PredecessorStanding.Unreleased, "invocation-0", earlier, "terminal-0", true, null);
+        }
+
+        // [Constraint] an Activate for another invocation than the rig's, on the same host.
+        private static RunActivationRequest OtherInvocation(LifecycleRig rig)
+        {
+            return new RunActivationRequest("invocation-2", new ExternalReferences("run-1", "test-2", "attempt-1"), false, LifecycleRig.Duration, false, 4, LifecycleRig.Runner(),
+                new RunnerPredecessor(PredecessorStanding.None, null, null, null, false, null), rig.Cut());
+        }
+
+        private static void AssertNoBinding(RunActivationAnswer answer, RunActivationStatus status)
+        {
+            Assert.Equal(status, answer.Status);
+            Assert.Null(answer.Binding);
+            Assert.Null(answer.Policy);
+        }
+
+        private static void AssertNamedWithoutPolicy(RunActivationAnswer answer, RunActivationStatus status)
+        {
+            Assert.Equal(status, answer.Status);
+            AssertNamesThisInvocation(answer);
+            Assert.Null(answer.Policy);
+        }
+
+        private static void AssertNamesThisInvocation(RunActivationAnswer answer)
+        {
+            AssertNamesThisInvocation(answer.Binding);
+        }
+
+        private static void AssertNamesThisInvocation(ExecutionBinding binding)
+        {
+            Assert.NotNull(binding);
+            Assert.Same(ScriptedRecord.Root, binding.Root);
+            Assert.Equal("exec-" + LifecycleRig.Invocation, binding.ExecutionId);
+            Assert.Equal("act-" + LifecycleRig.Invocation, binding.ActivationId);
+        }
+
         private static void AssertOrder(string[] journal, params string[] calls)
         {
             Assert.True(CallJournal.InOrder(journal, calls), string.Join(", ", calls) + " out of order in: " + string.Join(", ", journal));

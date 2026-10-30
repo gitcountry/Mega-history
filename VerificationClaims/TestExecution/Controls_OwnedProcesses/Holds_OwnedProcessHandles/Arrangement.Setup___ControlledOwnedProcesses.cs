@@ -53,7 +53,22 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
         internal LaunchRequest Launch(MonotonicCut cut)
         {
-            return new LaunchRequest(Scope, Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, cut);
+            return Launch(cut, ProcessContainment.None);
+        }
+
+        internal LaunchRequest Launch(MonotonicCut cut, ProcessContainment containment)
+        {
+            return new LaunchRequest(Scope, Image, ImmutableArray<string>.Empty, ImmutableArray<EnvironmentEntry>.Empty, StdioInheritance.Disabled, containment, cut);
+        }
+
+        internal LaunchResult LaunchContainedNow()
+        {
+            return Processes.Launch(Launch(Cut(), ProcessContainment.OwnedJob), CancellationToken.None);
+        }
+
+        internal ContainedMembersResult Observe()
+        {
+            return Processes.ObserveContainedMembers(Scope, Cut(), CancellationToken.None);
         }
 
         internal RegisterRequest Register(int pid, DateTimeOffset start, MonotonicCut cut)

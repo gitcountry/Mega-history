@@ -13,6 +13,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   Blocking); a result is Accepted with no terminal, continuing unless Stops says otherwise; an uncertainty
     //   and a lifecycle fact are Accepted; a read is Unavailable. A case replaces any answer. It never issues, so it
     //   holds no effect authorization. ResultHold, when set, is entered inside RecordCommandResult before it answers.
+    //   HonorsToken, when set, makes RecordCommandResult answer Cancelled for a token already cancelled (as the real
+    //   committer does) before any scripted answer.
     internal sealed class ScriptedRecord : IExecutionHistoryRecord, IExecutionRead
     {
         private readonly object _gate = new object();
@@ -29,6 +31,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal Func<LifecycleRequest, LifecycleAnswer> OnLifecycle;
         internal Func<ReadExecutionRequest, ReadExecutionResult> OnRead;
         internal Rendezvous ResultHold;
+        internal bool HonorsToken;
         private readonly Dictionary<string, EffectiveClassification> _classifications = new Dictionary<string, EffectiveClassification>();
 
         internal ScriptedRecord(CallLog log)
@@ -60,6 +63,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             lock (_gate) Results.Add(request);
             _log.Add("record:result");
             if (ResultHold != null) ResultHold.Enter();
+            if (HonorsToken && cancellation.IsCancellationRequested) return Status(ResultStatus.Cancelled);
             lock (_gate) return OnResult != null ? OnResult(request) : Receipt(Stops(request) ? ContinuationKind.Stop : ContinuationKind.Continue, null);
         }
 

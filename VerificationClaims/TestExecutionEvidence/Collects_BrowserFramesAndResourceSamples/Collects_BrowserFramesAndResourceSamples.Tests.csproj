@@ -7,11 +7,15 @@
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>
+    <Reference Include="System.Drawing" />
     <ProjectReference Include="..\..\..\ProductionRealization\BrowserAutomation\Operates_BrowserSessions\Operates_BrowserSessions.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.Composition.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Collects_BrowserFramesAndResourceSamples\Collects_BrowserFramesAndResourceSamples.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.Composition.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.Composition.csproj" />
+    <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />

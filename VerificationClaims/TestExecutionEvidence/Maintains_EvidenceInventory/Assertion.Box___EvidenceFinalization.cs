@@ -1,5 +1,6 @@
 // ◆ Box cases for EvidenceFinalization and OpenSource through the public box factory: the handoff binding and its
-//   durability, the zero-video seal, readiness, unavailable payloads, lost replies, lapses and cleanup.
+//   durability, the zero-video seal, readiness, unavailable payloads, the leftover sweep, lost replies, lapses and
+//   cleanup.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -294,6 +295,66 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(Completeness.Incomplete, absent.Manifest.Completeness);
         }
 
+        // [Constraint] InventoryCommitter Lifetime and SealEvidenceSource step 4: a proposed seal removes the payload
+        //   files no committed item names (a crashed write's payload or temporary) and keeps every named one; a seal
+        //   that is not proposed removes nothing.
+        [Fact]
+        public void SealEvidenceSource_RemovesTheLeftoversNoCommittedItemNames_OnlyWhenItSeals_AndKeepsEveryNamedPayload()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            string generation = Read(offer).Items.Single().Item.Generation;
+            File.WriteAllBytes(_box.PayloadPath("item-9-r9"), new byte[] { 9 });
+            File.WriteAllBytes(_box.PayloadPath("item-9-r9.tmp"), new byte[] { 9, 9 });
+            File.WriteAllBytes(_box.PayloadPath(generation + ".tmp"), new byte[] { 7 });
+
+            SealAnswer notReady;
+            using (new FileStream(_box.PayloadPath(generation), FileMode.Open, FileAccess.Read, FileShare.None))
+            {
+                notReady = Seal(offer);
+            }
+            int keptWhileNotReady = _box.PayloadCount;
+            SealAnswer sealedAnswer = Seal(offer);
+
+            Assert.Equal(new[] { SealNotReadyReason.PayloadUnverified }, notReady.NotReady);
+            Assert.Equal(4, keptWhileNotReady);
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.False(File.Exists(_box.PayloadPath("item-9-r9")));
+            Assert.False(File.Exists(_box.PayloadPath("item-9-r9.tmp")));
+            Assert.False(File.Exists(_box.PayloadPath(generation + ".tmp")));
+            Assert.True(File.Exists(_box.PayloadPath(generation)), "the named payload was removed");
+            Assert.Equal(Frame, File.ReadAllBytes(_box.PayloadPath(generation)));
+            Assert.Equal(1, _box.PayloadCount);
+            Assert.Equal(SealedPayload.Present, sealedAnswer.Manifest.Entries.Single().Payload);
+        }
+
+        // [Constraint] the sweep never blocks the seal: a leftover that cannot be removed stays, named by no item, and
+        //   the leftovers after it are still removed.
+        [Fact]
+        public void SealEvidenceSource_StillSeals_WhenALeftoverCannotBeRemoved_AndRemovesTheOthers()
+        {
+            Terminated();
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+            string generation = Read(offer).Items.Single().Item.Generation;
+            File.WriteAllBytes(_box.PayloadPath("item-10-r10"), new byte[] { 10 });
+            File.WriteAllBytes(_box.PayloadPath("item-8-r8"), new byte[] { 8 });
+
+            SealAnswer sealedAnswer;
+            using (new FileStream(_box.PayloadPath("item-10-r10"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                sealedAnswer = Seal(offer);
+            }
+
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.True(File.Exists(_box.PayloadPath("item-10-r10")));
+            Assert.False(File.Exists(_box.PayloadPath("item-8-r8")));
+            Assert.DoesNotContain(sealedAnswer.Manifest.Entries, e => e.Item.Generation == "item-10-r10");
+            Assert.True(File.Exists(_box.PayloadPath(generation)), "the named payload was removed");
+            Assert.Equal(Frame, File.ReadAllBytes(_box.PayloadPath(generation)));
+        }
+
         [Fact]
         public void SealEvidenceSource_AnswersUncertain_WhenItsCommitPublishesAfterTheCut_AndTheRetryAndALaterCleanupKeepTheSameManifest()
         {
@@ -354,14 +415,18 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
             long log = _box.LogLength;
             var relabelled = new WriterGrant(_box.Binding, "live-holder", 3, "fence-3", GrantPurpose.Recovery);
+            File.WriteAllBytes(_box.PayloadPath("item-9-r9"), new byte[] { 9 });
 
             SealAnswer stale = Seal(offer, grant: relabelled);
             long logAfter = _box.LogLength;
+            bool leftoverKeptByTheStaleGrant = File.Exists(_box.PayloadPath("item-9-r9"));
             SealAnswer current = Seal(offer);
 
             Assert.Equal(SealStatus.StaleAuthority, stale.Status);
             Assert.Equal(log, logAfter);
+            Assert.True(leftoverKeptByTheStaleGrant, "a superseded grant removed a payload file");
             Assert.Equal(SealStatus.Sealed, current.Status);
+            Assert.False(File.Exists(_box.PayloadPath("item-9-r9")));
         }
 
         [Fact]
@@ -734,6 +799,30 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(SealStatus.Sealed, rivalSeal.Status);
             Assert.Equal(SealStatus.Existing, meanwhile.Status);
             Assert.Equal(rivalSeal.Manifest.ManifestDigest, meanwhile.Manifest.ManifestDigest);
+        }
+
+        // [Constraint] RecordCleanup's EncoderScratch Constraint: a duty whose job may still create scratch stays open.
+        [Fact]
+        public void RecordCleanup_KeepsAnEncoderScratchDutyOpen_WhileItsJobIsNonTerminal_AndClosesItOnceTerminal()
+        {
+            var work = new VideoWorkSetup(_box);
+            JobRef job = work.Accepted(work.Job("job-1", VideoWorkSetup.Window("w-1", VideoWorkSetup.NoMissing(), work.Frame(Frame, "frame-1", "w-1"))));
+            Assert.Equal(AcceptStatus.Accepted, work.Offer.Jobs.RecordWorkProgress(work.Processing(job), CancellationToken.None).Status);
+            string duty = Read(work.Offer).OpenCleanup.Single().DutyId;
+            long log = _box.LogLength;
+
+            CleanupAnswer whileProcessing = work.Offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Removed, _box.Cut()), CancellationToken.None);
+            CleanupAnswer absentWhileProcessing = work.Offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.AlreadyAbsent, _box.Cut()), CancellationToken.None);
+            long logWhileProcessing = _box.LogLength;
+            Assert.Equal(AcceptStatus.Accepted, work.Offer.Jobs.RecordWorkProgress(work.Failed(job, "frames unreadable"), CancellationToken.None).Status);
+            CleanupAnswer onceTerminal = work.Offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Removed, _box.Cut()), CancellationToken.None);
+
+            Assert.Equal(CleanupStatus.Refused, whileProcessing.Status);
+            Assert.Equal(EvidenceRefusal.Conflict, whileProcessing.Refusal);
+            Assert.Equal(CleanupStatus.Refused, absentWhileProcessing.Status);
+            Assert.Equal(log, logWhileProcessing);
+            Assert.Equal(CleanupStatus.Done, onceTerminal.Status);
+            Assert.Empty(Read(work.Offer).OpenCleanup);
         }
     }
 }

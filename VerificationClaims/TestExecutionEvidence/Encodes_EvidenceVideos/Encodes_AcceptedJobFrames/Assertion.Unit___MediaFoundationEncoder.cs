@@ -58,6 +58,24 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Observe("jitter-1", Video(320, 200, 1), SinkObservationsTestData.Jitter(), 1000, SinkObservationsTestData.Fps1JitterObserved);
         }
 
+        // [Constraint] The provider observation behind Compare's last-sample rule, as literal tables of this host's
+        //   real sink at the product profile (4 fps 960x600, timescale 4000): a drift beyond one unit on the last
+        //   sample is left uncorrected, a run-ahead of 1.5 (2500000 then 3750 x3) and a lag of 1.25 (2500000 then
+        //   625 x5), while the same run-ahead on an earlier sample is corrected (one more 3750); a last sample of
+        //   exactly 2.5 units is written half-up (2500000 then 6250 gives 1000, 3); and the two recorded
+        //   product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) are written exactly as
+        //   recorded. Evidence of this host only.
+        [Fact]
+        public void Sink_LeavesTheLastSampleUncorrected_BeyondOneUnitOfDrift_AtTheProductProfile()
+        {
+            Observe("ahead-last-product", EncoderScratchSetup.ProductVideo(), new long[] { 2500000, 3750, 3750, 3750 }, 4000, new long[] { 1000, 2, 2, 2 });
+            Observe("lag-last-product", EncoderScratchSetup.ProductVideo(), new long[] { 2500000, 625, 625, 625, 625, 625 }, 4000, new long[] { 1000, 0, 0, 0, 0, 0 });
+            Observe("half-last-product", EncoderScratchSetup.ProductVideo(), new long[] { 2500000, 6250 }, 4000, new long[] { 1000, 3 });
+            Observe("ahead-earlier-product",EncoderScratchSetup.ProductVideo(), new long[] { 2500000, 3750, 3750, 3750, 3750 }, 4000, new long[] { 1000, 2, 2, 1, 2 });
+            Observe("shaped-lag-product", EncoderScratchSetup.ProductVideo(), SinkObservationsTestData.ShapedLag, 4000, SinkObservationsTestData.ShapedLagObserved);
+            Observe("shaped-ahead-product", EncoderScratchSetup.ProductVideo(), SinkObservationsTestData.ShapedAhead, 4000, SinkObservationsTestData.ShapedAheadObserved);
+        }
+
         // [Constraint] Presentations are the running sum of the literal durations (the container's decode times),
         //   checked against the decoded samples as well as the durations themselves.
         private void Observe(string name, VideoSpecification video, long[] durations, long timescale, long[] duration)
@@ -412,7 +430,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Busy, _setup.Encoder.Begin(new EncodeJob(otherAttempt, job.Job, job.Windows, job.Specification, job.Capture, job.ScratchLocator), EncoderScratchSetup.Cut(Short), CancellationToken.None, out none));
             Assert.Null(none);
             Assert.Equal(DecodeBackStatus.Busy, _setup.Encoder.DecodeBack(_setup.Locator("waiting"), 1, EncoderScratchSetup.Cut(Short), CancellationToken.None).Status);
-            Assert.False(_setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Short), CancellationToken.None));
+            Assert.Equal(CleanupOutcome.Remaining, _setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Short), CancellationToken.None));
             Assert.Equal(EncodeStatus.Unfinished, session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Short), CancellationToken.None).Status);
 
             _setup.Evidence.Release();
@@ -468,7 +486,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             EncodeJob job = _setup.Job("abandoned", EncoderScratchSetup.Window("a", 0, 5000000), EncoderScratchSetup.Window("b", 0, 5000000));
             IEncodeSession session;
             Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out session));
-            Assert.False(_setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
+            Assert.Equal(CleanupOutcome.Remaining, _setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
             Assert.Equal(EncodeStatus.Failed, session.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(EncodeStatus.Failed, session.Abandon(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
 
@@ -481,12 +499,41 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             string outside = Path.Combine(_setup.Root, "outside.mp4");
             File.WriteAllText(outside, "not scratch");
 
-            Assert.True(_setup.Encoder.RemoveScratch(second.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
+            Assert.Equal(CleanupOutcome.Removed, _setup.Encoder.RemoveScratch(second.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
             Assert.False(File.Exists(second.ScratchLocator));
-            Assert.True(_setup.Encoder.RemoveScratch(second.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
-            Assert.False(_setup.Encoder.RemoveScratch(outside, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
+            Assert.Equal(CleanupOutcome.AlreadyAbsent, _setup.Encoder.RemoveScratch(second.ScratchLocator, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
+            Assert.Equal(CleanupOutcome.Remaining, _setup.Encoder.RemoveScratch(outside, EncoderScratchSetup.Cut(Generous), CancellationToken.None));
             Assert.True(File.Exists(sibling));
             Assert.True(File.Exists(outside));
+        }
+
+        // [Constraint] Real files, no Media Foundation call. The setup's scratch root (root\scratch) is absent until
+        //   a session creates it; PrepareScratchRoot creates it, empty, and a second call keeps it. Under a missing
+        //   parent nothing is created, neither the root nor the parent. After the caller's cut ended nothing is
+        //   created. Neither of the two extra encoders started a native context, so each retires at once.
+        [Fact]
+        public void PrepareScratchRoot_CreatesOnlyTheRootItself_WhenItsParentExists_NeverAMissingAncestor_NothingAfterTheCut()
+        {
+            string root = Path.Combine(_setup.Root, "scratch");
+            Assert.False(Directory.Exists(root));
+            _setup.Encoder.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.True(Directory.Exists(root));
+            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+            _setup.Encoder.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.True(Directory.Exists(root));
+
+            string parent = Path.Combine(_setup.Root, "missing-data-root");
+            var orphan = new MediaFoundationEncoder(Path.Combine(parent, ".video-scratch"), _setup.Evidence, TimeProvider.System);
+            orphan.PrepareScratchRoot(EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.False(Directory.Exists(parent));
+
+            string lateRoot = Path.Combine(_setup.Root, "late");
+            var late = new MediaFoundationEncoder(lateRoot, _setup.Evidence, TimeProvider.System);
+            late.PrepareScratchRoot(EncoderScratchSetup.Cut(TimeSpan.Zero), CancellationToken.None);
+            Assert.False(Directory.Exists(lateRoot));
+
+            Assert.Equal(EncoderRetirementStatus.Retired, orphan.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
+            Assert.Equal(EncoderRetirementStatus.Retired, late.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
 
         private EvidenceReference Fault(EvidenceReference like, string itemId, PayloadAnswer answer)

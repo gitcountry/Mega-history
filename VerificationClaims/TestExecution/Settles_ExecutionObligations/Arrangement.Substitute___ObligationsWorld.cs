@@ -65,6 +65,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         private readonly Dictionary<string, WorldExecution> _executions = new Dictionary<string, WorldExecution>();
         private readonly List<string> _order = new List<string>();
         private readonly List<string> _journal = new List<string>();
+        private readonly List<KeyValuePair<string, MonotonicCut>> _acquisitions = new List<KeyValuePair<string, MonotonicCut>>();
 
         internal ObligationsWorld(TimeProvider clock) { Clock = clock; }
 
@@ -99,6 +100,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         internal void Note(string entry) { lock (Gate) _journal.Add(entry); }
 
         internal void ClearJournal() { lock (Gate) _journal.Clear(); }
+
+        // [Constraint] every Acquire request's execution id and the cut it carried, in arrival order.
+        internal KeyValuePair<string, MonotonicCut>[] Acquisitions { get { lock (Gate) return _acquisitions.ToArray(); } }
+
+        internal void NoteAcquire(string executionId, MonotonicCut cut) { lock (Gate) _acquisitions.Add(new KeyValuePair<string, MonotonicCut>(executionId, cut)); }
 
         internal WorldExecution Find(ExecutionBinding binding)
         {

@@ -10,20 +10,13 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
 using static Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness.ObligationValues;
 
-// [Constraint] Owed: inline lost Held/fresh slot sampled inside a Required window is relevant even with an old image
-//   time; unknown original image time does not erase the known local sample point. Late notification of earlier
-//   provider loss cannot become absent; complete wholly trailing report irrelevant, crossing/unknown retained and
-//   honestly unestablished.
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness
 {
-    // [Constraint] Owed with the coverage adequacy branch (ObligationRules.CoverageGapId): Optional terminal footage
-    //   serving a Required later failed-command trigger remains Required Incomplete when all verified alternatives
-    //   have loss/unestablished coverage; healthy eligible alternative avoids a false derived gap; independent
-    //   Required gap remains; outside/inside/crossing/unknown extent; own-finalized empty reports versus
-    //   ProducerLost; atomic Missing survives restart; stable CoverageGapId, no derived trigger. Owed: canonical full
-    //   producer-key summaries round-trip; own Live with no matching report is healthy, own crossing report is
-    //   unestablished; another producer/generation's report neither hides nor adds loss; Recovery origin stays
-    //   unestablished.
+    // [Constraint] Owed outside this rule, in capture's and the codec's own cases (here they are given values): an
+    //   inline lost Held/fresh slot sampled inside a Required window is relevant even with an old image time; an
+    //   unknown original image time does not erase the known local sample point; a late notification of earlier
+    //   provider loss cannot become absent; Missing survives a restart; the canonical full producer-key summaries
+    //   round-trip.
     // [Constraint] Expectations come from the IObligationRules Constraints and the derived identity conventions
     //   declared on ObligationRules; identities are recomputed here with ValueDigest.
     public sealed class Assesses_EvidenceCompletenessUnitTest
@@ -278,7 +271,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
         }
 
         [Fact]
-        public void Assess_ReachesTheOwedCoverageBranch_ForAFootageTriggerWithAVerifiedJob_InsteadOfAnsweringGreen()
+        public void Assess_AVerifiedJobOfAnUnrecordedProducer_LeavesItsTriggersCoverageUnestablished_NeverGreen()
         {
             FrozenPolicyResolution policy = Resolved(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure));
             ObligationHistoryView history = History(Fact(1, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking));
@@ -287,10 +280,360 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_
             ObligationView failed = View(series: Series(1), jobs: ImmutableArray.Create(Job("job-1", TriggerId("Command", "adm-1"), JobDisposition.Irrecoverable, null)));
 
             CompletenessAssessment noVerified = rules.Assess(rules.Expected(policy, history), failed, history, policy);
+            CompletenessAssessment unestablished = rules.Assess(rules.Expected(policy, history), verified, history, policy);
 
-            Assert.Throws<NotImplementedException>(() => rules.Assess(rules.Expected(policy, history), verified, history, policy));
             Assert.NotNull(GapOf(noVerified, FootageId(TriggerId("Command", "adm-1"))));
             Assert.Equal(Completeness.Incomplete, noVerified.Completeness);
+            Assert.Null(GapOf(unestablished, FootageId(TriggerId("Command", "adm-1"))));
+            Assert.Equal("Unestablished", ExpectedCoverage(unestablished, TriggerId("Command", "adm-1")).Stage);
+            Assert.Equal(Completeness.Incomplete, unestablished.Completeness);
+        }
+
+        private static readonly string Blocking = TriggerId("Command", "adm-1");
+
+        private static string CoverageId(string triggerId) { return Digest(triggerId, "coverage"); }
+
+        // [Constraint] the coverage gap that must be derived for `triggerId`, asserted present before a field is read.
+        private static EvidenceGap ExpectedCoverage(CompletenessAssessment a, string triggerId)
+        {
+            EvidenceGap gap = GapOf(a, CoverageId(triggerId));
+            Assert.NotNull(gap);
+            return gap;
+        }
+
+        private static FrozenPolicyResolution FootagePolicy()
+        {
+            return Resolved(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure),
+                Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.ContinuedFailure));
+        }
+
+        private static ObligationHistoryView BlockingHistory() { return History(Fact(1, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking)); }
+
+        // [Constraint] a point whose source is unknown, received at the given UTC (Observed), for incomplete extents.
+        private static Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime Received(DateTimeOffset utc)
+        {
+            return new Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime("boot-1", false, 0, 0, Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed, utc, utc,
+                Mega.SharedPrimitives.Derives_ObservationTiming.TimeShape.Point, TimeSpan.FromTicks(1));
+        }
+
+        private static JobWindow Window(string windowId, params EvidenceGap[] missing)
+        {
+            return new JobWindow(windowId, Time(100), Time(200), false, ImmutableArray<JobFrame>.Empty, ImmutableArray.Create(missing));
+        }
+
+        // [Constraint] a verified job of the retired BrowserFrames capture producer for `triggerId`.
+        private static JobSummary Verified(string jobId, string triggerId, params JobWindow[] windows)
+        {
+            var output = new EvidenceReference(Execution, "out-" + jobId, 9, "out-" + jobId + "-r9", 100, "sha-out");
+            return new JobSummary(new JobRef(Execution, jobId, triggerId, 3), Producer(EvidenceSourceKind.BrowserFrames), TriggerClass.BlockingFailure, JobDisposition.Completed,
+                PendingReason.None, output, null, ImmutableArray.Create(windows), null, null);
+        }
+
+        // [Constraint] EvidenceGap's canonical frame-loss id of the capture producer, generation `generation`.
+        private static EvidenceGap Loss(string stage, string group, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime from,
+            Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime to, long generation = 1)
+        {
+            string id = Digest(Execution, "capture", "BrowserFrames", generation.ToString(System.Globalization.CultureInfo.InvariantCulture), "frame-loss", stage, group);
+            return new EvidenceGap(id, Obligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional), EvidenceRequirement.Optional, GapKind.Degraded, stage, from, to, "lost");
+        }
+
+        private CompletenessAssessment AssessJobs(ImmutableArray<EvidenceGap> gaps, ImmutableArray<ProducerSummary> producers, params JobSummary[] jobs)
+        {
+            ObligationView view = View(gaps: gaps, series: Series(1), jobs: ImmutableArray.Create(jobs), producers: producers);
+            return rules.Assess(rules.Expected(FootagePolicy(), BlockingHistory()), view, BlockingHistory(), FootagePolicy());
+        }
+
+        private CompletenessAssessment AssessJobs(params JobSummary[] jobs) { return AssessJobs(default(ImmutableArray<EvidenceGap>), default(ImmutableArray<ProducerSummary>), jobs); }
+
+        [Fact]
+        public void Assess_AVerifiedJobOfTheLiveRetiredProducer_WithEmptyMissingAndNoReport_IsAdequate_SoNoGapIsDerived()
+        {
+            CompletenessAssessment assessed = AssessJobs(Verified("job-1", Blocking, Window("w-1")));
+            TriggerFact trigger = rules.Triggers(FootagePolicy(), BlockingHistory(), View(series: Series(1), jobs: ImmutableArray.Create(Verified("job-1", Blocking, Window("w-1"))))).Single();
+
+            Assert.Null(GapOf(assessed, CoverageId(Blocking)));
+            Assert.Null(GapOf(assessed, FootageId(Blocking)));
+            Assert.Equal(Completeness.Complete, assessed.Completeness);
+            Assert.Null(trigger.CoverageGapId);
+            Assert.Null(trigger.FootageGapId);
+        }
+
+        [Fact]
+        public void Assess_KnownWindowMissing_DerivesOneRequiredCoverageGap_LabelledByTheRecordedExtent()
+        {
+            EvidenceGap known = new EvidenceGap("missing-1", Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), EvidenceRequirement.Required,
+                GapKind.CaptureMissing, "Ingress", Time(120), Time(130), null);
+            EvidenceGap unknown = new EvidenceGap("missing-2", known.Obligation, EvidenceRequirement.Required, GapKind.CaptureMissing, "Ingress", Time(150), Received(new DateTimeOffset(2026, 10, 25, 2, 0, 0, TimeSpan.Zero)), null);
+
+            CompletenessAssessment recorded = AssessJobs(Verified("job-1", Blocking, Window("w-1", known)));
+            CompletenessAssessment mixed = AssessJobs(Verified("job-1", Blocking, Window("w-1", known, unknown)));
+            TriggerFact trigger = rules.Triggers(FootagePolicy(), BlockingHistory(), View(series: Series(1), jobs: ImmutableArray.Create(Verified("job-1", Blocking, Window("w-1", known))))).Single();
+
+            EvidenceGap gap = ExpectedCoverage(recorded, Blocking);
+            Assert.Equal("RecordedMissing", gap.Stage);
+            Assert.Equal(GapKind.CaptureMissing, gap.Kind);
+            Assert.Equal(EvidenceRequirement.Required, gap.Requirement);
+            Assert.Equal(EvidenceSourceKind.FailureVideo, gap.Obligation.Source);
+            Assert.Equal(TriggerClass.BlockingFailure, gap.Obligation.TriggerClass);
+            Assert.Equal(120, gap.From.SourceTick);
+            Assert.Equal(130, gap.To.SourceTick);
+            Assert.Equal("unestablished=0;reported-loss=0;recorded-missing=1", gap.Diagnostics);
+            Assert.Equal(Completeness.Incomplete, recorded.Completeness);
+            Assert.Equal(CoverageId(Blocking), trigger.CoverageGapId);
+            Assert.Null(trigger.FootageGapId);
+            EvidenceGap labelled = ExpectedCoverage(mixed, Blocking);
+            Assert.Equal("Unestablished", labelled.Stage);
+            Assert.Equal(100, labelled.From.SourceTick);
+            Assert.Equal(200, labelled.To.SourceTick);
+            Assert.Equal("unestablished=1;reported-loss=0;recorded-missing=1", labelled.Diagnostics);
+        }
+
+        [Fact]
+        public void Assess_AProducerRetiredByRecoveryOrNotRetired_LeavesCoverageUnestablished_EvenWithNoReport()
+        {
+            ProducerSummary recovery = new ProducerSummary(Producer(EvidenceSourceKind.BrowserFrames), ProducerStanding.Retired, Mega.TestExecution.Enforces_SingleExecutionWriter.GrantPurpose.Recovery);
+            ProducerSummary registered = new ProducerSummary(Producer(EvidenceSourceKind.BrowserFrames), ProducerStanding.Registered, null);
+            ProducerSummary noOrigin = new ProducerSummary(Producer(EvidenceSourceKind.BrowserFrames), ProducerStanding.Retired, null);
+
+            foreach (ProducerSummary producer in new[] { recovery, registered, noOrigin })
+            {
+                CompletenessAssessment assessed = AssessJobs(default(ImmutableArray<EvidenceGap>), ImmutableArray.Create(producer, Retired(EvidenceSourceKind.ResourceSeries)), Verified("job-1", Blocking, Window("w-1")));
+
+                EvidenceGap gap = ExpectedCoverage(assessed, Blocking);
+                Assert.Equal("Unestablished", gap.Stage);
+                Assert.Equal(100, gap.From.SourceTick);
+                Assert.Equal(200, gap.To.SourceTick);
+                Assert.Equal(Completeness.Incomplete, assessed.Completeness);
+            }
+        }
+
+        [Fact]
+        public void Assess_TheProducersOwnFinalReports_AreIrrelevantOutside_AnEnvelopeInside_AndUnestablishedWhenCrossingOrUnknown()
+        {
+            var earlier = new DateTimeOffset(2026, 10, 25, 1, 0, 0, TimeSpan.Zero);
+            var same = new DateTimeOffset(2026, 10, 25, 2, 0, 0, TimeSpan.Zero);
+            JobSummary job = Verified("job-1", Blocking, Window("w-1"));
+
+            EvidenceGap outside = AssessJobs(ImmutableArray.Create(Loss("Ingress", "Ordinary", Time(10), Time(20))), default(ImmutableArray<ProducerSummary>), job).Gaps.SingleOrDefault(g => g.GapId == CoverageId(Blocking));
+            EvidenceGap after = AssessJobs(ImmutableArray.Create(Loss("Provider", "Ordinary", Time(300), Time(310))), default(ImmutableArray<ProducerSummary>), job).Gaps.SingleOrDefault(g => g.GapId == CoverageId(Blocking));
+            EvidenceGap inside = ExpectedCoverage(AssessJobs(ImmutableArray.Create(Loss("Ingress", "Cutoff", Time(140), Time(160))), default(ImmutableArray<ProducerSummary>), job), Blocking);
+            EvidenceGap crossing = ExpectedCoverage(AssessJobs(ImmutableArray.Create(Loss("TemporaryStorage", "Ordinary", Time(50), Time(150))), default(ImmutableArray<ProducerSummary>), job), Blocking);
+            EvidenceGap receivedBefore = AssessJobs(ImmutableArray.Create(Loss("Provider", "Ordinary", Received(earlier), Received(earlier))), default(ImmutableArray<ProducerSummary>), job).Gaps.SingleOrDefault(g => g.GapId == CoverageId(Blocking));
+            EvidenceGap receivedAlongside = ExpectedCoverage(AssessJobs(ImmutableArray.Create(Loss("Provider", "Ordinary", Received(same), Received(same))), default(ImmutableArray<ProducerSummary>), job), Blocking);
+            EvidenceGap otherGeneration = AssessJobs(ImmutableArray.Create(Loss("Ingress", "Ordinary", Time(140), Time(160), 2)), default(ImmutableArray<ProducerSummary>), job).Gaps.SingleOrDefault(g => g.GapId == CoverageId(Blocking));
+
+            Assert.Null(outside);
+            Assert.Null(after);
+            Assert.Equal("ReportedLoss", inside.Stage);
+            Assert.Equal(140, inside.From.SourceTick);
+            Assert.Equal(160, inside.To.SourceTick);
+            Assert.Equal("unestablished=0;reported-loss=1;recorded-missing=0", inside.Diagnostics);
+            Assert.Equal("Unestablished", crossing.Stage);
+            Assert.Equal(100, crossing.From.SourceTick);
+            Assert.Null(receivedBefore);
+            Assert.Equal("Unestablished", receivedAlongside.Stage);
+            Assert.Null(otherGeneration);
+        }
+
+        // [Constraint] ObservedOrder: points within their combined precision, or in another clock domain with touching
+        //   UTC, are Unordered. A complete report Unordered against a window bound is neither wholly outside nor wholly
+        //   inside it, so coverage stays Unestablished (never no gap, never a reported envelope).
+        [Fact]
+        public void Assess_ACompleteReportUnorderedAgainstAWindowBound_LeavesCoverageUnestablished_NeverOutsideOrInside()
+        {
+            JobSummary job = Verified("job-1", Blocking, Window("w-1"));
+            var at = new DateTimeOffset(2026, 10, 25, 2, 0, 0, TimeSpan.Zero);
+            Func<long, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime> otherDomain = tick => new Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime("boot-2", true, tick, tick,
+                Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed, at, at, Mega.SharedPrimitives.Derives_ObservationTiming.TimeShape.Interval, TimeSpan.FromTicks(1));
+
+            foreach (EvidenceGap report in new[] { Loss("Ingress", "Ordinary", Time(99), Time(101)), Loss("Ingress", "Ordinary", Time(199), Time(201)),
+                Loss("Ingress", "Ordinary", otherDomain(140), otherDomain(160)) })
+            {
+                CompletenessAssessment assessed = AssessJobs(ImmutableArray.Create(report), default(ImmutableArray<ProducerSummary>), job);
+
+                EvidenceGap gap = ExpectedCoverage(assessed, Blocking);
+                Assert.Equal("Unestablished", gap.Stage);
+                Assert.Equal(100, gap.From.SourceTick);
+                Assert.Equal(200, gap.To.SourceTick);
+                Assert.Equal("unestablished=1;reported-loss=0;recorded-missing=0", gap.Diagnostics);
+                Assert.Equal(Completeness.Incomplete, assessed.Completeness);
+            }
+        }
+
+        [Fact]
+        public void Assess_OneAdequateAlternative_AvoidsTheDerivedGap_ButNotAnIndependentRequiredGap()
+        {
+            EvidenceGap known = new EvidenceGap("missing-1", Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), EvidenceRequirement.Required,
+                GapKind.CaptureMissing, "Ingress", Time(120), Time(130), null);
+            EvidenceGap independent = new EvidenceGap("independent-1", Obligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Required), EvidenceRequirement.Required,
+                GapKind.Degraded, "Provider", Time(1), Time(2), null);
+
+            CompletenessAssessment alternative = AssessJobs(Verified("job-1", Blocking, Window("w-1", known)), Verified("job-2", Blocking, Window("w-2")));
+            CompletenessAssessment withIndependent = AssessJobs(ImmutableArray.Create(independent), default(ImmutableArray<ProducerSummary>), Verified("job-2", Blocking, Window("w-2")));
+
+            Assert.Null(GapOf(alternative, CoverageId(Blocking)));
+            Assert.Equal(Completeness.Complete, alternative.Completeness);
+            Assert.Null(GapOf(withIndependent, CoverageId(Blocking)));
+            Assert.Equal(Completeness.Incomplete, withIndependent.Completeness);
+        }
+
+        [Fact]
+        public void Assess_TheCoverageGap_HasTheTriggersOwnRequirement_AndItsRepresentativeIsDeterministic()
+        {
+            EvidenceGap known = new EvidenceGap("missing-1", Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), EvidenceRequirement.Required,
+                GapKind.CaptureMissing, "Ingress", Time(120), Time(130), null);
+            JobSummary optionalClip = Verified("job-a", Blocking, Window("w-1", known));
+            optionalClip = new JobSummary(optionalClip.Job, optionalClip.Producer, TriggerClass.ContinuedFailure, optionalClip.Disposition, optionalClip.Pending, optionalClip.VerifiedOutput, null,
+                optionalClip.Windows, null, null);
+            JobSummary laterUnestablished = Verified("job-b", Blocking, Window("w-1", new EvidenceGap("missing-9", known.Obligation, EvidenceRequirement.Required, GapKind.CaptureMissing, "Ingress",
+                Time(150), Received(new DateTimeOffset(2026, 10, 25, 2, 0, 0, TimeSpan.Zero)), null)));
+
+            EvidenceGap first = ExpectedCoverage(AssessJobs(optionalClip, laterUnestablished), Blocking);
+            EvidenceGap reordered = ExpectedCoverage(AssessJobs(laterUnestablished, optionalClip), Blocking);
+            ImmutableArray<TriggerFact> triggers = rules.Triggers(FootagePolicy(), BlockingHistory(), View(series: Series(1), jobs: ImmutableArray.Create(optionalClip)));
+
+            Assert.Equal(EvidenceRequirement.Required, first.Requirement);
+            Assert.Equal("Unestablished", first.Stage);
+            Assert.Equal("unestablished=1;reported-loss=0;recorded-missing=1", first.Diagnostics);
+            Assert.Equal(first.Stage, reordered.Stage);
+            Assert.Equal(first.From.SourceTick, reordered.From.SourceTick);
+            Assert.Equal(first.Diagnostics, reordered.Diagnostics);
+            Assert.Single(triggers);
+        }
+
+        private static EvidenceGap Missing(string gapId, long from, long to)
+        {
+            return new EvidenceGap(gapId, Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), EvidenceRequirement.Required,
+                GapKind.CaptureMissing, "Ingress", Time(from), Time(to), null);
+        }
+
+        private static JobSummary WithWindows(JobSummary job, ImmutableArray<JobWindow> windows)
+        {
+            return new JobSummary(job.Job, job.Producer, job.TriggerClass, job.Disposition, job.Pending, job.VerifiedOutput, null, windows, null, null);
+        }
+
+        // [Constraint] JobWindow.Missing: default is invalid, never empty; a recorded job has at least one window.
+        [Fact]
+        public void Assess_AnUnfinishedMissingArrayOrAJobWithoutAWindow_LeavesCoverageUnestablished_NeverAdequate()
+        {
+            JobSummary healthy = Verified("job-1", Blocking, Window("w-1"));
+            JobSummary defaultMissing = Verified("job-1", Blocking, new JobWindow("w-1", Time(100), Time(200), false, ImmutableArray<JobFrame>.Empty, default(ImmutableArray<EvidenceGap>)));
+
+            EvidenceGap unfinished = ExpectedCoverage(AssessJobs(defaultMissing), Blocking);
+            TriggerFact trigger = rules.Triggers(FootagePolicy(), BlockingHistory(), View(series: Series(1), jobs: ImmutableArray.Create(defaultMissing))).Single();
+
+            Assert.Equal("Unestablished", unfinished.Stage);
+            Assert.Equal(100, unfinished.From.SourceTick);
+            Assert.Equal(200, unfinished.To.SourceTick);
+            Assert.Equal("unestablished=1;reported-loss=0;recorded-missing=0", unfinished.Diagnostics);
+            Assert.Equal(CoverageId(Blocking), trigger.CoverageGapId);
+            EvidenceGap nullMember = ExpectedCoverage(AssessJobs(Verified("job-1", Blocking, Window("w-1", (EvidenceGap)null))), Blocking);
+            Assert.Equal("Unestablished", nullMember.Stage);
+            Assert.Equal(100, nullMember.From.SourceTick);
+            foreach (ImmutableArray<JobWindow> windows in new[] { ImmutableArray<JobWindow>.Empty, default(ImmutableArray<JobWindow>), ImmutableArray.Create((JobWindow)null) })
+            {
+                CompletenessAssessment assessed = AssessJobs(WithWindows(healthy, windows));
+
+                EvidenceGap gap = ExpectedCoverage(assessed, Blocking);
+                Assert.Equal("Unestablished", gap.Stage);
+                Assert.Null(gap.From);
+                Assert.Null(gap.To);
+                Assert.Equal(Completeness.Incomplete, assessed.Completeness);
+            }
+            Assert.Equal(Completeness.Complete, AssessJobs(healthy).Completeness);
+        }
+
+        // [Constraint] EvidenceGap's frame-loss convention: the exact ProducerRef binds a report; stage or diagnostic
+        //   text never substitutes for identity.
+        [Fact]
+        public void Assess_AnotherProducersOrSourcesReport_OrOneMatchingOnlyByText_NeitherAddsNorHidesThisJobsLoss()
+        {
+            JobSummary job = Verified("job-1", Blocking, Window("w-1"));
+            var obligation = Obligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional);
+            EvidenceGap otherProducer = new EvidenceGap(Digest(Execution, "other", "BrowserFrames", "1", "frame-loss", "Ingress", "Ordinary"), obligation, EvidenceRequirement.Optional,
+                GapKind.Degraded, "Ingress", Time(140), Time(160), "lost");
+            EvidenceGap otherSource = new EvidenceGap(Digest(Execution, "capture", "ResourceSeries", "1", "frame-loss", "Ingress", "Ordinary"), obligation, EvidenceRequirement.Optional,
+                GapKind.Degraded, "Ingress", Time(140), Time(160), "lost");
+            EvidenceGap byText = new EvidenceGap("capture-ingress-loss", obligation, EvidenceRequirement.Optional, GapKind.Degraded, "Ingress", Time(140), Time(160), "frame-loss Ingress Ordinary");
+            EvidenceGap own = Loss("Provider", "Ordinary", Time(150), Time(155));
+
+            CompletenessAssessment foreign = AssessJobs(ImmutableArray.Create(otherProducer, otherSource, byText), default(ImmutableArray<ProducerSummary>), job);
+            CompletenessAssessment mixed = AssessJobs(ImmutableArray.Create(otherProducer, own, otherSource, byText), default(ImmutableArray<ProducerSummary>), job);
+
+            Assert.Null(GapOf(foreign, CoverageId(Blocking)));
+            Assert.Equal(Completeness.Complete, foreign.Completeness);
+            EvidenceGap gap = ExpectedCoverage(mixed, Blocking);
+            Assert.Equal("ReportedLoss", gap.Stage);
+            Assert.Equal(150, gap.From.SourceTick);
+            Assert.Equal(155, gap.To.SourceTick);
+            Assert.Equal("unestablished=0;reported-loss=1;recorded-missing=0", gap.Diagnostics);
+        }
+
+        [Fact]
+        public void Assess_AnOptionalTriggersCoverageGap_OnlyDiscloses_AndADiagnosticsOnlyTriggerDerivesNeitherGap()
+        {
+            FrozenPolicyResolution policy = Resolved(Obligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.ContinuedFailure),
+                Obligation(EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.BlockingFailure));
+            ObligationHistoryView history = History(Fact(1, ObjectiveResultKind.Failed, ContinuationKind.Stop, EffectiveClassification.Blocking), Fact(2, ObjectiveResultKind.Failed));
+            string continued = TriggerId("Command", "adm-2");
+            ObligationView view = View(series: Series(1), jobs: ImmutableArray.Create(Verified("job-c", continued, Window("w-1", Missing("missing-1", 120, 130))),
+                Verified("job-b", Blocking, Window("w-1", Missing("missing-2", 120, 130)))));
+
+            CompletenessAssessment assessed = rules.Assess(rules.Expected(policy, history), view, history, policy);
+            ImmutableArray<TriggerFact> triggers = rules.Triggers(policy, history, view);
+
+            EvidenceGap optional = ExpectedCoverage(assessed, continued);
+            Assert.Equal(EvidenceRequirement.Optional, optional.Requirement);
+            Assert.Equal(TriggerClass.ContinuedFailure, optional.Obligation.TriggerClass);
+            Assert.Equal("RecordedMissing", optional.Stage);
+            Assert.Equal(Completeness.Complete, assessed.Completeness);
+            TriggerFact diagnosticsOnly = triggers.Single(t => t.TriggerId == Blocking);
+            Assert.Null(diagnosticsOnly.Requirement);
+            Assert.Null(diagnosticsOnly.FootageGapId);
+            Assert.Null(diagnosticsOnly.CoverageGapId);
+            Assert.Null(GapOf(assessed, CoverageId(Blocking)));
+            Assert.Null(GapOf(assessed, FootageId(Blocking)));
+        }
+
+        [Fact]
+        public void Assess_TheRepresentativeAmongEqualStates_IsTheOrdinallyFirstJobThenWindow_WhateverTheRecordedOrder()
+        {
+            JobSummary laterJob = Verified("job-b", Blocking, Window("w-1", Missing("missing-1", 120, 130)));
+            JobSummary firstJob = Verified("job-a", Blocking, Window("w-2", Missing("missing-2", 125, 135)), Window("w-1", Missing("missing-3", 140, 150)));
+
+            EvidenceGap recorded = ExpectedCoverage(AssessJobs(laterJob, firstJob), Blocking);
+            EvidenceGap reversed = ExpectedCoverage(AssessJobs(firstJob, laterJob), Blocking);
+
+            Assert.Equal("RecordedMissing", recorded.Stage);
+            Assert.Equal(140, recorded.From.SourceTick);
+            Assert.Equal(150, recorded.To.SourceTick);
+            Assert.Equal(140, reversed.From.SourceTick);
+            Assert.Equal("unestablished=0;reported-loss=0;recorded-missing=3", recorded.Diagnostics);
+        }
+
+        // [Constraint] IObligationRules.SealReadiness: the trigger ledger and its named coverage gap travel into the
+        //   proposal with their stage; a Required one makes completeness Incomplete.
+        [Fact]
+        public void SealReadiness_CarriesAVerifiedJobsCoverageGapAndItsTriggerWitness_AndNoneForAnAdequateJob()
+        {
+            ObligationHistoryView history = BlockingHistory();
+            JobSummary lossy = Verified("job-1", Blocking, Window("w-1", Missing("missing-1", 120, 130)));
+            JobSummary adequate = Verified("job-1", Blocking, Window("w-1"));
+
+            SourceManifest m = rules.SealReadiness(View(handoff: Bound(), series: Series(1), jobs: ImmutableArray.Create(lossy)), ImmutableArray<PayloadCheck>.Empty, SeriesAssessment.Present,
+                Sealed(history), history.Settings, FootagePolicy()).Proposal;
+            SourceManifest healthy = rules.SealReadiness(View(handoff: Bound(), series: Series(1), jobs: ImmutableArray.Create(adequate)), ImmutableArray<PayloadCheck>.Empty, SeriesAssessment.Present,
+                Sealed(history), history.Settings, FootagePolicy()).Proposal;
+
+            EvidenceGap gap = m.Gaps.Single(g => g.GapId == CoverageId(Blocking));
+            Assert.Equal("RecordedMissing", gap.Stage);
+            Assert.Equal(EvidenceRequirement.Required, gap.Requirement);
+            Assert.Equal(CoverageId(Blocking), m.Triggers.Single().CoverageGapId);
+            Assert.Null(m.Triggers.Single().FootageGapId);
+            Assert.Equal(Completeness.Incomplete, m.Completeness);
+            Assert.DoesNotContain(healthy.Gaps, g => g.GapId == CoverageId(Blocking));
+            Assert.Null(healthy.Triggers.Single().CoverageGapId);
+            Assert.Equal(Completeness.Complete, healthy.Completeness);
         }
 
         [Fact]

@@ -272,12 +272,49 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 Assert.Equal("admission-1", blocked.Terminal.Basis.FactId);
                 Assert.Equal(BasisKind.Command, blocked.Terminal.Basis.Kind);
                 RetireCaptureRequest first = Assert.Single(blocking.Capture.RetireRequests);
-                Assert.Equal("admission-1", first.TerminalBasis.FactId);
+                Assert.Equal("admission-1", first.Terminal.Basis.FactId);
                 Assert.Equal(TriggerClass.BlockingFailure, first.TerminalClass);
                 Assert.Equal(TriggerClass.ContinuationThreshold, Assert.Single(threshold.Capture.RetireRequests).TerminalClass);
                 Assert.Equal(blocked.Terminal.Identity, Assert.Single(blocking.Record.ReadRequests).ExpectedTerminalIdentity);
                 Assert.NotNull(blocking.Record.Fact(LifecycleTranslation.NormalEndIdentity));
                 Assert.Equal(EndStatus.TerminalReported, exceeded.Status);
+            }
+        }
+
+        // [Constraint] Root's TerminalClass ruling: the class translates only the elected terminal's selected
+        //   committed basis. A NormalEnd basis (here electing Failed) and a Succeeded terminal give no class; a
+        //   command basis whose committed command the read-back does not hold gives none either, and RetireCapture
+        //   waits rather than assert one. Each class itself: the command-terminal case (both command classes), the
+        //   deadline and loss-election cases (ExecutionTimeout, InterruptionOrBoundaryLoss) and the translation cases.
+        [Fact]
+        public void TerminalClass_TranslatesOnlyTheSelectedEstablishedBasis()
+        {
+            using (var failed = new LifecycleRig())
+            using (var succeeded = new LifecycleRig())
+            using (var unread = new LifecycleRig())
+            {
+                failed.Admit();
+                succeeded.Admit();
+                unread.Admit();
+                failed.Record.NormalEndOutcome = TerminalOutcome.Failed;
+                unread.Run.Execute(unread.Line("line-1"), CancellationToken.None);
+                unread.Record.Commands = ImmutableArray<CommandFact>.Empty;
+                unread.Record.ElectFromCommand("admission-1", TerminalOutcome.Failed, unread.Observed());
+
+                EndAnswer normal = failed.End();
+                succeeded.End();
+                EndAnswer elected = unread.End();
+
+                RetireCaptureRequest byNormalEnd = Assert.Single(failed.Capture.RetireRequests);
+                Assert.Equal(LifecycleTranslation.NormalEndIdentity, normal.Terminal.Basis.FactId);
+                Assert.Equal(LifecycleTranslation.NormalEndIdentity, byNormalEnd.Terminal.Basis.FactId);
+                Assert.Null(byNormalEnd.TerminalClass);
+                RetireCaptureRequest bySuccess = Assert.Single(succeeded.Capture.RetireRequests);
+                Assert.Equal(TerminalOutcome.Succeeded, bySuccess.Terminal.Outcome);
+                Assert.Null(bySuccess.TerminalClass);
+                Assert.Equal(BasisKind.Command, elected.Terminal.Basis.Kind);
+                Assert.Empty(unread.Capture.RetireRequests);
+                Assert.NotEmpty(unread.Record.ReadRequests);
             }
         }
 

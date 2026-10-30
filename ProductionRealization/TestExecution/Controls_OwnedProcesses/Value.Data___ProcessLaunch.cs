@@ -10,6 +10,17 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
 {
     public enum StdioInheritance { Disabled, OwnedPipes }
 
+    // [Constraint] How a launched process is contained; every caller chooses explicitly and there is no default.
+    //   None: an ordinary exact process of its scope, never a member of any Job this box owns. OwnedJob: the process
+    //   (the root) is created inside a fresh Job this box owns (unnamed, non-inheritable, kill-on-close, no
+    //   breakaway), a member before its first instruction runs; the Job and every pin taken from it stay private to
+    //   this box. A pin is released only after its process's exit was observed (by the scope's Retire, ReleaseExited
+    //   for its exact identity, or the unpublished cleanup of that launch); the Job only by the scope's Retire or that
+    //   unpublished cleanup, after it was observed empty. At most one OwnedJob is pending or owned per scope. A
+    //   refused or unsupported Job setup, assignment or creation answers Failed with its Win32 error and never
+    //   launches uncontained instead.
+    public enum ProcessContainment { None, OwnedJob }
+
     public sealed class EnvironmentEntry
     {
         public EnvironmentEntry(string name, string value) { Name = name; Value = value; }
@@ -22,15 +33,19 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     //   default (missing) array, a missing or malformed entry (an empty or '='-bearing name, a null value) or two
     //   entries whose names differ only by case are refused Invalid before any native submission. Stdio OwnedPipes
     //   is refused Unsupported, before any native submission, until its consumer defines it.
+    // [Constraint] Containment: a value outside ProcessContainment is refused Invalid before any acquisition. An
+    //   OwnedJob launch into a scope that already has an OwnedJob pending or owned is refused Invalid before any
+    //   acquisition, decided atomically with its reservation. One constructor: the containment is never implied.
     public sealed class LaunchRequest
     {
-        public LaunchRequest(OwnedScope scope, string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio, MonotonicCut cut)
-        { Scope = scope; Image = image; Arguments = arguments; Environment = environment; Stdio = stdio; Cut = cut; }
+        public LaunchRequest(OwnedScope scope, string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio, ProcessContainment containment, MonotonicCut cut)
+        { Scope = scope; Image = image; Arguments = arguments; Environment = environment; Stdio = stdio; Containment = containment; Cut = cut; }
         public OwnedScope Scope { get; }
         public string Image { get; }
         public ImmutableArray<string> Arguments { get; }
         public ImmutableArray<EnvironmentEntry> Environment { get; }
         public StdioInheritance Stdio { get; }
+        public ProcessContainment Containment { get; }
         public MonotonicCut Cut { get; }
     }
 
@@ -78,9 +93,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     public enum RegisterStatus { Registered, AlreadyExited, Refused, Expired, Cancelled, Unavailable }
 
     // [Constraint] Registered only for the exact process admitted within the cut and before cancellation; Process is
-    //   then its identity. Once Pin returned to this call, every other answer is given after this call released the
-    //   pin it did not admit (never terminating it) and is classified at that point: elapsed first, then
-    //   cancellation, else the reason established in time.
+    //   then its identity. AlreadyExited carries no Process (IOwnedProcessControl.Register says what it
+    //   establishes). Once Pin returned to this call, every other answer is given after this call released the pin
+    //   it did not admit (never terminating it) and is classified at that point: elapsed first, then cancellation,
+    //   else the reason established in time.
     // [Constraint] An answer given while Pin still acts is a bounded snapshot: Expired when the cut lapsed, Cancelled
     //   when the caller withdrew, Unavailable when the box's root retirement closed its acquisitions first; no
     //   Process and no fact about the target. A pin that arrives later is never adopted: this box releases it, never

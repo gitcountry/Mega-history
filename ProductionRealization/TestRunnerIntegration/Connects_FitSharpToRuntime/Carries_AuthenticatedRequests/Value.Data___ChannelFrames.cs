@@ -23,9 +23,16 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         public ImmutableArray<byte> Payload { get; }
     }
 
-    // [Constraint] Answered and OverBound (Busy refusal) are what a host writes; Disconnected, Expired and Cancelled
-    //   are only the client's own local wait or transport outcomes, never received from a host.
-    public enum ChannelReplyStatus { Answered, Disconnected, OverBound, Expired, Cancelled }
+    // [Constraint] Answered, OverBound and Undelivered are what a host writes; Disconnected, Expired and Cancelled are
+    //   only the client's own local wait or transport outcomes, never received from a host. Answered: the request's
+    //   ordinary answer is the payload. OverBound: refused before any dispatch, either locally before the request was
+    //   written (its frame exceeds the frame bound) or by the host as Busy (another request was open; never
+    //   dispatched); a reply the client could not read after writing is never OverBound. Undelivered: the host cannot
+    //   supply the ordinary answer; the request may already have been dispatched and taken effect. It establishes
+    //   neither dispatch nor non-dispatch, no success or failure outcome, and no permission to replay the request. It
+    //   carries no payload (the host writes none; a received Undelivered with a payload is malformed). Values are
+    //   appended only; no existing value is renumbered.
+    public enum ChannelReplyStatus { Answered, Disconnected, OverBound, Expired, Cancelled, Undelivered }
 
     public sealed class ChannelReply
     {

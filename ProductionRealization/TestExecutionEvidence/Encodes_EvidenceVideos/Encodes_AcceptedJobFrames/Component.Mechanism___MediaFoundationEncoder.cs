@@ -97,28 +97,47 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return new DecodeBackOutcome(DecodeBackStatus.Unfinished, decoded.DecodedFrames, decoded.Binding, decoded.Samples, decoded.TimescaleHz);
         }
 
-        // [Constraint] True only when no file remains at the locator afterwards: removed now, or established absent by
-        //   a not-found answer of a successful query. False while a live session or an acting or queued call may use
-        //   it, when the cut ended first, or when the file stays or its absence cannot be established (a denied or
-        //   failed query never counts as absent).
-        public bool RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
+        // [Constraint] Removed or AlreadyAbsent only when no file remains at the locator afterwards: Removed when this
+        //   call deleted it, AlreadyAbsent when a not-found answer of a successful query came before any deletion.
+        //   Remaining while a live session or an acting or queued call may use it, when the cut ended first, or when the
+        //   file stays or its absence cannot be established (a denied or failed query never counts as absent).
+        public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
         {
-            if (!UnderRoot(scratchLocator) || !Admitted(cut, cancellation)) return false;
+            if (!UnderRoot(scratchLocator) || !Admitted(cut, cancellation)) return CleanupOutcome.Remaining;
             string full = Path.GetFullPath(scratchLocator);
             lock (_gate)
             {
-                if (_live != null && string.Equals(_live.Path, full, StringComparison.OrdinalIgnoreCase)) return false;
-                if (_acting != null && string.Equals(_acting.Path, full, StringComparison.OrdinalIgnoreCase)) return false;
-                if (_queued != null && string.Equals(_queued.Path, full, StringComparison.OrdinalIgnoreCase)) return false;
+                if (_live != null && string.Equals(_live.Path, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
+                if (_acting != null && string.Equals(_acting.Path, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
+                if (_queued != null && string.Equals(_queued.Path, full, StringComparison.OrdinalIgnoreCase)) return CleanupOutcome.Remaining;
             }
             try
             {
-                if (!Absent(full)) File.Delete(full);
-                return Absent(full);
+                if (Absent(full)) return CleanupOutcome.AlreadyAbsent;
+                File.Delete(full);
+                return Absent(full) ? CleanupOutcome.Removed : CleanupOutcome.Remaining;
             }
             catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException)
             {
-                return false;
+                return CleanupOutcome.Remaining;
+            }
+        }
+
+        // [Constraint] The root must be a full path; its parent is the directory part of its full form. A refused or
+        //   failed query or creation leaves the root as it was.
+        public void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (string.IsNullOrEmpty(_scratchRoot) || !Path.IsPathRooted(_scratchRoot) || !Admitted(cut, cancellation)) return;
+            try
+            {
+                string root = Path.GetFullPath(_scratchRoot).TrimEnd('\\', '/');
+                string parent = Path.GetDirectoryName(root);
+                if (string.IsNullOrEmpty(parent) || Directory.Exists(root) || !Directory.Exists(parent)) return;
+                Directory.CreateDirectory(root);
+            }
+            catch (Exception failure) when (failure is IOException || failure is UnauthorizedAccessException || failure is ArgumentException || failure is NotSupportedException || failure is System.Security.SecurityException)
+            {
+                return;
             }
         }
 

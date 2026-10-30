@@ -16,9 +16,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         public OwnedScope Scope { get; }
         public LifecycleSettings Settings { get; }
         // [Constraint] the raw timestamp of the one ReadClock reading ExecutionLifecycle took the moment Execute
-        //   arrived, before any wait or dispatch (ClockReading.Timestamp). AuthoredLineProtocol stamps the line's one
-        //   cut from it (never from a later time), so a delay before Run spends the line's own budget instead of
-        //   extending it. Process-local, never persisted.
+        //   arrived, before any wait or dispatch (ClockReading.Timestamp). AuthoredLineProtocol stamps the line's
+        //   operation cut from it (never from a later time), so a delay before Run spends the line's own budget
+        //   instead of extending it; the settlement cut of an obtained answer is stamped separately, when the
+        //   operation returns. Process-local, never persisted.
         public long ArrivalTimestamp { get; }
         // [Constraint] that same reading's ClockReading.Observed, copied unchanged (tick, domain, UTC bracket and
         //   precision), never a second arrival read: the line's admission Started and the start its result's Elapsed is

@@ -126,6 +126,55 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(new[] { "1500" }, CommandSemantics.ConsumedValues(Setting(TimeSpan.FromMilliseconds(1500))).ToArray());
         }
 
+        // [Constraint] An establish- or end-session line consumes no value payload: its consumed values are the empty
+        //   sequence and its digest ValueDigest.Of([]) even when it carries a nonempty authored value and expected
+        //   values, while the meaning keeps its command, target and fields verbatim (Root B/Page ruling).
+        [Fact]
+        public void Meaning_OfASessionLine_DigestsAnEmptyPayload_AndKeepsItsAuthoredTrace()
+        {
+            foreach (CommandIntent intent in new[] { CommandIntent.EstablishSession, CommandIntent.EndSession })
+            {
+                var line = new AuthoredLine("s-1", 4, "Login As | admin |", intent, WaitIntent.NotAWait, null, " https://site/Login ", "unused value", ImmutableArray.Create("unused expected"), "g", "p", ImmutableArray.Create("Login As", " admin "), "");
+
+                ProtectedCommandMeaning meaning = Digest(line);
+
+                Assert.Empty(CommandSemantics.ConsumedValues(line));
+                Assert.Equal(ValueDigest.Of(ImmutableArray<string>.Empty), meaning.ProtectedInputDigest);
+                Assert.NotEqual(ValueDigest.Of(ImmutableArray.Create("unused value", "unused expected")), meaning.ProtectedInputDigest);
+                Assert.Same(line.Command, meaning.OriginalCommand);
+                Assert.Equal(" https://site/Login ", meaning.OriginalTarget);
+                Assert.Equal(new[] { "Login As", " admin " }, meaning.OriginalFields.ToArray());
+            }
+        }
+
+        // [Constraint] A line's Target is non-null, and an empty one means the row has none: every line except a set
+        //   or reset carries its exact authored target, null is malformed, an empty target is well-formed, and no
+        //   other intent is exempt (a row with no natural target says so with an empty one). A set or reset line is
+        //   well-formed whatever its Target.
+        [Fact]
+        public void IsWellFormed_RefusesANullTarget_ForEveryTargetedIntent()
+        {
+            var targeted = new[]
+            {
+                CommandIntent.EstablishSession, CommandIntent.EndSession, CommandIntent.Navigate, CommandIntent.ConfigureViewport,
+                CommandIntent.ActivateTarget, CommandIntent.EnterText, CommandIntent.SelectOption, CommandIntent.VerifyProperty,
+                CommandIntent.VerifyCollection, CommandIntent.WaitCondition,
+            };
+            foreach (CommandIntent intent in targeted)
+            {
+                WaitIntent wait = intent == CommandIntent.WaitCondition ? WaitIntent.Neutral : WaitIntent.NotAWait;
+                Assert.False(CommandSemantics.IsWellFormed(Targeted(intent, wait, null)), intent + " with a null target");
+                Assert.True(CommandSemantics.IsWellFormed(Targeted(intent, wait, "")), intent + " with an empty target");
+            }
+            Assert.True(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "set", CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, TimeSpan.FromSeconds(1), null, "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("set"), "")));
+            Assert.True(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "reset", CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, null, "", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("reset"), "")));
+        }
+
+        private static AuthoredLine Targeted(CommandIntent intent, WaitIntent wait, string target)
+        {
+            return new AuthoredLine("id", 1, "command", intent, wait, null, target, "value", ImmutableArray<string>.Empty, "g", "p", ImmutableArray.Create("field"), "");
+        }
+
         [Fact]
         public void RequestedTimeout_IsTheSetting_OrTheDefaultForAReset_AndNothingForOtherLines()
         {

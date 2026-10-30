@@ -46,9 +46,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     }
 
     // [Constraint] The handle of one protection; its standing is ProtectedFrameBuffer's state, not this value's.
+    //   Constructing a value registers nothing and confers no authority: the buffer finds its own protection only as
+    //   the very object it issued (ReferenceEquals), so an equal Identity, Command, From and Cap is not that
+    //   protection and is answered as one this buffer never issued.
     public sealed class FrameProtection
     {
-        internal FrameProtection(long identity, CommandReference command, ObservationTime from, TimeSpan cap) { Identity = identity; Command = command; From = from; Cap = cap; }
+        public FrameProtection(long identity, CommandReference command, ObservationTime from, TimeSpan cap) { Identity = identity; Command = command; From = from; Cap = cap; }
         public long Identity { get; }
         public CommandReference Command { get; }
         public ObservationTime From { get; }

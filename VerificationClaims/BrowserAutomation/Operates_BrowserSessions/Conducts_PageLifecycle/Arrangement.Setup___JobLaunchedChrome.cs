@@ -45,7 +45,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     // [Constraint] Launch creates the image suspended with bInheritHandles false, assigns it to this arrangement's
     //   kill-on-close Job, then resumes it, so Chrome and every descendant are contained before running; the start
     //   time comes from the retained handle. Retire terminates the Job and observes the root's exit through that
-    //   handle. Only Launch and Retire are reached by the provider; the rest fail the case if called.
+    //   handle. The provider reaches Launch (its requested containment is kept for the case), ObserveContainedMembers
+    //   (counted; it answers Observed with the root alone and Partial coverage, ObservedAt not established, since the
+    //   provider never reads that answer) and Retire; the rest fail the case if called.
     internal sealed class JobLaunchedChrome : IOwnedProcessControl, IDisposable
     {
         private readonly object _gate = new object();
@@ -53,8 +55,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private IntPtr _process;
         private ProcessRef _root;
         private int _launches;
+        private int _observations;
+        private ProcessContainment? _containment;
 
         internal int Launches { get { lock (_gate) return _launches; } }
+        internal int Observations { get { lock (_gate) return _observations; } }
+        internal ProcessContainment? Containment { get { lock (_gate) return _containment; } }
+
+        // [Constraint] when set, the observation with this ordinal and every later one first waits SlowObservation
+        //   (real time, outside the gate), so a case can tell whether a provider call waits for its observation.
+        internal int SlowFrom { get; set; } = int.MaxValue;
+        internal TimeSpan SlowObservation { get; set; }
         internal ProcessRef Root { get { lock (_gate) return _root; } }
 
         public LaunchResult Launch(LaunchRequest request, CancellationToken cancellation)
@@ -62,6 +73,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             lock (_gate)
             {
                 _launches++;
+                _containment = request.Containment;
                 if (_job != IntPtr.Zero) return new LaunchResult(LaunchStatus.Refused, null, 0, OwnedRefusal.AcquisitionBusy);
                 _job = CreateJobObject(IntPtr.Zero, null);
                 if (_job == IntPtr.Zero) return new LaunchResult(LaunchStatus.Failed, null, Marshal.GetLastWin32Error(), OwnedRefusal.None);
@@ -95,8 +107,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             lock (_gate)
             {
                 if (_job == IntPtr.Zero) return new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty);
-                TerminateJobObject(_job, 1);
-                bool exited = WaitForSingleObject(_process, 20000) == 0;
+                if (!TerminateJobObject(_job, 1)) throw new Win32Exception(Marshal.GetLastWin32Error());
+                bool exited = WaitForSingleObject(_process, ExitWaitMilliseconds) == 0;
                 return exited ? new RetireOwnedResult(RetireOwnedStatus.Retired, ImmutableArray<ProcessRef>.Empty) : new RetireOwnedResult(RetireOwnedStatus.Owed, ImmutableArray.Create(_root));
             }
         }
@@ -109,7 +121,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             {
                 if (_process == IntPtr.Zero) throw new InvalidOperationException("nothing launched");
                 if (!TerminateProcess(_process, 9)) throw new Win32Exception(Marshal.GetLastWin32Error());
-                WaitForSingleObject(_process, 20000);
+                WaitForSingleObject(_process, ExitWaitMilliseconds);
             }
         }
 
@@ -139,6 +151,18 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 if (_process != IntPtr.Zero) CloseHandle(_process);
                 _job = IntPtr.Zero;
                 _process = IntPtr.Zero;
+            }
+        }
+
+        public ContainedMembersResult ObserveContainedMembers(OwnedScope scope, MonotonicCut cut, CancellationToken cancellation)
+        {
+            int ordinal;
+            lock (_gate) ordinal = ++_observations;
+            if (ordinal >= SlowFrom) Thread.Sleep(SlowObservation);
+            lock (_gate)
+            {
+                if (_job == IntPtr.Zero) return new ContainedMembersResult(ContainedMembersStatus.NoContainment, ImmutableArray<ProcessRef>.Empty, ContainedMembersCoverage.Unknown, 0, OwnedRefusal.None, null);
+                return new ContainedMembersResult(ContainedMembersStatus.Observed, ImmutableArray.Create(_root), ContainedMembersCoverage.Partial, 0, OwnedRefusal.None, null);
             }
         }
 
@@ -183,6 +207,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return quoted.Append('\\', slashes * 2).Append('"').ToString();
         }
 
+        // [Constraint] how long the arrangement waits for its root to exit after its own kill: generous, because under
+        //   heavy machine load a terminated Chrome root was seen to take more than 20 s (native-done-8).
+        internal const uint ExitWaitMilliseconds = 60000;
         private const uint CreateSuspended = 0x00000004;
         private const uint CreateNoWindow = 0x08000000;
         private const uint KillOnJobClose = 0x00002000;

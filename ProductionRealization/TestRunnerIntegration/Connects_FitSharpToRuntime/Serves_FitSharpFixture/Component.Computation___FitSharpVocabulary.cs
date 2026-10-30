@@ -1,7 +1,9 @@
-// ◆ Supported FitSharp outward vocabulary to typed authored lines; translation only at this boundary. Unknown or
-//   duplicate fields, including any classification override, are refused before crossing.
+// ◆ The provisional development vocabulary: outward FitSharp rows to typed authored lines, and line answers back to
+//   FitSharp's row answer; translation only at this boundary. Unknown or extra fields are refused before crossing.
 using System;
+using System.Collections.Immutable;
 using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
@@ -11,14 +13,183 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   setting normalized from its milliseconds field to whole milliseconds (OperationTimeout, null for every other
     //   intent) with an empty ProtectedValue and no ExpectedValues; otherwise the consumed values in order. Command
     //   and OriginalFields keep the row's command and fields exactly as written (REQ-022), independent of any
-    //   normalization. An unsupported spelling; an unknown, missing, duplicate or malformed field; a negative,
+    //   normalization. An unsupported spelling; an unknown, missing, extra or malformed field; a negative,
     //   fractional or unrepresentable number; or any classification override is refused before crossing. A
     //   representable setting outside 100 ms to 90 s is not malformed and crosses unchanged (LE admits and fails it).
-    //   The supported spellings, fields and units are this component's commissioned outward grammar; adding one is a
-    //   reviewed vocabulary change, never a runtime alias.
+    // [Constraint] PROVISIONAL development vocabulary, not the commissioned company vocabulary and not compatible with
+    //   company PFBN scripts; it changes only by a reviewed vocabulary change, never by a runtime alias. A row's cells
+    //   are positional: cell 0 is the command, exactly one current CommandIntent member's name (case-sensitive; no
+    //   alias, no numeric form, no future member); cell 1 is Target, present in every row and empty where unused. The
+    //   complete row shapes ("+" = one or more):
+    //   EstablishSession (Target is the start location), Navigate, ActivateTarget: Command, Target.
+    //   EndSession, ResetOperationTimeout: Command, Target(empty).
+    //   SetOperationTimeout: Command, Target(empty), Milliseconds (whole, invariant decimal digits only).
+    //   ConfigureViewport: Command, Target(empty), Value.
+    //   EnterText, SelectOption: Command, Target, Value.
+    //   VerifyProperty: Command, Target, Property, Expected.
+    //   VerifyCollection: Command, Target, RowKey, Expected+.
+    //   WaitCondition: Command, Target, Neutral|Verification, Condition, Expected (zero or more).
+    //   Value, Property, RowKey and Condition are the ProtectedValue (RowKey is also CollectionRowKey); Expected cells
+    //   are the ExpectedValues in order; a shape with no such field carries an empty ProtectedValue and no
+    //   ExpectedValues, so no unused field is ever counted as a consumed value. "Target" (not marked empty) must be
+    //   non-empty; a Target marked "(empty)" must be empty. A row with fewer or more cells than its shape, or any
+    //   other field, is refused, never trimmed or padded. AuthoredId is the row number in invariant decimal; Group
+    //   and Page are the request's own.
+    // [Constraint] Answer maps a runtime LineAnswer to FitSharp's row answer: Passed is true only for
+    //   LineStatus.Passed (false means not established passing, never an observed failure: FitSharp's external
+    //   verdict stays separate from Mega's objective outcome, REQ-042); ContinueScript is exactly Continuation
+    //   Continue; Message begins with the exact LineStatus name, then ": " and the runtime's message. No answer
+    //   (null) is Unestablished with Stop.
     internal static class FitSharpVocabulary
     {
-        internal static AuthoredLine Translate(ScriptRowRequest row) { throw new NotImplementedException(); }
-        internal static ScriptRowAnswer Answer(LineAnswer answer) { throw new NotImplementedException(); }
+        private const long MaximumMilliseconds = long.MaxValue / TimeSpan.TicksPerMillisecond;
+
+        // [Constraint] null when the row crosses; otherwise why it is refused, naming the command or field.
+        internal static string Refusal(ScriptRowRequest row)
+        {
+            if (row == null || row.Cells.IsDefault || row.Cells.Length == 0) return "no command cell";
+            ImmutableArray<string> cells = row.Cells;
+            for (int at = 0; at < cells.Length; at++) if (cells[at] == null) return "a missing field";
+            string command = cells[0];
+            if (cells.Length < 2) return "missing Target field for " + command;
+            string target = cells[1];
+            if (Is(command, "EndSession") || Is(command, "ResetOperationTimeout"))
+                return Unused(target, command) ?? Exactly(cells, 2, command);
+            if (Is(command, "EstablishSession") || Is(command, "Navigate") || Is(command, "ActivateTarget"))
+                return Required(target, command) ?? Exactly(cells, 2, command);
+            if (Is(command, "SetOperationTimeout"))
+            {
+                string shape = Unused(target, command) ?? Exactly(cells, 3, command);
+                if (shape != null) return shape;
+                return Milliseconds(cells[2]) < 0 ? "malformed Milliseconds field for SetOperationTimeout" : null;
+            }
+            if (Is(command, "ConfigureViewport")) return Unused(target, command) ?? Exactly(cells, 3, command);
+            if (Is(command, "EnterText") || Is(command, "SelectOption"))
+                return Required(target, command) ?? Exactly(cells, 3, command);
+            if (Is(command, "VerifyProperty")) return Required(target, command) ?? Exactly(cells, 4, command);
+            if (Is(command, "VerifyCollection"))
+                return Required(target, command) ?? (cells.Length < 4 ? "missing Expected field for VerifyCollection" : null);
+            if (Is(command, "WaitCondition"))
+            {
+                string shape = Required(target, command) ?? (cells.Length < 4 ? "missing field for WaitCondition" : null);
+                if (shape != null) return shape;
+                return Is(cells[2], "Neutral") || Is(cells[2], "Verification") ? null : "malformed wait kind for WaitCondition";
+            }
+            return "unsupported command " + command;
+        }
+
+        // [Constraint] Precondition: Refusal(row) is null. The row's typed line.
+        internal static AuthoredLine Translate(ScriptRowRequest row)
+        {
+            ImmutableArray<string> cells = row.Cells;
+            string command = cells[0];
+            string target = cells[1];
+            string authoredId = row.Row.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            ImmutableArray<string> none = ImmutableArray<string>.Empty;
+            if (Is(command, "SetOperationTimeout"))
+            {
+                TimeSpan setting = new TimeSpan(Milliseconds(cells[2]) * TimeSpan.TicksPerMillisecond);
+                return Line(row, authoredId, CommandIntent.SetOperationTimeout, WaitIntent.NotAWait, setting, target, "", none, null);
+            }
+            if (Is(command, "WaitCondition"))
+            {
+                WaitIntent wait = Is(cells[2], "Neutral") ? WaitIntent.Neutral : WaitIntent.Verification;
+                return Line(row, authoredId, CommandIntent.WaitCondition, wait, null, target, cells[3], Tail(cells, 4), null);
+            }
+            if (Is(command, "VerifyProperty"))
+                return Line(row, authoredId, CommandIntent.VerifyProperty, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), null);
+            if (Is(command, "VerifyCollection"))
+                return Line(row, authoredId, CommandIntent.VerifyCollection, WaitIntent.NotAWait, null, target, cells[2], Tail(cells, 3), cells[2]);
+            if (Is(command, "ConfigureViewport"))
+                return Line(row, authoredId, CommandIntent.ConfigureViewport, WaitIntent.NotAWait, null, target, cells[2], none, null);
+            if (Is(command, "EnterText"))
+                return Line(row, authoredId, CommandIntent.EnterText, WaitIntent.NotAWait, null, target, cells[2], none, null);
+            if (Is(command, "SelectOption"))
+                return Line(row, authoredId, CommandIntent.SelectOption, WaitIntent.NotAWait, null, target, cells[2], none, null);
+            if (Is(command, "Navigate"))
+                return Line(row, authoredId, CommandIntent.Navigate, WaitIntent.NotAWait, null, target, "", none, null);
+            if (Is(command, "ActivateTarget"))
+                return Line(row, authoredId, CommandIntent.ActivateTarget, WaitIntent.NotAWait, null, target, "", none, null);
+            if (Is(command, "EstablishSession"))
+                return Line(row, authoredId, CommandIntent.EstablishSession, WaitIntent.NotAWait, null, target, "", none, null);
+            if (Is(command, "EndSession"))
+                return Line(row, authoredId, CommandIntent.EndSession, WaitIntent.NotAWait, null, target, "", none, null);
+            return Line(row, authoredId, CommandIntent.ResetOperationTimeout, WaitIntent.NotAWait, null, target, "", none, null);
+        }
+
+        internal static ScriptRowAnswer Answer(LineAnswer answer)
+        {
+            if (answer == null) return new ScriptRowAnswer(false, false, "Unestablished: no line answer");
+            bool passed = answer.Status == LineStatus.Passed;
+            bool continueScript = answer.Continuation == ContinuationKind.Continue;
+            return new ScriptRowAnswer(passed, continueScript, Name(answer.Status) + ": " + (answer.Message ?? ""));
+        }
+
+        // [Constraint] the exact LineStatus member name.
+        internal static string Name(LineStatus status)
+        {
+            switch (status)
+            {
+                case LineStatus.Passed: return "Passed";
+                case LineStatus.FailedContinue: return "FailedContinue";
+                case LineStatus.FailedStop: return "FailedStop";
+                case LineStatus.Neutral: return "Neutral";
+                case LineStatus.Terminal: return "Terminal";
+                case LineStatus.Refused: return "Refused";
+                case LineStatus.Expired: return "Expired";
+                case LineStatus.Cancelled: return "Cancelled";
+                default: return "Unestablished";
+            }
+        }
+
+        private static AuthoredLine Line(ScriptRowRequest row, string authoredId, CommandIntent intent, WaitIntent wait, TimeSpan? timeout, string target, string value, ImmutableArray<string> expected, string rowKey)
+        {
+            return new AuthoredLine(authoredId, row.Row, row.Cells[0], intent, wait, timeout, target, value, expected, row.Group, row.Page, row.Cells, rowKey);
+        }
+
+        private static ImmutableArray<string> Tail(ImmutableArray<string> cells, int from)
+        {
+            string[] tail = new string[cells.Length - from];
+            for (int at = from; at < cells.Length; at++) tail[at - from] = cells[at];
+            return ImmutableArray.Create(tail);
+        }
+
+        private static bool Is(string cell, string spelling)
+        {
+            return string.Equals(cell, spelling);
+        }
+
+        private static string Exactly(ImmutableArray<string> cells, int count, string command)
+        {
+            if (cells.Length < count) return "missing field for " + command;
+            return cells.Length > count ? "extra field for " + command : null;
+        }
+
+        private static string Required(string target, string command)
+        {
+            return string.IsNullOrEmpty(target) ? "missing Target field for " + command : null;
+        }
+
+        private static string Unused(string target, string command)
+        {
+            return string.IsNullOrEmpty(target) ? null : "unused Target field for " + command + " is not empty";
+        }
+
+        // [Constraint] the whole milliseconds of one or more invariant decimal digits whose ticks are representable;
+        //   -1 for anything else (empty, a sign, a fraction, a separator, another digit form, or too large).
+        private static long Milliseconds(string field)
+        {
+            if (string.IsNullOrEmpty(field)) return -1;
+            long value = 0;
+            for (int at = 0; at < field.Length; at++)
+            {
+                char digit = field[at];
+                if (digit < '0' || digit > '9') return -1;
+                long next = digit - '0';
+                if (value > (MaximumMilliseconds - next) / 10) return -1;
+                value = value * 10 + next;
+            }
+            return value;
+        }
     }
 }

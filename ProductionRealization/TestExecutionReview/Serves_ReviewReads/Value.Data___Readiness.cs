@@ -8,7 +8,11 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     // [Constraint] ActivationAbsent: an indexed invocation whose history reads Absent; unresolved, because its startup
     //   may still freeze (or never will), so it is never terminal. FinalizationFailed: the publication owner recorded a
     //   PublicationFailure; finalization, never the test result.
-    public enum ReadinessKind { Running, TerminalPendingWork, Published, FinalizationFailed, ActivationAbsent, Unavailable }
+    // [Constraint] NotIndexed: produced only by the final wait, for a selected binding that a complete clean catalog
+    //   traversal (TraversalComplete) did not list; it maps to exit 2.
+    //   Locate, Review and ReadinessRules never produce it. It rests on one traversal at wait time: an activation
+    //   indexed during that traversal can read NotIndexed.
+    public enum ReadinessKind { Running, TerminalPendingWork, Published, FinalizationFailed, ActivationAbsent, Unavailable, NotIndexed }
 
     // [Constraint] why a readiness is Unavailable. ReadFailed: a read failed or expired. ExpectedRecordMissing: a
     //   surviving reference pins exactly the record that is absent (O88): a frozen activation pins the history only

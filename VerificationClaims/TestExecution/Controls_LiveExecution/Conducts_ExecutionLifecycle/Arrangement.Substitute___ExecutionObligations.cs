@@ -6,7 +6,8 @@ using Mega.TestExecution.Settles_ExecutionObligations;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] queued answers first, then Settled (Discharged), HandoffBound and Enqueued.
+    // [Constraint] queued answers first, then Settled (Discharged), HandoffBound and Enqueued. SettlementHold parks
+    //   ReadSettlement after its request is recorded.
     internal sealed class ScriptedObligations : ILiveHandoff, IWorkKick
     {
         private readonly object _gate = new object();
@@ -23,6 +24,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal LiveHandoffRequest[] HandoffRequests { get { lock (_gate) return _handoffRequests.ToArray(); } }
         internal KickRequest[] Kicks { get { lock (_gate) return _kicks.ToArray(); } }
 
+        internal Hold SettlementHold { get; set; }
+
         internal void QueueSettlement(params SettlementStatus[] answers)
         {
             lock (_gate) foreach (SettlementStatus answer in answers) _settlements.Enqueue(answer);
@@ -36,9 +39,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         public SettlementAnswer ReadSettlement(SettlementRequest request, CancellationToken cancellation)
         {
             _journal.Add("ReadSettlement");
+            lock (_gate) _settlementRequests.Add(request);
+            Hold hold = SettlementHold;
+            if (hold != null) hold.Pass();
             lock (_gate)
             {
-                _settlementRequests.Add(request);
                 SettlementStatus status = _settlements.Count > 0 ? _settlements.Dequeue() : SettlementStatus.Settled;
                 return new SettlementAnswer(status, status == SettlementStatus.Settled ? SettlementBasis.Discharged : SettlementBasis.None, ImmutableArray<SettlementBlocker>.Empty);
             }

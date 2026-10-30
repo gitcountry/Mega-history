@@ -19,13 +19,22 @@ namespace Mega.Automation.RunnerIntegration
     // [Constraint] the runner scope, and the next-test gate inside it, composed once from ready RunnerOptions. The
     //   single per-runner root is held privately by the entry (Mega.Root), not by a static initializer here; no product
     //   box holds static state.
+    // [Constraint] Owns: OwnedProcessesBox's Control and Read for the runner's life; Read reaches the launch seam
+    //   through every CreateFixture, where its ReadMembers gives the launching runner's exact Self. Excludes: the
+    //   box's Retirement, which is never held: retiring it terminates owned processes, and a healthy private host is
+    //   never killed (REQ-034). Each host's pin is released by its launch owner after the host's observed exit
+    //   (IRuntimeLaunch); at runner exit the OS closes the handles.
     internal sealed class RunnerComposition
     {
-        private RunnerComposition(FixtureOptions fixture, IOwnedProcessControl processes, IOwnedProcessRead read, RunnerScope runner) { Fixture = fixture; Processes = processes; Read = read; Runner = runner; }
+        private RunnerComposition(FixtureOptions fixture, IOwnedProcessControl processes, IOwnedProcessRead read, RunnerScope runner, ILaunchSecrets secrets) { Fixture = fixture; Processes = processes; Read = read; Runner = runner; Secrets = secrets; }
         private FixtureOptions Fixture { get; }
         private IOwnedProcessControl Processes { get; }
         private IOwnedProcessRead Read { get; }
         private RunnerScope Runner { get; }
+
+        // [Constraint] the entry's one per-launch secret source, shared by every fixture of this runner; each Draw is
+        //   independent.
+        internal ILaunchSecrets Secrets { get; }
 
         // [Constraint] Precondition: every TimeProvider the options carry is one instance (RequireOneClock), checked
         //   before any participant is constructed; a differing reference throws ArgumentException naming the options.
@@ -34,13 +43,15 @@ namespace Mega.Automation.RunnerIntegration
         {
             RequireOneClock(options.Processes.Time, options.Fixture.Time);
             var owned = OwnedProcessesBox.Create(options.Processes);
-            return new RunnerComposition(options.Fixture, owned.Control, owned.Read, FitSharpToRuntimeBox.CreateRunnerScope());
+            return new RunnerComposition(options.Fixture, owned.Control, owned.Read, FitSharpToRuntimeBox.CreateRunnerScope(), new CryptographicLaunchSecrets());
         }
 
-        // [Constraint] One fixture execution per FitSharp fixture object, all sharing this runner's scope.
-        internal IScriptExecution CreateFixture()
+        // [Constraint] One fixture execution per FitSharp fixture object, all sharing the given runner's scope. Static,
+        //   so the entry holds the returned IScriptExecution as an offer its own composition's factory returns
+        //   (CHECKS, Supplied capabilities, Entry R4); an instance method's result is not such an offer.
+        internal static IScriptExecution CreateFixture(RunnerComposition runner)
         {
-            return FitSharpToRuntimeBox.CreateFixture(Fixture, Processes, Read, Runner);
+            return FitSharpToRuntimeBox.CreateFixture(runner.Fixture, runner.Processes, runner.Read, runner.Runner);
         }
 
         private static void RequireOneClock(TimeProvider processes, TimeProvider fixture)

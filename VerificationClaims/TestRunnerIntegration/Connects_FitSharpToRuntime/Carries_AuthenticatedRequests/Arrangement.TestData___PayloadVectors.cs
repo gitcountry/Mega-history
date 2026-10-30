@@ -108,6 +108,19 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         // [Constraint] ActivationAnswer Failed (4), no binding, Policy present Unavailable (4), Refusal None.
         internal static readonly byte[] ActivationPolicyUnavailable = { 0x01, 0x81, 0x04, 0x00, 0x00, 0x00, 0x00, 0x01, 0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
 
+        // [Constraint] ActivationAnswer Refused (3), no binding, no Policy, Refusal Conflict (3): the shape of an answer given
+        //   before any acquisition of the invocation began.
+        internal static readonly byte[] ActivationNoBinding = { 0x01, 0x81, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00 };
+
+        // [Constraint] ActivationAnswer Uncertain (5), binding (root "r", execution "e", activation "a"), Policy present
+        //   Resolved (0), Refusal None: the shape of an answer given once the invocation's acquisition may have begun.
+        //   Offsets: binding flag 6, root flag 7, execution text length 14, Policy flag 26, Refusal 31.
+        internal static readonly byte[] ActivationWithBinding = { 0x01, 0x81, 0x05, 0x00, 0x00, 0x00, 0x01, 0x01, 0x01, 0x00, 0x00, 0x00, 0x72, 0x00, 0x01, 0x00, 0x00, 0x00, 0x65, 0x00, 0x01, 0x00, 0x00, 0x00, 0x61, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 };
+        internal const int ActivationBindingFlagOffset = 6;
+        internal const int ActivationRootFlagOffset = 7;
+        internal const int ActivationExecutionTextOffset = 14;
+        internal const int ActivationPolicyFlagOffset = 26;
+
         // [Constraint] TimeoutNotice: no lapse time, Stop Requested (0), Unconfirmed (1), no terminal.
         internal static readonly byte[] TimeoutUnconfirmed = { 0x01, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00 };
 

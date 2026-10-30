@@ -1,0 +1,199 @@
+// ◆ FitSharpVocabulary unit claims over independently written outward rows: each provisional row shape's typed line,
+//   its missing, extra and malformed twins, the exact authored trace, and the row answer mapping.
+using System;
+using System.Collections.Immutable;
+using System.Linq;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture;
+using Xunit;
+
+namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
+{
+    public sealed class FitSharpVocabularyUnitTest
+    {
+        private static ScriptRowRequest Row(params string[] cells)
+        {
+            return new ScriptRowRequest(7, ImmutableArray.Create(cells), "group-g", "page-p", TimeSpan.FromSeconds(5));
+        }
+
+        private static AuthoredLine Crosses(params string[] cells)
+        {
+            ScriptRowRequest row = Row(cells);
+            Assert.Null(FitSharpVocabulary.Refusal(row));
+            AuthoredLine line = FitSharpVocabulary.Translate(row);
+            Assert.Equal("7", line.AuthoredId);
+            Assert.Equal(7, line.Row);
+            Assert.Equal(cells[0], line.Command);
+            Assert.Equal(cells, line.OriginalFields.ToArray());
+            Assert.Equal("group-g", line.Group);
+            Assert.Equal("page-p", line.Page);
+            Assert.Equal(cells[1], line.Target);
+            return line;
+        }
+
+        private static void Refused(params string[] cells)
+        {
+            Assert.NotNull(FitSharpVocabulary.Refusal(Row(cells)));
+        }
+
+        private static void NoValues(AuthoredLine line, CommandIntent intent)
+        {
+            Assert.Equal(intent, line.Intent);
+            Assert.Equal(WaitIntent.NotAWait, line.WaitIntent);
+            Assert.Null(line.OperationTimeout);
+            Assert.Equal("", line.ProtectedValue);
+            Assert.Empty(line.ExpectedValues);
+            Assert.Null(line.CollectionRowKey);
+        }
+
+        [Fact]
+        public void TwoCellRows_CrossWithNoConsumedValue_AndTheirMissingAndExtraTwinsAreRefused()
+        {
+            NoValues(Crosses("EstablishSession", "https://start.example/"), CommandIntent.EstablishSession);
+            NoValues(Crosses("EndSession", ""), CommandIntent.EndSession);
+            NoValues(Crosses("ResetOperationTimeout", ""), CommandIntent.ResetOperationTimeout);
+            NoValues(Crosses("Navigate", "https://app.example/page"), CommandIntent.Navigate);
+            NoValues(Crosses("ActivateTarget", "#save"), CommandIntent.ActivateTarget);
+            Refused("EstablishSession");
+            Refused("EstablishSession", "");
+            Refused("EstablishSession", "https://start.example/", "extra");
+            Refused("EndSession");
+            Refused("EndSession", "", "extra");
+            Refused("EndSession", "session-1");
+            Refused("ResetOperationTimeout");
+            Refused("ResetOperationTimeout", "", "500");
+            Refused("ResetOperationTimeout", "#unused");
+            Refused("ActivateTarget", "#save", "extra");
+            Refused("Navigate", "");
+            Refused("Navigate", "https://app.example/page", "extra");
+            Refused("ActivateTarget");
+        }
+
+        [Fact]
+        public void ValueRows_CrossTheirValueAsTheProtectedValue_AndTheirTwinsAreRefused()
+        {
+            AuthoredLine text = Crosses("EnterText", "#name", "Ada");
+            Assert.Equal(CommandIntent.EnterText, text.Intent);
+            Assert.Equal("Ada", text.ProtectedValue);
+            Assert.Empty(text.ExpectedValues);
+            AuthoredLine option = Crosses("SelectOption", "#kind", "B");
+            Assert.Equal(CommandIntent.SelectOption, option.Intent);
+            Assert.Equal("B", option.ProtectedValue);
+            AuthoredLine viewport = Crosses("ConfigureViewport", "", "1280x720");
+            Assert.Equal(CommandIntent.ConfigureViewport, viewport.Intent);
+            Assert.Equal("1280x720", viewport.ProtectedValue);
+            Assert.Null(viewport.OperationTimeout);
+            Refused("EnterText", "#name");
+            Refused("EnterText", "", "Ada");
+            Refused("EnterText", "#name", "Ada", "extra");
+            Refused("SelectOption", "#kind");
+            Refused("SelectOption", "", "B");
+            Refused("SelectOption", "#kind", "B", "extra");
+            Refused("ConfigureViewport", "");
+            Refused("ConfigureViewport", "#unused", "1280x720");
+            Refused("ConfigureViewport", "", "1280x720", "extra");
+        }
+
+        [Fact]
+        public void Verifications_CrossTheirAddressAndExpectedValuesInOrder_AndTheirTwinsAreRefused()
+        {
+            AuthoredLine property = Crosses("VerifyProperty", "#total", "text", "42");
+            Assert.Equal(CommandIntent.VerifyProperty, property.Intent);
+            Assert.Equal("text", property.ProtectedValue);
+            Assert.Equal(new[] { "42" }, property.ExpectedValues.ToArray());
+            AuthoredLine collection = Crosses("VerifyCollection", "#grid", "row-3", "a", "b", "c");
+            Assert.Equal(CommandIntent.VerifyCollection, collection.Intent);
+            Assert.Equal("row-3", collection.ProtectedValue);
+            Assert.Equal("row-3", collection.CollectionRowKey);
+            Assert.Equal(new[] { "a", "b", "c" }, collection.ExpectedValues.ToArray());
+            Refused("VerifyProperty", "#total", "text");
+            Refused("VerifyProperty", "#total", "text", "42", "43");
+            Refused("VerifyProperty", "", "text", "42");
+            Refused("VerifyCollection", "#grid", "row-3");
+            Refused("VerifyCollection", "", "row-3", "a");
+        }
+
+        [Fact]
+        public void WaitCondition_TakesExactlyNeutralOrVerification_ThenItsCondition_AndRefusesAnyOtherKind()
+        {
+            AuthoredLine neutral = Crosses("WaitCondition", "#spinner", "Neutral", "hidden");
+            Assert.Equal(CommandIntent.WaitCondition, neutral.Intent);
+            Assert.Equal(WaitIntent.Neutral, neutral.WaitIntent);
+            Assert.Equal("hidden", neutral.ProtectedValue);
+            Assert.Empty(neutral.ExpectedValues);
+            AuthoredLine verification = Crosses("WaitCondition", "#status", "Verification", "text", "Done");
+            Assert.Equal(WaitIntent.Verification, verification.WaitIntent);
+            Assert.Equal(new[] { "Done" }, verification.ExpectedValues.ToArray());
+            Refused("WaitCondition", "#spinner", "neutral", "hidden");
+            Refused("WaitCondition", "#spinner", "NotAWait", "hidden");
+            Refused("WaitCondition", "#spinner", "1", "hidden");
+            Refused("WaitCondition", "#spinner", "Neutral");
+            Refused("WaitCondition", "", "Neutral", "hidden");
+        }
+
+        [Fact]
+        public void SetOperationTimeout_NormalizesWholeMilliseconds_PassesOutOfRangeSettingsUnchanged_AndRefusesMalformedOnes()
+        {
+            AuthoredLine set = Crosses("SetOperationTimeout", "", "1500");
+            Assert.Equal(CommandIntent.SetOperationTimeout, set.Intent);
+            Assert.Equal(TimeSpan.FromMilliseconds(1500), set.OperationTimeout);
+            Assert.Equal("", set.ProtectedValue);
+            Assert.Empty(set.ExpectedValues);
+            Assert.Equal(TimeSpan.FromMilliseconds(100), Crosses("SetOperationTimeout", "", "100").OperationTimeout);
+            Assert.Equal(TimeSpan.FromSeconds(90), Crosses("SetOperationTimeout", "", "90000").OperationTimeout);
+            Assert.Equal(TimeSpan.FromMilliseconds(99), Crosses("SetOperationTimeout", "", "99").OperationTimeout);
+            Assert.Equal(TimeSpan.FromMilliseconds(90001), Crosses("SetOperationTimeout", "", "90001").OperationTimeout);
+            Assert.Equal(TimeSpan.Zero, Crosses("SetOperationTimeout", "", "0").OperationTimeout);
+            Refused("SetOperationTimeout", "", "-1");
+            Refused("SetOperationTimeout", "", "+5");
+            Refused("SetOperationTimeout", "", "1.5");
+            Refused("SetOperationTimeout", "", "1,500");
+            Refused("SetOperationTimeout", "", " 5");
+            Refused("SetOperationTimeout", "", "");
+            Refused("SetOperationTimeout", "", "٣");
+            Refused("SetOperationTimeout", "", "99999999999999999999");
+            Refused("SetOperationTimeout", "", "922337203685478");
+            Refused("SetOperationTimeout", "#unused", "500");
+            Refused("SetOperationTimeout", "");
+            Refused("SetOperationTimeout", "", "500", "extra");
+            Assert.Equal(TimeSpan.FromTicks(922337203685477L * TimeSpan.TicksPerMillisecond), Crosses("SetOperationTimeout", "", "922337203685477").OperationTimeout);
+        }
+
+        [Fact]
+        public void OnlyExactCurrentSpellingsCross_NoAliasNumericFormOrMissingCell()
+        {
+            Refused("navigate", "https://app.example/page");
+            Refused("NAVIGATE", "https://app.example/page");
+            Refused("Navigate ", "https://app.example/page");
+            Refused("2", "https://app.example/page");
+            Refused("Click", "#save");
+            Refused("Navigate", null);
+            Refused();
+            Assert.NotNull(FitSharpVocabulary.Refusal(new ScriptRowRequest(1, default(ImmutableArray<string>), null, null, TimeSpan.Zero)));
+            Assert.NotNull(FitSharpVocabulary.Refusal(null));
+        }
+
+        [Fact]
+        public void Answer_IsPassedOnlyForPassed_ContinuesExactlyOnContinue_AndNamesTheExactStatus()
+        {
+            var statuses = new[] { LineStatus.Passed, LineStatus.FailedContinue, LineStatus.FailedStop, LineStatus.Neutral, LineStatus.Terminal, LineStatus.Refused, LineStatus.Expired, LineStatus.Cancelled, LineStatus.Unestablished };
+            var names = new[] { "Passed", "FailedContinue", "FailedStop", "Neutral", "Terminal", "Refused", "Expired", "Cancelled", "Unestablished" };
+            for (int at = 0; at < statuses.Length; at++)
+            {
+                foreach (ContinuationKind continuation in new[] { ContinuationKind.Continue, ContinuationKind.Stop })
+                {
+                    ScriptRowAnswer answer = FitSharpVocabulary.Answer(new LineAnswer(statuses[at], "why", continuation, null, TerminalPersistence.NotApplicable));
+                    Assert.Equal(statuses[at] == LineStatus.Passed, answer.Passed);
+                    Assert.Equal(continuation == ContinuationKind.Continue, answer.ContinueScript);
+                    Assert.Equal(names[at] + ": why", answer.Message);
+                }
+            }
+            ScriptRowAnswer none = FitSharpVocabulary.Answer(null);
+            Assert.False(none.Passed);
+            Assert.False(none.ContinueScript);
+            Assert.StartsWith("Unestablished: ", none.Message);
+        }
+    }
+}
