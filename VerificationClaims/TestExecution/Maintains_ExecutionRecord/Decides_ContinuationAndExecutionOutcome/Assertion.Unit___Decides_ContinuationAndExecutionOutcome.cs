@@ -11,15 +11,16 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
-    //◆ Decision expectations come from the IOutcomeRules and IClassification Constraints and PRODUCT
-    //◆  REQ-019/020/021/023/042/047; a refusal word is asserted only where those Constraints state it.
-    //◆  AdmittedThroughSequence follows the TerminalSnapshot declaration. SourceKnown false, an empty ClockDomain and
-    //◆  UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded Guarantee. The terminal and fact
-    //◆  identity forms, the proposed revisions and the zero ticks and one-tick Precision of the Unavailable time pin
-    //◆  implemented TerminalElection behaviour that is not contractual. No store, gate, clock or ambient service.
+    //◆ Decision expectations come from the IOutcomeRules and IClassification specification and PRODUCT
+    //◆  REQ-019/020/021/023/042/047; a refusal word is asserted only where the IOutcomeRules and IClassification
+    //◆  specification states it. AdmittedThroughSequence follows the TerminalSnapshot declaration. SourceKnown false,
+    //◆  an empty ClockDomain and UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded Guarantee.
+    //◆  The terminal and fact identity forms, the proposed revisions and the zero ticks and one-tick Precision of the
+    //◆  Unavailable time pin implemented TerminalElection behaviour that is not contractual. No store, gate, clock or
+    //◆  ambient service.
     //◆ Owed (necessary versus expected loss; PRODUCT REQ-015/019/042; the IOutcomeRules, CommandOutcome and
-    //◆  LifecycleFact Constraints), over closed OutcomeCommandInputs values and facts carrying Session and Command. The
-    //◆  producer records a command's own facts before any loss that names it, so each fact's Command resolves to a
+    //◆  LifecycleFact specification), over closed OutcomeCommandInputs values and facts carrying Session and Command.
+    //◆  The producer records a command's own facts before any loss that names it, so each fact's Command resolves to a
     //◆  committed command:
     //◆  1. An established required-boundary loss whose Command is an Uncertain, Admitted or Issued command (any
     //◆     classification, a Neutral wait included, which stays unfinished with no result) or a non-Neutral Completed
