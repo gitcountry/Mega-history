@@ -7,6 +7,7 @@ using System.IO;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -22,7 +23,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
     {
         internal const string ExecutionId = "exec-pair";
         internal const string TerminalIdentity = "terminal-pair";
-        private static readonly byte[] FrameBytes = { 0xFF, 0xD8, 9, 8, 7, 0xFF, 0xD9 };
+        internal const int FrameWidth = 960;
+        internal const int FrameHeight = 600;
+        private const int FrameQuality = 55;
 
         internal InventoryPairSetup()
         {
@@ -104,11 +107,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         private static PolicyTerms Terms()
         {
             var obligations = ImmutableArray.Create(new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure));
-            var capture = new CaptureTerms(TimeSpan.FromMilliseconds(250), 960, 600, 55, 196608, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368, 2097152, TimeSpan.FromSeconds(1), 64);
-            return new PolicyTerms("1", obligations, capture, Video, new AdmissionTerms(50, 90, "machine", TimeSpan.FromMinutes(1)));
+            var capture = new CaptureTerms(TimeSpan.FromMilliseconds(250), FrameWidth, FrameHeight, FrameQuality, 196608, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368, 2097152, TimeSpan.FromSeconds(1), 64);
+            return new PolicyTerms(EvidenceSettingsSchema.Current, obligations, capture, Video, new AdmissionTerms(50, 90, "machine", TimeSpan.FromMinutes(1)));
         }
 
-        private static readonly VideoSpecification Video = new VideoSpecification(960, 600, 4, 700000, 100663296, 60, 11796480, 16);
+        private static readonly VideoSpecification Video = new VideoSpecification(FrameWidth, FrameHeight, 4, 700000, 100663296, 60, 11796480, 16);
 
         private ProducerRef Producer() { return new ProducerRef(ExecutionId, "capture", EvidenceSourceKind.BrowserFrames, 1); }
 
@@ -134,15 +137,19 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal JobRef BindWithPendingVideo()
         {
             Register();
+            byte[] bytes = PairFrame.Jpeg(FrameWidth, FrameHeight, FrameQuality);
+            string sha = Sha(bytes);
+            var occurrence = new SourceOccurrence("frame-1", new ObservedSession("s-1", 1), Time(10), false, new ContentBinding(bytes.Length, sha));
+            var use = new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Required, new CommandReference(ExecutionId, PairHistory.CommandIdentity, 3), "w-1", TriggerClass.BlockingFailure);
+            AcceptAnswer frame;
             Qualification.Allow = true;
-            string sha = Sha(FrameBytes);
-            var occurrence = new SourceOccurrence("frame-1", new ObservedSession("s-1", 1), Time(10), false, new ContentBinding(FrameBytes.Length, sha));
-            var use = new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Required, new CommandReference(ExecutionId, "adm-3", 3), "w-1", TriggerClass.BlockingFailure);
-            AcceptAnswer frame = Inventory.Intake.AcceptCandidate(new CandidateRequest(Grant, Producer(), ImmutableArray.Create(FrameBytes), CandidateKind.Jpeg, occurrence, use, Cut()), CancellationToken.None);
-            Qualification.Allow = false;
+            try { frame = Inventory.Intake.AcceptCandidate(new CandidateRequest(Grant, Producer(), ImmutableArray.Create(bytes), CandidateKind.Jpeg, occurrence, use, Cut()), CancellationToken.None); }
+            finally { Qualification.Allow = false; }
             if (frame.Status != AcceptStatus.Accepted) throw new InvalidOperationException("frame not accepted: " + frame.Status + " " + frame.Refusal);
-            var window = new JobWindow("w-1", Time(0), Time(1000), false, ImmutableArray.Create(new JobFrame(frame.Item, occurrence)), ImmutableArray<EvidenceGap>.Empty);
-            JobAnswer job = Inventory.Jobs.AcceptVideoWork(new JobRequest(Grant, Producer(), "job-1", "trigger-1", TriggerClass.BlockingFailure, ImmutableArray.Create(window), Video, Cut()), CancellationToken.None);
+            CompleteCommand();
+            var window = new JobWindow("w-1", Time(0), Time(70), false, ImmutableArray.Create(new JobFrame(frame.Item, occurrence)), ImmutableArray<EvidenceGap>.Empty);
+            string trigger = ValueDigest.Of(ImmutableArray.Create(ExecutionId, "trigger", "Command", PairHistory.CommandIdentity));
+            JobAnswer job = Inventory.Jobs.AcceptVideoWork(new JobRequest(Grant, Producer(), "job-1", trigger, TriggerClass.BlockingFailure, ImmutableArray.Create(window), Video, Cut()), CancellationToken.None);
             if (job.Status != AcceptStatus.Accepted) throw new InvalidOperationException("job not accepted: " + job.Status + " " + job.Refusal);
             Retire();
             Bind();
@@ -163,11 +170,17 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         private void Bind()
         {
-            History.Terminal = new TerminalSnapshot(TerminalIdentity, TerminalOutcome.Failed, 3, 7, Time(70), new TerminalBasis(BasisKind.Lifecycle, "end-1"));
+            if (History.Terminal == null) CompleteCommand();
             History.Closure = new CommandRecordingClosure(8, Time(80));
             History.Revision = 8;
             HandoffAnswer bound = Inventory.Finalization.BindHandoff(new HandoffRequest(Grant, TerminalIdentity, false, Cut()), CancellationToken.None);
             if (bound.Status != HandoffStatus.Bound) throw new InvalidOperationException("handoff not bound: " + bound.Status);
+        }
+
+        private void CompleteCommand()
+        {
+            History.Terminal = new TerminalSnapshot(TerminalIdentity, TerminalOutcome.Failed, 3, 7, Time(70), new TerminalBasis(BasisKind.Command, PairHistory.CommandIdentity));
+            History.Revision = 7;
         }
 
         private static string Sha(byte[] bytes)

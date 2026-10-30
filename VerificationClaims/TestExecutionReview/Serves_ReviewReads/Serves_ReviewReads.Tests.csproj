@@ -7,6 +7,9 @@
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>
+    <Reference Include="System.Drawing" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecutionEvidence\Maintains_EvidenceInventory\Maintains_EvidenceInventory.Composition.csproj" />

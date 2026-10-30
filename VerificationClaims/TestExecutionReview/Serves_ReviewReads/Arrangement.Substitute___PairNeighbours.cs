@@ -11,8 +11,9 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
-    // [Constraint] not Maintains_ExecutionRecord: one activation with its frozen policy, and the terminal and recording
-    //   closure the case sets; read by both the inventory and the review reads.
+    // [Constraint] not Maintains_ExecutionRecord: one activation with its frozen policy and one blocking command at
+    //   sequence3, admitted then failed before issuance. The terminal names that command and closure follows it.
+    //   Summary and selected rows describe the same declared prefix; pins are scripted, not actual ER-byte proof.
     internal sealed class PairHistory : IExecutionRead
     {
         private readonly ExecutionBinding _binding;
@@ -22,20 +23,39 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         internal TerminalSnapshot Terminal { get; set; }
         internal CommandRecordingClosure Closure { get; set; }
-        internal long Revision { get; set; } = 1;
+        internal long Revision { get; set; } = 3;
+        internal const string CommandIdentity = "adm-3";
+
+        private CommandFact Command()
+        {
+            var meaning = new ProtectedCommandMeaning("step-3", 3, CommandIntent.Navigate, "navigate", "https://example.invalid/",
+                null, "s-1", Mega.SharedPrimitives.Computes_ValueDigests.ValueDigest.Of(ImmutableArray<string>.Empty),
+                WaitIntent.NotAWait, null, ImmutableArray.Create("navigate", "https://example.invalid/"), null,
+                TimeSpan.FromSeconds(30), "fixture", null);
+            var admission = new CommandAdmission(new CommandReference(_binding.ExecutionId, CommandIdentity, 3), meaning,
+                EffectiveClassification.Blocking, InventoryPairSetup.Time(5), 3);
+            if (Terminal == null)
+                return new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 3);
+            var observations = new CommandObservations("not-started", ImmutableArray<CommandDetail>.Empty,
+                ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotCollected, ImmutableArray<ResultPoll>.Empty,
+                null, null, false, false, null, Terminal.Observed);
+            return new CommandFact(admission, CommandStage.Completed, null, new ObjectiveResult(ObjectiveResultKind.Failed, observations),
+                UncertaintyKind.None, null, ContinuationKind.Stop, 0, Terminal.Revision);
+        }
 
         public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
         {
-            var activation = new ActivationSnapshot(_binding, "invocation-pair", new ExternalReferences("run-p", "test-p", null), new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), _policy, null,
+            var activation = new ActivationSnapshot(_binding, "invocation-pair", new ExternalReferences("run-p", "test-p", null), new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), _policy,
+                new DeadlineCoordinates(0, "boot-pair", TimeSpan.FromMinutes(20)),
                 InventoryPairSetup.Time(1), 1, "meaning-pair", 3);
             var pin = new ExecutionHistoryPin(_binding, Revision, Revision * 100,
                 Revision.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
             if (request.Selection.Kind == ExecutionReadKind.Summary)
                 return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
-                    new ExecutionSummary(activation, Terminal, Closure, 0, 0, 0, null, false)));
+                    new ExecutionSummary(activation, Terminal, Closure, 1, 3, 0, null, false)));
             if (request.Selection.Kind == ExecutionReadKind.CommandsPage)
                 return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
-                    new CommandReadPage(ImmutableArray<CommandFact>.Empty, ExecutionPageEnd.Complete, null)));
+                    new CommandReadPage(ImmutableArray.Create(Command()), ExecutionPageEnd.Complete, null)));
             if (request.Selection.Kind == ExecutionReadKind.LifecyclePage)
                 return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
                     new LifecycleReadPage(ImmutableArray<LifecycleFact>.Empty, ExecutionPageEnd.Complete, null)));
@@ -112,7 +132,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         {
             Interlocked.Increment(ref _calls);
             if (!Allow) return new QualificationResult(QualificationStatus.Unavailable, null, QualificationRefusal.None);
-            return new QualificationResult(QualificationStatus.Qualified, new QualifiedRepresentation(request.Kind, request.Binding.Length, request.Binding.Sha256, 960, 600, request.RuleId), QualificationRefusal.None);
+            return new QualificationResult(QualificationStatus.Qualified, new QualifiedRepresentation(request.Kind, request.Binding.Length, request.Binding.Sha256, InventoryPairSetup.FrameWidth, InventoryPairSetup.FrameHeight, request.RuleId), QualificationRefusal.None);
         }
     }
 }
