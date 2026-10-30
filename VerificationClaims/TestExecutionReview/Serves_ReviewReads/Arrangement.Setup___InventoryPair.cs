@@ -128,18 +128,36 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal JobRef BindWithPendingVideo()
         {
             Register();
+            JobRef job = PendingVideo(1);
+            Retire();
+            Bind();
+            return job;
+        }
+
+        // [Constraint] as BindWithPendingVideo, with two frames each under its own window and Pending job, in order.
+        internal ImmutableArray<JobRef> BindWithTwoPendingVideos()
+        {
+            Register();
+            JobRef first = PendingVideo(1);
+            JobRef second = PendingVideo(2);
+            Retire();
+            Bind();
+            return ImmutableArray.Create(first, second);
+        }
+
+        private JobRef PendingVideo(int ordinal)
+        {
+            string n = ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture);
             Qualification.Allow = true;
             string sha = Sha(FrameBytes);
-            var occurrence = new SourceOccurrence("frame-1", new ObservedSession("s-1", 1), Time(10), false, new ContentBinding(FrameBytes.Length, sha));
-            var use = new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Required, new CommandReference(ExecutionId, "adm-3", 3), "w-1", TriggerClass.BlockingFailure);
+            var occurrence = new SourceOccurrence("frame-" + n, new ObservedSession("s-1", 1), Time(10 * ordinal), false, new ContentBinding(FrameBytes.Length, sha));
+            var use = new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Required, new CommandReference(ExecutionId, "adm-3", 3), "w-" + n, TriggerClass.BlockingFailure);
             AcceptAnswer frame = Inventory.Intake.AcceptCandidate(new CandidateRequest(Grant, Producer(), ImmutableArray.Create(FrameBytes), CandidateKind.Jpeg, occurrence, use, Cut()), CancellationToken.None);
             Qualification.Allow = false;
             if (frame.Status != AcceptStatus.Accepted) throw new InvalidOperationException("frame not accepted: " + frame.Status + " " + frame.Refusal);
-            var window = new JobWindow("w-1", Time(0), Time(1000), false, ImmutableArray.Create(new JobFrame(frame.Item, occurrence)), ImmutableArray<EvidenceGap>.Empty);
-            JobAnswer job = Inventory.Jobs.AcceptVideoWork(new JobRequest(Grant, Producer(), "job-1", "trigger-1", TriggerClass.BlockingFailure, ImmutableArray.Create(window), Video, Cut()), CancellationToken.None);
+            var window = new JobWindow("w-" + n, Time(0), Time(1000), false, ImmutableArray.Create(new JobFrame(frame.Item, occurrence)), ImmutableArray<EvidenceGap>.Empty);
+            JobAnswer job = Inventory.Jobs.AcceptVideoWork(new JobRequest(Grant, Producer(), "job-" + n, "trigger-" + n, TriggerClass.BlockingFailure, ImmutableArray.Create(window), Video, Cut()), CancellationToken.None);
             if (job.Status != AcceptStatus.Accepted) throw new InvalidOperationException("job not accepted: " + job.Status + " " + job.Refusal);
-            Retire();
-            Bind();
             return job.Job;
         }
 

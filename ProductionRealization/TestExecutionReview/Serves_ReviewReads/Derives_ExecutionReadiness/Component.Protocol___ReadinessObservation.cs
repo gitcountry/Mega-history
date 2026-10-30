@@ -183,8 +183,10 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             {
                 while (!Ended(cut, cancellation))
                 {
+                    // [Constraint] EI keeps a traversal start as the request FromIndex (0 here) while its cursor
+                    //   carries the position; `from` only checks the start each page reports.
                     EvidenceAnswer answer = _evidence.ReadEvidence(new ReadEvidenceRequest(binding,
-                        new InventoryReadExpectation(summary.Pin, 0), EvidenceReadSelection.ForJobs(), from,
+                        new InventoryReadExpectation(summary.Pin, 0), EvidenceReadSelection.ForJobs(), 0,
                         new SourceReadPageBudget(1, _limits.MaxPagePayloadBytes),
                         new SourceReadWorkBudget(_limits.SourceQuantumBytes), cursor, cut), cancellation);
                     if (answer == null) break;

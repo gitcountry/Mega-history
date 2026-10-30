@@ -121,11 +121,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             owners.Evidence = (request, token) =>
             {
                 if (request.Selection.Kind == EvidenceReadKind.Summary) return summary;
+                // [Constraint] EI's read shape: a continued traversal keeps its original FromIndex (0) while the
+                //   cursor carries the position; a changed FromIndex is Refused(Invalid); each page reports its start.
+                if (request.FromIndex != 0) return new EvidenceAnswer(EvidenceReadStatus.Refused, null, null, null, SourceReadIssue.Invalid);
                 bool held = late;
                 if (late) { clock.Advance(TimeSpan.FromSeconds(2)); late = false; }
-                bool more = request.FromIndex == 0;
+                bool more = request.Continuation == null;
                 return new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(summary.Page.Pin,
-                    request.Selection, request.FromIndex, ImmutableArray.Create(more ? first : second),
+                    request.Selection, more ? 0 : 1, ImmutableArray.Create(more ? first : second),
                     more ? SourcePageEnd.More : SourcePageEnd.Complete,
                     more ? new EvidenceReadCursor(held ? "held-ready" : "healthy-ready") : null), null, null, SourceReadIssue.None);
             };

@@ -76,5 +76,38 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(log, pair.LogLength);
             }
         }
+
+        // [Constraint] two job rows put the second job on a later inventory page, reached only through the
+        //   inventory's own cursor: both pending jobs are reported in record order with their own reasons.
+        [Fact]
+        public void WaitForFinalization_ReportsEveryPendingVideoJob_AcrossTheInventoryJobPages()
+        {
+            using (var pair = new InventoryPairSetup())
+            {
+                ImmutableArray<JobRef> jobs = pair.BindWithTwoPendingVideos();
+                PendingReason firstBefore = pair.ReadJob(jobs[0]).Pending;
+                PendingReason secondBefore = pair.ReadJob(jobs[1]).Pending;
+                int qualified = pair.Qualification.Calls;
+                int begun = pair.Tail.Begun;
+                long log = pair.LogLength;
+
+                FinalWaitAnswer answer = Wait(pair, TimeSpan.FromSeconds(3));
+
+                Assert.Equal(FinalWaitExit.DeadlineUnresolved, answer.Exit);
+                Readiness readiness = answer.Readiness[0];
+                Assert.Equal(ReadinessKind.TerminalPendingWork, readiness.Kind);
+                Assert.Equal(new[] { PendingWorkReason.JobsPending, PendingWorkReason.SealOwed, PendingWorkReason.PublishOwed }, readiness.Pending);
+                Assert.Equal(2, readiness.PendingJobs.Length);
+                Assert.Equal("job-1", readiness.PendingJobs[0].Job.JobId);
+                Assert.Equal(jobs[0].JobId, readiness.PendingJobs[0].Job.JobId);
+                Assert.Equal(firstBefore, readiness.PendingJobs[0].Reason);
+                Assert.Equal("job-2", readiness.PendingJobs[1].Job.JobId);
+                Assert.Equal(jobs[1].JobId, readiness.PendingJobs[1].Job.JobId);
+                Assert.Equal(secondBefore, readiness.PendingJobs[1].Reason);
+                Assert.Equal(qualified, pair.Qualification.Calls);
+                Assert.Equal(begun, pair.Tail.Begun);
+                Assert.Equal(log, pair.LogLength);
+            }
+        }
     }
 }
