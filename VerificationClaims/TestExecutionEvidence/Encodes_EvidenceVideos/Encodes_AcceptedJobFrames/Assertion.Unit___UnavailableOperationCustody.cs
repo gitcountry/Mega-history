@@ -14,7 +14,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     {
         private static readonly CancellationToken None = CancellationToken.None;
 
-        //◇ Substitute responses prove caller custody and progress, not actual memory depletion.
+        //◆ Substitute responses prove caller custody and progress, not actual memory depletion.
         [Fact]
         public void SliceAndFinalizeUnavailable_JoinAbandonBeforeKeyedDeferral_ThenFreshHealthyWorkCompletes()
         {
@@ -132,7 +132,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Irrecoverable);
         }
 
-        //◇ A supplied conclusive failure is not a cleanup acknowledgement; no native failure is injected.
+        //◇ A supplied conclusive failure is not a cleanup acknowledgement.
+        //◆ No native failure is injected.
         [Fact]
         public void ConclusiveFault_WithUnfinishedCleanup_CannotTerminalizeOrAdmitForeignWorkUntilJoined()
         {

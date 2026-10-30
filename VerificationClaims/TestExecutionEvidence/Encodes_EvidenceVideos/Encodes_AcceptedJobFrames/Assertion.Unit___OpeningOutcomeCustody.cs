@@ -13,8 +13,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     {
         private static readonly CancellationToken None = CancellationToken.None;
 
-        //◇ Diagnostic pairs do not carry MediaFoundationEncoder's actual initial phase/clean-ending proof.
-        //◇  The caller obeys the private status; these synthetic neighbors are not executed native resource failures.
+        //◆ Diagnostic pairs do not carry MediaFoundationEncoder's actual initial phase/clean-ending proof.
+        //◆  The caller obeys the private status; these synthetic neighbors are not executed native resource failures.
         [Fact]
         public void StartupFailed_DiagnosticPairsRemainPending_WithoutProtocolPlatformPolicy_ThenWorkProgresses()
         {
@@ -40,8 +40,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Scripted port results establish caller attribution, not real native late-Open behavior. Neither the fresh
-        //◇  work after a clean startup failure nor another job may inherit that failure's native observation.
+        //◆ Scripted port results establish caller attribution, not real native late-Open behavior.
+        //◇ Neither the fresh work after a clean startup failure nor another job may inherit that failure's native
+        //◇  observation.
         [Fact]
         public void UnfinishedOpening_RetainsItsJobAndOpening_ThenCleanFailureAllowsFreshAndOtherJobProgress()
         {

@@ -19,8 +19,8 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◇ no media is requested (the terms hold only the per-run ResourceSeries obligation), so only the
-    //◇  submission, the series and the read-only neighbours act; every collaborator answer is controlled.
+    //◆ no media is requested (the terms hold only the per-run ResourceSeries obligation), so only the
+    //◆  submission, the series and the read-only neighbours act; every collaborator answer is controlled.
     public sealed class CaptureSeriesStartUnitTest
     {
         private static readonly PolicyTerms SeriesOnly = Terms(Obligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null));

@@ -204,9 +204,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◇ Compare's literal rows. Durations 0.25 s, 1/3 s, 1/3 s and 1/6 s at the observed 4000 Hz sink
-        //◇  give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667. The 30 fps row is a row of
-        //◇  the observed rule (its per-sample values come from the real 30 fps table; this order was not encoded).
-        //◇  The recorded real-sink tables (SinkObservationsTestData) match, while the same Tiny input written by plain
+        //◇  give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667.
+        //◆ The 30 fps row is a row of the observed rule (its per-sample values come from the real 30 fps table; this
+        //◆  order was not encoded).
+        //◇ The recorded real-sink tables (SinkObservationsTestData) match, while the same Tiny input written by plain
         //◇  per-sample half-up (1000, 2, 2, 2, ...) or by flooring cumulative starts (1000, 1, 2, 1, ...) does not.
         [Fact]
         public void Compare_TheObservedDriftCorrectedRounding_Matches_AnyOtherTimingDiffers()

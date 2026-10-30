@@ -17,9 +17,9 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
     //◇ A stall is established positively: the oplock's break notification shows the call's open arrived,
-    //◇  the call answered while that open is still held, and its tail is still registered. The product cut is a real
-    //◇  one-second cut on the system clock; Watchdog only bounds the fixture. Disposal closes every oplock first, so
-    //◇  every stalled native call returns before the root is removed.
+    //◇  the call answered while that open is still held, and its tail is still registered.
+    //◆ The product cut is a real one-second cut on the system clock; Watchdog only bounds the fixture.
+    //◇ Disposal closes every oplock first, so every stalled native call returns before the root is removed.
     public sealed class TemporaryFramesStallUnitTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(15);

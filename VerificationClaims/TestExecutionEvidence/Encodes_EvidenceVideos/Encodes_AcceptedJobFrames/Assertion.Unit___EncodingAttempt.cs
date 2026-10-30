@@ -595,7 +595,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Empty(twin.Machine.Requests());
         }
 
-        //◇ The scripted changing interpretation proves custody mechanics, not real model resolution.
+        //◆ The scripted changing interpretation proves custody mechanics, not real model resolution.
         [Fact]
         public void DecodedTimeline_UnestablishedOrInteriorTimingMismatch_IsUncertain_AndRechecksOnlyTheRetainedCandidate()
         {
@@ -1037,8 +1037,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◇ Settings admit Int32.MaxValue fps, which does not establish provider support; the record port is scripted,
-        //◇  not durable proof.
+        //◆ Settings admit Int32.MaxValue fps, which does not establish provider support; the record port is scripted,
+        //◆  not durable proof.
         [Fact]
         public void RealEncoder_SettingsAdmittedUpperFps_RequiresObservedInitialRefusalForIrrecoverable_OrKeepsStartupPending()
         {
@@ -1130,8 +1130,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◇ The failed free-disk call must reach admission as Unavailable, never an Observed value it could read as low
-        //◇  space; admission's answer for an unread disk (ResourcesUnknown, per Admits_EncodingByHostCapacity's table)
-        //◇  is scripted here.
+        //◇  space.
+        //◆ Admission's answer for an unread disk (ResourcesUnknown, per Admits_EncodingByHostCapacity's table) is
+        //◆  scripted here.
         [Fact]
         public void AScratchRootThatCannotBeProvided_LeavesTheDiskUnreadable_NeverLowSpace_AndTheAttemptDefers()
         {

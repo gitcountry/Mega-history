@@ -41,7 +41,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◇ Public job identity permits the execution alias, but the historical scratch digest retains
-        //◇  the original stored spelling. This does not impose a caller spelling or rename any existing locator.
+        //◇  the original stored spelling.
+        //◆ This does not impose a caller spelling or rename any existing locator.
         [Fact]
         public void RequestedJobExecutionAlias_FindsTheStoredSummary_AndUsesItsOriginalSpellingScratch()
         {

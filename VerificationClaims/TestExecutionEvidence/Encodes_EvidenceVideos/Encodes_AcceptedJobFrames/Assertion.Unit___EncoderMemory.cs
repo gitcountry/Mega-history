@@ -124,8 +124,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void StateNativeHold_SurvivesCallerEndAndRetirement_UntilTheOwnerSignalsActualRelease()
         {
-            //◇ State transition challenge only: the release signal is modeled, not a fake observed native
-            //◇  call/join.
+            //◆ State transition challenge only: the release signal is modeled, not a fake observed native
+            //◆  call/join.
             var parts = new AttemptParts();
             JobRef job = AttemptParts.Job("exec-a", "held-native-state");
             JobSummary summary = parts.Accept(job);

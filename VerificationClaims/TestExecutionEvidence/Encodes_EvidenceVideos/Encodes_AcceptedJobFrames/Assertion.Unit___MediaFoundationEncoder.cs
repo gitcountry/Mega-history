@@ -17,12 +17,13 @@ using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◇ Real provider evidence: every encode and decode runs on this host's Media Foundation (software H.264
-    //◇  encoder, MPEG-4 sink, source reader) and GDI+ through the actual encoder; only the payload read is scripted.
-    //◇  Held reads are the deterministic stand-in for a native call that outlives its caller's cut; the call itself is
-    //◇  the encoder's real owner-thread call. Expected timing values are the literal observation, never recomputed.
-    //◇  Not exercised (no deterministic stall exists for them): a caller cut that lapses while the native Open or
-    //◇  DoFinalize itself acts, and its same-key resumption; only held payload reads stand in for a stalled call.
+    //◆ Real provider evidence: every encode and decode runs on this host's Media Foundation (software H.264
+    //◆  encoder, MPEG-4 sink, source reader) and GDI+ through the actual encoder; only the payload read is scripted.
+    //◆  Held reads are the deterministic stand-in for a native call that outlives its caller's cut; the call itself is
+    //◆  the encoder's real owner-thread call.
+    //◇ Expected timing values are the literal observation, never recomputed.
+    //◆ Not exercised (no deterministic stall exists for them): a caller cut that lapses while the native Open or
+    //◆  DoFinalize itself acts, and its same-key resumption; only held payload reads stand in for a stalled call.
     public sealed class MediaFoundationEncoderUnitTest : IDisposable
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
@@ -37,8 +38,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _setup.Dispose();
         }
 
-        //◇ Uses the frozen profile of the historical StartupFailed observation; no rate ceiling is inferred from it.
-        //◇  The healthy different job must progress without inheriting the consumed startup observation.
+        //◇ Uses the frozen profile of the historical StartupFailed observation.
+        //◆ No rate ceiling is inferred from it.
+        //◇ The healthy different job must progress without inheriting the consumed startup observation.
         [Fact]
         public void Begin_InitialConfiguredRepresentationRejected_IsFailedWithActualCause_ThenHealthyWorkProgresses()
         {
@@ -83,8 +85,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
         }
 
-        //◇ The actual native encoder and Protocol share System time/cut origin. The record port and
-        //◇  subsequent terminal read are SCRIPTED; the separate Cooperation case proves durable inventory.
+        //◆ The actual native encoder and Protocol share System time/cut origin. The record port and
+        //◆  subsequent terminal read are SCRIPTED; the separate Cooperation case proves durable inventory.
         [Fact]
         public void InitialRepresentationRejection_FromRealEncoder_ReachesIrrecoverableRecordCall()
         {
@@ -118,7 +120,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇  unit intervals, which separate per-sample rounding from cumulative flooring), Quarter (a drift of exactly
         //◇  minus one, then beyond it) and Jitter (300 product-like durations whose rounding error accumulates past one
         //◇  unit); and Jitter at 30 and 1 fps. The timescale is 1000 per fps; every table matches the rule stated at
-        //◇  Compare. Evidence of this host only.
+        //◇  Compare.
+        //◆ Evidence of this host only.
         [Fact]
         public void Sink_RoundsEachDurationHalfUp_AndCorrectsTheRunningDriftBeyondOneUnit()
         {
@@ -144,7 +147,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //◇  625 x5), while the same run-ahead on an earlier sample is corrected (one more 3750); a last sample of
         //◇  exactly 2.5 units is written half-up (2500000 then 6250 gives 1000, 3); and the two recorded
         //◇  product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) are written exactly as
-        //◇  recorded. Evidence of this host only.
+        //◇  recorded.
+        //◆ Evidence of this host only.
         [Fact]
         public void Sink_LeavesTheLastSampleUncorrected_BeyondOneUnitOfDrift_AtTheProductProfile()
         {
@@ -554,7 +558,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         //◇ The SOF header and reference are known; the opaque GDI decode failure does not establish an
-        //◇  immutable input contradiction. This actual malformed-entropy challenge is not a memory-exhaustion proof.
+        //◇  immutable input contradiction.
+        //◆ This actual malformed-entropy challenge is not a memory-exhaustion proof.
         [Fact]
         public void OpaqueImageDecodeFailure_IsUnavailable_ThenCleanAbandonAllowsHealthyDifferentJob()
         {
@@ -582,8 +587,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(decoded.Binding);
         }
 
-        //◇ The physically present top-level box exceeds only the existing materialization budget; its
-        //◇  interior is not claimed verified. The other file positively contradicts its declared box length.
+        //◇ The physically present top-level box exceeds only the existing materialization budget.
+        //◆ Its interior is not claimed verified.
+        //◇ The other file positively contradicts its declared box length.
         [Fact]
         public void Decode_MetadataMaterializationLimit_IsUnavailableWithBinding_WhileTruncatedBoxIsUndecodable()
         {
@@ -739,7 +745,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncoderRetirementStatus.Retired, late.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
 
-        //◇ Real files only; the operation promises no storage-health finding.
+        //◆ Real files only; the operation promises no storage-health finding.
         [Fact]
         public void PrepareScratchRoot_KeepsAnExistingFile_AndProvidesTheLeafWhenItsParentLaterAppears_EvenAfterRetire()
         {
@@ -784,8 +790,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         //◇ Held-out timing profiles on this host: the deployed default 4, grammar lower bound 1, and
         //◇  non-divisor 7/held-out 29 fps, using fresh product-shaped jitter not a saved sink row. Exact decoded
-        //◇  timings are printed for independent inspection; no arbitrary tolerance or support restriction is
-        //◇  introduced.
+        //◇  timings are printed for independent inspection.
+        //◆ No arbitrary tolerance or support restriction is introduced.
         [Fact]
         public void Sink_AtDefaultLowerBoundNonDivisorAndHeldOutRates_RechecksExactTiming_WithoutChangingTheProfile()
         {

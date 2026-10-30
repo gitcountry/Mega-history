@@ -16,8 +16,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     {
         private static readonly TimeSpan Cadence = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
-        //◇ a joined loop returns from Dispose at once here (no held read); the bound only turns a loop that
-        //◇  never joins into a failed case instead of a hung host.
+        //◆ a joined loop returns from Dispose at once here (no held read); the bound only turns a loop that
+        //◆  never joins into a failed case instead of a hung host.
         private static readonly TimeSpan JoinBound = TimeSpan.FromSeconds(10);
         private const string Root = @"C:\mega temp\frames";
         private readonly ArmCountingClock _clock = new ArmCountingClock(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));

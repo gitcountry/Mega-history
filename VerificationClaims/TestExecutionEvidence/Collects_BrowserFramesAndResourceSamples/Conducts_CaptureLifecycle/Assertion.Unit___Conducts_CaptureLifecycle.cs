@@ -507,8 +507,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.UnprotectedCommands());
         }
 
-        //◇ The concurrent displacement Locate closes cannot be scheduled at unit level (the handles are
-        //◇  buffer-issued).
+        //◆ The concurrent displacement Locate closes cannot be scheduled at unit level (the handles are
+        //◆  buffer-issued).
         [Fact]
         public void Locate_AnswersTheUnprotectedStanding_AndNothingForAnUnknownCommand()
         {
