@@ -23,6 +23,15 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             catch (Exception e) { findings.Add(e); }
             try { hold.Dispose(); }
             catch (Exception e) { findings.Add(e); }
+            JoinTasks(findings, bound, primary, started);
+        }
+
+        // The same independent joins for a test-owned neutral rendezvous which was released by its case's finally.
+        internal static void Join(TimeSpan bound, Exception primary, params Task[] started)
+        { JoinTasks(new List<Exception>(), bound, primary, started); }
+
+        private static void JoinTasks(List<Exception> findings, TimeSpan bound, Exception primary, Task[] started)
+        {
             foreach (Task task in started)
             {
                 if (task == null) continue;

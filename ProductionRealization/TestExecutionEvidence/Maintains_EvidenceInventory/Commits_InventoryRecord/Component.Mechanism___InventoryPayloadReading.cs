@@ -26,12 +26,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 !InventoryFormat.ValidDigest(item.Sha256) || offset < 0 || maxBytes <= 0)
                 return PayloadPageEnd(StoredPayloadPageStatus.Unavailable, cut, cancellation);
             long length = offset >= item.Length ? 0 : Math.Min(maxBytes, item.Length - offset);
-            long control = InventoryReadMemoryCharge.NativeContext(binding) +
-                8L * InventoryReadMemoryCharge.Text(item.Generation);
-            long output = 256 + InventoryReadMemoryCharge.Text(item.Sha256);
-            if (length > int.MaxValue || output > maxDecodedRowBytes || length > maxDecodedRowBytes - output ||
-                maxStateBytes < 64 || control > maxStateBytes - 64 ||
-                length > (maxStateBytes - control - 64) / 2)
+            if (!InventoryReadMemoryCharge.PayloadFits(binding, item, offset, maxBytes, maxStateBytes, maxDecodedRowBytes))
                 return PayloadPageEnd(StoredPayloadPageStatus.Capacity, cut, cancellation);
             if (End(cut, cancellation) != CutEnd.None) return PayloadPageEnd(StoredPayloadPageStatus.Unavailable, cut, cancellation);
             Paths paths = Locate(binding);

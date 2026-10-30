@@ -42,6 +42,19 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                     else Assert.Null(page.Page);
                 }
             }
+            using (var p = new InventoryCodecProbe())
+            {
+                // Derived Version3Fixture keeps the literal fixture's original command bytes/digest grammar;
+                // Relocate changes only the full inventory binding and outer frame checksum for this owned root.
+                byte[] v3 = Version3Fixture(); p.Publish(new[] { Relocate(v3, p.Binding) });
+                SourceAnswer open = p.Open(); Assert.Equal(SourceStatus.Opened, open.Status); Assert.Equal(4, open.Manifest.Counts.Commands);
+                int exactBytes = LegacyCommand(v3, 3).Length;
+                SourcePageAnswer shortPage = p.Page(open.Manifest.Reference, SealedSourceList.Commands, 0, exactBytes - 1);
+                Assert.Equal(SourcePageStatus.Unavailable, shortPage.Status); Assert.Equal(SourceReadIssue.PageBudget, shortPage.Issue); Assert.Null(shortPage.Page);
+                SourcePageAnswer exactPage = p.Page(open.Manifest.Reference, SealedSourceList.Commands, 0, exactBytes);
+                Assert.Equal(SourcePageStatus.Page, exactPage.Status);
+                Assert.Equal(SealFieldView.Of(WithoutReadSelection(SealSpecimen.Commands()[0])), SealFieldView.Of(Assert.Single(exactPage.Page.Commands)));
+            }
         }
 
         [Fact]

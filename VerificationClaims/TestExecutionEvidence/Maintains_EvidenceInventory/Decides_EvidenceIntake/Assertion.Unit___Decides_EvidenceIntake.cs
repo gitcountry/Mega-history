@@ -17,6 +17,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
     {
         private readonly IntakeCalls rules = new IntakeCalls();
 
+        private static void AssertUnavailable(IntakeDecision decision, EvidenceRequirement requirement = EvidenceRequirement.Required)
+        {
+            Assert.Equal(IntakeDecisionKind.Unavailable, decision.Kind);
+            Assert.Equal(requirement, decision.Requirement);
+            Assert.Equal(EvidenceRefusal.None, decision.Refusal); Assert.Null(decision.Proposal);
+        }
+
         private static void AssertRefused(IntakeDecision decision, EvidenceRefusal why)
         {
             Assert.Equal(IntakeDecisionKind.Refused, decision.Kind);
@@ -834,7 +841,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             var known = new IntakeView(IntakeValues.ExecutionId, 5, unknown.Producers, unknown.Items,
                 0, 0, false, unknown.RecordedGaps, 0, false, null);
 
-            AssertRefused(actual.Accept(unknown, IntakeValues.Terms(), request, IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            AssertUnavailable(actual.Accept(unknown, IntakeValues.Terms(), request, IntakeValues.Qualified()));
             IntakeDecision healthy = actual.Accept(known, IntakeValues.Terms(), request, IntakeValues.Qualified());
             Assert.Equal(IntakeDecisionKind.Proposed, healthy.Kind);
             Assert.True(healthy.Proposal.NewPayload);
@@ -852,7 +859,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             var known = new IntakeView(IntakeValues.ExecutionId, 5, unknown.Producers, unknown.Items,
                 0, 0, false, unknown.RecordedGaps, 0, false, null);
 
-            AssertRefused(actual.Accept(unknown, IntakeValues.Terms(), request, IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            AssertUnavailable(actual.Accept(unknown, IntakeValues.Terms(), request, IntakeValues.Qualified()));
             IntakeDecision healthy = actual.Accept(known, IntakeValues.Terms(), request, IntakeValues.Qualified());
             Assert.Equal(IntakeDecisionKind.Proposed, healthy.Kind);
             Assert.True(healthy.Proposal.NewPayload);
@@ -915,6 +922,76 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             Assert.Equal(IntakeDecisionKind.Proposed, samples.Kind);
             Assert.Equal(2, samples.Proposal.Samples);
             Assert.Equal(EvidenceRequirement.Required, samples.Requirement);
+        }
+        [Fact]
+        public void Accept_RequiresKnownPayloadBudgetTotals_WhileProducerAndExistingUseFactsNeedNoInventedZero()
+        {
+            IIntakeRules actual = new IntakeRules();
+            var producers = One(IntakeValues.Registered());
+            var gaps = ImmutableArray<EvidenceGap>.Empty;
+            var bytesUnknown = new IntakeView(IntakeValues.ExecutionId, 5, producers, ImmutableArray<ItemSummary>.Empty,
+                null, 0, false, gaps, 0, false, null);
+            var framesUnknown = new IntakeView(IntakeValues.ExecutionId, 5, producers, ImmutableArray<ItemSummary>.Empty,
+                0, null, false, gaps, 0, false, null);
+            var fresh = IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still());
+            AssertUnavailable(actual.Accept(bytesUnknown, IntakeValues.Terms(), fresh, IntakeValues.Qualified()));
+            AssertUnavailable(actual.Accept(framesUnknown, IntakeValues.Terms(), fresh, IntakeValues.Qualified()));
+            Assert.Equal(IntakeDecisionKind.NoChange, actual.Register(bytesUnknown, IntakeValues.Producer()).Kind);
+            Assert.Equal(IntakeDecisionKind.NoChange, actual.Register(framesUnknown, IntakeValues.Producer()).Kind);
+
+            var known = new IntakeView(IntakeValues.ExecutionId, 5, producers, ImmutableArray<ItemSummary>.Empty,
+                0, 0, false, gaps, 0, false, null);
+            IntakeDecision admitted = actual.Accept(known, IntakeValues.Terms(), fresh, IntakeValues.Qualified());
+            Assert.Equal(IntakeDecisionKind.Proposed, admitted.Kind);
+            Assert.True(admitted.Proposal.NewPayload);
+
+            IntakeItem recorded = IntakeValues.Item("item-1", IntakeValues.Occurrence(),
+                ImmutableArray.Create(IntakeValues.Owned(IntakeValues.Window(), EvidenceRequirement.Required)));
+            var parent = new IntakeView(IntakeValues.ExecutionId, 5, producers, ImmutableArray.Create(recorded.Header),
+                null, null, false, gaps, 1, false, new OccurrenceUseFacts(recorded.Item, null, 1, false, 1));
+            IntakeDecision append = actual.Accept(parent, IntakeValues.Terms(), fresh, IntakeValues.Qualified());
+            Assert.Equal(IntakeDecisionKind.Proposed, append.Kind);
+            Assert.False(append.Proposal.NewPayload);
+            Assert.Equal(1L, append.Proposal.AddedUseOrdinal);
+            Assert.Null(parent.AcceptedBytes);
+            Assert.Null(parent.AcceptedFrames);
+        }
+
+        [Fact]
+        public void KnownNegativeTotalsAndEarlierCandidateRefusals_PrecedeMissingBudgetUnavailability()
+        {
+            IIntakeRules actual = new IntakeRules();
+            var producers = One(IntakeValues.Registered());
+            var items = ImmutableArray<ItemSummary>.Empty; var gaps = ImmutableArray<EvidenceGap>.Empty;
+            var request = IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window());
+            var terms = IntakeValues.Terms();
+            foreach (IntakeView negative in new[]
+            {
+                new IntakeView(IntakeValues.ExecutionId, 5, producers, items, -1, null, false, gaps, 0, false, null),
+                new IntakeView(IntakeValues.ExecutionId, 5, producers, items, null, -1, false, gaps, 0, false, null),
+                new IntakeView(IntakeValues.ExecutionId, 5, producers, items, -1, 0, false, gaps, 0, false, null),
+                new IntakeView(IntakeValues.ExecutionId, 5, producers, items, 0, -1, false, gaps, 0, false, null)
+            }) AssertRefused(actual.Accept(negative, terms, request, IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            var unknown = new IntakeView(IntakeValues.ExecutionId, 5, producers, items, null, null, false, gaps, 0, false, null);
+            AssertRefused(actual.Accept(unknown, terms,
+                IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Still(windowId: "invalid-still-window")),
+                IntakeValues.Qualified()), EvidenceRefusal.Invalid);
+            AssertRefused(actual.Accept(unknown, terms,
+                IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window(), IntakeValues.Producer(execution: "other")),
+                IntakeValues.Qualified()), EvidenceRefusal.Foreign);
+            AssertRefused(actual.Accept(unknown, terms, request, IntakeValues.Qualified(length: IntakeValues.Length + 1)),
+                EvidenceRefusal.QualificationRefused);
+            var retired = new IntakeView(IntakeValues.ExecutionId, 5, One(IntakeValues.Retired()), items,
+                null, null, false, gaps, 0, false, null);
+            AssertRefused(actual.Accept(retired, terms, request, IntakeValues.Qualified()), EvidenceRefusal.ProducerRetired);
+            long tooLong = terms.Capture.MaxJpegBytes + 1;
+            AssertRefused(actual.Accept(unknown, terms,
+                IntakeValues.Candidate(IntakeValues.Occurrence(length: tooLong), IntakeValues.Window()),
+                IntakeValues.Qualified(length: tooLong)), EvidenceRefusal.OverBound);
+            AssertUnavailable(actual.Accept(unknown, terms, request, IntakeValues.Qualified()));
+            AssertUnavailable(actual.Accept(unknown, terms,
+                IntakeValues.Candidate(IntakeValues.Occurrence(), IntakeValues.Window(triggerClass: TriggerClass.ContinuedFailure)),
+                IntakeValues.Qualified()), EvidenceRequirement.Optional);
         }
     }
 }

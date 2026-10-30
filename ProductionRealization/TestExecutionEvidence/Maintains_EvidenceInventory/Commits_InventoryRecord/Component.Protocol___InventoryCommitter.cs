@@ -213,6 +213,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         if (projected != Outcome.Done) return new AcceptAnswer(AcceptStatusOf(projected), null,
                             EvidenceRequirement.Required, CandidateRejection.None, projected == Outcome.Refused ? EvidenceRefusal.Foreign : EvidenceRefusal.None);
                         IntakeDecision decision = _intake.Accept(view, terms, request, qualified);
+                        if (decision.Kind == IntakeDecisionKind.Unavailable)
+                            return Accepted(AcceptStatus.Unavailable, null, decision.Requirement);
                         if (decision.Kind == IntakeDecisionKind.Refused) return Refused(decision.Refusal, CandidateRejection.None);
                         ItemSummary item = decision.Proposal.Item;
                         if (decision.Kind == IntakeDecisionKind.NoChange)

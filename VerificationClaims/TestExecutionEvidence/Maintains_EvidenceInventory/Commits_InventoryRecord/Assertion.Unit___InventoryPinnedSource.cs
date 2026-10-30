@@ -65,6 +65,58 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         { return reader.ReadSourcePage(new ReadSourcePageRequest(source, SealedSourceList.Commands, 0, Page, Work, cursor, cut), CancellationToken.None); }
 
         [Fact]
+        public void PinnedSource_TwoSlotsButOnlyOneReadOfBytes_RefusesWhileHeld_ThenReleaseRestoresTheSameRows()
+        {
+            using (var root = new OwnedInventoryRoot())
+            {
+                var clock = new UndeliveredTimerClock(); var tail = new ScriptedWriteTail();
+                var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(30));
+                SealedExecution execution = Establish(root, tail, clock, cut);
+                var commands = Commands(); var history = new PinnedSourceHistory(execution.Pin, commands);
+                const long perRead = 8L << 20;
+                long fixedCharge = new InventoryReadMemory(Limits(reads: 2)).RetainedBytes;
+                var limits = new SourceReadAdmissionLimits(2, perRead, perRead + fixedCharge,
+                    1L << 20, TimeSpan.FromSeconds(30));
+                InventoryCommitter reader = Reader(root, tail, clock, history, limits);
+                SourceManifest source = Open(reader, execution.Pin.Binding, cut);
+                SourcePageAnswer first = Read(reader, source.Reference, cut);
+                SourceReadCursor firstCursor = first.Page == null ? first.Progress == null ? null :
+                    first.Progress.Continuation : first.Page.Continuation;
+                SourceReadCursor pressureCursor = null;
+                try
+                {
+                    Assert.Equal(SourcePageStatus.Page, first.Status); Assert.Equal(SourcePageEnd.More, first.Page.End);
+                    Assert.Equal(SealFieldView.Of(commands[0]), SealFieldView.Of(Assert.Single(first.Page.Commands)));
+                    Assert.True(history.Held);
+                    SourcePageAnswer pressure = Read(reader, source.Reference, cut);
+                    pressureCursor = pressure.Page == null ? pressure.Progress == null ? null :
+                        pressure.Progress.Continuation : pressure.Page.Continuation;
+                    Assert.Equal(SourcePageStatus.Unavailable, pressure.Status);
+                    Assert.Equal(SourceReadIssue.ReaderCapacity, pressure.Issue); Assert.Null(pressure.Page);
+                    Assert.Equal(1, history.Calls);
+                }
+                finally { reader.ReleaseSourceRead(pressureCursor); reader.ReleaseSourceRead(firstCursor); }
+                Assert.False(history.Held); Assert.Equal(1, history.Releases);
+                SourcePageAnswer healthy = Read(reader, source.Reference, cut);
+                SourceReadCursor healthyCursor = healthy.Page == null ? healthy.Progress == null ? null :
+                    healthy.Progress.Continuation : healthy.Page.Continuation;
+                SourceReadCursor lastCursor = null;
+                try
+                {
+                    Assert.Equal(SourcePageStatus.Page, healthy.Status); Assert.Equal(SourcePageEnd.More, healthy.Page.End);
+                    Assert.Equal(SealFieldView.Of(commands[0]), SealFieldView.Of(Assert.Single(healthy.Page.Commands)));
+                    SourcePageAnswer last = Read(reader, source.Reference, cut, healthyCursor);
+                    lastCursor = last.Page == null ? last.Progress == null ? null : last.Progress.Continuation : last.Page.Continuation;
+                    Assert.Equal(SourcePageStatus.Page, last.Status); Assert.Equal(SourcePageEnd.Complete, last.Page.End);
+                    Assert.Equal(SealFieldView.Of(commands[1]), SealFieldView.Of(Assert.Single(last.Page.Commands)));
+                    Assert.Null(last.Page.Continuation); Assert.False(history.Held); Assert.Equal(2, history.Releases);
+                    Assert.Equal(0, tail.Held);
+                }
+                finally { reader.ReleaseSourceRead(lastCursor); reader.ReleaseSourceRead(healthyCursor); }
+            }
+        }
+
+        [Fact]
         public void PinnedSource_PinAloneEstablishesNoSelectedFact_ThenExactOriginalPagesMakeProgressAndRelease()
         {
             using (var root = new OwnedInventoryRoot())
