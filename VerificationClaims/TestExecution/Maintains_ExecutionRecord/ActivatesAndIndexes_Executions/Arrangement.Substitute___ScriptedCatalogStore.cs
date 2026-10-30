@@ -23,7 +23,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         // [Constraint] when set, any call fails the case: the operation under test must not need the catalog.
         internal bool MustNotBeUsed { get; set; }
 
-        public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
+        public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, long maxOwnedBytes, MonotonicCut cut, CancellationToken cancellation)
         {
             _calls.Add("catalog.read");
             if (MustNotBeUsed) throw new InvalidOperationException("the catalog was used");

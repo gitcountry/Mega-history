@@ -36,7 +36,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
 
         internal ActivationCatalog(StorageRoot root, IActivationCommit commit, IExecutionRead history, ICatalogStore catalog, IChangingPause pause, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget, ExecutionReadAdmissionLimits catalogReadLimits)
         {
-            if (catalogReadLimits == null || catalogReadLimits.MaxScans <= 0) throw new ArgumentException("catalog read count must be positive");
             _root = root;
             _commit = commit;
             _history = history;
@@ -45,7 +44,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             _pause = pause;
             _pageBudget = pageBudget;
             _workBudget = workBudget;
-            _catalogReads = new CatalogReadAdmission(catalogReadLimits.MaxScans);
+            _catalogReads = new CatalogReadAdmission(catalogReadLimits);
         }
 
         public ActivateResult Activate(ActivateRequest request, CancellationToken cancellation)
@@ -142,12 +141,19 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             CutEnd before = End(request.Cut, cancellation);
             if (before != CutEnd.None)
                 return new EnumerateResult(before == CutEnd.Expired ? EnumerateStatus.Expired : EnumerateStatus.Cancelled, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
+            long? requestBytes = CatalogReadMemory.Request(request, _root);
+            if (!requestBytes.HasValue || requestBytes.Value >= _catalogReads.PerReadBytes)
+                return new EnumerateResult(EnumerateStatus.Unavailable, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
             if (!_catalogReads.TryEnter())
                 return new EnumerateResult(EnumerateStatus.Unavailable, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
             try
             {
-                CatalogRead read = _catalog.Read(request.Root, request.Continuation == null ? null : request.Continuation.AfterKey, request.MaxItems, request.MaxBytes, request.Cut, cancellation);
-                EnumerateResult page = CatalogPaging.Page(request, read);
+                CatalogRead read = _catalog.Read(request.Root, request.Continuation == null ? null : request.Continuation.AfterKey,
+                    request.MaxItems, request.MaxBytes, _catalogReads.PerReadBytes - requestBytes.Value, request.Cut, cancellation);
+                long? pageBytes = CatalogReadMemory.Page(read);
+                bool fits = pageBytes.HasValue && pageBytes.Value <= _catalogReads.PerReadBytes - requestBytes.Value;
+                EnumerateResult page = fits ? CatalogPaging.Page(request, read) :
+                    new EnumerateResult(EnumerateStatus.Unavailable, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
                 CutEnd after = End(request.Cut, cancellation);
                 if (after != CutEnd.None)
                     return new EnumerateResult(after == CutEnd.Expired ? EnumerateStatus.Expired : EnumerateStatus.Cancelled,
