@@ -220,8 +220,8 @@ namespace Mega.Tests.CooperationGuarantees
         //   one accepted video job (the settings owe footage for an execution timeout), with the frames of its window
         //   and none missing.
         // [Constraint] Every job assertion names what the live control told capture at retirement (terminal, basis
-        //   kind and fact id, class) and capture's answer, beside the elected terminal: capture decides the window
-        //   from exactly those inputs, so a red names whether the inputs or the decision were missing.
+        //   kind and fact id, class) and capture's answer, beside the elected terminal, and every job capture asked the
+        //   inventory to accept with its answer: a red names whether the inputs, the decision or the acceptance failed.
         [Fact]
         public void CutoffWindow_ACommandInFlightAtTheTimeout_ReachesAnAcceptedVideoJob_WithTheHostsOwnReadings()
         {
@@ -247,7 +247,7 @@ namespace Mega.Tests.CooperationGuarantees
                 host.Released = true;
                 string told = "elected " + elected.Identity + " " + elected.Outcome + " basis " +
                     (elected.Basis == null ? "none" : elected.Basis.Kind + "/" + (elected.Basis.FactId ?? "none")) +
-                    "; capture was told: " + host.CaptureRecord.Retirements();
+                    "; capture was told: " + host.CaptureRecord.Retirements() + "; capture asked: " + host.CaptureJobsRecord.Accepts();
                 _output.WriteLine("cutoff retirement: " + told);
                 JobSummary job;
                 try { job = OnlyJob(host, host.Binding); }

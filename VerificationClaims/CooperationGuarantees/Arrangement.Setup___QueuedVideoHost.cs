@@ -31,7 +31,8 @@ namespace Mega.Tests.CooperationGuarantees
     //   RecordingWorkKick in place of the shipping kick, so no worker process is launched; the shipping worker is
     //   replaced by an in-process call of the real RunDispatch on another QueuedVideoHost. A case may wrap the
     //   video-job port (HoldingVideoJobs) or the evidence read (HoldingPayloadRead) the video box receives, and may
-    //   record what the live control tells capture at retirement (RecordingCaptureControl, forwarding unchanged);
+    //   record what the live control tells capture at retirement (RecordingCaptureControl) and what capture asks the
+    //   inventory to accept (RecordingCaptureJobs), both forwarding unchanged;
     //   every other owner receives the real inventory and capture.
     //   Construction acquires nothing; Cleanup returns every failure for the assertion to combine with its primary
     //   failure.
@@ -68,8 +69,9 @@ namespace Mega.Tests.CooperationGuarantees
         internal BrowserSessionsOffer Browser { get; private set; }
         internal ScriptedFrameSource Frames { get; private set; }
         internal ICaptureControl Capture { get; private set; }
-        // [Constraint] null unless this host was composed to record capture retirement.
+        // [Constraint] both null unless this host was composed to record capture retirement and its job acceptance.
         internal RecordingCaptureControl CaptureRecord { get; private set; }
+        internal RecordingCaptureJobs CaptureJobsRecord { get; private set; }
         internal EvidenceVideosOffer Video { get; private set; }
         internal ExecutionObligationsOffer Obligations { get; private set; }
         internal RecordingWorkKick Kick { get; private set; }
@@ -96,7 +98,8 @@ namespace Mega.Tests.CooperationGuarantees
             Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(Path.Combine(_participants.Root, "no-browser.exe"), _participants.BrowserProfiles, 800, 600), time), Owned.Control, Host, Record.Effects);
             Frames = new ScriptedFrameSource(Host, QueuedVideoImages.Jpeg, QueuedVideoImages.Width, QueuedVideoImages.Height, TimeSpan.FromMilliseconds(250));
             var captureOptions = new BrowserFramesAndResourceSamplesOptions(_participants.Frames, time);
-            ICaptureControl capture = BrowserFramesAndResourceSamplesBox.Create(captureOptions, Inventory.Intake, Inventory.Jobs, Frames, Host, Owned.Read, Record.Invocations, Writer.Read, Writer.WriteTail);
+            CaptureJobsRecord = recordCapture ? new RecordingCaptureJobs(Inventory.Jobs) : null;
+            ICaptureControl capture = BrowserFramesAndResourceSamplesBox.Create(captureOptions, Inventory.Intake, (IVideoJobs)CaptureJobsRecord ?? Inventory.Jobs, Frames, Host, Owned.Read, Record.Invocations, Writer.Read, Writer.WriteTail);
             CaptureRecord = recordCapture ? new RecordingCaptureControl(capture) : null;
             Capture = CaptureRecord ?? capture;
             Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(_participants.VideoScratch, _participants.VideoExclusion, time,
