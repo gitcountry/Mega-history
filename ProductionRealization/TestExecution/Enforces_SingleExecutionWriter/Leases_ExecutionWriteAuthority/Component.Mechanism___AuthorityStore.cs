@@ -13,7 +13,7 @@ using Microsoft.Win32.SafeHandles;
 namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
     // [Constraint] The exclusion belongs to the execution across activations. Epoch/fence changes are a separate
-    //   persisted operation. Take/Release/Probe answers are owned by IAuthorityStore.
+    //   persisted operation. Every answer, absence and local release included, is IAuthorityStore's obligation.
     // [Constraint] A lock path is a full path without a trailing separator, except a volume root, which keeps its
     //   separator: on .NET Framework "D:" is drive-relative, so Path.Combine("D:", ...) would resolve under the
     //   process's current directory on that drive.
@@ -35,7 +35,6 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
     //     after "not found") the root query;
     //   - WriteEpoch's replacement: listing stale temporaries, each stale deletion, creating the temporary, the write,
     //     its flush, the rename, then the flush that commits the rename.
-    // [Constraint] The answers, including absence and local release, are IAuthorityStore's obligations.
     internal sealed class AuthorityStore : IAuthorityStore
     {
         private const string LockFileName = "authority.lock";

@@ -20,11 +20,10 @@ namespace Mega.TestExecution.Observes_HostMachine
         //   disconnect. ExitCode is Observed only when read for an established exit, Absent while alive, Unavailable
         //   when unestablished or NotPresent. SourceTime describes the exit occurrence only when independently
         //   established in its stated clock coordinates and uncertainty; otherwise source coordinates and UTC are
-        //   Unavailable, NotPresent included: nonpresence carries no occurrence. Observed is
-        //   this reading's finding/receipt, not the occurrence. SourceTime.ReceiptTick is this same port finding
-        //   (Observed.ReceiptTick, in the same domain), even when its source is unavailable. Its source/UTC coordinates
-        //   describe the occurrence; Observed describes the finding. Callers retaining first-observed loss keep the
-        //   first such finding, not a later poll's time.
+        //   Unavailable, NotPresent included: nonpresence carries no occurrence. Observed is this reading's
+        //   finding/receipt, not the occurrence. SourceTime.ReceiptTick is this same port finding
+        //   (Observed.ReceiptTick, in the same domain), even when its source is unavailable. Callers retaining
+        //   first-observed loss keep the first such finding, not a later poll's time.
         public ProcessStanding(ProcessRef process, ProcessState state, Measured<int> exitCode, ObservationTime sourceTime, ObservationTime observed)
         { Process = process; State = state; ExitCode = exitCode; SourceTime = sourceTime; Observed = observed; }
         public ProcessRef Process { get; }

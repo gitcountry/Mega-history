@@ -1,6 +1,6 @@
-// ◆ Box Maintains_ExecutionRecord. Owns the authoritative record of one accepted execution: its frozen activation and
-//   catalog entry, command and lifecycle history, the closing of command recording, the one terminal, and fresh effect
-//   issuance for the component about to act.
+// ◆ Owns the authoritative record of one accepted execution: its frozen activation and catalog entry, command and
+//   lifecycle history, the closing of command recording, the one terminal, and fresh effect issuance for the component
+//   about to act.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 

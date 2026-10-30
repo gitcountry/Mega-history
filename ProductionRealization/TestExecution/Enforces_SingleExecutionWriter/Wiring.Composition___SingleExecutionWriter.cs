@@ -1,6 +1,6 @@
-// ◆ Box Enforces_SingleExecutionWriter. Owns one execution's single-writer authority: the process-held lock file, the
-//   durable epoch and fence, exact grant validation, admission and counting of native storage work, and release that
-//   waits for that work. Hides lock-file and conditional-replace mechanics.
+// ◆ Owns one execution's single-writer authority: the process-held lock file, the durable epoch and fence, exact grant
+//   validation, admission and counting of native storage work, and release that waits for that work. Hides lock-file
+//   and conditional-replace mechanics.
 using System;
 
 namespace Mega.TestExecution.Enforces_SingleExecutionWriter

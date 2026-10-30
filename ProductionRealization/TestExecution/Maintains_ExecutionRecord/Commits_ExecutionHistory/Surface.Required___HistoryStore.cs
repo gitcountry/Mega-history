@@ -5,7 +5,7 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] every call returns only after its native work has returned; the Adapter never abandons a native call
+    // [Constraint] every call returns only after its native work has returned; the store never abandons a native call
     //   when the cut lapses (A32: a stalled call returns late, it is not overtaken), checks elapsed time and withdrawal
     //   before each native submission, and classifies its answer elapsed-first at its actual end. The history gate is
     //   held across each call, so no later gated operation can start while an admitted commit still acts.

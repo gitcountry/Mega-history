@@ -238,12 +238,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             finally { Leave(binding); }
         }
 
-        // [Constraint] closure context is admitted and preserved with the fact: None has no target or established
-        //   closure time; Session names an exact target; Execution has no session target. Time may be unavailable for a
-        //   known scope. Equal-identity retries include scope/target/time equality; changed context is a conflict, not
-        //   ExistingFact.
-        // [Constraint] that equality is IOutcomeRules.OnLifecycle's: its NoChange answers ExistingFact and its
-        //   Refused(Conflict) answers Refused(Conflict); the committer only maps the result kind.
+        // [Constraint] closure context (OwnClosureScope and its target and time) is preserved with the fact. Retry
+        //   equality, closure context included, is IOutcomeRules.OnLifecycle's: its NoChange answers ExistingFact and
+        //   its Refused(Conflict) answers Refused(Conflict); the committer only maps the result kind.
         public LifecycleAnswer RecordLifecycle(LifecycleRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Fact == null) return Lifecycle(LifecycleStatus.Refused, RefusalExplanation.Invalid);

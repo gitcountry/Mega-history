@@ -1,5 +1,4 @@
-// ◆ The bounded pause between activation re-reads while the history is Changing, received by ActivationCatalog from
-//   this unit's composition.
+// ◆ The bounded pause between activation re-reads while the history is Changing.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

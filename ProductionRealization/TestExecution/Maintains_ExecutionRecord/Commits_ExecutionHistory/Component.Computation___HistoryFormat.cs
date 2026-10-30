@@ -215,7 +215,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //   only after end-offset, revision and tail digest agree, and the required keys are readable, may a null
         //   selected value establish absence. A codec-admitted keyless command leaves sequence lookup unestablished.
         //   Header retains scalars, CommandSequence the latest replacement, FactIdentity the last exact append.
-        //   No record arrays or counts are built. This still receives whole bytes and decodes each whole revision.
+        //   No record arrays or counts are built. It receives whole bytes and decodes each whole revision.
         internal static HistorySelected Select(byte[] content, ExecutionBinding binding, HistoryHead head, HistorySelection selection)
         {
             if (selection == null || selection.Kind < HistorySelectionKind.Header || selection.Kind > HistorySelectionKind.FactIdentity)

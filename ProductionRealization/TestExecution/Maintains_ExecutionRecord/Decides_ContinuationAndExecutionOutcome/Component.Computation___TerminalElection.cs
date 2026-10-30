@@ -7,8 +7,6 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
-    // [Constraint] The necessary-loss, expected-stop and NormalEnd rules are realised here on the IOutcomeRules
-    //   Constraints, with one pure prevention definition (Prevented). OnLiveAuthorityEnded is unchanged.
     internal sealed class TerminalElection : IOutcomeRules
     {
         public CommandOutcomeView ObserveCommand(CommandOutcomeView prior, CommandDisposition command)
@@ -101,10 +99,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return commands.PriorSoftFailureCount;
         }
 
-        // [Constraint] NormalEnd: a supported failure, or any unfinished command that lacks the positive ProviderLost
-        //   fact (ordinary unknown delivery included), elects Failed; otherwise a prevented command (Prevented without
-        //   an attribution: Uncertain with ProviderLost, or a non-Neutral Unobservable result) elects Interrupted;
-        //   otherwise Succeeded. A recorded loss event is not an input.
+        // [Constraint] the NormalEnd election of IOutcomeRules.OnLifecycle (its home); a prevented command here is
+        //   Prevented without an attribution, and a recorded loss event is not an input.
         private static EndingDecision ElectAtNormalEnd(EndingView ending, CommandOutcomeView commands, LifecycleFact fact)
         {
             if (HasSupportedFailure(ending, commands)) return Elect(ending, fact, TerminalOutcome.Failed);

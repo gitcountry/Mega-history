@@ -71,9 +71,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   stop of an ended session from the loss of a current one. Null when the observation named none, and for
         //   every other kind. ClosureScope, ClosureTarget and OwnClosureBegan are context only and never stand in
         //   for it.
-        // [Constraint] stored under history format version 2 (after the closure target in the lifecycle-fact frame); a
-        //   fact read from a version 1 frame has Session null, meaning unknown. Two facts under one Identity are equal
-        //   only if their Session is equal (both null, or the same id and occurrence).
+        // [Constraint] a fact read from a version 1 history frame has Session null, meaning unknown (HistoryFormat).
+        //   Two facts under one Identity are equal only if their Session is equal (both null, or the same id and
+        //   occurrence).
         public ObservedSession Session { get; }
         public string Identity { get; }
         public LifecycleFactKind Kind { get; }
@@ -90,9 +90,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   its owning box attributed it (the box's operation answer names the loss that ended its provider call, and
         //   the producer copies the line's own CommandReference); ER resolves the whole committed reference:
         //   ExecutionId by the ASCII-case rule, AdmissionId and Sequence exactly. Null when no operation's completion
-        //   was made unknown by this loss; never inferred from session,
-        //   time order or the active command. A reference that resolves to no committed command is treated as absent.
-        //   The meaning for every other kind is unchanged. It is stored, measured and compared as before.
+        //   was made unknown by this loss; never inferred from session, time order or the active command. A reference
+        //   that resolves to no committed command is treated as absent.
         public CommandReference Command { get; }
         // [Constraint] when the fact was observed or, for LiveAuthorityEnded, first established by the recovery; never
         //   the unknown moment the authority was actually lost.

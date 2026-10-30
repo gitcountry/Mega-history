@@ -26,7 +26,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private readonly long _maxCommitBytes;
 
         // [Constraint] maxCommitBytes bounds one revision's body; the chunk frames of a commit may exceed it only by
-        //   their headers. Supplied by composition: the shipping value is an owed profile value (P1, P3).
+        //   their headers. Supplied by composition (see HistoryFormat.ProvisionalCommitBytes).
         internal HistoryStore(StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time, long maxCommitBytes) { _root = root; _writeTail = writeTail; _time = time; _maxCommitBytes = maxCommitBytes; }
 
         public HistoryHeadRead ReadHead(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
@@ -332,10 +332,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         }
 
         // [Constraint] null unless the binding names this store's root and a canonical execution id (the
-        //   single-writer authority's grammar on the folded id: 1-96 of [a-z0-9._-], no leading or trailing '.', no
-        //   reserved device name before the first '.'); a non-canonical id is refused. The folder is named by the
-        //   ASCII-lower id, so every case spelling of one execution is one directory. A drive-relative root
-        //   "D:" is that volume's root.
+        //   ExecutionBinding id grammar, its home, on the folded id); a non-canonical id is refused. The folder is
+        //   named by the ASCII-lower id, so every case spelling of one execution is one directory. A drive-relative
+        //   root "D:" is that volume's root.
         private Paths Locate(ExecutionBinding binding)
         {
             if (binding == null || binding.Root == null || _root == null || !string.Equals(binding.Root.Identity, _root.Identity)) return null;

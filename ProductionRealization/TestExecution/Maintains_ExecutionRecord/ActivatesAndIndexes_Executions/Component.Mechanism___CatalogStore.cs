@@ -283,10 +283,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             return path;
         }
 
-        // [Constraint] the key is the ASCII-lower ExecutionId (KeyOf), so it must be the canonical name the
-        //   single-writer authority also accepts: 1-96 of [a-z0-9._-], no leading or trailing '.', and no reserved
-        //   device name before its first '.'. Any other key is refused, so every owner resolves one name; Bind's 64
-        //   lowercase hex characters fit it.
+        // [Constraint] the key is the ASCII-lower ExecutionId (KeyOf), so it must satisfy the ExecutionBinding id
+        //   grammar (its home) that the single-writer authority also accepts. Any other key is refused, so every owner
+        //   resolves one name; Bind's 64 lowercase hex characters fit it.
         private static bool PlainSegment(string key)
         {
             if (string.IsNullOrEmpty(key) || key.Length > MaxKeyLength || key[0] == '.' || key[key.Length - 1] == '.') return false;

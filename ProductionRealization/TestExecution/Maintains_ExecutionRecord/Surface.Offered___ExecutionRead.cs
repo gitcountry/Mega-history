@@ -22,7 +22,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   Data-only expired entries are removed before new admission; no expiry activity is required. Accounted
         //   derived bytes may await the next sweep/eviction; Release/completion reclaims the owner's state.
         //   Release/eviction/lease expiry/restart yields StaleContinuation, never absence/corruption; a new read is
-        //   usable but promises no discarded progress. A known cursor with mismatched request fields is Refused(Invalid).
+        //   usable but promises no discarded progress. A known cursor with mismatched request fields is
+        //   Refused(Invalid).
         ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation);
 
         // [Constraint] ReleaseRead [REQ-007]: Idempotently reclaim this owner's cursor state in memory, including

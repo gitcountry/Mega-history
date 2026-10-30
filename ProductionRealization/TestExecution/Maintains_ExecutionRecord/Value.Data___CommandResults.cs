@@ -45,9 +45,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     // [Constraint] one bounded diagnostic returned by the browser (console, script or provider message), including
     //   explicitly marked provider windows carried from preceding idle time; carrying never establishes command
-    //   causality. Kept as a neutral record fact: its kind, its message as the browser bounded it, the bytes it omitted,
-    //   and its own source and receipt time. The record keeps it once, in this command's result; no evidence item
-    //   duplicates it.
+    //   causality. Kept as a neutral record fact: its kind, its message as the browser bounded it, the bytes it
+    //   omitted, and its own source and receipt time. The record keeps it once, in this command's result; no
+    //   evidence item duplicates it.
     public sealed class ResultDiagnostic
     {
         public ResultDiagnostic(string kind, string message, int omittedBytes, ObservationTime observed) { Kind = kind; Message = message; OmittedBytes = omittedBytes; Observed = observed; }
@@ -57,8 +57,6 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public ObservationTime Observed { get; }
     }
 
-    // [Constraint] one poll of a wait as observed: its index, whether the awaited condition held (false is an observed
-    //   unsatisfied condition, never a missing observation) and its own observation time.
     // [Constraint] whether the browser's diagnostic collection covered this line's operation, independent of the
     //   action's outcome (an Unknown action can still have fully collected diagnostics). Observed: collection was
     //   attached for the whole operation, so an empty list is an observed empty. Interrupted: collection covered only
@@ -68,6 +66,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
     //   NotApplicable: no browser operation ran (a local setting).
     public enum DiagnosticsCollection { NotApplicable, Observed, Interrupted, NotCollected }
 
+    // [Constraint] one poll of a wait as observed: its index, whether the awaited condition held (false is an observed
+    //   unsatisfied condition, never a missing observation) and its own observation time.
     public sealed class ResultPoll
     {
         public ResultPoll(int index, bool satisfied, ObservationTime observed) { Index = index; Satisfied = satisfied; Observed = observed; }

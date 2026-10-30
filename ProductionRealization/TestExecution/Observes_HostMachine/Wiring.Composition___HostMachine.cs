@@ -1,6 +1,6 @@
-// ◆ Box Observes_HostMachine. Owns readings of the host machine with dispositions: the standing of exact processes,
-//   machine and own-process resource samples, and the clock. Hides counter sampling and clock reads. Changes for the
-//   observation fields of REQ-015/016/025.
+// ◆ Owns readings of the host machine with dispositions: the standing of exact processes, machine and own-process
+//   resource samples, and the clock. Hides counter sampling and clock reads. Changes for the observation fields of
+//   REQ-015/016/025.
 using System;
 
 namespace Mega.TestExecution.Observes_HostMachine

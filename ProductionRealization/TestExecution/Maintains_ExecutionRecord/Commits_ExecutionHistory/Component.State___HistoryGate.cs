@@ -7,7 +7,7 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] Class G: held across HistoryCommitter's own pure rules and its own store Adapter operation,
+    // [Constraint] Class G: held across HistoryCommitter's own pure rules and its own store Mechanism operation,
     //   including the brief Enforces_SingleExecutionWriter admission inside it. Never held across a call into another
     //   box (except that admission), a callback or a wait on another gate. No nesting; HistoryCommitter never waits on
     //   InventoryCommitter's gate.

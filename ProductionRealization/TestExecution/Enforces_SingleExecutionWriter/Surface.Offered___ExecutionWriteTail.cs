@@ -17,7 +17,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter
         BeginTailStatus BeginTail(BeginTailRequest request, out IWriteTail tail);
     }
 
-    // [Constraint] Held only by an Adapter around one owned Adapter operation; disposal says the operation's native
+    // [Constraint] Held only by a Mechanism around one owned Mechanism operation; disposal says the operation's native
     //   work has completed.
     public interface IWriteTail : IDisposable
     {

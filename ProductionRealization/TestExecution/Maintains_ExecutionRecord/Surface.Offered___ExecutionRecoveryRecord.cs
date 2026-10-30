@@ -35,8 +35,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //   and Runner/Runner, RuntimeHost/RuntimeHost or Encoder/SharedVideoWorker boundary/role. Observed and Source
         //   objects are supplied and may carry Unavailable: known identity/state is not discarded for an unknown clock.
         //   Source retains the complete independent SourceTime, otherwise Unavailable; NotPresent has no occurrence.
-        //   Effect/Delivery are None; command, session, participant
-        //   id, authority-end and own-closure claims are absent. The producer establishes association from its actual
+        //   Effect/Delivery are None; command, session, participant id, authority-end and own-closure claims are
+        //   absent. The producer establishes association from its actual
         //   Self/committed association/durable attempt and matches an actual OS standing; role/shape is no attestation.
         //   Identity is ValueDigest.Of([ASCII-lower ExecutionId, "process-observation", canonical role, invariant PID,
         //   UTC birth ticks, exact neutral-kind identifier]); numeric values use invariant decimal strings. No poll

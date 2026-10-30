@@ -222,10 +222,10 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
         // [Constraint] ExclusionAbandonment: after a failed acquisition the store may still hold the lock file (taken,
         //   or admitted just before a lapse), and no tenure records it, so it is released at once, without the
         //   caller's cancellation and never extending or replacing the caller's cut, which still classifies the
-        //   answer. The store's Release is unconditional owned cleanup (IAuthorityStore), so AbandonmentBudget no
-        //   longer governs whether or when the close is admitted and is no completion limit; it only classifies the
-        //   release answer that Abandon discards. If even this release is not confirmed, the store keeps the handle
-        //   and hands it to this execution's next take here.
+        //   answer. The store's Release is unconditional owned cleanup (IAuthorityStore), so AbandonmentBudget only
+        //   classifies the release answer that Abandon discards: it neither governs whether or when the close is
+        //   admitted nor limits its completion. If even this release is not confirmed, the store keeps the handle and
+        //   hands it to this execution's next take here.
         private void Abandon(ExecutionBinding binding)
         {
             _store.ReleaseExclusion(binding, new MonotonicCut(_time.GetTimestamp(), AbandonmentBudget), CancellationToken.None);
@@ -299,7 +299,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return expired ? TenureStanding.Expired : cancellation.IsCancellationRequested ? TenureStanding.Cancelled : TenureStanding.Unavailable;
         }
 
-        // [Constraint] One admitted Adapter operation: disposal ends exactly this tail's acting registration, once.
+        // [Constraint] One admitted Mechanism operation: disposal ends exactly this tail's acting registration, once.
         private sealed class WriteTail : IWriteTail
         {
             private readonly AuthorityLedger _ledger;

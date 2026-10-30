@@ -30,9 +30,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private readonly TimeProvider _time;
         private readonly string _domain;
 
-        // [Constraint] the producing clock context: time is the process's one TimeProvider and context the namespace
-        //   its entry acquired once for it; every reading of time is in the domain "mega-clock-" and that namespace. An
-        //   unacquired (empty) context is refused: construction fails, so the process does not start observing.
+        // [Constraint] the producing clock context (HostMachineOptions): every reading of time is in the domain
+        //   "mega-clock-" and that namespace. An unacquired (empty) context fails construction, so the process does
+        //   not start observing.
         internal WindowsCounters(TimeProvider time, Guid context)
         {
             if (context == Guid.Empty) throw new ArgumentException("the producing clock context was not acquired", nameof(context));

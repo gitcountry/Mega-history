@@ -9,9 +9,6 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
-    // [Constraint] IsExactRetry and MeaningDigest use the frozen activation semantic fields, excluding the caller's
-    //   process-local operation Cut. A fresh retry bound neither creates fresh meaning nor extends the execution
-    //   deadline.
     // [Constraint] the frozen meaning is the invocation id, its external references, the lifecycle settings and the
     //   whole policy resolution (kind, settings-file digest, every validated term, invalid reason): what REQ-033
     //   freezes. The grant, the observation time, the deadline coordinates and the cut are not meaning, so a retry

@@ -50,8 +50,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     // [Constraint] owner configuration, never request authority: positive bounds; lifetime starts at admission on the
     //   owner's monotonic clock and polling never renews it. Retained bytes include output/compact decision state.
-    //   Concrete values, decoded-byte accounting and accepted legacy handling precede body adoption; encoded limits
-    //   alone establish no peak-memory bound. Caller limits only narrow these capacities, never enlarge them.
+    //   Encoded limits alone establish no peak-memory bound. Caller limits only narrow these capacities, never
+    //   enlarge them.
     public sealed class ExecutionReadAdmissionLimits
     {
         public ExecutionReadAdmissionLimits(int maxScans, long maxRetainedBytesPerScan, long maxRetainedBytesTotal,
@@ -163,7 +163,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
     public enum ReadSelectionIssue { None, KeyUnavailable, AmbiguousKey }
 
     // [Constraint] a fully validated selection conclusion without selected facts: None means established absence
-    //   for an exact selector. A page with zero matches is Ready with present Empty and Complete, not execution absence.
+    //   for an exact selector. A page with zero matches is Ready with present Empty and Complete, not execution
+    //   absence.
     //   A missing or ambiguous semantic key means unknown, never empty/success, corruption or invented absence.
     public sealed class ExecutionSelectionConclusion
     {

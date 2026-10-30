@@ -19,8 +19,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     //   key space to be readable: a keyless command leaves exact-sequence lookup unestablished, not absent/corrupt.
     //   When established, null Command/Fact means no exact match or an unselected kind. No count is inferred.
     //   This stores no full record, history lists, input bytes, cache or continuation; unselected revisions still
-    //   decode transiently. Whole revision/page buffers, writer/cache/public/seal migration and restart progress
-    //   remain owed; this internal computation alone is not a bounded-byte production read.
+    //   decode transiently. This internal computation alone is not a bounded-byte production read.
     internal sealed class HistorySelected
     {
         internal HistorySelected(HistoryFrameStatus status, HistoryHead head, ExecutionBinding binding, ActivationSnapshot activation,
