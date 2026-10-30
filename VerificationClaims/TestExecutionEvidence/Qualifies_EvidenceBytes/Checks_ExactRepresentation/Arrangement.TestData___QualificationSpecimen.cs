@@ -10,7 +10,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     internal static class QualificationSpecimen
     {
-        //◆ literal identities, independent of the unit's own constants, so a renamed rule is caught.
+        //◇ literal identities, independent of the unit's own constants, so a renamed rule is caught.
         internal const string Version = "1";
         internal const string JpegRule = "jpeg-decoded-facts-v1";
         internal const string Mp4Rule = "mp4-mega-encoder-layout-v1";

@@ -20,16 +20,17 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
     //◆  pause; lead-in-ms exactly 10000 (REQ-027, REQ-045); active-protection-maximum-ms at least 90000 (it excludes
     //◆  the lead-in). No other cross-field rule. Text values are nonempty with no control characters.
     //◆ trigger classes are read only from the fixed TriggerClass vocabulary; an unknown name is
-    //◆  Invalid(Malformed), never ignored. A FailureVideo obligation for EvidenceDegradation is refused as
-    //◆  Invalid(Malformed): a disclosed limit of the current footage contract, which is anchored to authored
-    //◆  operations, not a product rule. A per-run FailureVideo obligation (Required or Optional) is
-    //◆  Invalid(Malformed): footage is requested per trigger class, each with its own requirement, and no owner
-    //◆  implements per-run footage. A ResourceSeries obligation that is Optional or class-scoped is
-    //◆  Invalid(Malformed) (O75: the series is Required for every run, so terms cannot opt out). A BrowserFrames
-    //◆  obligation is Invalid(Malformed): frames are buffered only for windows and stills, so raw full-run frames
-    //◆  are a disclosed unsupported configuration, never silently accepted. Two obligation lines for one exact
-    //◆  (Source, TriggerClass) are Invalid(Malformed), whatever their requirements. An absent sample cadence is O75's
-    //◆  stated once a second; no other value is defaulted.
+    //◆  Invalid(Malformed), never ignored. Also Invalid(Malformed): a FailureVideo obligation for
+    //◆  EvidenceDegradation; a per-run FailureVideo obligation (Required or Optional); a ResourceSeries obligation
+    //◆  that is Optional or class-scoped (O75: the series is Required for every run, so terms cannot opt out); any
+    //◆  BrowserFrames obligation; two obligation lines for one exact (Source, TriggerClass), whatever their
+    //◆  requirements. An absent sample cadence is O75's stated once a second; no other value is defaulted.
+    //◇ The EvidenceDegradation footage refusal is a disclosed limit of the current footage contract, which is
+    //◇  anchored to authored operations, not a product rule.
+    //◇ Per-run footage is refused because footage is requested per trigger class, each with its own requirement,
+    //◇  and no owner implements per-run footage.
+    //◇ Frames are buffered only for windows and stills, so raw full-run frames are a disclosed unsupported
+    //◇  configuration, never silently accepted.
     //◆ only fully valid terms reach the schema comparison: a schema other than the request's
     //◆  RequiredSchema (ordinal) is Incompatible with the digest and no terms.
     internal static class PolicyTermsGrammar

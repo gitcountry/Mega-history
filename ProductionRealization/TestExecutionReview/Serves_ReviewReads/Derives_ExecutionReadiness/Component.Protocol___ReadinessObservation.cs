@@ -10,9 +10,9 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
 {
-    //◆ One operation, original cut and cancellation throughout qualification and pinned job paging.
-    //◆  Publication precedence avoids requiring surviving original stores for a settled publication/failure. Source
+    //◆ One operation, original cut and cancellation throughout qualification and pinned job paging. Source
     //◆  progress is private and released in finally; no cursor, lock, handle or derived ledger survives this call.
+    //◇ Publication precedence avoids requiring surviving original stores for a settled publication/failure.
     internal sealed class ReadinessReader : IReadinessObservation
     {
         private readonly IExecutionRead _history;

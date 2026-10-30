@@ -6,8 +6,8 @@ using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
 {
-    //◆ Anything left under the isolated output also fails the acceptance run, which hashes every file
-    //◆  under out-x\bin before and after; this setup reports it first, against the case that owned the root.
+    //◇ Anything left under the isolated output also fails the acceptance run, which hashes every file
+    //◇  under out-x\bin before and after; this setup reports it first, against the case that owned the root.
     internal sealed class OwnedDeploymentRoot : IDisposable
     {
         private const string Prefix = "deployment-";

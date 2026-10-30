@@ -1,5 +1,5 @@
-//◆ Genuine prior new-Mega bytes from aff68192/out-n26-s-r1/n26-s-r1-green, also bound by R2 bef3/out-j1.
-//◆  These are unchanged bytes, never a new encoding with a substituted old version tag.
+//◆ Genuine prior new-Mega bytes, unchanged, never a new encoding with a substituted old version tag.
+//◇ Provenance: aff68192/out-n26-s-r1/n26-s-r1-green, also bound by bef3/out-j1.
 using System;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource

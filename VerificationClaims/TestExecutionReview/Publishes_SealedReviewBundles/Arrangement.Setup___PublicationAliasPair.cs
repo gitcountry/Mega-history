@@ -16,7 +16,8 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 {
-    //◆ Fresh actual E1/B7/A1 public compositions; no foreign unit fixture or serialization knowledge.
+    //◆ Fresh actual inventory, publication and writer-authority public compositions; no foreign unit fixture or
+    //◆  serialization knowledge.
     //◆  The frozen history is explicitly a neighbour stand-in; no payload is submitted, so qualification must not run.
     //◆  Every acquisition identity is tracked before the call: elapsed-first may hide an installed grant. Finally
     //◆  reconciles an unknown result through the same-holder protocol on a fresh cleanup cut, then independently

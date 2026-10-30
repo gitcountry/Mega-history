@@ -34,9 +34,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         private const uint Co64 = 0x636F3634;
 
         //◆ the single-track H.264 layout of the Media Foundation MPEG-4 sink with the video profile's
-        //◆  writer settings, as observed: moov after mdat (the moov-first option is unobserved and not admitted). Only
-        //◆  the boxes named here are entered; every other box is opaque, so the walk's depth and work are fixed
-        //◆  whatever is nested inside opaque boxes. After RequestShape and ExactBinding:
+        //◆  writer settings. Only the boxes named here are entered; every other box is opaque, so the walk's depth
+        //◆  and work are fixed whatever is nested inside opaque boxes. After RequestShape and ExactBinding:
         //◆  - top level: boxes tile the bytes exactly. The first is ftyp, major brand mp42, at least 8 payload
         //◆    bytes. Then exactly one mdat and, after it, exactly one moov; uuid, free and skip are opaque. Another
         //◆    type, a second ftyp, moov or mdat, a moov before mdat, another brand, or a size-0 box is
@@ -59,6 +58,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆    total size fits mdat's payload and every chunk's samples lie inside it (ChunkExtents), else Malformed;
         //◆  - dimensions above Bounds.MaxWidth or MaxHeight are OverBound.
         //◆  Sample bytes are not decoded: frame content and timing belong to the encoder's decode-back.
+        //◇ The layout is as observed from that sink: moov after mdat. The moov-first option is unobserved, so it is
+        //◇  not admitted.
         internal static QualificationResult Decide(CandidateRead read, QualificationRequest request)
         {
             QualificationResult refused = RequestShape.Check(request, RepresentationKind.Mp4);

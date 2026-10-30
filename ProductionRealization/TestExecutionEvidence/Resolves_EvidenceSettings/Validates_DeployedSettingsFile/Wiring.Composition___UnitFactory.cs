@@ -7,7 +7,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
     //◆  new instances and forwards no operation.
     public static class UnitFactory
     {
-        //◆ the settings resolution with its settings-file Mechanism and the one clock.
         public static IPolicyResolutionRead Create(string settingsLocation, TimeProvider time)
         {
             return new SettingsResolution(new SettingsFile(settingsLocation, time), time);

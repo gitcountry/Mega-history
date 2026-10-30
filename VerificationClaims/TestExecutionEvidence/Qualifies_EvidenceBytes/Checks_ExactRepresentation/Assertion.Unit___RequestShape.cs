@@ -10,7 +10,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         private const string Digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 
-        //◆ the published identities are fixed literals; a rename or a rule edit under the same id fails.
+        //◇ the published identities are fixed literals, so a rename or a rule edit under the same id fails.
         [Fact]
         public void RepresentationRules_DeclareTheApprovedIdentities()
         {
@@ -43,8 +43,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ the rule is judged first: an unsupported request with no bounds or binding is still
-        //◆  UnsupportedRule; then the bounds, then the binding.
         [Fact]
         public void Check_JudgesRuleThenBoundsThenBinding()
         {
@@ -53,8 +51,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.BindingMismatch, RequestShape.Check(Request(RepresentationKind.Jpeg, "1", "jpeg-decoded-facts-v1", null, QualificationSpecimen.Roomy), RepresentationKind.Jpeg));
         }
 
-        //◆ image dimensions must be positive for Jpeg and Mp4 only; text may carry zero dimensions and
-        //◆  a zero-byte ceiling for empty text.
         [Fact]
         public void Check_RefusesOverBound_ForImpossibleCeilingsAndImageBounds()
         {

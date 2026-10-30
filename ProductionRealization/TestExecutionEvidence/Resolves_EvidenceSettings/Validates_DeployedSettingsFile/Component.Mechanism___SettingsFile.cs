@@ -20,8 +20,9 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
     //◆  (A32); the caller's final answer stays elapsed-first.
     internal sealed class SettingsFile : ISettingsFile
     {
-        //◆ the v1 read support limit for one settings snapshot (64 KiB); a complete file is a few
-        //◆  kilobytes. It bounds the reader's allocation, not any evidence bound.
+        //◆ the v1 read support limit for one settings snapshot (64 KiB). It bounds the reader's allocation,
+        //◆  not any evidence bound.
+        //◇ A complete file is a few kilobytes.
         internal const int CeilingBytes = 64 * 1024;
         internal const int StepBytes = 16 * 1024;
 

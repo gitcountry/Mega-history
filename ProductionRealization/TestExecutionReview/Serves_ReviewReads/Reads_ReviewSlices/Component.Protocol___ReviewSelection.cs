@@ -308,8 +308,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private static bool HasBinding(ExecutionBinding binding)
         { return binding != null && binding.Root != null && !string.IsNullOrEmpty(binding.ExecutionId) && !string.IsNullOrEmpty(binding.ActivationId); }
 
-        //◆ account the actual query's copied/sorted references and canonical text before constructing
-        //◆  it. This is caller scratch admission, not an accepted-data/filter-count cap or a CLR measurement claim.
+        //◆ account the actual query's copied/sorted references and canonical text before constructing it.
+        //◇ This is caller scratch admission, not an accepted-data/filter-count cap or a CLR measurement claim.
         private static long FilterInputBytes(ReviewFilter filter, string continuation, long room)
         {
             try

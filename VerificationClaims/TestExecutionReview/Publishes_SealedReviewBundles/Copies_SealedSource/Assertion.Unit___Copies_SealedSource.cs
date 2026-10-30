@@ -56,9 +56,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 var copy = s.NewCopy(s.Store);
                 try
                 {
-                    //◆ this producer-fault script preserves the immutable query and row bytes. On its
-                    //◆  second More page only the reply ordinal is wrong; a replacement token still owns that course.
-                    //◆  A caller that ignores the ordinal can finish, so a later stale-token answer cannot mask it.
+                    //◇ this producer-fault script preserves the immutable query and row bytes. On its
+                    //◇  second More page only the reply ordinal is wrong; a replacement token still owns that course.
+                    //◇  A caller that ignores the ordinal can finish, so a later stale-token answer cannot mask it.
                     s.Evidence.OnReadSourcePage = query =>
                     {
                         SourceReadCursor original;

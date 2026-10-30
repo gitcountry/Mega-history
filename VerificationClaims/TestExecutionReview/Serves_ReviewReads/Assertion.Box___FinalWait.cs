@@ -48,8 +48,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             Assert.Equal(Mega.TestExecutionReview.Publishes_SealedReviewBundles.PublicationFailureReason.SourcePayloadLost, answer.Readiness[1].Failure.Reason);
         }
 
-        //◆ owed work still pending at the budget: 3 at exactly the budget, with the pending reasons the
-        //◆  box's readiness rules derive, unchanged.
         [Fact]
         public void WaitForFinalization_AnswersDeadlineUnresolved_AtTheBudget_WithTheDerivedPendingWork()
         {
@@ -64,8 +62,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             Assert.Equal(TimeSpan.FromSeconds(3), _clock.Elapsed);
         }
 
-        //◆ a binding the catalog lists under another activation is NotIndexed (2); a listed binding whose
-        //◆  history is Absent is ActivationAbsent, unresolved.
+        //◇ a binding the catalog lists under another activation is NotIndexed (2); a listed binding whose
+        //◇  history is Absent is ActivationAbsent, unresolved.
         [Fact]
         public void WaitForFinalization_DistinguishesNotIndexedFromAnIndexedBindingWithNoActivation()
         {

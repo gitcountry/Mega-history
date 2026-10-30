@@ -20,10 +20,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     //◆  excludes that (a writer already open) answers Changed, since stable exact bytes could not be held; a missing,
     //◆  denied or failed open or read (a locked byte range included) answers Unavailable, never empty bytes. The
     //◆  length is read from the open handle and compared with the ceiling before any buffer exists (OverBound).
-    //◆  Bytes that end early or continue past that length answer Changed; under the exclusion these two branches are
-    //◆  unreachable and stay as a fail-closed guard. On local NTFS, while the handle is held, opening for write
-    //◆  (which truncation and a writable mapped view need), delete and rename are refused, and a writable mapped
-    //◆  view made before the read makes the open answer Changed; other file systems and redirectors are unobserved.
+    //◆  Bytes that end early or continue past that length answer Changed.
+    //◇ Under the exclusion those two branches are unreachable; they stay as a fail-closed guard. On local NTFS,
+    //◇  while the handle is held, opening for write (which truncation and a writable mapped view need), delete and
+    //◇  rename are refused, and a writable mapped view made before the read makes the open answer Changed; other
+    //◇  file systems and redirectors are unobserved.
     //◆ inline bytes are copied in the same steps; a missing (default) array is Unavailable, never empty.
     internal sealed class CandidateBytes : ICandidateBytes
     {

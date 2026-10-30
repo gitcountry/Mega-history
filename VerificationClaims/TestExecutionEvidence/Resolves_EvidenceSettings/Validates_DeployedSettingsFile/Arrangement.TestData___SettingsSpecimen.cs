@@ -8,8 +8,8 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
 {
     internal static class SettingsSpecimen
     {
-        //◆ a complete file in which every numeric field has a distinct value, so a field read into the
-        //◆  wrong term is caught, with four obligations in a deliberate order.
+        //◇ a complete file in which every numeric field has a distinct value, so a field read into the
+        //◇  wrong term is caught, with four obligations in a deliberate order.
         internal static readonly string[] Typical =
         {
             "MEGA-EVIDENCE-SETTINGS-V1",
@@ -82,7 +82,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             "end",
         };
 
-        //◆ SHA-256 of the exact bytes, computed outside the code under test (sha256sum of the same bytes).
+        //◇ SHA-256 of the exact bytes, computed outside the code under test (sha256sum of the same bytes).
         internal const string TypicalLfDigest = "a854697c828aaa8e9c301446f1a83e86332b5402327a13b096147a58f446d608";
         internal const string TypicalCrlfDigest = "481b019afbc004cbba486c27ba83a7c8d868afc45bca03d19fd848638f3d2c2f";
         internal const string TypicalBomDigest = "eb26d2f590f9cd9f725bc18f34b9193187be7438664c982705cda688218c941b";

@@ -6,8 +6,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     public sealed class DecoderFailureUnitTest
     {
-        //◆ the GDI+ status values (GdiPlusTypes.h) written out: only InvalidParameter (2) is a data
-        //◆  defect; every other failure status, and an unexpected exception, says nothing about the bytes.
+        //◇ the GDI+ status values are written out from GdiPlusTypes.h.
         [Fact]
         public void OfStatus_IsUndecodable_OnlyForInvalidParameter()
         {

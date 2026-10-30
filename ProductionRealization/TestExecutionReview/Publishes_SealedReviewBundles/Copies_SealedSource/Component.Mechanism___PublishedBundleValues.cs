@@ -35,7 +35,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         //◆  retagging old data.
         //◆ operation-local only: the enclosing read closes its stream before returning. No reader or
         //◆  native handle is put in a continuation. Charges reserve fresh arrays plus immutable copies and strings
-        //◆  before allocation; they are a declared conservative CLR admission model, not a peak-memory witness.
+        //◆  before allocation.
+        //◇ The charges are a declared conservative CLR admission model, not a peak-memory witness.
         private sealed class BundleValueReader
         {
             private readonly BinaryReader _reader;

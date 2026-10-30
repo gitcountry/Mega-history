@@ -13,8 +13,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 {
     public sealed class PublicationReadProgressUnitTest
     {
-        //◆ each original reference fits 4096 bytes, but two do not. A partial second reference must
-        //◆  neither discard the first reference's qualification nor mutate the retained grammar/digest state.
+        //◇ each original reference fits 4096 bytes, but two do not.
         [Fact]
         public void LegacyFailure_RetainsWholeAtomProgress_AndQualifiesEveryOriginalItemBeforeReturningFacts()
         {
@@ -103,7 +102,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                     1024 * 1024, TimeSpan.FromMinutes(2)), 1, 16 * 1024 * 1024, 16 * 1024 * 1024);
         }
 
-        //◆ independent original failure grammar (MBND/kind3/version1), not the new bundle writer.
+        //◇ independent original failure grammar (MBND/kind3/version1), not the new bundle writer.
         private static void WriteLegacyFailure(string path)
         {
             using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))

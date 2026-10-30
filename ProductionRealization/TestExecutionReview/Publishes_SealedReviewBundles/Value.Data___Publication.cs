@@ -19,12 +19,13 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
 
     //◆ The one publication-root budget: the longest publication root, in characters of the normalized,
     //◆  fully qualified string the box receives, at which a producing runtime (Live, SharedWorker, Recovery) stages
-    //◆  every review bundle and failure record of any legal execution id. It is the current declared conservative
-    //◆  path profile, which assumes no long-path policy (a file path of at most 259 characters, a directory path of at
-    //◆  most 247), not a universal Windows limit; the publication store's private layout honours it. A producing
-    //◆  mode's startup must refuse a longer root as a configuration fault; read-only modes do not apply it. Above
-    //◆  this budget, individual writes may still fit: the store refuses a write only when its calculated staged paths
-    //◆  exceed the private file or directory profile, and that refusal makes publication Unavailable.
+    //◆  every review bundle and failure record of any legal execution id; the publication store's private layout
+    //◆  honours it. A producing mode's startup must refuse a longer root as a configuration fault; read-only modes
+    //◆  do not apply it. Above this budget, individual writes may still fit: the store refuses a write only when its
+    //◆  calculated staged paths exceed the private file or directory profile, and that refusal makes publication
+    //◆  Unavailable.
+    //◇ The budget is the current declared conservative path profile, which assumes no long-path policy (a file
+    //◇  path of at most 259 characters, a directory path of at most 247), not a universal Windows limit.
     public sealed class PublicationRootBudget
     {
         private PublicationRootBudget() { }
@@ -73,9 +74,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
 
     public enum ContentKind { Success, FailureOrInterruption }
 
-    //◆ the external test verdict is unavailable here: the pinned FitSharp fixture never reports the page's
-    //◆  verdict to Mega (FitNesse produces it after EndExecution returns), so the spine holds none, and its Terminal is
-    //◆  Mega's own outcome, never inferred as that verdict (REQ-019, REQ-042).
+    //◆ the spine holds no external test verdict: its Terminal is Mega's own outcome, never inferred as that
+    //◆  verdict (REQ-019, REQ-042).
+    //◇ The external verdict is unavailable here: the pinned FitSharp fixture never reports the page's verdict to
+    //◇  Mega (FitNesse produces it after EndExecution returns).
     public sealed class ExecutionSpine
     {
         public ExecutionSpine(string executionId, ExternalReferences externalReferences, TerminalSnapshot terminal,

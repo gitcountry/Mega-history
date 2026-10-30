@@ -8,8 +8,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     public sealed class Utf8TextUnitTest
     {
-        //◆ each specimen sits on one edge of Table 3-7: the lowest and highest byte of every lead range
-        //◆  and of the narrowed second-byte ranges after E0, ED, F0 and F4; a BOM and empty text are well formed.
+        //◇ each specimen sits on one edge of Table 3-7: the lowest and highest byte of every lead range
+        //◇  and of the narrowed second-byte ranges after E0, ED, F0 and F4.
         [Fact]
         public void Decide_Qualifies_WellFormedTextAtEveryBoundary()
         {
@@ -43,7 +43,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ text has no dimensions, so zero image bounds do not refuse it; empty text fits a zero ceiling.
         [Fact]
         public void Decide_Qualifies_UnderZeroImageBounds_AndEmptyTextUnderAZeroCeiling()
         {
@@ -117,7 +116,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ broken bytes the producer did not bind are a binding mismatch, not a text defect.
         [Fact]
         public void Decide_JudgesTheBindingBeforeTheText()
         {

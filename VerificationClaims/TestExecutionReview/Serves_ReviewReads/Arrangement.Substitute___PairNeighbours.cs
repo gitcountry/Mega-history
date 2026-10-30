@@ -59,8 +59,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         public ReadActivationResult ReadActivation(ReadActivationRequest request, CancellationToken cancellation) { throw new InvalidOperationException("the final wait never reads an activation"); }
     }
 
-    //◆ the real publication reads are owed in another lane: nothing was published, so ReadPublication
-    //◆  answers Absent and every other publication read throws.
+    //◆ not Publishes_SealedReviewBundles (its Pair with these reads is owed): nothing was published, so
+    //◆  ReadPublication answers Absent and every other publication read throws.
     internal sealed class AbsentPublication : IPublicationRead
     {
         public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation)

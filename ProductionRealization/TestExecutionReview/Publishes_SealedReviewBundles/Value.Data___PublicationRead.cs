@@ -79,8 +79,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
     }
 
     //◆ positive owner bounds, never raised by caller budgets. State bytes include headers/rows/derived
-    //◆  output. The finite monotonic lifetime starts at admission, not renewed by polling; actual decoded accounting,
-    //◆  values and legacy healthy progress require body-level proof rather than an encoded-size assertion.
+    //◆  output. The finite monotonic lifetime starts at admission, not renewed by polling.
+    //◆ Actual decoded accounting, values and legacy healthy progress require body-level proof rather than an
+    //◆  encoded-size assertion.
     public sealed class PublicationReadAdmissionLimits
     {
         public PublicationReadAdmissionLimits(int maxReads, long maxStateBytesPerRead, long maxStateBytesTotal,

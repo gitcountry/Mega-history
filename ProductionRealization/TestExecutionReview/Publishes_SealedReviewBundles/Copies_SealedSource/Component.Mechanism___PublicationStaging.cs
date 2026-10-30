@@ -42,7 +42,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 //◆ descriptor + entry/parent + use-page overlap is three returned graph ceilings. Two
                 //◆  further graph ceilings reserve bounded derived coverage/path work; byte-page input/copy, bounded
                 //◆  run wrappers/keys/permutation, fixed streams/hash state and actual root-path copies are separate.
-                //◆  These are conservative declared reservations, not a universal CLR/producer/peak-memory proof.
+                //◇ These are conservative declared reservations, not a universal CLR/producer/peak-memory proof.
                 long fixedBytes = (long)timelineRunRows * 2048 + ChunkBytes * 5L + 65536 + (long)_root.Length * 16;
                 if (fixedBytes > _maxPublicationResidentBytes
                     || sourceReturnedDecodedBytes > (_maxPublicationResidentBytes - fixedBytes) / 5)

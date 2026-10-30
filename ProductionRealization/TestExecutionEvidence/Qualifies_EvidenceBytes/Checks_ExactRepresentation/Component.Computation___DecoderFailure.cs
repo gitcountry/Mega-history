@@ -3,8 +3,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     internal static class DecoderFailure
     {
-        //◆ GDI+ InvalidParameter: the status the platform decoder returns for defective image data
-        //◆  (garbage, empty bytes, a cut header, a wrong signature, a zero frame dimension).
+        //◇ GDI+ InvalidParameter: the status the platform decoder returns for defective image data
+        //◇  (garbage, empty bytes, a cut header, a wrong signature, a zero frame dimension).
         internal const int InvalidParameter = 2;
 
         //◆ a nonzero GDI+ status: InvalidParameter is a defect of the bytes (Undecodable); any other

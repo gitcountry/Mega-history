@@ -8,8 +8,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    //◆ Anything left under the isolated output also fails the acceptance run, which hashes every file
-    //◆  under out-x\bin before and after; this setup reports it first, against the case that owned the root.
+    //◇ Anything left under the isolated output also fails the acceptance run, which hashes every file
+    //◇  under out-x\bin before and after; this setup reports it first, against the case that owned the root.
     internal sealed class OwnedCandidateRoot : IDisposable
     {
         private const string Prefix = "candidates-";

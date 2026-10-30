@@ -38,8 +38,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ absence is established only by a successful observation in an existing directory; a missing
-        //◆  directory, a directory in place of the file, an unqualified location or none is Unavailable, never Absent.
         [Fact]
         public void Read_AnswersAbsent_OnlyForAMissingFileInAnExistingDirectory()
         {
@@ -64,8 +62,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ a writer holding the file is Unavailable with no bytes (a sharing conflict alone proves no
-        //◆  replacement); a reader that shares read access does not stop the read.
         [Fact]
         public void Read_AnswersUnavailable_WhileAWriterHoldsTheFile_AndReadsBesideAReader()
         {
@@ -88,9 +84,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ between two read steps a deployment tries to replace the file in place, overwrite it by copy,
-        //◆  replace it by rename and delete it: each is refused while the read holds the file, and the read returns
-        //◆  the old version whole; once the read ended, a replacement succeeds and the next read returns the new one.
+        //◇ Twin: once the read ended, a replacement succeeds and the next read returns the new version.
         [Fact]
         public void Read_ReturnsOneWholeVersion_WhileADeploymentTriesToReplaceIt()
         {
@@ -130,8 +124,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ a file one byte over CeilingBytes is Unavailable after the admission reading alone, with no
-        //◆  bytes (it cannot be read whole); a file of exactly CeilingBytes is read.
         [Fact]
         public void Read_AnswersUnavailable_BeforeAnyReadStep_OnlyAboveTheCeiling()
         {
@@ -149,8 +141,8 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ admission precedes the open: with the cut lapsed at the first reading the answer is Expired even
-        //◆  while an exclusive holder would make the open answer Unavailable, which the unlapsed twin shows.
+        //◇ an exclusive holder would make the open answer Unavailable, as the unlapsed twin shows, so Expired
+        //◇  here shows that admission precedes the open.
         [Fact]
         public void Read_AnswersExpired_WithoutOpening_WhenTheCutHasLapsed()
         {
@@ -166,8 +158,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ a lapse found after any read step, the last one included, ends the read Expired with no bytes
-        //◆  and the file closed; one reading more is the exactly sufficient twin and reads the file.
+        //◇ one reading more is the exactly sufficient twin and reads the file.
         [Fact]
         public void Read_AnswersExpired_AndCloses_WhenTheCutLapsesAfterAnyReadStep()
         {
@@ -184,8 +175,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ cancellation is checked with the cut, elapsed first: withdrawn before or between steps is
-        //◆  Unavailable with the file closed; lapsed and withdrawn together is Expired.
         [Fact]
         public void Read_AnswersUnavailable_WhenWithdrawn_AndExpiredWhenAlsoLapsed()
         {
@@ -209,8 +198,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ a read that fails after the open (a sharing reader locks the bytes) is Unavailable with no
-        //◆  bytes, never empty or partial bytes, and the handle is closed.
         [Fact]
         public void Read_AnswersUnavailable_WhenTheReadFailsOnALockedRange()
         {
@@ -256,8 +243,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
     {
         //◆ a sparse file declaring 1.5 GiB is Unavailable after the admission reading alone, and the read
         //◆  allocates less than 1 MiB: no buffer for the declared length, nor a capped first part of it, exists before
-        //◆  the comparison. A warm-up read of the same path keeps one-time costs out of the measurement. Allocation
-        //◆  monitoring is a diagnostic of this test host's domain and changes nothing the reader does.
+        //◆  the comparison.
+        //◇ A warm-up read of the same path keeps one-time costs out of the measurement.
+        //◆ Allocation monitoring is a diagnostic of this test host's domain and changes nothing the reader does.
         [Fact]
         public void Read_AnswersUnavailable_ForALargeFile_WithoutAllocatingItsLength()
         {

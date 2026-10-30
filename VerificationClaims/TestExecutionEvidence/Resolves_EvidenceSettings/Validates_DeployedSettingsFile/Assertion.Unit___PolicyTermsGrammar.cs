@@ -61,9 +61,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             AssertObligation(terms.Obligations[3], EvidenceSourceKind.LifecycleObservations, EvidenceRequirement.Optional, TriggerClass.InterruptionOrBoundaryLoss);
         }
 
-        //◆ the smallest complete file resolves: every value at its permitted minimum (zero reserve and
-        //◆  idle bound, equal CPU percents, the exact lead-in, the minimum active protection), no obligations, and the
-        //◆  omitted sample cadence as one second.
         [Fact]
         public void Validate_ResolvesMinimalCompleteTerms()
         {
@@ -77,8 +74,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Empty(result.Terms.Obligations);
         }
 
-        //◆ CRLF, a BOM, a missing final newline and a different key order are the same terms, and each
-        //◆  keeps the digest of its own raw bytes.
         [Fact]
         public void Validate_AcceptsEditorVariants_EachWithItsOwnRawDigest()
         {
@@ -95,7 +90,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(TimeSpan.FromMilliseconds(30001), moved.Terms.Admission.WorkerIdleBound);
         }
 
-        //◆ only sample-cadence-ms may be omitted (then one second, O75); every other key is required.
         [Fact]
         public void Validate_DefaultsOnlySampleCadenceToOncePerSecond()
         {
@@ -131,9 +125,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(PolicyResolutionStatus.Resolved, Validate(S.Lf(S.Plus(S.Minimal, "obligation=BrowserDiagnostics,Required,EvidenceDegradation"))).Status);
         }
 
-        //◆ footage is class-scoped: a per-run FailureVideo line, Required or Optional, is Malformed with
-        //◆  the digest of the exact bytes and no terms; the same source for a class resolves, and so do per-run lines
-        //◆  of the other per-run sources.
+        //◇ Twins: the same source for a class resolves, and so do per-run lines of the other per-run sources.
         [Fact]
         public void Validate_RefusesPerRunFailureVideo_AndAcceptsItForAClass()
         {
@@ -149,8 +141,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(4, scoped.Terms.Obligations.Length);
         }
 
-        //◆ O75: the resource series is Required per run; Optional or class-scoped is refused, and the
-        //◆  Required run line is accepted.
+        //◇ Twin: the Required run line is accepted.
         [Fact]
         public void Validate_RefusesOptionalOrClassScopedResourceSeries()
         {
@@ -166,8 +157,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             AssertMalformed(Validate(S.Lf(S.Plus(S.Minimal, "obligation=BrowserFrames,Required,BlockingFailure"))), "frames per class");
         }
 
-        //◆ two lines for one exact (Source, TriggerClass) are Malformed whatever their requirements; the
-        //◆  same source for another class, or another source for the same class, is accepted.
+        //◇ Twins: the same source for another class, or another source for the same class, is accepted.
         [Fact]
         public void Validate_RefusesARepeatedSourceAndClass_EvenWithAnotherRequirement()
         {
@@ -178,9 +168,8 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(3, distinct.Terms.Obligations.Length);
         }
 
-        //◆ a repeated (Source, TriggerClass) is found wherever the two lines stand: separated by another
-        //◆  obligation, or by a scalar line, and with conflicting requirements; the same lines with distinct keys
-        //◆  resolve in written order.
+        //◇ the repeated pair is placed apart: separated by another obligation, or by a scalar line, and with
+        //◇  conflicting requirements; the same lines with distinct keys resolve in written order.
         [Fact]
         public void Validate_RefusesARepeatedSourceAndClass_WhereverTheLinesStand()
         {
@@ -195,9 +184,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             AssertObligation(distinct.Terms.Obligations[3], EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
         }
 
-        //◆ independent ceilings are not cross-checked: a per-item ceiling above a total, a queue above a
-        //◆  video ceiling, a reserve above the evidence bound, fewer execution frames than a window holds and video
-        //◆  dimensions unlike the frames all resolve.
         [Fact]
         public void Validate_ResolvesIndependentFieldsInAnyRelation()
         {
@@ -219,10 +205,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(320, result.Terms.Video.Width);
         }
 
-        //◆ strict UTF-8 in a text value: overlong (including forms of printable ASCII such as C1 81),
-        //◆  surrogate, above U+10FFFF, F5 and later leads and lone continuation bytes are Malformed; the edges U+0800,
-        //◆  U+10000 and U+10FFFF are accepted and decoded. C2 80 is well formed but U+0080 is a control character, so
-        //◆  it is refused by the text rule.
+        //◇ C2 80 is well formed but U+0080 is a control character, so it is refused by the text rule.
         [Fact]
         public void Validate_DecodesTextStrictly_AtEveryUtf8Edge()
         {
@@ -241,8 +224,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal("a b", Resolved(ScopeBytes(new[] { 0xC2, 0xA0 })).Terms.Admission.ExclusionScope);
         }
 
-        //◆ control characters end exactly at their boundaries: U+0000-U+001F and U+007F-U+009F are refused
-        //◆  in a text value, U+0020 and U+00A0 are accepted (LF and CR are line structure, tested elsewhere).
+        //◇ LF and CR are line structure, tested elsewhere.
         [Fact]
         public void Validate_RefusesControlCharacters_ExactlyAtTheirBoundaries()
         {
@@ -275,7 +257,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             return text.ToString().Trim();
         }
 
-        //◆ envelope defects are Malformed with the digest of the exact bytes; no terms.
         [Fact]
         public void Validate_RefusesMalformedEnvelopes_WithTheirDigest()
         {
@@ -328,9 +309,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(InvalidSettingsReason.OldFormat, Validate(Concat(new byte[] { 0xEF, 0xBB, 0xBF }, retired)).InvalidReason);
         }
 
-        //◆ each range edge has its exactly permitted neighbour: the lead-in exactly 10000, the active part
-        //◆  at least 90000, quality 1..100, CPU percents 0..100 with start at most pause, counts at least 1, the
-        //◆  largest int accepted and one more refused, digits only.
         [Fact]
         public void Validate_RefusesNumbersOutOfRangeOrUnrepresentable_AndAcceptsTheirEdges()
         {
@@ -374,8 +352,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal("a b=c", Resolved(S.Lf(S.With(S.Typical, "admission-exclusion-scope=", "admission-exclusion-scope=a b=c"))).Terms.Admission.ExclusionScope);
         }
 
-        //◆ validation precedes the schema comparison: valid terms of another schema are Incompatible with
-        //◆  the digest and no terms; malformed terms with another schema stay Malformed; the comparison is ordinal.
+        //◇ Twin: malformed terms with another schema stay Malformed.
         [Fact]
         public void Validate_AnswersIncompatible_OnlyForValidTermsOfAnotherSchema()
         {
@@ -390,8 +367,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(PolicyResolutionStatus.Resolved, PolicyTermsGrammar.Validate(new SettingsSnapshot(SettingsReadStatus.Read, other), new PolicyResolutionRequest("mega-evidence-terms/v2", new MonotonicCut(0, TimeSpan.FromSeconds(1)))).Status);
         }
 
-        //◆ the complete example in SETTINGS-FILE-V1.md, the operator-facing home beside the grammar,
-        //◆  resolves; the file is located from this assembly's isolated output, which lies under the source root.
+        //◇ SETTINGS-FILE-V1.md is located from this assembly's isolated output, which lies under the source root.
         [Fact]
         public void Validate_ResolvesTheDocumentedExample()
         {

@@ -15,8 +15,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
         private readonly ITestOutputHelper _output;
         public PublicationSourceIdentityPairTest(ITestOutputHelper output) { _output = output; }
 
-        //◆ Actual E1/B7/A1 are the participants; closed empty ER and unused qualification are disclosed
-        //◆  neighbours. Original source spelling/digest and whole source files stay unchanged; no schema/codec claim.
+        //◆ The actual inventory, publication and writer authority are the participants; closed empty ER and unused
+        //◆  qualification are disclosed neighbours. Original source spelling/digest and whole source files stay
+        //◆  unchanged; no schema/codec claim.
         [Fact]
         public void FirstAliasPublication_UsesTheStoredSealUnchanged_AfterActualAuthorityReacquisition()
         {

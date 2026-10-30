@@ -24,7 +24,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal("jpeg-decoded-facts-v1", result.Qualified.RuleId);
         }
 
-        //◆ the bounds are inclusive maxima; one pixel more on either side is OverBound.
         [Fact]
         public void Decide_RefusesOverBound_OnlyAboveEitherMaximum()
         {
@@ -46,7 +45,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Undecodable, 0, 0, null), request));
         }
 
-        //◆ a lenient decoder renders a JPEG without its EOI; the frame refuses it whatever the facts say.
         [Fact]
         public void Decide_RefusesTheFrame_EvenWhenTheDecoderReportsAnImage()
         {
@@ -61,7 +59,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(QualificationStatus.Qualified, Frame(0xFF, 0xD8, 0xFF, 0xD9).Status);
         }
 
-        //◆ answers that did not measure the image claim no defect and no qualification.
         [Fact]
         public void Decide_ClaimsNoDefect_WhenTheDecoderEstablishedNoFacts()
         {
@@ -83,7 +80,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, null), request));
         }
 
-        //◆ decoder facts never override the producer binding or the rule.
         [Fact]
         public void Decide_JudgesRuleAndBindingBeforeDecoderFacts()
         {
@@ -96,9 +92,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.UnsupportedRule, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request(RepresentationKind.Jpeg, "0", "jpeg-decoded-facts-v1", binding, QualificationSpecimen.Roomy)));
         }
 
-        //◆ a frame header that declares more pixels than the bounds is refused before any decode, even
-        //◆  when the facts handed to Decide claim a small image; a header within bounds, or none, defers to the
-        //◆  decoder.
         [Fact]
         public void BeforeDecode_RefusesOverBound_FromTheDeclaredFrameHeader()
         {

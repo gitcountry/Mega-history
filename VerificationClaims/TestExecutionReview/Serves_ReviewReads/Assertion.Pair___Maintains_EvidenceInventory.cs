@@ -10,7 +10,7 @@ using Xunit;
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
     //◆ real participants: the composed review reads box and the inventory box on an owned root. The
-    //◆  publication read is a consumer-local Absent because the real publication reads are owed in another lane; the
+    //◆  publication read is a consumer-local Absent because the Pair with the real publication reads is owed; the
     //◆  history, catalog, write tail and qualification are consumer-local too (PairNeighbours).
     public sealed class Maintains_EvidenceInventoryPairTest
     {

@@ -10,7 +10,6 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     //◆  builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        //◆ the verified source copy with its publication store, offered as publication and read.
         public static void Create(IEvidenceRead evidence, IProjectionRules projection, string publicationRoot,
             IExecutionWriteTail writeTail, TimeProvider time, PublicationReadAdmissionLimits readAdmissionLimits,
             SourceReadPageBudget sourcePageBudget, SourceReadWorkBudget sourceWorkBudget,

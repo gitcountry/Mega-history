@@ -445,8 +445,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             }
             Array(v.Windows.IsDefault, v.Windows.IsDefault ? 0 : v.Windows.Length);
             //◆ a missing (not set) or empty window array writes its count and no window, and every later
-            //◆  field of the job is still written: this guards the loop and never returns, so the reader's own
-            //◆  unconditional later reads stay aligned with the writer.
+            //◆  field of the job is still written.
+            //◇ This guards the loop and never returns, so the reader's own unconditional later reads stay aligned
+            //◇  with the writer.
             if (!v.Windows.IsDefault)
             {
                 foreach (JobWindow window in v.Windows)

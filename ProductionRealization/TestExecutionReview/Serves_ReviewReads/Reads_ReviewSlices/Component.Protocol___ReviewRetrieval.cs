@@ -24,6 +24,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     //◆ ReadSeries pins an unnamed published series to the qualified spine, falls back to its verified
     //◆  portable copy when necessary, and preserves missing/unavailable. ReadEvidence obeys a qualified sealed
     //◆  Retired/Unavailable entry before serving inventory bytes; otherwise length/digest must match the full item.
+    //◆  When a published execution's inventory no longer holds the bytes, an entry with a review copy is served
+    //◆  from the bundle, checked against the binding, and an entry without one keeps the inventory's answer.
     internal sealed partial class ReviewRetrieval : IReviewRead
     {
         private enum Standing { Published, NotPublished, Unread, Expired, Cancelled }

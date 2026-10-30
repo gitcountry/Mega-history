@@ -11,8 +11,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         //◆  context was torn down on its own thread; Owed while one still acts (the caller already had its bounded
         //◆  Unfinished or Busy); Expired when the cut lapsed before either could be established. A later call answers
         //◆  Retired once the held decode has returned and its context was torn down (Owed then Retired is the healthy
-        //◆  progression); an Owed answer is never upgraded without that; repeated calls are safe. Whether a platform
-        //◆  decode can stay stuck permanently is an owed real-provider observation, not a promise.
+        //◆  progression); an Owed answer is never upgraded without that; repeated calls are safe.
+        //◆ Whether a platform decode can stay stuck permanently is an owed real-provider observation, not a promise.
         QualificationRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

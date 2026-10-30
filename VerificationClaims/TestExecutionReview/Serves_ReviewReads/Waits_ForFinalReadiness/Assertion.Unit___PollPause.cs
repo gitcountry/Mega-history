@@ -55,8 +55,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Assert.Equal(TimeSpan.FromSeconds(1), _clock.Elapsed);
         }
 
-        //◆ the timer is held, so only the withdrawal can end the wait; the real-time watchdog only bounds
-        //◆  the case.
+        //◇ the timer is held, so only the withdrawal can end the wait.
+        //◆ The real-time watchdog only bounds the case.
         [Fact]
         public void Pause_Returns_WhenTheCallerWithdrawsDuringTheWait()
         {

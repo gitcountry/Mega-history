@@ -401,8 +401,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 new ExecutionSummary(null, terminal, null, commands, commands, events, null, false)));
         }
 
-        //◆ the source is gone: the record contract answers a missing expected record Unavailable (Absent
-        //◆  means no activation was frozen yet).
+        //◇ the source is gone: the record contract answers a missing expected record Unavailable (Absent
+        //◇  means no activation was frozen yet).
         private static ReadExecutionResult HistoryGone()
         {
             return new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None);
@@ -516,8 +516,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
 
-        //◆ a published execution is served from its foundation even with no history or inventory left:
-        //◆  the overview's counts, spine and both digests, Final, and the readiness the rules derived.
         [Fact]
         public void OpenReview_ServesThePublishedOverview_FinalAndBoundToItsDigests_EvenWithTheSourceGone()
         {
@@ -552,8 +550,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Null(expired.Overview);
         }
 
-        //◆ before publication: the live summary with the history's and inventory's own counts, triggers
-        //◆  zero (the ledger exists only at the seal), labelled not final.
         [Fact]
         public void OpenReview_ServesALiveSummaryLabelledNotFinal_BeforePublication()
         {
@@ -572,8 +568,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(new long?[] { 3, 3, 1, 0, 2 }, new[] { counts.Timeline, counts.Index, counts.Jobs, counts.Triggers, counts.Gaps });
         }
 
-        //◆ an absent, changing or unreadable inventory never becomes zero counts: Unavailable (or its
-        //◆  Expired), no summary, readiness still disclosed.
         [Fact]
         public void OpenReview_ClaimsNoCounts_WhenTheLiveInventoryIsAbsentOrUnreadable()
         {
@@ -606,7 +600,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Null(answer.Live);
         }
 
-        //◆ a request ReviewRead cannot serve is Refused with nothing read.
         [Fact]
         public void OpenReviewAndReadReview_RefuseARequestWithoutABinding_WithNothingRead()
         {
@@ -620,8 +613,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
 
-        //◆ a published slice is Final, echoes the filter, and pages through every row with the continuation
-        //◆  it hands out; exactly permitted: MaxItems 1 is served.
+        //◇ exactly permitted: MaxItems 1 is served.
         [Fact]
         public void ReadReview_PagesThePublishedFoundation_FinalWithItsOwnContinuation()
         {
@@ -649,10 +641,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Single(single.Timeline);
         }
 
-        //◆ a continuation presented with another filter is Refused, never resumed under it; a
-        //◆  malformed one is Refused; one of another source (a live continuation, now published, or another manifest)
-        //◆  is Refused as well, never Found with no rows and no continuation, which would look like the end of the
-        //◆  selection.
+        //◇ a continuation of another source must not answer Found with no rows and no continuation, which would
+        //◇  look like the end of the selection.
         [Fact]
         public void ReadReview_RefusesAContinuationOfAnotherFilterSourceOrMalformed_AndResumesItsOwn()
         {
@@ -673,9 +663,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(1, Review().ReadReview(Slice(filter, 1, first.Continuation), CancellationToken.None).Timeline.Length);
         }
 
-        //◆ before publication: a continuation of the published source (the traversal crossed the seal the
-        //◆  other way) is Refused, and a live continuation of one execution is never resumed inside another execution
-        //◆  or activation, which would silently skip that one's earlier rows; the same execution resumes.
+        //◇ a live continuation resumed inside another execution or activation would silently skip that one's
+        //◇  earlier rows.
         [Fact]
         public void ReadReview_RefusesAPublishedContinuationAndAnotherExecutionsLiveOne_AndResumesItsOwn_BeforePublication()
         {
@@ -697,7 +686,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Single(second.Timeline);
         }
 
-        //◆ before publication: the live shapes (timeline merged, entries, jobs), no triggers, Final false.
         [Fact]
         public void ReadReview_ServesTheLiveRowsLabelledNotFinal_WithNoTriggers_BeforePublication()
         {
@@ -717,8 +705,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.DoesNotContain("foundation", _owners.Calls);
         }
 
-        //◆ for slices: an absent or unreadable live inventory gives no rows (Unavailable), never an
-        //◆  empty Found slice.
         [Fact]
         public void ReadReview_ServesNoRows_WhenTheLiveInventoryIsAbsentOrUnreadable()
         {
@@ -750,8 +736,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(new[] { "publication", "series" }, _owners.Calls);
         }
 
-        //◆ the inventory's series is gone for a published execution: the bundle's copy is read, pinned to
-        //◆  the sealed series of the foundation's spine when the request names none, from the same index and bound.
         [Fact]
         public void ReadSeries_ReadsTheBundlesCopyPinnedToTheSealedSeries_WhenThePublishedInventoryHasNone()
         {
@@ -813,9 +797,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Empty(otherDigest.Bytes);
         }
 
-        //◆ for a published execution: a sealed Unavailable entry stays Unavailable (the bundle is not read
-        //◆  for it), a sealed Retired entry is Retired, a review copy is served from the bundle checked against the
-        //◆  binding, and an entry without a review copy keeps the inventory's answer.
         [Fact]
         public void ReadEvidence_FollowsTheSealedEntry_WhenThePublishedInventoryNoLongerHoldsThePayload()
         {
@@ -858,9 +839,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private static readonly PayloadStatus[] UnsettledPayloads = { PayloadStatus.Unavailable, PayloadStatus.Expired, PayloadStatus.Cancelled };
         private static readonly SeriesReadStatus[] UnsettledSeries = { SeriesReadStatus.Unavailable, SeriesReadStatus.Expired, SeriesReadStatus.Cancelled };
 
-        //◆ a publication read that is Unavailable, Expired, Cancelled or unanswered is answered as
-        //◆  read; it is never "not published", so the live reads are not served in its place (their history and
-        //◆  inventory are readable here and would answer Found).
+        //◇ the history and inventory are readable here and would answer Found, so a fallback to the live reads
+        //◇  would show.
         [Fact]
         public void OpenReviewAndReadReview_AnswerAnUnreadablePublicationAsRead_WithoutFallingToTheLiveReads()
         {
@@ -888,8 +868,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(ReadinessKind.Unavailable, unanswered.Readiness.Kind);
         }
 
-        //◆ control: only Absent, Failed and Incomplete are a settled "not published", and the source is
-        //◆  then served as before.
+        //◇ control: only Absent, Failed and Incomplete are a settled "not published", and the source is
+        //◇  then served as before.
         [Fact]
         public void OpenReviewReadReviewAndReadEvidence_ServeTheSource_WhenThePublicationIsAbsentFailedOrIncomplete()
         {
@@ -913,8 +893,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ an unreadable publication never turns the inventory's Missing into the answer for a payload
-        //◆  (the bundle may hold the verified copy), and no inventory byte is served without the seal being read.
+        //◇ an unreadable publication may hold the verified copy, so the inventory's Missing is not its answer.
         [Fact]
         public void ReadEvidence_AnswersAnUnreadablePublicationAsRead_NeverTheInventorysMissingOrItsBytes()
         {
@@ -954,8 +933,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        //◆ a published execution whose foundation cannot be read or is not bound to the publication is
-        //◆  answered as read, not as the inventory's Missing; so is a bundle copy that was not answered.
         [Fact]
         public void ReadEvidenceAndReadSeries_AnswerAnUnreadFoundationOrBundleAsRead_NeverTheInventorysMissing()
         {
@@ -992,8 +969,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(RetainedDataUnavailableReason.Storage, noSeries.Unavailable);
         }
 
-        //◆ an unreadable publication never turns the inventory's Missing into the series answer, for a
-        //◆  read that names the series and for one that does not.
         [Fact]
         public void ReadSeries_AnswersAnUnreadablePublicationAsRead_NeverTheInventorysMissing()
         {
@@ -1014,9 +989,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(SeriesReadStatus.Unavailable, Review().ReadSeries(new ReadSeriesRequest(Binding, null, 0, 10, Cut), CancellationToken.None).Status);
         }
 
-        //◆ for a published execution the sealed entry is checked before the inventory's bytes are
-        //◆  served: a sealed Unavailable entry stays Unavailable and a sealed Retired entry stays Retired, the bundle
-        //◆  is not read for them, and an entry that is sealed Present (or not listed) is served digest-checked.
         [Fact]
         public void ReadEvidence_ChecksTheSealBeforeServingTheInventorysBytes_ForAPublishedExecution()
         {
@@ -1040,9 +1012,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.DoesNotContain("published-payload", _owners.Calls);
         }
 
-        //◆ a series read that names no series is pinned to the sealed series of a published execution,
-        //◆  so the live series is never returned unchecked; a spine that holds none answers Missing without reading
-        //◆  either series.
+        //◇ the pin keeps the live series from being returned unchecked.
         [Fact]
         public void ReadSeries_PinsAnUnpinnedRead_ToTheSealedSeries_AndAnswersMissingWhenTheSealHoldsNone()
         {

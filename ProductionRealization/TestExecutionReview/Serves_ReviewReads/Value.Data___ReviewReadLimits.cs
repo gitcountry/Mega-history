@@ -5,8 +5,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     //◆  has its own concurrent-call quota and retained-byte reservation; no shared gate or writer exclusion. The
     //◆  source ceilings are the ACTUAL configured maximum returned graphs, not encoded page lengths or a claim of
     //◆  measured CLR cost. The receiving unit charges every page/header it keeps after the source call returns.
-    //◆  Method exit releases its reservation, not immutable values already transferred to the caller. Producer
-    //◆  accounting, the summed profile and healthy large-row/concurrent progress need proof before adoption.
+    //◆  Method exit releases its reservation, not immutable values already transferred to the caller.
+    //◆ Producer accounting, the summed profile and healthy large-row/concurrent progress need proof before adoption.
     public sealed class ReviewReadLimits
     {
         public ReviewReadLimits(int maxConcurrentReads, long maxRetainedBytesPerRead, int maxPageItems,

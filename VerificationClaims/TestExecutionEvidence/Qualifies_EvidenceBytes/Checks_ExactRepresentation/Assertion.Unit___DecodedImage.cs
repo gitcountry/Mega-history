@@ -12,8 +12,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     //◆ the real decoder with the real system clock. The held-slot cases use calibrated timing: each
     //◆  measures one warm decode of the stall image with its own stopwatch, gives the decoder a cut of a quarter of
     //◆  that, and grows the stall image (StallSizes) until that quarter reaches MinimumCut, failing loudly at the
-    //◆  ceiling instead of passing vacuously. They do not claim a native call was in flight at a cut; the
-    //◆  Unfinished, Busy and Owed answers are the decoder's own.
+    //◆  ceiling instead of passing vacuously.
+    //◆ They do not claim a native call was in flight at a cut; the Unfinished, Busy and Owed answers are the
+    //◆  decoder's own.
     public sealed class DecodedImageUnitTest
     {
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);
@@ -47,8 +48,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ defects of the image data itself (garbage, empty bytes, a header cut short, a wrong signature,
-        //◆  a frame header of width 0) are Undecodable through DecoderFailure's data-defect status.
         [Fact]
         public void Decode_AnswersUndecodable_ForDefectiveImageData()
         {
@@ -78,9 +77,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ the platform limit DecodedImage's Constraint states: with SOI and EOI intact, a JPEG whose
-        //◆  second half of entropy data is zeroed still answers Decoded with its dimensions, so decoding establishes
-        //◆  format and size only and integrity rests on JpegFacts' frame and the producer digest.
+        //◇ the platform limit DecodedImage states: with SOI and EOI intact, a JPEG whose second half of entropy
+        //◇  data is zeroed still answers Decoded with its dimensions.
         [Fact]
         public void Decode_AnswersDecoded_ForCorruptScanDataInsideAnIntactFrame()
         {
@@ -103,8 +101,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ a decoder never asked to decode retires at once, even under a cut already lapsed; after
-        //◆  retirement no decode starts, and retiring again stays Retired.
         [Fact]
         public void Retire_AnswersRetiredAtOnce_WhenNothingWasDecoded_AndThenRefusesDecodes()
         {
@@ -114,8 +110,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
-        //◆ a started decoder retired under a cut already lapsed establishes nothing (Expired), never
-        //◆  Retired; a later retirement with time waits for the teardown and answers Retired.
+        //◇ Twin: a later retirement with time waits for the teardown and answers Retired.
         [Fact]
         public void Retire_AnswersExpired_ForAStartedDecoder_WhenItsCutHasLapsed()
         {
@@ -125,8 +120,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(Ample), CancellationToken.None));
         }
 
-        //◆ admission precedes submission: a lapsed cut is Expired and a withdrawn caller Unavailable, and
-        //◆  neither starts the owner thread, so retirement is immediate even under a lapsed cut.
         [Fact]
         public void Decode_SubmitsNothing_WhenTheCutLapsedOrTheCallerWithdrew()
         {
@@ -140,9 +133,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(DecodeRetirement.Retired, decoder.Retire(Cut(TimeSpan.Zero), CancellationToken.None));
         }
 
-        //◆ a decode under a calibrated short cut answers Unfinished well before the decode could end and
-        //◆  keeps the slot: a second decode is Busy, retirement within the short cut is Owed, and only after the
-        //◆  decode returned and the context was torn down does a later retirement answer Retired.
         [Fact]
         public void Decode_HoldsTheSlotPastItsCut_AndRetirementProgressesFromOwedToRetired()
         {
@@ -161,8 +151,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(ImageDecodeStatus.Unavailable, decoder.Decode(ImageSamples.Jpeg(8, 8), Cut(Ample), CancellationToken.None).Status);
         }
 
-        //◆ the result of a decode that outlasted its caller is discarded: once it has returned, the slot
-        //◆  frees and the next decode reports its own image's facts, never the earlier one's.
         [Fact]
         public void Decode_DiscardsALateResult_AndFreesTheSlotOnceItReturned()
         {
@@ -191,7 +179,6 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        //◆ a caller that withdraws while its decode acts gets Unfinished promptly, before the decode ends.
         [Fact]
         public void Decode_AnswersUnfinished_WhenTheCallerWithdrawsWhileItActs()
         {

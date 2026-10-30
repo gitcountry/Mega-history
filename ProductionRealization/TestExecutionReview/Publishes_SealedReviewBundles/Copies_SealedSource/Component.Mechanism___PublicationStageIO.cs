@@ -35,8 +35,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                         + IndexHeader.Length + 1 + 4 + files.ToString(CultureInfo.InvariantCulture).Length + 1);
                     //◆ logical encoded stage bytes, not physical filesystem allocation/cache. Fixed
                     //◆  ping-pong run containers keep work-file count constant. Metadata sorting has its own <=3M
-                    //◆  overlap; timeline run framing/merging plus other sections is <10F. Body controls must bind
-                    //◆  actual high-water/file count and filesystem profile before physical-resource acceptance.
+                    //◆  overlap; timeline run framing/merging plus other sections is <10F.
+                    //◆ Body controls must bind actual high-water/file count and filesystem profile before
+                    //◆  physical-resource acceptance.
                     _scratchAllowance = checked(10 * _planFoundationBytes + _planPayloadBytes + _planSeriesBytes
                         + 3 * _planFileTableBytes + 4096);
                     string longest = _copiedFiles > 0 ? "payloads/" + new string('0', 64)

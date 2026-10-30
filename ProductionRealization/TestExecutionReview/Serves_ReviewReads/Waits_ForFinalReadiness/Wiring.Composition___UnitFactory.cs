@@ -11,7 +11,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
     //◆  instances and forwards no operation.
     public static class UnitFactory
     {
-        //◆ the bounded final wait with its poll pause on the same clock.
         public static IFinalWait Create(IInvocationRead invocations, IReadinessObservation readiness, TimeProvider time,
             ReviewReadLimits limits)
         {

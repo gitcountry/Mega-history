@@ -14,8 +14,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         //◆  representation defect. The read excludes writers until it ends; Changed also answers, as a fail-closed
         //◆  guard the exclusion should make unreachable, bytes that end before or continue past the length found at
         //◆  open. A candidate altered despite the exclusion would differ from the producer digest and answer
-        //◆  BindingMismatch. The exclusion is observed on local NTFS only; SMB, ReFS and other redirectors are
-        //◆  unobserved.
+        //◆  BindingMismatch.
+        //◆ The exclusion is observed on local NTFS only; SMB, ReFS and other redirectors are unobserved.
         QualificationResult QualifyRepresentation(QualificationRequest request, CancellationToken cancellation);
     }
 }

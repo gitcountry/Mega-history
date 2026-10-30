@@ -13,8 +13,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         //◆ Retired only after any held decode returned and the native context was torn down on its thread;
         //◆  Owed while it acts, then Retired once it returned and the context was torn down; never Retired while one
         //◆  may still act. Construction creates no native context; the first Decode creates it on the decoder's thread,
-        //◆  so a decoder never asked to decode retires at once. Whether a platform decode can stay stuck permanently is
-        //◆  an owed real-provider observation.
+        //◆  so a decoder never asked to decode retires at once.
+        //◆ Whether a platform decode can stay stuck permanently is an owed real-provider observation.
         DecodeRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 

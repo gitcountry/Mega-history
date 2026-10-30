@@ -16,7 +16,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
         private static readonly TimeSpan Bound = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan OneTick = TimeSpan.FromTicks(1);
 
-        //◆ the protocol reads once, with exactly the request's cut and the caller's token.
         [Fact]
         public void ResolvePolicy_ReadsOnce_WithTheOriginalCutAndToken()
         {
@@ -33,9 +32,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ each non-read outcome keeps its own typed answer with no digest and no terms: no deployed file
-        //◆  is NoConfiguredCoverage, a replacement in progress or a failed query is Unavailable, a read that ran out of
-        //◆  time is Expired.
         [Fact]
         public void ResolvePolicy_ClassifiesEveryNonReadOutcome_WithoutTermsOrDigest()
         {
@@ -47,8 +43,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             AssertAnswer(PolicyResolutionStatus.Unavailable, InvalidSettingsReason.None, Resolve(null));
         }
 
-        //◆ the elapsed check after the read: a lapse exactly at the bound once the read returned is Expired
-        //◆  whatever the read found; one tick less keeps the classification.
+        //◇ one tick less keeps the classification.
         [Fact]
         public void ResolvePolicy_AnswersExpired_WhenTheCutLapsesExactlyAfterTheRead()
         {
@@ -63,8 +58,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             AssertAnswer(PolicyResolutionStatus.NoConfiguredCoverage, InvalidSettingsReason.None, new SettingsResolution(twin, twinClock).ResolvePolicy(Request(twinClock), CancellationToken.None));
         }
 
-        //◆ a withdrawal after the read answers Cancelled; withdrawn and lapsed together is Expired (elapsed
-        //◆  first); a withdrawal never turns into a typed classification.
         [Fact]
         public void ResolvePolicy_AnswersCancelled_WhenWithdrawnAfterTheRead_AndExpiredWhenAlsoLapsed()
         {
@@ -82,7 +75,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             }
         }
 
-        //◆ a null request or a null or empty RequiredSchema is a caller defect, refused before any read.
         [Fact]
         public void ResolvePolicy_RefusesCallerDefects_BeforeReading()
         {
@@ -95,8 +87,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(0, file.Reads);
         }
 
-        //◆ read bytes go to the grammar unchanged: the answer is the grammar's, with the digest of exactly
-        //◆  those bytes, and a lapse exactly after that read is still Expired with no terms or digest.
         [Fact]
         public void ResolvePolicy_AnswersTheGrammarForReadBytes_AndExpiredAfterALapse()
         {
