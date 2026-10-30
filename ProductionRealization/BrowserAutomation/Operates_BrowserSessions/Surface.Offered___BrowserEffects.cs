@@ -12,17 +12,19 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ operation; for a state-changing operation, ask IEffectAuthorization.AuthorizeEffect with its
         //◆ OperationBinding, where only FreshIssued permits the provider call. A read-only verification or wait asks
         //◆ for no issuance; its Issued is null.
-        //◆ Registration, each pre-dispatch admission (after FreshIssued; each poll included), each poll decision, the
-        //◆ provider return and the closing answer each read the original cut's elapsed time first, then cancellation
-        //◆ (MonotonicCut.End): a lapse and a withdrawal found at one reading answer as the lapse.
+        //◆ Registration, each pre-dispatch admission (after FreshIssued; each poll included) and the closing reading
+        //◆ after the provider return each read the original cut's elapsed time first, then cancellation
+        //◆ (MonotonicCut.End): a lapse and a withdrawal found at one reading answer as the lapse. Each poll decision
+        //◆ tests only the lapse, on its own reading; a withdrawal is read at the next admission, before any dispatch.
         //◆ A loss leaving completion unknown (control disconnect or member exit) is published to ReadBoundary before
         //◆ this answers.
         //◆ Outcomes:
-        //◆ - nothing performed (not FreshIssued, or a lapse or withdrawal before provider work): own lapse Concluded
-        //◆ Failed, else withdrawal Cancelled, else NotStarted with the issuance status;
+        //◆ - nothing performed (not FreshIssued, or a lapse or withdrawal before provider work), by EffectStatus
+        //◆ precedence: own lapse Concluded (Failed; WaitExpired for a standalone wait), else withdrawal Cancelled,
+        //◆ else NotStarted with the issuance status;
         //◆ - verification: satisfied early, or one soft failure when the cut lapses; standalone wait: met or expired,
         //◆ electing no execution outcome;
-        //◆ - a lapse fabricates no sample.
+        //◆ - samples are never fabricated.
         EffectFacts Perform(PerformRequest request, CancellationToken cancellation);
 
         //◆ InterveneOperation [REQ-021]: for the validated exact current-host execution binding, close admission of

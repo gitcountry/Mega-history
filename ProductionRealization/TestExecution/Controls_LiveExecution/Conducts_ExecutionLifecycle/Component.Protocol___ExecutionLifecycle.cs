@@ -256,8 +256,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //◆ - An attempt is one operation with its own cut (a public call's incoming cut; a callback or wake-up: the 10 s
     //◆ bound). It re-reads standing, runs the owed steps in order and stops at the first one still Owed.
     //◆ - Returning with a step owed in Ending or Abandoning (the startup attempt included, when the deadline course
-    //◆ began while it held the slot), it schedules one OwedEndingProgress wake-up after a bounded backoff, passing
-    //◆ whether it established at least one step; the wake-up runs one attempt; no loop, no busy wait.
+    //◆ began while it held the slot), it schedules one OwedEndingProgress wake-up, passing whether it established at
+    //◆ least one step; the wake-up runs one attempt; no loop, no busy wait.
     //◆ - Delivery owed with no AwaitRelease: the latched runner channel loss, or an independently found Exited held
     //◆ Runner with an actual supplied finding, records Undeliverable; Alive, Unknown or NotPresent leaves delivery owed
     //◆ (a runner still connected still owes AwaitRelease). The neutral process probe runs on each existing ending turn
@@ -1167,8 +1167,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return true;
         }
 
-        //◆ D4: once D2's own Intervene has settled, the Deadline fact (electing Failed) is followed by the intervention
-        //◆ fact: none for NothingOutstanding, Unknown when Intervene threw or answered nothing.
+        //◆ D4: the Deadline fact (electing Failed), then, once D2's own Intervene has settled, the intervention fact:
+        //◆ none for NothingOutstanding, Unknown when Intervene threw or answered nothing.
         private bool DeadlineStep(StartupStanding held, Attempt attempt)
         {
             if (!_standing.Recorded(LifecycleTranslation.DeadlineIdentity))
@@ -1574,8 +1574,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return !attempt.Cancellation.IsCancellationRequested && !attempt.Cut.Lapsed(_time.GetElapsedTime(attempt.Cut.EntryTimestamp));
         }
 
-        //◆ step 5: Delivered from an AwaitRelease naming the terminal; Undeliverable from the runner-loss latch or an
-        //◆ observed exit of the held runner; Alive or Unknown leaves delivery owed.
         private bool DeliveryStep(StartupStanding held, Attempt attempt)
         {
             attempt.Step = LifecycleFaultStep.Delivery;
