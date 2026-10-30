@@ -1,4 +1,4 @@
-// ◆ Capture phase and start-step values read by CaptureLifecycle and held by CaptureStanding.
+// ◆ One capture's lifecycle phase and the set of its independently established start steps.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

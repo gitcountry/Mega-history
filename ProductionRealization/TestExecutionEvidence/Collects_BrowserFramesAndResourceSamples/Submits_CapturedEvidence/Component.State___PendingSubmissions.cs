@@ -171,9 +171,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
         // [Constraint] claims the one attempt in flight for QueueSamples: the owed batch first, else one formed now
         //   from the pending samples; null while the resource producer is unregistered, closed, its authority was lost,
-        //   an attempt is in flight, or nothing is owed.
-        //   The claim answers the scope it was taken under, in the same step, so the attempt's grant, cadence and
-        //   producer (PendingBatch.Producer) never come from a later scope.
+        //   an attempt is in flight, or nothing is owed. The claim answers the scope it was taken under, in the same
+        //   step, so the attempt's grant, cadence and producer (PendingBatch.Producer) never come from a later scope.
         internal PendingBatch ClaimBatch(out SubmissionScope scope)
         {
             lock (_sync)

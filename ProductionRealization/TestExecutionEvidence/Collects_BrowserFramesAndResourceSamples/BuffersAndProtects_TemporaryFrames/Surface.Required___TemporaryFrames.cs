@@ -7,7 +7,7 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Precondition: every call names the grant it acts under; the Adapter begins a write tail with it
+    // [Constraint] Precondition: every call names the grant it acts under; the store begins a write tail with it
     //   before the native call (NotAdmitted when Enforces_SingleExecutionWriter answers Stale or Closed) and disposes
     //   it only after the native call has returned. Unfinished: the caller's cut lapsed, or the caller withdrew, while
     //   the native call still acts; its tail stays registered until it returns.

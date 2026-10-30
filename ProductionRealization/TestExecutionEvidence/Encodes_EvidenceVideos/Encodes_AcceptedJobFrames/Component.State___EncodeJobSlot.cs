@@ -42,8 +42,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 throw new ArgumentException("finite matched encoder and producer read limits are required");
             _profile = profile; _history = history; _inventory = inventory; _scratchRoot = scratchRoot;
             _readFloor = EncodeMemoryCharge.ReadFloor(history, inventory);
-            // Opaque owner-context reserve is held from construction; no session/cut/Retired observation frees it.
-            // It is a deployment assumption, not measured provider bytes or a physical heap certificate.
+            // [Constraint] the opaque owner-context reserve is held from construction; no session, cut or Retired
+            //   observation frees it. It is a deployment assumption, not measured provider bytes or a physical heap
+            //   certificate.
             _fixed = EncodeMemoryCharge.Add(EncodeMemoryCharge.FixedOwner,
                 EncodeMemoryCharge.Add(EncodeMemoryCharge.Text(scratchRoot), profile.NativeReserveBytesPerSession));
             long minimum = EncodeMemoryCharge.Add(_fixed, EncodeMemoryCharge.Add(_readFloor,
@@ -76,7 +77,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 long retained = EncodeMemoryCharge.Add(EncodeMemoryCharge.Binding(binding), EncodeMemoryCharge.Job(job));
                 long working = EncodeMemoryCharge.CallFloor(binding, job, _scratchRoot, _readFloor);
                 long addition = EncodeMemoryCharge.Add(EncodeMemoryCharge.Custody, EncodeMemoryCharge.Add(retained, working));
-                // Old/new backing arrays overlap. Retained owned array capacity remains charged after removal.
+                // [Constraint] old and new backing arrays overlap while growing; retained owned array capacity remains
+                //   charged after removal.
                 if (_count == _custody.Length)
                 {
                     long next = _custody.Length == 0 ? 4 : 2L * _custody.Length;

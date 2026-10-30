@@ -72,10 +72,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //   Thread.Start succeeds, and wins on every later idempotent call even after Stop or physical end; a reserved
         //   start still admitting answers Owed. Without an admitted activity, Stop or a lapsed cut closes admission
         //   permanently and answers Closed (no tick or gap: no due time came while admission was open). A Start that
-        //   throws before its loop runs (its t0 reading, or the thread's construction,
-        //   initialization or start) has started nothing: the series stays unstarted and nothing is left acting, so
-        //   the caller keeps its step owed, a Stop or Dispose meanwhile is never held by it, and a retry with the same
-        //   held cut starts the one series; it is never reported as started.
+        //   throws before its loop runs (its t0 reading, or the thread's construction, initialization or start) has
+        //   started nothing: the series stays unstarted and nothing is left acting, so the caller keeps its step owed,
+        //   a Stop or Dispose meanwhile is never held by it, and a retry with the same held cut starts the one series;
+        //   it is never reported as started.
         public SeriesStartAnswer Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut)
         {
             if (cadence <= TimeSpan.Zero) throw new ArgumentException("The sample cadence is positive.", nameof(cadence));

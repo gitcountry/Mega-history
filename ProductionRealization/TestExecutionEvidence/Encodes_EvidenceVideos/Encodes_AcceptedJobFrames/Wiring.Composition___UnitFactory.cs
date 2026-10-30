@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Encodes_AcceptedJobFrames (box Encodes_EvidenceVideos): inert wiring of its own
-//   components and Mechanisms.
+// ◆ Builds the encoding attempt and its Media Foundation encoder over one shared job slot; construction is inert.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Maintains_ExecutionRecord;

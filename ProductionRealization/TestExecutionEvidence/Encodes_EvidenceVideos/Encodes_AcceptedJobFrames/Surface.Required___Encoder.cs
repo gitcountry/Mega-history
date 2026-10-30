@@ -12,13 +12,12 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     // [Constraint] The native encode/decode owner thread. Each encoder instance owns one dedicated thread on which
-    //   it creates,
-    //   operates and tears down its native context (its COM initialization balanced on that thread). A caller's cut
-    //   bounds the caller's wait only: when it lapses while a native call still acts, the call answers Unfinished and
-    //   the call continues on that thread; a later call for the same job resumes it, any other job answers Busy (the
-    //   job stays Pending, EncoderBusy). Late completion is retained for the same job, never applied to another. The
-    //   physical retirement (Owed until the call returns) and the scratch cleanup duty stay separate facts; a host
-    //   exits only on Retired (Runs_RuntimeCommands), so a held call keeps it alive.
+    //   it creates, operates and tears down its native context (its COM initialization balanced on that thread). A
+    //   caller's cut bounds the caller's wait only: when it lapses while a native call still acts, the call answers
+    //   Unfinished and the call continues on that thread; a later call for the same job resumes it, any other job
+    //   answers Busy (the job stays Pending, EncoderBusy). Late completion is retained for the same job, never
+    //   applied to another. The physical retirement (Owed until the call returns) and the scratch cleanup duty stay
+    //   separate facts; a host exits only on Retired (Runs_RuntimeCommands), so a held call keeps it alive.
     internal interface IEncoder
     {
         // [Constraint] Creates the native sink in scratch; the session is returned only when Started. One opening's

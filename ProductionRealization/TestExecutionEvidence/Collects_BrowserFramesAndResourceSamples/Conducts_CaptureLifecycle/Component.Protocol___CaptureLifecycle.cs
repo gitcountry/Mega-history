@@ -54,8 +54,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     //   IEvidenceSubmission.RecordGap(grant, FrameProducer, gap, cut) with the obligation of the FailureVideo or
     //   VerificationStills use it concerns; the four final frame-loss summaries go through it once each, under the
     //   same FrameProducer, in their existing per-run BrowserFrames/Optional form, never relabelled or duplicated per
-    //   use; without a FrameProducer no media gap exists. StartCapture answers
-    //   CaptureAnswer.FrameProducer as that media association only (null without media), never as registration truth.
+    //   use; without a FrameProducer no media gap exists. StartCapture answers CaptureAnswer.FrameProducer as that
+    //   media association only (null without media), never as registration truth.
     // [Constraint] Protocol: RecordCommandBoundary first reserves TryEnterBoundary(phase); false answers Released with
     //   no effect. After the source cutoff a Start is not admitted (no new protection), while an ending phase of a
     //   protection already opened stays admitted until RetireCapture closes ending admission; its window and still use
@@ -168,7 +168,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
     // [Constraint] Protocol: process loss: protections end with the host and its pending native I/O ends with the
     //   process. Accepted frames and jobs are durable. A later writer retires each surviving producer (ProducerLost)
     //   and removes this execution's temporary directory under its Recovery grant (ITemporaryFrameCleanup).
-
     // [Constraint] Protocol: identities and gaps capture derives are CaptureRecords' (a use's gap is stable per
     //   obligation and command, so a retry converges). A Start left unprotected (OverBound, or Refused while the media
     //   start is owed) records its use's gap only once an ending boundary or an established terminal decides which use
@@ -724,8 +723,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 
         // [Constraint] a command left unprotected when retirement begins: under an established terminal whose class
         //   requests footage its video use's gap is recorded (the terminal decided that use); with no terminal no use
-        //   was established and nothing is recorded. It leaves the unprotected standing only after that, so
-        //   a throw leaves it for the next attempt.
+        //   was established and nothing is recorded. It leaves the unprotected standing only after that, so a throw
+        //   leaves it for the next attempt.
         private void UnprotectedAtCutoff(CaptureFacts facts, RetireCaptureRequest request, UnprotectedCommand unprotected, CancellationToken cancellation)
         {
             if (request.Terminal != null && request.Terminal.Basis != null)

@@ -20,14 +20,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
         //     including at or above PauseAtCpuPercent: a job that has not started is never told to Pause;
         //   - running: Continue(None) below PauseAtCpuPercent, Pause(Paused) at or above it.
         AdmissionDecision Decide(MachineSample sample, AdmissionTerms terms, long maxOutputBytes, bool running);
-        // [Constraint] Acquire answers Held with a fresh answer that alone can release this hold, Busy while any handle
-        //   in this or another process holds the scope, Expired or Unavailable (withdrawn, invalid scope or directory, a
-        //   native fault) elapsed-first; only a Held answer holds anything.
+        // [Constraint] Acquire answers Held with a fresh answer that alone can release this hold, Busy while any
+        //   handle in this or another process holds the scope, Expired or Unavailable (withdrawn, invalid scope or
+        //   directory, a native fault) elapsed-first; only a Held answer holds anything.
         // [Constraint] Precondition: EncodingAttempt releases a held exclusion only after the EncodeJobSlot has joined
         //   native finalization, never on cancellation or method return alone.
         ExclusionAnswer Acquire(string scope, MonotonicCut cut, CancellationToken cancellation);
-        // [Constraint] Release ends exactly the hold `held` granted, once; a stale, repeated, non-Held or foreign answer
-        //   releases nothing, so it can never end a later hold of the same scope.
+        // [Constraint] Release ends exactly the hold `held` granted, once; a stale, repeated, non-Held or foreign
+        //   answer releases nothing, so it can never end a later hold of the same scope.
         void Release(ExclusionAnswer held);
     }
 

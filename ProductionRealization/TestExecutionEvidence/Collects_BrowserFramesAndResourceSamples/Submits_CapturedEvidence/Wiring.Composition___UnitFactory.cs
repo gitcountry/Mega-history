@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Submits_CapturedEvidence (box Collects_BrowserFramesAndResourceSamples): inert wiring
-//   of its own components and Adapters.
+// ◆ Builds capture's one submission path to Maintains_EvidenceInventory; construction is inert.
 using System;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -10,7 +9,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
     //   each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the evidence submission from registration to retirement.
         public static IEvidenceSubmission Create(IEvidenceIntake intake, IVideoJobs jobs, IWindowFrames windows, TimeProvider time)
         {
             return new EvidenceSubmissionFromRegistrationToRetirement(intake, jobs, windows, time);

@@ -76,7 +76,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                                 if (KnownGap(domain, gap))
                                 {
                                     if (gap.From.ReceiptTick > window.From.ReceiptTick && gap.From.ReceiptTick < window.To.ReceiptTick) points[length++] = gap.From.ReceiptTick;
-                                    // Missing's accepted end is inclusive; the first unaffected represented unit follows it.
+                                    // [Constraint] Missing's accepted end is inclusive; the first unaffected
+                                    //   represented unit follows it.
                                     if (gap.To.ReceiptTick < long.MaxValue && gap.To.ReceiptTick + 1 > window.From.ReceiptTick && gap.To.ReceiptTick + 1 < window.To.ReceiptTick) points[length++] = gap.To.ReceiptTick + 1;
                                 }
                             }
@@ -163,7 +164,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                         }
                         pending = false;
                     }
-                    // A zero-width trailing request still cannot establish a touch that has no displayed disclosure.
+                    // [Constraint] a zero-width trailing request still cannot establish a touch that has no displayed
+                    //   disclosure.
                     if (unique == 1 && output > 0) pending = true;
                     if (unique > 0 && BoundaryUncertain(windows, domain, points[unique - 1])) pending = true;
                     if (pending) return default(ImmutableArray<TimelineInterval>);
@@ -264,15 +266,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   behind. Exactly one unit is kept. The last sample is never corrected and keeps plain round-half-up;
         //   presentations sum earlier written durations. This is observed behavior of this host's software H.264
         //   baseline/NV12 MPEG-4 provider, not a universal provider/profile guarantee. Saved observations cover the
-        //   product960x6004fps and320x2001/4/10/30fps, with targeted drift and held-out product-shaped series. Exact
-        //   experiment inputs, output tables, counts and raw evidence belong to the freeze evidence, not this rule.
-        //   A mismatch disproves verification under this model; it does not prove irrecoverable accepted work.
-        //   ExcessSamples answers an ExcessSamples decode; a decoded sample or decoded frame count unequal to the
-        //   intervals answers CountDiffers. Unestablished answers whatever no comparison can be made for, so nothing is
-        //   verified or contradicted: a missing timeline or decode, a decode that is not Decoded (nothing was counted),
-        //   missing samples, a non-positive timescale, an empty timeline with no decoded sample (nothing to compare),
-        //   a missing or empty interval or sample, or a running total x TimescaleHz the exact integer arithmetic
-        //   cannot represent. Any sample that differs from the conversion answers TimingDiffers.
+        //   product 960x600 at 4 fps and 320x200 at 1/4/10/30 fps, with targeted drift and held-out product-shaped
+        //   series. Exact experiment inputs, output tables, counts and raw evidence belong to the freeze evidence, not
+        //   this rule. A mismatch disproves verification under this model; it does not prove irrecoverable accepted
+        //   work. ExcessSamples answers an ExcessSamples decode; a decoded sample or decoded frame count unequal to
+        //   the intervals answers CountDiffers. Unestablished answers whatever no comparison can be made for, so
+        //   nothing is verified or contradicted: a missing timeline or decode, a decode that is not Decoded (nothing
+        //   was counted), missing samples, a non-positive timescale, an empty timeline with no decoded sample (nothing
+        //   to compare), a missing or empty interval or sample, or a running total x TimescaleHz the exact integer
+        //   arithmetic cannot represent. Any sample that differs from the conversion answers TimingDiffers.
         internal static TimelineVerdict Compare(ImmutableArray<TimelineInterval> represented, DecodeBackOutcome decoded)
         {
             if (decoded != null && decoded.Status == DecodeBackStatus.ExcessSamples) return TimelineVerdict.ExcessSamples;

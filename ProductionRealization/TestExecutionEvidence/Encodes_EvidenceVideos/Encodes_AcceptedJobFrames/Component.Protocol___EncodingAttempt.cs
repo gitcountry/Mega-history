@@ -19,16 +19,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   (Maintains_ExecutionRecord's activation); acquire the configured exclusion; sample the machine on the scratch
     //   volume (at the scratch root, which the encoder provides first, so a root no session has created yet is no
     //   lasting unreadable disk) with the attempt's own previous sample (kept in its EncodeJobSlot) as Previous and
-    //   Decide, so each
-    //   decision's CPU covers the actual interval since the last sample. Nothing here waits: a call whose attempt has
-    //   no previous sample takes the priming sample and answers Pending(NotStarted) with no commit, and the first
-    //   decision is made by a later call over the interval since that sample. Start below the start percent; after
-    //   each slice sample again and continue below the pause percent. Pause at or above it, or a deferral while
-    //   running, abandons the session at once and, once that abandonment joined, records Pending with that reason
-    //   keyed by the attempt's frozen AttemptOpening (ending it as Deferred), never Irrecoverable; the slot and
-    //   exclusion are released and a later call starts over. A Pending recorded while native work still acts
-    //   carries no opening, so that attempt stays Open. An unreadable sample or insufficient disk
-    //   for the maximum output defers.
+    //   Decide, so each decision's CPU covers the actual interval since the last sample. Nothing here waits: a call
+    //   whose attempt has no previous sample takes the priming sample and answers Pending(NotStarted) with no commit,
+    //   and the first decision is made by a later call over the interval since that sample. Start below the start
+    //   percent; after each slice sample again and continue below the pause percent. Pause at or above it, or a
+    //   deferral while running, abandons the session at once and, once that abandonment joined, records Pending with
+    //   that reason keyed by the attempt's frozen AttemptOpening (ending it as Deferred), never Irrecoverable; the
+    //   slot and exclusion are released and a later call starts over. A Pending recorded while native work still
+    //   acts carries no opening, so that attempt stays Open. An unreadable sample or insufficient disk for the
+    //   maximum output defers.
     // [Constraint] Lifetime: Scratch: one per job, at the locator derived from the execution and job ids under this
     //   box's scratch root (AttemptNames.ScratchLocator). Before the encoder creates any scratch,
     //   RecordWorkProgress(Processing, ScratchLocator) must answer Accepted or Existing: that commit carries the job's
@@ -49,29 +48,26 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   disposition; every non-terminal answer (Pending, Uncertain, Busy, Unavailable, a race) carries none and leaves
     //   the duty owed, so nothing it answers invites the inventory's refusal (Conflict) to close an EncoderScratch duty
     //   of a non-terminal job. After an Accepted or Existing Completed or Irrecoverable commit the scratch is removed
-    //   the same
-    //   way. Only this job's locator is ever removed: no other job's scratch, no adopted output, no accepted input. An
-    //   irrecoverable outcome (a failed transformation: the encoder refused the job or failed it, the output could not
-    //   be decoded back, its decoded sample count contradicts the represented one or it exceeds the job's frozen
-    //   MaxVideoBytes; or a Completed candidate refused with a content rejection: Malformed, Truncated or
+    //   the same way. Only this job's locator is ever removed: no other job's scratch, no adopted output, no accepted
+    //   input. An irrecoverable outcome (a failed transformation: the encoder refused the job or failed it, the output
+    //   could not be decoded back, its decoded sample count contradicts the represented one or it exceeds the job's
+    //   frozen MaxVideoBytes; or a Completed candidate refused with a content rejection: Malformed, Truncated or
     //   UnsupportedLayout of this deterministic output) reads the clock once where it is observed and sends
     //   RecordWorkProgress(Irrecoverable, JobFailure{bounded reason, omitted bytes, that time}); an unknown reply
     //   resends the same value, and a later attempt that finds the job terminal never records a second one. A decoded
     //   timeline that is Unestablished or differs from the empirical timing model answers Uncertain, never Completed or
     //   Irrecoverable; it keeps the finalized candidate for bounded reinspection. BindingMismatch or Changed (a race)
-    //   leaves the candidate unestablished: the job remains
-    //   Processing and a later attempt encodes again. No retry count turns any repeated answer into a failure.
+    //   leaves the candidate unestablished: the job remains Processing and a later attempt encodes again. No retry
+    //   count turns any repeated answer into a failure.
     // [Constraint] Protocol: Settlement custody: once the session's native work joined, its finalized output and
     //   the exact owed finding (Decode, Unverified, Complete with the decoded binding, Fail with its frozen
     //   JobFailure) are kept in the EncodeJobSlot: the job moves from the slot into custody in one step (Hand), and
-    //   every call
-    //   asks the slot and the custody together in one step (Enter), so no call ever finds it unclaimed, and the
-    //   exclusion
-    //   is released; a later call for the job retries only that phase
-    //   (Settle), a concurrent one is Busy; it never removes that scratch, opens a fresh Processing attempt or encodes
-    //   the same unchanged inputs again. A storage refusal, an unconfirmed commit or a missing clock stays owed. The
-    //   custody is memory only: after a crash the durable open attempt and EncoderScratch duty remain, and a new
-    //   process's attempt removes the stale scratch and encodes again.
+    //   every call asks the slot and the custody together in one step (Enter), so no call ever finds it unclaimed,
+    //   and the exclusion is released; a later call for the job retries only that phase (Settle), a concurrent one is
+    //   Busy; it never removes that scratch, opens a fresh Processing attempt or encodes the same unchanged inputs
+    //   again. A storage refusal, an unconfirmed commit or a missing clock stays owed. The custody is memory only:
+    //   after a crash the durable open attempt and EncoderScratch duty remain, and a new process's attempt removes the
+    //   stale scratch and encodes again.
     // [Constraint] Protocol: Attempt opening: holding the configured encoder exclusion and after reading the job
     //   summary, freeze one AttemptOpening (fresh AttemptId, the open attempt read as PredecessorAttemptId, this
     //   process's identity from IOwnedProcessRead's Self) before the first Processing submit, and resend it verbatim on
@@ -88,12 +84,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     //   settlement owed as last recorded and releases the exclusion that settling took.
     // [Constraint] Protocol: Session steps: EncodingAttempt owns its EncodeJobSlot (created in its constructor) and
     //   performs the effect sequence itself: Enter (InCall, OtherJob and Retiring answer Busy; Settle retries the owed
-    //   phase), IEncoder.Begin, Hold,
-    //   IEncodeSession.EncodeFor slices with a machine sample between slices, then Finalize or Abandon, Note each
-    //   answer, and Release once the session answered (never on Unfinished, which leaves the slot holding the same job
-    //   for resumption: that call answers Expired, or Cancelled when only its token ended). Carry
-    //   ProcessVideoRequest.Job unchanged through slot, EncodeJob and EncoderRetirement. Logical equality folds only
-    //   execution spelling; scratch naming uses the matched stored summary's original JobRef, never a caller alias.
+    //   phase), IEncoder.Begin, Hold, IEncodeSession.EncodeFor slices with a machine sample between slices, then
+    //   Finalize or Abandon, Note each answer, and Release once the session answered (never on Unfinished, which
+    //   leaves the slot holding the same job for resumption: that call answers Expired, or Cancelled when only its
+    //   token ended). Carry ProcessVideoRequest.Job unchanged through slot, EncodeJob and EncoderRetirement. Logical
+    //   equality folds only execution spelling; scratch naming uses the matched stored summary's original JobRef,
+    //   never a caller alias.
     internal sealed class EncodingAttempt : IVideoProcessing, IVideoRetirement
     {
         private static readonly TimeSpan Slice = TimeSpan.FromSeconds(1);
@@ -397,15 +393,14 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   read first. Native work holds the configured exclusion, taken here (Busy, Expired or Unavailable when it
         //   is not Held, the settlement still owed): removing a terminal job's open scratch (the terminal course,
         //   after which nothing is owed), and Decode/Unverified, which move the job into the slot in one step
-        //   (Reclaim) to
-        //   decode only the retained candidate under this request's cut and original binding. Complete/Fail retry
-        //   their commit,
-        //   holding no exclusion. The exclusion taken for the terminal course is released even when the scratch removal
-        //   throws (the settlement then stays owed). No admission decision is taken for the re-decode, nor for a
-        //   fresh attempt's Resume into Decode: admission gates starting or continuing an encode against the machine's
-        //   load, while a decode-back only reads an output that was already finalized, writes nothing (so the disk test
-        //   is moot) and is bounded by the call's cut; a deferral would only leave the finished output owed without
-        //   progress. It is native CPU work that the start and pause thresholds do not gate.
+        //   (Reclaim) to decode only the retained candidate under this request's cut and original binding.
+        //   Complete/Fail retry their commit, holding no exclusion. The exclusion taken for the terminal course is
+        //   released even when the scratch removal throws (the settlement then stays owed). No admission decision is
+        //   taken for the re-decode, nor for a fresh attempt's Resume into Decode: admission gates starting or
+        //   continuing an encode against the machine's load, while a decode-back only reads an output that was already
+        //   finalized, writes nothing (so the disk test is moot) and is bounded by the call's cut; a deferral would
+        //   only leave the finished output owed without progress. It is native CPU work that the start and pause
+        //   thresholds do not gate.
         private VideoProcessingAnswer Settle(ProcessVideoRequest request, OwedSettlement owed, CancellationToken cancellation)
         {
             JobRef job = request.Job;

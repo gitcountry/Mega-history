@@ -26,10 +26,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   to admit the arrival in bytes and frames; only when that does not suffice and the arrival is Required, Open
     //   Optional protections that claim no pinned frame are displaced, newest first, only as many as make the combined
     //   reclaim suffice and only when it does; they are ended Abandoned and held for TakeDisplaced. When neither route
-    //   can admit it the arrival is OverBound and nothing is deleted or displaced. Bound: one offer
-    //   makes at most one deletion attempt that fails, does not return or is not submitted; after it the arrival is a
-    //   storage loss (Unestablished, cause WriteFailed), not a capacity refusal. Displacement ends its protections on
-    //   the predicted room; when an eviction then fails, the arrival is lost and the displacement stands (handed back).
+    //   can admit it the arrival is OverBound and nothing is deleted or displaced. Bound: one offer makes at most one
+    //   deletion attempt that fails, does not return or is not submitted; after it the arrival is a storage loss
+    //   (Unestablished, cause WriteFailed), not a capacity refusal. Displacement ends its protections on the
+    //   predicted room; when an eviction then fails, the arrival is lost and the displacement stands (handed back).
     // [Constraint] Physical completion: a call that answered Unfinished stays Acting with its reservation (or its read
     //   pin) until the store reports its actual return (Completed): a late write's file is the store's own cleanup,
     //   so the reservation is released once its absence is established and stays Residual otherwise. A returned failed
@@ -38,29 +38,33 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     // [Constraint] Owns: the memory of the unit's temporary frames: reservations, protection standing and eviction
     //   order (the files themselves are TemporaryFrames' native work). Temporary cleanup of its own files is this
     //   unit's duty; deleting accepted evidence is never (that is Maintains_EvidenceInventory's retention).
-    // [Constraint] Invariants: Arrive maps the offer's SessionRef to ObservedSession (its SessionId and Occurrence; no
-    //   browser type is kept) and assigns the next FrameId; an offer without a session keeps a null Session, an unknown
-    //   link that a session filter excludes and counts, never a guessed one. Preserve FrameOffer.Sequence on each
-    //   BufferedFrame, including its temporary index/read, with the unchanged original image/sample observation. Window
-    //   membership, leading missing extent, ReadStill nearest-before and inline TemporaryStorage loss use the
-    //   FrameOffer.Source represented SAMPLE point, never the image's older source timestamp; unknown image provenance
-    //   does not make a local sample point unknown. Every delivered Sequence advances processed standing after its own
-    //   store/refusal settles, including OverBound/WriteFailed. Retain one fixed TemporaryStorage loss summary
-    //   (count/source/receipt/causes), never a growing reason list. Foreign/pre-Begin offers affect neither this
-    //   summary nor this run. Narrowing remembers admittedThrough, not a frame membership snapshot. Read/ReadStill is
-    //   Pending until all sequences through that finite mark settled; exclude greater sequences from membership and
-    //   still selection even if they carry an older/held source timestamp. It needs no future/newer screenshot. First
-    //   established window Read freezes actual membership and existing missing intervals for identical retry. Later
-    //   source loss disclosure is independent: never silently mutate an accepted job. Losses is final after frame
-    //   retirement and before Finish, with no per-window loss ledger. JobWindow.Missing needs constant-size facts only,
-    //   never per-failure/run/frame-attached history: retain the actual local Begin reading with its established
-    //   mapping to the represented sample clock (never infer start from the first sample), a fixed eviction
-    //   extent/receipt bracket snapshotted at Protect, and one TemporaryStorage extent/receipt aggregate per un-ended
-    //   protection, seeded from the current fixed loss summary and folded with later possible member losses. Retain
-    //   original source endpoints, completeness and greatest folded Sequence so a crossing, unordered or possible
-    //   non-member contribution cannot become a known member loss. Protected and pending snapshots use the existing
-    //   MaxWindows budget. The first established Read freezes extents; final run-loss counts/causes remain in the
-    //   unchanged fixed summaries.
+    // [Constraint] Invariants:
+    //   - Arrival: Arrive maps the offer's SessionRef to ObservedSession (its SessionId and Occurrence; no browser
+    //     type is kept) and assigns the next FrameId. An offer without a session keeps a null Session: an unknown link
+    //     that a session filter excludes and counts, never a guessed one. Each BufferedFrame keeps FrameOffer.Sequence,
+    //     in its temporary index and read too, with the original image and sample observation unchanged.
+    //   - Time: window membership, the leading missing extent, ReadStill's nearest-before and inline TemporaryStorage
+    //     loss use FrameOffer.Source's represented sample point, never the image's older source timestamp; unknown
+    //     image provenance does not make the local sample point unknown.
+    //   - Standing: every delivered Sequence advances processed standing once its own store or refusal settles,
+    //     OverBound and WriteFailed included. Read and ReadStill stay Pending until every sequence through their
+    //     finite mark has settled, needing no newer screenshot; greater sequences are excluded from membership and
+    //     still selection even when they carry an older or held source timestamp. Narrowing remembers
+    //     admittedThrough, not a snapshot of frame membership.
+    //   - Losses: one fixed TemporaryStorage loss summary (count, source, receipt, causes), never a growing reason
+    //     list and no per-window loss ledger; foreign and pre-Begin offers affect neither it nor this run. Losses is
+    //     final after frame retirement and before Finish.
+    //   - Freezing: a window's first established Read freezes its actual membership and existing missing extents, so
+    //     a retry is identical. Later source-loss disclosure is independent and never silently mutates an accepted
+    //     job.
+    //   - JobWindow.Missing needs constant-size facts only, never per-failure, per-run or frame-attached history: the
+    //     actual local Begin reading with its established mapping to the represented sample clock (start is never
+    //     inferred from the first sample); a fixed eviction extent and receipt bracket snapshotted at Protect; and
+    //     one TemporaryStorage extent and receipt aggregate per un-ended protection, seeded from the current fixed
+    //     loss summary and folded with later possible member losses. Each keeps its original source endpoints,
+    //     completeness and greatest folded Sequence, so a crossing, unordered or possible non-member contribution
+    //     never becomes a known member loss. Protected and pending snapshots use the existing MaxWindows budget; final
+    //     run-loss counts and causes stay in the unchanged fixed summaries.
     // [Constraint] Begin's reading and its domain: BeginReading.
     internal sealed class TemporaryFramePool
     {

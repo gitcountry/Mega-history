@@ -12,9 +12,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
 {
     // [Constraint] Owns: one capture's memory under one short gate: phase, the latched cutoff and admission, acting
     //   boundaries, start steps (and a failed series start with its frozen late-start gap), the held execution cut,
-    //   the fixed facts, the Starts' publications in flight, open
-    //   protections, unprotected commands, pending courses with their claims, and the ended-window counts. Every
-    //   member is one atomic step; no collaborator or native call and no disposal happens under the gate.
+    //   the fixed facts, the Starts' publications in flight, open protections, unprotected commands, pending courses
+    //   with their claims, and the ended-window counts. Every member is one atomic step; no collaborator or native
+    //   call and no disposal happens under the gate.
     internal sealed class CaptureStanding
     {
         private readonly object _gate = new object();
@@ -64,11 +64,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         // [Constraint] TryEnterBoundary, LatchCutoff and CloseEndingAdmission use this same short gate, never spanning
         //   a collaborator/native call or disposal. After the latch a Start is refused while an ending phase of an
         //   opened protection is admitted; after CloseEndingAdmission every phase is refused, so BoundariesActing can
-        //   only fall after closure.
-        //   Every admitted boundary returns its protection claim, then ExitBoundary in finally, on every
-        //   answer/exception/cancel; not merely when its cut lapses: an A32 tail remains counted until its actual work
-        //   returns. Retirement already has the execution lifecycle's exclusive attempt slot; no second
-        //   retirement/start driver or counter is needed.
+        //   only fall after closure. Every admitted boundary returns its protection claim, then ExitBoundary in
+        //   finally, on every answer, exception or cancel, not merely when its cut lapses: an A32 tail remains counted
+        //   until its actual work returns. Retirement already has the execution lifecycle's exclusive attempt slot; no
+        //   second retirement or start driver or counter is needed.
         internal bool TryEnterBoundary(BoundaryPhase phase)
         {
             lock (_gate)
@@ -413,7 +412,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             }
         }
 
-        // [Constraint] the course of `protection` was displaced by the buffer (Displace).
         internal bool IsDisplaced(FrameProtection protection)
         {
             lock (_gate)
@@ -562,8 +560,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             internal bool Ending;
         }
 
-        // [Constraint] one pending course: its current boundary snapshot, whether a driver holds its claim, and whether
-        //   the buffer displaced its protection.
         private sealed class Course
         {
             internal Course(PendingBoundary boundary) { Boundary = boundary; }

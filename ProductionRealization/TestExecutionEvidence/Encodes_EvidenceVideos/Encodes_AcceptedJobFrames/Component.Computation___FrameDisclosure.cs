@@ -9,9 +9,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
     {
         // [Constraint] The presentation policy: a Between interval is a plain near-black card with no held border and
         //   no Missing band (unrequested time is not lost footage); a Gap is the striped no-footage card; a held Frame
-        //   keeps an amber border; a Frame or Gap that a known Missing extent of ANY covering window overlaps (compared at
-        //   ReceiptTick, inclusive end), and every Frame or Gap covered by a window with an unestablished extent or missing
-        //   (default) extents, carries the red Missing band; any interval with UnestablishedBoundary, a Between
+        //   keeps an amber border; a Frame or Gap that a known Missing extent of ANY covering window overlaps (compared
+        //   at ReceiptTick, inclusive end), and every Frame or Gap covered by a window with an unestablished extent or
+        //   missing (default) extents, carries the red Missing band; any interval with UnestablishedBoundary, a Between
         //   included, carries the magenta boundary band, and otherwise the first Frame or Gap after a membership
         //   transition carries the blue boundary band. Separate cyan marks unestablished image selection; it never
         //   claims a temporal boundary. No text and no fabricated image.

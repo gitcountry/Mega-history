@@ -72,8 +72,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             get { return _decodeCleanup.Count != 0 || _decodeFile != null || _decodeHash != null || _decodeReader != null || _decodeType != null || _decodeSample != null; }
         }
 
-        // [Constraint] Frame bytes come through the evidence read the Adapter is given; it reads only the references in
-        //   the job.
+        // [Constraint] Frame bytes come through the evidence read this encoder is given; it reads only the references
+        //   in the job.
         internal MediaFoundationEncoder(string scratchRoot, IEvidenceRead evidence, TimeProvider time, EncoderMemoryProfile profile, EncodeJobSlot custody)
         {
             if (custody == null || !ReferenceEquals(profile, custody.Profile)) throw new ArgumentException("the same finite encoder profile/custody is required");
@@ -223,8 +223,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         // [Constraint] Removed or AlreadyAbsent only when no file remains at the locator afterwards: Removed when this
         //   call deleted it, AlreadyAbsent when a not-found answer of a successful query came before any deletion.
         //   Remaining while a live session or an acting or queued call may use it, when the cut ended first, or when
-        //   the
-        //   file stays or its absence cannot be established (a denied or failed query never counts as absent).
+        //   the file stays or its absence cannot be established (a denied or failed query never counts as absent).
         public CleanupOutcome RemoveScratch(string scratchLocator, MonotonicCut cut, CancellationToken cancellation)
         {
             if (!UnderRoot(scratchLocator) || !Admitted(cut, cancellation)) return CleanupOutcome.Remaining;
@@ -403,8 +402,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                             _late = null; late.Result = null;
                             return delivered;
                         }
-                        // A clean closed session already holds its end; a later Slice may project that same end.
-                        // A decode/changed expected count is never borrowed as another observation.
+                        // [Constraint] a clean closed session already holds its end; a later Slice may project that
+                        //   same end. A decode or a changed expected count is never borrowed as another observation.
                         if (late.Step != NativeStep.Decode && step != NativeStep.Decode && ReferenceEquals(late.Session, sourceSession) && sourceSession.CleanEnded)
                         { _late = null; late.Result = null; }
                         else { refused = EncodeStatus.Busy; return null; }
@@ -498,7 +497,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 catch (Exception thrown) { failure = thrown; }
                 lock (_gate)
                 {
-                    work.Body = null; // actual body returned; no cached closure keeps a session graph accidentally
+                    work.Body = null;
                     work.Result = result; work.Failure = failure;
                     if (failure != null && ReferenceEquals(_opening, work) && _openingOwner.HasResources) _retiring = true;
                     if (failure != null && (DecodeResourcesOwned || (_live != null && _live.CleanupUncertain))) _retiring = true;
@@ -606,8 +605,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   counted sample; at most min(expectedFrames + 1, file length) samples are expanded or decoded, since every
         //   sample occupies at least one byte. A read/materialization/provider/resource failure is Unavailable,
         //   never a synthetic zero-frame or Undecodable verdict. Positive supported-container contradictions remain
-        //   Undecodable. Actual partial cleanup stays owned; a body stopped by the cut is
-        //   Expired here (the caller reports it Unfinished).
+        //   Undecodable. Actual partial cleanup stays owned; a body stopped by the cut is Expired here (the caller
+        //   reports it Unfinished).
         private DecodeBackOutcome Decode(string full, int expectedFrames, MonotonicCut cut, CancellationToken cancellation)
         {
             if (DecodeResourcesOwned) throw new InvalidOperationException("decode cleanup is still owned", _decodePrimary);
@@ -752,7 +751,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private enum NativeStep { Opening, Slice, Finalize, Abandon, Decode, Retire }
 
         // [Constraint] A late result is retained for its exact operation/argument, not borrowed as another type.
-        //   Body is severed only after actual return; Result persists through late delivery/cleanup ownership.
+        //   Body is severed only after actual return, so no cached closure keeps a session graph alive; Result persists
+        //   through late delivery/cleanup ownership.
         private sealed class Work
         {
             internal Work(string key, JobRef job, string path, Func<object> body, NativeStep step, int argument, SinkWriterSession session)
@@ -1241,7 +1241,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     Composed read = FrameImage(window.Frames[interval.Frame], pixels, width, height, cut, cancellation, out failure);
                     if (read != Composed.Done) return read;
                 }
-                // Cyan below the Missing band: selected image order is unestablished; timing has its own band.
+                // [Constraint] cyan below the Missing band: selected image order is unestablished; timing has its own
+                //   band.
                 if (shown.UnestablishedSelection) Band(pixels, width, Math.Max(2, height / 40), 2 * Math.Max(2, height / 40), 0x20, 0xD0, 0xD0);
                 if (shown.HeldBorder) Border(pixels, width, height, 0xFF, 0xB0, 0x00);
                 if (shown.MissingBand) Band(pixels, width, 0, Math.Max(2, height / 40), 0xE0, 0x20, 0x20);

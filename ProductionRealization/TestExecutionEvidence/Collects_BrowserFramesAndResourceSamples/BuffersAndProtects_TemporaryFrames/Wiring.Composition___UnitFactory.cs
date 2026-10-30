@@ -1,5 +1,5 @@
-// ◆ Construction surface of unit BuffersAndProtects_TemporaryFrames (box Collects_BrowserFramesAndResourceSamples):
-//   inert wiring of its own components and Adapters.
+// ◆ Builds one execution's protected temporary frame buffer, and the later writer's removal of an ended execution's
+//   temporary frames; construction is inert.
 using System;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -10,7 +10,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //   each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the protected frame buffer over its temporary store Adapter, offered as protection, the
+        // [Constraint] one protected frame buffer, over one pool and its temporary store, serves as protection, the
         //   browser's frame sink and window reads.
         public static void Create(string temporaryRoot, IExecutionWriteTail writeTail, TimeProvider time, out IFrameProtection protection, out IFrameSink sink, out IWindowFrames windows)
         {

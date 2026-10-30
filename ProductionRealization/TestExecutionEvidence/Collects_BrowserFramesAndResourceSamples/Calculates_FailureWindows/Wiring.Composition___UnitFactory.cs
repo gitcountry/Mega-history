@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Calculates_FailureWindows (box Collects_BrowserFramesAndResourceSamples): inert wiring
-//   of its own components and Adapters.
+// ◆ Builds the pure failure-window rules; construction is inert.
 using System;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Calculates_FailureWindows
@@ -8,7 +7,6 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
     //   each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the failure-window rules.
         public static IWindowRules Create()
         {
             return new FailureWindowBounds();
