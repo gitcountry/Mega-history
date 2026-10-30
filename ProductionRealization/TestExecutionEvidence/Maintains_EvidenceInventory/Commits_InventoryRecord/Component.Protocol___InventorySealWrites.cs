@@ -48,9 +48,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         return NotReady(SealNotReadyReason.SourceUnread);
                 }
                 finally { _gate.Exit(binding); }
-                var execution = new SealedExecution(history.Page.Pin, summary);
+                // The ER pin carries the caller's spelling (HistoryCommitter builds it from the request); the sealed pin
+                // names the record's own, like the manifest prefix and reference (CommitSeal).
+                ExecutionHistoryPin read = history.Page.Pin;
+                var execution = new SealedExecution(new ExecutionHistoryPin(summary.Activation.Binding, read.Revision,
+                    read.CommittedEndOffset, read.TailDigest), summary);
                 long held = SealPlus(8192 + InventoryDeltaMemory.GrantInput(request.Grant),
                     SealPlus(inventory.HeldBytes, SealPlus(InventoryHistoryMemory.Summary(execution.Pin, summary), InventorySealMemory.Control(binding))));
+                // [Constraint] the seal holds its own operation and at most one row read. Every retained census or
+                //   row graph is charged in held/otherHeld against this operation's one allowance (SealFits), so its
+                //   cursor custody is returned before the next read starts; a later CloseCensus of it is a no-op.
+                CloseCensus(inventory.Ticket);
                 if (held > _readLimits.MaxStateBytesPerRead) return SealOf(SealStatus.Unavailable, null, EvidenceRefusal.None);
                 bool? retired;
                 outcome = AllProducersRetired(binding, WritePin(binding, inventory), inventory.Census.Producers, held,

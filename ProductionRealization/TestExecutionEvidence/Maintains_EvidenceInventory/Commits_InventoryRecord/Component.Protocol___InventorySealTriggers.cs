@@ -103,6 +103,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     if (outcome != Outcome.Done) return outcome;
                     JobSummary job = read.Row == null ? null : read.Row.Job;
                     if (job == null) return Outcome.Unavailable;
+                    CloseCensus(read.Ticket);
                     bool related;
                     outcome = SealRelatesJob(basis, cancellation, source, job, SealPlus(held, SealPlus(foldBytes, read.HeldBytes)), out related);
                     if (outcome != Outcome.Done) return outcome;

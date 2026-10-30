@@ -16,6 +16,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             InventoryLogRow row = read.Row;
             if (row == null || row.Item == null || row.UseFacts == null || !InventoryUseCensusRules.Consistent(row.UseFacts))
                 return Outcome.Unavailable;
+            CloseCensus(read.Ticket);
             ItemSummary item = row.Item;
             long held = SealPlus(otherHeld, read.HeldBytes);
             PayloadAssessment assessment = PayloadAssessment.Retired;

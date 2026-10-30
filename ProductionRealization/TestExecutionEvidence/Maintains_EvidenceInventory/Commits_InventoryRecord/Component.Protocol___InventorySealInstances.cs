@@ -171,6 +171,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 {
                     if (outcome != Outcome.Done) return outcome;
                     if (item.Row == null || item.Row.Item == null || item.Row.UseFacts == null) return Outcome.Unavailable;
+                    CloseCensus(item.Ticket);
                     InventoryUseCensus uses = item.Row.UseFacts;
                     unknown |= uses.LegacyMissing || uses.UnknownMember;
                     if (!uses.AdmittedStill) continue;
