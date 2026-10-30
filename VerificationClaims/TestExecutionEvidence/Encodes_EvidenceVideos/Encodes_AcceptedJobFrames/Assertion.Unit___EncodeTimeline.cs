@@ -117,8 +117,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "a", 0, 9), G(0, "a", 9, 10), GU(2, "c", 10, 90), B(1, "b", 90, 100), G(1, "b", 100, 110));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 90))),
                 G(0, "a", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 90), B(1, "b", 90, 100), G(1, "b", 100, 110));
-            // With no image, the representative is the first recorded covering-window index: b=1, c=2.
-            // This is presentation metadata only; BOTH memberships and their Missing facts still control disclosure.
+            // [Constraint] With no image, the representative is the first recorded covering-window index: b=1, c=2.
+            //   This is presentation metadata only; BOTH memberships and their Missing facts still control disclosure.
             var overlapping = ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 5, 105));
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(overlapping);
             Assert.Equal(2, represented[3].Contributors.Length);

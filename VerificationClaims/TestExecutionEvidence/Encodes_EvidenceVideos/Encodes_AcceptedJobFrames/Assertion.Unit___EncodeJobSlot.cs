@@ -144,9 +144,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotClaim.Retiring, slot.Enter(a, null, out owed));
         }
 
-        // [Constraint] The split hand-off, driven in the bad order directly: a caller that looked while the slot held the
-        //   job (nothing in custody), and claims only after the job was handed to custody (Hand), is answered InCall
-        //   and never Free, whether the settlement is still being settled by the handing call or is owed and
+        // [Constraint] The split hand-off, driven in the bad order directly: a caller that looked while the slot held
+        //   the job (nothing in custody), and claims only after the job was handed to custody (Hand), is answered
+        //   InCall and never Free, whether the settlement is still being settled by the handing call or is owed and
         //   unclaimed; it is Free only once nothing is owed any more (Settled).
         [Fact]
         public void Claim_AfterTheJobWasHandedToCustody_IsInCallNotFree_UntilTheSettlementIsSettled()
@@ -214,7 +214,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new EncodeJob(null, job, default(ImmutableArray<JobWindow>), null, null, "locator-" + job.JobId);
         }
 
-        // Each direct State course explicitly models the caller's preparation and outer finally.
+        // [Constraint] Each direct State course explicitly models the caller's preparation and outer finally.
         private static void Hold(EncodeJobSlot slot, JobRef job, ExclusionAnswer exclusion, EncodeJob encode, IEncodeSession session)
         {
             if (encode != null) Assert.True(slot.Prepare(job, encode));

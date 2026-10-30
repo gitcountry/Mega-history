@@ -158,8 +158,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private static AttemptParts Primed()
         {
             var parts = new AttemptParts();
-            // Actual InventoryCommitter rejects an already lapsed progress request before work. These cases use
-            // CancellationToken.None; keep the open-cut default and model that elapsed-first producer boundary.
+            // [Constraint] Actual InventoryCommitter rejects an already lapsed progress request before work. These
+            //   cases use CancellationToken.None; keep the open-cut default and model that elapsed-first producer
+            //   boundary.
             parts.Jobs.OnRecord = request =>
             {
                 if (request.Cut.Lapsed(parts.Clock.GetElapsedTime(request.Cut.EntryTimestamp)))

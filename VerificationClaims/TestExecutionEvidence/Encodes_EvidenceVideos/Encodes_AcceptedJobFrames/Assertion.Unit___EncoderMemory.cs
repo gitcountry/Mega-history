@@ -30,7 +30,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(calibration.History.Limits, calibration.Memory.HistoryLimits);
             Assert.Same(calibration.Read.Limits, calibration.Memory.InventoryLimits);
 
-            long entryCapacity = admitted + 32; // current32-byte empty carrier overlaps the new backing array
+            // [Constraint] current 32-byte empty carrier overlaps the new backing array
+            long entryCapacity = admitted + 32;
             var refused = Parts(entryCapacity - 1);
             refused.Accept(job);
             Assert.Equal(VideoProcessingStatus.Unavailable, refused.Attempt.ProcessVideo(refused.Request(job), CancellationToken.None).Status);
@@ -41,8 +42,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, refused.Encoder.Count("Begin"));
             Assert.Equal(0, refused.Memory.RetainedJobs);
 
-            // The empty backing-array carrier(32) overlaps the newly allocated array in this logical convention.
-            // This exactly permitted entry reaches its real read, then declines the larger encode BEFORE Processing.
+            // [Constraint] The empty backing-array carrier (32 bytes) overlaps the newly allocated array in this
+            //   logical convention. This exactly permitted entry reaches its real read, then declines the larger
+            //   encode BEFORE Processing.
             var entryOnly = Parts(entryCapacity);
             entryOnly.Accept(job);
             Assert.Equal(VideoProcessingStatus.Unavailable, entryOnly.Attempt.ProcessVideo(entryOnly.Request(job), CancellationToken.None).Status);
@@ -67,7 +69,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             };
             calibration.Accept(b);
             Assert.Equal(VideoProcessingStatus.Completed, calibration.Attempt.ProcessVideo(calibration.Request(b), CancellationToken.None).Status);
-            Assert.Equal(1, calibration.Memory.RetainedJobs); // A is still owed while healthy B completes
+            // [Constraint] A is still owed while healthy B completes
+            Assert.Equal(1, calibration.Memory.RetainedJobs);
             Assert.Equal(VideoProcessingStatus.Completed, calibration.Attempt.ProcessVideo(calibration.Request(a), CancellationToken.None).Status);
             Assert.True(pairedPeak > 0);
 
@@ -81,7 +84,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(limited.Memory.ChargedBytes <= pairedPeak - 1);
             Assert.Equal(VideoProcessingStatus.Completed, limited.Attempt.ProcessVideo(limited.Request(a), CancellationToken.None).Status);
             Assert.Same(first.Binding, limited.Jobs.Requests().Last().Candidate.Binding);
-            Assert.Equal(1, limited.Encoder.Count("Begin")); // settlement used its reserved headroom, no replay
+            // [Constraint] settlement used its reserved headroom, no replay
+            Assert.Equal(1, limited.Encoder.Count("Begin"));
             Assert.Equal(VideoProcessingStatus.Completed, limited.Attempt.ProcessVideo(limited.Request(b), CancellationToken.None).Status);
             Assert.Equal(2, limited.Encoder.Count("Begin"));
             Assert.Equal(0, limited.Memory.RetainedJobs);
@@ -107,7 +111,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 throw primary;
             };
             Assert.Same(primary, Assert.Throws<InvalidOperationException>(() => parts.Attempt.ProcessVideo(parts.Request(job), CancellationToken.None)));
-            Assert.True(parts.Memory.ChargedBytes < during); // the logical working charge shrinks only after the outer caller finally
+            // [Constraint] the logical working charge shrinks only after the outer caller finally
+            Assert.True(parts.Memory.ChargedBytes < during);
             Assert.Equal(1, parts.Memory.RetainedJobs);
             parts.Jobs.OnRecord = null;
             Assert.Equal(VideoProcessingStatus.Completed, parts.Attempt.ProcessVideo(parts.Request(job), CancellationToken.None).Status);
@@ -119,7 +124,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void StateNativeHold_SurvivesCallerEndAndRetirement_UntilTheOwnerSignalsActualRelease()
         {
-            // State transition challenge only: the release signal is modeled, not a fake observed native call/join.
+            // [Constraint] State transition challenge only: the release signal is modeled, not a fake observed native
+            //   call/join.
             var parts = new AttemptParts();
             JobRef job = AttemptParts.Job("exec-a", "held-native-state");
             JobSummary summary = parts.Accept(job);
@@ -135,9 +141,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             try
             {
                 Assert.True(slot.AdmitSession(preparation));
-                slot.EndPreparation(preparation); // promotion is not release
+                // [Constraint] promotion is not release
+                slot.EndPreparation(preparation);
                 long held = slot.ChargedBytes;
-                slot.EndCall(job); // a lapsed caller leaves the real hold charged
+                // [Constraint] a lapsed caller leaves the real hold charged
+                slot.EndCall(job);
                 Assert.True(slot.NativeMemoryHeld);
                 Assert.Equal(held, slot.ChargedBytes);
                 slot.Retire();
@@ -146,7 +154,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.Equal(SlotClaim.Retiring, slot.Enter(AttemptParts.Job("exec-a", "other"), binding, out ignored));
                 slot.SessionReleased();
                 Assert.False(slot.NativeMemoryHeld);
-                Assert.Equal(1, slot.RetainedJobs); // native release does not erase the caller/accepted inputs
+                // [Constraint] native release does not erase the caller/accepted inputs
+                Assert.Equal(1, slot.RetainedJobs);
                 Assert.Equal(held, slot.ChargedBytes);
             }
             finally
@@ -163,7 +172,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void InvalidMemoryOrUnmatchedProducerConfiguration_IsRejectedAtConstruction()
         {
-            var inert = new EncoderMemoryProfile(0, 0); // Data is inert; the actual owner validates it
+            // [Constraint] Data is inert; the actual owner validates it
+            var inert = new EncoderMemoryProfile(0, 0);
             Assert.Equal(0, inert.MaxChargedBytesTotal);
             Assert.Throws<ArgumentException>(() => new EncodeJobSlot(inert, EncoderMemorySetup.History(), EncoderMemorySetup.Inventory(), AttemptParts.ScratchRoot));
             var history = EncoderMemorySetup.History();

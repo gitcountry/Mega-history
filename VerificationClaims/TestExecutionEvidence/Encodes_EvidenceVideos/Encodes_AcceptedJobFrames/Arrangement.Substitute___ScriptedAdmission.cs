@@ -10,10 +10,10 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Acquire answers a queued status (Held unless queued otherwise) as a fresh answer for the asked scope;
-    //   Release keeps the answer it was given. Decide answers a queued decision, otherwise Start when not running and
-    //   Continue when running, and keeps (sample, running, maxOutputBytes) of every call. It applies no threshold of
-    //   its own: the case states each decision.
+    // [Constraint] Acquire answers a queued status (Held unless queued otherwise) as a fresh answer for the asked
+    //   scope; Release keeps the answer it was given. Decide answers a queued decision, otherwise Start when not
+    //   running and Continue when running, and keeps (sample, running, maxOutputBytes) of every call. It applies no
+    //   threshold of its own: the case states each decision.
     internal sealed class ScriptedAdmission : IEncodingAdmission
     {
         private readonly object _gate = new object();

@@ -1,5 +1,6 @@
-// ◆ The configured-scope encoder exclusion on real owned lock files: in-process and second-process contention,
-//   release by the exact answer only, release by process exit, and native admission under controlled time.
+// ◆ The encoder exclusion (configured directory, per-call scope) on real owned lock files: in-process and
+//   second-process contention, release by the exact answer only, release by process exit, and native admission
+//   under controlled time.
 using System;
 using System.IO;
 using System.Threading;
@@ -211,8 +212,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             Assert.Equal(ExclusionStatus.Held, Take(admission));
         }
 
-        // [Constraint] Calibrated probe: a known inheritable handle on another file is still held by the child after this
-        //   process closed it, so the child really inherited; the lock handle, released the same way, is not.
+        // [Constraint] Calibrated probe: a known inheritable handle on another file is still held by the child after
+        //   this process closed it, so the child really inherited; the lock handle, released the same way, is not.
         [Fact]
         public void LockHandle_IsNotInherited_ByAChildThatInheritsEveryInheritableHandle()
         {

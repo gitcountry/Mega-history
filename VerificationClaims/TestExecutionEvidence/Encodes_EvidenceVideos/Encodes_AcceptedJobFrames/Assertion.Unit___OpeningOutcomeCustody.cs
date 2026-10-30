@@ -13,8 +13,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     {
         private static readonly CancellationToken None = CancellationToken.None;
 
-        // [Constraint] Diagnostic pairs do not carry the adapter's actual initial phase/clean-ending proof. The
-        //   caller obeys the private status; these synthetic neighbors are not executed native resource failures.
+        // [Constraint] Diagnostic pairs do not carry MediaFoundationEncoder's actual initial phase/clean-ending proof.
+        //   The caller obeys the private status; these synthetic neighbors are not executed native resource failures.
         [Fact]
         public void StartupFailed_DiagnosticPairsRemainPending_WithoutProtocolPlatformPolicy_ThenWorkProgresses()
         {

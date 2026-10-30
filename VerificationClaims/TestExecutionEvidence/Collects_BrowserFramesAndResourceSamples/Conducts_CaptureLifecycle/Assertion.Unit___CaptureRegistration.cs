@@ -1,4 +1,5 @@
-// ◆ Capture startup stops new sources on an actually returned stale registration; ordinary degradation still progresses.
+// ◆ Capture startup stops new sources on an actually returned stale registration; ordinary degradation still
+//   progresses.
 using System;
 using System.Linq;
 using System.Threading;

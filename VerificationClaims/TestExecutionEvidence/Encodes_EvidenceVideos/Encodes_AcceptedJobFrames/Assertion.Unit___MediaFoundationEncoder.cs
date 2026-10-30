@@ -786,8 +786,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncoderRetirementStatus.Retired, blocked.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
 
-        // [Constraint] Both rooted-relative forms would resolve inside the owned setup root, so the old guard can be
-        //   challenged without creating a foreign directory. The declared full-path precondition rejects both forms.
+        // [Constraint] Both rooted-relative forms would resolve inside the owned setup root, so a guard that resolves
+        //   ambient paths can be challenged without creating a foreign directory. The declared full-path precondition
+        //   rejects both forms.
         [Fact]
         public void PrepareScratchRoot_RejectsRootRelativeAndDriveRelativeNames_WithoutResolvingAmbientPaths()
         {
@@ -804,9 +805,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        // [Constraint] Held-out timing profiles on this host: the deployed default4, grammar lower bound1, and
-        //   non-divisor7/held-out29fps, using fresh product-shaped jitter not a saved sink row. Exact decoded timings
-        //   are printed for independent inspection; no arbitrary tolerance or support restriction is introduced.
+        // [Constraint] Held-out timing profiles on this host: the deployed default 4, grammar lower bound 1, and
+        //   non-divisor 7/held-out 29 fps, using fresh product-shaped jitter not a saved sink row. Exact decoded
+        //   timings are printed for independent inspection; no arbitrary tolerance or support restriction is
+        //   introduced.
         [Fact]
         public void Sink_AtDefaultLowerBoundNonDivisorAndHeldOutRates_RechecksExactTiming_WithoutChangingTheProfile()
         {

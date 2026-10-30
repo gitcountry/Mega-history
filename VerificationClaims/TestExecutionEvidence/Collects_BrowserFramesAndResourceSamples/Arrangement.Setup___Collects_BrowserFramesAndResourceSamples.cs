@@ -15,9 +15,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     // [Constraint] one live arrangement per case: the real buffer, failure-window rules, submission, sampling loop and
     //   capture lifecycle as the box composes them, with the frame stream, inventory, execution record, authority and
     //   host readers controlled. Start deliberately uses a lapsed execution cut, so resource admission is Closed and
-    //   startup is Degraded(series-closed); no tick or host reading is admitted. The temporary root is owned under TEMP;
-    //   Run retains available case bytes and exact locations on primary/setup/cleanup failure while stopping sources,
-    //   releasing held calls and joining its admitted boundary tasks; a successful case deletes only its own root.
+    //   startup is Degraded(series-closed); no tick or host reading is admitted. The temporary root is owned under
+    //   TEMP; Run retains available case bytes and exact locations on primary/setup/cleanup failure while stopping
+    //   sources, releasing held calls and joining its admitted boundary tasks; a successful case deletes only its own
+    //   root.
     internal sealed class CaptureRig : IDisposable
     {
         private readonly List<Task> _boundaries = new List<Task>();

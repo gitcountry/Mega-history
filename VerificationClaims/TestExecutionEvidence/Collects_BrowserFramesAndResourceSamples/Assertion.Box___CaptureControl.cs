@@ -57,11 +57,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         }
 
         // [Constraint] the early stop latches the 14 s cutoff; frames stop and the never-started series is quiescent.
-        //   A new Start
-        //   after it is Released with no protection, while the late EndFailed (observed 16 s) of the protection opened
-        //   before it is still admitted with its endpoint clamped to the cutoff, so its window ends at 14 s and holds
-        //   no frame sampled after it. The later RetireCapture with a 20 s cutoff keeps the first cutoff for its own
-        //   source stop and retires.
+        //   A new Start after it is Released with no protection, while the late EndFailed (observed 16 s) of the
+        //   protection opened before it is still admitted with its endpoint clamped to the cutoff, so its window ends
+        //   at 14 s and holds no frame sampled after it. The later RetireCapture with a 20 s cutoff keeps the first
+        //   cutoff for its own source stop and retires.
         [Fact]
         public void StopCaptureSources_HoldsItsCutoffThroughRetirement_AndClampsALateAdmittedEnding()
         {

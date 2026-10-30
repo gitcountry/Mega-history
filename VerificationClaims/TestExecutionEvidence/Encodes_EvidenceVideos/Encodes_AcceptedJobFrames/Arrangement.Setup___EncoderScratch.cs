@@ -141,7 +141,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new CaptureTerms(TimeSpan.FromMilliseconds(250), frameWidth, frameHeight, 55, maxJpegBytes, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 1616, 50000000, 0, TimeSpan.FromSeconds(1), 64);
         }
 
-        // [Constraint] The product size/bitrate (960x600,700000bit/s), default4fps or a case's accepted rate override.
+        // [Constraint] The product size/bitrate (960x600, 700000 bit/s), default 4 fps or a case's accepted rate
+        //   override.
         internal static VideoSpecification ProductVideo(int fps = 4) { return new VideoSpecification(960, 600, fps, 700000, 100663296, 64, 64000000, 4); }
 
         // [Constraint] Gap-only windows of the given durations (100 ns), each starting where the previous ended, so
@@ -181,9 +182,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             throw new InvalidOperationException("the encode did not finish in 1000 slices");
         }
 
-        // [Constraint] This host's actual free-disk call (GetDiskFreeSpaceExW, the call the real host reader makes) for
-        //   a directory: Observed bytes free to the caller when it succeeds, Unavailable when it fails (a directory that
-        //   does not exist answers ERROR_PATH_NOT_FOUND).
+        // [Constraint] This host's actual free-disk call (GetDiskFreeSpaceExW, the call the real host reader makes)
+        //   for a directory: Observed bytes free to the caller when it succeeds, Unavailable when it fails (a
+        //   directory that does not exist answers ERROR_PATH_NOT_FOUND).
         internal static Measured<long> FreeDisk(string directory)
         {
             ulong free, total, totalFree;

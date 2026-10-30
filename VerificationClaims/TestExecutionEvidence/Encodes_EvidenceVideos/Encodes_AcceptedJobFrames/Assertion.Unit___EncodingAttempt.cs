@@ -763,7 +763,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobRef job = AttemptParts.Job("exec-a", "job-1");
             parts.Accept(job);
             parts.Attempt.ProcessVideo(parts.Request(job), None);
-            Assert.Single(parts.Admission.Released()); // the priming call released its assessment
+            // [Constraint] the priming call released its assessment
+            Assert.Single(parts.Admission.Released());
             const string reason = "accepted window times cannot form a representable timeline";
             parts.Encoder.BeginOutcomes.Enqueue(new EncodeOutcome(EncodeStatus.Failed, null, reason, null, null));
             VideoProcessingAnswer answer = parts.Attempt.ProcessVideo(parts.Request(job), None);
@@ -773,7 +774,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Irrecoverable }, parts.Jobs.Requests().Select(p => p.Kind));
             Assert.Equal(1, parts.Encoder.Count("Begin"));
             Assert.Equal(0, parts.Encoder.Count("DecodeBack"));
-            Assert.Equal(2, parts.Admission.Released().Length); // prime and failed attempt each release
+            // [Constraint] prime and failed attempt each release
+            Assert.Equal(2, parts.Admission.Released().Length);
         }
 
         // [Constraint] The handoff from the slot to settlement custody is one step: a second call for the same job made
@@ -981,8 +983,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         // [Constraint] The inventory's answer to the candidate: a content rejection (Malformed) fails the job and
         //   removes the scratch; a race (Changed) stays retryable: Pending, nothing recorded beyond the candidate and
         //   the scratch kept, with no scratch outcome in the answer (the job is not terminal, so its EncoderScratch
-        //   duty
-        //   stays owed and nothing offers it to be closed).
+        //   duty stays owed and nothing offers it to be closed).
         [Fact]
         public void CandidateRejections_ContentFailsTheJob_ARaceStaysRetryable()
         {
