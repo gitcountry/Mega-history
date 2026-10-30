@@ -10,11 +10,127 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace Mega.Tests.CooperationGuarantees
 {
     public sealed class OfflineReviewJsonCooperationTest
     {
+        private readonly ITestOutputHelper _output;
+        public OfflineReviewJsonCooperationTest(ITestOutputHelper output) { _output = output; }
+
+        [Fact]
+        public void ReviewProfile_RefusesMissingMalformedOverflowAndUnmatchedRequiredInputs_AndIgnoresOtherModes()
+        {
+            OfflineReviewJsonCase.WithCase(owner =>
+            {
+                owner.Seed("resource-profile", new ExternalReferences("profile", "present", "attempt"));
+                string[] arguments = { "locate", "--test", "absent", "--max-items", "1", "--max-bytes", "1048576", "--format", "json" };
+                var controls = new[]
+                {
+                    new KeyValuePair<string, string>("MEGA_ER_MAX_SCANS", null),
+                    new KeyValuePair<string, string>("MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES", "not-decimal"),
+                    new KeyValuePair<string, string>("MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES", "9223372036854775808"),
+                    new KeyValuePair<string, string>("MEGA_EI_DECODED_ROW_BYTES", "524288")
+                };
+                foreach (KeyValuePair<string, string> control in controls)
+                {
+                    ReviewCommand refused = owner.ReadWithSettings(new Dictionary<string, string> { { control.Key, control.Value } }, arguments);
+                    Assert.True(refused.Launch.NormalCompletion && refused.Launch.ExitCode == 2, refused.Describe());
+                    Assert.Contains(control.Key, refused.Output);
+                    Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
+                }
+                ReviewCommand healthy = owner.ReadWithSettings(new Dictionary<string, string>
+                {
+                    { "MEGA_ENCODER_CHARGED_BYTES_TOTAL", "ignored-invalid" }, { "MEGA_DISPATCH_WINDOW_ITEMS", "0" }
+                }, arguments);
+                using (JsonDocument document = Json(healthy))
+                {
+                    Assert.Equal("Page", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
+                    Assert.True(document.RootElement.GetProperty("answer").GetProperty("traversalComplete").GetBoolean());
+                }
+                Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
+            }, _output.WriteLine);
+        }
+
+        [Fact]
+        public void ReviewOutput_ExactCallerAndStageAllowanceProgresses_OneByteBelowRefusesWithoutLeaking()
+        {
+            OfflineReviewJsonCase.WithCase(owner =>
+            {
+                owner.Seed("output-floor", new ExternalReferences("floor", "present", "attempt"));
+                string[] arguments = { "locate", "--test", "absent", "--max-items", "1", "--max-bytes", "1048576", "--format", "json" };
+                ReviewCommand callerRefused = owner.ReadWithSettings(new Dictionary<string, string>
+                {
+                    { "MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES", (owner.CallerOutputFloor("locate") - 1).ToString(CultureInfo.InvariantCulture) }
+                }, arguments);
+                using (JsonDocument document = Json(callerRefused, 2))
+                    Assert.Equal("construction-threw", document.RootElement.GetProperty("error").GetProperty("reason").GetString());
+                ReviewCommand baseline = owner.Read(arguments);
+                using (JsonDocument document = Json(baseline))
+                    Assert.Equal("Page", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
+                // The entire encoded document is additional owned stage storage, not a replacement for the
+                // separately reserved decoded caller graph. Its public baseline bytes establish this exact course.
+                long exact = checked(owner.MinimumOutputBytes("locate") + baseline.RawOutput.LongLength);
+                ReviewCommand refused = owner.ReadWithSettings(new Dictionary<string, string>
+                {
+                    { "MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES", (exact - 1).ToString(CultureInfo.InvariantCulture) }
+                }, arguments);
+                using (JsonDocument document = Json(refused, 2))
+                {
+                    Assert.Equal("encode", document.RootElement.GetProperty("error").GetProperty("stage").GetString());
+                    Assert.Equal("render-or-console-threw", document.RootElement.GetProperty("error").GetProperty("reason").GetString());
+                }
+                Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
+                ReviewCommand healthy = owner.ReadWithSettings(new Dictionary<string, string>
+                {
+                    { "MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES", exact.ToString(CultureInfo.InvariantCulture) }
+                }, arguments);
+                using (JsonDocument document = Json(healthy))
+                {
+                    Assert.Equal(0, document.RootElement.GetProperty("answer").GetProperty("items").GetArrayLength());
+                    Assert.True(document.RootElement.GetProperty("answer").GetProperty("traversalComplete").GetBoolean());
+                }
+                Assert.Equal(baseline.RawOutput, healthy.RawOutput);
+                using (JsonDocument followup = Json(owner.Read(arguments)))
+                    Assert.Equal("Page", followup.RootElement.GetProperty("answer").GetProperty("status").GetString());
+                Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
+            }, _output.WriteLine);
+        }
+
+        [Fact]
+        public void ReviewOutput_RefusesUnadmittedTextConstruction_ThenSameStoredUtf16FormatsExactly()
+        {
+            OfflineReviewJsonCase.WithCase(owner =>
+            {
+                WriterGrant grant = owner.Seed("formatter-floor", new ExternalReferences("pressure", "same record", "attempt"));
+                string value = new string('\uD800', 3072);
+                owner.Command(grant, value);
+                string[] arguments = { "rows", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId,
+                    "--max-items", "100", "--format", "text" };
+                ReviewCommand refused = owner.ReadWithSettings(new Dictionary<string, string>
+                {
+                    { "MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES", owner.MinimumOutputBytes("rows").ToString(CultureInfo.InvariantCulture) }
+                }, arguments);
+                Assert.True(refused.Launch.NormalCompletion && refused.Launch.ExitCode == 2, refused.Describe());
+                Assert.Empty(refused.RawOutput);
+                Assert.Contains("review rendering or output threw", refused.Error);
+                Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
+                ReviewCommand healthy = owner.Read(arguments);
+                Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.ExitCode == 0, healthy.Describe());
+                string token = "\"" + Repeat("\\u{D800}", 3072) + "\"";
+                Assert.Contains(" fields [ \"\" " + token + " none ]", healthy.Output);
+                Assert.Contains(" message " + token + " omitted-bytes 19", healthy.Output);
+                foreach (byte encoded in healthy.RawOutput) Assert.InRange(encoded, (byte)0, (byte)127);
+                using (JsonDocument document = Json(Rows(owner, grant)))
+                {
+                    JsonElement command = document.RootElement.GetProperty("answer").GetProperty("timeline")[0].GetProperty("command");
+                    Assert.Equal(value, Text(command.GetProperty("admission").GetProperty("meaning").GetProperty("originalFields")[1]));
+                }
+                Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
+            }, _output.WriteLine);
+        }
+
         [Fact]
         public void ReviewJson_UsesVersion1AndPreservesEmptyLocateAndItsOriginalBoundedSelection()
         {
@@ -40,7 +156,7 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(JsonValueKind.Null, root.GetProperty("answer").GetProperty("continuation").ValueKind);
                     Assert.True(root.GetProperty("answer").GetProperty("traversalComplete").GetBoolean());
                 }
-            });
+            }, _output.WriteLine);
         }
 
         [Fact]
@@ -93,7 +209,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(2, identities.Count);
                 Assert.Contains(first.Binding.ExecutionId + "/" + first.Binding.ActivationId, identities);
                 Assert.Contains(second.Binding.ExecutionId + "/" + second.Binding.ActivationId, identities);
-            });
+            }, _output.WriteLine);
         }
 
         [Fact]
@@ -137,7 +253,7 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Contains(" fields [ \"\" " + tokens[i] + " none ]", plain.Output);
                     Assert.Contains(" message " + tokens[i] + " omitted-bytes 19", plain.Output);
                 }
-            });
+            }, _output.WriteLine);
         }
 
         [Fact]
@@ -168,13 +284,13 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(value, Text(lifecycle.GetProperty("participantId")));
                     Assert.Equal(value, Text(lifecycle.GetProperty("source").GetProperty("clockDomain")));
                     Assert.Equal(value, Text(lifecycle.GetProperty("closureTarget").GetProperty("sessionId")));
-                    Assert.Equal("2147483647", lifecycle.GetProperty("closureTarget").GetProperty("occurrence").GetString());
+                    Assert.Equal(int.MaxValue, lifecycle.GetProperty("closureTarget").GetProperty("occurrence").GetInt32());
                     Assert.Equal((OfflineReviewJsonCase.BaseTick + 12).ToString(CultureInfo.InvariantCulture),
                         lifecycle.GetProperty("observed").GetProperty("receiptTick").GetString());
                     Assert.Equal(value, Text(lifecycle.GetProperty("session").GetProperty("sessionId")));
                 }
                 Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
-            });
+            }, _output.WriteLine);
         }
 
         [Fact]
@@ -204,7 +320,7 @@ namespace Mega.Tests.CooperationGuarantees
                     else Assert.Contains("overview: Found", healthy.Output);
                     Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
                 }
-            });
+            }, _output.WriteLine);
         }
 
         [Fact]
@@ -245,7 +361,7 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(0, empty.GetProperty("diagnostics").GetArrayLength());
                     Assert.Equal(0, empty.GetProperty("polls").GetArrayLength());
                 }
-            });
+            }, _output.WriteLine);
         }
 
         [Fact]
@@ -341,7 +457,7 @@ namespace Mega.Tests.CooperationGuarantees
                 using (JsonDocument refused = Json(owner.Read("rows", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId,
                     "--max-items", "2", "--after", continuation, "--gaps-only", "--format", "json"), 1))
                     Assert.Equal("Refused", refused.RootElement.GetProperty("answer").GetProperty("status").GetString());
-            });
+            }, _output.WriteLine);
         }
 
         [Fact]
@@ -395,10 +511,9 @@ namespace Mega.Tests.CooperationGuarantees
                     JsonElement answer = mismatch.RootElement.GetProperty("answer");
                     Assert.Equal("Unavailable", answer.GetProperty("status").GetString());
                     Assert.Equal("DigestMismatch", answer.GetProperty("unavailable").GetString());
-                    Assert.Equal(JsonValueKind.Array, answer.GetProperty("samples").ValueKind);
-                    Assert.Equal(0, answer.GetProperty("samples").GetArrayLength());
+                    Assert.Equal(JsonValueKind.Null, answer.GetProperty("samples").ValueKind);
                 }
-            });
+            }, _output.WriteLine);
         }
 
         [Fact]
@@ -443,7 +558,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.False(File.Exists(refusedPath));
                 Assert.True(Directory.Exists(owner.Root));
                 Assert.Equal(expected, File.ReadAllBytes(output));
-            });
+            }, _output.WriteLine);
         }
 
         [Fact]
@@ -493,7 +608,7 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal("0", counts.GetProperty("triggers").GetString());
                     Assert.Equal("0", counts.GetProperty("gaps").GetString());
                 }
-            });
+            }, _output.WriteLine);
         }
 
         private static JsonDocument Json(ReviewCommand command, int exit = 0)

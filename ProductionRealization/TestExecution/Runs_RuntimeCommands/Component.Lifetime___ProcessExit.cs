@@ -139,7 +139,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         private static string BrowserDetail(BrowserRetireAnswer answer)
         {
-            string current = answer.CurrentPrerequisite == null ? "unknown (no complete current pass)" : answer.CurrentPrerequisite.FirstUnmet.ToString();
+            string current = answer.CurrentPrerequisite == null ? "unknown (no complete current pass)" : FactValueText.BrowserPrerequisite(answer.CurrentPrerequisite.FirstUnmet);
             string detail = "; current prerequisite " + current;
             BrowserRetirementFaultObservation fault = answer.LastFault;
             return fault == null ? detail + "; no fault recorded" : detail + "; last recorded fault " + fault.Category +

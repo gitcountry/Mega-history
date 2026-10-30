@@ -124,7 +124,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             TimeSpan read = Budget(RuntimeDeployment.ReadBudgetSetting, review ? Need.Required : Need.Ignored, ref refusal);
             TimeSpan output = Budget(RuntimeDeployment.OutputBudgetSetting, wait ? Need.Required : review ? Need.Optional : Need.Ignored, ref refusal);
             RuntimeResourceProfile resources = ReadResources(mode, ref refusal);
-            if (refusal == null) refusal = RuntimeHostComposition.ResourceProfileRefusal(resources);
+            if (refusal == null) refusal = ResourceProfileRefusal(resources);
             if (refusal != null)
             {
                 Refuse(refusal);
@@ -258,6 +258,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Bytes(RuntimeDeployment.EncoderNativeReserveBytesSetting, true, ref refusal)) : null;
             return new RuntimeResourceProfile(execution, executionPages, executionWork, inventory, inventoryPages,
                 inventoryWork, publication, publicationWork, encoder,
+                execution.MaxRetainedBytesPerScan, inventory.MaxStateBytesPerRead, publication.MaxStateBytesPerRead,
                 Count(RuntimeDeployment.CommandCapacitySetting, true, int.MaxValue, ref refusal),
                 Count(RuntimeDeployment.MaxUnsettledBindingsSetting, true, int.MaxValue, ref refusal),
                 Bytes(RuntimeDeployment.MaxUnsettledBytesSetting, true, ref refusal),
@@ -280,7 +281,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Bytes(RuntimeDeployment.ReviewSliceBytesSetting, review, ref refusal),
                 Bytes(RuntimeDeployment.ReviewFinalWaitBytesSetting, review, ref refusal),
                 Count(RuntimeDeployment.OutputSegmentCharactersSetting, mode == RuntimeMode.Review, int.MaxValue, ref refusal),
-                Count(RuntimeDeployment.OutputCopyBufferBytesSetting, mode == RuntimeMode.Review, int.MaxValue, ref refusal));
+                Count(RuntimeDeployment.OutputCopyBufferBytesSetting, mode == RuntimeMode.Review, int.MaxValue, ref refusal),
+                Bytes(RuntimeDeployment.OutputTransientBytesSetting, mode == RuntimeMode.Review, ref refusal));
         }
 
         // [Constraint] Explicit positive Int64 byte counts, not encoded-to-decoded conversions or capacity defaults.
@@ -301,6 +303,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 return 0;
             }
             return value;
+        }
+
+        // [Constraint] Entry inspects actual closed values before root construction. No owner validation is
+        //   duplicated; this is only the ER-to-EI incoming graph relation, which neither owner can establish alone.
+        private static string ResourceProfileRefusal(RuntimeResourceProfile resources)
+        {
+            return resources.Execution.MaxRetainedBytesPerScan > resources.Inventory.MaxDecodedRowBytes
+                ? RuntimeDeployment.InventoryDecodedRowBytesSetting + " must cover " + RuntimeDeployment.ExecutionRetainedBytesPerScanSetting
+                : null;
         }
 
         private static string Text(string setting, Need need, ref string refusal)

@@ -23,6 +23,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             PublicationReadAdmissionLimits publication,
             PublicationReadWorkBudget publicationWork,
             EncoderMemoryProfile encoder,
+            long historyTransferBytes,
+            long inventoryTransferBytes,
+            long publicationTransferBytes,
             int commandCapacity,
             int maxUnsettledBindings,
             long maxUnsettledBytes,
@@ -45,7 +48,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             long reviewSliceBytes,
             long reviewFinalWaitBytes,
             int outputSegmentCharacters,
-            int outputCopyBufferBytes)
+            int outputCopyBufferBytes,
+            long outputTransientBytes)
         {
             Execution = execution;
             ExecutionPages = executionPages;
@@ -56,6 +60,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Publication = publication;
             PublicationWork = publicationWork;
             Encoder = encoder;
+            HistoryTransferBytes = historyTransferBytes;
+            InventoryTransferBytes = inventoryTransferBytes;
+            PublicationTransferBytes = publicationTransferBytes;
             CommandCapacity = commandCapacity;
             MaxUnsettledBindings = maxUnsettledBindings;
             MaxUnsettledBytes = maxUnsettledBytes;
@@ -79,6 +86,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ReviewFinalWaitBytes = reviewFinalWaitBytes;
             OutputSegmentCharacters = outputSegmentCharacters;
             OutputCopyBufferBytes = outputCopyBufferBytes;
+            OutputTransientBytes = outputTransientBytes;
         }
         internal ExecutionReadAdmissionLimits Execution { get; }
         internal ExecutionReadPageBudget ExecutionPages { get; }
@@ -89,6 +97,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal PublicationReadAdmissionLimits Publication { get; }
         internal PublicationReadWorkBudget PublicationWork { get; }
         internal EncoderMemoryProfile Encoder { get; }
+        // [Constraint] Derived once in Entry from the actual constructed reader limits; no independent settings.
+        //   Wiring reads these primitives rather than invoking cross-assembly Value getters in Composition.
+        internal long HistoryTransferBytes { get; }
+        internal long InventoryTransferBytes { get; }
+        internal long PublicationTransferBytes { get; }
         internal int CommandCapacity { get; }
         internal int MaxUnsettledBindings { get; }
         internal long MaxUnsettledBytes { get; }
@@ -112,5 +125,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal long ReviewFinalWaitBytes { get; }
         internal int OutputSegmentCharacters { get; }
         internal int OutputCopyBufferBytes { get; }
+        internal long OutputTransientBytes { get; }
     }
 }

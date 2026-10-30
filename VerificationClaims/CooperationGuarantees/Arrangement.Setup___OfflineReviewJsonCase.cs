@@ -10,6 +10,7 @@ using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -36,18 +37,41 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly List<Acquisition> _acquisitions = new List<Acquisition>();
         // [Constraint] Finite TEST corpus limits, shared by every actual producer in this fixture. Eleven live
         //   bindings are not eleven uncertain store commits. The longest command's four text copies fit M64KiB.
-        private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
-            1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
-        private readonly SourceReadAdmissionLimits _inventoryReadLimits = new SourceReadAdmissionLimits(4,
-            16L * 1024 * 1024, 64L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
-        private readonly PublicationReadAdmissionLimits _publicationReadLimits = new PublicationReadAdmissionLimits(2,
-            8L * 1024 * 1024, 16L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
+        private readonly ExecutionReadAdmissionLimits _historyReadLimits;
+        private readonly SourceReadAdmissionLimits _inventoryReadLimits;
+        private readonly PublicationReadAdmissionLimits _publicationReadLimits;
+        private readonly Dictionary<string, string> _profile = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly string _profileName;
+        private readonly string _profileHash;
+        private readonly long _outputFixedBytes;
+        private readonly Action<string> _trace;
         private int _runs;
         private int _commands;
         internal const long BaseTick = 9007199254740993;
 
-        private OfflineReviewJsonCase()
+        private OfflineReviewJsonCase(Action<string> trace)
         {
+            _trace = trace;
+            // [Constraint] One source-held launch DATA asset, declared by this whole test project. Runtime still
+            //   receives its existing explicit environment; it never reads/parses this test/launch profile file.
+            byte[] profile = File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "managed-review-small-v1.json"));
+            _profileHash = Hash(profile);
+            using (JsonDocument document = JsonDocument.Parse(profile))
+            {
+                _profileName = document.RootElement.GetProperty("name").GetString();
+                foreach (JsonProperty setting in document.RootElement.GetProperty("environment").EnumerateObject())
+                    _profile.Add(setting.Name, setting.Value.GetString());
+                _outputFixedBytes = document.RootElement.GetProperty("boundaries").GetProperty("fixed_output_bytes").GetInt64();
+            }
+            _historyReadLimits = new ExecutionReadAdmissionLimits(ProfileCount("MEGA_ER_MAX_SCANS"),
+                ProfileBytes("MEGA_ER_RETAINED_BYTES_PER_SCAN"), ProfileBytes("MEGA_ER_RETAINED_BYTES_TOTAL"),
+                ProfileBytes("MEGA_ER_ENCODED_REVISION_BYTES"), ProfileBytes("MEGA_ER_DECODED_REVISION_BYTES"), ProfileLifetime("MEGA_ER_SCAN_LIFETIME_MS"));
+            _inventoryReadLimits = new SourceReadAdmissionLimits(ProfileCount("MEGA_EI_MAX_READS"),
+                ProfileBytes("MEGA_EI_STATE_BYTES_PER_READ"), ProfileBytes("MEGA_EI_STATE_BYTES_TOTAL"),
+                ProfileBytes("MEGA_EI_DECODED_ROW_BYTES"), ProfileLifetime("MEGA_EI_READ_LIFETIME_MS"));
+            _publicationReadLimits = new PublicationReadAdmissionLimits(ProfileCount("MEGA_SRB_MAX_READS"),
+                ProfileBytes("MEGA_SRB_STATE_BYTES_PER_READ"), ProfileBytes("MEGA_SRB_STATE_BYTES_TOTAL"),
+                ProfileBytes("MEGA_SRB_DECODED_ROW_BYTES"), ProfileLifetime("MEGA_SRB_READ_LIFETIME_MS"));
             _parent = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
             string key = Guid.NewGuid().ToString("N").Substring(0, 10);
             Root = Path.Combine(_parent, "xjc-" + key);
@@ -58,15 +82,17 @@ namespace Mega.Tests.CooperationGuarantees
             Storage = new StorageRoot(DataRoot);
             Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Storage, _time));
             Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, _time, _historyReadLimits,
-                8, 2, 2L * 1024 * 1024, 4L * 1024 * 1024, 4L * 1024 * 1024,
-                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16), 8), Writer.WriteTail);
+                ProfileCount("MEGA_ER_COMPACT_COMMAND_CAPACITY"), ProfileCount("MEGA_ER_MAX_UNSETTLED_BINDINGS"),
+                ProfileBytes("MEGA_ER_MAX_UNSETTLED_BYTES"), ProfileBytes("MEGA_ER_READ_SCRATCH_BYTES"), ProfileBytes("MEGA_ER_WRITER_SCRATCH_BYTES"),
+                new ExecutionReadPageBudget(ProfileCount("MEGA_ER_PAGE_ITEMS"), ProfileBytes("MEGA_ER_PAGE_BYTES")),
+                new ExecutionReadWorkBudget(ProfileBytes("MEGA_ER_WORK_BYTES"), ProfileCount("MEGA_ER_WORK_REVISIONS")), ProfileCount("MEGA_ER_CATALOG_WINDOW_ITEMS")), Writer.WriteTail);
             Qualification = EvidenceBytesBox.Create(new EvidenceBytesOptions(Path.Combine(Root, "scratch"), _time));
             Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, _time, _inventoryReadLimits), Record.Read, Writer.WriteTail, Qualification.Qualification);
-            long publicationBytes = checked(5 * _inventoryReadLimits.MaxStateBytesPerRead + 2L * 1024 * 1024
-                + 2048 * 16 + 5 * 81920 + 65536 + 16L * PublicationRoot.Length);
             Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time,
-                _publicationReadLimits, new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024),
-                _inventoryReadLimits.MaxStateBytesPerRead, 1, publicationBytes, publicationBytes, 16), Inventory.Read, Writer.WriteTail);
+                _publicationReadLimits, new SourceReadPageBudget(ProfileCount("MEGA_EI_PAGE_ITEMS"), ProfileBytes("MEGA_EI_PAGE_BYTES")),
+                new SourceReadWorkBudget(ProfileBytes("MEGA_EI_WORK_BYTES")), _inventoryReadLimits.MaxStateBytesPerRead,
+                ProfileCount("MEGA_SRB_MAX_ACTIVE_PUBLICATIONS"), ProfileBytes("MEGA_SRB_PUBLICATION_RESIDENT_BYTES"),
+                ProfileBytes("MEGA_SRB_TOTAL_PUBLICATION_RESIDENT_BYTES"), ProfileCount("MEGA_SRB_MAX_TIMELINE_RUN_ROWS")), Inventory.Read, Writer.WriteTail);
         }
 
         internal string Root { get; }
@@ -82,9 +108,9 @@ namespace Mega.Tests.CooperationGuarantees
         internal FrozenPolicyResolution Policy { get; private set; }
         internal ProcessRef RecordedProcess { get; private set; }
 
-        internal static void WithCase(Action<OfflineReviewJsonCase> body)
+        internal static void WithCase(Action<OfflineReviewJsonCase> body, Action<string> trace)
         {
-            var owner = new OfflineReviewJsonCase();
+            var owner = new OfflineReviewJsonCase(trace);
             Exception failure = null;
             try { owner.Prepare(); body(owner); }
             catch (Exception primary) { failure = primary; }
@@ -358,12 +384,41 @@ namespace Mega.Tests.CooperationGuarantees
             using (var sha = new SHA256Managed()) return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
         }
 
+        internal long ProfileBytes(string name) { return long.Parse(_profile[name], NumberStyles.None, CultureInfo.InvariantCulture); }
+        private int ProfileCount(string name) { return checked((int)ProfileBytes(name)); }
+        private TimeSpan ProfileLifetime(string name) { return new TimeSpan(checked(ProfileBytes(name) * TimeSpan.TicksPerMillisecond)); }
+
+        // [Constraint] Independent boundary oracle for this controlled N1024/B4096 fixture and its selected Windows
+        //   temp directory. Fixed bytes are versioned profile DATA; prospective caller ceilings follow the declared
+        //   route. The known path-copy law includes the child GetTempPath trailing separator, not guessed native bytes.
+        internal long MinimumOutputBytes(string view)
+        {
+            long directory = Root.Length + 1;
+            long path = TextCharge(directory) + TextCharge(32) + TextCharge(49) + TextCharge(directory + 50) + 32 + 3 * 8;
+            return checked(CallerOutputFloor(view) + path);
+        }
+        internal long CallerOutputFloor(string view)
+        {
+            long slices = ProfileBytes("MEGA_REVIEW_SLICE_BYTES");
+            long caller = view == "locate" ? checked(ProfileBytes("MEGA_REVIEW_LOCATE_BYTES") + 3 * slices)
+                : view == "overview" ? checked(4 * slices) : view == "rows" ? checked(3 * slices)
+                : view == "evidence" ? checked(2 * slices) : slices;
+            return checked(_outputFixedBytes + caller);
+        }
+        private static long TextCharge(long characters) { return 32 + (2 * characters + 7) / 8 * 8; }
+
         internal ReviewCommand Read(params string[] arguments)
         {
             return ReadWithTemporaryRoot(Root, arguments);
         }
 
         internal ReviewCommand ReadWithTemporaryRoot(string temporaryRoot, params string[] arguments)
+        { return ReadWithSettings(temporaryRoot, null, arguments); }
+
+        internal ReviewCommand ReadWithSettings(Dictionary<string, string> overrides, params string[] arguments)
+        { return ReadWithSettings(Root, overrides, arguments); }
+
+        private ReviewCommand ReadWithSettings(string temporaryRoot, Dictionary<string, string> overrides, params string[] arguments)
         {
             string stem = Path.Combine(Root, "read-" + (++_runs).ToString("D3", CultureInfo.InvariantCulture));
             var command = new StringBuilder(Quote(Image)).Append(" --mega-review");
@@ -373,14 +428,26 @@ namespace Mega.Tests.CooperationGuarantees
                 { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
                 { "TEMP", temporaryRoot }, { "TMP", temporaryRoot },
                 { "MEGA_DATA_ROOT", DataRoot }, { "MEGA_PUBLICATION_ROOT", PublicationRoot },
-                { "MEGA_OPERATOR_READ_TIMEOUT_MS", "10000" },
-                { "MEGA_REPORT_WRITE_TIMEOUT_MS", "10000" },
-                { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "5000" },
             };
+            foreach (KeyValuePair<string, string> setting in _profile) environment.Add(setting.Key, setting.Value);
+            var changes = new StringBuilder();
+            if (overrides != null) foreach (KeyValuePair<string, string> setting in overrides)
+            {
+                if (setting.Value == null) environment.Remove(setting.Key); else environment[setting.Key] = setting.Value;
+                changes.Append(setting.Key).Append('=').Append(setting.Value ?? "<absent>").Append(';');
+            }
+            string profileDescription = _profileName + " sha256=" + _profileHash +
+                (overrides == null ? " (unchanged)" : " overrides=" + changes);
+            // Standard per-test output, not global console capture. Record the actual selected environment and
+            //   explicit overrides before launch; this exact DATA profile/hash is common to the whole course.
+            var keys = new List<string>(environment.Keys); keys.Sort(StringComparer.Ordinal);
+            var resolved = new StringBuilder(profileDescription);
+            foreach (string key in keys) resolved.Append('\n').Append(key).Append('=').Append(environment[key]);
+            _trace(resolved.ToString());
             JobLaunchResult launch = JobLaunch.RunWithEnvironment(command.ToString(), Root, environment,
                 stem + ".stdout.txt", stem + ".stderr.txt", 30000);
             return new ReviewCommand(launch, File.ReadAllText(stem + ".stdout.txt"), File.ReadAllText(stem + ".stderr.txt"),
-                File.ReadAllBytes(stem + ".stdout.txt"));
+                File.ReadAllBytes(stem + ".stdout.txt"), profileDescription);
         }
 
         private void ReleaseWriters()
@@ -448,12 +515,13 @@ namespace Mega.Tests.CooperationGuarantees
 
     internal sealed class ReviewCommand
     {
-        internal ReviewCommand(JobLaunchResult launch, string output, string error, byte[] rawOutput)
-        { Launch = launch; Output = output; Error = error; RawOutput = rawOutput; }
+        internal ReviewCommand(JobLaunchResult launch, string output, string error, byte[] rawOutput, string profile)
+        { Launch = launch; Output = output; Error = error; RawOutput = rawOutput; Profile = profile; }
         internal JobLaunchResult Launch { get; }
         internal string Output { get; }
         internal string Error { get; }
         internal byte[] RawOutput { get; }
-        internal string Describe() { return Launch.Describe() + Environment.NewLine + Output + Environment.NewLine + Error; }
+        internal string Profile { get; }
+        internal string Describe() { return Launch.Describe() + Environment.NewLine + Profile + Environment.NewLine + Output + Environment.NewLine + Error; }
     }
 }
