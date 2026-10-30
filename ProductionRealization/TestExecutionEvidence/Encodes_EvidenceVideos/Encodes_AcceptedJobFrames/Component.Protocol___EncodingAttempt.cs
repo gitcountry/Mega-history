@@ -461,7 +461,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private VideoProcessingAnswer Complete(ProcessVideoRequest request, OwedSettlement owed, CancellationToken cancellation)
         {
             JobRef job = request.Job;
-            string locator = owed.Encode.ScratchLocator;
+            string locator = owed.ScratchLocator;
             ProgressAnswer completed = Record(new ProgressRequest(request.Grant, job, ProgressKind.Completed, PendingReason.None, null, new VideoCandidate(locator, owed.Binding), null, null, request.Cut), request.Cut, cancellation);
             if (completed.Status == AcceptStatus.Accepted || completed.Status == AcceptStatus.Existing)
             {
@@ -471,9 +471,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
             if (completed.Status == AcceptStatus.Refused)
             {
-                if (completed.Rejection == CandidateRejection.Malformed) return Fail(request, Failure(owed.Encode, "the inventory rejected the encoded output as malformed"), cancellation);
-                if (completed.Rejection == CandidateRejection.Truncated) return Fail(request, Failure(owed.Encode, "the inventory rejected the encoded output as truncated"), cancellation);
-                if (completed.Rejection == CandidateRejection.UnsupportedLayout) return Fail(request, Failure(owed.Encode, "the inventory rejected the encoded output's layout as unsupported"), cancellation);
+                if (completed.Rejection == CandidateRejection.Malformed) return Fail(request, Failure(owed, "the inventory rejected the encoded output as malformed"), cancellation);
+                if (completed.Rejection == CandidateRejection.Truncated) return Fail(request, Failure(owed, "the inventory rejected the encoded output as truncated"), cancellation);
+                if (completed.Rejection == CandidateRejection.UnsupportedLayout) return Fail(request, Failure(owed, "the inventory rejected the encoded output's layout as unsupported"), cancellation);
                 if (completed.Rejection == CandidateRejection.BindingMismatch || completed.Rejection == CandidateRejection.Changed)
                 {
                     _slot.Settled(job);
@@ -504,12 +504,12 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     return Plain(VideoProcessingStatus.Unavailable);
                 }
                 failure = new JobFailure(owed.Reason, 0, clock.Observed);
-                owed = new OwedSettlement(owed.Encode, SettlementPhase.Fail, null, owed.Reason, failure);
+                owed = new OwedSettlement(owed, owed.Binding, owed.Reason, failure);
             }
             ProgressAnswer failed = Record(new ProgressRequest(request.Grant, job, ProgressKind.Irrecoverable, PendingReason.None, failure, null, null, null, request.Cut), request.Cut, cancellation);
             if (failed.Status == AcceptStatus.Accepted || failed.Status == AcceptStatus.Existing)
             {
-                CleanupOutcome scratch = _encoder.RemoveScratch(owed.Encode.ScratchLocator, request.Cut, cancellation);
+                CleanupOutcome scratch = _encoder.RemoveScratch(owed.ScratchLocator, request.Cut, cancellation);
                 _slot.Settled(job);
                 return new VideoProcessingAnswer(VideoProcessingStatus.Irrecoverable, null, PendingReason.None, failure.Reason, scratch);
             }
@@ -521,7 +521,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //   exclusion released, then the failure is recorded.
         private VideoProcessingAnswer Failed(ProcessVideoRequest request, EncodeJob encode, string reason, CancellationToken cancellation)
         {
-            OwedSettlement failure = Failure(encode, reason);
+            OwedSettlement failure = new OwedSettlement(encode, SettlementPhase.Fail, _slot.HeldCandidate(request.Job), reason, null);
             Handoff(request.Job, failure);
             return Fail(request, failure, cancellation);
         }
@@ -542,9 +542,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             return answer;
         }
 
-        private static OwedSettlement Failure(EncodeJob encode, string reason)
+        private static OwedSettlement Failure(OwedSettlement basis, string reason)
         {
-            return new OwedSettlement(encode, SettlementPhase.Fail, null, reason, null);
+            return new OwedSettlement(basis, basis.Binding, reason, null);
         }
 
         // [Constraint] Records Pending(reason) and answers Pending with it. Opening is the ended attempt's frozen
