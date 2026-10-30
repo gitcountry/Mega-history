@@ -153,7 +153,7 @@ namespace Mega.Tests.CooperationGuarantees
                     at.ReceiptTick, at.UtcDisposition, at.UtcBefore, at.UtcAfter, at.Shape, at.Precision);
                 var fact = new LifecycleFact("lifecycle-field-control", LifecycleFactKind.BoundaryObservation, BoundaryKind.Encoder,
                     BoundaryObservationKind.Unknown, ObservedEffect.Unknown, TerminalDeliveryStanding.None, value, null, null,
-                    at, source, at, OwnClosureScope.Session, new ObservedSession(value, 9007199254740995),
+                    at, source, at, OwnClosureScope.Session, new ObservedSession(value, int.MaxValue),
                     new ObservedSession(value, 7), null, 0);
                 LifecycleAnswer written = owner.Record.History.RecordLifecycle(new LifecycleRequest(grant, fact, owner.Cut()), CancellationToken.None);
                 Assert.Equal(LifecycleStatus.Accepted, written.Status);
@@ -161,14 +161,16 @@ namespace Mega.Tests.CooperationGuarantees
                     "--max-items", "100", "--format", "text");
                 Assert.True(plain.Launch.NormalCompletion && plain.Launch.ExitCode == 0, plain.Describe());
                 Assert.Contains(" participant-id " + token + " participant none command none source " + token + " false ", plain.Output);
-                Assert.Contains(" closure-scope Session closure-target ( id " + token + " occurrence 9007199254740995 ) session ( id " + token + " occurrence 7 ) authority-end none", plain.Output);
+                Assert.Contains(" closure-scope Session closure-target ( id " + token + " occurrence 2147483647 ) session ( id " + token + " occurrence 7 ) authority-end none", plain.Output);
                 using (JsonDocument document = Json(Rows(owner, grant)))
                 {
                     JsonElement lifecycle = document.RootElement.GetProperty("answer").GetProperty("timeline")[0].GetProperty("lifecycle");
                     Assert.Equal(value, Text(lifecycle.GetProperty("participantId")));
                     Assert.Equal(value, Text(lifecycle.GetProperty("source").GetProperty("clockDomain")));
                     Assert.Equal(value, Text(lifecycle.GetProperty("closureTarget").GetProperty("sessionId")));
-                    Assert.Equal("9007199254740995", lifecycle.GetProperty("closureTarget").GetProperty("occurrence").GetString());
+                    Assert.Equal("2147483647", lifecycle.GetProperty("closureTarget").GetProperty("occurrence").GetString());
+                    Assert.Equal((OfflineReviewJsonCase.BaseTick + 12).ToString(CultureInfo.InvariantCulture),
+                        lifecycle.GetProperty("observed").GetProperty("receiptTick").GetString());
                     Assert.Equal(value, Text(lifecycle.GetProperty("session").GetProperty("sessionId")));
                 }
                 Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
@@ -259,16 +261,31 @@ namespace Mega.Tests.CooperationGuarantees
                 owner.Gap(grant);
                 JobRef job = owner.FailedPreSubmitJob(grant, failed.Fact.Admission.Reference);
                 SourceManifest manifest = owner.Publish(grant);
-                EvidenceAnswer inventory = owner.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, owner.Cut()), CancellationToken.None);
-                Assert.Equal(EvidenceReadStatus.Found, inventory.Status);
-                Assert.Contains(inventory.Snapshot.OpenCleanup, duty => duty.Kind == CleanupKind.TemporaryFrames && !duty.Done);
+                bool temporaryFramesOwed = false;
+                long cleanupAt = 0;
+                EvidenceAnswer inventory = BoundedCooperationReads.Evidence(owner.Inventory.Read,
+                    new ReadEvidenceRequest(grant.Binding, null, EvidenceReadSelection.ForOpenCleanup(), 0,
+                        new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, owner.Cut()), page =>
+                    {
+                        Assert.False(page.Cleanup.IsDefault);
+                        // A filtered cleanup cursor owns its physical position; returned count is not a next request.
+                        Assert.True(page.FromIndex >= cleanupAt);
+                        cleanupAt = page.FromIndex;
+                        foreach (CleanupDuty duty in page.Cleanup)
+                            temporaryFramesOwed |= duty.Kind == CleanupKind.TemporaryFrames && !duty.Done;
+                    });
+                Assert.Equal(EvidenceReadStatus.Ready, inventory.Status);
+                Assert.True(temporaryFramesOwed);
+                Assert.Equal(SealedExecutionStorage.PinnedHistory, manifest.Execution.Storage);
+                Assert.NotNull(manifest.Execution.Pin);
+                Assert.NotNull(manifest.Execution.Summary);
                 using (JsonDocument overview = Json(owner.Read("overview", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId, "--format", "json")))
                 {
                     JsonElement answer = overview.RootElement.GetProperty("answer");
                     Assert.True(answer.GetProperty("final").GetBoolean());
                     JsonElement spine = answer.GetProperty("overview").GetProperty("spine");
                     Assert.Equal("Failed", spine.GetProperty("terminal").GetProperty("outcome").GetString());
-                    Assert.Equal(manifest.Execution.Terminal.Basis.FactId, Text(spine.GetProperty("terminal").GetProperty("basis").GetProperty("factId")));
+                    Assert.Equal(manifest.Execution.Summary.Terminal.Basis.FactId, Text(spine.GetProperty("terminal").GetProperty("basis").GetProperty("factId")));
                     Assert.False(spine.TryGetProperty("runnerVerdict", out JsonElement noVerdict));
                     Assert.Equal(owner.Policy.Digest, Text(spine.GetProperty("policy").GetProperty("digest")));
                     JsonElement terms = spine.GetProperty("policy").GetProperty("terms");
@@ -277,7 +294,7 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(71, terms.GetProperty("capture").GetProperty("jpegQuality").GetInt32());
                     Assert.Equal(61, terms.GetProperty("admission").GetProperty("startBelowCpuPercent").GetInt32());
                     Assert.Equal("300000000", terms.GetProperty("admission").GetProperty("workerIdleBoundTicks").GetString());
-                    Assert.Equal(manifest.ManifestDigest, Text(answer.GetProperty("overview").GetProperty("sourceManifestDigest")));
+                    Assert.Equal(manifest.Reference.ManifestDigest, Text(answer.GetProperty("overview").GetProperty("sourceManifestDigest")));
                 }
                 List<JsonElement> pages = AllRows(owner, grant);
                 Assert.True(pages.Count > 1);

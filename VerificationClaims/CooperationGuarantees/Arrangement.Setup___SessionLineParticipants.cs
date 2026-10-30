@@ -26,6 +26,10 @@ namespace Mega.Tests.CooperationGuarantees
     //   any failed preparation. No authority, policy, binding, session or issuance answer is substituted.
     internal sealed class SessionLineParticipants
     {
+        // [Constraint] Closed TEST corpus: Issuance admits two short commands; the two Cleanup cases admit none.
+        //   This finite ER profile is not a shipping default and the same object governs every read of this fixture.
+        private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
+            1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
         internal static readonly TimeSpan LineBudget = TimeSpan.FromSeconds(60);
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
         private readonly string _root = Path.Combine(Path.GetTempPath(), "mega-real-session-line-" + Guid.NewGuid().ToString("N"));
@@ -79,7 +83,9 @@ namespace Mega.Tests.CooperationGuarantees
             if (policy.Status != PolicyResolutionStatus.NoConfiguredCoverage) throw new InvalidOperationException("policy absence was not established: " + policy.Status);
             var root = new StorageRoot(storage);
             Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(root, TimeProvider.System));
-            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(root, TimeProvider.System), Writer.WriteTail);
+            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(root, TimeProvider.System, _historyReadLimits,
+                8, 2, 2L * 1024 * 1024, 4L * 1024 * 1024, 4L * 1024 * 1024,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16), 8), Writer.WriteTail);
             string invocation = "native-gate-" + Guid.NewGuid().ToString("N");
             Binding = Record.Activation.BindInvocation(invocation);
             _acquireUnanswered = true;
@@ -90,7 +96,7 @@ namespace Mega.Tests.CooperationGuarantees
             ClockReading observed = Reading();
             TimeSpan duration = TimeSpan.FromMinutes(5);
             ActivateResult activation = Record.Activation.Activate(new ActivateRequest(Grant, invocation, new ExternalReferences("gate-cooperation", null, null), new LifecycleSettings(duration, false, 4, false),
-                new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, policy.Digest, policy.Terms, policy.InvalidReason), new DeadlineCoordinates(observed.Timestamp, observed.Observed.ClockDomain, duration), observed.Observed, Cut()), CancellationToken.None);
+                new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, policy.Digest, policy.Terms, policy.InvalidReason), new DeadlineCoordinates(observed.Observed.ReceiptTick, observed.Observed.ClockDomain, duration), observed.Observed, Cut()), CancellationToken.None);
             if (activation.Status != ActivateStatus.Accepted) throw new InvalidOperationException("real activation answered " + activation.Status);
             Owned = OwnedProcessesBox.Create(new OwnedProcessesOptions(TimeProvider.System, null));
             Scope = new OwnedScope(Binding.ExecutionId, OwnedScopeKind.Execution);

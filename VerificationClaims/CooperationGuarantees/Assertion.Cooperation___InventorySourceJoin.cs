@@ -8,6 +8,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
@@ -86,11 +87,11 @@ namespace Mega.Tests.CooperationGuarantees
                 SingleExecutionWriterOffer restartedWriter = s.Writer();
                 ExecutionRecordOffer restartedRecord = s.Record(restartedWriter);
                 EvidenceInventoryOffer fresh = s.Inventory(restartedRecord, restartedWriter);
-                string wrongDigest = (seal.Manifest.ManifestDigest[0] == '0' ? "1" : "0") + seal.Manifest.ManifestDigest.Substring(1);
+                string wrongDigest = (seal.Manifest.Reference.ManifestDigest[0] == '0' ? "1" : "0") + seal.Manifest.Reference.ManifestDigest.Substring(1);
                 Assert.Equal(SourceStatus.Refused, s.Open(fresh.Read, binding, wrongDigest).Status);
-                SourceAnswer opened = s.Open(fresh.Read, binding, seal.Manifest.ManifestDigest);
+                SourceAnswer opened = s.Open(fresh.Read, binding, seal.Manifest.Reference.ManifestDigest);
                 Assert.Equal(SourceStatus.Opened, opened.Status);
-                Assert.Equal(seal.Manifest.ManifestDigest, opened.Manifest.ManifestDigest);
+                Assert.Equal(seal.Manifest.Reference.ManifestDigest, opened.Manifest.Reference.ManifestDigest);
                 Assert.Equal(SealedExecutionStorage.PinnedHistory, opened.Manifest.Execution.Storage);
                 Assert.Equal(closed.Page.Pin.Revision, opened.Manifest.Execution.Pin.Revision);
                 Assert.Equal(closed.Page.Pin.CommittedEndOffset, opened.Manifest.Execution.Pin.CommittedEndOffset);
@@ -152,9 +153,9 @@ namespace Mega.Tests.CooperationGuarantees
                 long before = new FileInfo(log).Length;
                 SealAnswer retry = fresh.Finalization.SealEvidenceSource(new SealRequest(live, s.Cut()), CancellationToken.None);
                 Assert.Equal(SealStatus.Existing, retry.Status);
-                Assert.Equal(opened.Manifest.ManifestDigest, retry.Manifest.ManifestDigest);
+                Assert.Equal(opened.Manifest.Reference.ManifestDigest, retry.Manifest.Reference.ManifestDigest);
                 Assert.Equal(before, new FileInfo(log).Length);
-                Assert.Equal(SourceStatus.Opened, s.Open(fresh.Read, binding, seal.Manifest.ManifestDigest).Status);
+                Assert.Equal(SourceStatus.Opened, s.Open(fresh.Read, binding, seal.Manifest.Reference.ManifestDigest).Status);
             });
         }
 
