@@ -226,7 +226,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 OfflineReviewOffer review;
                 try
                 {
-                    var options = RuntimeHostComposition.CreateReadOptions(deployment, binding.Root, time);
+                    var options = RuntimeHostComposition.CreateReadOptions(Records(deployment, binding.Root, time), deployment.Resources, time);
                     destination = RuntimeHostComposition.CreateOperatorOutput(options);
                     review = RuntimeHostComposition.CreateOfflineReview(options);
                     exit = RuntimeHostComposition.CreateOutputExit(destination, time, deployment.RetirementBudget, Report);
@@ -280,7 +280,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
             private static OfflineReviewOffer ConstructReview(RuntimeDeployment deployment, StorageRoot root, TimeProvider time, IReviewOutput output, string view)
             {
-                try { return RuntimeHostComposition.CreateOfflineReview(RuntimeHostComposition.CreateReadOptions(deployment, root, time)); }
+                try { return RuntimeHostComposition.CreateOfflineReview(RuntimeHostComposition.CreateReadOptions(Records(deployment, root, time), deployment.Resources, time)); }
                 catch (Exception)
                 {
                     if (!output.IsJson) Refuse("review construction threw before read admission");
