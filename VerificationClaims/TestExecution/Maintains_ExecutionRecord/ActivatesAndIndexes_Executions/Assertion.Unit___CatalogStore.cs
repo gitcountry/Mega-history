@@ -34,7 +34,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         private WriterGrant Grant(CatalogItem item) { return ActivationSpecimen.Grant(item.Binding, 3); }
 
         private CatalogWriteStatus Append(CatalogStore store, CatalogItem item) { return store.Append(Grant(item), item, Cut(), CancellationToken.None).Status; }
-        private CatalogRead List(CatalogStore store, string afterKey, int maxItems, long maxBytes) { return store.Read(_root.Root, afterKey, maxItems, maxBytes, Cut(), CancellationToken.None); }
+        private CatalogRead List(CatalogStore store, string afterKey, int maxItems, long maxBytes) { return store.Read(_root.Root, afterKey, maxItems, maxBytes, 8L * 1024 * 1024, Cut(), CancellationToken.None); }
 
         [Fact]
         public void Read_UsesTheSmallerOwnerWindow_AndStillTraversesEveryOrdinalKey()
@@ -101,7 +101,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
                     var clock = new ListingStepClock(reading => { if (cancel && reading == 4) source.Cancel(); });
                     var cut = new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(cancel ? 100 : 3));
                     var store = new CatalogStore(_root.Root, _tail, clock, 2);
-                    CatalogRead read = store.Read(_root.Root, null, 10, 1 << 20, cut, source.Token);
+                    CatalogRead read = store.Read(_root.Root, null, 10, 1 << 20, 8L * 1024 * 1024, cut, source.Token);
                     Assert.Equal(cancel ? CatalogListingStatus.Unavailable : CatalogListingStatus.Expired, read.Status);
                     Assert.Empty(read.Entries);
                     Assert.False(read.ReachedEnd);
@@ -127,11 +127,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
                 }
                 TimeProvider time = TimeProvider.System;
                 var reader = new CatalogStore(_root.Root, _tail, time, 2);
-                Assert.Equal(CatalogListingStatus.Listed, reader.Read(_root.Root, null, 10, 1 << 20,
+                Assert.Equal(CatalogListingStatus.Listed, reader.Read(_root.Root, null, 10, 1 << 20, 8L * 1024 * 1024,
                     new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None).Status);
                 long before = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize;
                 var watch = Stopwatch.StartNew();
-                CatalogRead read = reader.Read(_root.Root, null, 10, 1 << 20, new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
+                CatalogRead read = reader.Read(_root.Root, null, 10, 1 << 20, 8L * 1024 * 1024, new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
                 watch.Stop();
                 long allocated = AppDomain.CurrentDomain.MonitoringTotalAllocatedMemorySize - before;
                 Assert.Equal(CatalogListingStatus.Listed, read.Status);
@@ -240,7 +240,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             {
                 var root = new StorageRoot(path);
                 var store = new CatalogStore(root, _tail, _clock, 16);
-                Assert.Equal(CatalogListingStatus.Unavailable, store.Read(root, null, 10, 1 << 20, Cut(), CancellationToken.None).Status);
+                Assert.Equal(CatalogListingStatus.Unavailable, store.Read(root, null, 10, 1 << 20, 8L * 1024 * 1024, Cut(), CancellationToken.None).Status);
                 var item = new CatalogItem(new ExecutionBinding(root, "k1", "act-k1"), null);
                 Assert.Equal(CatalogWriteStatus.Unavailable, store.Append(ActivationSpecimen.Grant(item.Binding, 3), item, Cut(), CancellationToken.None).Status);
             }
@@ -357,7 +357,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             _clock.Advance(TimeSpan.FromSeconds(31));
             CatalogItem item = Item("k1", "run");
             Assert.Equal(CatalogWriteStatus.Expired, NewStore().Append(Grant(item), item, cut, CancellationToken.None).Status);
-            Assert.Equal(CatalogListingStatus.Expired, NewStore().Read(_root.Root, null, 10, 1 << 20, cut, CancellationToken.None).Status);
+            Assert.Equal(CatalogListingStatus.Expired, NewStore().Read(_root.Root, null, 10, 1 << 20, 8L * 1024 * 1024, cut, CancellationToken.None).Status);
             Assert.Equal(0, _tail.Begun);
             Assert.Empty(_root.Files());
         }

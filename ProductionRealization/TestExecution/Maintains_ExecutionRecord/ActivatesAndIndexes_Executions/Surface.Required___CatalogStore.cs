@@ -14,7 +14,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         //   requested maximum without limiting stored membership. ReachedEnd means this listing observed no key after its
         //   last reported one. It is an observation of this call only: entries created or removed while a traversal
         //   pages are neither guaranteed nor excluded. Never repairs.
-        CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] maxOwnedBytes is the remaining owner K allowance, never request authority. Admit the complete
+        //   path/provider/window/raw/decoded/output overlap before enumeration construction; pressure is Unavailable
+        //   without truncation or a claimed end. Transferred observations fit the same held allowance through paging.
+        CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, long maxOwnedBytes, MonotonicCut cut, CancellationToken cancellation);
         CatalogWrite Append(WriterGrant grant, CatalogItem item, MonotonicCut cut, CancellationToken cancellation);
     }
 
