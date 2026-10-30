@@ -116,22 +116,26 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(finding, fail.Failure);
             Assert.Equal(finding.Reason, fail.Reason);
 
-            var slot = new EncodeJobSlot();
+            var slot = EncoderMemorySetup.Custody(AttemptParts.ScratchRoot);
             OwedSettlement owned;
-            Assert.Equal(SlotClaim.Free, slot.Enter(encode.Job, out owned));
+            Assert.Equal(SlotClaim.Free, slot.Enter(encode.Job, encode.Binding, out owned));
+            Assert.True(slot.Prepare(encode.Job, encode));
             slot.Hold(encode.Job, null, encode, null);
             slot.Hand(encode.Job, fail);
             Assert.Null(slot.HeldEncode(encode.Job));
-            Assert.Equal(SlotClaim.InCall, slot.Enter(encode.Job, out owned));
+            Assert.Equal(SlotClaim.InCall, slot.Enter(encode.Job, encode.Binding, out owned));
             slot.Owe(fail);
+            slot.EndCall(encode.Job);
             var other = new JobRef("execution", "other-job", "other-trigger", 8);
-            Assert.Equal(SlotClaim.Free, slot.Enter(other, out owned));
+            Assert.Equal(SlotClaim.Free, slot.Enter(other, encode.Binding, out owned));
             slot.Release(other);
-            Assert.Equal(SlotClaim.Settle, slot.Enter(encode.Job, out owned));
+            slot.EndCall(other);
+            Assert.Equal(SlotClaim.Settle, slot.Enter(encode.Job, encode.Binding, out owned));
             Assert.Same(fail, owned);
             Assert.Null(owned.Encode);
             slot.Settled(encode.Job);
-            Assert.Equal(SlotClaim.Free, slot.Enter(encode.Job, out owned));
+            slot.EndCall(encode.Job);
+            Assert.Equal(SlotClaim.Free, slot.Enter(encode.Job, encode.Binding, out owned));
         }
 
         private static ObservationTime Point(long tick)

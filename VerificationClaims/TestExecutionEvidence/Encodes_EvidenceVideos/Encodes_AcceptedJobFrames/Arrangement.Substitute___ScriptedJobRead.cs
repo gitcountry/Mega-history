@@ -17,6 +17,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private readonly List<JobSummary> _jobs = new List<JobSummary>();
         private readonly List<CleanupDuty> _open = new List<CleanupDuty>();
         private int _reads;
+        internal ScriptedJobRead(SourceReadAdmissionLimits limits) { Limits = limits; }
+        internal SourceReadAdmissionLimits Limits { get; }
 
         internal EvidenceReadStatus Status { get; set; } = EvidenceReadStatus.Ready;
         internal Func<ReadEvidenceRequest, EvidenceAnswer> OnRead { get; set; }

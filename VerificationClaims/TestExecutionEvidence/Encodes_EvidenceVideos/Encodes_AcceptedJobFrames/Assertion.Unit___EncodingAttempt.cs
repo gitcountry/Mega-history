@@ -1233,7 +1233,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 _output.WriteLine("retained unreadable-root evidence: " + scratch.Root);
                 string parent = Path.Combine(scratch.Root, "missing-data-root");
                 string root = Path.Combine(parent, ".video-scratch");
-                var encoder = new MediaFoundationEncoder(root, scratch.Evidence, TimeProvider.System);
+                var encoder = EncoderMemorySetup.Encoder(root, scratch.Evidence, TimeProvider.System);
                 var parts = new AttemptParts(TimeProvider.System, encoder, root);
                 parts.Machine.DiskAt = EncoderScratchSetup.FreeDisk;
                 parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Defer, PendingReason.ResourcesUnknown));

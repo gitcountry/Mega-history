@@ -47,7 +47,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Directory.CreateDirectory(Root);
             Binding = new ExecutionBinding(new StorageRoot(Path.Combine(Root, "storage")), Execution, "activation-1");
             Evidence = new ScriptedEvidenceRead(Binding);
-            Encoder = new MediaFoundationEncoder(Path.Combine(Root, "scratch"), Evidence, TimeProvider.System);
+            Encoder = EncoderMemorySetup.Encoder(Path.Combine(Root, "scratch"), Evidence, TimeProvider.System);
         }
 
         internal string Root { get; }
