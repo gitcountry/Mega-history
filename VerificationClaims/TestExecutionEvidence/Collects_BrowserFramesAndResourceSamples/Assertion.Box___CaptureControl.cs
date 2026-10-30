@@ -23,6 +23,32 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //   joins have their own proofs; no running resource-series join is claimed by these frame cases.
     public sealed class CaptureControlBoxTest
     {
+        [Fact]
+        public void StartCapture_ForwardsEachFrozenJpegQualityToTheFrameStream()
+        {
+            foreach (int quality in new[] { 17, 93 })
+            {
+                PolicyTerms defaults = Terms();
+                CaptureTerms c = defaults.Capture;
+                var capture = new CaptureTerms(c.FrameCadence, c.FrameWidth, c.FrameHeight, quality, c.MaxJpegBytes,
+                    c.LeadIn, c.ActiveProtectionMaximum, c.MaxFramesPerWindow, c.MaxWindows, c.MaxExecutionFrames,
+                    c.EvidenceByteBound, c.RequiredReserveBytes, c.SampleCadence, c.MaxOwedRecords);
+                var frozen = new PolicyTerms(defaults.SchemaVersion, defaults.Obligations, capture, defaults.Video, defaults.Admission);
+                new CaptureRig(frozen).Run(rig =>
+                {
+                    AssertMediaStartup(rig);
+                    Assert.Equal(1, rig.Stream.Starts);
+                    Assert.NotNull(rig.Stream.LastStart);
+                    FrameBounds bounds = rig.Stream.LastStart.Bounds;
+                    Assert.Equal(quality, bounds.JpegQuality);
+                    Assert.Equal(c.FrameWidth, bounds.MaxWidth);
+                    Assert.Equal(c.FrameHeight, bounds.MaxHeight);
+                    Assert.Equal(c.MaxJpegBytes, bounds.MaxBytes);
+                    Assert.Equal(c.FrameCadence, bounds.Cadence);
+                });
+            }
+        }
+
         private static void AssertMediaStartup(CaptureRig rig)
         {
             CaptureAnswer answer = rig.Start();

@@ -22,12 +22,14 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal List<ObservationTime> RetireCutoffs { get; } = new List<ObservationTime>();
         internal int Starts { get; private set; }
+        internal StartFramesRequest LastStart { get; private set; }
 
         public FrameControlAnswer StartFrames(StartFramesRequest request, IFrameSink sink, CancellationToken cancellation)
         {
             lock (_gate)
             {
                 Starts++;
+                LastStart = request;
                 if (_retired) return new FrameControlAnswer(FrameControlStatus.Refused, BrowserRefusal.Invalid);
                 _sink = sink;
                 return new FrameControlAnswer(FrameControlStatus.Started, BrowserRefusal.None);

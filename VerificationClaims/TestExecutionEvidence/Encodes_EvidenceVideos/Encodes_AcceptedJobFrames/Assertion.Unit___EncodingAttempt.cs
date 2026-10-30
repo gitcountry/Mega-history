@@ -756,6 +756,26 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, parts.Encoder.Count("RemoveScratch:" + parts.Locator(a)));
         }
 
+        [Fact]
+        public void InitialImmutableInputRefusal_PreservesTheBoundedEncoderReasonInTheTerminalRecord()
+        {
+            var parts = new AttemptParts();
+            JobRef job = AttemptParts.Job("exec-a", "job-1");
+            parts.Accept(job);
+            parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Single(parts.Admission.Released()); // the priming call released its assessment
+            const string reason = "accepted window times cannot form a representable timeline";
+            parts.Encoder.BeginOutcomes.Enqueue(new EncodeOutcome(EncodeStatus.Failed, null, reason, null, null));
+            VideoProcessingAnswer answer = parts.Attempt.ProcessVideo(parts.Request(job), None);
+            Assert.Equal(VideoProcessingStatus.Irrecoverable, answer.Status);
+            Assert.Equal(reason, answer.IrrecoverableReason);
+            Assert.Equal(reason, parts.Jobs.Requests().Last().Failure.Reason);
+            Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Irrecoverable }, parts.Jobs.Requests().Select(p => p.Kind));
+            Assert.Equal(1, parts.Encoder.Count("Begin"));
+            Assert.Equal(0, parts.Encoder.Count("DecodeBack"));
+            Assert.Equal(2, parts.Admission.Released().Length); // prime and failed attempt each release
+        }
+
         // [Constraint] The handoff from the slot to settlement custody is one step: a second call for the same job made
         //   while the first call's Completed (or Irrecoverable) commit is in flight is Busy, with no second opening,
         //   Begin or scratch removal; the first call then completes as usual.

@@ -87,7 +87,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             session = null;
             if (job == null || job.Job == null || job.Specification == null || !UnderRoot(job.ScratchLocator) || !Bound(job)) return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Failed), null, null, null, null);
             ImmutableArray<TimelineInterval> timeline = EncodeTimeline.Represented(job.Windows);
-            if (timeline.IsDefault || timeline.Length == 0 || !Encodable(job.Specification, job.Capture)) return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Failed), job.ScratchLocator, null, null, null);
+            if (timeline.IsDefault) return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Failed), job.ScratchLocator, "accepted window times cannot form a representable timeline", null, null);
+            if (timeline.Length == 0 || !Encodable(job.Specification, job.Capture)) return new EncodeOutcome(Before(cut, cancellation, EncodeStatus.Failed), job.ScratchLocator, "the accepted job has no encodable interval or specification", null, null);
             string key = Key(job);
             lock (_gate)
             {
@@ -1140,7 +1141,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 VideoSpecification video = Job.Specification;
                 int width = video.Width, height = video.Height;
                 JobWindow window = Job.Windows[interval.Window];
-                Disclosures shown = FrameDisclosure.For(interval, window, _firstOf[_written]);
+                Disclosures shown = FrameDisclosure.For(interval, Job.Windows, _firstOf[_written]);
                 if (shown.Card == DisclosureCard.Between) Fill(pixels, width, height, 0x14);
                 else if (shown.Card == DisclosureCard.Gap) Card(pixels, width, height);
                 else
@@ -1148,6 +1149,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                     Composed read = FrameImage(window.Frames[interval.Frame], pixels, width, height, cut, cancellation, out failure);
                     if (read != Composed.Done) return read;
                 }
+                // Cyan below the Missing band: selected image order is unestablished; timing has its own band.
+                if (shown.UnestablishedSelection) Band(pixels, width, Math.Max(2, height / 40), 2 * Math.Max(2, height / 40), 0x20, 0xD0, 0xD0);
                 if (shown.HeldBorder) Border(pixels, width, height, 0xFF, 0xB0, 0x00);
                 if (shown.MissingBand) Band(pixels, width, 0, Math.Max(2, height / 40), 0xE0, 0x20, 0x20);
                 if (shown.Boundary == DisclosureBoundary.Unestablished) Band(pixels, width, height - Math.Max(2, height / 40), height, 0xE0, 0x20, 0xE0);
