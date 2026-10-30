@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Executes_AuthoredLines (box Controls_LiveExecution): inert wiring of its own
-//   components and Adapters.
+// ◆ Inert wiring of this unit's own components.
 using System;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecution.Maintains_ExecutionRecord;

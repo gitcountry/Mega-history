@@ -1,6 +1,6 @@
-// ◆ Box Controls_LiveExecution. Owns live control of one execution from activation to release: its lifecycle, the one
-//   deadline and one authored line at a time. Hides activation and ending order, the deadline and the line protocol.
-//   Changes for lifecycle or authored semantics.
+// ◆ Owns live control of one execution from activation to release: its lifecycle, the one deadline and one authored
+//   line at a time. Hides activation and ending order, the deadline and the line protocol. Changes for lifecycle or
+//   authored semantics.
 using System;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -13,7 +13,6 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Controls_LiveExecution
 {
-    // [Constraint] Does not own the record, write authority, browser mechanics or evidence. Construction is inert.
     public sealed class LiveExecutionOptions
     {
         // [Constraint] Holder: the live host's caller key for its Live acquisitions (see AcquireRequest); any
@@ -27,6 +26,7 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public ExecutionReadWorkBudget ReadWorkBudget { get; }
     }
 
+    // [Constraint] Does not own the record, write authority, browser mechanics or evidence. Construction is inert.
     public static class LiveExecutionBox
     {
         public static IRunControl Create(LiveExecutionOptions options, ExecutionRecordOffer record, IExecutionAuthority authority, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation)

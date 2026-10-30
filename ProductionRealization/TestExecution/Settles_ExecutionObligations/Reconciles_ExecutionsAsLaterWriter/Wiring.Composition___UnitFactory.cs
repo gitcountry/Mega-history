@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Reconciles_ExecutionsAsLaterWriter (box Settles_ExecutionObligations): inert wiring of
-//   its own components and Adapters.
+// ◆ Inert wiring of this unit's own components.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -16,7 +15,6 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the later-writer reconciliation, offered as the box's recovery.
         public static IRecovery Create(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, int activeBindingCapacity)
         {
             return new LaterWriterReconciliation(authority, recovery, history, intake, jobs, finalization, evidence, video, publication, temporaryFrames, processes, observation, time, readPageBudget, readWorkBudget, inventoryPageBudget, inventoryWorkBudget, activeBindingCapacity);

@@ -38,10 +38,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
         //   slot or storage, and answered Recorded (a duplicate too); from then on no line is admitted and terminal
         //   delivery is Undeliverable unless Delivered was already established; the observation alone never ends the
         //   run. This legacy channel retirement/loss latch is not persisted as an observed disconnection or OS exit.
-        //   Unsupported input
-        //   and an observation for another invocation or binding are Ignored and record nothing. Browser, control
-        //   connection and page losses are not reported here: IBrowserSessions.ReadBoundary carries them, read at
-        //   Execute entry, the normal end and the deadline course with their exact sequence and attribution.
+        //   Unsupported input and an observation for another invocation or binding are Ignored and record nothing.
+        //   Browser, control connection and page losses are not reported here: IBrowserSessions.ReadBoundary carries
+        //   them, read at Execute entry, the normal end and the deadline course with their exact sequence and
+        //   attribution.
         ObservationAnswer ObserveBoundary(BoundaryObservationRequest request, CancellationToken cancellation);
 
         // [Constraint] EndRun [REQ-001, REQ-042]: Its receipt is its first act. An End received before the original

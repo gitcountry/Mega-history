@@ -14,14 +14,14 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //   is a requested launch, never that anything settled, and the outcome is read through readiness and final
         //   wait. Busy: this owner's one attempt is still acting, so nothing was admitted for this request. Closed:
         //   retirement has begun. The launched worker starts with the kicked execution whether or not its census
-        //   selects it (a killed host leaves no handoff); IWorkDispatch governs its bounded call-owned retry. Work handed
-        //   off stays durably owed whatever the attempt observed. An exact recovery request answered Busy or Closed was
-        //   not admitted. An admitted attempt's result (KickRetireAnswer.Last: disposition and observed creation) never
-        //   says whether the execution was reconciled, and a launch that finds a waiter already present exits without
-        //   processing its kicked execution. When no worker was created, the accepted work stays Pending until a later
-        //   activation or explicit recovery resumes it (PRODUCT's job-wait condition and OQ-07; no restart service is
-        //   approved). The operator reads durable readiness and, while it is not settled, requests again
-        //   (reconciliation is exact and idempotent).
+        //   selects it (a killed host leaves no handoff); IWorkDispatch governs its bounded call-owned retry. Work
+        //   handed off stays durably owed whatever the attempt observed. An exact recovery request answered Busy or
+        //   Closed was not admitted. An admitted attempt's result (KickRetireAnswer.Last: disposition and observed
+        //   creation) never says whether the execution was reconciled, and a launch that finds a waiter already present
+        //   exits without processing its kicked execution. When no worker was created, the accepted work stays Pending
+        //   until a later activation or explicit recovery resumes it (PRODUCT's job-wait condition and OQ-07; no
+        //   restart service is approved). The operator reads durable readiness and, while it is not settled, requests
+        //   again (reconciliation is exact and idempotent).
         KickAnswer Kick(KickRequest request);
     }
 

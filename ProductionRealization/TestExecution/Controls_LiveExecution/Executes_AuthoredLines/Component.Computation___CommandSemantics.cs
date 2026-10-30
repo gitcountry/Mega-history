@@ -8,8 +8,9 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] Computation: FR alone translates outward spellings into the typed AuthoredLine; this owner applies
-    //   execution rules to that typed meaning. Command and OriginalFields are only carried, verbatim, into the record.
+    // [Constraint] Computation: Connects_FitSharpToRuntime alone translates outward spellings into the typed
+    //   AuthoredLine; this owner applies execution rules to that typed meaning. Command and OriginalFields are only
+    //   carried, verbatim, into the record.
     internal static class CommandSemantics
     {
         // [Constraint] REQ-021: 10 s by default; a set accepts 100 ms through 90 s inclusive; a reset restores 10 s.
@@ -67,12 +68,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] Precondition: IsWellFormed(line). The values the operation consumes, in the ValueDigest order:
         //   actions keep ProtectedValue, then ExpectedValues. Read-only values start with browser-read/v1, kind,
-        //   key-column, row-key, column count and ordered columns, then ProtectedValue, expected count and values.
-        //   A SetOperationTimeout line's one consumed value is its setting, as
-        //   invariant whole milliseconds, so request and retry identity follow the setting actually applied, never a
-        //   second unsynchronized field. An establish- or end-session line consumes no value payload (its
-        //   provider is given the session request, not ProtectedValue or ExpectedValues): its consumed values are the
-        //   empty sequence, whatever authored value it carries, which the meaning keeps verbatim in OriginalFields.
+        //   key-column, row-key, column count and ordered columns, then ProtectedValue, expected count and values. A
+        //   SetOperationTimeout line's one consumed value is its setting, as invariant whole milliseconds, so request
+        //   and retry identity follow the setting actually applied, never a second unsynchronized field. An establish-
+        //   or end-session line consumes no value payload (its provider is given the session request, not
+        //   ProtectedValue or ExpectedValues): its consumed values are the empty sequence, whatever authored value it
+        //   carries, which the meaning keeps verbatim in OriginalFields.
         internal static ImmutableArray<string> ConsumedValues(AuthoredLine line)
         {
             if (line.Intent == CommandIntent.EstablishSession || line.Intent == CommandIntent.EndSession) return ImmutableArray<string>.Empty;

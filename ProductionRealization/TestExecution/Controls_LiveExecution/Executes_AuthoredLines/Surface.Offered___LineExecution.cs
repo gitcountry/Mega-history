@@ -29,17 +29,17 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   is closed and whatever the record can hold is recorded, while its command may stay unfinished). Owed: a
         //   value is still not established, or settlement is busy. Refused: the record refused the result or
         //   uncertainty for good, or an unanswered line's exact read-back found another attempt or no such command (a
-        //   defect). RefusedParticipantOnly: only a Participant was refused for good, and the result or uncertainty
-        //   and the closing boundary are established. Precedence: while any value is still owed the answer is Owed,
-        //   even if another was refused for good; Refused, then RefusedParticipantOnly, is answered only once nothing
-        //   is owed. A refused value is kept and reported, never dropped, and the
-        //   values after it are still sent; the line stays held, so no further line is admitted (Run answers Refused)
-        //   while anything is owed or refused. Called at Execute entry, at the normal end's terminal step and in the
-        //   ending course, under the lifecycle attempt slot; it writes storage and is never part of the Stop order. At
-        //   Execute entry it runs first: a loss is recorded and a line admitted only after it answers None; under any
-        //   other answer Execute answers Refused and records no loss. A Participant-only refusal does not hold the
-        //   terminal election, which may proceed from the durable outcome facts; it still holds new work and clean
-        //   release (LineFactRefused), and is never read as None.
+        //   defect). RefusedParticipantOnly: only a Participant was refused for good, and the result or uncertainty and
+        //   the closing boundary are established. Precedence: while any value is still owed the answer is Owed, even if
+        //   another was refused for good; Refused, then RefusedParticipantOnly, is answered only once nothing is owed.
+        //   A refused value is kept and reported, never dropped, and the values after it are still sent; the line stays
+        //   held, so no further line is admitted (Run answers Refused) while anything is owed or refused. Called at
+        //   Execute entry, at the normal end's terminal step and in the ending course, under the lifecycle attempt
+        //   slot; it writes storage and is never part of the Stop order. At Execute entry it runs first: a loss is
+        //   recorded and a line admitted only after it answers None; under any other answer Execute answers Refused and
+        //   records no loss. A Participant-only refusal does not hold the terminal election, which may proceed from the
+        //   durable outcome facts; it still holds new work and clean release (LineFactRefused), and is never read as
+        //   None.
         OwedLineFacts SettleOwed(MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] the full CommandReference (execution id, admission id and sequence, exactly as the record's

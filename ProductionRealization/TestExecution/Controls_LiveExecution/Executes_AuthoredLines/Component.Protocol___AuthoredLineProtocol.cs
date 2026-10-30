@@ -24,31 +24,31 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   - before any provider call (the Start boundary): nothing was issued, so nothing is recorded and SettleOwed
     //     closes its protection NotPerformed;
     //   - after the provider call was asked (Unanswered: it threw, or returned no answer, null, when Run answers
-    //     Unestablished instead of throwing): issuance may or may not have happened, so nothing is
-    //     inferred from the missing answer (it is not non-delivery, NotPerformed, provider loss or success). SettleOwed
-    //     settles it by the one exact read-back of the committed command (never AuthorizeEffect, never a browser
-    //     call): this attempt issued records Uncertain(DeliveryUnconfirmed) under the original attempt with no
-    //     observations, then closes EndFailed with no class and no endpoint; a settled revision holding the command
-    //     Admitted with no issuance records nothing and closes NotPerformed; another attempt or no such command is
-    //     kept refused (EndFailed, no class); a Changing or unreadable read stays owed and is read again. A line that
-    //     asked no issuance (a read-only verification or wait) and returned no response is not NotPerformed: its
-    //     command stays as committed (Admitted, unfinished), nothing is recorded or fabricated for it (no result,
-    //     observations, CompletionUnobserved or ProviderLost), and its protection closes EndFailed with no class and
-    //     no endpoint (Unresolved).
-    //   After an exit before a frozen answer (Unasked or Unanswered) no further line begins in this unit (Run
-    //   answers Refused), even once it is settled, so nothing replays or follows it, and AttributedCommand names no
-    //   loss for it; after a frozen answer the line is held only until its facts are established. ExecutionLifecycle
-    //   drives the settlement through SettleOwed at Execute entry, its late facts and its ending, and closes its own
-    //   admission on the caught exception; no other line or runner End is needed. An exception from AdmitCommand
-    //   itself holds nothing: no admitted identity is known, and the record alone decides whether that admission
-    //   landed.
+    //     Unestablished instead of throwing): issuance may or may not have happened, so nothing is inferred from the
+    //     missing answer (it is not non-delivery, NotPerformed, provider loss or success). SettleOwed settles it by the
+    //     one exact read-back of the committed command (never AuthorizeEffect, never a browser call): this attempt
+    //     issued records Uncertain(DeliveryUnconfirmed) under the original attempt with no observations, then closes
+    //     EndFailed with no class and no endpoint; a settled revision holding the command Admitted with no issuance
+    //     records nothing and closes NotPerformed; another attempt or no such command is kept refused (EndFailed, no
+    //     class); a Changing or unreadable read stays owed and is read again. A line that asked no issuance (a
+    //     read-only verification or wait) and returned no response is not NotPerformed: its command stays as committed
+    //     (Admitted, unfinished), nothing is recorded or fabricated for it (no result, observations,
+    //     CompletionUnobserved or ProviderLost), and its protection closes EndFailed with no class and no endpoint
+    //     (Unresolved).
+    //   After an exit before a frozen answer (Unasked or Unanswered) no further line begins in this unit (Run answers
+    //     Refused), even once it is settled, so nothing replays or follows it, and AttributedCommand names no loss for
+    //     it; after a frozen answer the line is held only until its facts are established. ExecutionLifecycle drives
+    //     the settlement through SettleOwed at Execute entry, its late facts and its ending, and closes its own
+    //     admission on the caught exception; no other line or runner End is needed. An exception from AdmitCommand
+    //     itself holds nothing: no admitted identity is known, and the record alone decides whether that admission
+    //     landed.
     // [Constraint] Protocol: clock. The line reads no arrival clock: it runs only on the raw arrival timestamp and
     //   observation of one returned ClockReading. When ReadClock answered null, no reading exists and
-    //   ExecutionLifecycle has no LineContext to give: this unit then stamps no cut, admits nothing, asks no effect
-    //   and manufactures no 0, endpoint, domain or budget, and that line's known facts stay on the lifecycle's
-    //   unestablished or owed course.
-    //   A returned reading whose Observed domain is null or empty is used as given: its raw timestamp stamps the cut,
-    //   its Observed is the admission's Started unchanged, and no Elapsed is derived from it.
+    //   ExecutionLifecycle has no LineContext to give: this unit then stamps no cut, admits nothing, asks no effect and
+    //   manufactures no 0, endpoint, domain or budget, and that line's known facts stay on the lifecycle's
+    //   unestablished or owed course. A returned reading whose Observed domain is null or empty is used as given: its
+    //   raw timestamp stamps the cut, its Observed is the admission's Started unchanged, and no Elapsed is derived from
+    //   it.
     // [Constraint] Owns: one authored line's protocol, the line settings (LineStanding) and the custody of its lines
     //   and owed facts (LineCustody). Does not: own the run's standing or ending.
     // [Constraint] Protocol: LineOutcomeRules maps the one returned answer into its observations and outcome (the
@@ -79,13 +79,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     //   capture call.
     // [Constraint] Protocol: before admission a malformed line, a line arriving while another line's owed facts are
     //   still held (owed or refused), or a line whose cut already ended (elapsed first; withdrawal second) is answered
-    //   Refused, Expired or Cancelled and nothing is called. An admission not Accepted or Existing creates nothing
-    //   here and answers Expired, Cancelled, Unestablished (Uncertain: the admission may have landed) or Refused; an
+    //   Refused, Expired or Cancelled and nothing is called. An admission not Accepted or Existing creates nothing here
+    //   and answers Expired, Cancelled, Unestablished (Uncertain: the admission may have landed) or Refused; an
     //   Existing one is a retried line (Retried). After an Accepted admission the line asks exactly one operation and
-    //   never repeats it; its facts are frozen from that one answer
-    //   and settled in order (LineOutcomeRules.Answer decides the line's answer from what was established). The
-    //   sender of an owed line is whoever holds LineCustody's claim: Run for its own line, then at most one
-    //   SettleOwed at a time; a concurrent SettleOwed answers Owed and sends nothing.
+    //   never repeats it; its facts are frozen from that one answer and settled in order (LineOutcomeRules.Answer
+    //   decides the line's answer from what was established). The sender of an owed line is whoever holds LineCustody's
+    //   claim: Run for its own line, then at most one SettleOwed at a time; a concurrent SettleOwed answers Owed and
+    //   sends nothing.
     internal sealed class AuthoredLineProtocol : ILineExecution
     {
         // [Constraint] REQ-021's existing bounded polling interval, private to this owner and passed unchanged in every
@@ -327,8 +327,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   asked no issuance (a read-only verification or wait) has nothing the record can hold for a missing
         //   response: Unresolved, with no read. Issued under the original attempt: Uncertain(DeliveryUnconfirmed), no
         //   observations, under that attempt. NotIssued: nothing is recorded and its protection closes NotPerformed.
-        //   Foreign: kept refused.
-        //   Owed: kept owed and read again by the next SettleOwed.
+        //   Foreign: kept refused. Owed: kept owed and read again by the next SettleOwed.
         private OwedLine SettleUnanswered(OwedLine line, MonotonicCut cut, CancellationToken cancellation)
         {
             if (line.OriginalAttempt == null) return WithConclusion(line, LineOutcomeRules.Unresolved());

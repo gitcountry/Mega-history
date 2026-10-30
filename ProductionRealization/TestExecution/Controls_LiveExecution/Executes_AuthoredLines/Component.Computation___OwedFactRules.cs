@@ -19,8 +19,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         }
 
         // [Constraint] a Ready selection decides by Committed: an issuance under originalAttempt is Issued; a command
-        //   still Admitted with no issuance NotIssued; an issuance under
-        //   another attempt, another stage without issuance, or no such command Foreign. Every other read is Owed.
+        //   still Admitted with no issuance NotIssued; an issuance under another attempt, another stage without
+        //   issuance, or no such command Foreign. Every other read is Owed.
         internal static ReadBackVerdict ReadBack(ReadExecutionResult read, CommandReference command, string originalAttempt)
         {
             if (read != null && read.Status == ReadExecutionStatus.SelectionAbsent && read.Conclusion != null

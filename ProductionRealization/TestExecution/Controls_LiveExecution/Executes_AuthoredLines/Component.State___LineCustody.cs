@@ -4,17 +4,17 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] State: one private gate over facts that must change together. At most one line is in progress
-    //   and at most one owed line is held; a line is begun only while none is held, so an owed line is never replaced
-    //   or dropped before its facts are established. Once admitted, the line in progress is held as its provisional
-    //   owed line (exact CommandReference, original attempt and frozen line terms; Unasked, then Unanswered once its
+    // [Constraint] State: one private gate over facts that must change together. At most one line is in progress and at
+    //   most one owed line is held; a line is begun only while none is held, so an owed line is never replaced or
+    //   dropped before its facts are established. Once admitted, the line in progress is held as its provisional owed
+    //   line (exact CommandReference, original attempt and frozen line terms; Unasked, then Unanswered once its
     //   provider call is asked) before any capture or provider call; its frozen answer replaces it. A line that ends
     //   without a frozen answer leaves that provisional line owed, unclaimed, for SettleOwed, names no loss, and closes
-    //   this unit to further lines for good.
-    //   Whoever holds the claim alone sends the owed line (Run for its own line, or one SettleOwed call); another
-    //   caller finds it Busy and sends nothing. The attribution pair is the last answered line's reference and its
-    //   answer's EndedByLoss, cleared when a line begins. An owed line stays held, refused facts included, until
-    //   every promised fact is established (OwedFactRules.Standing None); nothing is dropped or accumulated.
+    //   this unit to further lines for good. Whoever holds the claim alone sends the owed line (Run for its own line,
+    //   or one SettleOwed call); another caller finds it Busy and sends nothing. The attribution pair is the last
+    //   answered line's reference and its answer's EndedByLoss, cleared when a line begins. An owed line stays held,
+    //   refused facts included, until every promised fact is established (OwedFactRules.Standing None); nothing is
+    //   dropped or accumulated.
     internal sealed class LineCustody
     {
         private readonly object _gate = new object();

@@ -257,8 +257,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         // [Constraint] the cause the first ending latched (NormalEndCause for TryReceiveEnd, else the one D1 or the
-        //   loss election passed); null until then, and for an abandonment from Starting. A string for now; owed: a
-        //   typed cause once the ending course maps causes to terminal classes, so no spelling can drift.
+        //   loss election passed); null until then, and for an abandonment from Starting.
         internal string EndingCause { get { lock (_gate) return _endingCause; } }
 
         // [Constraint] the normal end's receipt, class L like D1 (no slot, no storage), End's first act. Inside the

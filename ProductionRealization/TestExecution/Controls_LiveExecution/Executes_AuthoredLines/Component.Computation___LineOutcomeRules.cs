@@ -17,20 +17,19 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     // [Constraint] observation mapping, building one CommandObservations from the operation's answer whatever its
     //   outcome: EffectFacts.Details stay its details; each EffectFacts.Polls entry becomes one ResultPoll with the
     //   same index, satisfied value and observation time (false stays false, never Absent); each
-    //   EffectFacts.Diagnostics entry becomes one ResultDiagnostic with the same kind, bounded message, omitted
-    //   bytes and observation time, and EffectFacts.DiagnosticsCollection its DiagnosticsCollection unchanged (a
-    //   session line: NotCollected; a local setting: NotApplicable). The answer's ProviderCode, Started
-    //   (EffectStarted), CompletionObserved and closing observation (EffectFacts.Ended or the session answer's
-    //   Observed, as Observed) are copied unchanged, never
-    //   replaced by arrival, admission or a later read; EffectObserved is the answer's DeliveryObserved (EffectFacts,
-    //   SessionAnswer or SessionEndAnswer). Elapsed: when the context's Arrival and Observed are both present,
-    //   ObservedDuration.Between(Arrival, Observed) is asked and its Value kept only if its Disposition is Observed;
-    //   otherwise (no closing observation, an unestablished domain) Elapsed is null, never a zero, and no other clock
-    //   is read. A SessionAnswer's non-null SessionRef, whatever its status, maps to Session (id and occurrence): a
-    //   known association, not success; a null reference claims none. An end-session line instead takes its Session
-    //   from the exact EndSessionRequest, whatever the answer; SessionEndAnswer supplies no new identity. Nothing is
-    //   added, merged or truncated further, so the browser's bounds and omissions are kept exactly; no browser type
-    //   reaches the record. Observations never feed classification or outcome rules.
+    //   EffectFacts.Diagnostics entry becomes one ResultDiagnostic with the same kind, bounded message, omitted bytes
+    //   and observation time, and EffectFacts.DiagnosticsCollection its DiagnosticsCollection unchanged (a session
+    //   line: NotCollected; a local setting: NotApplicable). The answer's ProviderCode, Started (EffectStarted),
+    //   CompletionObserved and closing observation (EffectFacts.Ended or the session answer's Observed, as Observed)
+    //   are copied unchanged, never replaced by arrival, admission or a later read; EffectObserved is the answer's
+    //   DeliveryObserved (EffectFacts, SessionAnswer or SessionEndAnswer). Elapsed: when the context's Arrival and
+    //   Observed are both present, ObservedDuration.Between(Arrival, Observed) is asked and its Value kept only if its
+    //   Disposition is Observed; otherwise (no closing observation, an unestablished domain) Elapsed is null, never a
+    //   zero, and no other clock is read. A SessionAnswer's non-null SessionRef, whatever its status, maps to Session
+    //   (id and occurrence): a known association, not success; a null reference claims none. An end-session line
+    //   instead takes its Session from the exact EndSessionRequest, whatever the answer; SessionEndAnswer supplies no
+    //   new identity. Nothing is added, merged or truncated further, so the browser's bounds and omissions are kept
+    //   exactly; no browser type reaches the record. Observations never feed classification or outcome rules.
     // [Constraint] outcome mapping, in order, from the answer's own facts, never from a loss merely read:
     //   - a conclusion (EffectFacts.Conclusion; Established or Ended is Succeeded, a session Failed is Failed, and a
     //     session Expired, its own cut lapsing before provider work, is Failed) records Completed with that kind and
@@ -72,7 +71,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new CommandObservations(facts.ProviderCode, facts.Details, Diagnostics(facts.Diagnostics), facts.DiagnosticsCollection, Polls(facts.Polls), null, facts.Started, facts.DeliveryObserved, facts.CompletionObserved, Elapsed(arrival, facts.Ended), facts.Ended);
         }
 
-        // [Constraint] a session answer carries its actual diagnostics/collection; it polls nothing and reports no detail tree.
+        // [Constraint] a session answer carries its actual diagnostics/collection; it polls nothing and reports no
+        //   detail tree.
         internal static CommandObservations OfEstablish(SessionAnswer answer, ObservationTime arrival)
         {
             return new CommandObservations(answer.ProviderCode, ImmutableArray<CommandDetail>.Empty, Diagnostics(answer.Diagnostics), answer.DiagnosticsCollection, ImmutableArray<ResultPoll>.Empty, Session(answer.Session), answer.Started, answer.DeliveryObserved, answer.CompletionObserved, Elapsed(arrival, answer.Observed), answer.Observed);

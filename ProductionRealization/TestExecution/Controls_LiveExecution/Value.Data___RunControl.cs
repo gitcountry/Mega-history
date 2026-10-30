@@ -60,11 +60,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
     //   resumes it. Evidence faults never cause any of these: capture degradation still completes startup. Refused and
     //   Failed end the asking request's use of this private host: its fixture asks it no further Activate. Only a
     //   Refused or Failed that ends the host's own startup (an abandonment, a fenced grant, the deadline) closes the
-    //   host: it then serves no further invocation. A request-level
-    //   refusal (Refused(Conflict) to another invocation or to a retry whose inputs differ, Refused(Invalid) of a
-    //   malformed request) refuses that request alone and leaves the legitimate owner's startup running as it was.
-    //   Failed with a binding means the execution may
-    //   be durable: the fixture follows its bounded startup-failure delivery exit (End, then AwaitRelease) and
+    //   host: it then serves no further invocation. A request-level refusal (Refused(Conflict) to another invocation
+    //   or to a retry whose inputs differ, Refused(Invalid) of a malformed request) refuses that request alone and
+    //   leaves the legitimate owner's startup running as it was. Failed with a binding means the execution may be
+    //   durable: the fixture follows its bounded startup-failure delivery exit (End, then AwaitRelease) and
     //   otherwise keeps it as the unreleased predecessor. A step that returned after the deadline course began answers
     //   Failed, never Activated. The same status can come before or after acquisition; only Binding tells them apart.
     public enum RunActivationStatus { Activated, Existing, PredecessorUnsettled, Refused, Failed, Uncertain, Unavailable, Expired, Cancelled }
@@ -89,14 +88,15 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public RefusalExplanation Refusal { get; }
     }
 
-    // [Constraint] The typed line FR's FitSharpVocabulary produced from one outward row; LE reads no outward spelling.
-    //   Command and OriginalFields are the authored command and fields exactly as written, kept verbatim for the record
-    //   (REQ-022) and never interpreted here. Intent and WaitIntent are FR's typed translation: WaitCondition carries
-    //   Neutral or Verification, every other intent NotAWait. OperationTimeout is a SetOperationTimeout line's
-    //   requested setting, normalized by FR from its milliseconds field (whole milliseconds, not negative), and null
-    //   for every other intent; it is that line's one consumed value, so that line carries an empty ProtectedValue and
-    //   no ExpectedValues, and its protected meaning digests the setting itself. For every other line ProtectedValue
-    //   and ExpectedValues are the values the operation consumes, in that order. A line that breaks any of these is
+    // [Constraint] The typed line Connects_FitSharpToRuntime's FitSharpVocabulary produced from one outward row; this
+    //   box reads no outward spelling. Command and OriginalFields are the authored command and fields exactly as
+    //   written, kept verbatim for the record (REQ-022) and never interpreted here. Intent and WaitIntent are
+    //   Connects_FitSharpToRuntime's typed translation: WaitCondition carries Neutral or Verification, every other
+    //   intent NotAWait. OperationTimeout is a SetOperationTimeout line's requested setting, normalized by
+    //   Connects_FitSharpToRuntime from its milliseconds field (whole milliseconds, not negative), and null for every
+    //   other intent; it is that line's one consumed value, so that line carries an empty ProtectedValue and no
+    //   ExpectedValues, and its protected meaning digests the setting itself. For every other line ProtectedValue and
+    //   ExpectedValues are the values the operation consumes, in that order. A line that breaks any of these is
     //   refused before admission and never resolved from Command; a well-formed setting outside the product range is
     //   not malformed (Executes_AuthoredLines admits and fails it).
     public sealed class AuthoredLine
@@ -116,7 +116,8 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public string Page { get; }
         public ImmutableArray<string> OriginalFields { get; }
         public string CollectionRowKey { get; }
-        // [Constraint] FR's typed observation selection; missing is malformed, not a request to infer a selector.
+        // [Constraint] Connects_FitSharpToRuntime's typed observation selection; missing is malformed, not a request to
+        //   infer a selector.
         public BrowserReadSelection ReadSelection { get; }
     }
 

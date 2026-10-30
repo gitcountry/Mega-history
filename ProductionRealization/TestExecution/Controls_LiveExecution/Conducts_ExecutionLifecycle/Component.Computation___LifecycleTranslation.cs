@@ -109,7 +109,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return new ObservationTime(domain, false, 0, units, Disposition.Unavailable, new DateTimeOffset(), new DateTimeOffset(), TimeShape.Point, TimeSpan.FromTicks(period));
         }
 
-        // [Constraint] the record's Unavailable observation: SourceKnown false, an empty domain, UTC Unavailable.
         internal static ObservationTime Unavailable()
         {
             return new ObservationTime("", false, 0, 0, Disposition.Unavailable, new DateTimeOffset(), new DateTimeOffset(), TimeShape.Point, TimeSpan.FromTicks(1));
@@ -185,13 +184,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return received.ReceiptTick <= receipt.ReceiptTick;
         }
 
-        // [Constraint] REQ-021: the whole-execution production default is exactly 20 minutes, with accepted overrides
-        //   from 20 seconds through 20 minutes inclusive.
+        // [Constraint] REQ-021 fixes the whole-execution default and its inclusive override range.
         private const long DefaultExecutionTicks = 20 * 60 * TimeSpan.TicksPerSecond;
         private const long ShortestExecutionTicks = 20 * TimeSpan.TicksPerSecond;
         private const long LongestExecutionTicks = DefaultExecutionTicks;
-        // [Constraint] REQ-020: the continuation counter's global default soft maximum is 4; a per-execution override
-        //   is an integer from 0 through 4.
+        // [Constraint] REQ-020 fixes the continuation counter's default soft maximum and its inclusive override range.
         private const int DefaultSoftFailureMaximum = 4;
         private const int LargestSoftFailureMaximum = 4;
 
@@ -273,11 +270,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        // [Constraint] the TerminalClass (ExecutionLifecycle step 3, which owns the mapping under Root's TerminalClass
-        //   ruling) of the committed command an elected terminal's selected basis names: a translation of established
-        //   record facts, never a fresh classification or election, and not EI's own trigger classification. A command
-        //   classified ContinuationPermitted gives ContinuationThreshold; any other electing command (Blocking or
-        //   Neutral) gives BlockingFailure; no command, no class.
+        // [Constraint] the TerminalClass (ExecutionLifecycle step 3, which owns the mapping) of the committed command
+        //   an elected terminal's selected basis names: a translation of established record facts, never a fresh
+        //   classification or election, and not EI's own trigger classification. A command classified
+        //   ContinuationPermitted gives ContinuationThreshold; any other electing command (Blocking or Neutral) gives
+        //   BlockingFailure; no command, no class.
         internal static TriggerClass? CommandClass(CommandFact command)
         {
             if (command == null || command.Admission == null) return null;
@@ -295,7 +292,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return fact.Kind == LifecycleFactKind.BoundaryObservation ? TriggerClass.InterruptionOrBoundaryLoss : (TriggerClass?)null;
         }
 
-        // [Constraint] `blockers` with `added` once more (unchanged when already named).
         internal static ImmutableArray<ReleaseBlocker> With(ImmutableArray<ReleaseBlocker> blockers, ReleaseBlocker added)
         {
             if (blockers.IsDefault) return ImmutableArray.Create(added);
@@ -309,7 +305,6 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return ImmutableArray.Create(grown);
         }
 
-        // [Constraint] `blockers` with each of `added` once more, in order (unchanged when already named).
         internal static ImmutableArray<ReleaseBlocker> With(ImmutableArray<ReleaseBlocker> blockers, ImmutableArray<ReleaseBlocker> added)
         {
             if (added.IsDefault) return blockers;

@@ -1,6 +1,6 @@
-// ◆ Box Settles_ExecutionObligations. Owns settling an execution's obligations after its terminal: the live release
-//   conditions and the runner gate's settlement read, later-writer reconciliation, the caller-side kick with its own
-//   retirement, and dispatch of owed work. Hides the reconciliation order and the two-lock dispatch protocol.
+// ◆ Owns settling an execution's obligations after its terminal: the live release conditions and the runner gate's
+//   settlement read, later-writer reconciliation, the caller-side kick with its own retirement, and dispatch of owed
+//   work. Hides the reconciliation order and the two-lock dispatch protocol.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -12,9 +12,6 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations
 {
-    // [Constraint] Changes for release or recovery rules or dispatch mechanics. Writes only through the records'
-    //   owners; never encodes; does not decide when the live host releases (Controls_LiveExecution). Construction is
-    //   inert.
     public sealed class ExecutionObligationsOptions
     {
         // [Constraint] The data root reaches dispatch through RunDispatchRequest and the worker launch terms, not
@@ -49,6 +46,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public IWorkDispatch Dispatch { get; }
     }
 
+    // [Constraint] Changes for release or recovery rules or dispatch mechanics. Writes only through the records'
+    //   owners; never encodes; does not decide when the live host releases (Controls_LiveExecution). Construction is
+    //   inert.
     public static class ExecutionObligationsBox
     {
         public static ExecutionObligationsOffer Create(ExecutionObligationsOptions options, ExecutionRecordOffer record, SingleExecutionWriterOffer writer, EvidenceInventoryOffer evidence, IVideoProcessing video, SealedReviewBundlesOffer publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IIndependentLaunch independentLaunch, Mega.TestExecution.Observes_HostMachine.IHostObservation observation)

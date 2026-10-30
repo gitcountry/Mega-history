@@ -23,25 +23,31 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   dead-letter a job's attempts; it never replays a browser effect.
     // [Constraint] Protocol: state-aware; each step re-reads current durable facts; an Owed or unknown outcome stops
     //   the attempt and is reported (a job-local answer stops only its own job: ProcessJobs):
-    //   Acquire(binding, RecoveryHolder, Recovery, cut) (Busy: report, no wait) -> settle the record's uncertain
-    //   commits -> when no terminal exists, RecordBoundaryLoss(this Recovery grant, observed
-    //   now): the record verifies the grant and the frozen LiveEpoch itself and elects Failed or Interrupted with cause
-    //   Unknown; this coordinator passes no loss sources and asserts no death; a refusal is reported -> close command
-    //   recording -> when no Cleanup is recorded Observed: adopt each recorded Participant still alive into this
-    //   attempt's own owned scope by exact PID and start time (RegisterOwnedProcess; Exited needs nothing),
-    //   RetireOwnedProcesses on that scope, and RecordRecoveredCleanup(Observed only when every recorded Participant
-    //   was observed exited; otherwise Unknown or Failed, which stops the attempt owed) -> retire every producer
-    //   generation still registered (RetireProducer with a ProducerLost final gap and no unresolved identities: the
-    //   earlier holder's producer can no longer write) -> remove this execution's temporary frames under this Recovery
-    //   grant (RemoveExecutionFrames; Incomplete or Unfinished never blocks) -> BindHandoff when unbound (it requires
-    //   every producer retired; TemporaryFramesRemoved is true only on Removed or AlreadyAbsent, otherwise the binding
-    //   records a TemporaryFrames duty) -> the job pass (ProcessJobs: RetireInputs for jobs already Completed, then
-    //   each owed job through Encodes_EvidenceVideos, each returned Scratch outcome recorded with RecordCleanup at
-    //   once) -> RetireInputs (RetireCompletedInputs) for every Completed job whose eligible inputs are unretired or
-    //   still marked (not only jobs processed in this attempt, and also when the pass left another job unresolved,
-    //   which then stops the attempt here: Unresolved) -> seal when ready -> publish (a publication
-    //   that reads Found or Failed is discharged: Failed is the durable finalization outcome, never retried) ->
-    //   auxiliary cleanup -> Release.
+    //   Acquire(binding, RecoveryHolder, Recovery, cut) (Busy: report, no wait)
+    //   -> settle the record's uncertain commits
+    //   -> when no terminal exists, RecordBoundaryLoss(this Recovery grant, observed now): the record verifies the
+    //     grant and the frozen LiveEpoch itself and elects Failed or Interrupted with cause Unknown; this coordinator
+    //     passes no loss sources and asserts no death; a refusal is reported
+    //   -> close command recording
+    //   -> when no Cleanup is recorded Observed: adopt each recorded Participant still alive into this attempt's own
+    //     owned scope by exact PID and start time (RegisterOwnedProcess; Exited needs nothing), RetireOwnedProcesses on
+    //     that scope, and RecordRecoveredCleanup(Observed only when every recorded Participant was observed exited;
+    //     otherwise Unknown or Failed, which stops the attempt owed)
+    //   -> retire every producer generation still registered (RetireProducer with a ProducerLost final gap and no
+    //     unresolved identities: the earlier holder's producer can no longer write)
+    //   -> remove this execution's temporary frames under this Recovery grant (RemoveExecutionFrames; Incomplete or
+    //     Unfinished never blocks)
+    //   -> BindHandoff when unbound (it requires every producer retired; TemporaryFramesRemoved is true only on Removed
+    //     or AlreadyAbsent, otherwise the binding records a TemporaryFrames duty)
+    //   -> the job pass (ProcessJobs: RetireInputs for jobs already Completed, then each owed job through
+    //     Encodes_EvidenceVideos, each returned Scratch outcome recorded with RecordCleanup at once)
+    //   -> RetireInputs (RetireCompletedInputs) for every Completed job whose eligible inputs are unretired or still
+    //     marked (not only jobs processed in this attempt, and also when the pass left another job unresolved, which
+    //     then stops the attempt here: Unresolved)
+    //   -> seal when ready
+    //   -> publish (a publication that reads Found or Failed is discharged: Failed is the durable finalization outcome,
+    //     never retried)
+    //   -> auxiliary cleanup -> Release.
     // [Constraint] Protocol: auxiliary cleanup, for every duty in the pinned OpenCleanup traversal, also after seal
     //   and publication: TemporaryFrames: RemoveExecutionFrames under this Recovery grant (live tails ended before that
     //   grant existed), then RecordCleanup(Removed, AlreadyAbsent or Remaining). EncoderScratch: ProcessVideo for the
@@ -657,8 +663,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (retired.Status != RetireOwnedStatus.Retired) allExited = false;
             }
             ObservedEffect effect = allExited ? ObservedEffect.Observed : ObservedEffect.Unknown;
-            // Session is null: a recovered Cleanup is no BoundaryObservation, and the record keeps an observed Session
-            // only for those.
+            // [Constraint] Session is null: a recovered Cleanup is no BoundaryObservation, and the record keeps an
+            //   observed Session only for those.
             var fact = new LifecycleFact(RecoveryIdentities.CleanupFactIdentity(grant.Epoch, effect), LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, Now(), Unestablished(), Unestablished(), OwnClosureScope.Execution, null, null, null, 0);
             LifecycleAnswer recorded = _recovery.RecordRecoveredCleanup(new LifecycleRequest(grant, fact, cut), cancellation);
             switch (recorded.Status)

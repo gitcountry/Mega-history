@@ -59,13 +59,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
         //   Unavailable, never NeverActivated. Otherwise the exact OriginalHost (same PID and start time) must first be
         //   established unable to write further, by being observed Exited or NotPresent (Alive, Unknown, a standing
         //   naming another identity, an unreadable observation or no host named is Owed(OriginalHostMayStillWrite)),
-        //   and only then is history read again: that later read, made after the host can
-        //   no longer write, decides. An absent activation there is Settled(NeverActivated); an activation found there
-        //   is judged as below, never from the earlier absence; a failed, refused or inconsistent later read is
-        //   Unavailable.
-        //   For an activated revision the blockers are TerminalNotDurable, TerminalMismatch (a named expected terminal
-        //   differs), WritersNotRetired, CleanupNotObserved. Only for a durable terminal that matches is the inventory
-        //   read: a handoff absent or bound for another terminal, or an inventory the read positively finds absent, is
+        //   and only then is history read again: that later read, made after the host can no longer write, decides. An
+        //   absent activation there is Settled(NeverActivated); an activation found there is judged as below, never
+        //   from the earlier absence; a failed, refused or inconsistent later read is Unavailable. For an activated
+        //   revision the blockers are TerminalNotDurable, TerminalMismatch (a named expected terminal differs),
+        //   WritersNotRetired, CleanupNotObserved. Only for a durable terminal that matches is the inventory read: a
+        //   handoff absent or bound for another terminal, or an inventory the read positively finds absent, is
         //   HandoffNotBound; only then is ReadTenure asked about the handoff's BoundEpoch, Held being
         //   BindingTenureActive. Settled(Discharged) needs no blocker; an unread fact is Unavailable, never Settled.
         public SettlementAnswer ReadSettlement(SettlementRequest request, CancellationToken cancellation)

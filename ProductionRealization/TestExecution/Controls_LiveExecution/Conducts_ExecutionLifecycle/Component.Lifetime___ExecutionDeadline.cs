@@ -8,8 +8,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     // [Constraint] Lifetime: one terminal slot for the lifecycle's life: Idle, then Armed (back to Idle only when that
     //   Arm's own first arming fails), then Retired. Retired is published by one atomic transition and no transition
-    //   leaves it, so no late Arm, elapsed re-check or callback can create a second timer or revive one (the earlier
-    //   RunControl defects: two live timers, a skipped stop wait, a re-check resurrecting the timer after release).
+    //   leaves it, so no late Arm, elapsed re-check or callback can create a second timer or revive one.
     //   Construction is inert; the ITimer is created from the received TimeProvider only by an Arm that finds the slot
     //   Idle, and it is reachable for Change and disposal only through the slot. An Arm that loses its publication to
     //   Retire disposes the timer it created and arms nothing; Change is applied only to the published timer and never
