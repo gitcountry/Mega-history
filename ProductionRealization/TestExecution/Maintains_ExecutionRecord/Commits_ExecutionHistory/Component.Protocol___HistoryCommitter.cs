@@ -1,5 +1,5 @@
-//◆ The single serialized writer of the history record; calls pure rules, commits their proposals, commits fresh effect
-//◆  issuance for the asking consumer, settles its own uncertain commits.
+//◆ The single serialized writer of the history record and the server of its qualified reads; calls pure rules, commits
+//◆  their proposals, commits fresh effect issuance for the asking consumer, settles its own uncertain commits.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -11,19 +11,21 @@ using Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecut
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    //◆ Owns: the history record (Activation, Commands, Ending sections and the command-recording closure)
-    //◆  and its commits; settles its own uncertain commits; holds the history gate across each store call
-    //◆  (IHistoryStore Guarantee).
-    //◆ Excludes: decide command stages, classification, continuation or terminal election
-    //◆  (Decides_CommandTransitions, Decides_ContinuationAndExecutionOutcome); it applies their typed proposals and
-    //◆  makes no business-rule decision of its own. Branching on a rule's closed result kind is the only decision it
-    //◆  takes.
+    //◆ Owns: the history record (Activation, Commands, Ending sections and the command-recording closure), its commits
+    //◆  and its qualified reads; settles its own uncertain commits; holds the history gate across each store call of a
+    //◆  writer operation (IHistoryStore), while a read (IExecutionRead) never waits on that gate and grants
+    //◆  no effect authority.
+    //◆ Excludes: decide command stages, classification, continuation or terminal election (Decides_CommandTransitions,
+    //◆  Decides_ContinuationAndExecutionOutcome); it applies their typed proposals, branches on a rule's closed result
+    //◆  kind and makes no business-rule decision of its own. Admitting a request is not such a decision: the shape,
+    //◆  identity and precondition checks its port states (RecordRecoveredCleanup, RecordRecoveredProcessObservation)
+    //◆  and the size admission of a delta stay here.
     //◆ Protocol: RecordBoundaryLoss: under the gate settle own uncertain commits and read the committed
     //◆  record (a read asserts no authority); no frozen activation, or an unreadable record: Refused(UnsupportedLoss)
     //◆  or Unavailable, nothing written. Build LiveTenureView from the activation's LiveEpoch and the presented grant's
     //◆  epoch and purpose (speculative: not yet admitted) and request.Observed; IOutcomeRules.OnLiveAuthorityEnded.
     //◆  NoChange: ExistingTerminal, the already stored terminal, no new authority claim. Refused: Refused, nothing
-    //◆  written. Proposed: commit with that same grant; only the store Adapter validates it, through BeginTail inside
+    //◆  written. Proposed: commit with that same grant; only the store Mechanism validates it, through BeginTail inside
     //◆  Commit. Committed: Elected. Stale or Closed: StaleAuthority, nothing committed, nothing elected.
     //◆  EndedUnestablished: Uncertain until a later read-back settles it; a settled read-back that shows the proposal
     //◆  answers Elected on the retry. A presented grant that is forged, copied or relabelled therefore never commits

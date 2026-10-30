@@ -38,6 +38,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
     //◆  start, delivery or completion, or a non-null attempt on an Admitted command is Refused(Invalid); an Issued
     //◆  command completes only under its own attempt (Refused(Foreign) otherwise), and Completed and Uncertain
     //◆  neighbours keep the rules above. It grants no effect permission: Issue refuses a Completed command.
+    //◆  Complete keeps the existing continuation and soft-failure count on every route; the writer then commits both
+    //◆  from IOutcomeRules.OnResult.
     //◆ MarkUncertain stores the request's observations with the uncertainty (null: none returned). An
     //◆  exact retry is the same attempt, kind and observations (NoChange); a changed kind or changed observations is
     //◆  Refused(Conflict). It returns the existing result for a same-attempt request on a Completed command; kind

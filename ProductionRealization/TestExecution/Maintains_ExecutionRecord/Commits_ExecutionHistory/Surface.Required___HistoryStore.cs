@@ -8,7 +8,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     //◆ every call returns only after its native work has returned; the store never abandons a native call
     //◆  when the cut lapses (A32: a stalled call returns late, it is not overtaken), checks elapsed time and withdrawal
     //◆  before each native submission, and classifies its answer elapsed-first at its actual end. The history gate is
-    //◆  held across each call, so no later gated operation can start while an admitted commit still acts.
+    //◆  held across each call of a writer operation, so no later gated operation can start while an admitted commit
+    //◆  still acts.
     //◆  EndedUnestablished means the native work returned without an established publication; the committer settles
     //◆  it by reading the head again.
     internal interface IHistoryStore

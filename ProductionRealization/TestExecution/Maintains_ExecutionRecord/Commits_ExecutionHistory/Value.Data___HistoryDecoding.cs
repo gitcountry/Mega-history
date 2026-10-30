@@ -3,9 +3,9 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    //◆ Corrupt: not a whole valid frame of this format, or a broken chain or revision sequence inside the
-    //◆  committed region. Incompatible: a whole frame of another format version. Foreign: a valid frame of another
-    //◆  binding.
+    //◆ Corrupt: not a whole valid frame of this format, or a broken chain or revision sequence inside the committed
+    //◆  region. Incompatible: a whole head of an unknown format version (a chunk frame of such a version is Corrupt).
+    //◆  Foreign: a valid frame of another binding.
     internal enum HistoryFrameStatus { Valid, Corrupt, Incompatible, Foreign, Oversize, DigestMismatch }
 
     //◆ the published head: the last committed revision, the end of the committed region of the log and the
