@@ -19,7 +19,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (request.Continuation == null)
             {
                 InventoryCursorStart started = StartCursor(original, work, request.Cut, cancellation);
-                if (started.Entry == null) return EvidenceStopped(started.Status, started.Issue, null);
+                if (started.Entry == null)
+                    return started.Status == InventoryCursorRunStatus.Absent && NamesRecord(request.Selection) ?
+                        EvidenceStopped(InventoryCursorRunStatus.Unavailable, SourceReadIssue.ExpectedDataMissing, null) :
+                        EvidenceStopped(started.Status, started.Issue, null);
                 entry = started.Entry; work = started.RemainingWork; started = null;
             }
             else
@@ -173,6 +176,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         {
             return new EvidenceAnswer(EvidenceReadStatus.SelectionUnknown, null,
                 new EvidenceReadConclusion(pin, selection, EvidenceSelectionIssue.KeyUnavailable), null, SourceReadIssue.None);
+        }
+
+        // The selections a present genesis head answers ExpectedDataMissing when their record is not found.
+        private static bool NamesRecord(EvidenceReadSelection selection)
+        {
+            return selection.Kind == EvidenceReadKind.Item || selection.Kind == EvidenceReadKind.Job ||
+                selection.Kind == EvidenceReadKind.ItemUsesPage;
         }
     }
 }

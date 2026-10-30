@@ -1,5 +1,6 @@
 // ◆ Row-by-row canonical source emission and final serialized head recheck; the descriptor has real digest/revision.
 using System.Threading;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
@@ -20,7 +21,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (descriptor > _readLimits.MaxDecodedRowBytes || !SealFits(basis, descriptor))
                 return SealOf(SealStatus.Unavailable, null, EvidenceRefusal.None);
             InventoryCommitStatus? failed;
-            IInventorySealWrite writer = _store.BeginSeal(basis.Request.Grant, basis.Binding, basis.Inventory.Head,
+            // The sealed manifest prefix, its digest and the answered reference keep the execution record's own
+            // spelling; an execution-id alias caller never respells the source.
+            ExecutionBinding recorded = basis.Execution.Summary.Activation.Binding;
+            IInventorySealWrite writer = _store.BeginSeal(basis.Request.Grant, recorded, basis.Inventory.Head,
                 retirements, InventorySealMemory.Control(basis.Binding), basis.Request.Cut, cancellation, out failed);
             if (writer == null) return SealOf(SealStatusOf(SealStageOutcome(failed ?? InventoryCommitStatus.Unavailable,
                 basis, cancellation)), null, EvidenceRefusal.None);
@@ -128,7 +132,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     return SealOf(SealStatus.Uncertain, null, EvidenceRefusal.None);
                 var counts = new SealedSourceCounts(basis.Execution.Summary.DistinctCommandCount,
                     basis.Execution.Summary.LifecycleCount, census.Items, census.Jobs, triggers, gaps);
-                var reference = new SealedSourceReference(basis.Binding, digest, committed.Head.Revision, SealedSourceEncoding.PinnedManifest);
+                var reference = new SealedSourceReference(recorded, digest, committed.Head.Revision, SealedSourceEncoding.PinnedManifest);
                 return SealOf(SealStatus.Sealed, new SourceManifest(reference, counts, policy, series,
                     decision.Completeness.Value, basis.Execution), EvidenceRefusal.None);
             }

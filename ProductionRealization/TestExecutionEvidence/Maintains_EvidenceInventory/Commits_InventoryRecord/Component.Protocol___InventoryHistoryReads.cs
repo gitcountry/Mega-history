@@ -58,6 +58,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     late = Late(cut, cancellation);
                     if (late != Outcome.Done) { failed = late; return null; }
                     if (read == null) return null;
+                    if (read.Status == ReadExecutionStatus.Refused && read.Refusal == RefusalExplanation.Foreign)
+                    { failed = conflictOnForeign ? Outcome.Refused : Outcome.Unavailable; return null; }
                     if (read.Status == ReadExecutionStatus.Scanning)
                     {
                         ExecutionReadProgress progress = read.Progress;

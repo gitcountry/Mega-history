@@ -127,7 +127,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                             outcome = JobNextItem(binding, read, request.Cut, cancellation, out next);
                             if (outcome != Outcome.Done) return ProgressOf(AcceptStatusOf(outcome), null, CandidateRejection.None, EvidenceRefusal.None, 0);
                         }
-                        if (request.Kind == ProgressKind.Processing)
+                        if (request.Kind == ProgressKind.Processing || request.Kind == ProgressKind.Completed)
                         {
                             InventoryCensusRead duty = WriteKeyCensus(binding, WritePin(binding, read),
                                 new InventoryWriteKey(InventoryLogRowKind.Cleanup,

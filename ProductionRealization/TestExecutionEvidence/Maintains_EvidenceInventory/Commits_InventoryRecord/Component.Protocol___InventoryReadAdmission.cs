@@ -35,8 +35,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 work -= HeadReadWork;
                 end = Late(cut, cancellation);
                 if (end != Outcome.Done) return StartStopped(end);
-                if (read.Status == InventoryHeadStatus.Absent && !template.RetainEmpty)
-                    return StartFailed(InventoryCursorRunStatus.Absent, SourceReadIssue.None);
                 if (read.Status == InventoryHeadStatus.Foreign)
                     return StartFailed(InventoryCursorRunStatus.Refused, SourceReadIssue.Foreign);
                 if (read.Status != InventoryHeadStatus.Found && read.Status != InventoryHeadStatus.Absent)
@@ -60,6 +58,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     }
                     else authenticate = true;
                 }
+                if (read.Status == InventoryHeadStatus.Absent && !template.RetainEmpty)
+                    return StartFailed(InventoryCursorRunStatus.Absent, SourceReadIssue.None);
                 var query = new InventoryCursorQuery(template.Operation, template.Binding, head, template.Expected,
                     template.Selection, template.Source, template.List, template.Parent, template.Digest,
                     template.FromIndex, template.PageBudget, template.ExpectedSeries, template.ExactProducer, template.RetainEmpty, template.WriteKey);
