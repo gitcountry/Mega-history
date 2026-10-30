@@ -11,18 +11,19 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
     //◆  Refused(RecordingClosed). An exact retry of an already established admission, result or uncertainty answers
     //◆  NoChange with the existing fact, never a fresh effect permission, also after closure or a terminal.
     //◆ Issue compares the actual OperationBinding with the admitted meaning (intent, session, authored
-    //◆  target, protected-input digest) and refuses any difference with Refused(OperationMismatch); only a fresh
-    //◆  attempt, or a repeat with a recorded justification, is Proposed. A command whose intent needs no provider
-    //◆  effect (SetOperationTimeout, ResetOperationTimeout) and a read-only verification or wait complete with no
-    //◆  issuance and a null attempt.
+    //◆  target, protected-input digest) and, on an admitted effect intent, refuses any difference with
+    //◆  Refused(OperationMismatch); only a fresh attempt, or a repeat with a recorded justification, is Proposed. A
+    //◆  command whose intent needs no provider effect (SetOperationTimeout, ResetOperationTimeout) and a read-only
+    //◆  verification or wait complete with no issuance and a null attempt.
     //◆ Admit takes the next sequence as the identity adm-<sequence>. The same AuthoredId with an equal
     //◆  frozen meaning and classification is NoChange and uses no slot; a changed meaning is Refused(Conflict). A NEW
     //◆  admission is Refused(CommandLimitReached) at the positive Bound and Refused(Closed) after a terminal; a Bound
     //◆  of zero or less is Refused(Invalid). A terminal closes new Admit and Issue only; Complete and MarkUncertain
     //◆  still record outstanding work.
     //◆ Issue and Complete validate the whole command reference first. Issue compares the binding even
-    //◆  for an established or same-attempt retry (any difference is OperationMismatch); another attempt on an Issued
-    //◆  command needs reason ConclusiveBeforeEffect or ProvenIdempotent and a recorded justification (REQ-021).
+    //◆  for an established or same-attempt retry (any difference on an effect intent is OperationMismatch); another
+    //◆  attempt on an Issued command needs reason ConclusiveBeforeEffect or ProvenIdempotent and a recorded
+    //◆  justification (REQ-021).
     //◆ Issue's Invalid refusals below apply within a valid view and after the retry, closure and terminal handling
     //◆  above (NoChange, Refused(RecordingClosed), Refused(Closed)). A fresh issuance request for one of the non-effect
     //◆  intents above (local settings, read-only verifications and waits) is Refused(Invalid). A state-changing
