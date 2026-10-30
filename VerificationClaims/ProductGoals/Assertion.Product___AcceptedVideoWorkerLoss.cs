@@ -100,18 +100,20 @@ namespace Mega.Tests.ProductGoals
         //◆  case's own OS read loss["worker-birth"] by parsing the rendered instant and comparing UtcTicks.
         //◇ The held attempt is NOT assumed to be number one: EncodingAttempt.Begin can defer a StartupFailed
         //◇  opening before any payload read, and a Deferred attempt leaves no open predecessor, so a self-deferred
-        //◇  retry can precede the held one. A PID is never read as an attempt number. FoundOpen is a later opener's
-        //◇  finding (presence and identity), never an exit, a cause or a death time, and no resource deferral is
-        //◇  assumed to open a new attempt. A real resource pause may add attempts, so Opened has no exact literal;
+        //◇  retry can precede the held one.
+        //◆ A PID is never read as an attempt number. FoundOpen is a later opener's finding (presence and
+        //◆  identity), never an exit, a cause or a death time, and no resource deferral is assumed to open a new
+        //◆  attempt.
+        //◇ A real resource pause may add attempts, so Opened has no exact literal;
         //◇  exactly one attempt was ever interrupted, so found-open-count is exact; deferrals-before-first is fixed
         //◇  before any attempt opens. The OS birth comparison binds the same absolute creation-time identity Pid
         //◇  already binds to the OS observation.
         [Fact]
         public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsOwnWorkerIsInterruptedAtTheHeldPayloadRead()
         {
-            //◇ Static subject-navigation anchors only: they bind the two composition roots this course
-            //◇  reaches through the shipping EXE so a reader and links.json can find them. Actual runtime reach is
-            //◇  through the stock runner's own child processes and is not established by these static edges.
+            //◆ Static subject-navigation anchors only: they bind the two composition roots this course
+            //◆  reaches through the shipping EXE so a reader and links.json can find them. Actual runtime reach is
+            //◆  through the stock runner's own child processes and is not established by these static edges.
             _ = nameof(global::Mega.TestExecution.Runs_RuntimeCommands.RuntimeHostComposition.CreateLiveHost);
             _ = nameof(global::Mega.TestExecution.Runs_RuntimeCommands.RuntimeHostComposition.CreateRecovery);
             var live = new StockRunnerCase();
@@ -588,8 +590,9 @@ namespace Mega.Tests.ProductGoals
             }
 
             //◇ Number/Id/Pid/Birth/Opened are kept as their exact rendered tokens, never reparsed into a
-            //◇  value this test would then have to trust its own conversion of; State is read, never interpreted as
-            //◇  an exit or death. FoundOpen is a later opener's finding, read only for presence/identity.
+            //◇  value this test would then have to trust its own conversion of.
+            //◆ State is read, never interpreted as an exit or death. FoundOpen is a later opener's finding, read
+            //◆  only for presence/identity.
             internal sealed class AttemptFound
             {
                 internal int Number;

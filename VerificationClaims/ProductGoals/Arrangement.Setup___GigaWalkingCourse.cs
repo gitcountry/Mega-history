@@ -49,9 +49,9 @@ namespace Mega.Tests.ProductGoals
         //◇  distinguishes "observation acknowledged" from "not yet" only by the disabled attribute, and neither its
         //◇  baseline acknowledgement nor its 100 ms hours debounce changes any text, value or visibility. No exact
         //◇  bounded condition therefore exists, and extending the vocabulary for GIGA alone is not authorized.
-        //◇ These are explicit timing assumptions, not evidence. Their only honest outcomes are a pass or
-        //◇  a failure at the post-run oracle: if an idle is short, the click lands on a disabled control, no effect
-        //◇  follows and a later row fails. Nothing here may be read as wait-until-interactive support.
+        //◆ These are explicit timing assumptions, not evidence. Their only honest outcomes are a pass or
+        //◆  a failure at the post-run oracle: if an idle is short, the click lands on a disabled control, no effect
+        //◆  follows and a later row fails. Nothing here may be read as wait-until-interactive support.
         private const int AcknowledgementIdleMs = 1500;
         private const int DraftIdleMs = 1500;
         private static readonly Regex RunIdentity = new Regex("^[A-Za-z0-9_-]{1,40}$", RegexOptions.CultureInvariant);
@@ -149,8 +149,8 @@ namespace Mega.Tests.ProductGoals
         //◆  transport held, the owned child's exit was established at Completed, the owned Job's own cleanup was
         //◆  actually confirmed with no live member and the Job drained, and every observation this course was
         //◆  arranged to record was recorded. Unknown or unjoined cleanup is NotEstablished, never Completed.
-        //◇ No business outcome is compared here (see the class Excludes): duplicating the oracle so an external
-        //◇  tool's green looks meaningful would defeat that boundary.
+        //◆ No business outcome is compared here (see the class Excludes): duplicating the oracle so an external
+        //◆  tool's green looks meaningful would defeat that boundary.
         private static int Signal(CourseScript script, SlimRun run, CommandRun locate, LocatedExecution execution, CommandRun rows, CommandRun overview)
         {
             bool arranged = run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed

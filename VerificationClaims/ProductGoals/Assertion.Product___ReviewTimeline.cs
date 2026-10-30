@@ -210,11 +210,13 @@ namespace Mega.Tests.ProductGoals
                 + @" io-write-bytes (-?[0-9]+|Absent|Unavailable)$", line));
             Assert.All(snapshot.OwnProcesses.Where(line => line.StartsWith("own-processes ", StringComparison.Ordinal)),
                 line => Assert.Matches(@"^own-processes [0-9]+ (missing|count [0-9]+)$", line));
-            //◇ a course prerequisite for this particular real portable series, not a universal guarantee
-            //◇  that every OS read always succeeds: the cadence loop samples Self with a real identity, so this run
-            //◇  must show at least one entry with an actual identity block and at least one actual numeric metric, or
-            //◇  the projection would falsely pass on nothing but "none"/Unavailable rows. Unknown values stay legal
-            //◇  elsewhere (a denied or unreadable field, or an entry the loop could not identify).
+            //◆ a course prerequisite for this particular real portable series, not a universal guarantee
+            //◆  that every OS read always succeeds.
+            //◇ The cadence loop samples Self with a real identity, so this run must show at least one entry with
+            //◇  an actual identity block and at least one actual numeric metric, or the projection would falsely pass
+            //◇  on nothing but "none"/Unavailable rows.
+            //◆ Unknown values stay legal elsewhere (a denied or unreadable field, or an entry the loop could not
+            //◆  identify).
             Assert.Contains(entries, line => line.Contains("identity ( pid "));
             Assert.Contains(entries, line => Regex.IsMatch(line, @"(cpu-permille|processor-time-ticks|private-bytes|io-read-bytes|io-write-bytes) -?[0-9]+"));
             //◇ the distinct prefixes keep the existing consumers honest: no own row is counted as a
