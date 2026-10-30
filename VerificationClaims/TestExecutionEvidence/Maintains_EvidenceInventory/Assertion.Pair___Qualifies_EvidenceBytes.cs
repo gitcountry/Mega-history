@@ -199,6 +199,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(2, _setup.PayloadCount(binding));
         }
 
+        // [Constraint] the stalled execution is held while the shared real authority has admitted its write and before its
+        //   head is written; the other execution's write through that same authority is still admitted and accepted.
         [Fact]
         public void TwoExecutions_ProgressIndependently_WhileOnesInventoryHeadIsStalled()
         {
@@ -207,7 +209,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             SingleExecutionWriterOffer writer = _setup.ComposeWriter();
             WriterGrant stalledGrant = _setup.Acquire(writer, stalled);
             WriterGrant otherGrant = _setup.Acquire(writer, other);
-            EvidenceInventoryOffer stalledInventory = _setup.ComposeInventory(stalled, writer.WriteTail);
+            var forwarding = new ForwardingWriteTail(writer.WriteTail);
+            EvidenceInventoryOffer stalledInventory = _setup.ComposeInventory(stalled, forwarding);
             EvidenceInventoryOffer otherInventory = _setup.ComposeInventory(other, writer.WriteTail);
             Register(stalledInventory, stalledGrant);
             Register(otherInventory, otherGrant);
@@ -215,17 +218,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             Task<AcceptAnswer> held = null;
             Exception primary = null;
-            FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_setup.Folder(stalled), "head"));
-            try
+            using (var admitted = new ManualResetEventSlim())
+            using (var release = new ManualResetEventSlim())
             {
-                held = Task.Factory.StartNew(() => stalledInventory.Intake.AcceptCandidate(Candidate(stalledGrant, CapturedImages.Jpeg(320, 200, 10), "frame-1", stalledCut), CancellationToken.None), TaskCreationOptions.LongRunning);
-                Assert.True(oplock.WaitBreak(Watchdog), "the stalled execution's write never reached its head");
-                AcceptAnswer progressed = otherInventory.Intake.AcceptCandidate(Candidate(otherGrant, CapturedImages.Jpeg(320, 200, 150), "frame-1"), CancellationToken.None);
-                Assert.Equal(AcceptStatus.Accepted, progressed.Status);
-                Assert.False(held.IsCompleted);
+                forwarding.AfterAdmit = () => { admitted.Set(); release.Wait(Watchdog); };
+                try
+                {
+                    held = Task.Factory.StartNew(() => stalledInventory.Intake.AcceptCandidate(Candidate(stalledGrant, CapturedImages.Jpeg(320, 200, 10), "frame-1", stalledCut), CancellationToken.None), TaskCreationOptions.LongRunning);
+                    Assert.True(admitted.Wait(Watchdog), "the stalled execution's write was never admitted by the real authority");
+                    AcceptAnswer progressed = otherInventory.Intake.AcceptCandidate(Candidate(otherGrant, CapturedImages.Jpeg(320, 200, 150), "frame-1"), CancellationToken.None);
+                    Assert.Equal(AcceptStatus.Accepted, progressed.Status);
+                    Assert.False(held.IsCompleted);
+                }
+                catch (Exception e) { primary = e; throw; }
+                finally { forwarding.AfterAdmit = null; HeldRelease.End(release, Watchdog, primary, held); }
             }
-            catch (Exception e) { primary = e; throw; }
-            finally { HeldRelease.End(oplock, Watchdog, primary, held); }
             Assert.Equal(AcceptStatus.Accepted, held.Result.Status);
             Assert.Single(Items(stalledInventory, stalled));
             Assert.Single(Items(otherInventory, other));

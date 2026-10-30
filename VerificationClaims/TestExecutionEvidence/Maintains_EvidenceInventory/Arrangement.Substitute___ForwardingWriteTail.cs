@@ -1,5 +1,6 @@
-// ◆ Controlled delivery over the real write authority: forwards every admission to the real tail unchanged and, after
-//   a chosen real tail has been given back, moves the logical clock.
+// ◆ Controlled delivery over the real write authority: forwards every admission to the real tail unchanged, can hold a
+//   store operation while its real tail is admitted and, after a chosen real tail has been given back, moves the
+//   logical clock.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -18,11 +19,17 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         internal Action<int> AfterGiveBack { get; set; }
 
+        // [Constraint] runs after the real BeginTail admitted, before the admitted tail reaches the store operation: a
+        //   test-owned rendezvous here holds a write whose real admission is live.
+        internal Action AfterAdmit { get; set; }
+
         public BeginTailStatus BeginTail(BeginTailRequest request, out IWriteTail tail)
         {
             IWriteTail real;
             BeginTailStatus status = _real.BeginTail(request, out real);
             tail = status == BeginTailStatus.Admitted ? new Tail(this, real) : null;
+            Action afterAdmit = AfterAdmit;
+            if (tail != null && afterAdmit != null) afterAdmit();
             return status;
         }
 
