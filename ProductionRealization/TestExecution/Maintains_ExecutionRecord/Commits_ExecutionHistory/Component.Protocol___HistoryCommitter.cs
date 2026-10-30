@@ -825,8 +825,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 bool started = false;
                 try
                 {
-                    started = _heads.Start(binding, grant, loaded.Head, probe);
-                    if (!started) return loaded;
+                    started = StartWriterHead(binding, grant, loaded.Head, probe, cut, cancellation);
+                    if (!started)
+                    {
+                        CutEnd end = End(cut, cancellation);
+                        loaded.Failure = end == CutEnd.Expired ? Common.Expired : end == CutEnd.Withdrawn ? Common.Cancelled : Common.Unavailable;
+                        return loaded;
+                    }
                     int slot = _heads.Slot(binding);
                     _writerDecisions[slot].Reset(probe, HistoryProbe.ProofBytes(grant));
                     _writerFrames[slot].Reset(binding, loaded.Head, false, 0, 0, HistoryFormat.GenesisDigest, false, false);
@@ -936,6 +941,20 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
+        // [Constraint] A byte reservation does not reserve a head slot. Only idle derived graphs may be reclaimed;
+        //   the caller keeps its own byte loan until Start succeeds or its finally returns it, under the original cut.
+        private bool StartWriterHead(ExecutionBinding binding, WriterGrant grant, HistoryHead head, HistoryDecisionProbe probe,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            while (End(cut, cancellation) == CutEnd.None)
+            {
+                if (_heads.Start(binding, grant, head, probe)) return true;
+                if (_heads.EvictOne(binding) == 0) return false;
+                ReclaimWriter();
+            }
+            return false;
+        }
+
         private static HistoryHead CandidateHead(HistoryDecisionState decision, HistoryDecisionProbe probe)
         {
             HistoryCommandLocation location = decision.FirstAuthoredLocation;
@@ -987,7 +1006,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             string proposedDigest = HistoryFormat.InspectChunks(chunks, revision, previous).TailDigest;
             if (!_unsettled.Reserve(binding, new UnsettledCommit(revision, proposedDigest, grant), HistoryProbe.ProofBytes(grant)))
                 return Common.Unavailable;
-            try { PrepareEmptyWriterCache(binding, grant, loaded); }
+            try { PrepareEmptyWriterCache(binding, grant, loaded, cut, cancellation); }
             catch { _unsettled.Take(binding); throw; }
             HistoryCommit commit;
             _gate.MarkActing(binding, true);
@@ -1029,7 +1048,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         // [Constraint] publication-derived memory is optional and separately admitted before the store acts. It
         //   contains compact metadata and this probe's candidates, never a full record. Capacity pressure drops only
         //   the cache. An uncertain-publication proof is reserved independently and cannot be evicted here.
-        private void PrepareEmptyWriterCache(ExecutionBinding binding, WriterGrant grant, Loaded loaded)
+        private void PrepareEmptyWriterCache(ExecutionBinding binding, WriterGrant grant, Loaded loaded, MonotonicCut cut, CancellationToken cancellation)
         {
             if (loaded.Decision != null) return;
             long bytes = HistoryProbe.ProofBytes(grant) + HistoryProbe.RetainedBytes(loaded.Probe);
@@ -1042,7 +1061,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             bool started = false;
             try
             {
-                started = _heads.Start(binding, grant, loaded.Head, loaded.Probe);
+                started = StartWriterHead(binding, grant, loaded.Head, loaded.Probe, cut, cancellation);
                 if (!started) return;
                 int slot = _heads.Slot(binding);
                 loaded.Decision = _writerDecisions[slot];
