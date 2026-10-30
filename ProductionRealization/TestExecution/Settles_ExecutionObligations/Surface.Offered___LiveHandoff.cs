@@ -22,9 +22,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         //   cleanup stays Owed; anything unread, and a reported or otherwise known record that cannot be found, is
         //   Unavailable, never Settled. An activation is expected when the request acknowledges it or names a reported
         //   terminal; an expected activation that is missing is Unavailable. Settled(NeverActivated) instead only with
-        //   neither expectation, when IHostObservation observes the request's exact OriginalHost Exited (an alive or
-        //   unknown host is Owed(OriginalHostNotExited); no host named is Owed) and a history read made after that
+        //   neither expectation, when IHostObservation establishes that the request's exact OriginalHost can write
+        //   nothing further, by observing it Exited or NotPresent (an alive or unknown host, a standing naming another
+        //   identity, or no host named is Owed(OriginalHostMayStillWrite)), and a history read made after that
         //   observation finds the activation definitively Absent: no freeze can still land, so nothing is owed.
+        //   NotPresent is used for that one judgement only and never as an exit, exit code, occurrence or cause.
         SettlementAnswer ReadSettlement(SettlementRequest request, CancellationToken cancellation);
     }
 }

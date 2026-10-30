@@ -45,7 +45,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Instant(time.UtcAfter) + " " + time.Shape + " " + time.Precision.Ticks.ToString(CultureInfo.InvariantCulture);
         }
 
-        private static string Instant(DateTimeOffset value)
+        // [Constraint] one stored instant in the same exact spelling the nine fields use, for a caller that prints a
+        //   recorded moment of its own; it converts nothing and reads no clock.
+        internal static string Instant(DateTimeOffset value)
         {
             long ticks = value.Ticks;
             long civil = Civil(ticks / TimeSpan.TicksPerDay - 719162), within = ticks % TimeSpan.TicksPerDay;

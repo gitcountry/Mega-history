@@ -112,6 +112,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 Reference(x, j.VerifiedOutput);
                 Failure(x, j.Failure);
                 Windows(x, j.Windows);
+                if (j.Attempts == null) { x.Add("s.attempts=null"); return; }
+                x.Add("s.attempts=" + N(j.Attempts.AttemptsOpened) + "|" + N(j.Attempts.FoundUnclosedCount) + "|" + N(j.Attempts.DeferralsBeforeFirstAttempt));
+                Attempt(x, "s.latest", j.Attempts.Latest);
+                Attempt(x, "s.lastFoundUnclosed", j.Attempts.LastFoundUnclosed);
             });
             Each(f, name + ".triggers", m.Triggers, (t, x) => Trigger(x, t));
             Policy(f, name + ".policy", m.Policy);

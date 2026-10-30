@@ -94,6 +94,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return ImmutableArray.Create(index);
         }
 
+        // [Constraint] the live view maps each JobSummary's own bounded attempt summary through unchanged, including a
+        //   null one; it reads no other source for it and never substitutes a zero summary.
         internal static ImmutableArray<SealedJob> LiveJobs(ImmutableArray<JobSummary> jobs)
         {
             int count = jobs.IsDefault ? 0 : jobs.Length;
@@ -101,7 +103,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             for (int i = 0; i < count; i++)
             {
                 JobSummary job = jobs[i];
-                sealedJobs[i] = new SealedJob(job.Job, job.Producer, job.TriggerClass, job.Disposition, job.VerifiedOutput, job.Failure, job.Windows);
+                sealedJobs[i] = new SealedJob(job.Job, job.Producer, job.TriggerClass, job.Disposition, job.VerifiedOutput, job.Failure, job.Windows, job.Attempts);
             }
             return ImmutableArray.Create(sealedJobs);
         }

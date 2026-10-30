@@ -92,7 +92,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         }
 
         // [Constraint] an execution with no record and no expected activation: while its exact host is Alive it is
-        //   Owed(OriginalHostNotExited) after one history read; an acknowledged activation that is missing is
+        //   Owed(OriginalHostMayStillWrite) after one history read; an acknowledged activation that is missing is
         //   Unavailable without observing the host. Once the host is observed Exited, the history read made after that
         //   observation decides: an activation the host wrote just before it was observed is found and judged (Owed:
         //   no terminal, recording open, no Cleanup), never settled from the earlier absence; a record still absent is
@@ -107,7 +107,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
                 SettlementAnswer alive = box.Handoff.ReadSettlement(new SettlementRequest(late, "", false, ObligationsWorld.Host(), Cut(setup)), CancellationToken.None);
                 Assert.Equal(SettlementStatus.Owed, alive.Status);
-                Assert.Equal(new[] { SettlementBlocker.OriginalHostNotExited }, alive.Blockers.ToArray());
+                Assert.Equal(new[] { SettlementBlocker.OriginalHostMayStillWrite }, alive.Blockers.ToArray());
                 Assert.Equal(new[] { "ReadExecution execution-2", "ObserveProcesses" }, setup.World.Journal);
 
                 setup.World.ClearJournal();

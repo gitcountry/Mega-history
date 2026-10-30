@@ -55,8 +55,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         // [Constraint] the predecessor's binding. Its activation is expected when ActivationAcknowledged is true or a
         //   terminal was reported; an expected activation whose record cannot be found is Unavailable, never
         //   NeverActivated. With neither expectation, the activation counts as never frozen only when a history read
-        //   made after the exact OriginalHost was observed exited finds it definitively Absent (the NeverActivated
-        //   basis). An inventory an unpinned read positively finds absent is Owed(HandoffNotBound).
+        //   made after the exact OriginalHost was established unable to write further — observed exited, or observed
+        //   NotPresent — finds it definitively Absent (the NeverActivated basis). An inventory an unpinned read
+        //   positively finds absent is Owed(HandoffNotBound).
         public ExecutionBinding Execution { get; }
         // [Constraint] a past acknowledgement of this exact predecessor's activation: true only when the fixture
         //   received that predecessor's successful ScriptActivateStatus.Activated, including a correctly translated
@@ -76,9 +77,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
     public enum SettlementStatus { Settled, Owed, Unavailable, Expired, Cancelled }
     // [Constraint] Discharged: the activated execution's live obligation is durably discharged. NeverActivated: no
     //   activation was frozen and none can be: no activation was expected (none acknowledged, no terminal reported),
-    //   the exact original host was observed exited and a later read finds the activation definitively Absent.
+    //   the exact original host was established unable to write further (observed Exited or NotPresent) and a later
+    //   read finds the activation definitively Absent.
     public enum SettlementBasis { None, Discharged, NeverActivated }
-    public enum SettlementBlocker { TerminalNotDurable, TerminalMismatch, WritersNotRetired, CleanupNotObserved, HandoffNotBound, BindingTenureActive, OriginalHostNotExited }
+    // [Constraint] OriginalHostMayStillWrite states only what is not known: it was not established that the exact
+    //   original host can no longer write. It is not a claim that the host is running.
+    public enum SettlementBlocker { TerminalNotDurable, TerminalMismatch, WritersNotRetired, CleanupNotObserved, HandoffNotBound, BindingTenureActive, OriginalHostMayStillWrite }
 
     public sealed class SettlementAnswer
     {

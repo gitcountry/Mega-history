@@ -24,10 +24,24 @@ namespace Mega.Tests.ProductGoals
     //   exchange: after bye and the actual runner exit it performs the fixed worker cleanup and final public read.
     //   The same observer and remaining step budget survive through that tail; an earlier fault still attempts safe
     //   owned cleanup, with failed prerequisites retained. Other runs have no tail.
+    // [Constraint] await-marker <owned marker path> <expected nonce> <bound milliseconds> is a generic bounded
+    //   test-owned file barrier: the script waits until that path holds exactly that nonce, so a case whose own
+    //   observer must arm something before a later step can wait for it instead of guessing a pause. It sends
+    //   nothing, reads no product state and expects no outcome; its bound is clamped to the one remaining step
+    //   budget and a timeout is a reported fault that stops the steps like any other. Every field of its two report
+    //   lines is ChildText, including the two spans, so the report reader decodes them like any other value.
+    // [Constraint] observe-clock <label> sends nothing: it flushes a driver-clock row with four ChildText fields
+    //   (label, lazily created driver domain, Stopwatch timestamp, frequency). It observes this script boundary only;
+    //   it never identifies an internal product instant or shares a clock domain with the parent.
+    // [Constraint] hold-payload <report path> <run> <test> <attempt> and interrupt-held-worker <report path> perform
+    //   this retained-video loss case's two phases (HeldPayloadWorkerInterruption owns both). hold-payload is
+    //   scripted before EndExecution and interrupt-held-worker after it; the hold is released by the second phase and
+    //   again when the run's observer is disposed, so no step, fault or report can leave a product read blocked.
     // [Constraint] Report, appended and flushed one fact per line as each becomes known, so a run ended from outside
     //   keeps every line written before: "runner <pid> <creation UTC ticks>", "handshake <text>", per make or call
     //   "answer <result>", per observe "member <pid> <creation UTC ticks or -1> <image> <command line>" and "mapped
-    //   <device path>" lines between "observe" and "observed", per kill-host its "killed" line, then "transport
+    //   <device path>" lines between "observe" and "observed", per kill-host its "killed" line, per held-payload step
+    //   its own "held-payload ..." lines, per await-marker its "await-marker matched|timeout ..." line, then "transport
     //   <reason>" when one occurred, "stderr <text>", "runner-exit <code or none>" and "drained <true|false>
     //   <members left>". Text fields are ChildText; a value that could not be read is null.
     // [Constraint] Bound: the handshake and every step share one StepsBudgetMs (each answer also at most
@@ -43,6 +57,7 @@ namespace Mega.Tests.ProductGoals
         private const int RunnerExitBoundMs = 30000;
         private const int ErrorReadBoundMs = 5000;
         private const int DrainBoundMs = 60000;
+        private const int MarkerPollMs = 50;
 
         internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath)
         {
@@ -75,6 +90,7 @@ namespace Mega.Tests.ProductGoals
                 {
                     var budget = Stopwatch.StartNew();
                     using (var nextRelease = new NextTestReleaseObservation(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add))
+                    using (var heldPayload = new HeldPayloadWorkerInterruption(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add))
                     {
                         Exception primary = null;
                         string fault = null;
@@ -92,10 +108,21 @@ namespace Mega.Tests.ProductGoals
                             if (fault == null)
                             {
                                 int id = 0;
+                                string clockDomain = null;
                                 List<SlimMember> observed = null;
                                 foreach (string step in steps)
                                 {
                                     string[] parts = step.Split(' ');
+                                    if (parts[0] == "observe-clock")
+                                    {
+                                        if (parts.Length != 2 || string.IsNullOrEmpty(ChildText.Decode(parts[1])))
+                                            throw new InvalidDataException("observe-clock needs one nonempty label");
+                                        if (clockDomain == null) clockDomain = Guid.NewGuid().ToString("N");
+                                        long stamp = Stopwatch.GetTimestamp();
+                                        report.Add("driver-clock " + parts[1] + " " + ChildText.Encode(clockDomain) + " " +
+                                            ChildText.Encode(Number(stamp)) + " " + ChildText.Encode(Number(Stopwatch.Frequency)));
+                                        continue;
+                                    }
                                     if (parts[0] == "observe")
                                     {
                                         observed = Observe(runner, report);
@@ -106,6 +133,14 @@ namespace Mega.Tests.ProductGoals
                                         int pause = int.Parse(ChildText.Decode(parts[1]), NumberStyles.None, CultureInfo.InvariantCulture);
                                         if (pause > Left(budget, int.MaxValue)) { fault = "the steps budget cannot hold a " + Number(pause) + " ms pause"; break; }
                                         System.Threading.Thread.Sleep(pause);
+                                        continue;
+                                    }
+                                    if (parts[0] == "await-marker")
+                                    {
+                                        if (parts.Length != 4) throw new InvalidDataException("await-marker needs an owned marker path, the expected nonce and a bound in milliseconds");
+                                        int markerBound = int.Parse(ChildText.Decode(parts[3]), NumberStyles.None, CultureInfo.InvariantCulture);
+                                        string barrier = AwaitMarker(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), Math.Min(markerBound, Left(budget, int.MaxValue)), report);
+                                        if (barrier != null) { fault = barrier; break; }
                                         continue;
                                     }
                                     if (parts[0] == "kill-host")
@@ -122,6 +157,18 @@ namespace Mega.Tests.ProductGoals
                                     {
                                         if (parts.Length != 3) throw new InvalidDataException("next-release-checkpoint needs a phase and owned report path");
                                         nextRelease.Checkpoint(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]));
+                                        continue;
+                                    }
+                                    if (parts[0] == "hold-payload")
+                                    {
+                                        if (parts.Length != 5) throw new InvalidDataException("hold-payload needs an owned report path and the case's run, test and attempt labels");
+                                        heldPayload.Hold(ChildText.Decode(parts[1]), ChildText.Decode(parts[2]), ChildText.Decode(parts[3]), ChildText.Decode(parts[4]));
+                                        continue;
+                                    }
+                                    if (parts[0] == "interrupt-held-worker")
+                                    {
+                                        if (parts.Length != 2) throw new InvalidDataException("interrupt-held-worker needs one owned report path");
+                                        heldPayload.Interrupt(ChildText.Decode(parts[1]));
                                         continue;
                                     }
                                     if (parts[0] == "next-release-after-runner") continue;
@@ -195,6 +242,47 @@ namespace Mega.Tests.ProductGoals
         {
             long left = StepsBudgetMs - budget.ElapsedMilliseconds;
             return (int)Math.Max(0, Math.Min(cap, left));
+        }
+
+        // [Constraint] A bounded test-owned file barrier and nothing else: it polls one marker path for the exact
+        //   expected nonce, calls no product member, decides no outcome and reads no product state. Null once the
+        //   marker holds that nonce; otherwise the refusal text, which stops the steps like any other fault. Its
+        //   caller already clamped boundMs to the run's one remaining step budget, so no poll resets or extends the
+        //   budget. Each poll opens and closes the marker, holding nothing of the caller's.
+        private static string AwaitMarker(string path, string nonce, int boundMs, ReportLines report)
+        {
+            if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(nonce)) return "await-marker needs a nonempty marker path and nonce";
+            var waited = Stopwatch.StartNew();
+            while (true)
+            {
+                string seen = ReadMarker(path);
+                if (string.Equals(seen, nonce, StringComparison.Ordinal))
+                {
+                    report.Add("await-marker matched " + ChildText.Encode(path) + " " + ChildText.Encode(Number(waited.ElapsedMilliseconds)));
+                    return null;
+                }
+                if (waited.ElapsedMilliseconds >= boundMs)
+                {
+                    report.Add("await-marker timeout " + ChildText.Encode(path) + " " + ChildText.Encode(Number(boundMs)) + " " + ChildText.Encode(seen));
+                    return "await-marker saw no expected nonce at " + path + " within " + Number(boundMs) + " ms";
+                }
+                System.Threading.Thread.Sleep(MarkerPollMs);
+            }
+        }
+
+        // [Constraint] The marker's current text, trimmed, or null while it does not exist or cannot be read yet: a
+        //   missing file or a transient sharing refusal is simply "not published yet", because only the exact nonce
+        //   ever satisfies the barrier.
+        private static string ReadMarker(string path)
+        {
+            try
+            {
+                using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream))
+                    return reader.ReadToEnd().Trim();
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
         }
 
         // [Constraint] The report file, created new and shared for reading; each line is written and flushed at once.

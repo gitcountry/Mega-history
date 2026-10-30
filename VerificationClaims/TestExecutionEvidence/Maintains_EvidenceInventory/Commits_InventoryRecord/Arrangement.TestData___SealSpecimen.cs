@@ -17,6 +17,16 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
     {
         private static ObservationTime Time(long tick) { return InventorySpecimen.Time(tick); }
 
+        // [Constraint] a nontrivial bounded summary whose every field differs: distinct counts, a latest Open attempt
+        //   with no finding, and a different last found-unclosed one whose FoundAt is present, so a codec that drops,
+        //   reorders or shares a field cannot round-trip it.
+        internal static AttemptSummary Attempts()
+        {
+            return new AttemptSummary(3, 2, 1,
+                new AttemptFact(3, "attempt-3", 4242, new DateTimeOffset(2026, 10, 27, 22, 12, 35, 396, TimeSpan.Zero), Time(71), AttemptState.Open, null),
+                new AttemptFact(2, "attempt-2", 1717, new DateTimeOffset(2026, 10, 27, 21, 1, 2, 3, TimeSpan.FromHours(2)), Time(72), AttemptState.FoundUnclosed, Time(73)));
+        }
+
         private static readonly DateTimeOffset Moment = new DateTimeOffset(2026, 10, 25, 1, 2, 3, TimeSpan.FromMinutes(330)).AddTicks(17);
 
         internal static JobRef JobRef(string jobId = "job-1") { return new JobRef("exec-1", jobId, "trig-\uDBFF", 6); }
@@ -85,8 +95,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 new ManifestEntry(null, null, null, default(ImmutableArray<ItemUse>), SealedPayload.Present, false),
                 null);
             var jobs = ImmutableArray.Create(
-                new SealedJob(JobRef(), InventorySpecimen.Producer(2), TriggerClass.EvidenceDegradation, JobDisposition.Irrecoverable, item.Item, new JobFailure("cut", 3, Time(70)), Windows()),
-                new SealedJob(null, null, TriggerClass.ContinuedFailure, JobDisposition.Pending, null, null, default(ImmutableArray<JobWindow>)),
+                new SealedJob(JobRef(), InventorySpecimen.Producer(2), TriggerClass.EvidenceDegradation, JobDisposition.Irrecoverable, item.Item, new JobFailure("cut", 3, Time(70)), Windows(), Attempts()),
+                new SealedJob(null, null, TriggerClass.ContinuedFailure, JobDisposition.Pending, null, null, default(ImmutableArray<JobWindow>), null),
                 null);
             var triggers = ImmutableArray.Create(
                 new TriggerFact("trig-1", TriggerClass.EvidenceDegradation, new TriggerSource(TriggerSourceKind.VideoJob, "job-1"), new CommandReference("exec-1", "adm-1", 7), Time(80),

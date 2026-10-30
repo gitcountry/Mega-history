@@ -69,6 +69,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 {
                     SealedJob job = slice.Jobs[i];
                     text += "job " + (job == null ? "none" : Job(job.Job) + " " + job.TriggerClass + " " + job.Disposition + " output " + Reference(job.VerifiedOutput)) + Line;
+                    text += "job-attempts " + (job == null ? "none unavailable" : Job(job.Job) + " " + Attempts(job.Attempts)) + Line;
                 }
             if (!slice.Triggers.IsDefault)
                 for (int i = 0; i < slice.Triggers.Length; i++)
@@ -98,10 +99,55 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Mega.TestExecution.Observes_HostMachine.MachineSample sample = answer.Samples[i];
                 if (sample == null) { text += "sample " + Number(fromIndex + i) + " none" + Line; continue; }
                 text += "sample " + Number(fromIndex + i) + " observed " + ObservationTimeText.Format(sample.Observed) +
-                    " cpu-permille " + (sample.CpuPercent.Disposition == Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed ? Number((long)(sample.CpuPercent.Value * 10)) : "" + sample.CpuPercent.Disposition) +
+                    " cpu-permille " + Permille(sample.CpuPercent) +
                     " memory-in-use " + Measured(sample.MemoryInUseBytes) + " memory-available " + Measured(sample.MemoryAvailableBytes) + " free-disk " + Measured(sample.FreeDiskBytes) + Line;
+                text += OwnProcesses(sample, fromIndex + i);
             }
             return text;
+        }
+
+        // [Constraint] the sample's recorded own-process resources (REQ-016) on their own prefixes, so a consumer of
+        //   the "sample " rows neither sees nor double-counts them: one own-processes row stating the recorded array
+        //   (missing when never set, else its count, so a recorded empty array is not collapsed with a missing one),
+        //   then one own-process row per entry in recorded order, qualified by sample index and ordinal. A null entry,
+        //   an unrecorded identity or scope is none, and a value that is not Observed prints its own disposition;
+        //   nothing is substituted, measured, looked up, rated or inferred here. CPU is the whole-machine share in
+        //   thousandths, the unit the machine row above states, and processor time is its own recorded ticks.
+        private static string OwnProcesses(Mega.TestExecution.Observes_HostMachine.MachineSample sample, long index)
+        {
+            if (sample.Own.IsDefault) return "own-processes " + Number(index) + " missing" + Line;
+            string text = "own-processes " + Number(index) + " count " + Number(sample.Own.Length) + Line;
+            for (int i = 0; i < sample.Own.Length; i++)
+            {
+                Mega.TestExecution.Observes_HostMachine.OwnProcessSample own = sample.Own[i];
+                text += "own-process " + Number(index) + " " + Number(i) + " " +
+                    (own == null ? "none" : "identity " + OwnIdentity(own.Process) +
+                        " cpu-permille " + Permille(own.CpuPercentOfMachine) + " processor-time-ticks " + Ticks(own.ProcessorTime) +
+                        " private-bytes " + Measured(own.PrivateBytes) + " io-read-bytes " + Measured(own.IoReadBytes) +
+                        " io-write-bytes " + Measured(own.IoWriteBytes)) + Line;
+            }
+            return text;
+        }
+
+        // [Constraint] the participant spelling this unit already uses (LifecycleFactText): the start instant as its
+        //   own ticks and offset ticks, never converted.
+        private static string OwnIdentity(Mega.TestExecution.Controls_OwnedProcesses.ProcessRef process)
+        {
+            if (process == null) return "none";
+            return "( pid " + Number(process.Pid) + " start-ticks " + Number(process.StartTime.Ticks) +
+                " start-offset-ticks " + Number(process.StartTime.Offset.Ticks) +
+                " scope " + (process.Scope == null ? "none" : FactValueText.Quote(process.Scope.ScopeId)) +
+                " scope-kind " + (process.Scope == null ? "none" : "" + process.Scope.Kind) + " )";
+        }
+
+        private static string Permille(Mega.SharedPrimitives.Derives_ObservationTiming.Measured<double> value)
+        {
+            return value.Disposition == Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed ? Number((long)(value.Value * 10)) : "" + value.Disposition;
+        }
+
+        private static string Ticks(Mega.SharedPrimitives.Derives_ObservationTiming.Measured<System.TimeSpan> value)
+        {
+            return value.Disposition == Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed ? Number(value.Value.Ticks) : "" + value.Disposition;
         }
 
         internal static string Evidence(ReviewEvidenceAnswer answer)
@@ -183,6 +229,29 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static string Job(JobRef job)
         {
             return job == null ? "none" : Text(job.ExecutionId) + "/" + Text(job.JobId) + " trigger " + Text(job.TriggerId);
+        }
+
+        // [Constraint] a distinct bounded diagnostic line, never part of the "job " grammar: the same qualified job
+        //   identity its "job " line carries, then counts, the latest attempt and the last found-unclosed one, so the
+        //   line is read on its own and no consumer infers the job from an adjacent line. A job the reading did not
+        //   name, and a null row, print none and never a made-up identity. "unavailable" is the whole summary not
+        //   being available, which is not zero attempts; an absent attempt or instant prints none.
+        private static string Attempts(AttemptSummary attempts)
+        {
+            if (attempts == null) return "unavailable";
+            return "opened " + Number(attempts.AttemptsOpened) + " found-open-count " + Number(attempts.FoundUnclosedCount) +
+                " deferrals-before-first " + Number(attempts.DeferralsBeforeFirstAttempt) +
+                " latest " + Attempt(attempts.Latest) + " last-found-open " + Attempt(attempts.LastFoundUnclosed);
+        }
+
+        // [Constraint] FoundOpen is printed as the instant a later opener found this attempt still open; it is never
+        //   an exit, a stop time or a cause, and it is unavailable except for a found-open attempt.
+        private static string Attempt(AttemptFact attempt)
+        {
+            if (attempt == null) return "none";
+            return "number " + Number(attempt.Number) + " id " + Text(attempt.AttemptId) + " pid " + Number(attempt.ProcessId) +
+                " birth " + ObservationTimeText.Instant(attempt.ProcessStart) + " " + attempt.State +
+                " opened " + ObservationTimeText.Format(attempt.Opened) + " found-open " + ObservationTimeText.Format(attempt.FoundAt);
         }
 
         private static string Series(SampleSeriesReference series)

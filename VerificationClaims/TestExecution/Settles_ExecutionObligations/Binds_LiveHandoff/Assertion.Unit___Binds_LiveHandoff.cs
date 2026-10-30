@@ -348,6 +348,43 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             }
         }
 
+        // [Constraint] an exact host observed NotPresent reaches the same required second history read, with the same
+        //   properties as the exited course: that read decides, so a still-absent activation settles NeverActivated
+        //   while an activation found there is judged ordinarily and never from the earlier absence. Nonpresence
+        //   supplies no exit code, occurrence or cause to the decision.
+        [Fact]
+        public void ReadSettlement_DecidesNeverActivated_FromTheSameSecondRead_WhenTheExactHostIsNotPresent()
+        {
+            ProcessRef host = ReleaseFacts.Host();
+            ReadExecutionResult absent = ReleaseFacts.Read(ReadExecutionStatus.Absent, ReadUnavailableReason.None);
+            _authority.Answer(BoundEpoch, TenureStanding.Ended);
+            var rows = new[]
+            {
+                new { Name = "still absent", Later = absent, Status = SettlementStatus.Settled, Basis = SettlementBasis.NeverActivated, Blockers = new SettlementBlocker[0] },
+                new { Name = "activated, then not present", Later = ReleaseFacts.Found(ReleaseFacts.Snapshot(ReleaseFacts.Activation(), null, null)), Status = SettlementStatus.Owed, Basis = SettlementBasis.None, Blockers = new[] { SettlementBlocker.TerminalNotDurable, SettlementBlocker.WritersNotRetired, SettlementBlocker.CleanupNotObserved } },
+                new { Name = "activated and discharged", Later = ReleaseFacts.Found(ReleaseFacts.Releasable()), Status = SettlementStatus.Settled, Basis = SettlementBasis.Discharged, Blockers = new SettlementBlocker[0] },
+            };
+            using (var source = new CancellationTokenSource())
+            {
+                foreach (var row in rows)
+                {
+                    var history = new ScriptedExecutionRead(absent);
+                    history.Then(row.Later);
+                    var observation = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.NotPresent));
+                    int readsBeforeObservation = -1;
+                    observation.Observing = () => readsBeforeObservation = history.Requests.Count;
+                    SettlementAnswer answer = new LiveHandoff(history, _authority, _finalization, _evidence, observation).ReadSettlement(Settle("", host), source.Token);
+
+                    Assert.True(row.Status == answer.Status && row.Basis == answer.Basis, row.Name + ": " + answer.Status + "/" + answer.Basis);
+                    Assert.True(row.Blockers.SequenceEqual(answer.Blockers), row.Name + ": " + string.Join(",", answer.Blockers));
+                    Assert.True(readsBeforeObservation == 1 && history.Requests.Count == 2, row.Name + ": " + readsBeforeObservation + " read(s) before the observation, " + history.Requests.Count + " in all");
+                    Assert.True(Unpinned(history.Requests[1]) && history.Tokens[1] == source.Token, row.Name + ": the later read was pinned or lost the token or cut");
+                    ProcessRef asked = Assert.Single(Assert.Single(observation.Requests).Processes);
+                    Assert.True(asked.Pid == host.Pid && asked.StartTime == host.StartTime, row.Name + ": observed another process");
+                }
+            }
+        }
+
         // [Constraint] an acknowledged activation is expected: missing history or activation is Unavailable and the
         //   host is never asked, while a present acknowledged record settles through its own facts (Discharged, or Owed
         //   with its blockers). A first read with no activation that holds other facts is inconsistent: Unavailable.
@@ -380,10 +417,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
         }
 
         // [Constraint] a definitively absent activation (Absent, or Found without one) settles NeverActivated only when
-        //   the exact original host (PID and start time) is observed Exited; Alive, Unknown, an unreadable reading, a
-        //   reused PID with another start time, or no named host stays Owed(OriginalHostNotExited).
+        //   the exact original host (PID and start time) is established unable to write further, by being observed
+        //   Exited or NotPresent; Alive, Unknown, an unreadable reading, a standing naming a reused PID with another
+        //   start time (whatever its state), or no named host stays Owed(OriginalHostMayStillWrite).
         [Fact]
-        public void ReadSettlement_SettlesNeverActivated_OnlyWhenTheExactOriginalHostExited()
+        public void ReadSettlement_SettlesNeverActivated_OnlyWhenTheExactOriginalHostCannotWriteFurther()
         {
             ProcessRef host = ReleaseFacts.Host();
             ProcessRef reused = new ProcessRef(host.Pid, host.StartTime.AddSeconds(30), host.Scope);
@@ -391,9 +429,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             var rows = new[]
             {
                 new { Name = "exited", Observed = ReleaseFacts.Observed(host, ProcessState.Exited), Status = SettlementStatus.Settled },
+                new { Name = "not present", Observed = ReleaseFacts.Observed(host, ProcessState.NotPresent), Status = SettlementStatus.Settled },
                 new { Name = "alive", Observed = ReleaseFacts.Observed(host, ProcessState.Alive), Status = SettlementStatus.Owed },
                 new { Name = "unknown", Observed = ReleaseFacts.Observed(host, ProcessState.Unknown), Status = SettlementStatus.Owed },
                 new { Name = "reused pid exited", Observed = ReleaseFacts.Observed(reused, ProcessState.Exited), Status = SettlementStatus.Owed },
+                new { Name = "reused pid not present", Observed = ReleaseFacts.Observed(reused, ProcessState.NotPresent), Status = SettlementStatus.Owed },
                 new { Name = "unreadable", Observed = ReleaseFacts.Observed(ReadingStatus.Unavailable), Status = SettlementStatus.Owed },
                 new { Name = "lapsed", Observed = ReleaseFacts.Observed(ReadingStatus.Expired), Status = SettlementStatus.Expired },
             };
@@ -407,13 +447,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
                     Assert.True(row.Status == answer.Status, at + ": " + answer.Status);
                     Assert.True(answer.Basis == (row.Status == SettlementStatus.Settled ? SettlementBasis.NeverActivated : SettlementBasis.None), at + " basis " + answer.Basis);
                     bool owed = row.Status == SettlementStatus.Owed;
-                    Assert.True(owed ? answer.Blockers.SequenceEqual(new[] { SettlementBlocker.OriginalHostNotExited }) : answer.Blockers.IsEmpty, at + ": " + string.Join(",", answer.Blockers));
+                    Assert.True(owed ? answer.Blockers.SequenceEqual(new[] { SettlementBlocker.OriginalHostMayStillWrite }) : answer.Blockers.IsEmpty, at + ": " + string.Join(",", answer.Blockers));
                     ProcessRef asked = Assert.Single(Assert.Single(observation.Requests).Processes);
                     Assert.True(asked.Pid == host.Pid && asked.StartTime == host.StartTime, at + " observed another process");
                 }
                 var none = new ScriptedHostObservation(ReleaseFacts.Observed(host, ProcessState.Exited));
                 SettlementAnswer unnamed = new LiveHandoff(new ScriptedExecutionRead(read), _authority, _finalization, _evidence, none).ReadSettlement(Settle("", null), CancellationToken.None);
-                Assert.True(unnamed.Status == SettlementStatus.Owed && unnamed.Blockers.SequenceEqual(new[] { SettlementBlocker.OriginalHostNotExited }), read.Status + " with no host: " + unnamed.Status);
+                Assert.True(unnamed.Status == SettlementStatus.Owed && unnamed.Blockers.SequenceEqual(new[] { SettlementBlocker.OriginalHostMayStillWrite }), read.Status + " with no host: " + unnamed.Status);
                 Assert.Empty(none.Requests);
             }
             Assert.Empty(_evidence.Requests);

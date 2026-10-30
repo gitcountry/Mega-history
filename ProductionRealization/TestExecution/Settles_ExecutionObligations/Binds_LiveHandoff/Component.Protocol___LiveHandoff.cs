@@ -46,8 +46,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
         //   activation (a revision with no activation that holds other facts is inconsistent: Unavailable). With an
         //   expected activation (ActivationAcknowledged, or a reported terminal) that is expected truth missing:
         //   Unavailable, never NeverActivated. Otherwise the exact OriginalHost (same PID and start time) must first be
-        //   observed Exited (Alive, Unknown, an unreadable observation or no host named is
-        //   Owed(OriginalHostNotExited)), and only then is history read again: that later read, made after the host can
+        //   established unable to write further, by being observed Exited or NotPresent (Alive, Unknown, a standing
+        //   naming another identity, an unreadable observation or no host named is Owed(OriginalHostMayStillWrite)),
+        //   and only then is history read again: that later read, made after the host can
         //   no longer write, decides. An absent activation there is Settled(NeverActivated); an activation found there
         //   is judged as below, never from the earlier absence; a failed, refused or inconsistent later read is
         //   Unavailable.
@@ -163,26 +164,31 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             }
         }
 
+        // [Constraint] only a standing naming this exact host (same PID and start time) counts, and only Exited or
+        //   NotPresent, which establish just one thing: that writer can write nothing further. NotPresent is not read
+        //   as an exit and contributes no code, time or cause. A host not named, Alive, Unknown, a standing naming a
+        //   different requested identity, and a reading that is not Found all stay Owed(OriginalHostMayStillWrite).
         private SettlementAnswer NeverActivated(SettlementRequest request, CancellationToken cancellation)
         {
             ProcessRef host = request.OriginalHost;
-            if (host == null) return Owed(SettlementBlocker.OriginalHostNotExited);
+            if (host == null) return Owed(SettlementBlocker.OriginalHostMayStillWrite);
             ObserveProcessesResult observed = _observation.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(host), request.Cut), cancellation);
             if (observed.Status == ReadingStatus.Expired) return Settlement(SettlementStatus.Expired, SettlementBasis.None);
             if (observed.Status == ReadingStatus.Cancelled) return Settlement(SettlementStatus.Cancelled, SettlementBasis.None);
-            if (observed.Status != ReadingStatus.Found) return Owed(SettlementBlocker.OriginalHostNotExited);
+            if (observed.Status != ReadingStatus.Found) return Owed(SettlementBlocker.OriginalHostMayStillWrite);
             ImmutableArray<ProcessStanding> standings = observed.Standings;
             for (int i = 0; i < standings.Length; i++)
             {
                 ProcessStanding standing = standings[i];
                 if (standing == null || standing.Process == null) continue;
                 if (standing.Process.Pid != host.Pid || standing.Process.StartTime != host.StartTime) continue;
-                if (standing.State == ProcessState.Exited) return AfterHostExit(request, cancellation);
+                if (standing.State == ProcessState.Exited || standing.State == ProcessState.NotPresent) return AfterOriginalHostCannotWrite(request, cancellation);
             }
-            return Owed(SettlementBlocker.OriginalHostNotExited);
+            return Owed(SettlementBlocker.OriginalHostMayStillWrite);
         }
 
-        private SettlementAnswer AfterHostExit(SettlementRequest request, CancellationToken cancellation)
+        // [Constraint] the same required second history read as before: the earlier absence decides nothing by itself.
+        private SettlementAnswer AfterOriginalHostCannotWrite(SettlementRequest request, CancellationToken cancellation)
         {
             ReadExecutionResult again = _history.ReadExecution(new ReadExecutionRequest(request.Execution, 0, "", request.Cut), cancellation);
             if (again.Status == ReadExecutionStatus.Expired) return Settlement(SettlementStatus.Expired, SettlementBasis.None);
