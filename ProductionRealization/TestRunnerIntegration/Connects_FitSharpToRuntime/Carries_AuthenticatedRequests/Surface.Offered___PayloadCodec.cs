@@ -11,8 +11,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   then exactly that tag's fields below, nothing after them. "?" marks a presence byte (0 absent, 1 present)
     //   before a nested value.
     //   1 Activate: InvocationId, ExternalReferences?(Run, Test, Attempt), DurationOverridden, Duration,
-    //     SoftMaximumOverridden, SoftMaximum, Runner?(Process), Predecessor?(Standing, InvocationId, Execution?(Binding),
-    //     ReportedTerminalIdentity, ActivationAcknowledged, Host?(Process)).
+    //     SoftMaximumOverridden, SoftMaximum, Runner?(Process), Predecessor?(Standing, InvocationId,
+    //     Execution?(Binding), ReportedTerminalIdentity, ActivationAcknowledged, Host?(Process)).
     //   2 Execute: Binding?(Binding), Line?(AuthoredId, Row, Command, Intent, WaitIntent, OperationTimeout?(TimeSpan),
     //     Target, ProtectedValue, ExpectedValues, Group, Page, OriginalFields, CollectionRowKey,
     //     ReadSelection?(Kind, KeyColumn, RowKey, Columns)). Prior channel versions are refused, never reinterpreted.
@@ -64,9 +64,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         AwaitReleaseRequest DecodeAwaitRelease(ImmutableArray<byte> payload, MonotonicCut cut);
 
         // [Constraint] The reply discriminator, a header classifier only: from the version byte and tag alone, Result
-        //   for a reply tag 129-132 and Timeout for tag 144; null for any other version or tag. It reads no field, has no
-        //   request input and certifies neither a well-formed body nor the expected answer type: the recipient must still
-        //   decode the whole payload with the strict decoder of its outstanding request's answer type (or
+        //   for a reply tag 129-132 and Timeout for tag 144; null for any other version or tag. It reads no field, has
+        //   no request input and certifies neither a well-formed body nor the expected answer type: the recipient must
+        //   still decode the whole payload with the strict decoder of its outstanding request's answer type (or
         //   DecodeTimeout), reject a malformed or wrong-tag body, and never dispatch or return a result on this
         //   classification alone.
         ReplyPayloadKind? ReplyKindOf(ImmutableArray<byte> payload);

@@ -17,12 +17,11 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
         //   MonotonicCut keeps them process-local.
         public const long UnitsPerSecond = TimeSpan.TicksPerSecond;
 
-        // [Constraint] floor(timestamp * 10^7 / timestampFrequency), computed without overflow; the conversion adds at
-        //   most one unit of error, and an observation's Precision is never finer than max(1 unit, 1 /
-        //   timestampFrequency).
-        // [Constraint] Precondition: timestampFrequency is positive (ArgumentException otherwise) and the
-        //   floor fits a long (OverflowException otherwise). The result is the exact floor for every input, a negative
-        //   timestamp included, with no intermediate overflow and no floating point.
+        // [Constraint] floor(timestamp * 10^7 / timestampFrequency): exact for every input, a negative timestamp
+        //   included, with no intermediate overflow and no floating point. The conversion adds at most one unit of
+        //   error, so an observation's Precision is never finer than max(1 unit, 1 / timestampFrequency).
+        // [Constraint] Precondition: timestampFrequency is positive (ArgumentException otherwise) and the floor fits a
+        //   long (OverflowException otherwise).
         public static long ToPersistedUnits(long timestamp, long timestampFrequency)
         {
             if (timestampFrequency <= 0) throw new ArgumentException("The timestamp frequency must be positive.", nameof(timestampFrequency));

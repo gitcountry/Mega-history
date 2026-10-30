@@ -38,8 +38,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   frame limit and exchange budget. Worker requires reconciliation/waiter budgets. Review requires its finite
     //   read budget; final wait requires output/retirement budgets and no read budget, since its request carries only
     //   its own overall --timeout-seconds and poll. Review evidence extraction additionally needs the output and
-    //   retirement budgets, which its other views leave optional. All requested budgets are
-    //   positive finite ASCII decimal milliseconds, overflow checked; no sentinel or absent-value default.
+    //   retirement budgets, which its other views leave optional. All requested budgets are positive finite ASCII
+    //   decimal milliseconds, overflow checked; no sentinel or absent-value default.
     //   The channel frame value is positive and at most 65536 bytes, agreed with the separate FitSharp producer.
     //   EvidenceSettings is a location only: missing/unreadable settings remain the policy owner's resolution result,
     //   never Entry-provided terms or a fabricated profile. No operation/deadline/evidence policy default moves here.
@@ -217,7 +217,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         // [Constraint] Read every selected resource dimension once, using the same strict existing decimal/budget
         //   grammar as deployment. No missing-value fallback; ignored groups never read their environment strings.
         //   The values are not a receiving/shipping qualification. Existing owner constructors validate their laws;
-        //   Composition checks the ER-to-EI relationship that neither owner can establish in isolation.
+        //   the ER-to-EI relationship is checked once, in ResourceProfileRefusal.
         private static RuntimeResourceProfile ReadResources(RuntimeMode mode, ref string refusal)
         {
             bool producing = mode == RuntimeMode.Live || mode == RuntimeMode.SharedWorker || mode == RuntimeMode.Recovery;

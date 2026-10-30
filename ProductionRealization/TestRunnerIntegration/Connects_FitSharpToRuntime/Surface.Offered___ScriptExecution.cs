@@ -20,7 +20,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         ScriptActivateAnswer Activate(ScriptActivateRequest request, CancellationToken cancellation);
 
         // [Constraint] ExecuteRow [REQ-024, REQ-041, REQ-022]: Translate one FitSharp row at the compatibility boundary
-        //   and preserve the runtime's distinct result in ScriptRowAnswer.Status, not only diagnostic text; no PFBN reuse.
+        //   and preserve the runtime's distinct result in ScriptRowAnswer.Status, not only diagnostic text; no PFBN
+        //   reuse.
         ScriptRowAnswer Execute(ScriptRowRequest request, CancellationToken cancellation);
 
         // [Constraint] EndScript [REQ-017, REQ-034]: Report the terminal, then confirm release; only Released opens the

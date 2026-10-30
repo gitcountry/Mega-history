@@ -1,6 +1,5 @@
-// ◆ Root-only wiring for RuntimeCommandEntry: inert routines that assemble the box
-//   offers each entry needs and return only the contracts that entry may call. No product behaviour; no Worker starts
-//   here.
+// ◆ Root-only wiring for RuntimeCommandEntry: inert routines that assemble the box offers each entry needs and return
+//   only the contracts that entry may call. No product behaviour; no Worker starts here.
 using System;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecution.Controls_LiveExecution;
@@ -21,8 +20,8 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     // [Constraint] The record owners every entry reads or writes, and the write authority they all write under. The
-    //   entry adapter builds each box's typed options from one configured data root; environment and command-line reads
-    //   belong to that adapter, not here.
+    //   Entry builds each box's typed options from one configured data root; environment and command-line reads
+    //   belong to that Entry, not here.
     public sealed class RecordOptions
     {
         public RecordOptions(SingleExecutionWriterOptions writer, ExecutionRecordOptions execution, EvidenceBytesOptions qualification, EvidenceInventoryOptions evidence, SealedReviewBundlesOptions publication)
@@ -127,24 +126,22 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   adoption runs. The entry first retires the work its root offered (the live host: Server.Retire until Retired,
     //   then Browser.Retire, joining all admitted setup/provider/profile duties even if no prior browser request
     //   succeeded, then Kick.Retire, which waits only for its own launch attempt; the shared worker: its dispatch
-    //   has returned),
-    //   then Processes.Retire, then Video.Retire and then Qualification.Retire, each again while it answers Owed
-    //   within the entry's bounded retirement budget; Owed turns into Retired once the held call returned and its
-    //   context was torn down or its activity joined. Processes.Retire closes the owned-process box's acquisitions and
-    //   joins the tail a bounded launch, adoption or independent launch answer left there (a held Create or Pin, the
-    //   settlement of its late result); it never waits for a launched or adopted process. It lets the process exit
-    //   only when every retirement it holds answered Retired. Settled retained browser leaf/reason is reported once
-    //   before exit; this operational report is not durable per-leaf history. At the budget an Owed answer is
-    //   reported (with Video's
-    //   acting job) and the process stays alive: a held native call keeps the host, and in the live host that codec
-    //   answers Busy to the next test's work, so that acceptance stays Pending or Uncertain. The caller's Unfinished
-    //   or Busy, the native tail (Owed), the actual Retired and the scratch cleanup duty remain separate facts; no
-    //   finite native completion is promised. The read roots (offline review, final wait) and the operator recovery
-    //   root reach no qualifying or encoding operation: their QB and EV are constructed inertly and never create a
-    //   native context. The read roots hold no native box retirement; operator-output I/O has its separate owned exit.
-    //   The operator recovery entry holds only its kick's
-    //   launch attempt and that launch's acquisition tail: it retires KickRetirement and then Processes within its
-    //   own bound and reports Owed at that bound like any native tail. Each owner invocation is a separate attempt:
+    //   has returned), then Processes.Retire, then Video.Retire and then Qualification.Retire, each again while it
+    //   answers Owed within the entry's bounded retirement budget; Owed turns into Retired once the held call returned
+    //   and its context was torn down or its activity joined. Processes.Retire closes the owned-process box's
+    //   acquisitions and joins the tail a bounded launch, adoption or independent launch answer left there (a held
+    //   Create or Pin, the settlement of its late result); it never waits for a launched or adopted process. It lets
+    //   the process exit only when every retirement it holds answered Retired. Settled retained browser leaf/reason is
+    //   reported once before exit; this operational report is not durable per-leaf history. At the budget an Owed
+    //   answer is reported (with Video's acting job) and the process stays alive: a held native call keeps the host,
+    //   and in the live host that codec answers Busy to the next test's work, so that acceptance stays Pending or
+    //   Uncertain. The caller's Unfinished or Busy, the native tail (Owed), the actual Retired and the scratch cleanup
+    //   duty remain separate facts; no finite native completion is promised. The read roots (offline review, final
+    //   wait) and the operator recovery root reach no qualifying or encoding operation: their QB and EV are
+    //   constructed inertly and never create a native context. The read roots hold no native box retirement;
+    //   operator-output I/O has its separate owned exit. The operator recovery entry holds only its kick's launch
+    //   attempt and that launch's acquisition tail: it retires KickRetirement and then Processes within its own bound
+    //   and reports Owed at that bound like any native tail. Each owner invocation is a separate attempt:
     //   Server receives the configured duration unchanged; cut-taking ports receive their own original attempt cut.
     //   There is no aggregate remaining-budget restamp or finite total physical-exit deadline.
     public static class RuntimeHostComposition

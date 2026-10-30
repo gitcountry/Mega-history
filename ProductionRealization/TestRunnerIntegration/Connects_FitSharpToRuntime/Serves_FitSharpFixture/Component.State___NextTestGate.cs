@@ -20,13 +20,13 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   binding, by whichever path, and is kept only while the same invocation is refined from its invocation id to
     //   its binding (CloseFor), so an earlier execution's true never carries into a new one. False means unknown,
     //   never that activation did not happen.
-    // [Constraint] Lost-activation hold: a second fact beside the held predecessor. It records the invocation whose first
-    //   Activate reply was lost or unknown while an older predecessor was held, so that a newer invocation may have
-    //   started that no answer ever named. The older predecessor is neither replaced nor discharged by it, and the gate
-    //   is not opened or closed by it. It is cleared only when a later Activate for that same invocation id has an
-    //   answer that names its binding (CloseFor): nothing else clears it, not the older predecessor's release, not
-    //   time and not another invocation. Until then the fixture refuses every other invocation's activation. If that
-    //   outcome cannot be learned with the supported operations, the runner process stays blocked.
+    // [Constraint] Lost-activation hold: a second fact beside the held predecessor. It records the invocation whose
+    //   first Activate reply was lost or unknown while an older predecessor was held, so that a newer invocation may
+    //   have started that no answer ever named. The older predecessor is neither replaced nor discharged by it, and the
+    //   gate is not opened or closed by it. It is cleared only when a later Activate for that same invocation id has an
+    //   answer that names its binding (CloseFor): nothing else clears it, not the older predecessor's release, not time
+    //   and not another invocation. Until then the fixture refuses every other invocation's activation. If that outcome
+    //   cannot be learned with the supported operations, the runner process stays blocked.
     // [Constraint] State: every member reads or changes the held predecessor under this gate's own short lock and
     //   calls nothing. Two bindings are the same execution when their storage root identities match exactly, their
     //   execution ids match ignoring ASCII letter case (ExecutionBinding's rule) and their activation ids match

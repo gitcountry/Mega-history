@@ -17,72 +17,73 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   request.Bootstrap, cut), then channel.Connect(the actual returned Binding, same cut). Only Connected answers
     //   Started; otherwise Close under that cut, preserve the known Host and primary failed/expired answer, and observe
     //   launch.Retire without killing a published host. Partial connection stays the transport's owned work. No binding
-    //   is guessed from script identity. The Started launch answer's Host and Runner (the runner's exact Self the launch
-    //   read and encoded into the host's arguments) are kept as this fixture's launch facts; nothing else supplies them.
+    //   is guessed from script identity. The Started launch answer's Host and Runner (the runner's exact Self the
+    //   launch read and encoded into the host's arguments) are kept as this fixture's launch facts; nothing else
+    //   supplies them.
     // [Constraint] Protocol: Activate: NextTestGate.TryCloseForInvocation(invocation id, the host StartOwnedRuntime
     //   launched) before the first Activate frame (a gate already closed for an earlier execution stays as it is and is
     //   named in this request). A runtime answer of Uncertain, Unavailable or Expired is re-asked with the same
-    //   invocation id and request within this activation's budget, each re-ask after one IRetryPause interval and
-    //   only while the cut holds and the caller has not withdrawn (both read before every ask; a withdrawal answers
+    //   invocation id and request within this activation's budget, each re-ask after one IRetryPause interval and only
+    //   while the cut holds and the caller has not withdrawn (both read before every ask; a withdrawal answers
     //   Cancelled); the runtime resumes its held startup. A lost or unknown reply (the client's Expired, Cancelled or
     //   Disconnected, an Undelivered reply or a malformed answer) is never re-asked. An answer that names a binding
-    //   refines the gate (CloseFor), except a PredecessorUnsettled answer: it never refines or replaces the gate, whatever
-    //   binding it carries, so the earlier, unsettled predecessor stays held (a binding it names for this invocation's
-    //   own retry was already put into the gate by the answer that first named it) and the exit below takes the
-    //   no-binding course. Only Activated or Existing lets setup or test activity begin; every other outcome
+    //   refines the gate (CloseFor), except a PredecessorUnsettled answer: it never refines or replaces the gate,
+    //   whatever binding it carries, so the earlier, unsettled predecessor stays held (a binding it names for this
+    //   invocation's own retry was already put into the gate by the answer that first named it) and the exit below
+    //   takes the no-binding course. Only Activated or Existing lets setup or test activity begin; every other outcome
     //   fails the test visibly, and cleanup never turns it into a successful activation. Activate is asked once per
     //   fixture: a later Activate answers Failed and does nothing else, so an activation that succeeded is never
     //   retired because a duplicate was refused.
     // [Constraint] Protocol: Lost-activation hold (REQ-017). An Activate for which a frame was sent, no answer named a
-    //   binding, and an older predecessor was held when it began, and whose last exchange was not a decoded answer
-    //   (a lost or unknown reply, an Undelivered reply, a malformed answer, a Timeout reply, or an activated answer
-    //   naming nothing, which is no valid answer) leaves that older predecessor held and records the invocation in NextTestGate: a newer
-    //   invocation may have started that no answer named. A lost re-ask after a decoded Uncertain, Unavailable or
-    //   Expired answer without a binding is such a last exchange and records. While it is recorded, any other
-    //   invocation's Activate sends no Activate frame and answers PredecessorUnsettled naming the lost reply; the
-    //   bounded cleanup of the unknown activation (Retire frame, Close, launch Retire) and of the refused fixture
-    //   still run. A known PredecessorUnsettled, any decoded Refused, Failed or Cancelled answer, a decoded Uncertain,
-    //   Unavailable or Expired answer without a binding that lasts until the budget ends or a withdrawal (the runtime
-    //   answers those before any acquisition began), a reply refused before dispatch (OverBound, even on a re-ask
-    //   after such a decoded answer), a local refusal and an activation that began on an open gate record nothing,
-    //   and a known successful activation with its real release advances as usual. Recovery limit: the record is
-    //   cleared only by a later Activate for that same invocation id whose answer names its binding; the older
-    //   predecessor's release, time and other invocations do not clear it. If that outcome cannot be learned with the
-    //   supported operations, the runner process stays blocked: there is no automatic recovery within the runner.
+    //   binding, and an older predecessor was held when it began, and whose last exchange was not a decoded answer (a
+    //   lost or unknown reply, an Undelivered reply, a malformed answer, a Timeout reply, or an activated answer naming
+    //   nothing, which is no valid answer) leaves that older predecessor held and records the invocation in
+    //   NextTestGate: a newer invocation may have started that no answer named. A lost re-ask after a decoded
+    //   Uncertain, Unavailable or Expired answer without a binding is such a last exchange and records. While it is
+    //   recorded, any other invocation's Activate sends no Activate frame and answers PredecessorUnsettled naming the
+    //   lost reply; the bounded cleanup of the unknown activation (Retire frame, Close, launch Retire) and of the
+    //   refused fixture still run. A known PredecessorUnsettled, any decoded Refused, Failed or Cancelled answer, a
+    //   decoded Uncertain, Unavailable or Expired answer without a binding that lasts until the budget ends or a
+    //   withdrawal (the runtime answers those before any acquisition began), a reply refused before dispatch
+    //   (OverBound, even on a re-ask after such a decoded answer), a local refusal and an activation that began on an
+    //   open gate record nothing, and a known successful activation with its real release advances as usual. Recovery
+    //   limit: the record is cleared only by a later Activate for that same invocation id whose answer names its
+    //   binding; the older predecessor's release, time and other invocations do not clear it. If that outcome cannot be
+    //   learned with the supported operations, the runner process stays blocked: there is no automatic recovery within
+    //   the runner.
     // [Constraint] Protocol: the Activate frame's fields. Runner is the Started launch answer's Runner, never read
     //   again or replaced. DurationOverride and SoftMaximumOverride: null is not overridden; otherwise one or more
-    //   invariant decimal digits (whole seconds for the duration, a count for the soft maximum), parsed here and
-    //   never clamped (the runtime judges the range). Any other text answers Failed naming the field before the gate
-    //   changes or any Activate or End frame is sent, and so does a payload that cannot be encoded within the frame
-    //   bound; the startup-failure exit then runs. An Undelivered reply or a malformed answer keeps the activation unknown: it
+    //   invariant decimal digits (whole seconds for the duration, a count for the soft maximum), parsed here and never
+    //   clamped (the runtime judges the range). Any other text answers Failed naming the field before the gate changes
+    //   or any Activate or End frame is sent, and so does a payload that cannot be encoded within the frame bound; the
+    //   startup-failure exit then runs. An Undelivered reply or a malformed answer keeps the activation unknown: it
     //   answers Failed, is never retried and never acknowledged, and the gate stays closed (by invocation id unless an
-    //   earlier answer named the binding). A reply refused before dispatch
-    //   (OverBound) answers Failed. A Timeout reply (the execution deadline answered first) answers Failed. A runtime
-    //   Refused answers Refused and names its RefusalExplanation in the message.
+    //   earlier answer named the binding). A reply refused before dispatch (OverBound) answers Failed. A Timeout reply
+    //   (the execution deadline answered first) answers Failed. A runtime Refused answers Refused and names its
+    //   RefusalExplanation in the message.
     // [Constraint] Protocol: Activation acknowledgement, the producer rule. Each Activate frame names the predecessor
     //   as the gate held it before this fixture's TryCloseForInvocation: Standing None with ActivationAcknowledged
     //   false when the gate was open (never this fixture's own invocation), otherwise the earlier predecessor it held,
-    //   with its latch unchanged, true or false. When this fixture answers
-    //   ScriptActivateStatus.Activated for its exact invocation (the runtime answered Activated or Existing naming the
-    //   binding, including a successful retry after Uncertain, Unavailable, Expired or a lost reply), it calls
-    //   NextTestGate.RecordActivationAcknowledged(that binding) before answering. A binding learned from Failed,
-    //   Refused, Uncertain, Expired or the startup-failure delivery exit is never acknowledgement, and no other path
-    //   sets it.
+    //   with its latch unchanged, true or false. When this fixture answers ScriptActivateStatus.Activated for its exact
+    //   invocation (the runtime answered Activated or Existing naming the binding, including a successful retry after
+    //   Uncertain, Unavailable, Expired or a lost reply), it calls NextTestGate.RecordActivationAcknowledged(that
+    //   binding) before answering. A binding learned from Failed, Refused, Uncertain, Expired or the startup-failure
+    //   delivery exit is never acknowledgement, and no other path sets it.
     // [Constraint] Protocol: Startup-failure delivery exit. It runs after the first Activate of a fixture whose
     //   StartOwnedRuntime answered Started whenever that Activate does not answer Activated (Failed, including a
     //   malformed override or a payload that cannot be encoded, Refused, Expired, Cancelled, Disconnected or
-    //   PredecessorUnsettled), so a failed first activation never leaves the connection and host owned. When an
-    //   answer named a binding, one bounded exit runs within ReleaseBudget over this fixture's
-    //   own channel (IChannelClient.Send): the same end course as EndExecution (End once, then AwaitRelease, asked
-    //   again only after a decoded Owed). Released opens the gate for that exact binding (OpenAfterRelease); the test
-    //   still fails. Any other exit, or the budget's end: a Retire frame
-    //   (ChannelFrameKind.Retire) tells the runtime the runner will not ask for release (the runtime records the
-    //   channel loss, so delivery becomes Undeliverable and its own ending proceeds), and the gate stays closed. With
-    //   no answer that named a binding (the channel failed first, the reply was Undelivered, or the activation was
-    //   refused locally before any frame), or when the answer was PredecessorUnsettled whatever it carried, only the Retire frame is attempted and the gate stays as it was (closed by
-    //   invocation id once the Activate frame was reachable, untouched by a local refusal). This fixture never kills,
-    //   stops or relaunches the host; it holds only Start (IRuntimeLaunch) and Send (IChannelClient), and the host
-    //   settles and exits through its own lifecycle. A predecessor the runtime can never settle remains the
+    //   PredecessorUnsettled), so a failed first activation never leaves the connection and host owned. When an answer
+    //   named a binding, one bounded exit runs within ReleaseBudget over this fixture's own channel
+    //   (IChannelClient.Send): the same end course as EndExecution (End once, then AwaitRelease, asked again only after
+    //   a decoded Owed). Released opens the gate for that exact binding (OpenAfterRelease); the test still fails. Any
+    //   other exit, or the budget's end: a Retire frame (ChannelFrameKind.Retire) tells the runtime the runner will not
+    //   ask for release (the runtime records the channel loss, so delivery becomes Undeliverable and its own ending
+    //   proceeds), and the gate stays closed. With no answer that named a binding (the channel failed first, the reply
+    //   was Undelivered, or the activation was refused locally before any frame), or when the answer was
+    //   PredecessorUnsettled whatever it carried, only the Retire frame is attempted and the gate stays as it was
+    //   (closed by invocation id once the Activate frame was reachable, untouched by a local refusal). This fixture
+    //   never kills, stops or relaunches the host; it holds only Start (IRuntimeLaunch) and Send (IChannelClient), and
+    //   the host settles and exits through its own lifecycle. A predecessor the runtime can never settle remains the
     //   operator's exact recovery (design 6.8, section 14).
     // [Constraint] Protocol: Execute, after Activated: FitSharpVocabulary.Refusal, then Translate, one Execute frame
     //   (the frame's own id) within the row's budget, and FitSharpVocabulary.Answer of the strictly decoded LineAnswer.

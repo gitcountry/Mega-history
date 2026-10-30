@@ -11,11 +11,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   repair/create roots or search PATH. Read-only DataRoot is a logical identity, not a required live source
         //   directory; PublicationRoot is physical, with PublicationRootBudget.MaxLength admission only for producing
         //   modes (Live, SharedWorker, Recovery). Read-only modes retain ordinary physical admission without a staging
-        //   budget. CLI output destinations are not received here: CreateNew owns
-        //   their admission. EvidenceSettings is a location, not a preflight policy-resolution gate. Accepted carries
-        //   normalized configuration only on Valid; refusal names a setting, not its private value. Queries are
-        //   synchronous and closed on return; an admitted storage query may overrun its cut under A32, then the final
-        //   elapsed-before-withdrawal status is returned, never an invented bounded native stop.
+        //   budget. CLI output destinations are not received here: CreateNew owns their admission. EvidenceSettings is
+        //   a location, not a preflight policy-resolution gate. Accepted carries normalized configuration only on
+        //   Valid; refusal names a setting, not its private value. Queries are synchronous and closed on return; an
+        //   admitted storage query may overrun its cut under A32, then the final elapsed-before-withdrawal status is
+        //   returned, never an invented bounded native stop.
         StartupPathAnswer Validate(RuntimeMode mode, RuntimeDeployment requested, MonotonicCut cut, CancellationToken cancellation);
     }
 

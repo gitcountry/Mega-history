@@ -21,8 +21,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
     //   Expired and any other end Cancelled when the caller's token was cancelled, otherwise Disconnected; a read that
     //   met an over-bound frame, or an undecodable reply (a host-forbidden or undeclared tag included), answers
     //   Disconnected and ends later Sends: the request may have been dispatched, so it is never Busy and never safe to
-    //   replay.
-    //   A Retire frame is one-way (IChannelClient.Send): it is written and never read for; a completed write
+    //   replay. A Retire frame is one-way (IChannelClient.Send): it is written and never read for; a completed write
     //   answers Disconnected and, like any Retire write, ends later Sends.
     internal sealed class RuntimeChannelClient : IChannelClient
     {

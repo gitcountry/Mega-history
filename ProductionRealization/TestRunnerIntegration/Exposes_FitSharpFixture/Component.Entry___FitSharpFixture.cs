@@ -215,11 +215,11 @@ namespace Mega.Automation.RunnerIntegration
         //   given (empty stays empty); the ExternalReferences are Run runnerIdentity, Test scriptIdentity, Attempt
         //   requestIdentity, each an empty value absent (null) and non-empty text kept exactly. They are caller labels
         //   only (REQ-001): never the runner's process identity, writer authority, idempotency or an aggregated
-        //   execution.
-        //   No request field carries meaningFingerprint, requiredEvidenceSchema, evidenceCapabilityFingerprint or
-        //   decisionProvenance: a non-empty value is refused before launch, naming the parameter but never its value;
-        //   none is dropped or folded into another field. This development mapping leaves company callers that pass
-        //   them uncommissioned. SoftMaximumOverride has no pinned parameter and is always absent.
+        //   execution. No request field carries meaningFingerprint, requiredEvidenceSchema,
+        //   evidenceCapabilityFingerprint or decisionProvenance: a non-empty value is refused before launch, naming the
+        //   parameter but never its value; none is dropped or folded into another field. This development mapping
+        //   leaves company callers that pass them uncommissioned. SoftMaximumOverride has no pinned parameter and is
+        //   always absent.
         private static BeginTerms Terms(string requestIdentity, string meaningFingerprint, string scriptInvocationIdentity, string runnerIdentity, string scriptIdentity, string requiredEvidenceSchema, string evidenceCapabilityFingerprint, string decisionProvenance)
         {
             if (!string.IsNullOrEmpty(meaningFingerprint)) return BeginTerms.Refused("no contract carries meaningFingerprint");

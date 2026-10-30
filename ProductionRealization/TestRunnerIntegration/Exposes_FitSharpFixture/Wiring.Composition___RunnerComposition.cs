@@ -1,5 +1,5 @@
-// ◆ The stock FitSharp entry's runner-process composition, behind the pinned public fixture
-//   (Component.Entry___FitSharpFixture). Inert: it builds from options the entry already acquired.
+// ◆ The stock FitSharp entry's runner-process composition, behind the pinned public fixture. Inert: it builds from
+//   options the entry already acquired.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;

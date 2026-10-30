@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Launches_PrivateRuntimeHost (box Connects_FitSharpToRuntime): inert wiring of its own
-//   components and Adapters.
+// ◆ Inert construction of the private runtime host launch.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 
@@ -9,7 +8,6 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_Private
     //   new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the private host launch.
         public static IRuntimeLaunch Create(IOwnedProcessControl processes, IOwnedProcessRead read, string hostImage, TimeProvider time)
         {
             return new PrivateHostLaunch(processes, read, hostImage, time);

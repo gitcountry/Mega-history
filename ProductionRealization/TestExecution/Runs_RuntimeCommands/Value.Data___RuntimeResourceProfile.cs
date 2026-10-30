@@ -1,4 +1,5 @@
-// ◆ One selected root's closed resource inputs, resolved explicitly before root construction; no capabilities or defaults.
+// ◆ One selected root's closed resource inputs, resolved explicitly before root construction; no capabilities or
+//   defaults.
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;

@@ -1,5 +1,4 @@
-// ◆ The fixture entry's port to the platform's cryptographic random source for per-launch secrets, as StartupPaths
-//   is Runs_RuntimeCommands' port for its startup input.
+// ◆ The fixture entry's port to the platform's cryptographic random source for per-launch secrets.
 namespace Mega.Automation.RunnerIntegration
 {
     internal interface ILaunchSecrets

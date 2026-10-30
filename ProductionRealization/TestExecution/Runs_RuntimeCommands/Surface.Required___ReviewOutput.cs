@@ -6,9 +6,9 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     // [Constraint] Preserve ReviewText's text grammar or FORMAT-JSON-V1. One synchronous document at a time, with
-    //   fixed encoding buffers. Begin(null,null)
-    //   measures the exact encoding; repeating the same typed writes with that length/digest owns one fresh stage.
-    //   Complete qualifies the full stage before Publish attempts stdout. Abandon reclaims only that owned stage.
+    //   fixed encoding buffers. Begin(null,null) measures the exact encoding; repeating the same typed writes with
+    //   that length/digest owns one fresh stage. Complete qualifies the full stage before Publish attempts stdout.
+    //   Abandon reclaims only that owned stage.
     //   After OutputAttempted, failure permits no second document. No background activity or retrieval callbacks.
     //   Entry owns page acquisition/order/presence under the original source and cut; these operations only encode
     //   the actual typed values. Cuts/input digests keep their declared disclosure exclusions.

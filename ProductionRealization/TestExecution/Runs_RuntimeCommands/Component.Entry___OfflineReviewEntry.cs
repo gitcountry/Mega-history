@@ -13,15 +13,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     internal static partial class RuntimeCommandEntry
     {
         // [Constraint] --mega-review VIEW uses CreateOfflineReview only. Every read gets its configured fresh cut;
-        //   The reading clock never supplies a stored capture-time bound. No qualification/video encoding/recovery runs.
-        //   Binding views require --execution EXECUTION ACTIVATION, preserving complete logical identity. Exit 0 is
-        //   an observed successful read/output, 1 its completed non-success status, 2 invalid startup/input/output;
+        //   the reading clock never supplies a stored capture-time bound. No qualification/video encoding/recovery
+        //   runs. Binding views require --execution EXECUTION ACTIVATION, preserving complete logical identity. Exit 0
+        //   is an observed successful read/output, 1 its completed non-success status, 2 invalid startup/input/output;
         //   always disclose typed status/readiness/Partial/Final/UnknownExcluded and the actual applied selection.
         // [Constraint] locate: --execution ID and --run R/--test T/--attempt A are optional conjunctions in
-        //   ExecutionSelector(ExecutionId, ExternalReferences(Run, Test, Attempt)).
-        //   Absent predicates constrain nothing.
-        //   Require --max-items N (1..20) and --max-bytes N (>0 Int64). First page has null Continuation. A resumed
-        //   page requires --after-key KEY --from-start BOOL --clean-so-far BOOL from the exact prior returned
+        //   ExecutionSelector(ExecutionId, ExternalReferences(Run, Test, Attempt)). Absent predicates constrain
+        //   nothing. Require --max-items N (1..20) and --max-bytes N (>0 Int64). First page has null Continuation. A
+        //   resumed page requires --after-key KEY --from-start BOOL --clean-so-far BOOL from the exact prior returned
         //   CatalogContinuation; Root/Selector/MaxItems/MaxBytes repeat the request, never inferred as clean from an
         //   empty or filtered page. Emit the entire returned continuation, TraversalComplete and typed status.
         // [Constraint] overview: only the binding; OpenReview returns overview/live summary/readiness, never rows.
@@ -50,7 +49,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   shape check as OperatorEntry's report, and every EXECUTION is a valid ExecutionId, both before any read.
         // [Constraint] A Partial locate is a completed non-success (1); a read that throws is reported and is 1.
         // [Constraint] --format text|json is nonrepeatable; omitted keeps the original text. FORMAT-JSON-V1 encodes
-        //   the same actual request/answer, one bounded page/object/line. Input refusals remain exit2, never data.
+        //   the same actual request/answer, one bounded page/object/line. Input refusals remain exit 2, never data.
         //   Entry never follows the catalog/review result's continuation. It completes the original nested fields
         //   through qualified Coverage/FailureItems/ItemUses pages under the same source, parent and original cut.
         //   It infers no external verdict and interprets no generic diagnostic message.
@@ -432,7 +431,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                                     if (answer.ItemSource == null) throw new System.IO.InvalidDataException("index has no original source");
                                     page = review.Review.ReadItemUses(new ReadReviewItemUsesRequest(request.Binding,
                                         answer.ItemSource, entry.Item, 0, 1, maxPayloadBytes, request.Cut), CancellationToken.None);
-                                    // [Constraint] V1 can encode a qualified array or Missing; Unknown has no lossless representation.
+                                    // [Constraint] V1 can encode a qualified array or Missing; Unknown has no lossless
+                                    //   representation.
                                     if (page == null || page.Status != ReviewItemUsesStatus.Page && page.Status != ReviewItemUsesStatus.Missing)
                                         throw new System.IO.InvalidDataException("item uses were not qualified");
                                 }

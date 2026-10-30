@@ -73,7 +73,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
         }
 
-        // [Constraint] 2 for a well-formed surrogate pair starting at i, else 1.
         private static int Units(string text, int i)
         {
             char c = text[i];

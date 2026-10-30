@@ -21,8 +21,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   Numbers are signed invariant decimals; TimeSpan values are Int64 ticks; an unmeasured duration is none.
     internal static class FactValueText
     {
-        // [Constraint] Current nonflags Mega enum spellings have at most26 characters (the two longest are
-        //   InterruptionOrBoundaryLoss and TerminalFailedOrIncomplete); undefined integral values need at most20.
+        // [Constraint] Current nonflags Mega enum spellings have at most 26 characters (the two longest are
+        //   InterruptionOrBoundaryLoss and TerminalFailedOrIncomplete); undefined integral values need at most 20.
         //   This is a source grammar bound, not a deployment capacity; new enum spellings must preserve its proof.
         internal const int MaximumEnumCharacters = 26;
 
@@ -118,9 +118,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal static long SessionPeakBytes(ObservedSession value)
         { return value == null ? 0 : checked(QuotePeakBytes(value.SessionId) + TextBytes(20) + TextBytes(SessionCharacters(value)) + ArrayBytes(5)); }
 
-        // [Constraint] Instant's nine fixed-width fields total33 characters; Digits can hold its numeric text,
-        //   zero padding and joined field. The final17 operands include one sign-character string. Format has
-        //   nine fields/17 operands:3 signed Int64s,2 instants,2 bounded enums,boolean and the supplied domain.
+        // [Constraint] Instant's nine fixed-width fields total 33 characters; Digits can hold its numeric text,
+        //   zero padding and joined field. The final 17 operands include one sign-character string. Format has
+        //   nine fields/17 operands: 3 signed Int64s, 2 instants, 2 bounded enums, a boolean and the supplied domain.
         internal static long InstantPeakBytes
         { get { return checked(3 * (TextBytes(4) + 7 * TextBytes(2) + TextBytes(7)) + TextBytes(33) + ArrayBytes(17) + TextBytes(1)); } }
         internal static long TimeCharacters(ObservationTime time, string domain)
@@ -148,8 +148,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return length;
         }
 
-        // [Constraint] Existing logical charge convention:32-byte array/string carriers,8-byte rounding. This is
-        //   the scalar's char[] plus string peak only; source DTOs, composite arrays and writer/stage remain additional.
+        // [Constraint] Existing logical charge convention: 32-byte array/string carriers, 8-byte rounding. This is
+        //   the scalar's char[] plus string peak only; source DTOs, composite arrays and writer/stage remain
+        //   additional.
         internal static long QuotePeakBytes(string value)
         {
             if (value == null) return 0;
