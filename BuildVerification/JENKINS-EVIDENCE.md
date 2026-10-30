@@ -21,6 +21,33 @@ nuspecs/identities/hashes in the transfer receipt. A Mega Entry's resolved folde
 is not automatically this standalone profile: it may select Bcl9 via its own
 binding policy. Unexpected assets fail closed.
 
+Exact sources: copy each file unchanged from the NuGet package cache
+(`%USERPROFILE%\.nuget\packages\<id>\<version>\lib\<tfm>\`) into one folder,
+and the old Unsafe into its `compatibility\` subfolder. The pinned hashes in
+the script are the authority; these package paths reproduce them.
+
+| Package/version | lib folder | File |
+| --- | --- | --- |
+| system.text.json 8.0.5 | net462 | System.Text.Json.dll |
+| system.text.encodings.web 8.0.0 | net462 | System.Text.Encodings.Web.dll |
+| microsoft.bcl.asyncinterfaces 8.0.0 | net462 | Microsoft.Bcl.AsyncInterfaces.dll |
+| system.memory 4.5.5 | net461 | System.Memory.dll |
+| system.buffers 4.5.1 | net461 | System.Buffers.dll |
+| system.threading.tasks.extensions 4.5.4 | net461 | System.Threading.Tasks.Extensions.dll |
+| system.numerics.vectors 4.5.0 | net46 | System.Numerics.Vectors.dll |
+| system.runtime.compilerservices.unsafe 6.0.0 | net461 | System.Runtime.CompilerServices.Unsafe.dll |
+| system.runtime.compilerservices.unsafe 4.5.3 | net461 | `compatibility\System.Runtime.CompilerServices.Unsafe.dll` |
+
+## Inputs: course producer only
+
+The input manifest is produced only by the Jenkins course arrangement
+(`VerificationClaims/ProductGoals/Arrangement.Setup___JenkinsCourse.cs`). It
+records each occurrence's public review reads, qualified exports and process
+facts. An ordinary `Invoke-Acceptance` run (receipt, TRX) is not an input and
+yields no facts, index or Compare. Its per-test data is `receipt.json`
+`results` (outcome, TRX duration, printed data/publication roots) and the
+retained roots under its `tempRoot`, read with `--mega-review`.
+
 ## Commands and results
 
 Run a fresh child `powershell.exe -NoProfile -ExecutionPolicy Bypass -File` with

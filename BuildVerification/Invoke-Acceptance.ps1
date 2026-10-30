@@ -201,7 +201,7 @@ if (-not $failures.Count) {
 }
 
 # 4. The result: exactly the expected identities, all Passed, from this run's own fresh file.
-$executed = @(); $notPassed = @()
+$executed = @(); $notPassed = @(); $results = @()
 if ($launch -and -not $launch.TimedOut) {
   if (-not (Test-Path $trx)) { $failures.Add('no result file from this run') }
   elseif ((Get-Item $trx).LastWriteTimeUtc -lt $started) { $failures.Add('result file older than this run') }
@@ -210,6 +210,9 @@ if ($launch -and -not $launch.TimedOut) {
     $ns = New-Object Xml.XmlNamespaceManager($doc.NameTable); $ns.AddNamespace('t', $doc.DocumentElement.NamespaceURI)
     foreach ($r in $doc.SelectNodes('//t:UnitTestResult', $ns)) {
       $executed += $r.testName
+      $out = $r.SelectSingleNode('.//t:StdOut', $ns)
+      $printed = if ($out) { @($out.InnerText -split "\r?\n" | Where-Object { $_ -match '^\s*MEGA_(DATA|PUBLICATION)_ROOT=' } | ForEach-Object { $_.Trim() } | Select-Object -Unique) } else { @() }
+      $results += [ordered]@{ id = $r.testName; outcome = $r.outcome; duration = $r.duration; trxExecutionId = $r.executionId; printedRoots = @($printed) }
       if ($r.outcome -ne 'Passed') {
         $message = $r.SelectSingleNode('.//t:Message', $ns)
         $text = if ($message) { $message.InnerText } else { '' }
@@ -248,6 +251,10 @@ $receipt = [ordered]@{
   inputs = $before
   parallel = [bool]$Parallel
   windows = if ($windows) { @($windows.Keys | Sort-Object | ForEach-Object { [ordered]@{ assembly = $_; start = $windows[$_][0].ToString('o'); end = $windows[$_][1].ToString('o') } }) } else { @() }
+  # [Constraint] TRX gives each result an equal start and end; duration is the only per-test timing. A test-owned
+  #   root is located only as its test printed it (printedRoots) beneath this run's inherited TEMP.
+  tempRoot = [IO.Path]::GetTempPath()
+  results = @($results)
 }
 ($receipt | ConvertTo-Json -Depth 7) | Set-Content -Encoding UTF8 (Join-Path $run 'receipt.json')
 $md = @("# Acceptance $RunName : $verdict", '', "expected $($expected.Count), executed $($executed.Count), not passed $($notPassed.Count), wall $($receipt.wallSeconds) s") + @($failures | ForEach-Object { "- $_" })
