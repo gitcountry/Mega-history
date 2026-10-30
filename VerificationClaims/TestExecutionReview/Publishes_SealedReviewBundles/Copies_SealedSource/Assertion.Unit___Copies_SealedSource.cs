@@ -29,6 +29,108 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         public void PublishReview_KeepsTheOriginalQueryStart_WhenParentAndUsePagesAdvance_AndQualifiedReadbackIsComplete()
         { PublishWithBoundSourceCourses(2); }
 
+        [Fact]
+        public void PublishReview_RejectsALaterEntryPageOrdinal_ReleasesItsNewestCursor_AndHealthyRetryPublishes()
+        { RejectLaterPageOrdinal(SealedSourceList.Entries); }
+
+        [Fact]
+        public void PublishReview_RejectsALaterUsePageOrdinal_ReleasesItsNewestCursor_AndHealthyRetryPublishes()
+        { RejectLaterPageOrdinal(SealedSourceList.ItemUses); }
+
+        private static void RejectLaterPageOrdinal(SealedSourceList wanted)
+        {
+            using (var s = new SourceCopy())
+            {
+                bool failed = true, changed = false;
+                SourceReadCursor newest = null;
+                var replacements = new Dictionary<string, SourceReadCursor>();
+                Func<ReadSourcePageRequest, SourcePageAnswer> serve = s.Evidence.OnReadSourcePage;
+                Action<SourceReadCursor> release = s.Evidence.OnReleaseSourceRead;
+                if (wanted == SealedSourceList.ItemUses)
+                {
+                    s.ItemUses = s.ItemUses.Add(new ItemUse(ItemRole.Diagnostic, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.EvidenceRequirement.Optional, null, "", null))
+                        .Add(new ItemUse(ItemRole.Lifecycle, Mega.TestExecutionEvidence.Resolves_EvidenceSettings.EvidenceRequirement.Required, null, "", null));
+                    s.Index = s.Index.Select(entry => new IndexEntry(entry.Item, entry.Producer, entry.Occurrence,
+                        new ItemUseSummary(entry.Item, ItemUseSetStanding.Present, s.ItemUses.Length, true, false), entry.Payload, entry.ReviewCopy)).ToImmutableArray();
+                }
+                var copy = s.NewCopy(s.Store);
+                try
+                {
+                    // [Constraint] this producer-fault script preserves the immutable query and row bytes. On its
+                    //   second More page only the reply ordinal is wrong; a replacement token still owns that course.
+                    //   A caller that ignores the ordinal can finish, so a later stale-token answer cannot mask it.
+                    s.Evidence.OnReadSourcePage = query =>
+                    {
+                        SourceReadCursor original;
+                        ReadSourcePageRequest delivered = query;
+                        if (query.Continuation != null && replacements.TryGetValue(query.Continuation.Token, out original))
+                            delivered = query.List == SealedSourceList.ItemUses
+                                ? new ReadSourcePageRequest(query.Source, query.ParentItem, query.FromIndex, query.PageBudget, query.WorkBudget, original, query.Cut)
+                                : new ReadSourcePageRequest(query.Source, query.List, query.FromIndex, query.PageBudget, query.WorkBudget, original, query.Cut);
+                        SourcePageAnswer answer = serve(delivered);
+                        SealedSourcePage page = answer.Page;
+                        if (!changed && query.List == wanted && query.Continuation != null && page != null && page.End == SourcePageEnd.More)
+                        {
+                            changed = true;
+                            newest = new SourceReadCursor("replacement-" + Guid.NewGuid().ToString("N"));
+                            replacements.Add(newest.Token, page.Continuation);
+                            SealedSourcePage malformed = wanted == SealedSourceList.ItemUses
+                                ? new SealedSourcePage(page.Source, page.ParentItem, page.FromIndex + 1, page.ItemUses, page.End, newest)
+                                : new SealedSourcePage(page.Source, page.FromIndex + 1, page.Entries, page.End, newest);
+                            return new SourcePageAnswer(SourcePageStatus.Page, malformed, null, SourceReadIssue.None);
+                        }
+                        if (query.Continuation != null && page != null && page.End == SourcePageEnd.Complete)
+                            replacements.Remove(query.Continuation.Token);
+                        return answer;
+                    };
+                    s.Evidence.OnReleaseSourceRead = cursor =>
+                    {
+                        SourceReadCursor original;
+                        if (cursor != null && replacements.TryGetValue(cursor.Token, out original))
+                        { replacements.Remove(cursor.Token); release(original); }
+                        else release(cursor);
+                    };
+                    PublishRequest request = s.Request();
+                    PublicationResult rejected;
+                    try { rejected = copy.PublishReview(request, CancellationToken.None); }
+                    finally { s.Evidence.OnReadSourcePage = serve; s.Evidence.OnReleaseSourceRead = release; }
+                    Assert.True(changed); Assert.NotNull(newest);
+                    Assert.Equal(PublicationStatus.Unavailable, rejected.Status);
+                    Assert.Null(rejected.Publication); Assert.Null(rejected.Failure);
+                    Assert.Single(s.Evidence.Released.Where(cursor => cursor != null && cursor.Token == newest.Token));
+                    Assert.Empty(replacements); Assert.Equal(0, s.SourceCoursesHeld); Assert.Empty(s.ForeignSourceQueries);
+                    Assert.Equal(0, s.Tail.Open); Assert.Empty(s.Root.Entries());
+                    Assert.All(s.Evidence.SourcePages, query =>
+                    {
+                        Assert.Equal(0, query.FromIndex);
+                        Assert.Equal(request.Cut.EntryTimestamp, query.Cut.EntryTimestamp); Assert.Equal(request.Cut.Bound, query.Cut.Bound);
+                    });
+                    PublicationResult healthy = copy.PublishReview(s.Request(), CancellationToken.None);
+                    Assert.Equal(PublicationStatus.Completed, healthy.Status); Assert.NotNull(healthy.Publication);
+                    Assert.Equal(0, s.SourceCoursesHeld); Assert.Equal(0, s.Tail.Open);
+                    FoundationAnswer header = s.Header(); Assert.Equal(PublicationReadStatus.Found, header.Status);
+                    Assert.Equal(s.Manifest.Reference.ManifestDigest, header.Header.Source.ManifestDigest);
+                    Assert.Equal(3L, header.Header.Counts.Timeline); Assert.Equal(s.Index.Length, header.Header.Counts.Index);
+                    PublicationPageAnswer index = s.Page(healthy.Publication, PublishedReviewList.Index);
+                    Assert.Equal(PublicationPageStatus.Page, index.Status); Assert.Equal(PublicationPageEnd.Complete, index.Page.End);
+                    Assert.Equal(s.Index.Length, index.Page.Index.Length);
+                    for (int at = 0; at < s.Index.Length; at++)
+                    {
+                        AssertFields(ReviewFieldView.Of(s.Index[at]), ReviewFieldView.Of(index.Page.Index[at]), "index" + at);
+                        PublicationPageAnswer uses = s.Page(healthy.Publication, PublishedReviewList.ItemUses, parent: s.Index[at].Item);
+                        Assert.Equal(PublicationPageStatus.Page, uses.Status); Assert.Equal(PublicationPageEnd.Complete, uses.Page.End);
+                        Assert.Equal(s.ItemUses.Length, uses.Page.ItemUses.Length);
+                        for (int ordinal = 0; ordinal < s.ItemUses.Length; ordinal++)
+                            AssertFields(ReviewFieldView.Of(s.ItemUses[ordinal]), ReviewFieldView.Of(uses.Page.ItemUses[ordinal]), "use" + at + "/" + ordinal);
+                    }
+                    PayloadAnswer payload = s.RealStore.ReadPublishedPayload(new PayloadRequest(s.Binding, s.A, 0, s.A.Length, s.Cut()), CancellationToken.None);
+                    Assert.Equal(PayloadStatus.Bytes, payload.Status); Assert.Equal(s.A.Length, payload.TotalLength);
+                    Assert.Equal(s.A.Sha256, payload.Sha256); Assert.Equal(SourceCopy.PayloadA, payload.Bytes);
+                    failed = false;
+                }
+                finally { if (failed) s.Root.Preserve(); }
+            }
+        }
         private static void PublishWithBoundSourceCourses(int runRows)
         {
             using (var s = new SourceCopy())
