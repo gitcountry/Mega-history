@@ -8,11 +8,11 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class LiveSuccessorReadGrammarToolTest
     {
-        //◆ The head of a real command row, written exactly as the two producer methods emit it:
-        //◆  ReviewText.Slice writes "timeline " + Timeline(entry); Timeline writes "command " + Sequence + " " +
-        //◆  AdmissionId + " stage " + Stage + " continuation " + Continuation + " revision " + Revision; then
-        //◆  CommandFactText.Format appends " execution " + FactValueText.Quote(ExecutionId) + " admission " +
-        //◆  Quote(AdmissionId) + " meaning ...". The admission id is CommandStages.Admit's own "adm-" + sequence.
+        //◇ The head of a real command row, written exactly as the two producer methods emit it:
+        //◇  ReviewText.Slice writes "timeline " + Timeline(entry); Timeline writes "command " + Sequence + " " +
+        //◇  AdmissionId + " stage " + Stage + " continuation " + Continuation + " revision " + Revision; then
+        //◇  CommandFactText.Format appends " execution " + FactValueText.Quote(ExecutionId) + " admission " +
+        //◇  Quote(AdmissionId) + " meaning ...". The admission id is CommandStages.Admit's own "adm-" + sequence.
         private const string Head =
             "timeline command 3 adm-3 stage Admitted continuation Continue revision 42 execution \"mega-exec-a\" admission \"adm-3\"";
 

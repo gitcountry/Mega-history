@@ -166,10 +166,11 @@ namespace Mega.Tests.ProductGoals
         internal string AdmissionId { get; }
         internal string Stage { get; }
 
-        //◆ The CommandFact's own record revision as rendered, and the canonical home of what this case
-        //◆  infers from it: CommandStages builds every transition as a new fact at commands.Revision + 1 while an
-        //◆  exact idempotent re-call answers the existing fact unchanged, so the same admission read twice at an
-        //◆  unchanged revision was never replaced in between. No stage ordering is assumed anywhere.
+        //◇ The CommandFact's own record revision as rendered, and the canonical home of what this case
+        //◇  infers from it: CommandStages builds every transition as a new fact at commands.Revision + 1 while an
+        //◇  exact idempotent re-call answers the existing fact unchanged, so the same admission read twice at an
+        //◇  unchanged revision was never replaced in between.
+        //◆ No stage ordering is assumed anywhere.
         internal long Revision { get; }
 
         //◆ The execution id the row's own fact line carries, unquoted from FactValueText.Quote's
@@ -343,22 +344,22 @@ namespace Mega.Tests.ProductGoals
         internal const string SuccessorTest = "script-live-successor-next";
         internal const string SuccessorAttempt = "attempt-successor-b";
 
-        //◆ The authored row this case keeps outstanding, and the canonical home of which stage carries
-        //◆  that: B's third row is a supported wait, which performs no effect, so CommandStages.Issue refuses to
-        //◆  issue it and Complete accepts it only from Admitted. Admitted is therefore its one durable outstanding
-        //◆  stage, read on both sides of A's completion; Issued is unreachable for it and is never required.
+        //◇ The authored row this case keeps outstanding, and the canonical home of which stage carries
+        //◇  that: B's third row is a supported wait, which performs no effect, so CommandStages.Issue refuses to
+        //◇  issue it and Complete accepts it only from Admitted. Admitted is therefore its one durable outstanding
+        //◇  stage, read on both sides of A's completion.
+        //◆ Issued is unreachable for it and is never required.
         internal const int SuccessorWaitRow = 3;
         internal const string OutstandingStage = "Admitted";
         internal const string CompletedStage = "Completed";
         internal const int SuccessorWaitTimeoutMs = 60000;
 
-        //◆ The local page's own timer delay. It must outlast the observer's own read sequence between
-        //◆  reading B's wait row outstanding and reading it outstanding again; it is this case's workload, not a
-        //◆  product bound.
+        //◇ The local page's own timer delay. It must outlast the observer's own read sequence between
+        //◇  reading B's wait row outstanding and reading it outstanding again; it is this case's workload, not a
+        //◇  product bound.
         internal const int LatePageDelayMs = 25000;
         internal const int BarrierBoundMs = 120000;
 
-        //◆ The observer's one course deadline and the join bound that must exceed it.
         private const int CourseBoundMs = 300000;
         internal const int ObserverJoinBoundMs = 360000;
         private const int PhaseBoundMs = 120000;
@@ -411,9 +412,7 @@ namespace Mega.Tests.ProductGoals
             _observer = Task.Factory.StartNew(Observe, TaskCreationOptions.LongRunning);
         }
 
-        //◆ Stops new observer work first, so no further child is launched, then releases the hold so a
-        //◆  blocked product read is freed even when the observer itself failed, then actually joins. Never throws: a
-        //◆  join that does not return is recorded as a cleanup refusal, kept apart from the observer's own refusal.
+        //◇ Releasing the hold before joining frees a blocked product read even when the observer itself failed.
         internal void Finish()
         {
             Volatile.Write(ref _stopping, 1);
@@ -614,9 +613,6 @@ namespace Mega.Tests.ProductGoals
             return run == null ? null : new SuccessorRead(what, run);
         }
 
-        //◆ One observer read, clamped to what remains of the one course deadline and refused outright
-        //◆  once that is spent or a stop was requested: null, never a new child. So no observer child is launched
-        //◆  after Finish asks the course to stop, and no single read can overrun the course the join bound covers.
         private CommandRun ObserverRead(string what, params string[] arguments)
         {
             int remaining = Remaining();

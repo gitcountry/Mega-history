@@ -481,7 +481,7 @@ namespace Mega.Tests.ProductGoals
             internal SlimRun Run;
         }
 
-        //◆ Finite test-owned HTTP application; port0 is atomically allocated. The idle response is held
+        //◆ Finite test-owned HTTP application; port 0 is atomically allocated. The idle response is held
         //◆  until the parent has read actual Slim completion evidence. Its later beacon is opportunity only; the
         //◆  independent oracle still requires the producer's durable idle association through the real tool query.
         private sealed class CourseApplication

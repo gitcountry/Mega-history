@@ -25,9 +25,8 @@ namespace Mega.Tests.ProductGoals
     //◆  any run. The sealed record is read here only as a completed external file, which is what its envelope's one
     //◆  delivery seam admits for a post-run proving harness; ordinary Mega execution neither imports nor reads it,
     //◆  and no Mega contract or shared source package forms around it.
-    //◆ Proof limits: the record is read as the pinned pretty-printed UTF-8 JSON line form, because this
-    //◆  framework profile references no JSON reader and no dependency may be added; the record's structural validity
-    //◆  is GIGA's own validator's separate receipt.
+    //◆ Proof limits: the record is read as the pinned pretty-printed UTF-8 JSON line form; the record's
+    //◆  structural validity is GIGA's own validator's separate receipt.
     //◆ A transcript with no end line at all is inconclusive, not a Mega failure, because GIGA's 200 s Job
     //◆  is the outer owner of the case's own Job and can end it before it records anything. A transcript whose end
     //◆  line records an inner fault is a real failure of this course and is reported as one, never as outer
@@ -37,8 +36,8 @@ namespace Mega.Tests.ProductGoals
     //◆  from GigaWalkingTruth and the retained primary evidence; it never reads that exit as an outcome.
     public sealed class GigaWalkingCourseProductTest
     {
-        //◆ The shipping fixture's retirement answer for a released execution. It is an expected value, so
-        //◆  it lives with this oracle and not with the arrangement that recorded the answer.
+        //◇ The shipping fixture's retirement answer for a released execution. It is an expected value, so
+        //◇  it lives with this oracle and not with the arrangement that recorded the answer.
         private const string Void = "/__VOID__/";
 
         //◆ The reviewed transcription's fixed cardinality, held here as literals so it is anchored

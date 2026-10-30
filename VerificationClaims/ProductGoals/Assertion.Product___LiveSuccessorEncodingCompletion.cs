@@ -35,9 +35,8 @@ namespace Mega.Tests.ProductGoals
     //◆  JobDisposition as a whole is NOT monotone, so the standing hold plus a positive Processing read, waited for
     //◆  on the same phase bound as every other phase, supply the before fact.
     //◆ The hold is this case's own stimulus: an oplock on one of A's own accepted frame payloads, whose
-    //◆  locator is composed from A's own public accepted reference and the current inventory adapter layout. That
-    //◆  layout is a disclosed dependency of this case, never a product promise; a different storage adapter is an
-    //◆  explicit unsupported prerequisite. No recovery call, no kick, no product API, grant or policy change.
+    //◆  layout dependency LiveSuccessorEncodingCompletionCase.ArmHold discloses. No recovery call, no kick, no
+    //◆  product API, grant or policy change.
     //◆ A refused prerequisite is a red, never a weakened pass: no armed hold, no observed break, a job
     //◆  not positively Processing while held, an admission whose record moved or went missing, a stopped or
     //◆  deadlined observer course, an incomplete page, or an unsuccessful B operation each fail this Fact with what

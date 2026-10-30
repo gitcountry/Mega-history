@@ -14,13 +14,13 @@ namespace Mega.Tests.ProductGoals
     //◆  fact into existence: a missing fact stays missing and an unestablished ordering stays unestablished. It makes
     //◆  no claim about what a private latch returned or when it returned, which source and the existing controlled
     //◆  Unit proofs own.
-    //◆ The rows view writes every timeline entry with its own "timeline " prefix and then the entry's own
-    //◆  kind prefix, so a lifecycle entry's line begins "timeline lifecycle " and continues IDENTITY KIND revision N
-    //◆  observed NINE-OBSERVATION-FIELDS, then the lifecycle fact's own fields beginning at " identity ". The
-    //◆  identity in the prefix is written raw and the quoted one belongs to those later fields. The clock domain is
-    //◆  the first observation field and is also written raw, so it may hold spaces; every later field cannot. A
-    //◆  reader therefore anchors on " observed " and " identity " and takes the LAST eight tokens between them as the
-    //◆  fields after the domain, exactly as that rendering declares.
+    //◇ The rows view writes every timeline entry with its own "timeline " prefix and then the entry's own
+    //◇  kind prefix, so a lifecycle entry's line begins "timeline lifecycle " and continues IDENTITY KIND revision N
+    //◇  observed NINE-OBSERVATION-FIELDS, then the lifecycle fact's own fields beginning at " identity ". The
+    //◇  identity in the prefix is written raw and the quoted one belongs to those later fields. The clock domain is
+    //◇  the first observation field and is also written raw, so it may hold spaces; every later field cannot. A
+    //◇  reader therefore anchors on " observed " and " identity " and takes the LAST eight tokens between them as the
+    //◇  fields after the domain, exactly as that rendering declares.
     internal static class NextTestChannelLossObservation
     {
         internal const string Established = "established";

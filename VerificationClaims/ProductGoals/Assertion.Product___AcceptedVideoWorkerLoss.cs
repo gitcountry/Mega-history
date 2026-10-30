@@ -39,13 +39,10 @@ namespace Mega.Tests.ProductGoals
         //◆  (ExecutionLifecycle step 9), which opens the held payload after it has durably committed Processing.
         //◆  Selecting a frame is not proof that the encoder read it: only the actual break establishes that, and no
         //◆  break within the bound is a failed prerequisite, never a pass.
-        //◆ Stimulus, not contract: the held path is composed here from the public execution identity, the
-        //◆  selected frame's published generation and this case's own configured data root with InventoryStore's
-        //◆  current inventory/payloads segments. The case asserts that path only against its own composition; no
-        //◆  product promise, oracle or private read depends on the layout, and a different storage adapter is an
-        //◆  explicit unsupported prerequisite. The selection and witness reads are shipping locate/rows/overview
-        //◆  views, which read records and never a payload: the at-break rows read completes with the hold still
-        //◆  standing, which is the positive observation that witnessing cannot consume or qualify the held bytes.
+        //◆ Stimulus, not contract: the held path and the payload-free selection and witness reads are
+        //◆  HeldPayloadWorkerInterruption's. The case asserts that path only against its own composition. The
+        //◆  at-break rows read completes with the hold still standing, which is the positive observation that
+        //◆  witnessing cannot consume or qualify the held bytes.
         //◆ Enforced precondition, all three together: the oplock break (a real open of that exact file
         //◆  has arrived and is held), the durable rows read naming the same job Processing with no output, and one
         //◆  own Job member whose argument vector is exactly this runtime image, --mega-shared-worker, this data root
@@ -76,51 +73,45 @@ namespace Mega.Tests.ProductGoals
         //◆ The three timeline lines establish automation preservation only. They do NOT establish that
         //◆  the dead EncodingAttempt A is preserved verbatim or that no deferral was fabricated to close it: the rows
         //◆  rendering carries no AttemptId or predecessor, so no public view can witness those. That promise is not
-        //◆  waived; it stays at its owner, where the predecessor rule lives (JobRules.Progress opening Constraint,
-        //◆  Component.Computation___JobRules.cs:104-110: the open predecessor becomes FoundUnclosed keeping its own
-        //◆  recorded facts, and an opening naming any other predecessor is Changed/Refused) and is asserted over
-        //◆  closed values by Decides_VideoJobTransitionsUnitTest, whose
+        //◆  waived; it stays at its owner (the JobRules.Progress opening Constraint) and is asserted over closed values
+        //◆  by Decides_VideoJobTransitionsUnitTest's
         //◆  Progress_ALaterOpening_FindsItsStatedPredecessorUnclosed_AndRefusesChangedForAnyOtherPredecessor case
-        //◆  names it with its sibling deferral and closure cases. That controlled transition scope carries its own
-        //◆  run; this live-interruption Fact claims none of it and is not evidence for it.
+        //◆  with its sibling deferral and closure cases. That controlled transition scope carries its own run; this
+        //◆  live-interruption Fact claims none of it and is not evidence for it.
         //◆ Proof limits: this establishes interruption after a durable attempt-open at a held payload
         //◆  read. It does not establish an actively executing codec or frame write (the payload read precedes the
         //◆  decode, MediaFoundationEncoder's frame Constraint), nor a concurrently live peer execution; both remain
-        //◆  owed. "Qualified" is the product's own attestation and is real: completion runs only after
-        //◆  EncodingAttempt's Decode actually decodes the output back, its timeline Matches and its content binding
-        //◆  holds, before IVideoJobs.RecordWorkProgress qualifies the producer-bound MP4 once and issues the verified
-        //◆  output. Independent consumer playback or export is NOT established here, by the digest export either; it
+        //◆  owed. Independent consumer playback or export is NOT established here, by the digest export either; it
         //◆  stays owned by the portable review/decoder course (ReviewTimelineProductTest.
         //◆  OfflineReview_ReadsCopiedQualifiedArtifactsAndWholeSeries_WithoutSourceRecords_AndReloadsFromStage)
         //◆  and remains a final delivery obligation.
+        //◇ "Qualified" is the product's own attestation and is real: EncodingAttempt decodes the output back and
+        //◇  checks its timeline and content binding before IVideoJobs.RecordWorkProgress qualifies the producer-bound
+        //◇  MP4 once and issues the verified output.
         //◆ The shipping/portable leg of the bounded AttemptSummary disclosure: a separate "job-attempts"
         //◆  line, qualified by the SAME job identity as the "job " line (never by adjacency or count alone), binds
-        //◆  the recorded attempt facts to the exact held job and the exact interrupted process. The attempt actually
-        //◆  held is NOT assumed to be attempt number one: EncodingAttempt.Begin can answer EncodeStatus.StartupFailed
-        //◆  with Defer(request, StartupFailed, null, HeldOpening(...)) after an opening and before any payload read,
-        //◆  so a self-deferred retry can validly precede the attempt that reaches the hold (JobRules.cs's Deferred
-        //◆  state is a planned stop by the attempt's own holder, never FoundUnclosed, so it leaves no open
-        //◆  predecessor for a later opener to find). The one producer-justified relation held before recovery is
-        //◆  internal coherence: the Latest attempt's Number equals the current Opened count, whatever that count
-        //◆  actually is; one process identity (a PID) is never read as an attempt number. After recovery the SAME
+        //◆  the recorded attempt facts to the exact held job and the exact interrupted process. Before recovery the
+        //◆  Latest attempt's Number equals the current Opened count, whatever that count is. After recovery the SAME
         //◆  identity (number, id, pid, birth and its original Opened instant, compared byte for byte, not
         //◆  re-derived) reappears as LastFoundOpen, now State FoundUnclosed with a newly present FoundOpen instant,
-        //◆  and a genuinely new Latest carries State Completed. FoundOpen is asserted only as a later opener's
-        //◆  finding (a presence and an identity fact); it is never read as an exit, a cause or a death time, and no
-        //◆  resource deferral is assumed to open a new attempt. The total opened count is asserted only to have
-        //◆  increased, not to an exact literal, since a real resource pause may add attempts; found-open-count is
-        //◆  exact because exactly one attempt was ever actually interrupted, and deferrals-before-first is asserted
-        //◆  only to be unchanged (a field fixed before any attempt ever opens). Birth is compared twice: the
-        //◆  product's own two renderings of the same recorded ProcessStart (before vs. after), and directly against
-        //◆  this case's own OS read loss["worker-birth"] by parsing the rendered instant (invariant culture, exact
-        //◆  round-trip format) and comparing UtcTicks -- the same absolute creation-time identity Pid already binds
-        //◆  to the OS observation, not an assumption left unproved.
+        //◆  and a genuinely new Latest carries State Completed. Opened is asserted only to have increased,
+        //◆  found-open-count exactly, and deferrals-before-first only to be unchanged. Birth is compared twice: the
+        //◆  product's own two renderings of the same recorded ProcessStart (before vs. after), and against this
+        //◆  case's own OS read loss["worker-birth"] by parsing the rendered instant and comparing UtcTicks.
+        //◇ The held attempt is NOT assumed to be number one: EncodingAttempt.Begin can defer a StartupFailed
+        //◇  opening before any payload read, and a Deferred attempt leaves no open predecessor, so a self-deferred
+        //◇  retry can precede the held one. A PID is never read as an attempt number. FoundOpen is a later opener's
+        //◇  finding (presence and identity), never an exit, a cause or a death time, and no resource deferral is
+        //◇  assumed to open a new attempt. A real resource pause may add attempts, so Opened has no exact literal;
+        //◇  exactly one attempt was ever interrupted, so found-open-count is exact; deferrals-before-first is fixed
+        //◇  before any attempt opens. The OS birth comparison binds the same absolute creation-time identity Pid
+        //◇  already binds to the OS observation.
         [Fact]
         public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsOwnWorkerIsInterruptedAtTheHeldPayloadRead()
         {
-            //◆ Static subject-navigation anchors only: they bind the two composition roots this course
-            //◆  reaches through the shipping EXE so a reader and links.json can find them. Actual runtime reach is
-            //◆  through the stock runner's own child processes and is not established by these static edges.
+            //◇ Static subject-navigation anchors only: they bind the two composition roots this course
+            //◇  reaches through the shipping EXE so a reader and links.json can find them. Actual runtime reach is
+            //◇  through the stock runner's own child processes and is not established by these static edges.
             _ = nameof(global::Mega.TestExecution.Runs_RuntimeCommands.RuntimeHostComposition.CreateLiveHost);
             _ = nameof(global::Mega.TestExecution.Runs_RuntimeCommands.RuntimeHostComposition.CreateRecovery);
             var live = new StockRunnerCase();
@@ -199,9 +190,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(0, attemptsBeforeRecovery.FoundOpenCount);
                 Assert.Null(attemptsBeforeRecovery.LastFoundOpen);
                 Assert.NotNull(attemptsBeforeRecovery.Latest);
-                //◆ Coherent, not assumed: a self-deferred StartupFailed retry can validly precede the held
-                //◆  attempt (see the class Constraint above), so Number is bound to the actually observed Opened count,
-                //◆  never to a literal first.
                 Assert.Equal(attemptsBeforeRecovery.Opened, attemptsBeforeRecovery.Latest.Number);
                 Assert.Equal("Open", attemptsBeforeRecovery.Latest.State);
                 Assert.Equal(loss["worker-pid"], attemptsBeforeRecovery.Latest.Pid);
@@ -215,9 +203,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("final: false", standing.Output);
                 Assert.Contains(Lines(standing.Output), line => line.StartsWith("  readiness: TerminalPendingWork", StringComparison.Ordinal) && line.Contains(" job " + Job(retained[0]) + " "));
 
-                //◆ The recovery and every later read run under one publication root short enough for the
-                //◆  publication owner's staging paths. The victim host published nothing; its root stays the case's
-                //◆  own.
+                //◇ The recovery and every later read run under one publication root short enough for the
+                //◇  publication owner's staging paths. The victim host published nothing; its root stays the case's
+                //◇  own.
                 string publication = live.NewRetainedPublicationRoot();
                 Dictionary<string, string> recovering = live.CompleteEnvironment();
                 recovering["MEGA_PUBLICATION_ROOT"] = publication;
@@ -560,8 +548,8 @@ namespace Mega.Tests.ProductGoals
         //◆  "unavailable" (a whole absent AttemptSummary) is recognized and named explicitly, not left to fail on a
         //◆  confusing "expected opened" token mismatch: this course positively requires the summary to be
         //◆  available. Qualified by the exact job identity the caller supplies, never by position or count alone.
-        //◆  This parser is scoped to this Fact only; it shares no code with the portable scenario's own, separate,
-        //◆  lighter parse.
+        //◇ This parser is scoped to this Fact only; it shares no code with the portable scenario's own, separate,
+        //◇  lighter parse.
         private sealed class JobAttempts
         {
             internal int Opened, FoundOpenCount, DeferralsBeforeFirst;
@@ -575,7 +563,7 @@ namespace Mega.Tests.ProductGoals
                 string[] tokens = lines[0].Split(' ');
                 int i = 0;
                 Expect(tokens, ref i, "job-attempts");
-                //◆ skips the qualified job identity: "<execution>/<job>", "trigger", "<triggerId>".
+                //◇ skips the qualified job identity: "<execution>/<job>", "trigger", "<triggerId>".
                 i += 3;
                 Assert.False(tokens.Length > i && tokens[i] == "unavailable",
                     "this course requires an available attempt summary for " + jobIdentity + ", but the job-attempts line reports it unavailable");
@@ -599,9 +587,9 @@ namespace Mega.Tests.ProductGoals
                 i++;
             }
 
-            //◆ Number/Id/Pid/Birth/Opened are kept as their exact rendered tokens, never reparsed into a
-            //◆  value this test would then have to trust its own conversion of; State is read, never interpreted as
-            //◆  an exit or death. FoundOpen is a later opener's finding, read only for presence/identity.
+            //◇ Number/Id/Pid/Birth/Opened are kept as their exact rendered tokens, never reparsed into a
+            //◇  value this test would then have to trust its own conversion of; State is read, never interpreted as
+            //◇  an exit or death. FoundOpen is a later opener's finding, read only for presence/identity.
             internal sealed class AttemptFound
             {
                 internal int Number;

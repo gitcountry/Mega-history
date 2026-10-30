@@ -52,8 +52,8 @@ namespace Mega.Tests.ProductGoals
         internal JsonObject Occurrence(int index) { return Input["occurrences"][index].AsObject(); }
         internal JsonObject Rows(int index) { return Read(Path.Combine(_root, "rows-" + index + ".json")).AsObject(); }
 
-        //◆ A complete known-schema reserved payload is also cloned under console.log, unchanged. That
-        //◆  negative distinguishes strict Kind ownership from rejection of an incomplete JSON lookalike.
+        //◆ A complete known-schema reserved payload is also cloned under console.log, unchanged.
+        //◇ That negative distinguishes strict Kind ownership from rejection of an incomplete JSON lookalike.
         internal void Add(string identity, JsonNode originalName, string assertion = "Passed")
         {
             int index = Input["occurrences"].AsArray().Count;

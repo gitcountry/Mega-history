@@ -164,8 +164,8 @@ namespace Mega.Tests.ProductGoals
             internal static Member Open(int pid, string image)
             {
                 var member = new Member { _pid = pid, State = "unknown" };
-                //◆ SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION: enough to identify, read and await;
-                //◆  nothing that acts on the process.
+                //◇ SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION: enough to identify, read and await;
+                //◇  nothing that acts on the process.
                 IntPtr handle = OpenProcess(0x00100000 | 0x1000, false, pid);
                 if (handle == IntPtr.Zero)
                 {
@@ -225,8 +225,8 @@ namespace Mega.Tests.ProductGoals
                     (_exited == 0 ? "~" : _exited.ToString(CultureInfo.InvariantCulture)) + " " + ChildText.Encode(_commandLine) + " " + ChildText.Encode(_detail) + " " + ChildText.Encode(_image);
             }
 
-            //◆ ProcessCommandLineInformation (60): a UNICODE_STRING whose buffer follows it in the same
-            //◆  output; null when it could not be read.
+            //◇ ProcessCommandLineInformation (60): a UNICODE_STRING whose buffer follows it in the same
+            //◇  output; null when it could not be read.
             private static string CommandLineOf(IntPtr handle)
             {
                 int size;
@@ -283,8 +283,8 @@ namespace Mega.Tests.ProductGoals
             return RunImage(caseFolder, environment, boundMs, ShippingRuntimeCommand.ExecutablePath, arguments);
         }
 
-        //◆ The calibration may name an ordinary process instead of recovery, through the identical
-        //◆  watch/Job path, so a short-lived child which disappears before observation can be challenged faithfully.
+        //◇ The calibration may name an ordinary process instead of recovery, through the identical
+        //◇  watch/Job path, so a short-lived child which disappears before observation can be challenged faithfully.
         internal static WatchedRecovery RunImage(string caseFolder, IDictionary<string, string> environment, int boundMs, string image, params string[] arguments)
         {
             string name = "watch-" + Guid.NewGuid().ToString("N");

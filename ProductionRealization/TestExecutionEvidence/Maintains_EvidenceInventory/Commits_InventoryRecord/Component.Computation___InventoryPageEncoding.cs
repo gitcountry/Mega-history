@@ -9,7 +9,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //◆ the caller first admits the row plus growing MemoryStream overlap; no encoded length is
         //◆  used as a decoded-graph bound. The stream never contains more than this one complete row.
         //◆ `commandEncoding` is the authenticated source encoding from the native caller, never a selector
-        //◆  supplied by a reader. Legacy encodings1/2 can carry their original Uncertain+Result tuple; encoding3 has
+        //◆  supplied by a reader. Legacy encodings 1/2 can carry their original Uncertain+Result tuple; encoding 3 has
         //◆  no ReadSelection byte. Measuring that returned DTO retains its historical shape rather than a later
         //◆  canonical writer's shape; other command pages retain this page codec's current shape.
         internal static long PageRowBytes(InventoryLogRow row, int commandEncoding = 6)

@@ -33,14 +33,14 @@ namespace Mega.Tests.ProductGoals
         internal const int JoinBoundMs = 540000;
         internal const int SecondJoinBoundMs = 120000;
 
-        //◆ The operator recovery watch's bound: one exact recovery kicks the shared worker, which
-        //◆  reconciles, seals and publishes one short execution of this shared root.
+        //◇ The operator recovery watch's bound: one exact recovery kicks the shared worker, which
+        //◇  reconciles, seals and publishes one short execution of this shared root.
         internal const int RecoveryBoundMs = 300000;
 
-        //◆ The locate CLI pages at most --max-items 2 per call; this case's shared catalog holds at
-        //◆  most `runners` entries (five or six here), so a clean traversal from the first key needs at most three
-        //◆  pages. This bound is headroom for how many pages a finite catalog can structurally take, not a timing
-        //◆  workaround, and it is never relaxed to paper over a stuck or malformed traversal.
+        //◇ The locate CLI pages at most --max-items 2 per call; this case's shared catalog holds at
+        //◇  most `runners` entries (five or six here), so a clean traversal from the first key needs at most three
+        //◇  pages. This bound is headroom for how many pages a finite catalog can structurally take, not a timing
+        //◇  workaround, and it is never relaxed to paper over a stuck or malformed traversal.
         internal const int MaxLocatePages = 8;
 
         private const string DataRootSetting = "MEGA_DATA_ROOT";
@@ -173,17 +173,16 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ The shipping offline locate of exactly one execution of the shared root, selected by the
-        //◆  execution identity that runner's own fixture answered. At most two items are asked for per page, so a
-        //◆  second matching item on the SAME page would be visible rather than hidden by the page size; the
-        //◆  selector already filters to one execution id, so at most one page of the whole traversal may ever
-        //◆  carry a match. A filtered page may come back empty with TraversalComplete false and a continuation --
-        //◆  the catalog's own documented shape for "not reached yet", never read here as absence -- so every page
-        //◆  is kept, not discarded, and the match (if any) is tracked across all of them, not just the last. This
-        //◆  follows the ACTUAL returned continuation verbatim, repeating the same --execution/--max-items/
-        //◆  --max-bytes on every call, never a forged or restarted one, until a page reports TraversalComplete
-        //◆  true. A non-Page status, an abnormal launch, an incomplete page naming no continuation, or a
-        //◆  continuation that failed to advance all fail closed immediately, as does exceeding MaxLocatePages;
-        //◆  nothing here loops unboundedly, drops an earlier page's match, or is read as done without it.
+        //◆  execution identity that runner's own fixture answered. Every page is kept and the match (if any) is
+        //◆  tracked across all of them, not just the last. This follows the ACTUAL returned continuation verbatim,
+        //◆  repeating the same --execution/--max-items/--max-bytes on every call, never a forged or restarted one,
+        //◆  until a page reports TraversalComplete true. A non-Page status, an abnormal launch, an incomplete page
+        //◆  naming no continuation, or a continuation that failed to advance all fail closed immediately, as does
+        //◆  exceeding MaxLocatePages; nothing here loops unboundedly, drops an earlier page's match, or is read as
+        //◆  done without it.
+        //◇ At most two items are asked for per page, so a second matching item on the SAME page would be visible
+        //◇  rather than hidden by the page size. A filtered page may come back empty with TraversalComplete false
+        //◇  and a continuation, the catalog's own shape for "not reached yet", never absence.
         internal LocatedTraversal Locate(int index, string executionId)
         {
             var baseArguments = new List<string> { "--mega-review", "locate", "--execution", executionId, "--max-items", "2", "--max-bytes", "1048576" };
@@ -242,10 +241,10 @@ namespace Mega.Tests.ProductGoals
     //◆ One shipping locate of the shared root as printed: its status, traversal flag, item count and
     //◆  continuation, and the first listed item's binding, references and readiness. Absent or unparsed fields stay
     //◆  null or -1; nothing is inferred.
-    //◆ The producer of that text is Runs_RuntimeCommands ReviewText.Locate, written verbatim by
-    //◆  OfflineReviewEntry's locate view with no enclosing prefix, so these anchors (including the two leading spaces
-    //◆  of the references and readiness lines) are its lines at column 0. This reader is a second consumer of that
-    //◆  printed grammar beside StockRunnerCase's own; if the view changes, both move together.
+    //◇ The producer of that text is Runs_RuntimeCommands ReviewText.Locate, written verbatim by
+    //◇  OfflineReviewEntry's locate view with no enclosing prefix, so these anchors (including the two leading spaces
+    //◇  of the references and readiness lines) are its lines at column 0. This reader is a second consumer of that
+    //◇  printed grammar beside StockRunnerCase's own; if the view changes, both move together.
     internal sealed class SharedLocation
     {
         internal SharedLocation(CommandRun run)
@@ -348,11 +347,10 @@ namespace Mega.Tests.ProductGoals
     //◆  StartedBy is the first command's started UtcAfter, so that command had certainly begun by then; LastBegunAt is
     //◆  the last command's started UtcBefore, so that command had certainly not begun before then. Between them this
     //◆  execution was certainly inside its own command sequence.
-    //◆ A started time counts only as a valid UTC interval in SharedPrimitives ObservedOrder's own sense:
-    //◆  Observed disposition and UtcBefore not after UtcAfter. Shape plays no part there and none is required here, so
-    //◆  nothing depends on the brackets being degenerate Points. ObservedOrder's tick branch cannot apply to these
-    //◆  observations at all — they carry SourceKnown false under a per-host clock domain — so no raw cross-domain tick
-    //◆  is ever read as an occurrence time; only the recorded UTC brackets are used.
+    //◆ Only the recorded UTC brackets are used, never a raw cross-domain tick as an occurrence time.
+    //◇ Shape plays no part in ObservedOrder's interval validity, so nothing depends on the brackets being
+    //◇  degenerate Points. ObservedOrder's tick branch cannot apply to these observations: they carry SourceKnown
+    //◇  false under a per-host clock domain.
     internal sealed class ProgressWindow
     {
         private const string Started = "started";

@@ -18,9 +18,8 @@ namespace Mega.Tests.ProductGoals
     //◆  one exact browser root from the last observation, pinned through subsequent calls). kill-runner terminates
     //◆  only the exact already-owned runner handle and retains it through later local marker steps; its "killed"
     //◆  and "runner-exit-occurrence" rows retain the native identity and exit UTC ticks. It skips bye. Otherwise,
-    //◆  after the last step: bye, the runner's exit,
-    //◆  then the Job drained to this process alone. A transport fault stops the steps (nothing is resent) and skips
-    //◆  bye.
+    //◆  after the last step: bye, the runner's exit, then the Job drained to this process alone. A transport fault
+    //◆  stops the steps (nothing is resent) and skips bye.
     //◆ make-as <instance> and call-as <instance> <method> <arguments...> use ordinary distinct Slim
     //◆  instance names. next-release-checkpoint <phase> <report path> performs this REQ017 case's public reads.
     //◆  Its sole final next-release-after-runner <workers path> <after path> instruction is armed before any
@@ -37,9 +36,8 @@ namespace Mega.Tests.ProductGoals
     //◆  (label, lazily created driver domain, Stopwatch timestamp, frequency). It observes this script boundary only;
     //◆  it never identifies an internal product instant or shares a clock domain with the parent.
     //◆ hold-payload <report path> <run> <test> <attempt> and interrupt-held-worker <report path> perform
-    //◆  this retained-video loss case's two phases (HeldPayloadWorkerInterruption owns both). hold-payload is
-    //◆  scripted before EndExecution and interrupt-held-worker after it; the hold is released by the second phase and
-    //◆  again when the run's observer is disposed, so no step, fault or report can leave a product read blocked.
+    //◆  this retained-video loss case's two phases; HeldPayloadWorkerInterruption owns both, their order and
+    //◆  the hold's release.
     //◆ Report, appended and flushed one fact per line as each becomes known, so a run ended from outside
     //◆  keeps every line written before: "runner <pid> <creation UTC ticks>", "handshake <text>", per make or call
     //◆  "answer <result>", per observe "member <pid> <creation UTC ticks or -1> <image> <command line>" and "mapped
@@ -266,11 +264,9 @@ namespace Mega.Tests.ProductGoals
             return (int)Math.Max(0, Math.Min(cap, left));
         }
 
-        //◆ A bounded test-owned file barrier and nothing else: it polls one marker path for the exact
-        //◆  expected nonce, calls no product member, decides no outcome and reads no product state. Null once the
-        //◆  marker holds that nonce; otherwise the refusal text, which stops the steps like any other fault. Its
-        //◆  caller already clamped boundMs to the run's one remaining step budget, so no poll resets or extends the
-        //◆  budget. Each poll opens and closes the marker, holding nothing of the caller's.
+        //◆ Null once the marker holds the expected nonce; otherwise the refusal text, which stops the steps like
+        //◆  any other fault. The caller already clamped boundMs to the one remaining step budget; no poll extends it.
+        //◆  Each poll opens and closes the marker, holding nothing of the caller's.
         private static string AwaitMarker(string path, string nonce, int boundMs, ReportLines report)
         {
             if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(nonce)) return "await-marker needs a nonempty marker path and nonce";
@@ -343,8 +339,8 @@ namespace Mega.Tests.ProductGoals
 
         //◆ One Slim V0.5 message: six ASCII digits of the UTF-8 byte count, ':', then the instruction list
         //◆  holding this one instruction. A list is '[', its six-digit item count and ':', then per item its six-digit
-        //◆  UTF-16 length, ':', the item and ':', then ']'. The whole message goes out in one write, because the
-        //◆  stock 2022.11.13 stdio port pads a short read with zero bytes instead of waiting for the rest.
+        //◆  UTF-16 length, ':', the item and ':', then ']'. The whole message goes out in one write.
+        //◇ The stock 2022.11.13 stdio port pads a short read with zero bytes instead of waiting for the rest.
         private static string Exchange(Stream input, Stream output, List<string> instruction)
         {
             Send(input, Encoding.UTF8.GetBytes(List(new List<string> { List(instruction) })));
@@ -544,7 +540,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ PROCESS_BASIC_INFORMATION (class 0): six pointer-sized fields, the parent pid the last one.
+        //◇ PROCESS_BASIC_INFORMATION (class 0): six pointer-sized fields, the parent pid the last one.
         private static long Parent(IntPtr process)
         {
             int size = 6 * IntPtr.Size;
@@ -665,8 +661,8 @@ namespace Mega.Tests.ProductGoals
             return QueryFullProcessImageName(process, 0, name, ref size) ? name.ToString() : null;
         }
 
-        //◆ ProcessCommandLineInformation (60): a UNICODE_STRING (Length, MaximumLength, then a pointer
-        //◆  aligned to IntPtr.Size) followed by its text in the same buffer.
+        //◇ ProcessCommandLineInformation (60): a UNICODE_STRING (Length, MaximumLength, then a pointer
+        //◇  aligned to IntPtr.Size) followed by its text in the same buffer.
         internal static string CommandLine(IntPtr process)
         {
             const int Size = 65536;

@@ -110,9 +110,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal static long GapRequest(ImmutableArray<EvidenceGap> gaps)
         {
             if (gaps.IsDefault) return 1024;
-            //◆ request, projection scratch/exact/immutable and pure retirement scratch/exact/immutable
-            //◆  arrays can overlap. Their references do not duplicate content, but every original gap graph remains
-            //◆  held.
+            //◇ request, projection scratch/exact/immutable and pure retirement scratch/exact/immutable
+            //◇  arrays can overlap. Their references do not duplicate content, but every original gap graph remains
+            //◇  held.
             long bytes = Add(1024, 7 * Array(gaps.Length));
             foreach (EvidenceGap gap in gaps) bytes = Add(bytes, Gap(gap));
             return bytes;
@@ -146,8 +146,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal static long EncodingPeak(InventoryDelta delta, long bindingBytes)
         {
             long graph = Add(Graph(delta), bindingBytes);
-            //◆ raw UTF16 encoding fits the graph charge. Six such extents cover the ordinary codec's
-            //◆  body/content/final arrays and growing old/new stream overlap; a source seal uses native row streaming.
+            //◇ raw UTF16 encoding fits the graph charge. Six such extents cover the ordinary codec's
+            //◇  body/content/final arrays and growing old/new stream overlap; a source seal uses native row streaming.
             return graph > (long.MaxValue - 8192) / 6 ? long.MaxValue : 8192 + graph * 6;
         }
     }

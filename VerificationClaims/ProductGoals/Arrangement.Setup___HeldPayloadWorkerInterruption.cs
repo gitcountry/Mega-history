@@ -284,15 +284,13 @@ namespace Mega.Tests.ProductGoals
         //◆  so their positions are the review grammar's, not this fixture's invention. Each candidate is recorded
         //◆  before any judgement, so a refusal retains what was actually published.
         //◆ One frame is selected, not required to be the only one: the candidate with the strictly
-        //◆  smallest ReceiptTick. The encoder represents a window's frames ordered by ReceiptTick and compares them
-        //◆  at that tick, never at SourceTick (EncodeTimeline.Represented), so this is the frame its first payload
-        //◆  read reaches. Selection is a deterministic choice of which committed input to hold; it is not proof that
-        //◆  the encoder read it, which only the actual oplock break establishes.
-        //◆ Membership of the selected frame in the target job rests on the producer path, not on the
-        //◆  window label alone: EvidenceSubmissionFromRegistrationToRetirement.SubmitWindow accepts each frame it
-        //◆  read with a VideoInput use naming that window and then submits exactly those frames as the one job's
-        //◆  window, and JobRules.Admit refuses any job frame whose item does not serve that window. The window is
-        //◆  then pinned to exactly one Pending job by the caller's own window-filtered read.
+        //◆  smallest ReceiptTick. Selection is a deterministic choice of which committed input to hold; it is not
+        //◆  proof that the encoder read it, which only the actual oplock break establishes. The window is pinned to
+        //◆  exactly one Pending job by the caller's own window-filtered read.
+        //◇ The encoder orders a window's frames by ReceiptTick, never SourceTick (EncodeTimeline.Represented), so
+        //◇  the smallest is the frame its first payload read reaches. The selected frame belongs to the target job
+        //◇  by the producer path, not the window label alone: SubmitWindow submits exactly the frames it accepted
+        //◇  with a VideoInput use naming that window, and JobRules.Admit refuses a job frame that does not serve it.
         //◆ Refusals, never a guess: no candidate; candidates naming more than one window, so the target
         //◆  job would be ambiguous; candidates not sharing one nonempty clock domain, which the encoder's timeline
         //◆  refuses outright; two candidates tied on the smallest ReceiptTick, where an equal next tick is an empty

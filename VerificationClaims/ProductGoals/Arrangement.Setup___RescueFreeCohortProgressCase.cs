@@ -210,8 +210,9 @@ namespace Mega.Tests.ProductGoals
         //◆  against another item's window on that basis.
         internal bool IsVideoOutputUse { get; }
 
-        //◆ true when this item carries a VideoInput use. IntakeRules refuses an empty WindowId for that
-        //◆  role, so every such item's own Windows list holds at least one real, nonempty window id.
+        //◆ true when this item carries a VideoInput use.
+        //◇ IntakeRules refuses an empty WindowId for that role, so every such item's own Windows list holds at
+        //◇  least one real, nonempty window id.
         internal bool IsVideoInputUse { get; }
         internal List<string> Windows { get; }
 

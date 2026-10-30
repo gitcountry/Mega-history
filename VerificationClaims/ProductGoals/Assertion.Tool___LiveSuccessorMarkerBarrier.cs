@@ -12,13 +12,13 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class LiveSuccessorMarkerBarrierToolTest
     {
-        //◆ The marker wait this control gives the barrier, short on purpose: the permitted run's own
-        //◆  reported span must fit inside it and stay below the whole launch, and the refused run must report this
-        //◆  exact clamped bound, so the barrier's wait is read apart from the driver's start, handshake and cleanup.
+        //◇ The marker wait this control gives the barrier, short on purpose: the permitted run's own
+        //◇  reported span must fit inside it and stay below the whole launch, and the refused run must report this
+        //◇  exact clamped bound, so the barrier's wait is read apart from the driver's start, handshake and cleanup.
         private const int MarkerBoundMs = 1500;
 
-        //◆ Scripts hold only the barrier step, so the driver makes no Slim instance and answers nothing;
-        //◆  a reported answer here would mean the control had reached product behavior it must not touch.
+        //◇ Scripts hold only the barrier step, so the driver makes no Slim instance and answers nothing;
+        //◇  a reported answer here would mean the control had reached product behavior it must not touch.
         private const int NoAnswers = 0;
 
         [Fact]

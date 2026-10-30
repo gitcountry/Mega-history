@@ -37,7 +37,7 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ The one local proof browser image Root pinned (the same image and SHA-256 CooperationGuarantees
+    //◆ The one pinned local proof browser image (the same image and SHA-256 CooperationGuarantees
     //◆  verifies), checked before every arrangement; never a system Chrome or a download.
     internal static class PinnedBrowserImage
     {

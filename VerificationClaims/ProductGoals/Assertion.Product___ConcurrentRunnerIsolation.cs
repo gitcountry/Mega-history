@@ -15,24 +15,24 @@ namespace Mega.Tests.ProductGoals
     //◆  them on purpose, so they share that root's .catalog, .browser-profiles, .video-scratch and its dispatch and
     //◆  video exclusions; every other root (case, TEMP, publication, settings, page) stays each runner's own.
     //◆ The five carry the same test reference and the same settings bytes, and differ only in their
-    //◆  invocation identity and their run and attempt references. ActivationIdentity derives the execution and the
-    //◆  activation id as distinct tagged digests of the invocation id alone, so five distinct answered identities
-    //◆  follow from five distinct supplied invocation ids and decide nothing about adoption. They are kept as
+    //◆  invocation identity and their run and attempt references. The five distinct answered identities are kept as
     //◆  end-to-end wiring invariants: each runner's own supplied invocation identity reached a real activation and came
     //◆  back as that runner's own identity through its fixture answer, the shared catalog and the shipping locate.
     //◆  What carries the isolation weight is each execution listed, after following any returned continuation to a
     //◆  completed traversal, under its own references, its own folded-name folder under the shared root, the
-    //◆  absent catalog in each runner's own root, and the disjoint
-    //◆  pids and browser profiles. An actual adoption-refusal oracle would have to vary something the exact-retry rule
-    //◆  decides on, and is not claimed here.
+    //◆  absent catalog in each runner's own root, and the disjoint pids and browser profiles. An actual
+    //◆  adoption-refusal oracle would have to vary something the exact-retry rule decides on, and is not claimed here.
+    //◇ ActivationIdentity derives the execution and activation ids as distinct tagged digests of the invocation id
+    //◇  alone, so distinct identities follow from distinct invocation ids and decide nothing about adoption.
     //◆ One owned native group runs exactly one of these Facts: each builds its own full campaign of five
     //◆  or six live deployments and its own shared root, so an -Assemblies-only selection would raise eleven
     //◆  deployments and two shared roots in one invocation. Select one exact -Cases identity per run and do not overlap
     //◆  the two.
-    //◆ The declared terms are StockRunnerCase.EvidenceSettings, which request no FailureVideo and no
-    //◆  VerificationStills. So no recording is accepted, no encoding job exists, and neither the machine-wide
-    //◆  admission exclusion scope these terms name nor the CPU admission thresholds are acquired or consulted on this
-    //◆  course: both belong to encoding admission only. This campaign therefore owns no whole-machine lock.
+    //◇ The declared terms are StockRunnerCase.EvidenceSettings, which request no FailureVideo and no
+    //◇  VerificationStills. So no recording is accepted, no encoding job exists, and neither the machine-wide
+    //◇  admission exclusion scope these terms name nor the CPU admission thresholds are acquired or consulted on this
+    //◇  course: both belong to encoding admission only.
+    //◆ This campaign therefore owns no whole-machine lock.
     //◆ Observed only through each runner's own Slim answers, its own owned Job and the shipping reads of
     //◆  the shared root. No assertion reads a peer's result for a runner's own claim, and no claim rests on the
     //◆  absence of a crash.
@@ -68,12 +68,9 @@ namespace Mega.Tests.ProductGoals
         //◆  execution sequences; it is no capacity claim, no universal-clock claim, and no claim that five CPU-bound
         //◆  operations ran at once — a script's deliberate idle is opportunity, never simultaneous work.
         //◆ The comparison is exactly the relation SharedPrimitives ObservedOrder uses for valid UTC
-        //◆  intervals (first.UtcAfter < second.UtcBefore means Before), applied pairwise to the five, and
-        //◆  ObservedOrder's own Constraint says shape plays no part: nothing here depends on the brackets being
-        //◆  degenerate Points, and because the comparison is strict, touching brackets fail here just as they are
-        //◆  Unordered there. Only recorded UTC brackets are compared. ObservedOrder's tick branch cannot apply to
-        //◆  these observations at all: they carry SourceKnown false under a per-host clock domain, so no raw
-        //◆  cross-domain tick is ever read as an occurrence time.
+        //◆  intervals (first.UtcAfter < second.UtcBefore means Before), applied pairwise to the five; because the
+        //◆  comparison is strict, touching brackets fail here just as they are Unordered there. Only recorded UTC
+        //◆  brackets are compared (ProgressWindow holds why).
         //◆ Oracle, settlement under the shared dispatch exclusion: each execution is carried to Published
         //◆  by the operator's own exact recovery, taken uniformly for all five, and every execution's sealed rows read
         //◆  back byte for byte unchanged after every other execution's recovery and publication. The readiness each

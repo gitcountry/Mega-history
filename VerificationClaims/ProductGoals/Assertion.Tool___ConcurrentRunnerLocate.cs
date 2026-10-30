@@ -18,8 +18,8 @@ namespace Mega.Tests.ProductGoals
         private const string ExecutionOther = "exec-OTHER";
         private const string References1 = "run r1, test t1, attempt a1";
 
-        //◆ The exact captured producer text from the real cm27c-shared-healthy-2 failure: Page, not
-        //◆  complete, zero items, naming the real returned continuation -- not an invented shape.
+        //◇ The exact captured producer text from the real cm27c-shared-healthy-2 failure: Page, not
+        //◇  complete, zero items, naming the real returned continuation -- not an invented shape.
         private const string CapturedEmptyIncompletePage =
             "locate: Page\r\ntraversal complete: false\r\nitems: 0\r\n" +
             "continuation: --after-key 1e08f96f362fc4144e4ac155547216fd9dbc10affd8f490c9aa16b1cd769aad5 --from-start true --clean-so-far true\r\n";
@@ -70,7 +70,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(References1, traversal.References);
         }
 
-        //◆ The actual fixed defect: an empty, incomplete first page (the real captured shape) followed
+        //◆ An empty, incomplete first page (the real captured shape) followed
         //◆  by the page that carries the match must still complete with that match, not be read as not-found.
         [Fact]
         public void Traversal_FindsTheMatch_AfterAnEmptyIncompleteFirstPage()

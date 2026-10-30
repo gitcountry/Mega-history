@@ -61,10 +61,10 @@ namespace Mega.Tests.ProductGoals
         //◆  recorded, line by line and flushed, so a course ended from outside keeps what it had already established.
         internal static int Run(string applicationUri, string runIdentity)
         {
-            //◆ GIGA reads this process's two inherited pipes as UTF-8 and bounds their combined bytes, so
-            //◆  the echo writes UTF-8 explicitly instead of a console code page, stays compact, and is deliberately
-            //◆  not disposed: this process owns its standard output for its whole lifetime, and closing it early
-            //◆  would show GIGA an end of output before the course ends.
+            //◇ GIGA reads this process's two inherited pipes as UTF-8 and bounds their combined bytes, so
+            //◇  the echo writes UTF-8 explicitly instead of a console code page, stays compact, and is deliberately
+            //◇  not disposed: this process owns its standard output for its whole lifetime, and closing it early
+            //◇  would show GIGA an end of output before the course ends.
             var echo = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
             echo.AutoFlush = true;
             string refusal = Refusal(applicationUri, runIdentity);
@@ -149,10 +149,8 @@ namespace Mega.Tests.ProductGoals
         //◆  transport held, the owned child's exit was established at Completed, the owned Job's own cleanup was
         //◆  actually confirmed with no live member and the Job drained, and every observation this course was
         //◆  arranged to record was recorded. Unknown or unjoined cleanup is NotEstablished, never Completed.
-        //◆ Excludes: every expected business outcome. No authored row's status, no release outcome and no
-        //◆  retirement answer is compared here. GigaWalkingCourseProductTest is the sole decisive Mega verdict, and a
-        //◆  zero exit here means driver and envelope completion only. Duplicating the oracle so an external tool's
-        //◆  green looks meaningful would defeat that boundary.
+        //◇ No business outcome is compared here (see the class Excludes): duplicating the oracle so an external
+        //◇  tool's green looks meaningful would defeat that boundary.
         private static int Signal(CourseScript script, SlimRun run, CommandRun locate, LocatedExecution execution, CommandRun rows, CommandRun overview)
         {
             bool arranged = run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed

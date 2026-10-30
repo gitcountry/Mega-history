@@ -210,15 +210,15 @@ namespace Mega.Tests.ProductGoals
                 + @" io-write-bytes (-?[0-9]+|Absent|Unavailable)$", line));
             Assert.All(snapshot.OwnProcesses.Where(line => line.StartsWith("own-processes ", StringComparison.Ordinal)),
                 line => Assert.Matches(@"^own-processes [0-9]+ (missing|count [0-9]+)$", line));
-            //◆ a course prerequisite for this particular real portable series, not a universal guarantee
-            //◆  that every OS read always succeeds: the cadence loop samples Self with a real identity, so this run
-            //◆  must show at least one entry with an actual identity block and at least one actual numeric metric, or
-            //◆  the projection would falsely pass on nothing but "none"/Unavailable rows. Unknown values stay legal
-            //◆  elsewhere (a denied or unreadable field, or an entry the loop could not identify).
+            //◇ a course prerequisite for this particular real portable series, not a universal guarantee
+            //◇  that every OS read always succeeds: the cadence loop samples Self with a real identity, so this run
+            //◇  must show at least one entry with an actual identity block and at least one actual numeric metric, or
+            //◇  the projection would falsely pass on nothing but "none"/Unavailable rows. Unknown values stay legal
+            //◇  elsewhere (a denied or unreadable field, or an entry the loop could not identify).
             Assert.Contains(entries, line => line.Contains("identity ( pid "));
             Assert.Contains(entries, line => Regex.IsMatch(line, @"(cpu-permille|processor-time-ticks|private-bytes|io-read-bytes|io-write-bytes) -?[0-9]+"));
-            //◆ the distinct prefixes keep the existing consumers honest: no own row is counted as a
-            //◆  sample row, and the sample rows carry no own-process field.
+            //◇ the distinct prefixes keep the existing consumers honest: no own row is counted as a
+            //◇  sample row, and the sample rows carry no own-process field.
             Assert.DoesNotContain(snapshot.OwnProcesses, line => line.StartsWith("sample ", StringComparison.Ordinal));
             Assert.All(snapshot.Samples, line => Assert.DoesNotContain("own-process", line));
             Assert.NotNull(snapshot.Still);
@@ -232,15 +232,13 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains(" payload Present review-copy true", snapshot.Video.IndexLine);
             Assert.Contains(" use VideoOutput ", snapshot.Video.IndexLine);
             //◆ The shipping/portable leg of the bounded AttemptSummary disclosure, qualified by the SAME
-            //◆  job identity as completedJob (never by adjacency or count alone). An intended healthy/uninterrupted
-            //◆  run does not bound resource deferrals: the stock admission's own CpuBusy pending report can defer
-            //◆  before any attempt opens (incrementing DeferralsBeforeFirst), and a mid-attempt pause can defer an
-            //◆  open attempt and require a fresh opening to complete (incrementing Opened/LatestNumber together) --
-            //◆  both legitimate on a perfectly healthy course. Pinning those to a literal would false-red a valid
-            //◆  run; this course asserts only the producer-justified relations: a positive opened count, the latest
-            //◆  attempt's Number coherent with that same count (never assumed to be one), State Completed, and no
-            //◆  attempt ever found unclosed here -- this course never interrupts a worker, so it establishes that
-            //◆  fact directly rather than deferring to another scenario's course.
+            //◆  job identity as completedJob (never by adjacency or count alone). Only the producer-justified
+            //◆  relations are asserted: a positive opened count, the latest attempt's Number coherent with that same
+            //◆  count (never assumed to be one), State Completed, and no attempt ever found unclosed here.
+            //◇ A healthy run does not bound resource deferrals: the stock admission's CpuBusy pending report can
+            //◇  defer before any attempt opens (DeferralsBeforeFirst), and a mid-attempt pause can defer an open
+            //◇  attempt and require a fresh opening (Opened and LatestNumber together), so a literal would false-red a
+            //◇  valid run. This course never interrupts a worker, so it establishes the no-unclosed fact directly.
             PortableAttemptSummary attempts = ParseJobAttempts(snapshot.Lines, JobIdentity(completedJob));
             Assert.True(attempts.Opened >= 1, "expected at least one opened attempt for " + JobIdentity(completedJob));
             Assert.Equal(0, attempts.FoundOpenCount);
@@ -276,7 +274,7 @@ namespace Mega.Tests.ProductGoals
         }
 
         //◆ The job's identity as the rows grammar writes it: "<execution>/<job> trigger <trigger>".
-        //◆  Owned by this scenario only; not shared with AcceptedVideoWorkerLossProductTest's own, separate parser.
+        //◇ Owned by this scenario only; not shared with AcceptedVideoWorkerLossProductTest's own, separate parser.
         private static string JobIdentity(string jobLine)
         {
             string[] parts = jobLine.Split(' ');
@@ -308,7 +306,7 @@ namespace Mega.Tests.ProductGoals
         private static PortableAttemptSummary ParseJobAttempts(List<string> lines, string jobIdentity)
         {
             string[] tokens = SingleJobAttemptsLine(lines, jobIdentity).Split(' ');
-            //◆ skips "job-attempts", "<execution>/<job>", "trigger", "<triggerId>".
+            //◇ skips "job-attempts", "<execution>/<job>", "trigger", "<triggerId>".
             int i = 4;
             Assert.False(tokens.Length > i && tokens[i] == "unavailable",
                 "this course requires an available attempt summary for " + jobIdentity + ", but the job-attempts line reports it unavailable");
@@ -333,7 +331,7 @@ namespace Mega.Tests.ProductGoals
             {
                 string unused;
                 Assert.Equal("number", tokens[i++]);
-                //◆ the number value is skipped; this scenario does not need it.
+                //◇ the number value is skipped; this scenario does not need it.
                 i++;
                 i = SkipAttemptTail(tokens, i, out unused);
             }

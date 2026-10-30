@@ -16,15 +16,15 @@ namespace Mega.Tests.ProductGoals
     {
         private const string WorkerMode = "--mega-shared-worker";
         private const int RefusalBoundMs = 30000;
-        //◆ An absent kicked binding selects the 60000-ms operational linger, so a healthy worker runs at
-        //◆  least that long before its final census and exit.
+        //◇ An absent kicked binding selects the 60000-ms operational linger, so a healthy worker runs at
+        //◇  least that long before its final census and exit.
         private const int WorkerBoundMs = 240000;
 
-        //◆ The recovery watch's bound: the worker reconciles, encodes, seals and publishes one short job.
+        //◇ The recovery watch's bound: the worker reconciles, encodes, seals and publishes one short job.
         private const int RecoveryBoundMs = 300000;
         private const int ReadBoundMs = 180000;
 
-        //◆ C14 over the shipping path: the stock FitSharp runner drives the pinned fixture, whose private
+        //◆ Over the shipping path: the stock FitSharp runner drives the pinned fixture, whose private
         //◆  host (the named runtime) runs an owned Chrome session under evidence terms that request FailureVideo for
         //◆  the failure classes. One verification fails, so the host accepts its failure window as retained-video work.
         //◆  The case then kills that exact host (its pid and creation time, observed in the Job) before any encode, and
@@ -85,8 +85,8 @@ namespace Mega.Tests.ProductGoals
             Assert.True(before.Output.Contains("final: false") && pending.Length == 1 && pending[0].EndsWith(" ContinuedFailure Pending output none", StringComparison.Ordinal), before.Describe());
             TimelineLifecycle association = HostProcess(before.Output, execution.ExecutionId, host.Pid, host.CreatedTicks, "ProcessIdentityObserved");
 
-            //◆ The recovery and every later read run under one publication root short enough for the
-            //◆  publication owner's staging paths. The live host published nothing; its root stays the case's own.
+            //◇ The recovery and every later read run under one publication root short enough for the
+            //◇  publication owner's staging paths. The live host published nothing; its root stays the case's own.
             string publication = live.NewRetainedPublicationRoot();
             Dictionary<string, string> recovering = live.CompleteEnvironment();
             recovering["MEGA_PUBLICATION_ROOT"] = publication;
@@ -240,9 +240,8 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Observable at the shipping boundary: a missing or non-positive-finite budget refuses startup and
         //◆  a configured one starts the worker. That the configured value reaches every reconciliation attempt
-        //◆  unchanged
-        //◆  has no shipping observable; it is the dispatch owner's (WorkDispatchBoxTest's two-budget case and
-        //◆  DispatchLoop's unit case), over the Entry's unchanged forwarding into RunDispatchRequest.
+        //◆  unchanged has no shipping observable; it is the dispatch owner's (WorkDispatchBoxTest's two-budget case
+        //◆  and DispatchLoop's unit case), over the Entry's unchanged forwarding into RunDispatchRequest.
         [Fact]
         public void RecoverAcceptedEvidence_TakesTheReconciliationBudget_FromTheWorkersTypedConfiguration()
         {
@@ -290,8 +289,8 @@ namespace Mega.Tests.ProductGoals
     {
         private const string RecoverMode = "--mega-recover";
         private const string WorkerMode = "--mega-shared-worker";
-        //◆ An absent kicked record selects the 60000-ms operational linger, so the kicked worker runs at
-        //◆  least that long before its final census and exit.
+        //◇ An absent kicked record selects the 60000-ms operational linger, so the kicked worker runs at
+        //◇  least that long before its final census and exit.
         private const int WatchBoundMs = 200000;
 
         //◆ Shipping and I1 intent over the actual executable and the process owner's native quoting,

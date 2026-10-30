@@ -196,10 +196,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 }
             coverage = _obligations.AssessJobCoverage(new JobCoverageView(WritePin(basis.Binding, basis.Inventory),
                 job, producer, producer != null, ImmutableArray.Create(reports), true));
-            //◆ the opaque result owns at most one cause: its job/window identities and either that
-            //◆  window's times or one report's times/id. No caller-chosen ranking or internal-field inspection is
-            //◆  needed to charge that retained graph. The input Job plus the largest report conservatively contains
-            //◆  that subset.
+            //◇ the opaque result owns at most one cause: its job/window identities and either that
+            //◇  window's times or one report's times/id. No caller-chosen ranking or internal-field inspection is
+            //◇  needed to charge that retained graph. The input Job plus the largest report conservatively contains
+            //◇  that subset.
             coverageBytes = SealPlus(1024, SealPlus(InventoryDeltaMemory.Job(job), reportBytes));
             return coverage != null && coverage.Complete ? Late(basis.Request.Cut, cancellation) : Outcome.Unavailable;
         }

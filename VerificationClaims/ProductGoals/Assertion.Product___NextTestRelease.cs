@@ -217,9 +217,6 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(NextTestChannelLossCase.TryRunner(started, out bootPid, out bootBirth), string.Join(" | ", started));
                 settingsBroke = settings.WaitBreak(TimeSpan.FromSeconds(60));
                 aliveWhileSettingsHeld = NextTestChannelLossCase.ObserveExact(bootPid, bootBirth);
-                //◆ Held strictly longer than the 20 s execution duration the override requested, so the
-                //◆  deadline course certainly begins while ResolvePolicy is still blocked. This is a bounded hold,
-                //◆  never a claim by itself: the proof is the actual break and the runtime's own Failed answer.
                 Assert.True(settingsBroke, "the evidence-settings read never broke the hold, so no admission was held at ResolvePolicy");
                 NextTestChannelLossCase.WaitPastExecutionDuration();
                 settings.Close();
@@ -259,15 +256,13 @@ namespace Mega.Tests.ProductGoals
             string[] steps =
             {
                 NextTestChannelLossCase.Make("A1"),
-                //◆ The subject declares the shortest public execution duration the runtime accepts, so
-                //◆  the abandoned startup it leaves behind ends by its OWN declared deadline course rather than the
-                //◆  20-minute default. Nothing about the loss is changed: only how long the host it strands holds
-                //◆  the gate before it abandons and exits, which is what the settlement window must cover.
+                //◇ The subject declares the shortest public execution duration the runtime accepts, so
+                //◇  the abandoned startup it leaves behind ends by its OWN declared deadline course rather than the
+                //◇  20-minute default. Nothing about the loss is changed: only how long the host it strands holds
+                //◇  the gate before it abandons and exits, which is what the settlement window must cover.
                 NextTestChannelLossCase.BeginWithDuration("A1", NextTestChannelLossCase.ActivationAttempt,
                     NextTestChannelLossCase.ActivationInvocation, NextTestChannelLossCase.ActivationTest,
                     NextTestChannelLossCase.ShortestExecutionSeconds),
-                //◆ Asked while the hold still blocks S1, so the subject's host is certainly alive and
-                //◆  the refusal can only be Owed(OriginalHostMayStillWrite) relayed as PredecessorUnsettled.
                 NextTestChannelLossCase.Make("B1"),
                 NextTestChannelLossCase.Begin("B1", NextTestChannelLossCase.ActivationRefusedAttempt,
                     NextTestChannelLossCase.ActivationRefusedInvocation, NextTestChannelLossCase.ActivationRefusedTest),
@@ -419,8 +414,6 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("observe"),
                 NextTestChannelLossCase.Pause(6000),
                 NextTestChannelLossCase.Call("C", EndMember),
-                //◆ D asks the public Begin while the hold still blocks the subject's ending publication,
-                //◆  so the subject is certainly unsettled and the refusal is the runtime's own answer.
                 NextTestChannelLossCase.Make("D"),
                 NextTestChannelLossCase.Begin("D", NextTestChannelLossCase.EndRefusedAttempt, NextTestChannelLossCase.EndRefusedInvocation, NextTestChannelLossCase.EndRefusedTest),
                 //◆ The parent releases the hold once D has been refused; this bound window is the
@@ -512,9 +505,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("the runner's earlier execution is not settled", refused);
                 Assert.Equal("live", aliveAtRefusal);
 
-                //◆ The public read runs while the exact same runner is still alive, which excludes the
-                //◆  delivery step's alternative observed-runner-exit producer and leaves the retained channel-loss
-                //◆  observation as the only basis of Undeliverable.
+                //◇ The public read runs while the exact same runner is still alive, which excludes the
+                //◇  delivery step's alternative observed-runner-exit producer and leaves the retained channel-loss
+                //◇  observation as the only basis of Undeliverable.
                 CommandRun rows = live.Review("--mega-review", "rows", "--execution", subject.ExecutionId, subject.ActivationId, "--max-items", "4368");
                 aliveAtRead = NextTestChannelLossCase.ObserveExact(runnerPid, runnerBirth);
                 Assert.True(rows.Launch.NormalCompletion && rows.Launch.ExitCode == 0, rows.Launch.Describe() + " " + rows.Error);
@@ -535,7 +528,7 @@ namespace Mega.Tests.ProductGoals
                 //◆  Unavailable, and receipt ticks are never occurrence time, so the shipping ObservedOrder's
                 //◆  declared answer against the loss observation is Unordered. That is asserted as the contract's
                 //◆  own answer; no ordering is forced, no receipt tick is compared and no public UTC is invented.
-                //◆  First-terminal election and ordering stay owned by Assertion.Unit___ExecutionLifecycleEnding.cs:441
+                //◆  First-terminal election and ordering stay owned by Assertion.Unit___ExecutionLifecycleEnding.cs
                 //◆  Losses_ReceivedBeforeTheReceiptPrecedeNormalEnd_AndTheEndingsOwnExitsAppendAfterIt.
                 OccurrenceOrder normalEndAgainstLoss = ObservedOrder.Compare(NextTestChannelLossObservation.Observation(normalEnd), observed);
                 order = "" + normalEndAgainstLoss;
@@ -579,12 +572,12 @@ namespace Mega.Tests.ProductGoals
             Assert.True(released, "the neutral hold was not released");
             Assert.Null(run.Transport);
             //◆ The runner's ordinary exit is established by its OWNING process, not by a later lookup.
-            //◆  SlimSteps starts the runner as its own Process, reports pid and creation ticks through that same
-            //◆  owned handle, and only writes runner-exit after that handle's own WaitForExit returns, with the code
-            //◆  read from it ("none" when the wait did not establish an exit). Binding that receipt's exact pid and
-            //◆  birth to the identity observed live throughout the fault closes the lifetime without ever reopening
-            //◆  the pid: a fresh post-exit lookup cannot prove exit and must stay Unknown, so absence is never read
-            //◆  as success.
+            //◇ SlimSteps starts the runner as its own Process, reports pid and creation ticks through that same
+            //◇  owned handle, and only writes runner-exit after that handle's own WaitForExit returns, with the code
+            //◇  read from it ("none" when the wait did not establish an exit). Binding that receipt's exact pid and
+            //◇  birth to the identity observed live throughout the fault closes the lifetime without ever reopening
+            //◇  the pid: a fresh post-exit lookup cannot prove exit and must stay Unknown, so absence is never read
+            //◇  as success.
             Assert.Equal(runnerPid, run.RunnerPid);
             Assert.Equal(runnerBirth, run.RunnerCreatedTicks);
             Assert.Equal("0", run.RunnerExit);
@@ -731,10 +724,10 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(exited.Line, TimelineText.Lifecycles(repeated.Output).Single(fact => fact.Identity == exited.Identity).Line);
         }
 
-        //◆ The public fixture members these cases drive, resolved from the shipping type instead of
-        //◆  spelled again at each reader. A reader that names a member the script never called would wait for an
-        //◆  announcement that cannot arrive and fail as a timeout, so resolving the name here makes a renamed or
-        //◆  swapped member a compile error at the consumer rather than a run-time wait.
+        //◇ The public fixture members these cases drive, resolved from the shipping type instead of
+        //◇  spelled again at each reader. A reader that names a member the script never called would wait for an
+        //◇  announcement that cannot arrive and fail as a timeout, so resolving the name here makes a renamed or
+        //◇  swapped member a compile error at the consumer rather than a run-time wait.
         private const string BeginMember = nameof(global::Mega.Automation.RunnerIntegration.Mega.BeginExecution);
         private const string BeginWithDurationMember = nameof(global::Mega.Automation.RunnerIntegration.Mega.BeginExecutionWithDuration);
         private const string EndMember = nameof(global::Mega.Automation.RunnerIntegration.Mega.EndExecution);

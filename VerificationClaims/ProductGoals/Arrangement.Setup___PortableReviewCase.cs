@@ -498,7 +498,7 @@ namespace Mega.Tests.ProductGoals
         private string NewOutput(string name) { return Path.Combine(_root, name + "-" + (++_files).ToString(CultureInfo.InvariantCulture)); }
         private string NewOwned(string prefix)
         {
-            //◆ A 24-character leaf at required short TEMP fits this profile's publication/stage budgets.
+            //◇ A 24-character leaf at required short TEMP fits this profile's publication/stage budgets.
             string root = ShippingRuntimeCommand.NewDirectory(Path.GetTempPath().TrimEnd('\\'), 24, prefix);
             _roots.Add(root);
             try { Console.WriteLine("portable-retained-root: " + root); SavePointers(); }

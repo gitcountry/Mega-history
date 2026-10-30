@@ -66,10 +66,9 @@ namespace Mega.Tests.ProductGoals
         internal const string ActivationSuccessorAttempt = "u06-s1-successor-attempt";
         internal const string ActivationSuccessorInvocation = "u06-s1-successor-invocation";
 
-        //◆ REQ-021's shortest accepted whole-execution override, in seconds. The runtime judges this
-        //◆  range, so it is the smallest public value whose deadline can lapse while ResolvePolicy is held.
+        //◇ REQ-021's shortest accepted whole-execution override, in seconds. The runtime judges this
+        //◇  range, so it is the smallest public value whose deadline can lapse while ResolvePolicy is held.
         internal const string ShortestExecutionSeconds = "20";
-        //◆ The same value the override text carries, so the hold below and the request can never drift.
 
         private readonly StockRunnerCase _live;
         private readonly List<string> _ownership = new List<string>();
@@ -299,6 +298,7 @@ namespace Mega.Tests.ProductGoals
             Thread.Sleep(TimeSpan.FromSeconds(ShortestExecutionSecondsValue + 5));
         }
 
+        //◆ The same value the override text carries, so the hold and the request can never drift.
         private const int ShortestExecutionSecondsValue = 20;
 
         //◆ The same eight pinned Begin fields plus the public whole-execution duration override in
@@ -316,9 +316,9 @@ namespace Mega.Tests.ProductGoals
             return _live.CompleteEnvironment();
         }
 
-        //◆ The evidence-settings file this case already owns and wrote. Holding it is the calibrated
-        //◆  third-mode hold: FileMode.Open/FileAccess.Read/FileShare.Read/4096/FileOptions.SequentialScan, which
-        //◆  ResolvePolicy is the single production reader of.
+        //◆ The evidence-settings file this case already owns and wrote.
+        //◇ Holding it is the calibrated third-mode hold: FileMode.Open/FileAccess.Read/FileShare.Read/4096/
+        //◇  FileOptions.SequentialScan, which ResolvePolicy is the single production reader of.
         internal string SettingsFile { get { return _live.SettingsFile; } }
 
         //◆ The ONE authority.epoch an abandoned admission actually left under this case's own data

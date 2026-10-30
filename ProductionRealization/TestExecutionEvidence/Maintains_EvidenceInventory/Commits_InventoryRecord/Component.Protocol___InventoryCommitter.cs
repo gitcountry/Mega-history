@@ -651,8 +651,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Late(cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired;
         }
 
-        //◆ an already bound handoff: the same terminal answers Existing with the bound value unchanged;
-        //◆  another terminal is Refused(Conflict) and binds nothing.
         private static HandoffAnswer BoundAlready(Handoff handoff, string terminalIdentity)
         {
             return string.Equals(handoff.TerminalIdentity, terminalIdentity) ? HandoffOf(HandoffStatus.Existing, handoff, HandoffOwedReason.None, EvidenceRefusal.None)
