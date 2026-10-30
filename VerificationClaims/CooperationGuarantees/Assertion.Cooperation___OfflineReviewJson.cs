@@ -104,8 +104,8 @@ namespace Mega.Tests.CooperationGuarantees
             OfflineReviewJsonCase.WithCase(owner =>
             {
                 WriterGrant grant = owner.Seed("evidence-floor", new ExternalReferences("evidence", "caller ceiling", "attempt"));
-                //◆ An unrecorded item keeps this course free of image intake; its completed non-Bytes read
-                //◆  is the progress.
+                //◇ An unrecorded item keeps this course free of image intake; its completed non-Bytes read
+                //◇  is the progress.
                 var item = new EvidenceReference(grant.Binding.ExecutionId, "unrecorded-item", 1, "unrecorded-generation", 1, new string('0', 64));
                 string file = Path.Combine(owner.Root, "evidence.out");
                 string[] arguments = EvidenceArguments(grant, item, file, 0);

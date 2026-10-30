@@ -10,12 +10,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ A script runs inside the port call, so a Retire, ReleaseExited or Intervene it makes is exactly
-    //◆  concurrent with that native call. Retirements and releases made by the cases use fresh live cuts.
+    //◇ A script runs inside the port call, so a Retire, ReleaseExited or Intervene it makes is exactly
+    //◇  concurrent with that native call. Retirements and releases made by the cases use fresh live cuts.
     public sealed class OwnedProcessOwnershipUnitTest
     {
-        //◆ The slot's cleanup of a late creation throws: the caller already has its Expired snapshot, the
-        //◆  process stays retained and governed by its scope, and the slot keeps serving the box.
         [Fact]
         public void Launch_CleanupExceptionKeepsTheCreatedProcessGoverned_AndRetirementCanRetry()
         {
@@ -90,8 +88,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(0, o.Host.Count("Terminate"));
         }
 
-        //◆ The scope cleanup contains a throwing port: the claims stay held and owed (the caller is
-        //◆  answered Owed with both references, no exception), and a later attempt settles both.
         [Fact]
         public void Retire_PortFailureDoesNotStrandOtherClaims_AndRetrySettlesBoth()
         {
@@ -204,8 +200,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(launched.Process.Pid, o.Host.Released.Single().Pid);
         }
 
-        //◆ Created but unidentified: the native answer carries the exact capability without a start time.
-        //◆  These cases check logical ownership over controlled native answers; no Windows identity-read failure is
+        //◇ Created but unidentified: the native answer carries the exact capability without a start time.
+        //◆ These cases check logical ownership over controlled native answers; no Windows identity-read failure is
         //◆  claimed here.
         [Fact]
         public void Launch_CreatedWithoutIdentity_PublishesNoReference_AndObservedCleanupLeavesNothingOwed()
@@ -242,8 +238,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Same(unidentified, o.Host.Released.Single());
         }
 
-        //◆ Both end while Create acts: the snapshot is Expired, elapsed first, and the slot keeps the
-        //◆  cleanup duty of the unidentified process.
         [Fact]
         public void Launch_CreatedWithoutIdentity_AfterTheCutAndCancellation_IsExpired_AndKeepsItsCleanupDuty()
         {
@@ -298,9 +292,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◆ Final answers: the cut lapses or the caller withdraws while this call's own cleanup completes.
-        //◆  The answer is decided after that cleanup, elapsed first; creation, the retained resource and its release
-        //◆  are unchanged.
+        //◇ The cut lapses or the caller withdraws while this call's own cleanup completes.
         [Fact]
         public void Launch_UnidentifiedCreation_CutLapsesDuringCleanup_AnswersExpired_AndReleasesOnce()
         {
@@ -366,9 +358,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ A delivered known process refused by its scope's closure takes this call's cleanup, and the cut
-        //◆  lapses inside it: Expired, decided after that cleanup, with the retained reference. The follow-up
-        //◆  retirement runs under its own fresh, unexpired cut: no further time advance, so it observes Owed.
+        //◇ The cut lapses inside the cleanup of a delivered known process refused by its scope's closure. The follow-up
+        //◇  retirement runs under its own fresh, unexpired cut: no further time advance, so it observes Owed.
         [Fact]
         public void Launch_KnownUnpublishedProcess_CutLapsesDuringCleanup_AnswersExpired_AndStaysRetainedAndListed()
         {
@@ -398,9 +389,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(o.Host.Released);
         }
 
-        //◆ Final answers for a never-owned pin: the cut lapses or the caller withdraws while that pin is
-        //◆  released after the registration decision. The answer follows the release, elapsed first; the pin is
-        //◆  released once and never terminated or adopted.
+        //◇ The cut lapses or the caller withdraws while the never-owned pin is released after the registration
+        //◇  decision.
         [Fact]
         public void Register_ForeignPin_CutLapsesDuringItsRelease_AnswersExpired_WithoutTerminationOrAdoption()
         {
@@ -454,10 +444,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ The caller's cut bounds only its wait, not the cleanup's kills. Both stops are requested before
-        //◆  any exit is awaited, a lapse of the caller's cut during the first wait ends only the caller's wait
-        //◆  (Expired, both references still owned and unreleased), and the cleanup goes on: a later Retire finds both
-        //◆  released once.
+        //◇ The caller's cut lapses during the first exit wait, after both stops were requested.
         [Fact]
         public void Retire_LapseDuringTheWait_StillRequestsEveryStop_AndAnswersExpiredWithBothListed()
         {

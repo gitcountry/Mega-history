@@ -13,17 +13,14 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Waits for the cleanup's later progress poll an actual condition (released pins) under this test's
-    //◆  real-time watchdog; no case relies on a sleep to establish progress.
+    //◇ Waits for the cleanup's later progress poll an actual condition (released pins) under this test's
+    //◇  real-time watchdog; no case relies on a sleep to establish progress.
     public sealed class ScopeCleanupUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(15);
         private readonly List<OwnedChildSetup> _children = new List<OwnedChildSetup>();
 
-        //◆ A caller whose cut had already lapsed at entry: Retire still closes admission and requests the
-        //◆  cleanup, answers Expired at once, and the cleanup requests every stop under its own cut (never the
-        //◆  caller's, never its token) and releases both members after their exits, with no further call.
         [Fact]
         public void Retire_AnEntryLapsedCaller_IsAnsweredExpiredAtOnce_WhileTheRequestedCleanupFinishesWithoutAnotherCall()
         {
@@ -65,8 +62,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◆ Healthy course: every stop is requested before any exit is awaited, each member is released
-        //◆  once after its observed exit, the caller is answered Retired, and root retirement joins the idle cleanup.
         [Fact]
         public void Retire_Healthy_RequestsEveryStopBeforeAnyWait_ReleasesEachOnce_AndRootRetirementJoins()
         {
@@ -84,8 +79,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
 
-        //◆ A native cleanup call held on its activity stays Owed at root retirement. After the held call
-        //◆  returns, retirement joins the activity and a later request can start cleanup again and must also join.
         [Fact]
         public void RootRetire_AHeldCleanupCall_StaysOwed_ThenJoins_AndALaterRequestStillProgresses()
         {
@@ -129,8 +122,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
         }
 
-        //◆ A request admitted while an earlier attempt holds a native call belongs to a later attempt.
-        //◆  It must run without timer delivery, even when the earlier attempt released nothing and would pause.
+        //◇ No timer is delivered, even though the earlier attempt released nothing and would pause.
         [Fact]
         public void Request_DuringAHeldAttempt_IsNotLostToItsFollowingPause_AndTheNextAttemptProgresses()
         {
@@ -167,9 +159,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ Still-acting ownership: while the exit is not observed the caller is answered Owed with the
-        //◆  member listed and unreleased, and root retirement answers Owed (it joins the cleanup, which still holds
-        //◆  the pin); once the exit is observed, root retirement wakes the cleanup, which releases it, and is Retired.
         [Fact]
         public void Retire_StillActingCleanup_StaysOwnedAndOwed_UntilTheExitIsObserved_ThenRootRetirementIsRetired()
         {
@@ -193,9 +182,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◆ A held acquisition never delays the stop of an already-known member: while a second Create is
-        //◆  held on the slot, Retire requests and completes the first member's stop and answers Owed (the pending
-        //◆  acquisition); once the Create returns, its late process is never admitted and the scope retires.
         [Fact]
         public void Retire_WhileACreateIsHeld_StillStopsTheKnownMember_AndAnswersOwedForThePendingAcquisition()
         {
@@ -246,9 +232,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◆ The same request-versus-wait course on a real adopted child: a caller whose cut lapsed at entry
-        //◆  is answered Expired at once, and the requested cleanup kills the child through its retained handle (its
-        //◆  Job sees exit 137), observes the exit and releases the pin without another call.
+        //◇ On a real adopted child, its Job sees exit 137 from the kill through the retained handle.
         [Fact]
         public void Retire_RealChild_EntryLapsedCaller_AnswersExpired_AndTheCleanupStillKillsAndReleasesIt()
         {

@@ -17,8 +17,8 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
             try
             {
                 IDictionary<string, string> before = HostEnvironment();
-                //◆ cmd.exe supplies its own COMSPEC, PATHEXT and PROMPT only when they are absent, so the
-                //◆  block names them; any other listed variable came from the launch.
+                //◇ cmd.exe supplies its own COMSPEC, PATHEXT and PROMPT only when they are absent, so the
+                //◇  block names them; any other listed variable came from the launch.
                 var given = new Dictionary<string, string>
                 {
                     { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
@@ -34,8 +34,8 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
                 //◆  that reads one fails with a fixed message and never prints, hashes or logs a value.
                 Assert.True(Same(Sorted(given), Sorted(Listed(Path.Combine(root, "explicit.out")))), "the explicit child's environment differs from the given block (values withheld)");
 
-                //◆ The probe can see an inherited variable: the same child under Run lists the host's own
-                //◆  variables, so the explicit run's missing host names are an observed absence.
+                //◇ The probe can see an inherited variable: the same child under Run lists the host's own
+                //◇  variables, so the explicit run's missing host names are an observed absence.
                 JobLaunchResult inherited = JobLaunch.Run(SetCommand(), root, Path.Combine(root, "inherited.out"), Path.Combine(root, "inherited.err"), 30000, IntPtr.Zero);
                 Assert.True(inherited.NormalCompletion && inherited.ExitCode == 0, inherited.Describe());
                 IDictionary<string, string> inheritedListing = Listed(Path.Combine(root, "inherited.out"));

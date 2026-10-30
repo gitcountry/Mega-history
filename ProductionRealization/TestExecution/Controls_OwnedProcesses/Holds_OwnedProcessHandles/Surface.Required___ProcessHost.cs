@@ -119,10 +119,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         //◆ the exit of the containment capability this port issued: closes the Job handle at once and
         //◆  without waiting. Kill-on-close makes the close itself end every remaining member, so it is a kill, never
-        //◆  evidence that the Job was empty; the owner observes Empty first when it must establish that. A member
-        //◆  the close ended exits with code 0 (observed on this host), which looks like a clean exit: an exit a pin
-        //◆  observes after ReleaseContainment is never evidence of a clean end. Called exactly once per
-        //◆  ContainmentJob, by its current owner; never used again afterwards.
+        //◆  evidence that the Job was empty; the owner observes Empty first when it must establish that. An exit a pin
+        //◆  observes after ReleaseContainment is never evidence of a clean end. Called exactly once per ContainmentJob,
+        //◆  by its current owner; never used again afterwards.
+        //◇ A member the close ended exits with code 0 (observed on this host), which looks like a clean exit.
         void ReleaseContainment(ContainmentJob containment);
     }
 

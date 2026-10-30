@@ -47,8 +47,8 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Equal(Content.Length, opening.Result);
         }
 
-        //◆ The paired negative: with no other open, no break is reported; the same oplock then reports the
-        //◆  first open that does arrive, so its silence was not a dead request.
+        //◇ The paired negative: with no other open, no break is reported; the same oplock then reports the
+        //◇  first open that does arrive, so its silence was not a dead request.
         [Fact]
         public void FileOpenOplock_ReportsNoBreak_WhileNoOtherOpenArrives()
         {
@@ -64,8 +64,7 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             Assert.Equal(Content.Length, opening.Result);
         }
 
-        //◆ Another handle kept open on the file refuses every read-write-handle grant, so the bounded retry
-        //◆  runs out and the setup fails with that refusal inside; once the handle closes, the same file is granted.
+        //◇ Another handle kept open on the file refuses every grant; once it closes, the same file is granted.
         [Fact]
         public void FileOpenOplock_Open_FailsTheSetup_WhenARefusalPersists()
         {
@@ -90,8 +89,6 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             granted.Close();
         }
 
-        //◆ A missing file is no refusal: the setup fails with the native error itself, never retried, and
-        //◆  opens only an existing file, so nothing is created.
         [Fact]
         public void FileOpenOplock_Open_OfAMissingFile_FailsWithoutRetry_AndCreatesNothing()
         {

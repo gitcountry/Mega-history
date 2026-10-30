@@ -9,8 +9,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 {
     public sealed class RetainedOwnershipUnitTest
     {
-        //◆ a clear naming another grant or scope instance (an equal-looking stale reference) leaves the
-        //◆  retained one in place; the exact one clears it. Bindings are independent.
+        //◇ The clear names an equal-looking stale grant or scope instance; only the exact instance clears.
         [Fact]
         public void Clear_RemovesOnlyTheExactRetainedReference()
         {
@@ -31,8 +30,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Null(ownership.Scope("a"));
         }
 
-        //◆ no new scope while one is retained for that binding; each new scope is a new cohort, so a
-        //◆  retired scope is never handed out again, also under the same epoch.
         [Fact]
         public void OpenScope_RefusesWhileOneIsRetained_AndNeverReusesARetiredScope()
         {

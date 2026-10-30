@@ -14,8 +14,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 {
     public sealed class RecoveryIdentitiesUnitTest
     {
-        //◆ all producers use the same declared tuple. The Runner literal is independently encoded from
-        //◆  its published framing, not calculated by this helper; UTC birth is an instant, not an offset spelling.
+        //◇ The Runner literal is independently encoded from its published framing, not calculated by this helper; UTC
+        //◇  birth is an instant, not an offset spelling.
         [Fact]
         public void ProcessObservationIdentity_SeparatesKindsAndExactProcess_WhileFoldingExecutionCaseAndBirthOffset()
         {
@@ -40,9 +40,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(exited, RecoveryIdentities.ProcessObservationIdentity("exec-az", new ParticipantIdentity(4242, offsetBirth, "Runner"), BoundaryObservationKind.ProcessExitObserved));
         }
 
-        //◆ ExecutionIds differing only in ASCII case are one execution: an alias spelling yields the same
-        //◆  ProducerLost GapId (the literal, independently computed one), binding key and new scope name; a root or
-        //◆  activation id differing only in case is a different binding.
+        //◇ The GapId expectation is the literal, independently computed one.
         [Fact]
         public void DerivedIdentities_FoldOnlyTheExecutionId()
         {
@@ -56,9 +54,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.NotEqual(key, RecoveryIdentities.BindingKey(new ExecutionBinding(new StorageRoot("Root-1"), "execution-1", "activation-1")));
         }
 
-        //◆ the retained grant left by an attempt under one spelling is drained by the next attempt under an
-        //◆  alias spelling (the same retained entry: Release comes before any Acquire); a binding whose activation id
-        //◆  differs only in case has no retained entry and goes straight to its own Acquire.
         [Fact]
         public void RetainedOwnership_IsSharedByAnAlias_ButNotByACaseDistinctActivation()
         {

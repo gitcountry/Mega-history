@@ -81,14 +81,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Begin(new Course(CourseKind.Observe, null, null, 0, cut, cancellation) { Scope = scope, Job = job, Held = held });
         }
 
-        //◆ The caller's handoff: each pass notes the wake count, reads the cut's elapsed time, then the
-        //◆  caller's token, then decides under the monitor; it waits only while no wake arrived since that note, so a
-        //◆  wake between the reading and the decision is never lost. An ended cut, a withdrawal or closure abandons
-        //◆  the acquisition to this owner, whatever the result's readiness. A ready result is delivered only after the
-        //◆  wait's timer and registration were released and a last reading still finds neither ended and the slot
-        //◆  open, so nothing that can throw follows the delivery. Any exception before it (creating, registering or
-        //◆  arming the wait, a reading, or that release) abandons a still-waiting acquisition to this owner exactly as
-        //◆  a loss does, and then reaches the caller.
+        //◆ The caller's handoff, whose outcomes IAcquisitionSlot.Await states: each pass notes the wake count, reads
+        //◆  the cut's elapsed time, then the caller's token, then decides under the monitor; it waits only while no
+        //◆  wake arrived since that note, so a wake between the reading and the decision is never lost.
         public AcquisitionHandoff Await(AcquisitionTicket ticket)
         {
             Course course;

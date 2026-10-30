@@ -24,8 +24,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
     //◆  - cleanup observed: the Cleanup fact of the highest revision has effect Observed, whoever recorded it;
     //◆  - delivery settled: a TerminalDelivery fact is Delivered or Undeliverable.
     //◆  A read that is Absent where a record is expected, Changing, Unavailable or Refused never yields a binding or
-    //◆  Settled; Expired and Cancelled stay their own answers. Every call passes the request's own cut unchanged; each
-    //◆  callee checks it before acting, so nothing is submitted after it lapsed.
+    //◆  Settled; Expired and Cancelled stay their own answers. Every call passes the request's own cut unchanged and
+    //◆  the caller's token; each callee checks the cut before acting, so nothing is submitted after it lapsed.
     internal sealed class LiveHandoff : ILiveHandoff
     {
         private readonly IExecutionRead _history;

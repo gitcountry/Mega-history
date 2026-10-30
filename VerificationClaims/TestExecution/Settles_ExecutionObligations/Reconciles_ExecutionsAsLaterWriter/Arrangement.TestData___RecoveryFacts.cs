@@ -49,9 +49,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal const long LiveEpoch = 5;
         internal const long RecoveryEpoch = 7;
 
-        //◆ ValueDigest.Of(["execution-1", "capture-1", "BrowserFrames", "2" or "3", "producer-lost"]),
-        //◆  computed outside the product from the digest's published byte layout and calibrated against its own unit
-        //◆  vectors; never derived from the helper under test.
+        //◇ ValueDigest.Of(["execution-1", "capture-1", "BrowserFrames", "2" or "3", "producer-lost"]),
+        //◇  computed outside the product from the digest's published byte layout and calibrated against its own unit
+        //◇  vectors; never derived from the helper under test.
         internal const string ProducerLostGeneration2 = "44d7fd3e7876ea5b30b8682ad9d1f0a1f6bb0aced23be1ea76a6ef605d3bd550";
         internal const string ProducerLostGeneration3 = "0982b3ebe685c1d9bc95f63af31177dd837e5c93134cc754444f18968bf8a6bf";
 

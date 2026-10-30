@@ -170,7 +170,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ requests every page's stop first (screencast stop, context close). Only the first Retire, and
         //◆  only within its own cut, lets those requested closes complete before the connection is cut; a zero or
         //◆  lapsed cut cuts it at once. It never asks the browser to close itself (Browser.close): the process exit is
-        //◆  B1's, and a browser-side close would end the connection in a way this file cannot tell from a crash.
+        //◆  B1's.
+        //◇ A browser-side close would end the connection in a way this file cannot tell from a crash.
         public ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             SdkPage[] pages;
@@ -706,10 +707,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         }
 
         //◆ the browser disconnects its connection; the transport this file created is then disposed
-        //◆  too, so the socket's own disposal is this file's act. PuppeteerSharp 20.2.5's own disposal waits without
-        //◆  bound for the message handler or socket send it is running (TaskQueue.Dispose), so the cut runs on a held
-        //◆  task of its own, never on the caller's thread: Retire stays bounded by its cut and counts the cut as
-        //◆  acting. One cut attempt runs at a time (CutAttempts); a later call starts another for an object the last
+        //◆  too, so the socket's own disposal is this file's act. The cut runs on a held task of its own, never on the
+        //◆  caller's thread: Retire stays bounded by its cut and counts the cut as acting.
+        //◇ PuppeteerSharp 20.2.5's own disposal waits without bound for the message handler or socket send it is
+        //◇  running (TaskQueue.Dispose).
+        //◆ One cut attempt runs at a time (CutAttempts); a later call starts another for an object the last
         //◆  one did not cover, or again after an attempt that threw. A browser stop (B1's kill) that closes the
         //◆  connection before this cut does is not this file's own disconnect and is recorded as a loss.
         private void DisconnectOwned()
@@ -773,10 +775,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (failure != null) throw failure;
         }
 
-        //◆ this provider's own disconnect request. PuppeteerSharp 20.2.5 raises the browser's Disconnected
-        //◆  synchronously inside Disconnect when that call is the one that closes the connection (and no Browser.close
-        //◆  is pending), so only an event raised on this thread while this call runs is this file's own. Answers what
-        //◆  Disconnect threw, or null when it returned.
+        //◆ this provider's own disconnect request: only an event raised on this thread while this call runs is this
+        //◆  file's own. Answers what Disconnect threw, or null when it returned.
+        //◇ PuppeteerSharp 20.2.5 raises the browser's Disconnected synchronously inside Disconnect when that call is
+        //◇  the one that closes the connection (and no Browser.close is pending).
         private Exception Quietly(IBrowser browser)
         {
             int thread = Environment.CurrentManagedThreadId;
@@ -1024,8 +1026,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return failure;
         }
 
-        //◆ Framework 4.7.2 exposes a char-array slice, not a string slice. Bounded scratch and
-        //◆  surrogate-safe block boundaries preserve the existing Encoding.UTF8 count without copying the tail.
+        //◆ Bounded scratch and surrogate-safe block boundaries preserve the existing Encoding.UTF8 count without
+        //◆  copying the tail.
+        //◇ Framework 4.7.2 exposes a char-array slice, not a string slice.
         private static int CountOmittedUtf8(string text, int start)
         {
             var block = new char[256];

@@ -9,10 +9,11 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestFacilities.Controls_FileOplocks
 {
-    //◆ A read-write-handle oplock (FSCTL_REQUEST_OPLOCK) on an existing file this fixture alone has open.
-    //◆  Another open of that file breaks it, and Windows holds that open inside CreateFile until the break is
-    //◆  acknowledged; this fixture never acknowledges, so the open stays held until Close closes the oplock handle.
-    //◆  WaitBreak observes the break notification, the positive sign that a real open has arrived and is held.
+    //◆ A read-write-handle oplock (FSCTL_REQUEST_OPLOCK) on an existing file this fixture alone has open. This fixture
+    //◆  never acknowledges a break, so another open stays held until Close closes the oplock handle. WaitBreak observes
+    //◆  the break notification, the positive sign that a real open has arrived and is held.
+    //◇ Another open of that file breaks the oplock, and Windows holds that open inside CreateFile until the break is
+    //◇  acknowledged.
     public sealed class FileOpenOplock : IDisposable
     {
         private const uint GenericRead = 0x80000000;
@@ -38,8 +39,8 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             _memory = memory;
         }
 
-        //◆ A grant can be refused while another handle (a scanner, say) briefly has the file open, so
-        //◆  acquisition is retried for at most 2 s before the subject runs; a refusal that persists fails the setup.
+        //◇ A grant can be refused while another handle (a scanner, say) briefly has the file open.
+        //◆ Acquisition is retried for at most 2 s before the subject runs; a refusal that persists fails the setup.
         public static FileOpenOplock Open(string path)
         {
             Exception last = null;

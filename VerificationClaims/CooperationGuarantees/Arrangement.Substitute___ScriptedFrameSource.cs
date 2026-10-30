@@ -16,10 +16,11 @@ namespace Mega.Tests.CooperationGuarantees
     //◆  capture box depends on: the sink is called only between StartFrames and a Retired answer, never re-entrantly
     //◆  (one activity, joined before Retired is answered), each offer carries the next Sequence and the admitted mark
     //◆  covers it before the sink is called.
-    //◆ The stamp is the provider's own tuple (ChromeProvider): the host's producing clock domain, no source
-    //◆  time (SourceKnown false, SourceTick 0), the host reading as the receipt, an observed UTC bracket standing for
-    //◆  the page's own timestamp, a point, and a session. Capture alone derives the represented sample point from it
-    //◆  (SampleWindows.SamplePoint); this source never does, so a capture that forgot to would lose its frames here.
+    //◆ The stamp is the provider's own tuple (ChromeProvider): the host's producing clock domain, no source time
+    //◆  (SourceKnown false, SourceTick 0), the host reading as the receipt, an observed UTC bracket standing for the
+    //◆  page's own timestamp, a point, and a session. Capture alone derives the represented sample point from it
+    //◆  (SampleWindows.SamplePoint).
+    //◇ This source never derives it, so a capture that forgot to would lose its frames here.
     //◆ RetireFrames is a nonblocking request and status as the contract says: the first call latches the
     //◆  stop and answers at once, Owed(Delivery) while the activity has not finished and Retired from a later call once
     //◆  it has, the admitted mark and no loss summaries. A sink answer other than Accepted is counted and offered

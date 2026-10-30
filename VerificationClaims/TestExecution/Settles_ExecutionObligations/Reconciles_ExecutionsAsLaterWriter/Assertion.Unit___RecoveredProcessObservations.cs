@@ -55,8 +55,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
                 Assert.Equal(ReconcileStatus.Settled, world.Subject().ReconcileExecution(Request(world), cancel.Token).Status);
                 LifecycleRequest write = Assert.Single(Writes(world));
                 LifecycleFact fact = write.Fact;
-                //◆ Published ValueDigest framing, independently encoded outside the product over
-                //◆  [execution-1, process-observation, RuntimeHost, 7301, 639285076800000000, ProcessExitObserved].
+                //◇ Published ValueDigest framing, independently encoded outside the product over
+                //◇  [execution-1, process-observation, RuntimeHost, 7301, 639285076800000000, ProcessExitObserved].
                 Assert.Equal("e1e975fc1f2eee5dc096ae59dbd8ee5dd2217c2a331f5740e69a0ff9c849bd3e", fact.Identity);
                 Assert.Equal(BoundaryKind.RuntimeHost, fact.Boundary);
                 Assert.Equal(BoundaryObservationKind.ProcessExitObserved, fact.Observation);

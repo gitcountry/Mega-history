@@ -129,6 +129,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public IndependentLaunchResult Last { get; }
     }
 
+    //◆ A zero, negative or unbounded ReconciliationBudget or WaiterBound, or a negative IdleBound, answers
+    //◆  Unavailable at once, before any lock or acquisition.
     public sealed class RunDispatchRequest
     {
         //◆ Kicked is the execution named by the kick that launched this worker (decoded from the

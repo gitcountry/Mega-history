@@ -144,13 +144,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal bool Sealed { get; set; }
         internal bool FramesDutyOpen { get; set; }
 
-        //◆ the authority as IExecutionAuthority declares it, for this world's one binding and one holder: a
-        //◆  free binding is Acquired under at least Epoch, strictly later than its previous grant; while a grant is
-        //◆  live, Acquire is Existing for any request (the real IExecutionAuthority answers Existing only for the same
-        //◆  binding, holder and purpose; these cases have only one of each); while a release is closing (it answered
-        //◆  Owed or Retained) Acquire is Busy, never Existing. Release answers Expired, leaving the grant live, for a
-        //◆  cut already lapsed on this clock; otherwise NextRelease (Released by default), and Released frees the
-        //◆  binding.
+        //◆ a simplified IExecutionAuthority for this world's one binding and one holder: a free binding is Acquired
+        //◆  under at least Epoch, strictly later than its previous grant; while a grant is live, Acquire is Existing
+        //◆  for any request (the real IExecutionAuthority answers Existing only for the same binding, holder and
+        //◆  purpose; these cases have only one of each); while a release is closing (it answered Owed or Retained)
+        //◆  Acquire is Busy, never Existing. Release answers Expired, leaving the grant live, for a cut already lapsed
+        //◆  on this clock; otherwise NextRelease (Released by default), and Released frees the binding.
         internal AcquireResult AcquireAnswer(AcquireRequest request)
         {
             if (Closing) return new AcquireResult(AcquireStatus.Busy, null, AuthorityRefusal.None);

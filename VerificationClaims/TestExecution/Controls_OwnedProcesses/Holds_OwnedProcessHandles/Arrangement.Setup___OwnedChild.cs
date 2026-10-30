@@ -22,8 +22,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private JobLaunchResult _finished;
         private bool _disposed;
 
-        //◆ Use the original bound test output. WinExe gives this file-only child no console-helper
-        //◆  lifetime.
+        //◆ Use the original bound test output.
+        //◇ WinExe gives this file-only child no console-helper lifetime.
         internal OwnedChildSetup()
         {
             _root = new ChildRoot("owned-child-");

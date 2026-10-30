@@ -7,8 +7,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 {
     public sealed class JobContinuationUnitTest
     {
-        //◆ a binding holds only its latest job; another binding's hold or clear never touches it; a clear
-        //◆  leaves nothing held, so that binding's next pass starts from the first listed job.
         [Fact]
         public void Hold_KeepsOnlyTheLatestJobPerBinding_UntilCleared()
         {

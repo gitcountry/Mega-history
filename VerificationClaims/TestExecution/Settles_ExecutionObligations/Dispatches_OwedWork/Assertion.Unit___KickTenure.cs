@@ -31,10 +31,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         private MonotonicCut Lapsed() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.Zero); }
 
-        //◆ an admitted kick answers Enqueued while its launch is still held, and the launch receives
-        //◆  exactly ["--mega-shared-worker", root, execution id, activation id] with the root's spaces and backslashes
-        //◆  intact (literal expectation, not the producer's formatter), a cut stamped at admission with the
-        //◆  LaunchBudget, and no caller token; once it returns, Retire answers Retired with that one result.
+        //◇ The expected vector is a literal, not the producer's formatter, and the root holds spaces and backslashes.
         [Fact]
         public void Kick_LaunchesExactlyTheStartupVector_OffTheCallersPath()
         {
@@ -51,8 +48,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(retired.Status == KickRetireStatus.Retired && retired.Finished == 1 && retired.Last == _launch.Answer, retired.Status + " finished " + retired.Finished);
         }
 
-        //◆ one attempt slot: a kick while it acts is Busy and launches nothing; after it returns the next
-        //◆  kick is admitted; after Retire every kick is Closed and nothing more launches.
         [Fact]
         public void Kick_IsBusyWhileItsAttemptActs_AndClosedOnceRetired()
         {
@@ -78,9 +73,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(2, _launch.Requests.Count);
         }
 
-        //◆ Retire never waits beyond its cut or token: with the attempt still held it answers Owed (no
-        //◆  result yet) and closes admission; once the attempt returns, a later Retire answers Retired. A launch that
-        //◆  throws ends the attempt with an Unknown result and frees the slot.
         [Fact]
         public void Retire_IsOwedWhileTheAttemptActs_AndRetiredOnceItReturned()
         {
@@ -101,8 +93,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(retired.Last.Disposition == IndependentLaunchDisposition.Unknown && retired.Last.Creation == IndependentCreation.Unknown, "a fault became " + retired.Last.Disposition);
         }
 
-        //◆ Retire waiting on a running cut with the attempt still acting answers Owed once the clock passes
-        //◆  the cut (its timer wakes it), not before.
+        //◇ Owed comes only once the clock passes the cut and its timer wakes Retire, not before.
         [Fact]
         public void Retire_AnswersOwed_WhenTheClockPassesItsCutWhileItWaits()
         {
@@ -110,8 +101,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(answer.Status == KickRetireStatus.Owed && answer.Finished == 0, answer.Status + " " + answer.Finished);
         }
 
-        //◆ Retire waiting on a running cut answers Owed once its caller withdraws mid-wait (its token
-        //◆  registration wakes it).
         [Fact]
         public void Retire_AnswersOwed_WhenItsCallerWithdrawsWhileItWaits()
         {
@@ -122,8 +111,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        //◆ Retire waiting on a running cut answers Retired, with the one finished result, once the attempt
-        //◆  returns during the wait.
         [Fact]
         public void Retire_AnswersRetired_WhenTheAttemptReturnsWhileItWaits()
         {

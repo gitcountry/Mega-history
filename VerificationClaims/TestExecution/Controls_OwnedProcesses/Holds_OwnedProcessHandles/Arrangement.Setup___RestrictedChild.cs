@@ -51,8 +51,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal int Pid { get; }
         internal string Root { get { return _root.Path; } }
 
-        //◆ The control: the same pid opens for SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION, so a
-        //◆  refusal of an open that adds PROCESS_TERMINATE is about that right, not a missing or unreachable process.
+        //◇ The control: the same pid opens for SYNCHRONIZE and PROCESS_QUERY_LIMITED_INFORMATION, so a
+        //◇  refusal of an open that adds PROCESS_TERMINATE is about that right, not a missing or unreachable process.
         internal bool OpensWithoutTerminate()
         {
             IntPtr opened = OpenProcess(Synchronize | QueryLimited, false, Pid);

@@ -223,9 +223,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
 
         private bool Unpinned(ReadExecutionRequest read) { return read.Expectation == null && SameCut(read.Cut); }
 
-        //◆ a zero-video execution with every release fact durable binds at once: one unpinned history read,
-        //◆  then BindHandoff with the grant, that revision's terminal, the caller's TemporaryFramesRemoved and the same
-        //◆  cut; the bound handoff (finite Seal and Publish, no job) is returned and nothing seals or records cleanup.
         [Fact]
         public void OfferLiveHandoff_BindsTheDurableTerminal_WhenEveryReleaseFactIsDurable()
         {
@@ -252,9 +249,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             Assert.Empty(_observation.Requests);
         }
 
-        //◆ each unmet release fact is a blocker and nothing is bound; the exactly-permitted rows bind: the
-        //◆  latest Cleanup decides (an earlier Failed then Observed binds, an earlier Observed then Failed does not),
-        //◆  and Undeliverable settles delivery as Delivered does.
+        //◇ The exactly permitted rows: the latest Cleanup decides (an earlier Failed then Observed binds, an earlier
+        //◇  Observed then Failed does not), and Undeliverable settles delivery as Delivered does.
         [Fact]
         public void OfferLiveHandoff_ReportsEveryUnmetReleaseFact_AndBindsOnlyWhenEachIsDurable()
         {
@@ -284,9 +280,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             }
         }
 
-        //◆ the inventory's answer is carried, never upgraded: Existing (an equal retry, the same bound
-        //◆  value) binds; Owed keeps its reason; a lost reply (Uncertain), a stale or refused grant, unavailability,
-        //◆  lapse and cancellation stay their own answers with no handoff.
         [Fact]
         public void OfferLiveHandoff_CarriesTheInventoryAnswer_WithoutUpgradingIt()
         {
@@ -313,8 +306,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             }
         }
 
-        //◆ a record that is not one settled Found revision never binds: Absent (a live grant's record is
-        //◆  expected), Changing and Unavailable answer Unavailable, Refused, Expired and Cancelled their own status.
         [Fact]
         public void OfferLiveHandoff_NeverBinds_WithoutASettledFoundRevision()
         {
@@ -336,9 +327,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             Assert.Empty(_finalization.Requests);
         }
 
-        //◆ Settled(Discharged) needs every fact and the end of the tenure of the epoch that bound the
-        //◆  handoff: ReadTenure is asked about the handoff's BoundEpoch (here recovery epoch 9, not live epoch 5), so
-        //◆  Held for epoch 9 blocks and Held for the live epoch does not; a named expected terminal must match.
+        //◇ The handoff is bound under recovery epoch 9, not live epoch 5, so Held for epoch 9 blocks and Held for the
+        //◇  live epoch does not.
         [Fact]
         public void ReadSettlement_SettlesDischarged_OnlyWhenTheBindingEpochsTenureHasEnded()
         {
@@ -360,9 +350,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             Assert.Equal(new[] { SettlementBlocker.BindingTenureActive }, held.Blockers.ToArray());
         }
 
-        //◆ each missing settlement fact is its own blocker: no terminal or a different expected terminal
-        //◆  stops before the inventory is read; an open recording or unobserved cleanup is reported with the rest; a
-        //◆  handoff missing, bound for another terminal or with no inventory is HandoffNotBound and asks no tenure.
         [Fact]
         public void ReadSettlement_ReportsEachMissingFact_AndNeverSettlesWithOne()
         {
@@ -395,9 +382,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             Assert.Empty(_observation.Requests);
         }
 
-        //◆ an unread fact never settles: a history, inventory or tenure read that is Changing, Unavailable
-        //◆  or Refused answers Unavailable, also when the named host has exited (a failed history read is not an absent
-        //◆  activation, so the host is never asked); a lapse or cancellation at any read answers Expired or Cancelled.
         [Fact]
         public void ReadSettlement_IsUnavailableOrEnded_WhenAnyFactIsUnread()
         {
@@ -443,9 +427,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             Assert.Empty(_observation.Requests);
         }
 
-        //◆ the unit holds no clock, so forwarding is its whole lapse contract: every neighbour call of both
-        //◆  operations (history, BindHandoff, inventory, tenure and host observation) receives the caller's own token
-        //◆  and the request's cut unchanged.
+        //◇ The unit holds no clock, so forwarding is its whole lapse contract.
         [Fact]
         public void BothOperations_ForwardTheCallersTokenAndCut_ToEveryNeighbour()
         {
@@ -468,11 +450,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             }
         }
 
-        //◆ NeverActivated is decided by a history read made after the exact host was observed exited: when
-        //◆  the first read is absent but the host activated before exiting, the later read finds the activation and the
-        //◆  ordinary activated judgment applies (never NeverActivated); a later read still absent settles
-        //◆  NeverActivated; a later read that fails or lapses keeps its answer. The later read is unpinned and carries
-        //◆  the same token and cut. A reported terminal with no activation found is Unavailable; the host is not asked.
+        //◇ The first read is absent but the host activated before exiting, so only the later read finds the activation.
         [Fact]
         public void ReadSettlement_DecidesNeverActivated_FromAHistoryReadMadeAfterTheHostExited()
         {
@@ -525,10 +503,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             }
         }
 
-        //◆ an exact host observed NotPresent reaches the same required second history read, with the same
-        //◆  properties as the exited course: that read decides, so a still-absent activation settles NeverActivated
-        //◆  while an activation found there is judged ordinarily and never from the earlier absence. Nonpresence
-        //◆  supplies no exit code, occurrence or cause to the decision.
         [Fact]
         public void ReadSettlement_DecidesNeverActivated_FromTheSameSecondRead_WhenTheExactHostIsNotPresent()
         {
@@ -562,9 +536,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             }
         }
 
-        //◆ an acknowledged activation is expected: missing history or activation is Unavailable and the
-        //◆  host is never asked, while a present acknowledged record settles through its own facts (Discharged, or Owed
-        //◆  with its blockers). A first read with no activation that holds other facts is inconsistent: Unavailable.
         [Fact]
         public void ReadSettlement_TreatsAnAcknowledgedActivationAsExpected_WithoutReplacingItsFacts()
         {
@@ -593,10 +564,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             }
         }
 
-        //◆ a definitively absent activation (Absent, or Found without one) settles NeverActivated only when
-        //◆  the exact original host (PID and start time) is established unable to write further, by being observed
-        //◆  Exited or NotPresent; Alive, Unknown, an unreadable reading, a standing naming a reused PID with another
-        //◆  start time (whatever its state), or no named host stays Owed(OriginalHostMayStillWrite).
         [Fact]
         public void ReadSettlement_SettlesNeverActivated_OnlyWhenTheExactOriginalHostCannotWriteFurther()
         {

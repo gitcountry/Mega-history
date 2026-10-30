@@ -13,10 +13,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 {
-    //◆ waitfor /t 60 <signal> waits up to 60 s for a signal nobody sends, starts no other process and
-    //◆  needs no input, so a killed or retired one is a single owned process. A watched process is held by a test
-    //◆  handle opened by pid only with an exact start-time match; one still running at disposal is killed through
-    //◆  that handle and reported as a failure.
+    //◇ waitfor /t 60 <signal> waits up to 60 s for a signal nobody sends, starts no other process and needs no input,
+    //◇  so a killed or retired one is a single owned process.
+    //◆ A watched process is held by a test handle opened by pid only with an exact start-time match; one still running
+    //◆  at disposal is killed through that handle and reported as a failure.
     //◆ The offer's calls that can park on the box's acquisition slot (Launch, Register, LaunchIndependent
     //◆  and the acquisition retirement) run on their own thread under an independent real-time watchdog of this
     //◆  test, so a hang fails the calling case by name; every other call is the box's own.

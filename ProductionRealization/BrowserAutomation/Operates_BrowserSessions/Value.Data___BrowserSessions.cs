@@ -125,8 +125,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
             : this(status, providerCode, started, deliveryObserved, completionObserved, observed, refusal, issuance, issued, endedByLoss, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected) { }
         public SessionEndAnswer(SessionEndStatus status, string providerCode, ObservationTime started, bool deliveryObserved, bool completionObserved, ObservationTime observed, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection)
         { Status = status; ProviderCode = providerCode; Started = started; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; Observed = observed; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; }
-        //◆ actual returned diagnostics, including marked idle carry; collection describes this operation,
-        //◆  not success, and retains the whole/partial/never-attached definitions.
+        //◆ as SessionAnswer.Diagnostics.
         public ImmutableArray<DiagnosticEntry> Diagnostics { get; }
         public DiagnosticsCollection DiagnosticsCollection { get; }
         public SessionEndStatus Status { get; }

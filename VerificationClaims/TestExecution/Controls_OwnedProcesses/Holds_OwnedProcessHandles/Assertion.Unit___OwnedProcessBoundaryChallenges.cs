@@ -12,10 +12,6 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Passive release: an observed exact exit releases once; NoPin proves no exit; a live, unknown,
-    //◆  contended or expired pin stays owned; Retire and ReleaseExited never share a native claim (see
-    //◆  OwnedProcessOwnershipUnitTest); duplicate held pins are handled; passive operation neither kills nor closes
-    //◆  scope admission nor accumulates tombstones.
     public sealed class OwnedProcessBoundaryChallengesUnitTest
     {
         [Fact]
@@ -56,8 +52,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ The exactly permitted twin is in the same case: after Execution "x" is retired, SharedWorker "x"
-        //◆  keeps its member and still admits a new launch.
+        //◇ The exactly permitted twin is in the same case: after Execution "x" is retired, SharedWorker "x"
+        //◇  keeps its member and still admits a new launch.
         [Fact]
         public void Retire_DoesNotTouchAnotherScopeKind_WithTheSameTextId()
         {
@@ -105,8 +101,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
         }
 
-        //◆ Live and failed observations keep the pin; a lapse found before the observation answers without
-        //◆  one; a lapse inside the observation of a live process answers Expired and keeps it; nothing is released.
         [Fact]
         public void ReleaseExited_KeepsLiveUnknownOrExpiredPinsOwned_AndNeverKills()
         {
@@ -134,8 +128,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(ControlledOwnedProcesses.Same(launched.Process, o.Processes.ReadMembers(o.Scope).Members.Single()));
         }
 
-        //◆ The same exact process held twice: one passive release observes and releases both, with no kill
-        //◆  and no admission closure. A lapse inside the first observation leaves the second unobserved and both owned.
         [Fact]
         public void ReleaseExited_HandlesDuplicateHeldPins_NeitherKillsNorClosesAdmission()
         {
@@ -162,9 +154,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchStatus.Launched, o.LaunchNow().Status);
         }
 
-        //◆ The same exact process held in two scopes: a reference carrying scope A claims only A's pin, so
-        //◆  Intervene kills through A's capability alone and ReleaseExited releases A's alone, while B keeps its
-        //◆  member. A reference with the right pid and start time but a scope that holds nothing is Foreign and NoPin.
+        //◇ Control: a reference with the right pid and start time but a scope that holds nothing is Foreign and NoPin.
         [Fact]
         public void ReferenceClaims_StayInsideTheReferenceScope_ForTheSameProcessHeldInTwoScopes()
         {
@@ -209,8 +199,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(ExitPinRelease.NoPin, noPin);
         }
 
-        //◆ Intervene checks the caller's cut before each Kill of duplicate pins: a lapse inside the first
-        //◆  Kill leaves the second unkilled, and the answer is Expired with both pins kept.
         [Fact]
         public void Intervene_DuplicatePins_LapseDuringTheFirstKill_SkipsTheSecond_AndKeepsBoth()
         {

@@ -157,8 +157,8 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.False(c.CompletedForbiddenGap);
                 Assert.Equal(1, c.JobCalls);
 
-                //◆ Pending bytes were proved above. Completed encoding-only inputs may be lawfully
-                //◆  retired; their immutable references remain and the actual retirement is distinguished.
+                //◇ Pending bytes were proved above. Completed encoding-only inputs may be lawfully
+                //◇  retired; their immutable references remain and the actual retirement is distinguished.
                 foreach (JobFrame input in inputs)
                 {
                     ItemSummary item = c.ReadCompletedInput(input.Item);

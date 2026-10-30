@@ -110,7 +110,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new ProcessRef(process.Pid, process.StartTime.Value, scope);
         }
 
-        //◆ ProcessRef has reference equality; an exact identity is the same pid, start time and scope.
+        //◇ ProcessRef has reference equality; an exact identity is the same pid, start time and scope.
         internal static bool Same(ProcessRef left, ProcessRef right)
         {
             return left != null && right != null && left.Pid == right.Pid && left.StartTime.UtcTicks == right.StartTime.UtcTicks && left.Scope != null && right.Scope != null && left.Scope.Kind == right.Scope.Kind && left.Scope.ScopeId == right.Scope.ScopeId;

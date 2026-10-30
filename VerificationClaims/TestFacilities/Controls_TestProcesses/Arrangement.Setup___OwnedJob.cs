@@ -87,7 +87,7 @@ public sealed class JobMember
     }
 }
 
-//◆ Windows PowerShell Add-Type compiles this helper as C# 5.
+//◇ Windows PowerShell Add-Type compiles this helper as C# 5.
 public static class JobLaunch
 {
     public static JobLaunchResult Run(string commandLine, string workingDirectory, string stdoutPath, string stderrPath, int timeoutMs, IntPtr extraInheritable)
@@ -113,7 +113,7 @@ public static class JobLaunch
             if (i > 0 && string.Equals(names[i - 1], name, StringComparison.OrdinalIgnoreCase)) throw new ArgumentException("environment names differ only in case: " + name, "environment");
             block.Append(name).Append('=').Append(value).Append('\0');
         }
-        //◆ an empty block is still terminated by two NULs; the marshaller appends the final one.
+        //◇ an empty block is still terminated by two NULs; the marshaller appends the final one.
         if (names.Count == 0) block.Append('\0');
         IntPtr native = Marshal.StringToHGlobalUni(block.ToString());
         try
@@ -136,7 +136,7 @@ public static class JobLaunch
         try
         {
             var limits = new JOBOBJECT_EXTENDED_LIMIT_INFORMATION();
-            //◆ JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE retires job members when its handle closes.
+            //◇ JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE retires job members when its handle closes.
             limits.BasicLimitInformation.LimitFlags = 0x2000;
             int size = Marshal.SizeOf(typeof(JOBOBJECT_EXTENDED_LIMIT_INFORMATION));
             if (!SetInformationJobObject(job, 9, ref limits, (uint)size)) throw new Win32Exception();
@@ -169,7 +169,7 @@ public static class JobLaunch
 
                     var info = new STARTUPINFOEX();
                     info.StartupInfo.cb = Marshal.SizeOf(typeof(STARTUPINFOEX));
-                    //◆ STARTF_USESTDHANDLES selects only the explicitly supplied standard handles.
+                    //◇ STARTF_USESTDHANDLES selects only the explicitly supplied standard handles.
                     info.StartupInfo.dwFlags = 0x100;
                     info.StartupInfo.hStdInput = IntPtr.Zero;
                     info.StartupInfo.hStdOutput = stdout.DangerousGetHandle();
@@ -239,10 +239,11 @@ public static class JobLaunch
                 result.ForcedCleanup = true;
                 TerminateJobObject(job, 3);
                 JobObservation after = Observe(job, result.ChildPid, result.ChildCreatedUtc);
-                //◆ A never-resumed single root cannot create a new application descendant. When this
-                //◆  complete stable observation establishes no other member, close its kill-on-close Job before joining
-                //◆  its retained exact handle. Other member/unknown courses retain the Job observation handle; closing
-                //◆  it cannot prove their complete join.
+                //◇ A never-resumed single root cannot create a new application descendant.
+                //◆ When this complete stable observation establishes no other member, close its kill-on-close Job
+                //◆  before joining its retained exact handle. Other member/unknown courses retain the Job observation
+                //◆  handle.
+                //◇ Closing it cannot prove their complete join.
                 bool onlyUnstartedRoot = !rootResumed && !after.Changed && after.Unestablished == null && after.Total == 1 &&
                     (after.Members.Length == 0 || (after.Members.Length == 1 && after.Members[0].IsRoot));
                 if (onlyUnstartedRoot && CloseHandle(job))
@@ -369,7 +370,7 @@ public static class JobLaunch
             IntPtr buffer = Marshal.AllocHGlobal(size);
             try
             {
-                //◆ ERROR_MORE_DATA (234) still reports the assigned count.
+                //◇ ERROR_MORE_DATA (234) still reports the assigned count.
                 if (!QueryInformationJobObject(job, 3, buffer, (uint)size, IntPtr.Zero) && Marshal.GetLastWin32Error() != 234) throw new Win32Exception();
                 int assigned = Marshal.ReadInt32(buffer, 0), listed = Marshal.ReadInt32(buffer, 4);
                 if (listed < assigned) { capacity = assigned + 32; continue; }

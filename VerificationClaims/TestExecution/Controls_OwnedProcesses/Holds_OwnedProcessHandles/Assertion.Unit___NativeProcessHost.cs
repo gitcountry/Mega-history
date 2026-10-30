@@ -19,8 +19,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
 
-        //◆ Release is not exit: a released pin is never observed again, and the child ran on until it ended
-        //◆  by itself.
         [Fact]
         public void Pin_LeasesOwnOsHandle_WhenProcessLive()
         {
@@ -44,8 +42,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ The held pin keeps the exited process object: the same pid still opens to the same start time
-        //◆  and observes Exited.
+        //◇ The held pin keeps the exited process object, so the same pid still opens to the same start time and
+        //◇  observes Exited.
         [Fact]
         public void ObserveExit_AnswersExited_WithTheExitCode_OnceTheProcessEnded_WhilePinned()
         {
@@ -101,8 +99,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ Use pid 0x7FFFFFFE, which Windows never issues (pids are multiples of four and far below
-        //◆  this), so the open itself is refused with the system's no-such-process answer.
+        //◇ Use pid 0x7FFFFFFE, which Windows never issues (pids are multiples of four and far below
+        //◇  this), so the open itself is refused with the system's no-such-process answer.
         [Fact]
         public void Pin_AnswersAbsentWithoutACapability_ForAPidNoProcessHas()
         {
@@ -115,8 +113,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(87, absent.Win32Error);
         }
 
-        //◆ A leak of one handle per call would add a thousand to the count; other cases running in
-        //◆  parallel move it by far less.
+        //◇ A leak of one handle per call would add a thousand to the count; other cases running in
+        //◇  parallel move it by far less.
         [Fact]
         public void ObserveSelf_MatchesAPinOfThisProcess_AndIssuesNoHandle()
         {
@@ -155,10 +153,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         }
     }
 
-    //◆ OwnedProcesses over the actual host and system clock, with only a recorder between them; every
-    //◆  child is a real process of this test executable. Registration, intervention and retirement act through the
-    //◆  retained handle only, and each child's own Job tells the product's kill (exit 137, no cleanup of its own)
-    //◆  apart from the child ending by itself (exit 23).
+    //◇ OwnedProcesses over the actual host and system clock, with only a recorder between them; every
+    //◇  child is a real process of this test executable. Registration, intervention and retirement act through the
+    //◇  retained handle only, and each child's own Job tells the product's kill (exit 137, no cleanup of its own)
+    //◇  apart from the child ending by itself (exit 23).
     public sealed class NativeOwnedProcessesUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -168,9 +166,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private readonly List<IDisposable> _children = new List<IDisposable>();
         private readonly List<ChildRoot> _roots = new List<ChildRoot>();
 
-        //◆ The real healthy acquisition through the slot: the pin is delivered and admitted, and the
-        //◆  root's acquisition retirement then joins the slot's activity without touching the member. The scope's
-        //◆  Retire then has its cleanup request a stop and await the exit through the retained handle before Release.
         [Fact]
         public void Register_RealLiveChild_RegistersUnderItsOriginalCut_AndRetirementReleasesOnlyAfterObservedExit()
         {
@@ -221,11 +216,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.Release(keeper);
         }
 
-        //◆ The recovery course over a real process: the child's exact identity is recorded while it runs,
-        //◆  then the child ends, its Job finishes and nothing of this case holds it, and the case waits (watchdog)
-        //◆  until its own open of the pid no longer finds that identity. A fresh registration of the recorded identity
-        //◆  answers AlreadyExited from the pid found Absent (or, should the pid already name a new process, held with
-        //◆  another start time), with no process, no member, no kill and no exit observation.
+        //◇ The recovery course over a real process: the child's exact identity is recorded while it runs,
+        //◇  then the child ends, its Job finishes and nothing of this case holds it, and the case waits (watchdog)
+        //◇  until its own open of the pid no longer finds that identity. A fresh registration of the recorded identity
+        //◇  answers AlreadyExited from the pid found Absent (or, should the pid already name a new process, held with
+        //◇  another start time), with no process, no member, no kill and no exit observation.
         [Fact]
         public void Register_RealChildThatEndedAndIsGone_AnswersAlreadyExited_ForItsRecordedIdentity()
         {
@@ -256,9 +251,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(processes.ReadMembers(_scope).Members);
         }
 
-        //◆ The seam for a reused pid: the recorded identity is a live child's pid with another start time,
-        //◆  as if an earlier process had held that pid. The child now holding it is pinned only to read its start time
-        //◆  and released: never adopted, killed or observed for exit, and it runs on to its own exit.
+        //◇ The seam for a reused pid: the recorded identity is a live child's pid with another start time,
+        //◇  as if an earlier process had held that pid. The child now holding it is pinned only to read its start time
+        //◇  and released: never adopted, killed or observed for exit, and it runs on to its own exit.
         [Fact]
         public void Register_RealPidHeldWithAnotherStartTime_AnswersAlreadyExited_AndNeverActsOnTheHolder()
         {
@@ -279,9 +274,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(OwnedChildSetup.ExitCode, child.Finish().ExitCode);
         }
 
-        //◆ This test process's own current identity is refused Invalid; an earlier identity of its pid (an
-        //◆  hour before its start) answers AlreadyExited with no action on this process; a pid no process has answers
-        //◆  AlreadyExited from its Absent pin.
+        //◇ This test process's own current identity is refused Invalid; an earlier identity of its pid (an
+        //◇  hour before its start) answers AlreadyExited with no action on this process; a pid no process has answers
+        //◇  AlreadyExited from its Absent pin.
         [Fact]
         public void Register_RealSelf_IsRefusedInvalid_WhileAnEarlierIdentityOfItsPidAndAnAbsentPid_AnswerAlreadyExited()
         {
@@ -304,8 +299,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(processes.ReadMembers(_scope).Members);
         }
 
-        //◆ Intervene kills the adopted child through the handle Register retained and keeps that pin; the
-        //◆  later retirement observes the exit through the same handle and only then releases it.
         [Fact]
         public void Register_RealChild_ThenInterveneKillsItThroughTheRetainedHandle_AndRetirementReleasesIt()
         {
@@ -327,10 +320,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(recorder.Released.Single().Handle.IsClosed);
         }
 
-        //◆ A real owned creation whose result is ready only after the caller's cut lapsed (the recorder
-        //◆  moves only the test clock after the real Create): the caller answers an Expired snapshot with no process
-        //◆  fact, and the slot alone takes the unpublished cleanup under the owner's own cut, a real Kill through its
-        //◆  handle observed as an exit, then Release. Nothing is published and, once joined, nothing stays owed.
+        //◇ The recorder moves only the test clock after the real Create, so the result is ready only after the caller's
+        //◇  cut lapsed.
         [Fact]
         public void Launch_RealLateCreation_TakesTheUnpublishedCleanup_AndKillsThroughItsHandle()
         {
@@ -354,9 +345,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(RetireOwnedStatus.Retired, processes.Retire(new RetireOwnedRequest(_scope, new MonotonicCut(clock.GetTimestamp(), TimeSpan.FromSeconds(10))), CancellationToken.None).Status);
         }
 
-        //◆ Passive release through the retained handle: while the adopted child runs the pin stays owned;
-        //◆  after the child ends by itself (exit 23) its exit is observed and the pin released once; then no pin
-        //◆  remains, which says nothing more. Nothing is killed.
         [Fact]
         public void Register_RealChild_ReleaseExitedKeepsItOwnedWhileLive_AndReleasesItOnceAfterItsExit()
         {
@@ -379,9 +367,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Empty(processes.ReadMembers(_scope).Members);
         }
 
-        //◆ The refusal and its exactly permitted twin: a worker whose DACL lacks PROCESS_TERMINATE is never
-        //◆  adopted and runs on; a worker whose DACL grants exactly the control rights is adopted and then retired
-        //◆  through the retained handle.
+        //◇ The refusal and its exactly permitted twin: a worker whose DACL lacks PROCESS_TERMINATE is never
+        //◇  adopted and runs on; a worker whose DACL grants exactly the control rights is adopted and then retired
+        //◇  through the retained handle.
         [Fact]
         public void Register_RealProcessWithoutTerminateRights_IsUnavailable_WhileExactControlRightsAdoptAndRetire()
         {

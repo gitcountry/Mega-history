@@ -77,7 +77,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  Provider Done requires every partial Open, page, callback and disposal joined with zero callbacks still
     //◆  running, so it also covers a page whose own Close did not join. Owed from any owner blocks Retired, even when
     //◆  page uses/processes are zero. No memory gate is held across those calls.
-    //◆ Retired only when all of these are established (root-contained-retirement-decision-20261026.md):
+    //◆ Retired only when all of these are established:
     //◆  the page and provider activities joined (the provider's Retire Done with no callback running, which covers
     //◆  every page); outstanding browser operations and page uses joined (operations Retired, zero uses); admission
     //◆  closed (done first, unconditionally); and B1's Retire answering Retired for the scope under its exact
@@ -90,9 +90,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆  fact never proves it: the answer stays Owed, or the caller's elapsed-first Expired/Cancelled.
     //◆ Limits on Retired (owed): the provider's Done joins only what that file holds. A PuppeteerSharp
     //◆  message-dispatch flow outside its ledger is not joined: an event queued before the disconnect may still enter
-    //◆  a handler after its Retire counted zero, and such a flow can still wait in the SDK's transport disposal
-    //◆  (ChromeProvider N1 row 6). So Retired does not establish that no SDK flow still unwinds; B1's kill of the
-    //◆  scope bounds them physically. Proving or bounding them is owed to the Pair.
+    //◆  a handler after its Retire counted zero, and such a flow can still wait in the SDK's transport disposal.
+    //◆  So Retired does not establish that no SDK flow still unwinds; B1's kill of the scope bounds them physically.
+    //◆  Proving or bounding them is owed to the Pair.
     //◆ Supported launch profile and its coverage limit, stated once: the ChromeProvider's one launch
     //◆  profile submits every browser launch into B1's own no-breakaway OwnedJob, and Contained is that conditional
     //◆  guarantee (B1: assignment before execution, no uncontained fallback, one Job per scope, late and unpublished
@@ -676,8 +676,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return intent == CommandIntent.Navigate || intent == CommandIntent.ConfigureViewport || intent == CommandIntent.ActivateTarget || intent == CommandIntent.EnterText || intent == CommandIntent.SelectOption;
         }
 
-        //◆ Perform's bounded inputs, checked once: an exact session, a supported provider intent, present
-        //◆  ExpectedValues, an Attempt exactly when state-changing, and a positive PollInterval for a read-only one.
         //◆ obtained diagnostics are reporting only. This never changes the already elected conclusion,
         //◆  closing observation, cut or issuance and never replays provider work. An absent answer remains absent.
         private static void FinishDiagnostics(Course course)
@@ -688,6 +686,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (ending != null) course.Collect(ending.Entries, ending.Collection);
         }
 
+        //◆ Perform's bounded inputs, checked once: an exact session, a supported provider intent, present
+        //◆  ExpectedValues, an Attempt exactly when state-changing, and a positive PollInterval for a read-only one.
         private static bool Valid(PerformRequest request)
         {
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;

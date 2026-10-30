@@ -12,17 +12,17 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    //◆ Construction acquires nothing. Prepare creates only what a deployment provides, the data root and
-    //◆  the publication root and deployed .frames root (required by shipping StartupPaths), and writes settings, whose
+    //◆ Construction acquires nothing. Prepare creates only what a deployment provides, the data root and the
+    //◆  publication root and deployed .frames root (required by shipping StartupPaths), and writes settings, whose
     //◆  resolution must be Resolved before any host is composed (an unresolved policy is a setup failure, never a
     //◆  degraded run). Every other child of the data root (video scratch, the exclusion directories, browser profiles)
     //◆  is left for its owner to create, as on a fresh production root. The exclusion's hashed scope file lives in this
     //◆  case's own VideoExclusion directory, isolating the constant textual scope. CPU thresholds use the allowed
     //◆  maximum 100 to reduce incidental contention; real host admission remains authoritative, including deferral or
     //◆  pause at an observed 100 percent. The root lives under this process's TEMP with short names, never under the
-    //◆  isolated test output: a staged publication bundle's absolute path is the publication root plus about 180
-    //◆  characters, and a path past the platform limit is answered Unavailable with no reason. The root is removed only
-    //◆  after every host reported its retirement established.
+    //◆  isolated test output. The root is removed only after every host reported its retirement established.
+    //◇ A staged publication bundle's absolute path is the publication root plus about 180 characters, and a path past
+    //◇  the platform limit is answered Unavailable with no reason.
     internal sealed class QueuedVideoParticipants
     {
         internal const int JobWindowFrames = 80;

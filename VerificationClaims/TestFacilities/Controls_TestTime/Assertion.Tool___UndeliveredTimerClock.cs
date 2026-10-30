@@ -34,8 +34,8 @@ namespace Mega.Tests.TestFacilities.Controls_TestTime
             Assert.Equal(utc + TimeSpan.FromMilliseconds(1500), clock.GetUtcNow());
         }
 
-        //◆ Control: the same arming on a plain FakeTimeProvider does fire once its due time is reached, so
-        //◆  the facility's silence is its own behavior, not an arming that never happened.
+        //◇ Control: the same arming on a plain FakeTimeProvider does fire once its due time is reached, so
+        //◇  the facility's silence is its own behavior, not an arming that never happened.
         [Fact]
         public void FakeTimeProvider_FiresTheSameArming_WhenDueTimeIsReached()
         {

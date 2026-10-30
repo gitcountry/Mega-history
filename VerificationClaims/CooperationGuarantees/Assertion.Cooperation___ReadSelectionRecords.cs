@@ -122,9 +122,9 @@ namespace Mega.Tests.CooperationGuarantees
                     new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
                     new DeadlineCoordinates(0, "read-selection-tool-input", TimeSpan.FromMinutes(20)), Observed(1), Cut());
                 Assert.Equal(ActivateStatus.Accepted, record.Activation.Activate(activation, CancellationToken.None).Status);
-                //◆ Public progressive Rows requires both real history and real inventory. This deliberately
-                //◆  empty corpus registers and retires its own zero-output producer; it offers no observation or
-                //◆  candidate.
+                //◇ Public progressive Rows requires both real history and real inventory. This deliberately
+                //◇  empty corpus registers and retires its own zero-output producer; it offers no observation or
+                //◇  candidate.
                 qualification = EvidenceBytesBox.Create(new EvidenceBytesOptions(owner.Path, TimeProvider.System));
                 EvidenceInventoryOffer inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(binding.Root, TimeProvider.System, owner.InventoryReadLimits),
                     record.Read, owner.Writer.WriteTail, qualification.Qualification);

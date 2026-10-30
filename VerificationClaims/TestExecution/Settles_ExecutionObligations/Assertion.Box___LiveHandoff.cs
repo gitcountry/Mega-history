@@ -17,11 +17,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     {
         private static MonotonicCut Cut(SettlesExecutionObligationsSetup setup) { return new MonotonicCut(setup.Clock.GetTimestamp(), System.TimeSpan.FromSeconds(10)); }
 
-        //◆ a released zero-video execution binds its handoff under the live epoch (no frozen job; Seal and
-        //◆  Publish owed). The runner gate reads that same handoff: Owed(BindingTenureActive) while the live grant is
-        //◆  held, Settled(Discharged) once the live host released it, with the seal and publication still owed: the
-        //◆  next test may start while accepted evidence is pending. Nothing in this course acquires, seals or
-        //◆  publishes.
         [Fact]
         public void OfferLiveHandoff_BindsAZeroVideoHandoff_ThatTheRunnerGateSettlesOnceTheLiveTenureEnds()
         {
@@ -61,10 +56,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ what the live path cannot establish is never bound, and the runner gate then never settles: an
-        //◆  unobserved Cleanup is reported by the box itself before any binding; a producer still registered is the
-        //◆  inventory's Owed(ProducersNotRetired), carried through. Either way no handoff exists, so ReadSettlement
-        //◆  answers Owed with HandoffNotBound among its blockers even after the live tenure ended.
         [Fact]
         public void OfferLiveHandoff_BindsNothing_AndTheRunnerGateStaysOwed_WhenAReleaseFactIsMissing()
         {
@@ -96,12 +87,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ an execution with no record and no expected activation: while its exact host is Alive it is
-        //◆  Owed(OriginalHostMayStillWrite) after one history read; an acknowledged activation that is missing is
-        //◆  Unavailable without observing the host. Once the host is observed Exited, the history read made after that
-        //◆  observation decides: an activation the host wrote just before it was observed is found and judged (Owed:
-        //◆  no terminal, recording open, no Cleanup), never settled from the earlier absence; a record still absent is
-        //◆  Settled(NeverActivated).
+        //◇ The host writes an activation just before it is observed Exited, so only the history read made after that
+        //◇  observation finds it; a record still absent is the Settled(NeverActivated) twin.
         [Fact]
         public void ReadSettlement_SettlesANeverActivatedExecution_OnlyFromHistoryReadAfterItsHostExited()
         {

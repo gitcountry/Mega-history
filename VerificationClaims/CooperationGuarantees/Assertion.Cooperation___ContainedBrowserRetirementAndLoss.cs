@@ -22,8 +22,8 @@ namespace Mega.Tests.CooperationGuarantees
         private static readonly TimeSpan Budget = ContainedBrowserParticipants.Budget;
         private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60);
 
-        //◆ a page whose input logs each change to the console, so a typed effect yields a console fact
-        //◆  inside its own operation's span.
+        //◇ a page whose input logs each change to the console, so a typed effect yields a console fact
+        //◇  inside its own operation's span.
         private static string FormPage()
         {
             const string html = "<input id='name' oninput=\"console.log('mega-coop-typed')\">";
@@ -52,11 +52,12 @@ namespace Mega.Tests.CooperationGuarantees
             return reading;
         }
 
-        //◆ the healthy cooperation: session, effect, read and frame over B1's contained root; EndSession
-        //◆  ends it; RetireBrowser answers Retired only once B1 retired the whole scope, so the real host observer's
-        //◆  first reading after that answer already finds the root exited, with no wait; the exit is reported once,
-        //◆  with Execution scope. B1's kill and the provider's own cut race by design: a ControlDisconnected may
-        //◆  appear, at most once, with Execution scope, named by no operation's EndedByLoss. No PageClosed is invented.
+        //◆ the healthy cooperation: session, effect, read and frame over B1's contained root; EndSession ends it;
+        //◆  RetireBrowser answers Retired only once B1 retired the whole scope, so the real host observer's first
+        //◆  reading after that answer already finds the root exited, with no wait; the exit is reported once, with
+        //◆  Execution scope. A ControlDisconnected may appear, at most once, with Execution scope, named by no
+        //◆  operation's EndedByLoss. No PageClosed is invented.
+        //◇ B1's kill and the provider's own cut race by design, so the case accepts a ControlDisconnected or none.
         [Fact]
         public void ContainedBrowser_RetiresWholly_AndReportsTheRootExitOnce_AfterARealSession()
         {
@@ -146,8 +147,8 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 ProcessRef root;
                 Established(participants, out root);
-                //◆ Snapshot the actual child from the arrangement's unique parent, without a private name
-                //◆  pattern or locator port; establish absence before any subsequent browser retirement call.
+                //◇ Snapshot the actual child from the arrangement's unique parent, without a private name
+                //◇  pattern or locator port; establish absence before any subsequent browser retirement call.
                 string profile = Assert.Single(Directory.GetDirectories(participants.Profiles));
                 string sibling = Path.Combine(participants.Profiles, "sibling-sentinel");
                 Directory.CreateDirectory(sibling);

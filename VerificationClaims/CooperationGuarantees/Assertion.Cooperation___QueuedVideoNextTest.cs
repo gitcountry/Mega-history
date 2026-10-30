@@ -180,10 +180,10 @@ namespace Mega.Tests.CooperationGuarantees
             Conclude(primary, participants);
         }
 
-        //◆ The failed-command window with the host's own boundary readings (QJ-1): a command that fails
-        //◆  after the lead-in's footage is delivered as a window at its ending and becomes one accepted video job under
-        //◆  the command's BlockingFailure trigger, pinning the frames sampled in its window with none missing, whose
-        //◆  pending reason is visible; the execution is then ended and released.
+        //◆ The failed-command window with the host's own boundary readings: a command that fails after the lead-in's
+        //◆  footage is delivered as a window at its ending and becomes one accepted video job under the command's
+        //◆  BlockingFailure trigger, pinning the frames sampled in its window with none missing, whose pending reason
+        //◆  is visible; the execution is then ended and released.
         [Fact]
         public void FailedCommandWindow_ReachesAnAcceptedVideoJob_WithTheHostsOwnBoundaryReadings()
         {
@@ -209,10 +209,9 @@ namespace Mega.Tests.CooperationGuarantees
             Conclude(primary, participants);
         }
 
-        //◆ The cutoff window with the host's own readings (QJ-1): a command still running when the
-        //◆  execution deadline lapses has its window closed at the lapse's cutoff under the timeout trigger and becomes
-        //◆  one accepted video job (the settings owe footage for an execution timeout), with the frames of its window
-        //◆  and none missing.
+        //◆ The cutoff window with the host's own readings: a command still running when the execution deadline lapses
+        //◆  has its window closed at the lapse's cutoff under the timeout trigger and becomes one accepted video job
+        //◆  (the settings owe footage for an execution timeout), with the frames of its window and none missing.
         [Fact]
         public void CutoffWindow_ACommandInFlightAtTheTimeout_ReachesAnAcceptedVideoJob_WithTheHostsOwnReadings()
         {
@@ -247,11 +246,12 @@ namespace Mega.Tests.CooperationGuarantees
             Conclude(primary, participants);
         }
 
-        //◆ The arrangement owns its collaborators even when a case fails early: a host whose execution the
-        //◆  case left activated, neither ended nor released, is ended and released by Cleanup through the public End
-        //◆  and AwaitRelease course, so the live control retires (Retired, not Owed), every owner reports its
-        //◆  retirement established and the owned root is removed. Without that step the live control still owns the
-        //◆  execution (its release is owed) and the root is kept and reported.
+        //◆ The arrangement owns its collaborators even when a case fails early: a host whose execution the case left
+        //◆  activated, neither ended nor released, is ended and released by Cleanup through the public End and
+        //◆  AwaitRelease course, so the live control retires (Retired, not Owed), every owner reports its retirement
+        //◆  established and the owned root is removed.
+        //◇ Without that step the live control still owns the execution (its release is owed) and the root is kept and
+        //◇  reported.
         [Fact]
         public void Cleanup_EndsAndReleasesAnExecutionTheCaseLeftActivated_SoTheLiveControlRetiresRetired()
         {
@@ -294,8 +294,8 @@ namespace Mega.Tests.CooperationGuarantees
                 {
                     try
                     {
-                        //◆ A local test watchdog, as in the queued case; the worker's operation budgets
-                        //◆  remain unchanged. A broken setup/control must return before this thread's owned join.
+                        //◇ A local test watchdog, as in the queued case; the worker's operation budgets
+                        //◇  remain unchanged. A broken setup/control must return before this thread's owned join.
                         using (var bound = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
                             dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), bound.Token);
                     }
@@ -385,11 +385,11 @@ namespace Mega.Tests.CooperationGuarantees
             return new FirstTest { Host = host, Binding = host.Binding, Predecessor = predecessor };
         }
 
-        //◆ How long the next test may take from its activation to its release while its predecessor's video
-        //◆  is queued or being encoded. The test itself takes about 0.1 s (policy, capture start, end, handoff,
-        //◆  release) and the encoder holds the machine for tens of seconds, so 5 s keeps a loaded machine from failing
-        //◆  the case while still failing a gate that waits for the video even briefly (a 20 s wait at the gate, the
-        //◆  mutant, takes 20 s).
+        //◆ How long the next test may take from its activation to its release while its predecessor's video is queued
+        //◆  or being encoded.
+        //◇ The test itself takes about 0.1 s (policy, capture start, end, handoff, release) and the encoder holds the
+        //◇  machine for tens of seconds, so 5 s keeps a loaded machine from failing the case while still failing a gate
+        //◇  that waits for the video even briefly (a 20 s wait at the gate, the mutant, takes 20 s).
         private static readonly TimeSpan NextTestBound = TimeSpan.FromSeconds(5);
 
         //◆ The next test naming the first as its unreleased predecessor: it must activate (the gate read
@@ -525,9 +525,9 @@ namespace Mega.Tests.CooperationGuarantees
             return answer;
         }
 
-        //◆ The window starts a fixed 10 s lead-in before the command, so the command starts only once the
-        //◆  real source has offered footage for that whole lead-in (44 frames at 4 per second is 10.5 s): otherwise the
-        //◆  window would honestly record its unfilled start as missing footage, which is a different case.
+        //◇ The window starts a fixed 10 s lead-in before the command, so the command starts only once the
+        //◇  real source has offered footage for that whole lead-in (44 frames at 4 per second is 10.5 s): otherwise the
+        //◇  window would honestly record its unfilled start as missing footage, which is a different case.
         private static void AwaitFrames(QueuedVideoHost host, int count)
         {
             DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);
@@ -535,9 +535,9 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.True(host.Frames.Offered >= count, "the frame source offered only " + host.Frames.Offered + " frames");
         }
 
-        //◆ Bounded polling of the durable record, the actual external condition, until the first test's
-        //◆  deadline course has elected and saved its terminal; End is called only afterwards, so it can only report
-        //◆  the deadline course (an End received before the lapse would be the normal end and no timeout).
+        //◇ Bounded polling of the durable record, the actual external condition, until the first test's
+        //◇  deadline course has elected and saved its terminal; End is called only afterwards, so it can only report
+        //◇  the deadline course (an End received before the lapse would be the normal end and no timeout).
         private static TerminalSnapshot AwaitElectedTerminal(QueuedVideoHost host)
         {
             DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);

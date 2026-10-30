@@ -12,8 +12,6 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Create and Terminate cover a created process whose start identity cannot be read: Create answers
-    //◆  Created with a null StartTime and the retained handle; Terminate uses that handle.
     //◆ One source and one rounding for Pin and ObserveSelf: the process creation FILETIME, exact to its
     //◆  100 ns ticks, in UTC.
     //◆ Native admission (CONVENTIONS): each native submission starts only after the caller's original cut
@@ -86,9 +84,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private const int ErrorMoreData = 234;
         //◆ StdioInheritance.Disabled, for Create and CreateContained alike: bInheritHandles is false and
         //◆  STARTF_USESTDHANDLES is set with all three standard handles null, so the created process receives no
-        //◆  standard handle of this process. Without the flag Windows hands a console child this process's standard
-        //◆  handles whatever bInheritHandles says. The creation flags, and so the child's console attachment and its
+        //◆  standard handle of this process. The creation flags, and so the child's console attachment and its
         //◆  containment, are unchanged by it.
+        //◇ Without the flag Windows hands a console child this process's standard handles whatever bInheritHandles
+        //◇  says.
         private const int UseStdHandles = 0x00000100;
         private const uint ExtendedStartupInfoPresent = 0x00080000;
         private const uint KillOnJobClose = 0x00002000;
@@ -173,8 +172,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //◆  creation and its answer) leaves its exact handle (the wrapper, else the raw handle) in this host's kept
         //◆  list, unclaimed, neither killed nor closed, since only the caller's course knows whether it was an owned or
         //◆  an independent creation; SettleUnissued is its only exit. KeepUnissued places a process exactly there,
-        //◆  through the same Reserve and fill as that fault course; internal rather than private only so the unit's
-        //◆  own test can place a real process on this course (the allocation fault itself is not forced).
+        //◆  through the same Reserve and fill as that fault course.
+        //◇ KeepUnissued is internal rather than private only so the unit's own test can place a real process on this
+        //◇  course (the allocation fault itself is not forced).
         internal void KeepUnissued(SafeWaitHandle handle, IntPtr rawProcess)
         {
             KeepUnissued(handle, rawProcess, null);
@@ -790,9 +790,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         //◆ At most the poll interval and never past the cut's remaining time, waking early on the caller's
-        //◆  withdrawal: one wait on a fresh unnamed event nothing signals, never on the Job, whose signalled state
-        //◆  belongs to its end-of-job time limit and, once set, would turn the pause into a busy loop. The interval is
-        //◆  only a native polling cadence; every decision still reads the cut's own clock. The next reading decides.
+        //◆  withdrawal: one wait on a fresh unnamed event nothing signals, never on the Job. The interval is only a
+        //◆  native polling cadence; every decision still reads the cut's own clock. The next reading decides.
+        //◇ The Job's signalled state belongs to its end-of-job time limit and, once set, would turn the pause into a
+        //◇  busy loop.
         private static void Pause(TimeSpan remaining, CancellationToken cancellation)
         {
             using (var idle = new ManualResetEvent(false)) WaitForExit(idle.SafeWaitHandle, remaining < EmptinessPoll ? remaining : EmptinessPoll, cancellation);
@@ -972,8 +973,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         //◆ One native read of this process's raw environment block, every entry included, hidden ones too
         //◆  (names starting with '=', such as the per-drive =X: directories, which the managed API omits). Null when
-        //◆  the read fails: a failure of unknown cause, since GetEnvironmentStringsW promises no last-error value and
-        //◆  on .NET Framework a prior call's last error can still be in place, so none is read.
+        //◆  the read fails: a failure of unknown cause; no last error is read.
+        //◇ GetEnvironmentStringsW promises no last-error value, and on .NET Framework a prior call's last error can
+        //◇  still be in place.
         private static List<KeyValuePair<string, string>> ReadEnvironment()
         {
             IntPtr block = GetEnvironmentStrings();

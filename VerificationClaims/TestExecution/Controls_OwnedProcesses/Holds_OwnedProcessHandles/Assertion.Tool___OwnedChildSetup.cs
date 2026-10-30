@@ -9,9 +9,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 {
     public sealed class OwnedChildSetupToolTest
     {
-        //◆ A file this test holds open without delete sharing makes the root's removal fail for real; the
-        //◆  refusal is reported and the root stays. Once the file is closed, the same Dispose completes and the root is
-        //◆  gone. The child itself ended normally first, alone in its Job.
+        //◇ A file this test holds open without delete sharing makes the root's removal fail for real; the
+        //◇  refusal is reported and the root stays. Once the file is closed, the same Dispose completes and the root is
+        //◇  gone. The child itself ended normally first, alone in its Job.
         [Fact]
         public void Dispose_ReportsDirectoryCleanupFailure_AndCanFinishAfterFileReleased()
         {

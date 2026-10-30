@@ -19,9 +19,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 {
     //◆ Register followed by intervention, retirement or passive release over real children is in
     //◆  NativeOwnedProcessesUnitTest. Stop and OwnedPipes stay owed.
-    //◆ The owned Jobs are test containment only; the box adds no Job. A case reading a Job tells the
-    //◆  product's observed termination (its own report, the Job completing normally) apart from the Job retiring a
-    //◆  process the case left running on purpose (forced cleanup naming that member).
+    //◆ The owned Jobs are test containment only; the box adds no Job.
+    //◇ A case reading a Job tells the product's observed termination (its own report, the Job completing normally)
+    //◇  apart from the Job retiring a process the case left running on purpose (forced cleanup naming that member).
     //◆ A process a case starts in this test process ends before disposal completes: its release file is
     //◆  written, its exit awaited through the pin or a test handle, and only a process that ignores its release is
     //◆  killed, which is reported as a failure. Every wait has a watchdog of this test.
@@ -34,8 +34,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private readonly List<Process> _watched = new List<Process>();
         private readonly List<IDisposable> _children = new List<IDisposable>();
 
-        //◆ The calibrated witness first: the same probe, given the handle in a listed-inheritance launch,
-        //◆  resets the parent's event, so the witness can see an inherited handle. Created through the host, it cannot.
+        //◇ The calibrated witness first: the same probe, given the handle in a listed-inheritance launch,
+        //◇  resets the parent's event, so the witness can see an inherited handle. Created through the host, it cannot.
         [Fact]
         public void Create_StartsTheImageInheritingNoHandle_WhereTheCalibratedWitnessSeesAListedOne()
         {
@@ -65,12 +65,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ The parent is a launcher sharing its own parent's console, as the private host shares a console
-        //◆  runner's, whose standard output and error are two pipes it owns (LaunchedChild's stdio cases). The console
-        //◆  probe it starts with stdio disabled attempts a write to each and ends; neither pipe receives a byte and,
-        //◆  once the launcher closed its own write ends, no writer of either is left. The Job completing normally with
-        //◆  exactly the launcher and the probe shows the probe joined the shared console without a further console
-        //◆  host. One case for each course a launch takes: Create, CreateContained and LaunchIndependent.
+        //◇ The parent is a launcher sharing its own parent's console, as the private host shares a console
+        //◇  runner's, whose standard output and error are two pipes it owns (LaunchedChild's stdio cases). The console
+        //◇  probe it starts with stdio disabled attempts a write to each and ends; neither pipe receives a byte and,
+        //◇  once the launcher closed its own write ends, no writer of either is left. The Job completing normally with
+        //◇  exactly the launcher and the probe shows the probe joined the shared console without a further console
+        //◇  host. One case for each course a launch takes: Create, CreateContained and LaunchIndependent.
         [Fact]
         public void Create_GivesAConsoleChildNoStandardHandle_OfAParentWhoseOwnArePipes()
         {
@@ -145,8 +145,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchedChild.WorkerExitCode, ended.ExitCode);
         }
 
-        //◆ Create's checks read the clock in order: on entry, before CreateProcess, before the start-time
-        //◆  read. The step lands on the third, so creation happened and only the identity read is refused.
+        //◇ Create's checks read the clock in order: on entry, before CreateProcess, before the start-time
+        //◇  read. The step lands on the third, so creation happened and only the identity read is refused.
         [Fact]
         public void Create_LapseOrWithdrawalBeforeTheStartTimeRead_KeepsTheUnidentifiedProcessOwnedAndKillable()
         {
@@ -176,8 +176,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ Pin's checks read the clock before the open and before the start-time read; the step lands on
-        //◆  the second. A healthy pin of the same live process is the control.
+        //◇ Pin's checks read the clock before the open and before the start-time read; the step lands on
+        //◇  the second. A healthy pin of the same live process is the control.
         [Fact]
         public void Pin_LapseOrWithdrawalBeforeTheStartTimeRead_AdoptsNothing_WhileAHealthyPinIdentifies()
         {
@@ -203,8 +203,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ The retained pin is a control capability: Kill through it ends the exact child, observed through
-        //◆  the same handle; the Job then reports that child's own exit code 137 with no cleanup of its own.
+        //◇ The retained pin is a control capability: Kill through it ends the exact child, observed through
+        //◇  the same handle; the Job then reports that child's own exit code 137 with no cleanup of its own.
         [Fact]
         public void Pin_ForControl_KillsTheExactProcessThroughTheRetainedHandle()
         {
@@ -226,8 +226,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.False(job.ForcedCleanup);
         }
 
-        //◆ Windows refuses PROCESS_TERMINATE on this worker while the same pid opens for query, so Pin
-        //◆  answers null, adopts nothing and leaves the worker running; its creator then ends it through its release.
+        //◇ Windows refuses PROCESS_TERMINATE on this worker while the same pid opens for query, so Pin
+        //◇  answers null, adopts nothing and leaves the worker running; its creator then ends it through its release.
         [Fact]
         public void Pin_RefusesAProcessItCannotTerminate_AndLeavesItRunning()
         {
@@ -245,9 +245,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(worker.Running(), "the refused pin ended the worker");
         }
 
-        //◆ The positive twin: the worker's DACL grants exactly SYNCHRONIZE,
-        //◆  PROCESS_QUERY_LIMITED_INFORMATION and PROCESS_TERMINATE, so Windows grants Pin's open only if it asks for
-        //◆  no more than those, and Kill then ends the worker through that very handle.
+        //◇ The positive twin: the worker's DACL grants exactly SYNCHRONIZE,
+        //◇  PROCESS_QUERY_LIMITED_INFORMATION and PROCESS_TERMINATE, so Windows grants Pin's open only if it asks for
+        //◇  no more than those, and Kill then ends the worker through that very handle.
         [Fact]
         public void Pin_ForControl_AsksForExactlyTheControlRights_AndKillsThroughThem()
         {
@@ -269,11 +269,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.False(worker.Running(), "the worker still runs after the observed kill");
         }
 
-        //◆ Terminate reads the clock before TerminateProcess, before the wait, for the wait's remaining
-        //◆  time, then in the observation before the poll and before the exit-code read. After a signalled wait, a
-        //◆  lapse and a withdrawal each land on the observation's first check (the fourth reading) and on its second
-        //◆  (the fifth, after the poll): the answer is the stop, the handle stays owned, and a later poll gives
-        //◆  Exited 137.
+        //◇ Terminate reads the clock before TerminateProcess, before the wait, for the wait's remaining
+        //◇  time, then in the observation before the poll and before the exit-code read. After a signalled wait, a
+        //◇  lapse and a withdrawal each land on the observation's first check (the fourth reading) and on its second
+        //◇  (the fifth, after the poll): the answer is the stop, the handle stays owned, and a later poll gives
+        //◇  Exited 137.
         [Fact]
         public void Terminate_LapseOrWithdrawalAfterTheSignalledWait_AnswersTheStop_AndALaterObservationEstablishesTheExit()
         {
@@ -308,9 +308,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ ObserveExit reads the clock before the poll and again after it, before the exit-code read; the
-        //◆  step lands on the second reading, after a poll that saw the exited process signalled. The stop is the
-        //◆  answer and the handle stays owned; the same observation under a passing check reads Exited 29.
+        //◇ ObserveExit reads the clock before the poll and again after it, before the exit-code read; the
+        //◇  step lands on the second reading, after a poll that saw the exited process signalled. The stop is the
+        //◇  answer and the handle stays owned; the same observation under a passing check reads Exited 29.
         [Fact]
         public void ObserveExit_LapseOrWithdrawalAfterThePoll_AnswersTheStop_WhileAPassingCheckReadsTheExit()
         {
@@ -337,9 +337,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchedChild.WorkerExitCode, passing.ExitCode);
         }
 
-        //◆ Kill on a process that already exited: Windows refuses TerminateProcess, and one admitted
-        //◆  observation decides. A lapse or withdrawal on the reading right after the refused kill answers the stop;
-        //◆  under a passing check the answer is the process's own exit code 29, so nothing was killed.
+        //◇ Kill on a process that already exited: Windows refuses TerminateProcess, and one admitted
+        //◇  observation decides. A lapse or withdrawal on the reading right after the refused kill answers the stop;
+        //◇  under a passing check the answer is the process's own exit code 29, so nothing was killed.
         [Fact]
         public void Terminate_OfAnExitedProcess_LapseOrWithdrawalAfterTheRefusedKill_AnswersTheStop_ElseItsOwnExit()
         {
@@ -365,12 +365,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchedChild.WorkerExitCode, passing.ExitCode);
         }
 
-        //◆ Windows keeps per-drive current directories as hidden entries named =X:, which the managed
-        //◆  environment API does not list. The environment change happens only inside an owned launcher child in its
-        //◆  own Job, never in this shared test host: the launcher sets =Q: (a drive no case uses) in its own block,
-        //◆  then creates two probes through the real host, one with an overlay and one inheriting. Both report
-        //◆  exactly the launcher's hidden entries, the overlay never lands in the launcher's own environment, and this
-        //◆  test host's hidden entries are unchanged.
+        //◇ Windows keeps per-drive current directories as hidden entries named =X:, which the managed
+        //◇  environment API does not list. The environment change happens only inside an owned launcher child in its
+        //◇  own Job, never in this shared test host: the launcher sets =Q: (a drive no case uses) in its own block,
+        //◇  then creates two probes through the real host, one with an overlay and one inheriting. Both report
+        //◇  exactly the launcher's hidden entries, the overlay never lands in the launcher's own environment, and this
+        //◇  test host's hidden entries are unchanged.
         [Fact]
         public void Create_EnvironmentOverlayKeepsTheParentsHiddenPerDriveEntries()
         {
@@ -397,9 +397,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(hostBefore, HiddenEnvironment.Entries());
         }
 
-        //◆ Terminate's checks read the clock before TerminateProcess and before the wait; the step lands on
-        //◆  the second, after the kill was submitted. Submission alone is no exit: the answer is the stop, the handle
-        //◆  stays owned, and a later observation under a fresh cut establishes the exit with the kill's code.
+        //◇ Terminate's checks read the clock before TerminateProcess and before the wait; the step lands on
+        //◇  the second, after the kill was submitted. Submission alone is no exit: the answer is the stop, the handle
+        //◇  stays owned, and a later observation under a fresh cut establishes the exit with the kill's code.
         [Fact]
         public void Terminate_LapseOrWithdrawalAfterTheKillIsSubmitted_AnswersTheStop_AndALaterObservationEstablishesTheExit()
         {
@@ -432,8 +432,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ Each argument reaches the child exactly as given, whatever spaces, quotes, tabs, backslashes or
-        //◆  emptiness it holds; the child reports what its runtime parsed from the command line Create built.
+        //◇ The child reports what its runtime parsed from the command line Create built.
         [Fact]
         public void Create_PassesEachArgumentExactly()
         {
@@ -448,9 +447,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(given.Select(LaunchedChild.Hex).ToArray(), File.ReadAllLines(result));
         }
 
-        //◆ The launcher creates a worker and kills it through the host inside one owned Job; the launcher's
-        //◆  report is the product's observation, and the Job completing normally with two processes shows the Job
-        //◆  itself terminated nothing.
+        //◇ The launcher creates a worker and kills it through the host inside one owned Job; the launcher's
+        //◇  report is the product's observation, and the Job completing normally with two processes shows the Job
+        //◇  itself terminated nothing.
         [Fact]
         public void Terminate_Kill_EndsTheCreatedProcessThroughItsHandle_InsideTheOwnedJob()
         {
@@ -470,10 +469,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal("True", report["released"]);
         }
 
-        //◆ With an overlay, Create reads the clock on entry, before the environment read, before
-        //◆  CreateProcess and before the start-time read. A lapse on the fourth reading leaves the creation Created
-        //◆  without a start time, held and killable; without the environment read's own check that reading would never
-        //◆  come and the creation would be identified.
+        //◇ With an overlay, Create reads the clock on entry, before the environment read, before
+        //◇  CreateProcess and before the start-time read. A lapse on the fourth reading leaves the creation Created
+        //◇  without a start time, held and killable; without the environment read's own check that reading would never
+        //◇  come and the creation would be identified.
         [Fact]
         public void Create_WithAnOverlay_ChecksBeforeItsEnvironmentRead_AndStillHoldsALateUnidentifiedCreation()
         {
@@ -527,8 +526,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal("Failed 50 none", report["ownedPipes"]);
         }
 
-        //◆ SystemRoot is inherited untouched; MEGA_B1_ADDED is added; TEMP is replaced through the
-        //◆  lower-case name temp, and the child sees one TEMP with the new value. An empty overlay inherits all three.
+        //◇ SystemRoot is inherited untouched; MEGA_B1_ADDED is added; TEMP is replaced through the
+        //◇  lower-case name temp, and the child sees one TEMP with the new value. An empty overlay inherits all three.
         [Fact]
         public void Create_EnvironmentInheritsTheParent_AndOverlaysEntriesByCaseInsensitiveName()
         {
@@ -548,10 +547,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(new[] { "SystemRoot=" + systemRoot, "MEGA_B1_ADDED", "TEMP=" + temp }, File.ReadAllLines(Path.Combine(root.Path, "plain.txt")));
         }
 
-        //◆ The worker launched from inside the Job outlives its launcher: the launcher joined its
-        //◆  acquisition activity (Retired) and ended (exit 0) while the worker was the Job's one live member, with
-        //◆  exactly the identity LaunchIndependent answered. The Job then retired it; that forced cleanup is this
-        //◆  arrangement's containment, not the product's termination.
+        //◇ The worker launched from inside the Job outlives its launcher: the launcher joined its
+        //◇  acquisition activity (Retired) and ended (exit 0) while the worker was the Job's one live member, with
+        //◇  exactly the identity LaunchIndependent answered. The Job then retired it; that forced cleanup is this
+        //◇  arrangement's containment, not the product's termination.
         [Fact]
         public void LaunchIndependent_WorkerOutlivesItsLauncher_AndTheOwnedJobContainsIt()
         {
@@ -577,8 +576,6 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.True(job.CleanupConfirmed, job.Describe());
         }
 
-        //◆ The real healthy independent launch through the slot; the root's acquisition retirement then
-        //◆  joins the slot's activity and leaves the worker running.
         [Fact]
         public void LaunchIndependent_Launched_ReleasesItsOnlyPin_AndTheWorkerRunsOnUnowned()
         {
@@ -607,10 +604,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchedChild.WorkerExitCode, running.ExitCode);
         }
 
-        //◆ The step after the real Create stands for the cut lapsing, or the caller withdrawing, before the
-        //◆  creation was delivered: the answer is a bounded snapshot (Expired or Cancelled, Creation Unknown, no
-        //◆  Process), the slot alone releases the temporary pin, nothing terminates the worker, the root's acquisition
-        //◆  retirement joins that tail, and the worker ends only through its own release.
+        //◇ The step after the real Create stands for the cut lapsing, or the caller withdrawing, before the creation
+        //◇  was delivered.
         [Fact]
         public void LaunchIndependent_CreationReadyAfterTheCutOrWithdrawal_AnswersASnapshot_AndTheSlotReleasesOnlyItsPin()
         {
@@ -640,10 +635,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◆ The step after the real Release of a delivered creation's temporary pin stands for the cut
-        //◆  lapsing, or the caller withdrawing, before the answer: the creation was delivered, so the answer reports
-        //◆  the created worker with Expired or Cancelled, never a late Launched; nothing terminates it, and it ends
-        //◆  only through its own release.
+        //◇ The step after the real Release of a delivered creation's temporary pin stands for the cut lapsing, or the
+        //◇  caller withdrawing, before the answer.
         [Fact]
         public void LaunchIndependent_DeliveredCreation_LapseOrWithdrawalDuringItsPinRelease_IsReportedCreated_AndNeverKilled()
         {

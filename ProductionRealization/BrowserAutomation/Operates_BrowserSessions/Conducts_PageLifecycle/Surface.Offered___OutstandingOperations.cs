@@ -50,9 +50,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         //◆ immediately before EVERY provider dispatch (including each Observe poll), read elapsed first
         //◆  from the held original cut, then original caller cancellation and synchronous stop/retire admission flags.
         //◆  Admitted is the start-admission linearization point, not an observed physical provider start. Stop before
-        //◆  it prevents admission; a stop after it may race a preempted caller before the actual call: preserve
-        //◆  Unknown, never claim prevention/stop. A state-changing dispatch also needs its own earlier FreshIssued; a
-        //◆  delayed delivery token grants no admission.
+        //◆  it prevents admission; for a stop after it, preserve Unknown and never claim prevention/stop. A
+        //◆  state-changing dispatch also needs its own earlier FreshIssued; a delayed delivery token grants no
+        //◆  admission.
+        //◇ A stop after admission may race a preempted caller before the actual call.
         ProviderUseAdmission TryAdmitProviderUse();
 
         //◆ blocks until `interval` has elapsed on the received clock, the held original cut lapses, the

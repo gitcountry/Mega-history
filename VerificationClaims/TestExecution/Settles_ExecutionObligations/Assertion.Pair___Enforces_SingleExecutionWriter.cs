@@ -36,9 +36,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        //◆ the first writer's reconciliation acquires through the real authority, its cut lapses during the
-        //◆  history read, and its owned release (under its own cut) frees the exclusion: a second, independently
-        //◆  composed authority then acquires the same execution, and releases it.
         [Fact]
         public void ReconcileExecution_ReleasesThroughTheRealAuthority_SoASecondWriterAcquiresAfterALapsedAttempt()
         {

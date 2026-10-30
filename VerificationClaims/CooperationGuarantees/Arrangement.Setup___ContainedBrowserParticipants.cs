@@ -43,12 +43,13 @@ namespace Mega.Tests.CooperationGuarantees
     //◆  retirement), HostMachineBox (the real exit observer and clock, a fresh clock context) and BrowserSessionsBox
     //◆  over them, with IssuingAuthorization in place of the record (not a contributing owner of these scenarios).
     //◆  Profiles go under this run's TEMP; the image hash is checked before anything is composed.
-    //◆ HoldRoot opens an exact handle of its own to a B1 root (pid, then its creation time compared with
-    //◆  the ProcessRef's start time) before the retirement boundary, so the real host observer can still open the
-    //◆  exited process object after B1 releases its own pin: the handle keeps the process object observable, not the
-    //◆  process alive. An open that fails, or a different start time, is an arrangement failure, never a death.
-    //◆  Run preserves the case failure while independently attempting every owned retirement and held-handle close.
-    //◆  A missing observation, adverse answer or failed close remains a cleanup failure.
+    //◆ HoldRoot opens an exact handle of its own to a B1 root (pid, then its creation time compared with the
+    //◆  ProcessRef's start time) before the retirement boundary. An open that fails, or a different start time, is an
+    //◆  arrangement failure, never a death.
+    //◇ That handle lets the real host observer open the exited process object after B1 releases its own pin; it keeps
+    //◇  the process object observable, not the process alive.
+    //◆ Run preserves the case failure while independently attempting every owned retirement and held-handle close. A
+    //◆  missing observation, adverse answer or failed close remains a cleanup failure.
     internal sealed class ContainedBrowserParticipants : IDisposable
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);

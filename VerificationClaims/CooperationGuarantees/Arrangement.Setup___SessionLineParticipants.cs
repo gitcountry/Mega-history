@@ -153,8 +153,8 @@ namespace Mega.Tests.CooperationGuarantees
             }
         }
 
-        //◆ Both enabled buttons have the same observable native action. The healthy click calibrates
-        //◆  the witness for a wrongly dispatched mismatch or replay; the listener owns its port continuously.
+        //◇ Both enabled buttons have the same observable native action. The healthy click calibrates
+        //◇  the witness for a wrongly dispatched mismatch or replay; the listener owns its port continuously.
         private const string Page = "<!doctype html><button id='act' onclick=\"hit('act')\">act</button><button id='blocked' onclick=\"hit('blocked')\">blocked</button><span id='count'>0</span><script>function hit(which){let e=document.getElementById('count');e.textContent=String(Number(e.textContent)+1);fetch('/effect?button='+which,{cache:'no-store'});}</script>";
 
         private void Serve()
@@ -177,8 +177,8 @@ namespace Mega.Tests.CooperationGuarantees
                         using (var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true))
                         {
                             string request;
-                            //◆ Chrome may preconnect without sending a request. Bound that idle socket;
-                            //◆  the independently awaited effect must still arrive on a subsequent actual request.
+                            //◇ Chrome may preconnect without sending a request. Bound that idle socket;
+                            //◇  the independently awaited effect must still arrive on a subsequent actual request.
                             try { request = reader.ReadLine(); }
                             catch (IOException) { continue; }
                             if (request == null) continue;
