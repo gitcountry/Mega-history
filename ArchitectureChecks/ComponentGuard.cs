@@ -613,7 +613,8 @@ namespace Mega.ArchitectureChecks
                 if (!m.IsStatic && m.Name == "get_Chars") return m.Parameters.Length == 1 && Special(m.Parameters[0].Type, SpecialType.System_Int32) && Special(m.ReturnType, SpecialType.System_Char);
                 return m.IsStatic && m.Name == "IsNullOrEmpty" && m.Parameters.Length == 1 && Special(m.Parameters[0].Type, SpecialType.System_String);
             }
-            // An inert static field (operation-admission 76; static-initialization 78): a constant (inlined, so no initializer runs), or a
+            // An inert static field (operation-admission 76; static-initialization 78): a constant, exact corlib String.Empty
+            // (the known literal-equivalent readonly field, not a general string field), or a
             // static readonly TimeSpan or ImmutableArray of pure elements whose declaring type's initializer is already governed: corlib,
             // the pinned immutable-collections identity, a first-party pure kind (its initializers pass the pure rules, judged in this
             // compilation by file marker and from a referenced image by its producer's checked role), or the reader's own type. Reading
@@ -621,6 +622,7 @@ namespace Mega.ArchitectureChecks
             private static bool InertStatic(IFieldSymbol f, ISymbol owner)
             {
                 if (f.IsConst) return true;
+                if (f.IsStatic && f.IsReadOnly && f.Name == "Empty" && Special(f.ContainingType, SpecialType.System_String) && Special(f.Type, SpecialType.System_String)) return true;
                 if (!f.IsReadOnly || !(Framework(f.Type, "System.TimeSpan") || Immutable(f.Type, "System.Collections.Immutable.ImmutableArray`1") && PureArgument(f.Type))) return false;
                 var declaring = f.ContainingType.OriginalDefinition;
                 var reader = owner == null ? null : (owner as INamedTypeSymbol ?? owner.ContainingType);
@@ -640,7 +642,7 @@ namespace Mega.ArchitectureChecks
                 if (m == null) return null;
                 string tk = Kind(m);
                 bool test = kind == "Test" || kind == "NativeTest";
-                if (m.MethodKind == MethodKind.Constructor && (Framework(m.ContainingType, "System.ArgumentException") || Framework(m.ContainingType, "System.ArgumentNullException")) && m.Parameters.All(p => SafeType(p.Type))) return null;
+                if (m.MethodKind == MethodKind.Constructor && (Framework(m.ContainingType, "System.ArgumentException") || Framework(m.ContainingType, "System.ArgumentNullException") || FrameworkAny(m.ContainingType, "System.IO.InvalidDataException")) && m.Parameters.All(p => SafeType(p.Type))) return null;
                 // Shared runtime construction restrictions apply to both roots. Product decisions use supplied time; test watchdogs keep OS time.
                 if (UnsupportedRuntimeTarget(m) || !test && AmbientTimeTarget(m) && !RootClock(m, owner)) return "unsupported runtime construction/discovery or ambient time: " + m.ToDisplayString();
                 if (NativeBridge(m) && kind != "Mechanism" && kind != "NativeTest") return "native bridge belongs to a Mechanism or owned test Setup or native Facility: " + m.ToDisplayString();
