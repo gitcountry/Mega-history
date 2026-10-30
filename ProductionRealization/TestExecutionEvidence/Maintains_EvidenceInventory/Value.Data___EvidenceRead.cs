@@ -28,8 +28,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
 
     // [Constraint] one accepted item's header: original producer/occurrence and complete-parent use knowledge. The
     //   owner retains every immutable use through bounded ItemUses pages, also after restart. Retention keeps the
-    //   item exactly as IRetentionRules.Decide says; encoding orders and times frames by Occurrence.Captured; review
-    //   filters by use (command, window, role).
+    //   item exactly as IVideoJobs.RetireInputs says; encoding orders and times frames by Occurrence.Captured;
+    //   review filters by use (command, window, role).
     public sealed class ItemSummary
     {
         public ItemSummary(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence,

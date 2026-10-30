@@ -1,6 +1,6 @@
-// ◆ Box Connects_FitSharpToRuntime. Owns the FitSharp boundary: vocabulary translation, the authenticated channel, the
-//   private host launch and the runner's next-test gate. Hides named pipes, FitSharp vocabulary and launch. Changes for
-//   the FitSharp surface or the transport. Does not own run semantics.
+// ◆ Owns the FitSharp boundary: vocabulary translation, the authenticated channel, the private host launch and the
+//   runner's next-test gate. Hides named pipes, FitSharp vocabulary and launch. Changes for the FitSharp surface or
+//   the transport. Does not own run semantics.
 using System;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;

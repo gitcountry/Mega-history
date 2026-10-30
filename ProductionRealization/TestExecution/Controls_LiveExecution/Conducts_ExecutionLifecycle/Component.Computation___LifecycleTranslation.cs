@@ -270,11 +270,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        // [Constraint] the TerminalClass (ExecutionLifecycle step 3, which owns the mapping) of the committed command
-        //   an elected terminal's selected basis names: a translation of established record facts, never a fresh
-        //   classification or election, and not EI's own trigger classification. A command classified
-        //   ContinuationPermitted gives ContinuationThreshold; any other electing command (Blocking or Neutral) gives
-        //   BlockingFailure; no command, no class.
+        // [Constraint] the TerminalClass (ExecutionLifecycle step 3 owns this translation; the mapping is stated here
+        //   and on LifecycleClass) of the committed command an elected terminal's selected basis names: a translation
+        //   of established record facts, never a fresh classification or election, and not EI's own trigger
+        //   classification. A command classified ContinuationPermitted gives ContinuationThreshold; any other electing
+        //   command (Blocking or Neutral) gives BlockingFailure; no command, no class.
         internal static TriggerClass? CommandClass(CommandFact command)
         {
             if (command == null || command.Admission == null) return null;

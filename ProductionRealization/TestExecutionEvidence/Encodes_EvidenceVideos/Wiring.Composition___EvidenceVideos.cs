@@ -1,6 +1,6 @@
-// ◆ Box Encodes_EvidenceVideos. Owns encoding an accepted job's frames into an evidence video: admission and exclusion,
-//   bounded native slices, decode-back binding and its own scratch. Hides Media Foundation. Changes for codec, platform
-//   or admission thresholds. Does not accept, record or retain the output. Construction is inert.
+// ◆ Owns encoding an accepted job's frames into an evidence video: admission and exclusion, bounded native slices,
+//   decode-back binding and its own scratch. Hides Media Foundation. Changes for codec, platform or admission
+//   thresholds. Does not accept, record or retain the output. Construction is inert.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Maintains_ExecutionRecord;

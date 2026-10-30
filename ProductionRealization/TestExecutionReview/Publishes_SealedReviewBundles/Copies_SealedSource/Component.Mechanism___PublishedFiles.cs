@@ -16,7 +16,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     {
         // [Constraint] the retained-output and qualification law is IPublicationRead's (ReadPublishedSeries,
         //   ReadPublishedPayload). Private qualification may advance through several fixed-memory passes under the
-        //   SAME original cut and admission.
+        //   SAME original cut and admission. Output positions never authorize skipping hash/grammar/source
+        //   qualification.
         public SeriesAnswer ReadPublishedSeries(ReadSeriesRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null || request.FromIndex < 0 || request.MaxItems < 1

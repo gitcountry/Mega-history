@@ -16,8 +16,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     //   publication never becomes absent, empty or a live replacement. OpenReview returns compact header/count facts.
     //   Fixed-order Timeline, Index, Triggers, Jobs, Gaps selection is bounded in one response and echoes its filter;
     //   complete same-source relations and constrained unknown exclusions are independent of the output page.
-    // [Constraint] continuation pins and the rr1 and foreign rr2 refusals: see ReviewContinuation; an invalid rr2 is
-    //   also refused. Source failure/pressure/expiry/withdrawal exposes no rows or false enumeration completion.
+    // [Constraint] continuation pins and refusals: see ReviewSlice.Continuation and ReviewContinuation; an invalid
+    //   rr2 is also refused. Source failure/pressure/expiry/withdrawal exposes no rows or false enumeration completion.
     // [Constraint] Original source ordinals and stored revision keys govern ordering. Live triggers are empty until
     //   the seal; live availability is unestablished, not sealed verification. Every constrained unknown field counts
     //   once unless another constraint is a known non-match. No complete timeline, index or use ledger is retained.

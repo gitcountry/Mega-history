@@ -47,10 +47,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //     loss use FrameOffer.Source's represented sample point, never the image's older source timestamp; unknown
     //     image provenance does not make the local sample point unknown.
     //   - Standing: every delivered Sequence advances processed standing once its own store or refusal settles,
-    //     OverBound and WriteFailed included. Read and ReadStill stay Pending until every sequence through their
-    //     finite mark has settled, needing no newer screenshot; greater sequences are excluded from membership and
-    //     still selection even when they carry an older or held source timestamp. Narrowing remembers
-    //     admittedThrough, not a snapshot of frame membership.
+    //     OverBound and WriteFailed included. Read and ReadStill stay Pending until every sequence through
+    //     admittedThrough, their finite mark, has settled, needing no newer screenshot; greater sequences are excluded
+    //     from membership and still selection even when they carry an older or held source timestamp. Narrowing
+    //     remembers admittedThrough, not a snapshot of frame membership.
     //   - Losses: one fixed TemporaryStorage loss summary (count, source, receipt, causes), never a growing reason
     //     list and no per-window loss ledger; foreign and pre-Begin offers affect neither it nor this run. Losses is
     //     final after frame retirement and before Finish.
@@ -61,10 +61,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
     //     actual local Begin reading with its established mapping to the represented sample clock (start is never
     //     inferred from the first sample); a fixed eviction extent and receipt bracket snapshotted at Protect; and
     //     one TemporaryStorage extent and receipt aggregate per un-ended protection, seeded from the current fixed
-    //     loss summary and folded with later possible member losses. Each keeps its original source endpoints,
-    //     completeness and greatest folded Sequence, so a crossing, unordered or possible non-member contribution
-    //     never becomes a known member loss. Protected and pending snapshots use the existing MaxWindows budget; final
-    //     run-loss counts and causes stay in the unchanged fixed summaries.
+    //     loss summary and folded with later possible member losses. The eviction bracket and each aggregate keep
+    //     their original source endpoints, completeness and greatest folded Sequence, so a crossing, unordered or
+    //     possible non-member contribution never becomes a known member loss. Protected and pending snapshots use the
+    //     existing MaxWindows budget; final run-loss counts and causes stay in the unchanged fixed summaries.
     // [Constraint] Begin's reading and its domain: BeginReading.
     internal sealed class TemporaryFramePool
     {

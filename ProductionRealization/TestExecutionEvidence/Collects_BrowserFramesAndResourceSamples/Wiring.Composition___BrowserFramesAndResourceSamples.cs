@@ -1,6 +1,6 @@
-// ◆ Box Collects_BrowserFramesAndResourceSamples. Owns collecting one execution's browser frames and resource samples
-//   as evidence: temporary frames and their protections, failure windows, submission to Maintains_EvidenceInventory,
-//   resource sampling, and removal of an ended execution's temporary frames by a later writer.
+// ◆ Owns collecting one execution's browser frames and resource samples as evidence: temporary frames and their
+//   protections, failure windows, submission to Maintains_EvidenceInventory, resource sampling, and removal of an
+//   ended execution's temporary frames by a later writer.
 using System;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecution.Controls_OwnedProcesses;

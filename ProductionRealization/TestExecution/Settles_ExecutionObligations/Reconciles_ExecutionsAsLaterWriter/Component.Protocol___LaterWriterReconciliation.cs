@@ -47,7 +47,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
     //   -> seal when ready
     //   -> publish (a publication that reads Found or Failed is discharged: Failed is the durable finalization outcome,
     //     never retried)
-    //   -> auxiliary cleanup -> Release.
+    //   -> auxiliary cleanup
+    //   -> Release.
     // [Constraint] Protocol: auxiliary cleanup, for every duty in the pinned OpenCleanup traversal, also after seal
     //   and publication: TemporaryFrames: RemoveExecutionFrames under this Recovery grant (live tails ended before that
     //   grant existed), then RecordCleanup(Removed, AlreadyAbsent or Remaining). EncoderScratch: ProcessVideo for the

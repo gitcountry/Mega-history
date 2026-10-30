@@ -324,8 +324,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         }
                         Take(scratch, 0, 32);
                         for (int i = 0; i < 32; i++) if (actual[i] != scratch[i]) Broken();
-                        // [Constraint] the last equal batch identity wins, as in SeriesIndex, held as one scalar match
-                        //   and withheld until all subsequent pinned bytes have qualified too.
+                        // [Constraint] the last equal batch identity wins (the winner earlier series indexes chose),
+                        //   held as one scalar match and withheld until all subsequent pinned bytes have qualified too.
                         if (_batchMatches) _matchedBatch = new SeriesBatchMatch(amount, bodyDigest);
                         previous = Hex(scratch); revision = currentRevision; batch++; count += amount;
                     }

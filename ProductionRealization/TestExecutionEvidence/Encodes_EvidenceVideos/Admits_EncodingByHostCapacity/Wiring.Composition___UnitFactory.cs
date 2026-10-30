@@ -1,4 +1,4 @@
-// ◆ Builds encoding admission over the configured-scope encoder exclusion; construction is inert.
+// ◆ Builds encoding admission over an encoder exclusion in the configured directory; construction is inert.
 using System;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity

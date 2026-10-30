@@ -3,6 +3,8 @@ using System;
 
 namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
+    // [Constraint] used only by Observes_HostMachine's box composition (boundary guard MEGA003); each call builds new
+    //   instances and forwards no operation.
     public static class UnitFactory
     {
         public static IHostObservation Create(TimeProvider time, Guid context)

@@ -55,10 +55,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   not answer Valid, or another frame, is NotSubmitted before any native step.
         InventoryCommit Commit(WriterGrant grant, ExecutionBinding binding, InventoryHead expected, byte[] frame, MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] a bounded streamed seal frame, never a whole SourceManifest in memory. The caller
-        //   qualifies/stamps the exact original census and emits every declared row in canonical order. The returned
-        //   context owns only its body temporary, native control/hash buffers and write tail; maxStateBytes is
-        //   reserved by the caller through actual Complete/Close. Failure is present only when no context returned.
+        // [Constraint] a bounded streamed seal frame: rows arrive one at a time and the store allocates no
+        //   whole-manifest row ledger. The caller qualifies/stamps the exact original census and emits every declared
+        //   row in canonical order. The returned context owns only its body temporary, native control/hash buffers and
+        //   write tail; maxStateBytes is reserved by the caller through actual Complete/Close. Failure is present only
+        //   when no context returned.
         IInventorySealWrite BeginSeal(WriterGrant grant, ExecutionBinding binding, InventoryHead expected,
             long retirementHeaders, long maxStateBytes, MonotonicCut cut, CancellationToken cancellation,
             out InventoryCommitStatus? failure);

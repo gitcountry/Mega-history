@@ -31,8 +31,8 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private readonly string _domain;
 
         // [Constraint] the producing clock context (HostMachineOptions): every reading of time is in the domain
-        //   "mega-clock-" and that namespace. An unacquired (empty) context fails construction, so the process does
-        //   not start observing.
+        //   "mega-clock-" and the context's namespace. An unacquired (empty) context fails construction, so the
+        //   process does not start observing.
         internal WindowsCounters(TimeProvider time, Guid context)
         {
             if (context == Guid.Empty) throw new ArgumentException("the producing clock context was not acquired", nameof(context));

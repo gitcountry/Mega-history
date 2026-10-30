@@ -7,6 +7,8 @@ using Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecut
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
+    // [Constraint] used only by Maintains_ExecutionRecord's box composition (boundary guard MEGA003); each call builds
+    //   new instances and forwards no operation.
     public static class UnitFactory
     {
         public static void Create(ICommandRules commands, IClassification classification, IOutcomeRules outcomes, StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time,
