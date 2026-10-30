@@ -2,6 +2,7 @@
 //   box's read returns at its budget reporting the owed work, and never qualifies, writes or upgrades anything.
 using System;
 using System.Collections.Immutable;
+using System.Linq;
 using System.Threading;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Serves_ReviewReads;
@@ -27,7 +28,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 pair.BindWithoutJobs();
                 int qualified = pair.Qualification.Calls;
                 int begun = pair.Tail.Begun;
-                long log = pair.LogLength;
+                var files = pair.Files();
                 TimeSpan start = pair.Clock.Elapsed;
 
                 FinalWaitAnswer answer = Wait(pair, TimeSpan.FromSeconds(3));
@@ -40,8 +41,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.Equal(0, qualified);
                 Assert.Equal(qualified, pair.Qualification.Calls);
                 Assert.Equal(begun, pair.Tail.Begun);
-                Assert.True(log > 0, "the handoff was committed to the inventory log");
-                Assert.Equal(log, pair.LogLength);
+                Assert.NotEmpty(files);
+                var after = pair.Files();
+                Assert.Equal(files.Keys.OrderBy(key => key, StringComparer.Ordinal), after.Keys.OrderBy(key => key, StringComparer.Ordinal));
+                foreach (string file in files.Keys) Assert.Equal(files[file], after[file]);
             }
         }
 
@@ -57,7 +60,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 PendingReason pendingBefore = pair.ReadJob(job).Pending;
                 int qualified = pair.Qualification.Calls;
                 int begun = pair.Tail.Begun;
-                long log = pair.LogLength;
+                var files = pair.Files();
                 TimeSpan start = pair.Clock.Elapsed;
 
                 FinalWaitAnswer answer = Wait(pair, TimeSpan.FromSeconds(3));
@@ -73,7 +76,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Assert.True(qualified > 0, "the frame was qualified during setup");
                 Assert.Equal(qualified, pair.Qualification.Calls);
                 Assert.Equal(begun, pair.Tail.Begun);
-                Assert.Equal(log, pair.LogLength);
+                Assert.NotEmpty(files);
+                var after = pair.Files();
+                Assert.Equal(files.Keys.OrderBy(key => key, StringComparer.Ordinal), after.Keys.OrderBy(key => key, StringComparer.Ordinal));
+                foreach (string file in files.Keys) Assert.Equal(files[file], after[file]);
             }
         }
     }

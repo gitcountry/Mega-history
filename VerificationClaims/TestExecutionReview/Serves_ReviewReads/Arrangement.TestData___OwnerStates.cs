@@ -6,6 +6,7 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
@@ -33,9 +34,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         private static ReadExecutionResult History(ExecutionBinding binding, bool terminal)
         {
-            TerminalSnapshot end = terminal ? new TerminalSnapshot("terminal-" + binding.ExecutionId, TerminalOutcome.Failed, 1, 9, At(90), new TerminalBasis(BasisKind.Lifecycle, "life-1")) : null;
+            var policy = new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None);
+            var activation = new ActivationSnapshot(binding, "invocation-" + binding.ExecutionId, null,
+                new LifecycleSettings(TimeSpan.FromMinutes(1), false, 3, false), policy,
+                new DeadlineCoordinates(1, "clock-box", TimeSpan.FromMinutes(1)), At(1), 1, Hex('5'), 2);
+            TerminalSnapshot end = terminal ? new TerminalSnapshot("terminal-" + binding.ExecutionId, TerminalOutcome.Failed, 1, 9, At(90), new TerminalBasis(BasisKind.Command, "adm-1")) : null;
+            CommandRecordingClosure closure = terminal ? new CommandRecordingClosure(8, At(80)) : null;
             return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(binding, 9, 900, Hex('1')),
-                ExecutionReadSelection.ForSummary(), new ExecutionSummary(null, end, null, 1, 1, 0, null, false)));
+                ExecutionReadSelection.ForSummary(), new ExecutionSummary(activation, end, closure, 1, 1, 0, null, false)));
         }
 
         private static EvidenceAnswer Inventory(ExecutionBinding binding, EvidenceStage stage)

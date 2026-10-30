@@ -1,6 +1,7 @@
 // ◆ Owns one real EvidenceInventoryBox on a test-owned storage root, drives it through its public offers to a bound
 //   handoff (with or without accepted video work), and composes the review reads box over its real read.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Threading;
@@ -27,12 +28,16 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         {
             RootPath = Path.Combine(Path.GetTempPath(), "mega-rr-pair-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(RootPath);
-            Root = new StorageRoot(RootPath);
-            Binding = new ExecutionBinding(Root, ExecutionId, "act-pair");
-            Grant = new WriterGrant(Binding, "live-holder", 3, "fence-3", GrantPurpose.Live);
-            Tail = new AdmittingWriteTail(Grant);
-            History = new PairHistory(Binding, new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-pair", Terms(), InvalidSettingsReason.None));
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock), History, Tail, Qualification);
+            try
+            {
+                Root = new StorageRoot(RootPath);
+                Binding = new ExecutionBinding(Root, ExecutionId, "act-pair");
+                Grant = new WriterGrant(Binding, "live-holder", 3, "fence-3", GrantPurpose.Live);
+                Tail = new AdmittingWriteTail(Grant);
+                History = new PairHistory(Binding, new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-pair", Terms(), InvalidSettingsReason.None));
+                Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock), History, Tail, Qualification);
+            }
+            catch { Dispose(); throw; }
         }
 
         internal string RootPath { get; }
@@ -107,9 +112,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         private ProducerRef Producer() { return new ProducerRef(ExecutionId, "capture", EvidenceSourceKind.BrowserFrames, 1); }
 
-        internal long LogLength
+        internal Dictionary<string, byte[]> Files()
         {
-            get { string log = Path.Combine(RootPath, ExecutionId, "inventory", "log"); return File.Exists(log) ? new FileInfo(log).Length : -1; }
+            var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+            foreach (string file in Directory.GetFiles(RootPath, "*", SearchOption.AllDirectories))
+                files.Add(file.Substring(RootPath.Length + 1), File.ReadAllBytes(file));
+            return files;
         }
 
         // [Constraint] a producer that registered and retired with nothing accepted, then the handoff bound for the
@@ -158,7 +166,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             History.Terminal = new TerminalSnapshot(TerminalIdentity, TerminalOutcome.Failed, 3, 7, Time(70), new TerminalBasis(BasisKind.Lifecycle, "end-1"));
             History.Closure = new CommandRecordingClosure(8, Time(80));
             History.Revision = 8;
-            HandoffAnswer bound = Inventory.Finalization.BindHandoff(new HandoffRequest(Grant, TerminalIdentity, true, Cut()), CancellationToken.None);
+            HandoffAnswer bound = Inventory.Finalization.BindHandoff(new HandoffRequest(Grant, TerminalIdentity, false, Cut()), CancellationToken.None);
             if (bound.Status != HandoffStatus.Bound) throw new InvalidOperationException("handoff not bound: " + bound.Status);
         }
 
