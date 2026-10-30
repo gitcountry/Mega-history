@@ -17,7 +17,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
     {
         private static readonly SourceReadWorkBudget Work = new SourceReadWorkBudget(16L << 20);
         private static readonly SourceReadPageBudget Page = new SourceReadPageBudget(1, 1L << 20);
-        //◇ explicit experimental own-unit composition; no shipping/physical heap claim.
+        //◆ explicit experimental own-unit composition; no shipping/physical heap claim.
         private static SourceReadAdmissionLimits Limits(int reads = 4, long perRead = 8L << 20, long decoded = 1L << 20)
         { return new SourceReadAdmissionLimits(reads, perRead, perRead * 8, decoded, TimeSpan.FromSeconds(30)); }
         private static ImmutableArray<CommandFact> Commands()

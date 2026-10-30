@@ -108,7 +108,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_I
             return rules.Decide(view, job.Job, output, ImmutableArray.Create(reference));
         }
 
-        //◇ pure boundary values: the store does not admit non-ASCII execution directory identities.
+        //◆ pure boundary values: the store does not admit non-ASCII execution directory identities.
         [Fact]
         public void Decide_DistinguishesNonAsciiParentExecutions_AndAnAsciiAliasStillRetiresTheExactInput()
         {

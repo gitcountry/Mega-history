@@ -17,9 +17,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◇ the execution read is the scripted pinned source (controlled evidence, not a Pair); the store, rules and
-    //◇  committer are real. The box's terms request Required footage for BlockingFailure and Required per-run stills;
-    //◇  no case arranges resource samples, so every seal here names the baseline never started.
+    //◆ the execution read is the scripted pinned source (controlled evidence, not a Pair); the store, rules and
+    //◆  committer are real.
+    //◇ The box's terms request Required footage for BlockingFailure and Required per-run stills; no case arranges
+    //◇  resource samples, so every seal here names the baseline never started.
     //◇ oracles also come from the committer's SealEvidenceSource and BindHandoff protocol and IObligationRules.
     public sealed class EvidenceFinalizationBoxTest : IDisposable
     {

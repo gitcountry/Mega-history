@@ -64,7 +64,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 SeriesTail accepted = Populate(store, grant, cut, out firstBody);
                 var pin = new SampleSeriesReference(2, accepted.Digest, accepted.Revision);
                 var query = new SeriesBatchQuery(SeriesSpecimen.Producer(execution: "EXEC-1"), 4);
-                //◇ experimental small native fixture allowances, independent of any shipping profile.
+                //◆ experimental small native fixture allowances, independent of any shipping profile.
                 StoredSeriesPage healthy = store.ReadSeriesPage(binding, accepted.End, pin, true, 0, 0,
                     1L << 20, 256L << 10, cut, CancellationToken.None, query);
                 Assert.Equal(StoredSeriesPageStatus.Found, healthy.Status);

@@ -82,7 +82,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     row.Kind == InventoryLogRowKind.ItemUse ? row.Parent : null;
                 //◆ keyless item semantics stay with the original rescan; a bounded fast route is optional, never a new
                 //◆  admissible-data rule.
-                //◇ the original rescan intentionally cannot establish all replacement identities.
+                //◆ the original rescan intentionally cannot establish all replacement identities.
                 if (parent != null && string.IsNullOrEmpty(parent.ItemId)) return false;
                 if (parent != null)
                 {

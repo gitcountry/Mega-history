@@ -541,9 +541,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //◆  head, or still no head when `prior` is null: NotPublished; anything else, or a failed re-read:
         //◆  EndedUnestablished); after the cut no further native read is started and the outcome stays
         //◆  EndedUnestablished.
-        //◇ seeing the proposed head, or neither head, after a failed rename needs a concurrent opener of this store's
-        //◇  files or a rename reported failed after it applied; those two branches are decided here as written and
-        //◇  have no test-only seam.
+        //◆ seeing the proposed head, or neither head, after a failed rename needs a concurrent opener of this store's
+        //◆  files or a rename reported failed after it applied; those two branches are decided here as written and
+        //◆  have no test-only seam.
         private InventoryCommitStatus Publish(Paths paths, ExecutionBinding binding, InventoryHead proposed, InventoryHead prior, MonotonicCut cut, CancellationToken cancellation)
         {
             byte[] head = InventoryFormat.EncodeHead(binding, proposed);

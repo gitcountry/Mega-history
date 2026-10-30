@@ -18,7 +18,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             //◇ the selected Windows top-directory iterator has one current native filename
             //◇  (WIN32_FIND_DATAW's fixed 260-unit cFileName), one combined path and no recursive search stack.
             //◇  NativeContext's path and buffer extents plus 4096 cover those current name projections, the <=96-unit
-            //◇  best and reply extents. A logical runtime-specific charge, not a heap/GC cap or a filename policy.
+            //◇  best and reply extents.
+            //◆ A logical runtime-specific charge, not a heap/GC cap or a filename policy.
             long control = InventoryReadMemoryCharge.NativeContext(binding) + InventoryReadMemoryCharge.Text(after) + 4096;
             if (control > maxStateBytes) return new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty);
             if (End(cut, cancellation) != CutEnd.None) return LateWrites(cut, cancellation);

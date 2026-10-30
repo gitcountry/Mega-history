@@ -13,8 +13,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◇ the execution read, write tail and qualification are scripted; the store, rules and committer are real, and
-    //◇  every deletion is observed on the real payload file.
+    //◆ the execution read, write tail and qualification are scripted; the store, rules and committer are real, and
+    //◆  every deletion is observed on the real payload file.
     //◇ the sealed-copy oracle is ManifestEntry.ReviewCopy.
     public sealed class RetireInputsBoxTest : IDisposable
     {

@@ -49,8 +49,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         { return 2 + Text(b.Root.Identity).Length + Text(b.ExecutionId).Length + Text(b.ActivationId).Length; }
 
         //◇ the immutable D: fixture is never changed. Its native twin replaces the FULL binding bytes,
-        //◇  body length and OUTER frame checksum. The canonical source bytes/digest are left byte-identical. This is
-        //◇  an explicit self-consistent owned-temp fixture, not a claim that moving just a file authenticates a root.
+        //◇  body length and OUTER frame checksum. The canonical source bytes/digest are left byte-identical.
+        //◆ This is an explicit self-consistent owned-temp fixture, not a claim that moving just a file
+        //◆  authenticates a root.
         private static byte[] Relocate(byte[] original, ExecutionBinding binding)
         {
             int version = BitConverter.ToInt32(original, 8), header = version == 8 ? 60 : 56;

@@ -15,9 +15,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◇ the execution read, write tail and qualification are scripted (controlled box evidence: the scripted
-    //◇  qualifier decodes nothing, so MP4 layout is not proven here); the store, rules and committer are real, and
-    //◇  every adopted byte is re-read from the real store.
+    //◆ the execution read, write tail and qualification are scripted (controlled box evidence: the scripted
+    //◆  qualifier decodes nothing, so MP4 layout is not proven here); the store, rules and committer are real, and
+    //◆  every adopted byte is re-read from the real store.
     //◇ the adoption oracle is IInventoryStore.AdoptScratch.
     public sealed class VideoJobsBoxTest : IDisposable
     {

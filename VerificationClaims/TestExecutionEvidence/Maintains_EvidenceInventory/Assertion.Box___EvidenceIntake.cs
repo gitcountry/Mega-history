@@ -18,9 +18,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◇ collaborators of other boxes are scripted (controlled evidence, not a Pair): the qualification echoes the
-    //◇  request, so these cases prove what the inventory sends, checks and records, not the real decoder. Every case
-    //◇  runs on its own owned root.
+    //◆ collaborators of other boxes are scripted (controlled evidence, not a Pair): the qualification echoes the
+    //◆  request, so these cases prove what the inventory sends, checks and records, not the real decoder.
+    //◇ Every case runs on its own owned root.
     public sealed class EvidenceIntakeBoxTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -970,8 +970,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.True(held.IsFaulted);
         }
 
-        //◇ the scripted tail admits the grant it is given as current, so the authority's own alias rule is not
-        //◇  exercised here; it belongs to its owner.
+        //◆ the scripted tail admits the grant it is given as current, so the authority's own alias rule is not
+        //◆  exercised here; it belongs to its owner.
         private ExecutionBinding Alias(string executionId = "EXEC-1", string activationId = "act-1") { return new ExecutionBinding(_box.Root, executionId, activationId); }
 
         private static WriterGrant GrantOf(ExecutionBinding binding) { return new WriterGrant(binding, "live-holder", 3, "fence-3", GrantPurpose.Live); }

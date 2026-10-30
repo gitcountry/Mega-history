@@ -23,10 +23,11 @@ using Xunit;
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     //◇ the inventory folder's file names (log, head, head.tmp, payloads\<generation>[.tmp]) are this unit's
-    //◇  private layout, named only here to place damage, leftovers and stalls; they change with the store. The write
-    //◇  tail is scripted (the real authority join is the box Pair). Only a controlled clock moves a cut; fixture
-    //◇  watchdogs bound real waits. The lapse tables name the store's elapsed checks in their order: a check removed,
-    //◇  added or moved changes which native effect a lapse leaves, and the table then fails.
+    //◇  private layout, named only here to place damage, leftovers and stalls; they change with the store.
+    //◆ The write tail is scripted (the real authority join is the box Pair). Only a controlled clock moves a cut;
+    //◆  fixture watchdogs bound real waits.
+    //◇ The lapse tables name the store's elapsed checks in their order: a check removed, added or moved changes
+    //◇  which native effect a lapse leaves, and the table then fails.
     public sealed class InventoryStoreUnitTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);

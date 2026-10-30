@@ -74,9 +74,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             foreach (string id in new string[] { null, "" })
             using (var p = new InventoryCodecProbe())
             {
-                //◇ the legacy-compatible scalar grammar permits this closed wire shape. Public producer
-                //◇  intake does not emit it. Actual native completion, rather than a scripted page, establishes
-                //◇  legality.
+                //◇ the legacy-compatible scalar grammar permits this closed wire shape.
+                //◆ Public producer intake does not emit it. Actual native completion, rather than a scripted page,
+                //◆  establishes legality.
                 var producer = new ProducerRef(p.Binding.ExecutionId, id, EvidenceSourceKind.BrowserFrames, 1);
                 var rows = ImmutableArray.Create(new ProducerSummary(producer, ProducerStanding.Registered, null),
                     new ProducerSummary(producer, ProducerStanding.Retired, GrantPurpose.Recovery));
@@ -343,9 +343,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         {
             using (var p = new InventoryCodecProbe())
             {
-                //◇ metadata stress bypasses the real intake's generated short item ids; payload
-                //◇  generations remain native canonical names. The small read establishes the actual projection
-                //◇  before the full reply.
+                //◆ metadata stress bypasses the real intake's generated short item ids; payload
+                //◆  generations remain native canonical names.
+                //◇ The small read establishes the actual projection before the full reply.
                 byte[] expected = new byte[414 * 1024]; for (int i = 0; i < expected.Length; i++) expected[i] = (byte)(i * 17);
                 WritePayloads(p, expected); Publish(p, Corpus(p, expected, itemIdChars: 8192, itemCount: 2)); p.ScanComplete();
                 const long perRead = 1L << 20;

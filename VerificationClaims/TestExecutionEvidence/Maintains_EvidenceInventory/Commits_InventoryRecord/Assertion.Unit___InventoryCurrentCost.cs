@@ -20,21 +20,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private readonly ITestOutputHelper _output;
         public InventoryCurrentCostUnitTest(ITestOutputHelper output) { _output = output; }
 
-        //◇ characterize only this named Fact in a fresh calibrated host. AppDomain allocation is
-        //◇  cumulative churn, including fixture/oracle/measurement/harness work, not live heap or a physical cap.
-        //◇  Process endpoints and OS high-water counters include the entire host lifetime, JIT and ordinary competing
-        //◇  work; before/after endpoints are not a phase peak. No forced collection or quiet-machine assumption.
-        //◇  Native IO counts are unobserved. Public calls and returned bytes are directly counted. Synthetic bytes
-        //◇  bypass JPEG/intake/ER/pure readiness, with scripted write authority; actual Store payload/frame/streamed
-        //◇  seal and public reads are real. The whole job-like sequence runs before seal, matching the encoder's
-        //◇  whole-frame request pattern; its decoder/extra copy/retained encoder graphs are not measured here.
+        //◆ characterize only this named Fact in a fresh calibrated host. AppDomain allocation is
+        //◆  cumulative churn, including fixture/oracle/measurement/harness work, not live heap or a physical cap.
+        //◆  Process endpoints and OS high-water counters include the entire host lifetime, JIT and ordinary competing
+        //◆  work; before/after endpoints are not a phase peak. No forced collection or quiet-machine assumption.
+        //◆  Native IO counts are unobserved. Public calls and returned bytes are directly counted. Synthetic bytes
+        //◆  bypass JPEG/intake/ER/pure readiness, with scripted write authority; actual Store payload/frame/streamed
+        //◆  seal and public reads are real. The whole job-like sequence runs before seal, matching the encoder's
+        //◆  whole-frame request pattern; its decoder/extra copy/retained encoder graphs are not measured here.
         [Fact]
         public void CurrentOwnedCorpus_CharacterizesWholePerFrameReads_WithBoundedScalingAndExactOracles()
         {
             AppDomain.MonitoringIsEnabled = true;
             var overall = Stopwatch.StartNew();
-            //◇ the separately bounded target-only course. The cubic whole-course predictor was used for
-            //◇  8/16/32/128/512; its skipped 512 remains unproved.
+            //◇ the separately bounded target-only course.
+            //◆ The cubic whole-course predictor was used for 8/16/32/128/512; its skipped 512 remains unproved.
             RunCorpus(512, overall);
             _output.WriteLine("EI_COST completeCases=1; targetOnlyFrames=512; totalWallTicks={0}; stopwatchFrequency={1}; overallBudgetSeconds=90; directSubjectBudgetSeconds=30; directSubjectAllocationBudget=1073741824; nativeIOCounts=unobserved; realER=false; realJPEG=false; shippingProfile=false",
                 overall.ElapsedTicks, Stopwatch.Frequency);

@@ -42,7 +42,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal ScriptedWriteTail Tail { get; } = new ScriptedWriteTail();
         internal ScriptedExecutionRead History { get; }
         internal ScriptedQualification Qualification { get; } = new ScriptedQualification();
-        //◇ Finite experimental fixture admission, shared by every reconstruction; not a shipping profile.
+        //◆ Finite experimental fixture admission, shared by every reconstruction; not a shipping profile.
         internal SourceReadAdmissionLimits ReadLimits { get; } = new SourceReadAdmissionLimits(4,
             8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
 
