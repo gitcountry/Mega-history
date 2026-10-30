@@ -226,6 +226,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 OfflineReviewOffer review;
                 try
                 {
+                    ReserveCallerCeiling(output, deployment.Resources, "evidence");
                     var options = RuntimeHostComposition.CreateReadOptions(Records(deployment, binding.Root, time), deployment.Resources, time);
                     destination = RuntimeHostComposition.CreateOperatorOutput(options);
                     review = RuntimeHostComposition.CreateOfflineReview(options);
@@ -282,17 +283,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             {
                 try
                 {
-                    // [Constraint] The returned answer remains owned by this caller after RR releases its private
-                    //   reservation. Locate/failure retains first+current+incoming pages; overview does the same;
-                    //   index retains old+incoming uses; evidence may retain its explicit CreateNew byte copy.
-                    //   Reserve their prospective configured ceilings before any read, never after receiving them.
-                    RuntimeResourceProfile resources = deployment.Resources;
-                    long slices = resources.ReviewSliceBytes;
-                    long caller = view == "locate" ? checked(resources.ReviewLocateBytes + 3 * slices)
-                        : view == "overview" ? checked(4 * slices) : view == "rows" ? checked(3 * slices)
-                        : view == "evidence" ? checked(2 * slices) : slices;
-                    output.ReserveCaller(caller);
-                    return RuntimeHostComposition.CreateOfflineReview(RuntimeHostComposition.CreateReadOptions(Records(deployment, root, time), resources, time));
+                    ReserveCallerCeiling(output, deployment.Resources, view);
+                    return RuntimeHostComposition.CreateOfflineReview(RuntimeHostComposition.CreateReadOptions(Records(deployment, root, time), deployment.Resources, time));
                 }
                 catch (Exception)
                 {
@@ -300,6 +292,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     else Error(output, view, "read", "construction-threw", Refused);
                     return null;
                 }
+            }
+
+            // [Constraint] The returned answer remains owned by this caller after RR releases its private
+            //   reservation. Locate/failure retains first+current+incoming pages; overview does the same;
+            //   index retains old+incoming uses; evidence retains its answer and the CreateNew byte copy.
+            //   Every view reserves its prospective configured ceiling before any read, never after receiving it.
+            private static void ReserveCallerCeiling(IReviewOutput output, RuntimeResourceProfile resources, string view)
+            {
+                long slices = resources.ReviewSliceBytes;
+                output.ReserveCaller(view == "locate" ? checked(resources.ReviewLocateBytes + 3 * slices)
+                    : view == "overview" ? checked(4 * slices) : view == "rows" ? checked(3 * slices)
+                    : view == "evidence" ? checked(2 * slices) : slices);
             }
 
             private static void RenderLocate(IReviewOutput output, OfflineReviewOffer review, LocateRequest request,

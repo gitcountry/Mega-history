@@ -99,6 +99,47 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         [Fact]
+        public void ReviewEvidence_ReservesItsCallerCeilingBeforeTheRead_OneByteBelowRefusesUnwritten_ThenExactProgresses()
+        {
+            OfflineReviewJsonCase.WithCase(owner =>
+            {
+                WriterGrant grant = owner.Seed("evidence-floor", new ExternalReferences("evidence", "caller ceiling", "attempt"));
+                // An unrecorded item keeps this course free of image intake; its completed non-Bytes read is the progress.
+                var item = new EvidenceReference(grant.Binding.ExecutionId, "unrecorded-item", 1, "unrecorded-generation", 1, new string('0', 64));
+                string file = Path.Combine(owner.Root, "evidence.out");
+                string[] arguments = EvidenceArguments(grant, item, file, 0);
+                ReviewCommand callerRefused = owner.ReadWithSettings(new Dictionary<string, string>
+                {
+                    { "MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES", (owner.CallerOutputFloor("evidence") - 1).ToString(CultureInfo.InvariantCulture) }
+                }, arguments);
+                Assert.True(callerRefused.Launch.NormalCompletion && callerRefused.Launch.ExitCode == 2, callerRefused.Describe());
+                Assert.Contains("mega: refused: evidence construction threw before read/output admission", callerRefused.Output);
+                Assert.False(File.Exists(file));
+                ReviewCommand baseline = owner.Read(arguments);
+                using (JsonDocument document = Json(baseline, 1))
+                    Assert.NotEqual("Bytes", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
+                // Answer plus byte copy are caller state; the encoded document is additional owned stage storage.
+                long exact = checked(owner.MinimumOutputBytes("evidence") + baseline.RawOutput.LongLength);
+                ReviewCommand refused = owner.ReadWithSettings(new Dictionary<string, string>
+                {
+                    { "MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES", (exact - 1).ToString(CultureInfo.InvariantCulture) }
+                }, arguments);
+                using (JsonDocument document = Json(refused, 2))
+                {
+                    Assert.Equal("encode", document.RootElement.GetProperty("error").GetProperty("stage").GetString());
+                    Assert.Equal("render-or-console-threw", document.RootElement.GetProperty("error").GetProperty("reason").GetString());
+                }
+                ReviewCommand healthy = owner.ReadWithSettings(new Dictionary<string, string>
+                {
+                    { "MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES", exact.ToString(CultureInfo.InvariantCulture) }
+                }, arguments);
+                using (Json(healthy, 1)) Assert.Equal(baseline.RawOutput, healthy.RawOutput);
+                Assert.False(File.Exists(file));
+                Assert.Empty(Directory.GetFiles(owner.Root, "mega-review-*", SearchOption.AllDirectories));
+            }, _output.WriteLine);
+        }
+
+        [Fact]
         public void ReviewOutput_RefusesUnadmittedTextConstruction_ThenSameStoredUtf16FormatsExactly()
         {
             OfflineReviewJsonCase.WithCase(owner =>
@@ -663,10 +704,15 @@ namespace Mega.Tests.CooperationGuarantees
 
         private static ReviewCommand Evidence(OfflineReviewJsonCase owner, WriterGrant grant, EvidenceReference item, string output, long offset)
         {
-            return owner.Read("evidence", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId, "--item-id", item.ItemId,
+            return owner.Read(EvidenceArguments(grant, item, output, offset));
+        }
+
+        private static string[] EvidenceArguments(WriterGrant grant, EvidenceReference item, string output, long offset)
+        {
+            return new[] { "evidence", "--execution", grant.Binding.ExecutionId, grant.Binding.ActivationId, "--item-id", item.ItemId,
                 "--inventory-revision", item.InventoryRevision.ToString(CultureInfo.InvariantCulture), "--generation", item.Generation,
                 "--length", item.Length.ToString(CultureInfo.InvariantCulture), "--sha256", item.Sha256, "--offset", offset.ToString(CultureInfo.InvariantCulture),
-                "--max-bytes", "23592960", "--out-file", output, "--format", "json");
+                "--max-bytes", "23592960", "--out-file", output, "--format", "json" };
         }
 
         private static void Measured(JsonElement value, string disposition, string unit, string recorded)
