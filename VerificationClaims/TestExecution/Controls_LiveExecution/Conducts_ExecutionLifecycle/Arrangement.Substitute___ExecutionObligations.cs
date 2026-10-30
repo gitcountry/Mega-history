@@ -61,10 +61,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         internal Hold KickHold { get; set; }
+        internal System.Action BeforeKick { get; set; }
 
         public KickAnswer Kick(KickRequest request)
         {
             _journal.Add("Kick");
+            System.Action before = BeforeKick;
+            if (before != null) before();
             Hold hold = KickHold;
             if (hold != null) hold.Pass();
             lock (_gate) _kicks.Add(request);

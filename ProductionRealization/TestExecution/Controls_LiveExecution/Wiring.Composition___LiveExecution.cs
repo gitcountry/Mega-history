@@ -29,13 +29,13 @@ namespace Mega.TestExecution.Controls_LiveExecution
 
     public static class LiveExecutionBox
     {
-        public static IRunControl Create(LiveExecutionOptions options, ExecutionRecordOffer record, IExecutionAuthority authority, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ExecutionObligationsOffer obligations, IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation)
+        public static IRunControl Create(LiveExecutionOptions options, ExecutionRecordOffer record, IExecutionAuthority authority, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation)
         {
             TimeProvider time = options.Time;
             Executes_AuthoredLines.ILineExecution lines = Executes_AuthoredLines.UnitFactory.Create(record.History, record.Read, sessions, effects, capture, time, options.ReadPageBudget, options.ReadWorkBudget);
             return Conducts_ExecutionLifecycle.UnitFactory.Create(
                 lines, authority, record.Activation, record.History, record.Read, policy,
-                sessions, effects, capture, obligations.Handoff, obligations.Kick,
+                sessions, effects, capture, handoff, kick,
                 processes, processRead, observation, options.Holder, time, options.ReadPageBudget, options.ReadWorkBudget);
         }
     }

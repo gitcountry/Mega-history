@@ -16,7 +16,6 @@
     <ProjectReference Include="..\Maintains_ExecutionRecord\Maintains_ExecutionRecord.Composition.csproj" />
     <ProjectReference Include="..\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
     <ProjectReference Include="..\Observes_HostMachine\Observes_HostMachine.csproj" />
-    <ProjectReference Include="..\Settles_ExecutionObligations\Settles_ExecutionObligations.Composition.csproj" />
     <ProjectReference Include="..\Settles_ExecutionObligations\Settles_ExecutionObligations.csproj" />
     <ProjectReference Include="Conducts_ExecutionLifecycle\Conducts_ExecutionLifecycle.csproj" />
     <ProjectReference Include="Controls_LiveExecution.csproj" />
