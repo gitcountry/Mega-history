@@ -25,13 +25,25 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                 ExecutionBinding original = s.Binding();
                 WriterGrant live = s.Acquire(original, "live-alias", GrantPurpose.Live);
                 EvidenceInventoryOffer inventory = s.Inventory(original, live.Epoch);
-                HandoffAnswer handoff = inventory.Finalization.BindHandoff(new HandoffRequest(live, "normal-end", true, s.Cut()), CancellationToken.None);
+                HandoffAnswer handoff = inventory.Finalization.BindHandoff(new HandoffRequest(live, "normal-end", false, s.Cut()), CancellationToken.None);
                 Assert.Equal(HandoffStatus.Bound, handoff.Status);
                 SealAnswer seal = inventory.Finalization.SealEvidenceSource(new SealRequest(live, s.Cut()), CancellationToken.None);
                 Assert.Equal(SealStatus.Sealed, seal.Status);
                 SourceManifest source = seal.Manifest;
                 Assert.Equal("exec-alias", source.Reference.Binding.ExecutionId);
                 Assert.False(string.IsNullOrEmpty(source.Reference.ManifestDigest));
+                Assert.Equal(SealedSourceEncoding.PinnedManifest, source.Reference.ManifestEncoding);
+                Assert.Equal(SealedExecutionStorage.PinnedHistory, source.Execution.Storage);
+                Assert.Null(source.Execution.Legacy);
+                Assert.NotNull(source.Execution.Pin);
+                Assert.NotNull(source.Execution.Summary);
+                Assert.Equal(original.Root.Identity, source.Execution.Pin.Binding.Root.Identity);
+                Assert.Equal(original.ExecutionId, source.Execution.Pin.Binding.ExecutionId);
+                Assert.Equal(original.ActivationId, source.Execution.Pin.Binding.ActivationId);
+                Assert.Equal(3, source.Execution.Pin.Revision);
+                Assert.Equal(512, source.Execution.Pin.CommittedEndOffset);
+                Assert.Equal(new string('a', 64), source.Execution.Pin.TailDigest);
+                Assert.Equal("normal-end", source.Execution.Summary.Terminal.Identity);
                 _output.WriteLine("Actual case root: " + s.CaseRoot + "; stored execution: " + source.Reference.Binding.ExecutionId + "; source digest: " + source.Reference.ManifestDigest);
                 s.Release(live);
 
