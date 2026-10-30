@@ -18,7 +18,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   one answered Retired. Every attempt runs on the calling thread; between attempts the only held resource is
     //   one Delay on the supplied clock, waited to completion, so nothing of this activity outlives AwaitRetired.
     //   Reports are nonsecret standings: the first Owed or failed attempt of an owner, every 60th after it, and the
-    //   Kick's last finished attempt. A report sink that throws is ignored; it never ends retirement early.
+    //   Browser's and Kick's last finished attempts. A report sink that throws is ignored; it never ends retirement early.
     internal sealed class ProcessExit : IProcessExit
     {
         // [Constraint] Private mechanical retry pace, not a PRODUCT setting or a native-completion deadline.
@@ -98,14 +98,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 case 1:
                     BrowserRetireAnswer browser = _browser.Retire(cut, CancellationToken.None);
                     if (browser == null) return "no answer";
-                    if (browser.Status != BrowserRetireStatus.Retired) return "" + browser.Status;
-                    if (browser.Profiles.IsDefault) return "profile facts unavailable";
+                    if (browser.Status != BrowserRetireStatus.Retired) return browser.Status + BrowserDetail(browser);
+                    if (browser.Profiles.IsDefault) return "profile facts unavailable" + BrowserDetail(browser);
                     foreach (BrowserProfileCleanup profile in browser.Profiles)
                     {
-                        if (profile == null || profile.Status == BrowserProfileCleanupStatus.Pending) return "profile attempt unfinished";
+                        if (profile == null || profile.Status == BrowserProfileCleanupStatus.Pending) return "profile attempt unfinished" + BrowserDetail(browser);
                         if (profile.Status == BrowserProfileCleanupStatus.Retained)
                             Report("browser profile retained: " + profile.LeafId + ", reason " + profile.Reason);
                     }
+                    Report("browser retired" + BrowserDetail(browser));
                     return null;
                 case 2:
                     KickRetireAnswer kick = _kick.Retire(cut, CancellationToken.None);
@@ -134,6 +135,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             if (last == null) return "; no attempt finished";
             return "; last attempt disposition " + last.Disposition + ", creation " + last.Creation;
+        }
+
+        private static string BrowserDetail(BrowserRetireAnswer answer)
+        {
+            string current = answer.CurrentPrerequisite == null ? "unknown (no complete current pass)" : answer.CurrentPrerequisite.FirstUnmet.ToString();
+            string detail = "; current prerequisite " + current;
+            BrowserRetirementFaultObservation fault = answer.LastFault;
+            return fault == null ? detail + "; no fault recorded" : detail + "; last recorded fault " + fault.Category +
+                " at " + fault.Step + "; catch observation " + (fault.Observed == null ? "unavailable" : "available");
         }
 
         private string Name(int owner)
