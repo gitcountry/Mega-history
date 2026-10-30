@@ -1,10 +1,834 @@
-// ◆ Intent only: owed unit cases for Decides_CommandTransitions; no Fact exists yet.
+// ◆ Unit cases for the command-stage decisions over closed values: admission, closure, retry, binding, result and
+//   uncertainty.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions;
+using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {
-    // [Constraint] Owed pure command-stage cases over closed values with independent expected answers: exact retry with
-    //   no fresh replay; recording closed; actual operation-binding mismatch. No store, gate, clock or ambient service.
-    internal sealed class Decides_CommandTransitionsUnitTest
+    // [Constraint] Expectations come from the ICommandRules Constraints, PRODUCT REQ-021/036/042 and the contractor
+    //   rulings on Q1-Q5 and N2. Refusal words are asserted only where decided; an undecided word asserts only Kind
+    //   Refused. No store, gate, clock or ambient service.
+    public sealed class Decides_CommandTransitionsUnitTest
     {
+        private readonly ICommandRules rules = new CommandStages();
+
+        private static void AssertRefused(CommandDecision decision, RefusalExplanation why)
+        {
+            Assert.Equal(DecisionKind.Refused, decision.Kind);
+            Assert.Equal(why, decision.Refusal);
+            Assert.Null(decision.Proposal);
+            Assert.Null(decision.Existing);
+        }
+
+        private static void AssertNoChange(CommandDecision decision, CommandFact existing)
+        {
+            Assert.Equal(DecisionKind.NoChange, decision.Kind);
+            Assert.Same(existing, decision.Existing);
+            Assert.Null(decision.Proposal);
+        }
+
+        [Fact]
+        public void Admit_RefusesRecordingClosed_WhenTheRecordingIsClosed()
+        {
+            CommandFact fact = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+
+            CommandDecision decision = rules.Admit(CommandValues.View(fact, recordingClosed: true), CommandValues.OpenCut(),
+                CommandValues.Meaning(CommandIntent.Navigate, authoredId: "line-8"), EffectiveClassification.Blocking, CommandValues.Time(2));
+
+            AssertRefused(decision, RefusalExplanation.RecordingClosed);
+        }
+
+        [Fact]
+        public void Issue_RefusesRecordingClosed_WhereAnOpenRecordingProposesTheSameIssue()
+        {
+            CommandFact fact = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            OperationBinding actual = CommandValues.Binding(CommandIntent.Navigate);
+
+            CommandDecision open = rules.Issue(CommandValues.View(fact), CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, actual);
+            CommandDecision closed = rules.Issue(CommandValues.View(fact, recordingClosed: true), CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, actual);
+
+            Assert.Equal(DecisionKind.Proposed, open.Kind);
+            AssertRefused(closed, RefusalExplanation.RecordingClosed);
+        }
+
+        [Fact]
+        public void Complete_RefusesRecordingClosed_WhereAnOpenRecordingProposesTheSameResult()
+        {
+            CommandFact fact = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            ObjectiveResult result = CommandValues.Result(ObjectiveResultKind.Succeeded);
+
+            CommandDecision open = rules.Complete(CommandValues.View(fact), CommandValues.Reference(), CommandValues.Attempt, result);
+            CommandDecision closed = rules.Complete(CommandValues.View(fact, recordingClosed: true), CommandValues.Reference(), CommandValues.Attempt, result);
+
+            Assert.Equal(DecisionKind.Proposed, open.Kind);
+            AssertRefused(closed, RefusalExplanation.RecordingClosed);
+        }
+
+        [Fact]
+        public void MarkUncertain_RefusesRecordingClosed_WhereAnOpenRecordingProposesTheSameUncertainty()
+        {
+            CommandFact fact = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+
+            CommandDecision open = rules.MarkUncertain(CommandValues.View(fact), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed);
+            CommandDecision closed = rules.MarkUncertain(CommandValues.View(fact, recordingClosed: true), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed);
+
+            Assert.Equal(DecisionKind.Proposed, open.Kind);
+            AssertRefused(closed, RefusalExplanation.RecordingClosed);
+        }
+
+        [Fact]
+        public void Operations_AnswerNoChangeWithTheExistingFact_ForAnExactRetryAfterRecordingClosed()
+        {
+            ObjectiveResult first = CommandValues.Result(ObjectiveResultKind.Succeeded);
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, first);
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.CompletionUnobserved);
+            CommandsView closedCompleted = CommandValues.View(completed, recordingClosed: true);
+            CommandsView closedUncertain = CommandValues.View(uncertain, recordingClosed: true);
+
+            AssertNoChange(rules.Complete(closedCompleted, CommandValues.Reference(), CommandValues.Attempt, first), completed);
+            AssertNoChange(rules.MarkUncertain(closedUncertain, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved), uncertain);
+            AssertNoChange(rules.Issue(closedCompleted, CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), completed);
+        }
+
+        [Fact]
+        public void Issue_ProposesIssued_ForAFreshAttemptWithMatchingBinding()
+        {
+            CommandFact admitted = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+
+            CommandDecision decision = rules.Issue(CommandValues.View(admitted), CommandValues.OpenCut(), CommandValues.Reference(),
+                CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
+
+            Assert.Equal(DecisionKind.Proposed, decision.Kind);
+            Assert.Equal(RefusalExplanation.None, decision.Refusal);
+            CommandFact issued = decision.Proposal.Replacement;
+            Assert.Equal(CommandStage.Issued, issued.Stage);
+            Assert.Equal("attempt-1", issued.Issuance.AttemptId);
+            Assert.Equal(EffectReason.First, issued.Issuance.Reason);
+            Assert.Same(admitted.Admission, issued.Admission);
+            Assert.Null(issued.Result);
+            Assert.Equal(7, decision.Proposal.NewHighWater);
+        }
+
+        [Fact]
+        public void Issue_RefusesOperationMismatch_WhenTheActualIntentDiffers()
+        {
+            CommandFact admitted = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+
+            CommandDecision decision = rules.Issue(CommandValues.View(admitted), CommandValues.OpenCut(), CommandValues.Reference(),
+                CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.ActivateTarget));
+
+            AssertRefused(decision, RefusalExplanation.OperationMismatch);
+        }
+
+        [Fact]
+        public void Issue_RefusesOperationMismatch_WhenTheActualSessionDiffers()
+        {
+            CommandFact admitted = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+
+            CommandDecision decision = rules.Issue(CommandValues.View(admitted), CommandValues.OpenCut(), CommandValues.Reference(),
+                CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate, session: "session-2"));
+
+            AssertRefused(decision, RefusalExplanation.OperationMismatch);
+        }
+
+        [Fact]
+        public void Issue_RefusesOperationMismatch_WhenTheActualAuthoredTargetDiffers()
+        {
+            CommandFact admitted = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+
+            CommandDecision decision = rules.Issue(CommandValues.View(admitted), CommandValues.OpenCut(), CommandValues.Reference(),
+                CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate, target: "target-2"));
+
+            AssertRefused(decision, RefusalExplanation.OperationMismatch);
+        }
+
+        [Fact]
+        public void Issue_RefusesOperationMismatch_WhenTheActualProtectedInputDigestDiffers()
+        {
+            CommandFact admitted = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+
+            CommandDecision decision = rules.Issue(CommandValues.View(admitted), CommandValues.OpenCut(), CommandValues.Reference(),
+                CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate, digest: "digest-2"));
+
+            AssertRefused(decision, RefusalExplanation.OperationMismatch);
+        }
+
+        [Fact]
+        public void Issue_ProposesARepeatAttempt_OnlyWithARecordedJustification()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, "attempt-1");
+            OperationBinding actual = CommandValues.Binding(CommandIntent.Navigate);
+
+            CommandDecision proven = rules.Issue(CommandValues.View(issued), CommandValues.OpenCut(), CommandValues.Reference(), "attempt-2", EffectReason.ProvenIdempotent, "navigation to a fixed address is idempotent", actual);
+            CommandDecision conclusive = rules.Issue(CommandValues.View(issued), CommandValues.OpenCut(), CommandValues.Reference(), "attempt-2", EffectReason.ConclusiveBeforeEffect, "refused before any effect", actual);
+            CommandDecision unjustifiedNull = rules.Issue(CommandValues.View(issued), CommandValues.OpenCut(), CommandValues.Reference(), "attempt-2", EffectReason.ProvenIdempotent, null, actual);
+            CommandDecision unjustifiedEmpty = rules.Issue(CommandValues.View(issued), CommandValues.OpenCut(), CommandValues.Reference(), "attempt-2", EffectReason.ConclusiveBeforeEffect, "", actual);
+
+            Assert.Equal(DecisionKind.Proposed, proven.Kind);
+            Assert.Equal("attempt-2", proven.Proposal.Replacement.Issuance.AttemptId);
+            Assert.Equal(EffectReason.ProvenIdempotent, proven.Proposal.Replacement.Issuance.Reason);
+            Assert.Equal("navigation to a fixed address is idempotent", proven.Proposal.Replacement.Issuance.Justification);
+            Assert.Equal(DecisionKind.Proposed, conclusive.Kind);
+            Assert.Equal(EffectReason.ConclusiveBeforeEffect, conclusive.Proposal.Replacement.Issuance.Reason);
+            Assert.NotEqual(DecisionKind.Proposed, unjustifiedNull.Kind);
+            Assert.Null(unjustifiedNull.Proposal);
+            Assert.NotEqual(DecisionKind.Proposed, unjustifiedEmpty.Kind);
+            Assert.Null(unjustifiedEmpty.Proposal);
+        }
+
+        [Fact]
+        public void Issue_AnswersNoChangeWithTheExistingFact_ForAnExactRetryOfAnEstablishedResult()
+        {
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+            CommandDecision decision = rules.Issue(CommandValues.View(completed), CommandValues.OpenCut(), CommandValues.Reference(),
+                CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
+
+            AssertNoChange(decision, completed);
+        }
+
+        [Fact]
+        public void Issue_NeverReissues_AfterAnEstablishedUncertainty_EvenWithAJustification()
+        {
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.DeliveryUnconfirmed);
+
+            CommandDecision same = rules.Issue(CommandValues.View(uncertain), CommandValues.OpenCut(), CommandValues.Reference(),
+                CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
+            CommandDecision justified = rules.Issue(CommandValues.View(uncertain), CommandValues.OpenCut(), CommandValues.Reference(),
+                "attempt-2", EffectReason.ProvenIdempotent, "idempotent by construction", CommandValues.Binding(CommandIntent.Navigate));
+
+            AssertNoChange(same, uncertain);
+            Assert.NotEqual(DecisionKind.Proposed, justified.Kind);
+            Assert.Null(justified.Proposal);
+        }
+
+        [Fact]
+        public void Issue_NeverRepeatsASameAttempt_ThatIsAlreadyIssued()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+
+            CommandDecision decision = rules.Issue(CommandValues.View(issued), CommandValues.OpenCut(), CommandValues.Reference(),
+                CommandValues.Attempt, EffectReason.ProvenIdempotent, "justified but the same attempt", CommandValues.Binding(CommandIntent.Navigate));
+
+            Assert.NotEqual(DecisionKind.Proposed, decision.Kind);
+            Assert.Null(decision.Proposal);
+        }
+
+        [Fact]
+        public void Complete_ProposesCompleted_KeepingIssuanceContinuationAndCount()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            ObjectiveResult result = CommandValues.Result(ObjectiveResultKind.Failed);
+
+            CommandDecision decision = rules.Complete(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, result);
+
+            Assert.Equal(DecisionKind.Proposed, decision.Kind);
+            CommandFact completed = decision.Proposal.Replacement;
+            Assert.Equal(CommandStage.Completed, completed.Stage);
+            Assert.Same(result, completed.Result);
+            Assert.Same(issued.Issuance, completed.Issuance);
+            Assert.Same(issued.Admission, completed.Admission);
+            Assert.Equal(ContinuationKind.Stop, completed.Continuation);
+            Assert.Equal(3, completed.SoftFailureCount);
+            Assert.Equal(7, decision.Proposal.NewHighWater);
+        }
+
+        [Fact]
+        public void Complete_AnswersNoChangeWithTheExistingFact_ForAnExactRetryOfTheEstablishedResult()
+        {
+            ObjectiveResult first = CommandValues.Result(ObjectiveResultKind.Succeeded);
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, first);
+
+            CommandDecision decision = rules.Complete(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, first);
+
+            AssertNoChange(decision, completed);
+            Assert.Same(first, decision.Existing.Result);
+        }
+
+        [Fact]
+        public void Complete_RefusesConflict_WhenADifferentResultArrivesForAnEstablishedResult()
+        {
+            ObjectiveResult first = CommandValues.Result(ObjectiveResultKind.Succeeded);
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, first);
+
+            CommandDecision decision = rules.Complete(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Failed));
+
+            AssertRefused(decision, RefusalExplanation.Conflict);
+        }
+
+        [Fact]
+        public void Complete_ProposesCompletedWithNoIssuance_ForIntentsThatNeedNoProviderEffect()
+        {
+            CommandIntent[] noEffect = { CommandIntent.SetOperationTimeout, CommandIntent.ResetOperationTimeout, CommandIntent.VerifyProperty, CommandIntent.VerifyCollection, CommandIntent.WaitCondition };
+            foreach (CommandIntent intent in noEffect)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                CommandDecision decision = rules.Complete(CommandValues.View(admitted), CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+                Assert.True(DecisionKind.Proposed == decision.Kind, intent + " completes without issuance");
+                Assert.Equal(CommandStage.Completed, decision.Proposal.Replacement.Stage);
+                Assert.Null(decision.Proposal.Replacement.Issuance);
+            }
+        }
+
+        [Fact]
+        public void Complete_DoesNotComplete_AnEffectCommandThatWasNeverIssued()
+        {
+            CommandIntent[] effect = { CommandIntent.EstablishSession, CommandIntent.EndSession, CommandIntent.Navigate, CommandIntent.ConfigureViewport, CommandIntent.ActivateTarget, CommandIntent.EnterText, CommandIntent.SelectOption };
+            foreach (CommandIntent intent in effect)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                CommandDecision decision = rules.Complete(CommandValues.View(admitted), CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+                Assert.True(DecisionKind.Proposed != decision.Kind, intent + " has no issuance to complete");
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        [Fact]
+        public void MarkUncertain_ProposesTheTypedUncertainty_OfAnIssuedAttempt()
+        {
+            UncertaintyKind[] kinds = { UncertaintyKind.DeliveryUnconfirmed, UncertaintyKind.CompletionUnobserved, UncertaintyKind.ProviderLost };
+            foreach (UncertaintyKind kind in kinds)
+            {
+                CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, kind);
+
+                Assert.Equal(DecisionKind.Proposed, decision.Kind);
+                Assert.Equal(CommandStage.Uncertain, decision.Proposal.Replacement.Stage);
+                Assert.Equal(kind, decision.Proposal.Replacement.Uncertainty);
+                Assert.Same(issued.Issuance, decision.Proposal.Replacement.Issuance);
+                Assert.Null(decision.Proposal.Replacement.Result);
+            }
+        }
+
+        [Fact]
+        public void MarkUncertain_AnswersNoChangeWithTheExistingFact_ForAnExactRetryOfTheEstablishedUncertainty()
+        {
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.ProviderLost);
+
+            AssertNoChange(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), uncertain);
+        }
+
+        [Fact]
+        public void MarkUncertain_ReturnsTheExistingResult_ForAValidSameAttemptRequestOnACompletedCommand()
+        {
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+            CommandDecision decision = rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed);
+
+            AssertNoChange(decision, completed);
+            Assert.Equal(CommandStage.Completed, decision.Existing.Stage);
+        }
+
+        [Fact]
+        public void Issue_NeverIssues_ForIntentsThatNeedNoProviderEffect()
+        {
+            CommandIntent[] noEffect = { CommandIntent.SetOperationTimeout, CommandIntent.ResetOperationTimeout, CommandIntent.VerifyProperty, CommandIntent.VerifyCollection, CommandIntent.WaitCondition };
+            foreach (CommandIntent intent in noEffect)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                CommandDecision decision = rules.Issue(CommandValues.View(admitted), CommandValues.OpenCut(), CommandValues.Reference(),
+                    CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(intent));
+
+                Assert.True(DecisionKind.Proposed != decision.Kind, intent + " needs no provider effect, so it is never issued");
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        [Fact]
+        public void Operations_RefuseRecordingClosed_ForACommandTheRecordNeverAdmitted()
+        {
+            CommandFact known = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandsView closed = CommandValues.View(known, recordingClosed: true);
+            CommandReference unknown = new CommandReference(CommandValues.ExecutionId, "adm-99", 99);
+            CommandReference foreign = new CommandReference("exec-2", CommandValues.AdmissionId, 7);
+            CommandReference[] references = { unknown, foreign };
+            foreach (CommandReference reference in references)
+            {
+                AssertRefused(rules.Issue(closed, CommandValues.OpenCut(), reference, CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), RefusalExplanation.RecordingClosed);
+                AssertRefused(rules.Complete(closed, reference, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.RecordingClosed);
+                AssertRefused(rules.MarkUncertain(closed, reference, CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed), RefusalExplanation.RecordingClosed);
+            }
+        }
+
+        [Fact]
+        public void Issue_DoesNotProposeARepeatAttempt_WhoseReasonIsNeitherIdempotentNorConclusivelyBeforeEffect()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, "attempt-1");
+
+            CommandDecision decision = rules.Issue(CommandValues.View(issued), CommandValues.OpenCut(), CommandValues.Reference(),
+                "attempt-2", EffectReason.First, "a justification text alone does not make a repeat safe", CommandValues.Binding(CommandIntent.Navigate));
+
+            Assert.NotEqual(DecisionKind.Proposed, decision.Kind);
+            Assert.Null(decision.Proposal);
+        }
+
+        private static CommandsView ViewOf(int bound, params CommandFact[] facts)
+        {
+            return new CommandsView(CommandValues.ExecutionId, 9, ImmutableArray.Create(facts), 7, bound, false);
+        }
+
+        [Fact]
+        public void Admit_ProposesTheNextSequenceWithAnExecutionScopedIdentity_ForANewAuthoredLine()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            ProtectedCommandMeaning meaning = CommandValues.Meaning(CommandIntent.VerifyProperty, authoredId: "line-8");
+            ObservationTime started = CommandValues.Time(2);
+
+            CommandDecision decision = rules.Admit(CommandValues.View(existing), CommandValues.OpenCut(), meaning, EffectiveClassification.ContinuationPermitted, started);
+
+            Assert.Equal(DecisionKind.Proposed, decision.Kind);
+            Assert.Equal(8, decision.Proposal.NewHighWater);
+            CommandFact admitted = decision.Proposal.Replacement;
+            Assert.Equal("exec-1", admitted.Admission.Reference.ExecutionId);
+            Assert.Equal("adm-8", admitted.Admission.Reference.AdmissionId);
+            Assert.Equal(8, admitted.Admission.Reference.Sequence);
+            Assert.Same(meaning, admitted.Admission.Meaning);
+            Assert.Equal(EffectiveClassification.ContinuationPermitted, admitted.Admission.Classification);
+            Assert.Same(started, admitted.Admission.Started);
+            Assert.Equal(CommandStage.Admitted, admitted.Stage);
+            Assert.Null(admitted.Issuance);
+            Assert.Null(admitted.Result);
+            Assert.Equal(UncertaintyKind.None, admitted.Uncertainty);
+            Assert.Equal(ContinuationKind.Continue, admitted.Continuation);
+            Assert.Equal(3, admitted.SoftFailureCount);
+            Assert.Equal(10, admitted.Revision);
+            Assert.Equal(10, admitted.Admission.Revision);
+        }
+
+        [Fact]
+        public void Admit_AnswersNoChangeWithoutANewSlot_ForAnExactRetryByMeaning()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            CommandsView atBound = ViewOf(1, existing);
+
+            CommandDecision decision = rules.Admit(atBound, CommandValues.OpenCut(), CommandValues.Meaning(CommandIntent.Navigate), EffectiveClassification.Blocking, CommandValues.Time(2));
+
+            AssertNoChange(decision, existing);
+        }
+
+        [Fact]
+        public void Admit_RefusesConflict_WhenTheSameAuthoredIdCarriesAnyChangedMeaningOrClassification()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            ProtectedCommandMeaning[] changed =
+            {
+                CommandValues.Meaning(CommandIntent.Navigate, row: 8),
+                CommandValues.Meaning(CommandIntent.ActivateTarget),
+                CommandValues.Meaning(CommandIntent.Navigate, command: "other"),
+                CommandValues.Meaning(CommandIntent.Navigate, target: "target-2"),
+                CommandValues.Meaning(CommandIntent.Navigate, group: "group-2"),
+                CommandValues.Meaning(CommandIntent.Navigate, session: "session-2"),
+                CommandValues.Meaning(CommandIntent.Navigate, digest: "digest-2"),
+                CommandValues.Meaning(CommandIntent.Navigate, wait: WaitIntent.Neutral),
+                CommandValues.Meaning(CommandIntent.Navigate, page: "page-2"),
+                CommandValues.Meaning(CommandIntent.Navigate, field: "field-1"),
+                CommandValues.Meaning(CommandIntent.Navigate, rowKey: "row-1"),
+                CommandValues.Meaning(CommandIntent.Navigate, timeoutSeconds: 11),
+                CommandValues.Meaning(CommandIntent.Navigate, timeoutSource: "set"),
+            };
+            foreach (ProtectedCommandMeaning meaning in changed)
+            {
+                AssertRefused(rules.Admit(CommandValues.View(existing), CommandValues.OpenCut(), meaning, EffectiveClassification.Blocking, CommandValues.Time(2)), RefusalExplanation.Conflict);
+            }
+            AssertRefused(rules.Admit(CommandValues.View(existing), CommandValues.OpenCut(), CommandValues.Meaning(CommandIntent.Navigate), EffectiveClassification.ContinuationPermitted, CommandValues.Time(2)), RefusalExplanation.Conflict);
+        }
+
+        [Fact]
+        public void Admit_RefusesCommandLimitReached_ForANewAdmissionAtTheBound_AndProposesBelowIt()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            ProtectedCommandMeaning fresh = CommandValues.Meaning(CommandIntent.Navigate, authoredId: "line-8");
+
+            CommandDecision atBound = rules.Admit(ViewOf(1, existing), CommandValues.OpenCut(), fresh, EffectiveClassification.Blocking, CommandValues.Time(2));
+            CommandDecision belowBound = rules.Admit(ViewOf(2, existing), CommandValues.OpenCut(), fresh, EffectiveClassification.Blocking, CommandValues.Time(2));
+
+            AssertRefused(atBound, RefusalExplanation.CommandLimitReached);
+            Assert.Equal(DecisionKind.Proposed, belowBound.Kind);
+        }
+
+        [Fact]
+        public void Admit_RefusesInvalid_WhenTheBoundIsZeroOrNegative_NeverUnlimited()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            ProtectedCommandMeaning fresh = CommandValues.Meaning(CommandIntent.Navigate, authoredId: "line-8");
+            int[] bounds = { 0, -1, int.MinValue };
+            foreach (int bound in bounds)
+            {
+                AssertRefused(rules.Admit(ViewOf(bound, existing), CommandValues.OpenCut(), fresh, EffectiveClassification.Blocking, CommandValues.Time(2)), RefusalExplanation.Invalid);
+            }
+        }
+
+        [Fact]
+        public void Admit_RefusesNewWork_AfterATerminal_WithClosedNotRecordingClosed()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            CommandFact issuedFact = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            ProtectedCommandMeaning fresh = CommandValues.Meaning(CommandIntent.Navigate, authoredId: "line-8");
+
+            CommandDecision admit = rules.Admit(CommandValues.View(existing), CommandValues.TerminalCut(), fresh, EffectiveClassification.Blocking, CommandValues.Time(2));
+            CommandDecision issue = rules.Issue(CommandValues.View(existing), CommandValues.TerminalCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
+            CommandDecision retry = rules.Issue(CommandValues.View(issuedFact), CommandValues.TerminalCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
+
+            AssertRefused(admit, RefusalExplanation.Closed);
+            AssertRefused(issue, RefusalExplanation.Closed);
+            AssertNoChange(retry, issuedFact);
+        }
+
+        [Fact]
+        public void Admit_RefusesWithoutProposing_WhenTheSequenceOrRevisionCouldWrap()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            ProtectedCommandMeaning fresh = CommandValues.Meaning(CommandIntent.Navigate, authoredId: "line-8");
+
+            CommandDecision sequence = rules.Admit(CommandValues.View(existing, highWater: long.MaxValue), CommandValues.OpenCut(), fresh, EffectiveClassification.Blocking, CommandValues.Time(2));
+            CommandDecision revision = rules.Admit(CommandValues.View(existing, revision: long.MaxValue), CommandValues.OpenCut(), fresh, EffectiveClassification.Blocking, CommandValues.Time(2));
+
+            Assert.Equal(DecisionKind.Refused, sequence.Kind);
+            Assert.Equal(DecisionKind.Refused, revision.Kind);
+        }
+
+        [Fact]
+        public void Issue_RefusesOperationMismatch_EvenForAnEstablishedOrSameAttemptRetry()
+        {
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.ProviderLost);
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandFact[] facts = { completed, uncertain, issued };
+            foreach (CommandFact fact in facts)
+            {
+                CommandDecision decision = rules.Issue(CommandValues.View(fact), CommandValues.OpenCut(), CommandValues.Reference(),
+                    CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate, session: "session-2"));
+
+                AssertRefused(decision, RefusalExplanation.OperationMismatch);
+            }
+        }
+
+        [Fact]
+        public void Issue_RefusesWithoutAnExistingAnswer_ForAnotherAttemptOnAnEstablishedCommand()
+        {
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.ProviderLost);
+            CommandFact[] facts = { completed, uncertain };
+            foreach (CommandFact fact in facts)
+            {
+                CommandDecision decision = rules.Issue(CommandValues.View(fact), CommandValues.OpenCut(), CommandValues.Reference(),
+                    "attempt-2", EffectReason.ProvenIdempotent, "idempotent", CommandValues.Binding(CommandIntent.Navigate));
+
+                Assert.Equal(DecisionKind.Refused, decision.Kind);
+                Assert.Null(decision.Existing);
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        [Fact]
+        public void Operations_RefuseWithoutAnExistingAnswer_WhenTheReferenceNamesAnotherExecutionSequenceOrAdmission()
+        {
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+            CommandsView view = CommandValues.View(completed);
+            CommandReference[] references =
+            {
+                new CommandReference("exec-2", CommandValues.AdmissionId, 7),
+                new CommandReference(CommandValues.ExecutionId, CommandValues.AdmissionId, 8),
+                new CommandReference(CommandValues.ExecutionId, "adm-9", 7),
+                null,
+            };
+            foreach (CommandReference reference in references)
+            {
+                CommandDecision issue = rules.Issue(view, CommandValues.OpenCut(), reference, CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
+                CommandDecision complete = rules.Complete(view, reference, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+                CommandDecision uncertain = rules.MarkUncertain(view, reference, CommandValues.Attempt, UncertaintyKind.ProviderLost);
+
+                CommandDecision[] decisions = { issue, complete, uncertain };
+                foreach (CommandDecision decision in decisions)
+                {
+                    Assert.Equal(DecisionKind.Refused, decision.Kind);
+                    Assert.Null(decision.Existing);
+                }
+            }
+        }
+
+        [Fact]
+        public void Complete_AnswersNoChangeForAnEqualRebuiltResult_AndRefusesConflictForAnyDifference()
+        {
+            ObjectiveResult first = CommandValues.Result(ObjectiveResultKind.Failed, "code", polls: 2);
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, first);
+            CommandsView view = CommandValues.View(completed);
+
+            AssertNoChange(rules.Complete(view, CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Failed, "code", polls: 2)), completed);
+            AssertRefused(rules.Complete(view, CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded, "code", polls: 2)), RefusalExplanation.Conflict);
+            AssertRefused(rules.Complete(view, CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Failed, "other", polls: 2)), RefusalExplanation.Conflict);
+            AssertRefused(rules.Complete(view, CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Failed, "code", polls: 1)), RefusalExplanation.Conflict);
+        }
+
+        [Fact]
+        public void Complete_RefusesWithoutAnExistingAnswer_ForAnotherAttemptOnACompletedCommand()
+        {
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+            CommandDecision decision = rules.Complete(CommandValues.View(completed), CommandValues.Reference(), "attempt-2", CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+            Assert.Equal(DecisionKind.Refused, decision.Kind);
+            Assert.Null(decision.Existing);
+        }
+
+        [Fact]
+        public void Complete_RefusesInvalid_ForANoEffectCommandCarryingAnAttempt()
+        {
+            CommandFact admitted = CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Admitted);
+
+            CommandDecision decision = rules.Complete(CommandValues.View(admitted), CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+            AssertRefused(decision, RefusalExplanation.Invalid);
+        }
+
+        [Fact]
+        public void MarkUncertain_RefusesConflict_WhenARecordedUncertaintyIsRetriedWithAnotherKind()
+        {
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.ProviderLost);
+
+            CommandDecision decision = rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.DeliveryUnconfirmed);
+
+            AssertRefused(decision, RefusalExplanation.Conflict);
+        }
+
+        [Fact]
+        public void MarkUncertain_RefusesInvalid_ForKindNoneAndForACommandNeverIssued()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandFact admitted = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+
+            AssertRefused(rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.None), RefusalExplanation.Invalid);
+            AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+        }
+
+        [Fact]
+        public void MarkUncertain_RefusesWithoutAnExistingAnswer_ForAnotherAttempt()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+            CommandFact[] facts = { issued, completed };
+            foreach (CommandFact fact in facts)
+            {
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(fact), CommandValues.Reference(), "attempt-2", UncertaintyKind.ProviderLost);
+
+                Assert.Equal(DecisionKind.Refused, decision.Kind);
+                Assert.Null(decision.Existing);
+            }
+        }
+
+        [Fact]
+        public void Operations_RefuseInvalid_WhenTheFactsArrayIsMissing()
+        {
+            CommandsView missing = new CommandsView(CommandValues.ExecutionId, 9, default(ImmutableArray<CommandFact>), 7, 100, false);
+            CommandOperationsRefuse(missing);
+        }
+
+        private void CommandOperationsRefuse(CommandsView missing)
+        {
+            AssertRefused(rules.Admit(missing, CommandValues.OpenCut(), CommandValues.Meaning(CommandIntent.Navigate), EffectiveClassification.Blocking, CommandValues.Time(2)), RefusalExplanation.Invalid);
+            AssertRefused(rules.Issue(missing, CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), RefusalExplanation.Invalid);
+            AssertRefused(rules.Complete(missing, CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Invalid);
+            AssertRefused(rules.MarkUncertain(missing, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+        }
+
+        [Fact]
+        public void Complete_RefusesConflictNotNoChange_ForTheSameAttemptOnAnUncertainCommand_WhileRecordingIsOpen()
+        {
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.CompletionUnobserved);
+
+            CommandDecision decision = rules.Complete(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+            AssertRefused(decision, RefusalExplanation.Conflict);
+        }
+
+        [Fact]
+        public void Complete_RefusesRecordingClosed_ForTheSameAttemptOnAnUncertainCommand_AfterRecordingCloses()
+        {
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.CompletionUnobserved);
+
+            CommandDecision decision = rules.Complete(CommandValues.View(uncertain, recordingClosed: true), CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+            AssertRefused(decision, RefusalExplanation.RecordingClosed);
+        }
+
+        [Fact]
+        public void Complete_RefusesForeign_ForAnotherAttemptOnAnUncertainCommand_OpenOrClosed()
+        {
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Uncertain, CommandValues.Attempt, null, UncertaintyKind.CompletionUnobserved);
+            bool[] closed = { false, true };
+            foreach (bool recordingClosed in closed)
+            {
+                CommandDecision decision = rules.Complete(CommandValues.View(uncertain, recordingClosed: recordingClosed), CommandValues.Reference(), "attempt-2", CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+                AssertRefused(decision, RefusalExplanation.Foreign);
+            }
+        }
+
+        [Fact]
+        public void Admit_AnswersNoChangeForAnExactRetry_AfterClosureAfterATerminalAndAtTheBound()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            ProtectedCommandMeaning same = CommandValues.Meaning(CommandIntent.Navigate);
+
+            AssertNoChange(rules.Admit(CommandValues.View(existing, recordingClosed: true), CommandValues.OpenCut(), same, EffectiveClassification.Blocking, CommandValues.Time(2)), existing);
+            AssertNoChange(rules.Admit(CommandValues.View(existing), CommandValues.TerminalCut(), same, EffectiveClassification.Blocking, CommandValues.Time(2)), existing);
+            AssertNoChange(rules.Admit(CommandValues.View(existing, recordingClosed: true, bound: 1), CommandValues.TerminalCut(), same, EffectiveClassification.Blocking, CommandValues.Time(2)), existing);
+        }
+
+        [Fact]
+        public void Admit_TreatsAuthoredIdsOrdinally_AndRefusesAMeaningWithAMissingFieldsArray()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            ProtectedCommandMeaning otherCase = CommandValues.Meaning(CommandIntent.Navigate, authoredId: "LINE-7");
+            ProtectedCommandMeaning missingFields = new ProtectedCommandMeaning("line-8", 8, CommandIntent.Navigate, "cmd", "target-1", "group", "session-1", "digest-1",
+                WaitIntent.NotAWait, "page", default(ImmutableArray<string>), "", System.TimeSpan.FromSeconds(10), "default");
+
+            CommandDecision caseOnly = rules.Admit(CommandValues.View(existing), CommandValues.OpenCut(), otherCase, EffectiveClassification.Blocking, CommandValues.Time(2));
+            CommandDecision missing = rules.Admit(CommandValues.View(existing), CommandValues.OpenCut(), missingFields, EffectiveClassification.Blocking, CommandValues.Time(2));
+
+            Assert.Equal(DecisionKind.Proposed, caseOnly.Kind);
+            AssertRefused(missing, RefusalExplanation.Invalid);
+        }
+
+        [Fact]
+        public void Complete_AnswersNoChangeForAnEqualRebuiltResult_WhateverItsNestedContent()
+        {
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, new RichResult().Build());
+
+            CommandDecision decision = rules.Complete(CommandValues.View(completed), CommandValues.Reference(), CommandValues.Attempt, new RichResult().Build());
+
+            AssertNoChange(decision, completed);
+        }
+
+        [Fact]
+        public void Complete_RefusesConflict_WhenAnySingleObjectiveResultFieldDiffers()
+        {
+            Dictionary<string, Action<RichResult>> changes = new Dictionary<string, Action<RichResult>>
+            {
+                { "Kind", r => r.Kind = ObjectiveResultKind.WaitExpired },
+                { "EffectObserved", r => r.EffectObserved = false },
+                { "CompletionObserved", r => r.CompletionObserved = false },
+                { "ProviderCode", r => r.ProviderCode = "other" },
+                { "DiagnosticsCollection", r => r.Collection = DiagnosticsCollection.Interrupted },
+                { "Elapsed", r => r.Elapsed = TimeSpan.FromSeconds(2) },
+                { "Observed", r => r.ObservedTick = 7 },
+                { "EffectStarted time", r => r.EffectStartedTick = 5 },
+                { "EffectStarted missing", r => r.HasEffectStarted = false },
+                { "Session missing", r => r.HasSession = false },
+                { "Session id", r => r.SessionId = "s2" },
+                { "Session occurrence", r => r.Occurrence = 2 },
+                { "Details missing", r => r.HasDetail = false },
+                { "Detail identity", r => r.DetailIdentity = "d2" },
+                { "Detail parent", r => r.DetailParent = "p2" },
+                { "Detail stage", r => r.DetailStage = "other" },
+                { "Detail observation", r => r.DetailObservation = Disposition.Absent },
+                { "Detail observed", r => r.DetailTick = 12 },
+                { "Cells missing", r => r.HasCell = false },
+                { "Cell row", r => r.CellRow = 2 },
+                { "Cell column", r => r.CellColumn = "other" },
+                { "Cell expected", r => r.CellExpected = "other" },
+                { "Cell observation", r => r.CellObservation = Disposition.Unavailable },
+                { "Cell observed", r => r.CellObserved = "other" },
+                { "Cell matcher", r => r.CellMatcher = "other" },
+                { "Cell matched", r => r.CellMatched = true },
+                { "Diagnostics missing", r => r.HasDiagnostic = false },
+                { "Diagnostic kind", r => r.DiagnosticKind = "script" },
+                { "Diagnostic message", r => r.DiagnosticMessage = "other" },
+                { "Diagnostic omitted bytes", r => r.DiagnosticOmitted = 5 },
+                { "Diagnostic observed", r => r.DiagnosticTick = 13 },
+                { "Polls missing", r => r.HasPoll = false },
+                { "Poll index", r => r.PollIndex = 1 },
+                { "Poll satisfied", r => r.PollSatisfied = false },
+                { "Poll observed", r => r.PollTick = 14 },
+            };
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, new RichResult().Build());
+            CommandsView view = CommandValues.View(completed);
+            foreach (KeyValuePair<string, Action<RichResult>> change in changes)
+            {
+                RichResult changed = new RichResult();
+                change.Value(changed);
+
+                CommandDecision decision = rules.Complete(view, CommandValues.Reference(), CommandValues.Attempt, changed.Build());
+
+                Assert.True(DecisionKind.Refused == decision.Kind && RefusalExplanation.Conflict == decision.Refusal, change.Key + " differs, so the first result stands and the second is a Conflict");
+            }
+        }
+
+        [Fact]
+        public void Proposals_StampTheNextRevision_OnIssueCompleteAndMarkUncertain()
+        {
+            CommandFact admitted = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+
+            CommandDecision issue = rules.Issue(CommandValues.View(admitted), CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
+            CommandDecision complete = rules.Complete(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+            CommandDecision uncertain = rules.MarkUncertain(CommandValues.View(issued), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost);
+
+            Assert.Equal(10, issue.Proposal.Replacement.Revision);
+            Assert.Equal(10, issue.Proposal.Replacement.Issuance.IssuedRevision);
+            Assert.Equal(10, complete.Proposal.Replacement.Revision);
+            Assert.Equal(10, uncertain.Proposal.Replacement.Revision);
+        }
+
+        [Fact]
+        public void Operations_RefuseWithoutProposing_WhenTheNextRevisionWouldWrap()
+        {
+            CommandFact admitted = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandFact noEffect = CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Admitted);
+
+            CommandDecision issue = rules.Issue(CommandValues.View(admitted, revision: long.MaxValue), CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate));
+            CommandDecision complete = rules.Complete(CommandValues.View(issued, revision: long.MaxValue), CommandValues.Reference(), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded));
+            CommandDecision completeNoEffect = rules.Complete(CommandValues.View(noEffect, revision: long.MaxValue), CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded));
+            CommandDecision uncertain = rules.MarkUncertain(CommandValues.View(issued, revision: long.MaxValue), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost);
+
+            CommandDecision[] decisions = { issue, complete, completeNoEffect, uncertain };
+            foreach (CommandDecision decision in decisions)
+            {
+                Assert.Equal(DecisionKind.Refused, decision.Kind);
+                Assert.Null(decision.Proposal);
+            }
+        }
+
+        [Fact]
+        public void MarkUncertain_RefusesInvalid_ForACompletedCommandThatWasNeverIssued()
+        {
+            CommandIntent[] noEffect = { CommandIntent.SetOperationTimeout, CommandIntent.ResetOperationTimeout, CommandIntent.VerifyProperty, CommandIntent.VerifyCollection, CommandIntent.WaitCondition };
+            foreach (CommandIntent intent in noEffect)
+            {
+                CommandFact completed = CommandValues.Fact(intent, CommandStage.Completed, null, CommandValues.Result(ObjectiveResultKind.Succeeded));
+
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.ProviderLost);
+
+                AssertRefused(decision, RefusalExplanation.Invalid);
+            }
+        }
+
+        [Fact]
+        public void Complete_ProposesAnUnobservableResultWithANullAttempt_ForCommandsThatHaveNoIssuance()
+        {
+            CommandIntent[] noEffect = { CommandIntent.SetOperationTimeout, CommandIntent.ResetOperationTimeout, CommandIntent.VerifyProperty, CommandIntent.VerifyCollection, CommandIntent.WaitCondition };
+            foreach (CommandIntent intent in noEffect)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                CommandDecision decision = rules.Complete(CommandValues.View(admitted), CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Unobservable));
+
+                Assert.True(DecisionKind.Proposed == decision.Kind, intent + " completes with its explicit Unobservable result");
+                Assert.Equal(ObjectiveResultKind.Unobservable, decision.Proposal.Replacement.Result.Kind);
+                Assert.Null(decision.Proposal.Replacement.Issuance);
+            }
+        }
     }
 }
