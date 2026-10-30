@@ -21,7 +21,7 @@ All of these are NotConfigurable: NoWarn, pragma and severity configuration do n
 |---|---|
 | MEGA001 | one skeleton node per compilation; identity from the source path; fails closed |
 | MEGA002 | governed references |
-| MEGA003 | construction surfaces used only by their composer |
+| MEGA003 | construction surfaces used only by their composer; a unit factory also by its own unit test, and one of its methods by a same-box unit test when that method returns or outs exactly an interface its unit receives as an ordinary input parameter of a public construction method (resolved symbols; a reference, cast, name or wrapper grants nothing; unknown fails closed; probe `guard-collab01`) |
 | MEGA004 | box public surface exposes no unit type |
 | MEGA005 | unit public types only in offered, value or wiring roles; **a box API compiles only `Surface.Offered` and `Value.Data` files** (repair 63, whatever its Compile items say; probe `role.api-mechanism`, violation c13). A box composition compiling a non-wiring file is already refused by MEGA001 identity (`role.composition-value`) |
 | MEGA006 | friendship only to the unit's own test assembly |

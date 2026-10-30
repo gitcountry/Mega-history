@@ -673,8 +673,9 @@ namespace Mega.ArchitectureChecks
         }
 
         // Construction surfaces are public static classes. A unit's (MEGA005 keeps it in the Wiring.Composition___ file) may be used only by
-        // its own box's composition, or by that unit's own unit test. A box's (the <Box>Box factory in its composition) may be used
-        // only by entries and box tests: boxes are composed at the entry roots, never by another box.
+        // its own box's composition, by that unit's own unit test, or, for one declared collaborator factory method, by the unit test
+        // of a same-box unit that receives what that method offers (DeclaredCollaborator). A box's (the <Box>Box factory in its
+        // composition) may be used only by entries and box tests: boxes are composed at the entry roots, never by another box.
         private static void CheckConstructionUse(SyntaxNodeAnalysisContext context, Place self, Dictionary<IAssemblySymbol, Place> places)
         {
             ISymbol symbol = context.SemanticModel.GetSymbolInfo(context.Node, context.CancellationToken).Symbol;
@@ -692,13 +693,69 @@ namespace Mega.ArchitectureChecks
             if (type.ContainingAssembly == null || !places.TryGetValue(type.ContainingAssembly, out owner)) return;
             if (owner.Role == Role.Unit)
             {
-                bool allowed = (self.Role == Role.Composition && self.Box == owner.Box) || (self.Role == Role.TestUnit && self.Box == owner.Box && self.Unit == owner.Unit);
-                if (!allowed) context.ReportDiagnostic(Diagnostic.Create(ConstructionOutsideComposition, context.Node.GetLocation(), type.ToDisplayString(), "unit " + owner.Box + "/" + owner.Unit, "the composition of " + owner.Box + " (or that unit's own unit test)", name));
+                bool allowed = (self.Role == Role.Composition && self.Box == owner.Box) || (self.Role == Role.TestUnit && self.Box == owner.Box && self.Unit == owner.Unit)
+                    || (self.Role == Role.TestUnit && self.Box == owner.Box && DeclaredCollaborator(context, symbol, type, self, places));
+                if (!allowed) context.ReportDiagnostic(Diagnostic.Create(ConstructionOutsideComposition, context.Node.GetLocation(), type.ToDisplayString(), "unit " + owner.Box + "/" + owner.Unit, "the composition of " + owner.Box + " (or that unit's own unit test, or a unit test of a same-box unit whose factory receives the interface this factory method offers)", name));
             }
             else if (owner.Role == Role.Composition)
             {
                 if (self.Role != Role.Entry && self.Role != Role.TestBox && self.Role != Role.TestCooperationGuarantees) context.ReportDiagnostic(Diagnostic.Create(ConstructionOutsideComposition, context.Node.GetLocation(), type.ToDisplayString(), "box " + owner.Box, "an entry, a box test or a cooperation test", name));
             }
+        }
+
+        // A unit test may also compose a declared collaborator of its unit U: a public factory method of a sibling unit V in the same
+        // box that offers (returns, or hands back through out) exactly an interface C owned by V, which a public construction method of
+        // U receives as an ordinary input parameter. Both facts come from resolved symbols of the production assemblies the compiler
+        // received. A test reference, cast or name grants nothing; an interface U only offers, or one mentioned only inside another
+        // type or member, grants nothing; a bare type name not calling one method, or U's assembly not received, is refused.
+        private static bool DeclaredCollaborator(SyntaxNodeAnalysisContext context, ISymbol symbol, INamedTypeSymbol type, Place self, Dictionary<IAssemblySymbol, Place> places)
+        {
+            IMethodSymbol method = symbol as IMethodSymbol;
+            if (method == null && SymbolEqualityComparer.Default.Equals(symbol, type)) method = CalledThrough(context);
+            if (method == null || method.MethodKind != MethodKind.Ordinary || !method.IsStatic || method.DeclaredAccessibility != Accessibility.Public
+                || !SymbolEqualityComparer.Default.Equals(method.ContainingType, type)) return false;
+            IAssemblySymbol sibling = type.ContainingAssembly;
+            IAssemblySymbol own = null;
+            foreach (KeyValuePair<IAssemblySymbol, Place> pair in places)
+                if (pair.Value.Role == Role.Unit && pair.Value.Box == self.Box && pair.Value.Unit == self.Unit) own = pair.Key;
+            if (own == null || sibling == null || SymbolEqualityComparer.Default.Equals(own, sibling)) return false;
+            var received = new HashSet<INamedTypeSymbol>(SymbolEqualityComparer.Default);
+            foreach (INamedTypeSymbol surface in AllTypes(own.GlobalNamespace))
+            {
+                if (!surface.IsStatic || !IsPubliclyVisible(surface)) continue;
+                foreach (IMethodSymbol construct in surface.GetMembers().OfType<IMethodSymbol>())
+                {
+                    if (construct.MethodKind != MethodKind.Ordinary || construct.DeclaredAccessibility != Accessibility.Public) continue;
+                    foreach (IParameterSymbol p in construct.Parameters)
+                    {
+                        var input = p.Type as INamedTypeSymbol;
+                        if (p.RefKind == RefKind.None && input != null && input.TypeKind == TypeKind.Interface && SymbolEqualityComparer.Default.Equals(input.ContainingAssembly, sibling))
+                            received.Add(input);
+                    }
+                }
+            }
+            var offered = new List<ITypeSymbol> { method.ReturnType };
+            foreach (IParameterSymbol p in method.Parameters) if (p.RefKind == RefKind.Out) offered.Add(p.Type);
+            foreach (ITypeSymbol offer in offered)
+            {
+                var contract = offer as INamedTypeSymbol;
+                if (contract != null && contract.TypeKind == TypeKind.Interface && SymbolEqualityComparer.Default.Equals(contract.ContainingAssembly, sibling) && received.Contains(contract)) return true;
+            }
+            return false;
+        }
+
+        // The one method a construction-surface type name is used to call: the name (or the qualified name ending in it) is the receiver
+        // of a member access that resolves to a method of that type. Any other use of the bare type name calls no single factory method.
+        private static IMethodSymbol CalledThrough(SyntaxNodeAnalysisContext context)
+        {
+            SyntaxNode name = context.Node;
+            var qualified = name.Parent as QualifiedNameSyntax;
+            var member = name.Parent as MemberAccessExpressionSyntax;
+            if (qualified != null && qualified.Right == name) name = qualified;
+            else if (member != null && member.Name == name) name = member;
+            var access = name.Parent as MemberAccessExpressionSyntax;
+            if (access == null || access.Expression != name) return null;
+            return context.SemanticModel.GetSymbolInfo(access, context.CancellationToken).Symbol as IMethodSymbol;
         }
 
         private static bool Within(ISymbol symbol, INamedTypeSymbol owner)
