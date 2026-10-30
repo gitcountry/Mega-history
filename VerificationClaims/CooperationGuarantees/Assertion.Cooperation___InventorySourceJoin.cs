@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -25,10 +26,11 @@ namespace Mega.Tests.CooperationGuarantees
                 ExecutionBinding binding = record.Activation.BindInvocation("real-source-join");
                 WriterGrant live = s.Acquire(writer, binding);
                 var duration = TimeSpan.FromMinutes(2);
+                ObservationTime armed = InventorySourceJoinValues.At(s.Time);
                 ActivateResult activation = record.Activation.Activate(new ActivateRequest(live, "real-source-join",
                     new ExternalReferences("run-é", "test-λ", "attempt-一"), new LifecycleSettings(duration, false, 2, false),
-                    s.Policy(), new DeadlineCoordinates(s.Time.GetTimestamp(), "source-join-clock", duration),
-                    InventorySourceJoinValues.At(s.Time), s.Cut()), CancellationToken.None);
+                    s.Policy(), new DeadlineCoordinates(armed.ReceiptTick, armed.ClockDomain, duration),
+                    armed, s.Cut()), CancellationToken.None);
                 Assert.Equal(ActivateStatus.Accepted, activation.Status);
                 CommandReference first = RecordCommand(s, record, live, 1);
                 CommandReference second = RecordCommand(s, record, live, 2);
