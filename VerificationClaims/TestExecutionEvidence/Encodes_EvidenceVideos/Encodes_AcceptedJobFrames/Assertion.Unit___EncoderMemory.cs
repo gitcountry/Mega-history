@@ -169,6 +169,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var history = EncoderMemorySetup.History();
             var tooSmallRow = new SourceReadAdmissionLimits(8, 256 * 1024, 2 * 1024 * 1024, history.MaxRetainedBytesPerScan - 1, TimeSpan.FromMinutes(5));
             Assert.Throws<ArgumentException>(() => new EncodeJobSlot(EncoderMemorySetup.Profile(), history, tooSmallRow, AttemptParts.ScratchRoot));
+            EncodeJobSlot shared = EncoderMemorySetup.Custody(AttemptParts.ScratchRoot);
+            var matched = new AttemptParts(new ManualClock(), new ScriptedEncoder(), AttemptParts.ScratchRoot, null, shared);
+            Assert.Same(shared, matched.Memory);
+            Assert.Same(shared.Profile, matched.Memory.Profile);
+            Assert.Same(shared.HistoryLimits, matched.History.Limits);
+            Assert.Same(shared.InventoryLimits, matched.Read.Limits);
         }
 
         private static AttemptParts Parts(long maximum)

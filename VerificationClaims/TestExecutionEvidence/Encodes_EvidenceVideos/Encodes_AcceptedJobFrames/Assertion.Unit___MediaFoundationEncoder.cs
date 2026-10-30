@@ -90,7 +90,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         public void InitialRepresentationRejection_FromRealEncoder_ReachesIrrecoverableRecordCall()
         {
             var parts = new AttemptParts(TimeProvider.System, _setup.Encoder, Path.Combine(_setup.Root, "scratch"),
-                EncoderScratchSetup.ProductVideo(int.MaxValue));
+                EncoderScratchSetup.ProductVideo(int.MaxValue), _setup.Memory);
             JobRef job = AttemptParts.Job("exec-a", "native-rejection-record");
             parts.Accept(job);
             Assert.Equal(PendingReason.NotStarted, parts.Attempt.ProcessVideo(parts.Request(job), CancellationToken.None).Pending);
@@ -182,14 +182,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         //   below the 4-pixel border; blue band (U near 194) in chroma row 117; amber border (U near 40) in chroma
         //   columns 0-1 away from the bands; the striped Gap card (Y 57-77) and the near-black Between card (Y near
         //   33) in the centre; the magenta unestablished-boundary band (V near 199, where blue is near 91) in chroma
-        //   row 117. Expected rows are literal: sample 0 is the plain-frame twin with no disclosure. The windows leave
-        //   three positive gaps (each its own Between sample, never marked missing), then an overlap (no Between, only
-        //   the blue boundary band), then a 50 ms forward separation under 100 ms bound Precision (no Between, no
-        //   invented time, the magenta band instead of blue). The last transition (w6 to w7) is measured against the
-        //   union: w8, presented after w7, starts where w6 ends (a touch within Precision, unestablished) and ends
-        //   1 s before w7, so that second is a Between that carries the magenta band, w7's established start keeps
-        //   the blue band, and w8's start after w7 is an established backward transition (blue). The decoded
-        //   container timing must still match.
+        //   row 117. Expected18 rows are literal input-coordinate union: sample0 is the plain-frame control; w1's
+        //   known Missing starts at1.2s and ends inclusively at1.5000000s, so its last affected unit ends at1.5000001s.
+        //   The overlap9.5..10s is rendered once with both memberships;10s splits when w4 leaves. The uncertain50ms
+        //   separation before w6 has no invented duration; w6 and its touch with w8 disclose magenta. Although w8
+        //   is recorded after w7, its11.55..12s coordinates precede the12..13s Between and w7 at13s. Cyan is absent
+        //   from all18 original samples. A second literal equal-tick white/red pair must render recorded-last red
+        //   with cyan selection uncertainty, without inventing a temporal boundary or inferred chronology.
         [Fact]
         public void Disclosures_CardsBorderMissingWindowAndUnestablishedBands_AreVisibleOnTheDecodedSamples()
         {
@@ -208,24 +207,26 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             EncodeJob job = _setup.Job("disclosures", new VideoSpecification(Width, Height, 4, 1500000, 50000000, 64, 64000000, 4), first, second, third, fourth, fifth, sixth, seventh, eighth);
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(job.Windows);
-            DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, represented.Length, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, 18, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, decoded));
-            Assert.Equal(new long[] { 4000, 4000, 4000, 6000, 2000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 4000, 1800 }, decoded.Samples.Select(s => s.Duration).ToArray());
+            Assert.Equal(4000, decoded.TimescaleHz);
+            Assert.Equal(new long[] { 4000, 800, 1200, 2000, 4000, 6000, 2000, 4000, 4000, 4000, 4000, 2000, 2000, 2000, 4000, 1800, 4000, 4000 }, decoded.Samples.Select(s => s.Duration).ToArray());
 
-            System.Collections.Generic.List<byte[]> frames = DecodedPlanesSetup.Frames(job.ScratchLocator, Width, Height, 16);
-            Assert.Equal(15, frames.Count);
-            bool[] between = { false, false, false, true, false, false, true, false, true, false, false, false, true, false, false };
-            bool[] card = { false, false, false, false, true, false, false, false, false, true, false, false, false, false, false };
-            bool[] held = { false, false, true, false, false, false, false, false, false, false, false, false, false, false, false };
-            bool[] red = { false, true, false, false, true, true, false, true, false, false, false, false, false, false, false };
-            bool[] blue = { false, false, false, false, true, false, false, true, false, true, true, false, false, true, true };
-            bool[] uncertain = { false, false, false, false, false, false, false, false, false, false, false, true, true, false, false };
+            System.Collections.Generic.List<byte[]> frames = DecodedPlanesSetup.Frames(job.ScratchLocator, Width, Height, 19);
+            Assert.Equal(18, frames.Count);
+            bool[] between = { false, false, false, false, false, true, false, false, true, false, true, false, false, false, false, false, true, false };
+            bool[] card = { false, false, false, false, false, false, true, false, false, false, false, true, false, false, false, false, false, false };
+            bool[] held = { false, false, false, false, true, false, false, false, false, false, false, false, false, false, false, false, false, false };
+            bool[] red = { false, false, true, false, false, false, true, true, false, true, false, false, false, false, false, false, false, false };
+            bool[] blue = { false, false, false, false, false, false, true, false, false, true, false, true, true, true, false, false, false, true };
+            bool[] uncertain = { false, false, false, false, false, false, false, false, false, false, false, false, false, false, true, true, false, false };
             for (int i = 0; i < frames.Count; i++)
             {
                 byte[] f = frames[i];
                 double centre = DecodedPlanesSetup.Luma(f, Width, 120, 200, 100, 140);
                 double border = DecodedPlanesSetup.Chroma(f, Width, Height, 0, 0, 2, 20, 100);
                 double top = DecodedPlanesSetup.Chroma(f, Width, Height, 1, 10, 150, 2, 3);
+                double choice = DecodedPlanesSetup.Chroma(f, Width, Height, 1, 10, 150, 4, 5);
                 double bottom = DecodedPlanesSetup.Chroma(f, Width, Height, 0, 10, 150, 117, 118);
                 double bottomV = DecodedPlanesSetup.Chroma(f, Width, Height, 1, 10, 150, 117, 118);
                 string seen = "sample " + i + ": centreY=" + centre + " borderU=" + border + " topV=" + top + " bottomU=" + bottom + " bottomV=" + bottomV;
@@ -235,7 +236,22 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.True(red[i] == top > 170, seen + " (missing)");
                 Assert.True(blue[i] == (bottom > 160 && bottomV < 128), seen + " (window)");
                 Assert.True(uncertain[i] == bottomV > 150, seen + " (unestablished boundary)");
+                Assert.True(choice >= 100, seen + " (no unestablished image selection)");
             }
+
+            EvidenceReference choiceRed = _setup.Image("choice-red", Width, Height, Color.Red);
+            EncodeJob tied = _setup.Job("equal-tick-choice", new VideoSpecification(Width, Height, 4, 1500000, 50000000, 64, 64000000, 4),
+                EncoderScratchSetup.Window("choice", 0, 10000000, EncoderScratchSetup.Frame(white, 0, false), EncoderScratchSetup.Frame(choiceRed, 0, false)));
+            Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(tied).Status);
+            DecodeBackOutcome choiceDecoded = _setup.Encoder.DecodeBack(tied.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(DecodeBackStatus.Decoded, choiceDecoded.Status);
+            Assert.Equal(1, choiceDecoded.DecodedFrames);
+            byte[] choiceFrame = Assert.Single(DecodedPlanesSetup.Frames(tied.ScratchLocator, Width, Height, 2));
+            Assert.True(DecodedPlanesSetup.Chroma(choiceFrame, Width, Height, 0, 60, 100, 50, 70) < 120, "recorded-last source-red centre U");
+            Assert.True(DecodedPlanesSetup.Chroma(choiceFrame, Width, Height, 1, 60, 100, 50, 70) > 180, "recorded-last source-red centre V");
+            Assert.True(DecodedPlanesSetup.Chroma(choiceFrame, Width, Height, 0, 10, 150, 4, 5) > 130, "cyan selection band U");
+            Assert.True(DecodedPlanesSetup.Chroma(choiceFrame, Width, Height, 1, 10, 150, 4, 5) < 100, "cyan selection band V");
+            Assert.True(DecodedPlanesSetup.Chroma(choiceFrame, Width, Height, 0, 10, 150, 117, 118) < 120, "selection uncertainty does not invent a timing/membership band");
         }
 
         [Fact]

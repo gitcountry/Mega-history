@@ -1073,7 +1073,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             using (var scratch = new EncoderScratchSetup())
             {
-                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, Path.Combine(scratch.Root, "scratch"));
+                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, Path.Combine(scratch.Root, "scratch"), null, scratch.Memory);
                 JobRef job = new JobRef(EncoderScratchSetup.Execution, "real-job", "trigger-real", 7);
                 EvidenceReference red = scratch.Image("red", 320, 200, Color.Red);
                 EvidenceReference blue = scratch.Image("blue", 320, 200, Color.Blue);
@@ -1108,7 +1108,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             using (var scratch = new EncoderScratchSetup())
             {
                 string root = Path.Combine(scratch.Root, "scratch");
-                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, root);
+                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, root, null, scratch.Memory);
                 parts.Machine.DiskAt = EncoderScratchSetup.FreeDisk;
                 JobRef job = new JobRef(EncoderScratchSetup.Execution, "fresh-job", "trigger-fresh", 7);
                 parts.Accept(job);
@@ -1140,7 +1140,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 _output.WriteLine("retained upper-profile evidence root: " + scratch.Root);
                 var video = new VideoSpecification(320, 200, int.MaxValue, 300000, 50000000, 64, 64000000, 4);
                 var observed = new ObservedEncoder(scratch.Encoder);
-                var parts = new AttemptParts(TimeProvider.System, observed, Path.Combine(scratch.Root, "scratch"), video);
+                var parts = new AttemptParts(TimeProvider.System, observed, Path.Combine(scratch.Root, "scratch"), video, scratch.Memory);
                 JobRef job = new JobRef(EncoderScratchSetup.Execution, "upper-fps-job", "trigger-upper-fps", 7);
                 JobSummary accepted = parts.Accept(job);
                 var grant = new WriterGrant(scratch.Binding, "holder", 1, "fence", GrantPurpose.Live);
@@ -1233,8 +1233,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 _output.WriteLine("retained unreadable-root evidence: " + scratch.Root);
                 string parent = Path.Combine(scratch.Root, "missing-data-root");
                 string root = Path.Combine(parent, ".video-scratch");
-                var encoder = EncoderMemorySetup.Encoder(root, scratch.Evidence, TimeProvider.System);
-                var parts = new AttemptParts(TimeProvider.System, encoder, root);
+                EncodeJobSlot memory = EncoderMemorySetup.Custody(root);
+                var encoder = new MediaFoundationEncoder(root, scratch.Evidence, TimeProvider.System, memory.Profile, memory);
+                var parts = new AttemptParts(TimeProvider.System, encoder, root, null, memory);
                 parts.Machine.DiskAt = EncoderScratchSetup.FreeDisk;
                 parts.Admission.Decisions.Enqueue(ScriptedAdmission.Decision(AdmissionDecisionKind.Defer, PendingReason.ResourcesUnknown));
                 JobRef job = new JobRef(EncoderScratchSetup.Execution, "orphan-job", "trigger-orphan", 7);
@@ -1264,7 +1265,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         {
             using (var scratch = new EncoderScratchSetup())
             {
-                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, Path.Combine(scratch.Root, "scratch"));
+                var parts = new AttemptParts(TimeProvider.System, scratch.Encoder, Path.Combine(scratch.Root, "scratch"), null, scratch.Memory);
                 JobRef job = new JobRef(EncoderScratchSetup.Execution, "shaped-job", "trigger-shaped", 7);
                 EvidenceReference[] images = { scratch.Image("red", 320, 200, Color.Red), scratch.Image("blue", 320, 200, Color.Blue) };
                 long[] durations = SinkObservationsTestData.ShapedLag;

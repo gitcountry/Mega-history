@@ -28,12 +28,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         internal AttemptParts(TimeProvider clock, IEncoder encoder, string scratchRoot, VideoSpecification video = null)
-            : this(clock, encoder, scratchRoot, video, EncoderMemorySetup.Profile(), EncoderMemorySetup.History(), EncoderMemorySetup.Inventory()) { }
+            : this(clock, encoder, scratchRoot, video, EncoderMemorySetup.Custody(scratchRoot)) { }
 
         internal AttemptParts(TimeProvider clock, IEncoder encoder, string scratchRoot, VideoSpecification video,
             EncoderMemoryProfile profile, ExecutionReadAdmissionLimits historyLimits, SourceReadAdmissionLimits inventoryLimits)
+            : this(clock, encoder, scratchRoot, video, new EncodeJobSlot(profile, historyLimits, inventoryLimits, scratchRoot)) { }
+
+        // [Constraint] A real encoder and Protocol share the same production-shaped custody and producer limits.
+        internal AttemptParts(TimeProvider clock, IEncoder encoder, string scratchRoot, VideoSpecification video, EncodeJobSlot custody)
         {
-            Memory = new EncodeJobSlot(profile, historyLimits, inventoryLimits, scratchRoot);
+            if (custody == null) throw new ArgumentNullException(nameof(custody));
+            Memory = custody;
+            ExecutionReadAdmissionLimits historyLimits = custody.HistoryLimits;
+            SourceReadAdmissionLimits inventoryLimits = custody.InventoryLimits;
             Clock = clock;
             Root = scratchRoot;
             Video = video ?? new VideoSpecification(320, 200, 4, 300000, 50000000, 64, 64000000, 4);
