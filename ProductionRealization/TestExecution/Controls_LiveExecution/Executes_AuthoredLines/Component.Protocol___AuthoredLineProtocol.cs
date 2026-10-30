@@ -80,7 +80,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
     // [Constraint] Protocol: before admission a malformed line, a line arriving while another line's owed facts are
     //   still held (owed or refused), or a line whose cut already ended (elapsed first; withdrawal second) is answered
     //   Refused, Expired or Cancelled and nothing is called. An admission not Accepted or Existing creates nothing
-    //   here and answers Expired, Cancelled, Unestablished (Uncertain: the admission may have landed) or Refused; an
+    //   here and answers Expired, Cancelled, Unestablished (Uncertain: the admission may have landed) or Refused,
+    //   whose Message names the record's actual AdmitStatus and RefusalExplanation (Unadmitted); an
     //   Existing one is a retried line (Retried). After an Accepted admission the line asks exactly one operation and
     //   never repeats it; its facts are frozen from that one answer
     //   and settled in order (LineOutcomeRules.Answer decides the line's answer from what was established). The
@@ -140,7 +141,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 ProtectedCommandMeaning meaning = CommandSemantics.Meaning(line, sessionId, budget, source);
                 AdmitResult admitted = _history.AdmitCommand(new AdmitRequest(context.Grant, meaning, context.Arrival, cut), cancellation);
                 if (admitted == null || admitted.Status != AdmitStatus.Accepted && admitted.Status != AdmitStatus.Existing || admitted.Admission == null || admitted.Admission.Reference == null)
-                    return LineOutcomeRules.Plain(Unadmitted(admitted));
+                    return Unadmitted(admitted);
                 CommandAdmission admission = admitted.Admission;
                 if (admitted.Status == AdmitStatus.Existing) return Retried(context, admission, cut, cancellation);
                 bool verification = CommandSemantics.IsVerification(line);
@@ -458,12 +459,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new EffectAttempt(context.Grant, command, attempt, EffectReason.First, null);
         }
 
-        private static LineStatus Unadmitted(AdmitResult admitted)
+        // [Constraint] a Refused answer names the record's actual refusal (the CommandLimitReached bound, Unavailable
+        //   storage, StaleAuthority and Closed are not one bare Refused) so the runner sees why the line was not
+        //   admitted; no answer, or an Accepted or Existing one without its reference, says so.
+        private static LineAnswer Unadmitted(AdmitResult admitted)
         {
-            if (admitted != null && admitted.Status == AdmitStatus.Expired) return LineStatus.Expired;
-            if (admitted != null && admitted.Status == AdmitStatus.Cancelled) return LineStatus.Cancelled;
-            if (admitted != null && admitted.Status == AdmitStatus.Uncertain) return LineStatus.Unestablished;
-            return LineStatus.Refused;
+            if (admitted != null && admitted.Status == AdmitStatus.Expired) return LineOutcomeRules.Plain(LineStatus.Expired);
+            if (admitted != null && admitted.Status == AdmitStatus.Cancelled) return LineOutcomeRules.Plain(LineStatus.Cancelled);
+            if (admitted != null && admitted.Status == AdmitStatus.Uncertain) return LineOutcomeRules.Plain(LineStatus.Unestablished);
+            string message = admitted == null ? "the record gave no admission answer"
+                : admitted.Status == AdmitStatus.Accepted || admitted.Status == AdmitStatus.Existing ? "the record's admission answer " + admitted.Status + " named no admission"
+                : "admission " + admitted.Status + (admitted.Refusal == RefusalExplanation.None ? "" : " (" + admitted.Refusal + ")");
+            return new LineAnswer(LineStatus.Refused, message, ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
         }
 
         private static FactStanding Participant(LifecycleAnswer answer)

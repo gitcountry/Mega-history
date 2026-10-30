@@ -430,9 +430,14 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Expired, null, RefusalExplanation.None);
             Assert.Equal(LineStatus.Expired, arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", "")).Status);
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Refused, null, RefusalExplanation.CommandLimitReached);
-            Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-2", CommandIntent.Navigate, "u", "")).Status);
+            LineAnswer limit = arrangement.Run(LineInputs.Line("a-2", CommandIntent.Navigate, "u", ""));
+            Assert.Equal(LineStatus.Refused, limit.Status);
+            Assert.Equal("admission Refused (CommandLimitReached)", limit.Message);
+            Assert.Equal(ContinuationKind.Stop, limit.Continuation);
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Unavailable, null, RefusalExplanation.None);
-            Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-3", CommandIntent.Navigate, "u", "")).Status);
+            LineAnswer unavailable = arrangement.Run(LineInputs.Line("a-3", CommandIntent.Navigate, "u", ""));
+            Assert.Equal(LineStatus.Refused, unavailable.Status);
+            Assert.Equal("admission Unavailable", unavailable.Message);
             arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Uncertain, null, RefusalExplanation.None);
             LineAnswer uncertain = arrangement.Run(LineInputs.Line("a-4", CommandIntent.Navigate, "u", ""));
             Assert.Equal(LineStatus.Unestablished, uncertain.Status);
