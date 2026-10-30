@@ -8,8 +8,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     {
         // [Constraint] the caller first admits the row plus growing MemoryStream overlap; no encoded length is
         //   used as a decoded-graph bound. The stream never contains more than this one complete row.
-        // Legacy encodings1/2 can carry their original Uncertain+Result tuple. Measuring that returned DTO must
-        // retain its admitted historical shape, rather than apply a later canonical writer's refusal. Other
+        // Legacy encodings1/2 can carry their original Uncertain+Result tuple; encoding3 has no ReadSelection byte.
+        // Measuring that returned DTO retains its historical shape rather than a later canonical writer's shape. Other
         // command pages retain this page codec's existing current shape. The native caller supplies only the
         // authenticated source encoding, never a selector supplied by a reader.
         internal static long PageRowBytes(InventoryLogRow row, int commandEncoding = 6)
@@ -41,7 +41,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         break;
                     case InventoryLogRowKind.SealedJob: WriteSealedJob(writer, row.SealedJob, 6); break;
                     case InventoryLogRowKind.Trigger: WriteTrigger(writer, row.Trigger); break;
-                    case InventoryLogRowKind.Command: WriteCommandFact(writer, row.Command, commandEncoding < 3 ? commandEncoding : 6); break;
+                    case InventoryLogRowKind.Command: WriteCommandFact(writer, row.Command, commandEncoding < 4 ? commandEncoding : 6); break;
                     case InventoryLogRowKind.Lifecycle: WriteLifecycle(writer, row.Lifecycle, 6); break;
                 }
                 writer.Flush(); return stream.Length;

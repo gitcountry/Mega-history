@@ -162,6 +162,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 Held held;
                 if (!_borrowed.TryGetValue(id, out held) || !held.Active || !held.Closing) return;
                 held.Main = null; held.Probe = null; held.Frame = null; held.Query = null; held.Cursor = null; held.History = null;
+                if (held.Fold != null) { held.Fold.Clear(); held.Fold = null; }
+                ReturnPayloadProjection(held);
                 _borrowed.Remove(id); _borrowedBytes -= held.Bytes;
             }
         }

@@ -36,14 +36,29 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private bool _outputAttempted;
         private bool _active;
         private readonly bool _json;
+        private readonly long _maximumTransientBytes;
+        private readonly long _fixedBytes;
+        private long _callerBytes;
+        private long _stageBytes;
 
-        internal ReviewOutput(bool json, int segmentCharacters, int copyBufferBytes)
+        internal ReviewOutput(bool json, int segmentCharacters, int copyBufferBytes, long maximumTransientBytes)
         {
             // [Constraint] segmentCharacters>=3 keeps base64 parts nonempty; copyBufferBytes>=4 lets surrogate
             //   backoff advance. The 6*segment buffers cover escaped text and UTF16LE/base64 parts.
             if (segmentCharacters < 3 || copyBufferBytes < 4)
                 throw new ArgumentException("positive fixed output buffers required");
             int escaped = checked(segmentCharacters * 6);
+            // [Constraint] Logical source-derived managed storage: this owner's152-byte carrier, explicit encoding
+            //   arrays, FileStream's configured buffer, JsonTokens'72-byte carrier/three64-element arrays, visible
+            //   digest conversion workspace and one scalar time/enum workspace. No opaque provider/native size is
+            //   invented. SHA256/FileStream/path-provider physical qualification remains separately owed.
+            _fixedBytes = checked(152 + FactValueText.TextBytes(escaped) + ByteArrayBytes(Math.Max(escaped, copyBufferBytes))
+                + ByteArrayBytes(copyBufferBytes) + 72 + 3 * ByteArrayBytes(64)
+                + 2 * (ByteArrayBytes(0) + ByteArrayBytes(32) + FactValueText.TextBytes(95) + 2 * FactValueText.TextBytes(64))
+                + FactValueText.TextBytes(64) + FactValueText.InstantPeakBytes
+                + 40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters));
+            FactValueText.Require(_fixedBytes, maximumTransientBytes);
+            _maximumTransientBytes = maximumTransientBytes;
             _segmentCharacters = segmentCharacters; _copyBufferBytes = copyBufferBytes;
             _json = json;
             _characters = new char[escaped]; _bytes = new byte[Math.Max(escaped, copyBufferBytes)];
@@ -51,6 +66,23 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         public bool OutputAttempted { get { return _outputAttempted; } }
         public bool IsJson { get { return _json; } }
+
+        public void ReportFailure(string reason)
+        {
+            try { Console.Error.WriteLine("mega: refused: " + reason); }
+            catch (Exception) { }
+        }
+
+        public void ReserveCaller(long maximumBytes)
+        {
+            if (_active || _stage != null || _outputAttempted) throw new InvalidOperationException("source reservation must precede reading/rendering");
+            if (maximumBytes < 0) throw new ArgumentException("nonnegative prospective caller graph required");
+            FactValueText.Require(checked(_fixedBytes + maximumBytes), _maximumTransientBytes);
+            _callerBytes = maximumBytes;
+        }
+
+        private long FormatterBytes { get { return checked(_maximumTransientBytes - _fixedBytes - _callerBytes - _stageBytes); } }
+        private static long ByteArrayBytes(int count) { return checked(32 + (count + 7L) / 8 * 8); }
 
         public void Begin(long? measuredBytes, string measuredDigest)
         {
@@ -61,10 +93,26 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _expectedBytes = measuredBytes; _expectedDigest = measuredDigest; _length = 0; _complete = false;
             try
             {
+                string path = null;
+                if (measuredBytes.HasValue)
+                {
+                    string directory = Path.GetTempPath();
+                    // [Constraint] The supplied provider directory is an incoming value, not a derived encoded-byte
+                    //   ceiling. Admit every known new name/path copy before constructing it; retain the conservative
+                    //   charge through actual stage disposal. The provider's incoming/opaque allocation is not claimed.
+                    long pathBytes = checked(FactValueText.TextBytes(directory.Length) + FactValueText.TextBytes(32)
+                        + FactValueText.TextBytes(49) + FactValueText.TextBytes(checked(directory.Length + 50)) + FactValueText.ArrayBytes(3));
+                    // [Constraint] Encoded stage storage is charged ADDITIONALLY at its measured length; it is not
+                    //   a decoded graph/heap bound. The one allowance covers both managed transients and owned stage
+                    //   bytes, and no create-new stage starts until the whole expected document can be reserved.
+                    long stageBytes = checked(pathBytes + measuredBytes.Value);
+                    FactValueText.Require(stageBytes, FormatterBytes);
+                    _stageBytes = stageBytes;
+                    path = Path.Combine(directory, "mega-review-" + Guid.NewGuid().ToString("N") + ".json");
+                }
                 _hash = SHA256.Create();
                 if (measuredBytes.HasValue)
                 {
-                    string path = Path.Combine(Path.GetTempPath(), "mega-review-" + Guid.NewGuid().ToString("N") + ".json");
                     _stage = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None,
                         _copyBufferBytes, FileOptions.SequentialScan | FileOptions.DeleteOnClose);
                 }
@@ -139,7 +187,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             _writer = null; _complete = false; _active = false;
             try { if (_hash != null) { _hash.Dispose(); _hash = null; } }
-            finally { if (_stage != null) { _stage.Dispose(); _stage = null; } }
+            finally { if (_stage != null) { _stage.Dispose(); _stage = null; } _stageBytes = 0; }
         }
 
         private void WriteAscii(string text)
@@ -166,8 +214,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             _hash.TransformBlock(_bytes, 0, count, null, 0); _length = next;
         }
 
-        private void WriteText(IEnumerable<string> parts)
-        { foreach (string part in parts) WriteText(part); }
+        private void WriteText(ImmutableArray<string> parts)
+        { for (int i = 0; i < parts.Length; i++) WriteText(parts[i]); }
         private void WriteText(string text)
         {
             if (text == null) return;
@@ -181,7 +229,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         public void LocateStart(LocateRequest request, LocateAnswer answer, int exit)
         {
-            if (!_json) { WriteText(ReviewText.LocateStart(answer)); return; }
+            if (!_json) { WriteText(ReviewText.LocateStart(answer, FormatterBytes)); return; }
             JsonTokens writer = _writer; Begin(writer, "locate");
             writer.WritePropertyName("request"); WriteLocateRequest(writer, request); writer.WriteNumber("entryExit", exit);
             writer.WritePropertyName("answer");
@@ -191,7 +239,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
         public void LocatedStart(LocatedExecution value, bool failureItemsPresent)
         {
-            if (!_json) { WriteText(ReviewText.Located(value)); return; }
+            if (!_json) { WriteText(ReviewText.Located(value, FormatterBytes)); return; }
             JsonTokens writer = _writer;
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject(); writer.WritePropertyName("item"); WriteCatalogItem(writer, value.Item);
@@ -205,7 +253,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
         public void LocateEnd(LocateAnswer answer)
         {
-            if (!_json) { WriteText(ReviewText.LocateEnd(answer)); return; }
+            if (!_json) { WriteText(ReviewText.LocateEnd(answer, FormatterBytes)); return; }
             if (answer != null)
             {
                 if (!answer.Items.IsDefault) _writer.WriteEndArray();
@@ -216,7 +264,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
         public void OverviewStart(OpenReviewRequest request, ReviewAnswer answer, int exit, bool failureItemsPresent)
         {
-            if (!_json) { WriteText(ReviewText.OverviewStart(answer)); return; }
+            if (!_json) { WriteText(ReviewText.OverviewStart(answer, FormatterBytes)); return; }
             JsonTokens writer = _writer; Begin(writer, "overview");
             writer.WritePropertyName("request"); WriteOpenReviewRequest(writer, request); writer.WriteNumber("entryExit", exit);
             writer.WritePropertyName("answer");
@@ -226,7 +274,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
         public void OverviewSpine(ReviewAnswer answer, bool failureItemsPresent, bool coveragePresent)
         {
-            if (!_json) { WriteText(ReviewText.OverviewSpine(answer)); return; }
+            if (!_json) { WriteText(ReviewText.OverviewSpine(answer, FormatterBytes)); return; }
             if (answer == null) return;
             JsonTokens writer = _writer; ReadinessEnd(writer, answer.Readiness, failureItemsPresent);
             writer.WritePropertyName("overview");
@@ -245,7 +293,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
         public void OverviewEnd(ReviewAnswer answer, bool coveragePresent)
         {
-            if (!_json) { WriteText(ReviewText.OverviewEnd(answer)); return; }
+            if (!_json) { WriteText(ReviewText.OverviewEnd(answer, FormatterBytes)); return; }
             JsonTokens writer = _writer;
             if (answer != null)
             {
@@ -265,10 +313,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public void FailureItems(ReviewFailureItemsPage page)
         { if (_json) foreach (EvidenceReference item in page.Items) WriteEvidenceReference(_writer, item); }
         public void Coverage(ReviewCoveragePage page)
-        { if (_json) foreach (string limit in page.CoverageLimits) WriteText(_writer, limit); else WriteText(ReviewText.Coverage(page)); }
+        { if (_json) foreach (string limit in page.CoverageLimits) WriteText(_writer, limit); else WriteText(ReviewText.Coverage(page, FormatterBytes)); }
         public void RowsStart(ReadReviewRequest request, ReviewSlice answer, int exit)
         {
-            if (!_json) { WriteText(ReviewText.RowsStart(answer)); return; }
+            if (!_json) { WriteText(ReviewText.RowsStart(answer, FormatterBytes)); return; }
             JsonTokens writer = _writer; Begin(writer, "rows");
             writer.WritePropertyName("request"); WriteReadReviewRequest(writer, request); writer.WriteNumber("entryExit", exit);
             writer.WritePropertyName("answer");
@@ -282,7 +330,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
         public void IndexStart(IndexEntry value, bool usesPresent)
         {
-            if (!_json) { WriteText(ReviewText.IndexStart(value)); return; }
+            if (!_json) { WriteText(ReviewText.IndexStart(value, FormatterBytes)); return; }
             JsonTokens writer = _writer;
             if (value == null) { writer.WriteNullValue(); return; }
             writer.WriteStartObject(); writer.WritePropertyName("item"); WriteEvidenceReference(writer, value.Item);
@@ -291,7 +339,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             writer.WritePropertyName("uses"); if (usesPresent) writer.WriteStartArray(); else writer.WriteNullValue();
         }
         public void ItemUses(ReviewItemUsesPage page)
-        { if (_json) foreach (ItemUse use in page.ItemUses) WriteItemUse(_writer, use); else WriteText(ReviewText.ItemUses(page)); }
+        { if (_json) foreach (ItemUse use in page.ItemUses) WriteItemUse(_writer, use); else WriteText(ReviewText.ItemUses(page, FormatterBytes)); }
         public void IndexEnd(IndexEntry value, bool usesPresent)
         {
             if (!_json) { WriteText("\r\n"); return; }
@@ -302,7 +350,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
         public void RowsEnd(ReviewSlice answer)
         {
-            if (!_json) { WriteText(ReviewText.RowsEnd(answer)); return; }
+            if (!_json) { WriteText(ReviewText.RowsEnd(answer, FormatterBytes)); return; }
             JsonTokens writer = _writer;
             if (answer != null)
             {
@@ -323,14 +371,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         }
         public void Series(ReadSeriesRequest request, SeriesAnswer answer, int exit)
         {
-            if (!_json) { WriteText(ReviewText.SeriesPage(answer, request.FromIndex)); return; }
+            if (!_json) { WriteText(ReviewText.SeriesPage(answer, request.FromIndex, FormatterBytes)); return; }
             Begin(_writer, "series"); _writer.WritePropertyName("request"); WriteReadSeriesRequest(_writer, request);
             _writer.WriteNumber("entryExit", exit); _writer.WritePropertyName("answer"); WriteSeriesAnswer(_writer, answer); _writer.WriteEndObject();
         }
         public void Evidence(ReviewEvidenceRequest request, ReviewEvidenceAnswer answer, string outputPath,
             bool? referenceMatched, bool? wholeItemDigestMatched, OperatorOutputWrite? written, int exit)
         {
-            if (!_json) { WriteText(ReviewText.Evidence(answer)); return; }
+            if (!_json) { WriteText(ReviewText.Evidence(answer, FormatterBytes)); return; }
             JsonTokens writer = _writer; Begin(writer, "evidence"); writer.WritePropertyName("request"); WriteReviewEvidenceRequest(writer, request);
             writer.WriteNumber("entryExit", exit); writer.WritePropertyName("answer");
             if (answer == null) writer.WriteNullValue();

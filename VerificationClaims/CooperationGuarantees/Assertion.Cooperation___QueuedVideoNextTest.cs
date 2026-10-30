@@ -170,7 +170,8 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.LastSweepPending == 0L, "the worker did not go idle: " + state);
                 JobSummary completed = OnlyJob(first.Host, first.Binding);
                 Assert.True(completed.Disposition == JobDisposition.Completed, "the queued video was not completed: " + state);
-                PublicationAnswer published = first.Host.Publication.Read.ReadPublication(new ReadPublicationRequest(first.Binding, first.Host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+                PublicationAnswer published = BoundedCooperationReads.Publication(first.Host.Publication.Read,
+                    new ReadPublicationRequest(first.Binding, first.Host.PublicationWork, null, first.Host.Cut(TimeSpan.FromSeconds(30))));
                 Assert.Equal(PublicationReadStatus.Found, published.Status);
                 Assert.NotNull(completed.VerifiedOutput);
                 RecordEncoderOutcome(first.Host, first.Binding, completed.VerifiedOutput);
@@ -318,7 +319,8 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.LastSweepPending == 0L, "the worker did not go idle: " + DispatchState(first, dispatched));
                 JobSummary completed = OnlyJob(first.Host, first.Binding);
                 Assert.True(completed.Disposition == JobDisposition.Completed, "the held video was not completed: " + DispatchState(first, dispatched));
-                PublicationAnswer published = first.Host.Publication.Read.ReadPublication(new ReadPublicationRequest(first.Binding, first.Host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+                PublicationAnswer published = BoundedCooperationReads.Publication(first.Host.Publication.Read,
+                    new ReadPublicationRequest(first.Binding, first.Host.PublicationWork, null, first.Host.Cut(TimeSpan.FromSeconds(30))));
                 Assert.Equal(PublicationReadStatus.Found, published.Status);
                 Assert.NotNull(completed.VerifiedOutput);
                 RecordEncoderOutcome(first.Host, first.Binding, completed.VerifiedOutput);
@@ -487,7 +489,7 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 _output.WriteLine("failed boundary final " + ended.Status + "; re-drives " + redrives + "; original cut " + request.Cut.EntryTimestamp);
                 if (holdAdmittedOffer) Assert.True(redrives > 0, "the held pending boundary was not re-driven");
-                Assert.True(ended.Status == BoundaryStatus.WindowDelivered, "the failed command's window was not delivered: " + ended.Status + "; " + Describe(host, ReadSnapshot(host)));
+                Assert.True(ended.Status == BoundaryStatus.WindowDelivered, "the failed command's window was not delivered: " + ended.Status + "; " + Describe(host));
             }
             finally { host.Frames.ReleaseHeldOffer(); }
         }
@@ -504,13 +506,6 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.NotNull(reading);
             Assert.NotNull(reading.Observed);
             return reading.Observed;
-        }
-
-        private static EvidenceSnapshot ReadSnapshot(QueuedVideoHost host)
-        {
-            EvidenceAnswer read = ReadEvidenceSettled(host, host.Binding);
-            Assert.Equal(EvidenceReadStatus.Found, read.Status);
-            return read.Snapshot;
         }
 
         private const int LeadInFrames = 44;
@@ -548,8 +543,12 @@ namespace Mega.Tests.CooperationGuarantees
             DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);
             do
             {
-                ReadExecutionResult read = host.Record.Read.ReadExecution(new ReadExecutionRequest(host.Binding, 0, "", host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
-                if (read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Terminal != null) return read.Snapshot.Terminal;
+                ExecutionSummary summary = null;
+                ReadExecutionResult read = BoundedCooperationReads.History(host.Record.Read,
+                    new ReadExecutionRequest(host.Binding, null, ExecutionReadSelection.ForSummary(),
+                        new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 64), null,
+                        host.Cut(TimeSpan.FromSeconds(30))), page => summary = page.Summary);
+                if (read.Status == ReadExecutionStatus.Ready && summary != null && summary.Terminal != null) return summary.Terminal;
                 Thread.Sleep(250);
             } while (DateTime.UtcNow < end);
             throw new InvalidOperationException("the deadline course saved no terminal within 60 s");
@@ -569,37 +568,70 @@ namespace Mega.Tests.CooperationGuarantees
             return answer;
         }
 
-        // [Constraint] The inventory answers Changing while a write moves its record under the read (capture and the
-        //   series keep committing while a test runs), which is an answer to ask again, not a result: the read is
-        //   repeated within a bound until it is anything but Changing, and the last answer is returned.
-        private static EvidenceAnswer ReadEvidenceSettled(QueuedVideoHost host, ExecutionBinding binding)
+        // [Constraint] A fresh current traversal may be retried on Changing; each complete traversal keeps its one
+        //   pin/cut and releases every issued cursor. No partial row set is used as a settled observation.
+        private static EvidenceReadPage ReadSummary(QueuedVideoHost host, ExecutionBinding binding)
         {
-            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-            EvidenceAnswer read;
+            var cut = host.Cut(TimeSpan.FromSeconds(30));
             do
             {
-                read = host.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
-                if (read.Status != EvidenceReadStatus.Changing) return read;
+                EvidenceReadPage summary = null;
+                EvidenceAnswer read = BoundedCooperationReads.Evidence(host.Inventory.Read,
+                    new ReadEvidenceRequest(binding, null, EvidenceReadSelection.ForSummary(), 0,
+                        new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, cut),
+                    page => summary = page);
+                if (read.Status != EvidenceReadStatus.Changing)
+                {
+                    Assert.Equal(EvidenceReadStatus.Ready, read.Status);
+                    Assert.NotNull(summary);
+                    Assert.NotNull(summary.Summary);
+                    return summary;
+                }
                 Thread.Sleep(100);
-            } while (DateTime.UtcNow < end);
-            return read;
+            } while (!cut.Lapsed(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp)));
+            throw new InvalidOperationException("queued-video summary remained Changing within its original read cut");
         }
 
         private static JobSummary OnlyJob(QueuedVideoHost host, ExecutionBinding binding)
         {
-            EvidenceAnswer read = ReadEvidenceSettled(host, binding);
-            Assert.Equal(EvidenceReadStatus.Found, read.Status);
-            Assert.True(read.Snapshot.Jobs.Length == 1, "expected one accepted job, found " + read.Snapshot.Jobs.Length + ": " + Describe(host, read.Snapshot));
-            return read.Snapshot.Jobs[0];
+            var cut = host.Cut(TimeSpan.FromSeconds(30));
+            do
+            {
+                JobSummary only = null;
+                int count = 0;
+                EvidenceAnswer read = BoundedCooperationReads.Evidence(host.Inventory.Read,
+                    new ReadEvidenceRequest(binding, null, EvidenceReadSelection.ForJobs(), 0,
+                        new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, cut), page =>
+                        {
+                            Assert.False(page.Jobs.IsDefault, "job ledger knowledge is missing");
+                            foreach (JobSummary job in page.Jobs)
+                            {
+                                Assert.True(++count <= 2, "the one-job fixture acquired additional accepted jobs");
+                                if (only == null) only = job;
+                            }
+                        });
+                if (read.Status != EvidenceReadStatus.Changing)
+                {
+                    Assert.Equal(EvidenceReadStatus.Ready, read.Status);
+                    Assert.True(count == 1, "expected one accepted job, found " + count + "; frames offered " + host.Frames.Offered);
+                    return only;
+                }
+                Thread.Sleep(100);
+            } while (!cut.Lapsed(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp)));
+            throw new InvalidOperationException("queued-video job traversal remained Changing within its original read cut");
         }
 
         // [Constraint] What the inventory and the frame source report, for a failure message: a failed expectation
         //   about accepted work says what was actually recorded and offered.
-        private static string Describe(QueuedVideoHost host, EvidenceSnapshot snapshot)
+        private static string Describe(QueuedVideoHost host)
         {
-            return "stage " + snapshot.Stage + "; producers " + string.Join(",", snapshot.Producers.Select(p => p.Producer.Source + ":" + p.Standing + ":" + p.RetiredBy))
-                + "; items " + snapshot.Items.Length + "; gaps " + string.Join(",", snapshot.Gaps.Select(g => g.Kind + "/" + g.Obligation.Source + "/" + g.Stage))
-                + "; handoff " + (snapshot.Handoff != null) + "; frames offered " + host.Frames.Offered + ", not accepted " + host.Frames.NotAccepted + ", source failure " + (host.Frames.Failure == null ? "none" : host.Frames.Failure.Message);
+            EvidenceReadPage page = ReadSummary(host, host.Binding);
+            EvidenceSummary summary = page.Summary;
+            return "stage " + summary.Stage + "; items " + (summary.Counts.Items.HasValue ? summary.Counts.Items.Value.ToString() : "unknown")
+                + "; producers " + (summary.Counts.Producers.HasValue ? summary.Counts.Producers.Value.ToString() : "unknown")
+                + "; gaps " + (summary.Counts.Gaps.HasValue ? summary.Counts.Gaps.Value.ToString() : "unknown")
+                + "; pin " + page.Pin.Revision + "; handoff " + (summary.Handoff != null) + "; frames offered " + host.Frames.Offered
+                + ", not accepted " + host.Frames.NotAccepted + ", source failure " + (host.Frames.Failure == null ? "none" : host.Frames.Failure.Message);
         }
 
         private void Conclude(Exception primary, QueuedVideoParticipants participants, bool retainEvidence = false)

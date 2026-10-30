@@ -5,6 +5,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
+    <Content Include="..\..\BuildVerification\LaunchProfiles\managed-review-small-v1.json">
+      <Link>managed-review-small-v1.json</Link>
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
   </ItemGroup>
   <ItemGroup>
     <Reference Include="System.Drawing" />

@@ -50,7 +50,13 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 Evidence.OnReadSourcePage = ServePage; Evidence.OnReadPayload = ServePayload; Evidence.OnReadSeries = ServeSeries;
                 Evidence.OnReleaseSourceRead = cursor => { if (cursor != null) _sourceCourses.Remove(cursor.Token); };
             }
-            catch { Root.Dispose(); throw; }
+            catch (Exception primary)
+            {
+                try { Root.Dispose(); }
+                catch (Exception cleanup)
+                { throw new AggregateException("source copy construction and owned root cleanup failed", primary, cleanup); }
+                throw;
+            }
         }
         internal PublicationRoot Root { get; }
         internal SteppingClock Clock { get; } = new SteppingClock();

@@ -28,11 +28,62 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal const string ReadBudgetSetting = "MEGA_OPERATOR_READ_TIMEOUT_MS";
         internal const string OutputBudgetSetting = "MEGA_REPORT_WRITE_TIMEOUT_MS";
 
+        internal const string ExecutionMaxScansSetting = "MEGA_ER_MAX_SCANS";
+        internal const string ExecutionRetainedBytesPerScanSetting = "MEGA_ER_RETAINED_BYTES_PER_SCAN";
+        internal const string ExecutionRetainedBytesTotalSetting = "MEGA_ER_RETAINED_BYTES_TOTAL";
+        internal const string ExecutionEncodedRevisionBytesSetting = "MEGA_ER_ENCODED_REVISION_BYTES";
+        internal const string ExecutionDecodedRevisionBytesSetting = "MEGA_ER_DECODED_REVISION_BYTES";
+        internal const string ExecutionScanLifetimeSetting = "MEGA_ER_SCAN_LIFETIME_MS";
+        internal const string ExecutionPageItemsSetting = "MEGA_ER_PAGE_ITEMS";
+        internal const string ExecutionPageBytesSetting = "MEGA_ER_PAGE_BYTES";
+        internal const string ExecutionWorkBytesSetting = "MEGA_ER_WORK_BYTES";
+        internal const string ExecutionWorkRevisionsSetting = "MEGA_ER_WORK_REVISIONS";
+        internal const string InventoryMaxReadsSetting = "MEGA_EI_MAX_READS";
+        internal const string InventoryStateBytesPerReadSetting = "MEGA_EI_STATE_BYTES_PER_READ";
+        internal const string InventoryStateBytesTotalSetting = "MEGA_EI_STATE_BYTES_TOTAL";
+        internal const string InventoryDecodedRowBytesSetting = "MEGA_EI_DECODED_ROW_BYTES";
+        internal const string InventoryReadLifetimeSetting = "MEGA_EI_READ_LIFETIME_MS";
+        internal const string InventoryPageItemsSetting = "MEGA_EI_PAGE_ITEMS";
+        internal const string InventoryPageBytesSetting = "MEGA_EI_PAGE_BYTES";
+        internal const string InventoryWorkBytesSetting = "MEGA_EI_WORK_BYTES";
+        internal const string PublicationMaxReadsSetting = "MEGA_SRB_MAX_READS";
+        internal const string PublicationStateBytesPerReadSetting = "MEGA_SRB_STATE_BYTES_PER_READ";
+        internal const string PublicationStateBytesTotalSetting = "MEGA_SRB_STATE_BYTES_TOTAL";
+        internal const string PublicationDecodedRowBytesSetting = "MEGA_SRB_DECODED_ROW_BYTES";
+        internal const string PublicationReadLifetimeSetting = "MEGA_SRB_READ_LIFETIME_MS";
+        internal const string PublicationWorkBytesSetting = "MEGA_SRB_WORK_BYTES";
+        internal const string EncoderChargedBytesTotalSetting = "MEGA_ENCODER_CHARGED_BYTES_TOTAL";
+        internal const string EncoderNativeReserveBytesSetting = "MEGA_ENCODER_NATIVE_RESERVE_BYTES";
+        internal const string CommandCapacitySetting = "MEGA_ER_COMPACT_COMMAND_CAPACITY";
+        internal const string MaxUnsettledBindingsSetting = "MEGA_ER_MAX_UNSETTLED_BINDINGS";
+        internal const string MaxUnsettledBytesSetting = "MEGA_ER_MAX_UNSETTLED_BYTES";
+        internal const string ReadScratchBytesSetting = "MEGA_ER_READ_SCRATCH_BYTES";
+        internal const string WriterScratchBytesSetting = "MEGA_ER_WRITER_SCRATCH_BYTES";
+        internal const string CatalogWindowItemsSetting = "MEGA_ER_CATALOG_WINDOW_ITEMS";
+        internal const string MaxActivePublicationsSetting = "MEGA_SRB_MAX_ACTIVE_PUBLICATIONS";
+        internal const string MaxPublicationResidentBytesSetting = "MEGA_SRB_PUBLICATION_RESIDENT_BYTES";
+        internal const string MaxTotalPublicationResidentBytesSetting = "MEGA_SRB_TOTAL_PUBLICATION_RESIDENT_BYTES";
+        internal const string MaxTimelineRunRowsSetting = "MEGA_SRB_MAX_TIMELINE_RUN_ROWS";
+        internal const string DispatchWindowItemsSetting = "MEGA_DISPATCH_WINDOW_ITEMS";
+        internal const string ActiveBindingCapacitySetting = "MEGA_DISPATCH_ACTIVE_BINDING_CAPACITY";
+        internal const string ReviewMaxPageItemsSetting = "MEGA_REVIEW_PAGE_ITEMS";
+        internal const string ReviewMaxPagePayloadBytesSetting = "MEGA_REVIEW_PAGE_BYTES";
+        internal const string ReviewSourceQuantumBytesSetting = "MEGA_REVIEW_SOURCE_QUANTUM_BYTES";
+        internal const string ReviewSourceQuantumRevisionsSetting = "MEGA_REVIEW_SOURCE_QUANTUM_REVISIONS";
+        internal const string ReviewMaxConcurrentPerUnitSetting = "MEGA_REVIEW_MAX_CONCURRENT_PER_UNIT";
+        internal const string ReviewReadinessBytesSetting = "MEGA_REVIEW_READINESS_BYTES";
+        internal const string ReviewLocateBytesSetting = "MEGA_REVIEW_LOCATE_BYTES";
+        internal const string ReviewSliceBytesSetting = "MEGA_REVIEW_SLICE_BYTES";
+        internal const string ReviewFinalWaitBytesSetting = "MEGA_REVIEW_FINAL_WAIT_BYTES";
+        internal const string OutputSegmentCharactersSetting = "MEGA_REVIEW_OUTPUT_SEGMENT_CHARACTERS";
+        internal const string OutputCopyBufferBytesSetting = "MEGA_REVIEW_OUTPUT_COPY_BUFFER_BYTES";
+        internal const string OutputTransientBytesSetting = "MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES";
+
         internal RuntimeDeployment(string dataRoot, string publicationRoot, string runtimeExecutable,
             string browserExecutable, int viewportWidth, int viewportHeight, string evidenceSettings,
             int maxFrameBytes, TimeSpan exchangeBudget, TimeSpan workerLaunchBudget,
             TimeSpan reconciliationBudget, TimeSpan workerWaiterBudget, TimeSpan retirementBudget,
-            TimeSpan readBudget, TimeSpan outputBudget)
+            TimeSpan readBudget, TimeSpan outputBudget, RuntimeResourceProfile resources)
         {
             DataRoot = dataRoot;
             PublicationRoot = publicationRoot;
@@ -49,6 +100,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             RetirementBudget = retirementBudget;
             ReadBudget = readBudget;
             OutputBudget = outputBudget;
+            Resources = resources;
         }
 
         internal string DataRoot { get; }
@@ -66,15 +118,17 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal TimeSpan RetirementBudget { get; }
         internal TimeSpan ReadBudget { get; }
         internal TimeSpan OutputBudget { get; }
+        internal RuntimeResourceProfile Resources { get; }
     }
 
     internal sealed class WorkerLingerSelection
     {
         internal const long OperationalDefaultMilliseconds = 60000;
-        internal WorkerLingerSelection(TimeSpan bound, WorkerLingerOrigin origin, string reason)
-        { Bound = bound; Origin = origin; Reason = reason; }
+        internal WorkerLingerSelection(TimeSpan bound, WorkerLingerOrigin origin, string reason, int unconfirmedReleases)
+        { Bound = bound; Origin = origin; Reason = reason; UnconfirmedReleases = unconfirmedReleases; }
         internal TimeSpan Bound { get; }
         internal WorkerLingerOrigin Origin { get; }
         internal string Reason { get; }
+        internal int UnconfirmedReleases { get; }
     }
 }

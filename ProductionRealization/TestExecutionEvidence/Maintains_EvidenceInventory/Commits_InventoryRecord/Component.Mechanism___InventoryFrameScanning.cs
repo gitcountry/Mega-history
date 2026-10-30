@@ -1,5 +1,6 @@
 // ◆ Incremental frame hashing at a committed end; only fixed control bytes survive between bounded raw reads.
 using System;
+using System.IO;
 using System.Security.Cryptography;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -23,6 +24,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             private InventoryStore _store;
             private ExecutionBinding _binding;
             private InventoryHead _head;
+            private Paths _paths;
+            private FileStream _actingFile;
             private byte[] _header = new byte[InventoryFormat.MaximumFrameHeaderLength];
             private byte[] _digest = new byte[32];
             private SHA256Managed _hash;
@@ -39,10 +42,35 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             private readonly string _identity;
 
             internal FrameScan(InventoryStore store, ExecutionBinding binding, InventoryHead head)
-            { _store = store; _binding = binding; _head = head; _identity = Guid.NewGuid().ToString("N"); }
+            { _store = store; _binding = binding; _head = head; _paths = store.Locate(binding); _identity = Guid.NewGuid().ToString("N"); }
             public string Identity { get { return _identity; } }
 
             public InventoryFrameScanStep Advance(long maxInputBytes, MonotonicCut cut, CancellationToken cancellation)
+            {
+                if (_closed || _failure.HasValue || _pending != null || maxInputBytes <= 0 ||
+                    _position == _head.EndOffset || _store.End(cut, cancellation) != CutEnd.None)
+                    return AdvanceCore(maxInputBytes, cut, cancellation);
+                InventoryFrameScanStep answer = null;
+                try
+                {
+                    // Native custody is confined to this call, including every failure. The existing context
+                    // charge already includes these fixed paths and raw buffers; no new read budget is added.
+                    using (var file = new FileStream(_paths.Log, FileMode.Open, FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete, 1))
+                    {
+                        _actingFile = file;
+                        answer = AdvanceCore(maxInputBytes, cut, cancellation);
+                        return answer;
+                    }
+                }
+                catch (FileNotFoundException) { return ReadFailure(InventoryRegionStatus.Corrupt, answer == null ? 0 : answer.BytesExamined, cut, cancellation); }
+                catch (DirectoryNotFoundException) { return ReadFailure(InventoryRegionStatus.Unavailable, answer == null ? 0 : answer.BytesExamined, cut, cancellation); }
+                catch (IOException) { return ReadFailure(InventoryRegionStatus.Unavailable, answer == null ? 0 : answer.BytesExamined, cut, cancellation); }
+                catch (UnauthorizedAccessException) { return ReadFailure(InventoryRegionStatus.Unavailable, answer == null ? 0 : answer.BytesExamined, cut, cancellation); }
+                finally { _actingFile = null; }
+            }
+
+            private InventoryFrameScanStep AdvanceCore(long maxInputBytes, MonotonicCut cut, CancellationToken cancellation)
             {
                 long examined = 0;
                 if (_closed)
@@ -129,7 +157,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
 
             private InventoryRegion Read(int wanted, MonotonicCut cut, CancellationToken cancellation)
-            { return _store.ReadBytesCore(_binding, _head, _position, wanted, cut, cancellation); }
+            { return _store.ReadBytesCore(_actingFile, _head, _position, wanted, cut, cancellation); }
 
             private InventoryFrameScanStep ReadFailure(InventoryRegionStatus status, long examined,
                 MonotonicCut cut, CancellationToken cancellation)
@@ -184,6 +212,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 _at = null;
                 _binding = null;
                 _head = null;
+                _paths = null;
                 _store = null;
             }
         }

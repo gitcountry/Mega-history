@@ -25,6 +25,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (basis.Item == null) return Payload(basis.KnownItems ? PayloadStatus.Missing : PayloadStatus.Unavailable,
                     basis.KnownItems ? RetainedDataUnavailableReason.None : RetainedDataUnavailableReason.Storage);
                 if (basis.Deleted) return Payload(PayloadStatus.Retired, RetainedDataUnavailableReason.None);
+                long projected = _terms.PayloadProjectionBytes(basis.Operation == null ? basis.Ticket : basis.Operation.Token);
+                if (projected != 0 && !InventoryReadMemoryCharge.PayloadFits(request.Binding, basis.Item,
+                    request.Offset, request.MaxBytes, _readLimits.MaxStateBytesPerRead - basis.HeldBytes,
+                    _readLimits.MaxDecodedRowBytes))
+                {
+                    // Keeping an optional projection must not refuse an otherwise admitted healthy payload.
+                    _terms.DropPayloadProjection(basis.Operation == null ? basis.Ticket : basis.Operation.Token);
+                    basis = new InventoryPayloadBasis(basis.Status, basis.Issue, basis.Ticket, basis.Item,
+                        basis.Deleted, basis.KnownItems, basis.HeldBytes - projected, basis.Operation);
+                }
                 long allowance = _readLimits.MaxStateBytesPerRead - basis.HeldBytes;
                 if (allowance <= 0) return Payload(PayloadStatus.Unavailable, RetainedDataUnavailableReason.ReaderCapacity);
                 StoredPayloadPage page = _store.ReadVerifiedPayload(request.Binding, basis.Item, request.Offset,
@@ -43,7 +53,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     page.Status == StoredPayloadPageStatus.Expired || page.Status == StoredPayloadPageStatus.Cancelled
                     ? RetainedDataUnavailableReason.None : RetainedDataUnavailableReason.Storage);
             }
-            finally { CloseCensus(basis.Ticket); }
+            finally
+            {
+                if (basis.Operation != null) _terms.EndOperation(basis.Operation);
+                else CloseCensus(basis.Ticket);
+            }
         }
     }
 }
