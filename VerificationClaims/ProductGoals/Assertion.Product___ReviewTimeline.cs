@@ -308,7 +308,8 @@ namespace Mega.Tests.ProductGoals
         private static PortableAttemptSummary ParseJobAttempts(List<string> lines, string jobIdentity)
         {
             string[] tokens = SingleJobAttemptsLine(lines, jobIdentity).Split(' ');
-            int i = 4; // "job-attempts", "<execution>/<job>", "trigger", "<triggerId>"
+            // [Constraint] skips "job-attempts", "<execution>/<job>", "trigger", "<triggerId>".
+            int i = 4;
             Assert.False(tokens.Length > i && tokens[i] == "unavailable",
                 "this course requires an available attempt summary for " + jobIdentity + ", but the job-attempts line reports it unavailable");
             Assert.Equal("opened", tokens[i++]);
@@ -332,7 +333,8 @@ namespace Mega.Tests.ProductGoals
             {
                 string unused;
                 Assert.Equal("number", tokens[i++]);
-                i++; // the number value; not needed by this scenario
+                // [Constraint] the number value is skipped; this scenario does not need it.
+                i++;
                 i = SkipAttemptTail(tokens, i, out unused);
             }
             else i++;

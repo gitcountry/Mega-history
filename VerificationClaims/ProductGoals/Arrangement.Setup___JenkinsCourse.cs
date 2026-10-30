@@ -207,7 +207,8 @@ namespace Mega.Tests.ProductGoals
             while (_lanes.Any(l => l.Report == null || !StockRunnerProgress.Read(l.Report).ClockLabels.Contains("first-session-ready")))
             {
                 if (watch.ElapsedMilliseconds > 110000 || _lanes.Any(l => l.Task.IsCompleted)) throw new InvalidOperationException("three live first-session observations did not arrive before barrier bound");
-                Thread.Sleep(25); // polling actual flushed evidence, never proof by elapsed opportunity.
+                // [Constraint] polling actual flushed evidence, never proof by elapsed opportunity.
+                Thread.Sleep(25);
             }
             var births = new HashSet<string>(StringComparer.Ordinal);
             foreach (Lane lane in _lanes)
@@ -337,8 +338,8 @@ namespace Mega.Tests.ProductGoals
                 if (!qualified) Gate("evidence", "actual exported item qualification failed");
             }
             if (Red && occurrence.Script == 10 && (S(overview["answer"]?["overview"]?["spine"]?["terminal"]?["outcome"]) != "Failed" || S(occurrence.Commands.ElementAtOrDefault(2)?["result"]?["kind"]) != "Failed")) Gate("real red stimulus", "T10 has not established an actual failed Mega terminal and failing authored assertion on200");
-            // Only this immutable test-owned copy is compared. Live data/publication can legitimately change
-            //   through background workers and are never hashed to attribute their writes to a read.
+            // [Constraint] Only this immutable test-owned copy is compared. Live data/publication can legitimately
+            //   change through background workers and are never hashed to attribute their writes to a read.
             if (_course["copiedPublicationReads"] == null) _course["copiedPublicationReads"] = new JsonArray();
             JsonObject copyEvidence = new JsonObject { ["occurrenceId"] = occurrence.OccurrenceId, ["copyRoot"] = copy, ["publicFinalPublished"] = qualifiedCopy,
                 ["beforeFiles"] = new JsonObject(copyBefore.Select(x => new KeyValuePair<string, JsonNode>(x.Key, JsonValue.Create(x.Value)))) };

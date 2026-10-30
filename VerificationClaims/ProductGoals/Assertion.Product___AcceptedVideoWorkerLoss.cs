@@ -40,12 +40,12 @@ namespace Mega.Tests.ProductGoals
         //   Selecting a frame is not proof that the encoder read it: only the actual break establishes that, and no
         //   break within the bound is a failed prerequisite, never a pass.
         // [Constraint] Stimulus, not contract: the held path is composed here from the public execution identity, the
-        //   selected frame's published generation and this case's own configured data root with InventoryStore's current
-        //   inventory/payloads segments. The case asserts that path only against its own composition; no product
-        //   promise, oracle or private read depends on the layout, and a different storage adapter is an explicit
-        //   unsupported prerequisite. The selection and witness reads are shipping locate/rows/overview views, which
-        //   read records and never a payload: the at-break rows read completes with the hold still standing, which is
-        //   the positive observation that witnessing cannot consume or qualify the held bytes.
+        //   selected frame's published generation and this case's own configured data root with InventoryStore's
+        //   current inventory/payloads segments. The case asserts that path only against its own composition; no
+        //   product promise, oracle or private read depends on the layout, and a different storage adapter is an
+        //   explicit unsupported prerequisite. The selection and witness reads are shipping locate/rows/overview
+        //   views, which read records and never a payload: the at-break rows read completes with the hold still
+        //   standing, which is the positive observation that witnessing cannot consume or qualify the held bytes.
         // [Constraint] Enforced precondition, all three together: the oplock break (a real open of that exact file
         //   has arrived and is held), the durable rows read naming the same job Processing with no output, and one
         //   own Job member whose argument vector is exactly this runtime image, --mega-shared-worker, this data root
@@ -90,8 +90,8 @@ namespace Mega.Tests.ProductGoals
         //   EncodingAttempt's Decode actually decodes the output back, its timeline Matches and its content binding
         //   holds, before IVideoJobs.RecordWorkProgress qualifies the producer-bound MP4 once and issues the verified
         //   output. Independent consumer playback or export is NOT established here, by the digest export either; it
-        //   stays owned by the portable review/decoder course
-        //   (ReviewTimelineProductTest.OfflineReview_ReadsCopiedQualifiedArtifactsAndWholeSeries_WithoutSourceRecords_AndReloadsFromStage)
+        //   stays owned by the portable review/decoder course (ReviewTimelineProductTest.
+        //   OfflineReview_ReadsCopiedQualifiedArtifactsAndWholeSeries_WithoutSourceRecords_AndReloadsFromStage)
         //   and remains a final delivery obligation.
         // [Constraint] The shipping/portable leg of the bounded AttemptSummary disclosure: a separate "job-attempts"
         //   line, qualified by the SAME job identity as the "job " line (never by adjacency or count alone), binds
@@ -216,7 +216,8 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains(Lines(standing.Output), line => line.StartsWith("  readiness: TerminalPendingWork", StringComparison.Ordinal) && line.Contains(" job " + Job(retained[0]) + " "));
 
                 // [Constraint] The recovery and every later read run under one publication root short enough for the
-                //   publication owner's staging paths. The victim host published nothing; its root stays the case's own.
+                //   publication owner's staging paths. The victim host published nothing; its root stays the case's
+                //   own.
                 string publication = live.NewRetainedPublicationRoot();
                 Dictionary<string, string> recovering = live.CompleteEnvironment();
                 recovering["MEGA_PUBLICATION_ROOT"] = publication;
@@ -283,10 +284,11 @@ namespace Mega.Tests.ProductGoals
                     Assert.NotEqual(attemptsBeforeRecovery.Latest.Number, latestSuccessor.Number);
                     Assert.Equal("Completed", latestSuccessor.State);
                     Assert.Equal("none", latestSuccessor.FoundOpen);
-                    // [Constraint] The job's own verified output reference, the seven job fields then the evidence view's
-                    //   five flag/value pairs (ReviewText's job and reference renderings). The index line for the export
-                    //   is then selected by equality with all ten of those canonical tokens, so the exported bytes are
-                    //   bound to this job's output by identity; being the only VideoOutput item would not establish it.
+                    // [Constraint] The job's own verified output reference, the seven job fields then the evidence
+                    //   view's five flag/value pairs (ReviewText's job and reference renderings). The index line for
+                    //   the export is then selected by equality with all ten of those canonical tokens, so the
+                    //   exported bytes are bound to this job's output by identity; being the only VideoOutput item
+                    //   would not establish it.
                     string[] reference = completed[0].Split(' ').Skip(7).Take(10).ToArray();
                     Assert.Equal(new[] { "--item-id", "--inventory-revision", "--generation", "--length", "--sha256" },
                         new[] { reference[0], reference[2], reference[4], reference[6], reference[8] });
@@ -573,7 +575,8 @@ namespace Mega.Tests.ProductGoals
                 string[] tokens = lines[0].Split(' ');
                 int i = 0;
                 Expect(tokens, ref i, "job-attempts");
-                i += 3; // the qualified job identity: "<execution>/<job>", "trigger", "<triggerId>"
+                // [Constraint] skips the qualified job identity: "<execution>/<job>", "trigger", "<triggerId>".
+                i += 3;
                 Assert.False(tokens.Length > i && tokens[i] == "unavailable",
                     "this course requires an available attempt summary for " + jobIdentity + ", but the job-attempts line reports it unavailable");
                 Expect(tokens, ref i, "opened");

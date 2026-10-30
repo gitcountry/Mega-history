@@ -1,15 +1,15 @@
 // ◆ Checks the SharedLocation/LocatedTraversal helper's own text parsing and multi-page match aggregation directly,
-//   against the real producer's printed grammar held as closed literal values. Protocol/helper-tool scope only:
-//   every CommandRun/JobLaunchResult here is a controlled value constructed honestly (JobLaunchResult's own public
-//   fields set so NormalCompletion computes true, never bypassed by reflection); nothing here launches a process,
-//   so it establishes no actual pid, console or cleanup evidence and grants nothing — the Locate() method's own
-//   CLI-calling loop and its MaxLocatePages bound still need a live Read() and are not exercised here. Actual
-//   native/Unit acceptance receipts for the Product Facts remain entirely separate from this file.
+//   against the real producer's printed grammar held as closed literal values. Protocol/helper-tool scope only.
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
+    // [Constraint] Every CommandRun/JobLaunchResult here is a controlled value constructed honestly (JobLaunchResult's
+    //   own public fields set so NormalCompletion computes true, never bypassed by reflection); nothing here launches
+    //   a process, so it establishes no actual pid, console or cleanup evidence and grants the Product Facts nothing.
+    //   The Locate() method's own CLI-calling loop and its MaxLocatePages bound need a live Read() and are not
+    //   exercised here.
     public sealed class ConcurrentRunnerLocateToolTest
     {
         private const string ExecutionA = "exec-A";

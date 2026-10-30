@@ -16,8 +16,7 @@ namespace Mega.Tests.ProductGoals
     //   case's own copy of that runner's CompleteEnvironment(); no process-wide environment is mutated and no
     //   StockRunnerCase default or body changes. The two-argument constructor additionally replaces
     //   MEGA_PUBLICATION_ROOT with one further shared short root, for a campaign that also needs one common
-    //   destination namespace; the original single-argument constructor, used by this file's own two Facts, is
-    //   unchanged and still gives every runner its own distinct publication root.
+    //   destination namespace; the single-argument constructor gives every runner its own distinct publication root.
     // [Constraint] Provisioned here: the shared root and its .frames child only, exactly what one case provisions for
     //   its own root. The shared .catalog, .browser-profiles, .video-scratch and the dispatch and video exclusions stay
     //   the runtime's own fixed children of that root (DataRootLayout), never created or repaired here.
@@ -62,8 +61,7 @@ namespace Mega.Tests.ProductGoals
         //   under the platform temp path (never under the shared data root or any runner's own case root) and
         //   replaces every included runner's own MEGA_PUBLICATION_ROOT with it, so every runner's own automatic
         //   worker and every runner's own read reach the one common destination. Explicit and opt-in: constructed
-        //   only by a case that names its own topology choice; this file's own two existing Facts keep calling the
-        //   one-argument constructor above and are unaffected.
+        //   only by a case that names its own topology choice.
         internal ConcurrentRunnerIsolationCase(int runners, bool sharedPublicationRoot)
         {
             if (runners < 2) throw new ArgumentOutOfRangeException(nameof(runners), "a shared-resource campaign needs at least two runners");

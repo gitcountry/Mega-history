@@ -439,8 +439,8 @@ namespace Mega.Tests.ProductGoals
         internal List<string> Mapped { get; } = new List<string>();
     }
 
-    // [Constraint] One explicit kill outcome: the exact member's pid, creation UTC ticks and exit code (null when its exit
-    //   was not observed), or Refusal (why nothing was killed) with Pid 0.
+    // [Constraint] One explicit kill outcome: the exact member's pid, creation UTC ticks and exit code (null when its
+    //   exit was not observed), or Refusal (why nothing was killed) with Pid 0.
     internal sealed class SlimKill
     {
         private SlimKill(int pid, long createdTicks, int? exitCode, string refusal) { Pid = pid; CreatedTicks = createdTicks; ExitCode = exitCode; Refusal = refusal; }

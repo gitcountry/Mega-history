@@ -457,7 +457,8 @@ namespace Mega.Tests.ProductGoals
         //   The terminating handle must still match that exact birth/image and this child's current OWN Job list.
         //   Only that handle is terminated; its exit is bounded at 30 s and its pin remains held through every later
         //   Slim call, letting the real runtime observe the exited object before retirement releases its own pins.
-        //   The pin owner closes it even when transport, a step or reporting throws. No process is selected by name alone.
+        //   The pin owner closes it even when transport, a step or reporting throws. No process is selected by name
+        //   alone.
         private static string KillObservedBrowser(List<SlimMember> observed, string browserImage, ExitedMemberPin pin)
         {
             if (pin.Handle != IntPtr.Zero) return "killed none " + ChildText.Encode("an exited member is already pinned");

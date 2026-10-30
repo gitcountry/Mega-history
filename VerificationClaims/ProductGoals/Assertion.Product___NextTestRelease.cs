@@ -178,9 +178,9 @@ namespace Mega.Tests.ProductGoals
         //   ILiveHandoff.ReadSettlement reaching NeverActivated and answering Owed(OriginalHostMayStillWrite). After
         //   the subject's exact original host is established unable to write further (Exited or NotPresent) and a
         //   second definitive absence is read, NeverActivated settles, so a second distinct successor must actually
-        //   activate on the SAME runner, run real rows and release. No
-        //   lost-reply marker is involved: the subject's own activation began on an open gate, so HoldAfterLostActivation
-        //   is never reached, and a decoded PredecessorUnsettled records nothing either.
+        //   activate on the SAME runner, run real rows and release. No lost-reply marker is involved: the subject's own
+        //   activation began on an open gate, so HoldAfterLostActivation is never reached, and a decoded
+        //   PredecessorUnsettled records nothing either.
         [global::Xunit.Fact]
         public void NextTestRelease_KeepsGateClosedUntilAbandonedActivationSettles_WhenRunnerRetiresDuringTheEpochRead()
         {
@@ -253,7 +253,6 @@ namespace Mega.Tests.ProductGoals
             Assert.True(absentAfterBootstrap.Launch.NormalCompletion, absentAfterBootstrap.Launch.Describe() + " " + absentAfterBootstrap.Error);
             Assert.Contains("items: 0", absentAfterBootstrap.Output);
 
-            // ---- the subject run: a fresh S1 of that same invocation, with its epoch held ----
             Dictionary<string, string> environment = live.ClientBudgets();
             Assert.Equal("30000", environment["MEGA_EXCHANGE_TIMEOUT_MS"]);
             Assert.Equal(NextTestChannelLossCase.ClientBudgetMs, environment["MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS"]);
