@@ -1,5 +1,5 @@
 // ◆ Construction surface of unit Validates_DeployedSettingsFile (box Resolves_EvidenceSettings): inert wiring of its
-//   own components and Adapters.
+//   own components and Mechanisms.
 using System;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
@@ -8,10 +8,10 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
     //   new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the settings resolution with its settings file Adapter.
+        // [Constraint] the settings resolution with its settings-file Mechanism and the one clock.
         public static IPolicyResolutionRead Create(string settingsLocation, TimeProvider time)
         {
-            return new SettingsResolution(new SettingsFile(settingsLocation, time));
+            return new SettingsResolution(new SettingsFile(settingsLocation, time), time);
         }
     }
 }

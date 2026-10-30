@@ -10,10 +10,10 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter
         //   a copied grant with any field changed, including a Live grant relabelled Recovery, is Stale; registered
         //   until the Adapter disposes the tail after joining its native completion; refuse once release has closed
         //   admission. The tail is returned through `tail` only when the status is Admitted.
-        // [Constraint] Amended in the naming milestone (D16). The admission no longer checks a writer generation: no
-        //   authority operation ever installed one. Content fences belong to the record owners:
-        //   Maintains_ExecutionRecord closes command recording, and Maintains_EvidenceInventory refuses a retired
-        //   producer. Temporary frames and publication are fenced by this grant, its epoch and closed admission.
+        // [Constraint] the admission checks no writer generation: no authority operation ever installs one. Content
+        //   fences belong to the record owners: Maintains_ExecutionRecord closes command recording, and
+        //   Maintains_EvidenceInventory refuses a retired producer. Temporary frames and publication are fenced by this
+        //   grant, its epoch and closed admission.
         BeginTailStatus BeginTail(BeginTailRequest request, out IWriteTail tail);
     }
 

@@ -10,10 +10,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
     //   new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the activation catalog with its store Adapter, offered as activation and invocation read.
+        // [Constraint] the activation catalog with its store Adapter and its Changing pause, offered as activation and
+        //   invocation read.
         public static void Create(StorageRoot root, IActivationCommit commit, IExecutionRead history, IExecutionWriteTail writeTail, TimeProvider time, out IExecutionActivation activation, out IInvocationRead invocations)
         {
-            ActivationCatalog catalog = new ActivationCatalog(root, commit, history, new CatalogStore(root, writeTail, time), time);
+            ActivationCatalog catalog = new ActivationCatalog(root, commit, history, new CatalogStore(root, writeTail, time), new ChangingPause(time), time);
             activation = catalog;
             invocations = catalog;
         }

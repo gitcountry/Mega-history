@@ -28,6 +28,12 @@
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <ImplicitUsings>disable</ImplicitUsings>
     <EnableNETAnalyzers>false</EnableNETAnalyzers>
+    <!-- Decline the three unused vendor generators through their packages' documented switches. This also applies to
+         downstream projects receiving those packages transitively; MegaRequireGuard still requires exactly the reviewed
+         guard and refuses skipped analyzers or any other generator. No general Analyzer removal is performed here. -->
+    <DisableMicrosoftExtensionsLoggingSourceGenerator>true</DisableMicrosoftExtensionsLoggingSourceGenerator>
+    <DisableMicrosoftExtensionsOptionsSourceGenerator>true</DisableMicrosoftExtensionsOptionsSourceGenerator>
+    <DisableSystemTextJsonSourceGenerator>true</DisableSystemTextJsonSourceGenerator>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
     <!-- Project references stay the dependency truth: no SDK-implicit framework assemblies (System.Data, System.Xml, ...) beyond the
@@ -53,8 +59,9 @@
     <BaseIntermediateOutputPath>$(MegaOut)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
     <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
     <IntermediateOutputPath>$(BaseIntermediateOutputPath)</IntermediateOutputPath>
-    <!-- One output folder per project (round 97): no two projects write the same file. A test folder receives copies of what it runs. -->
+    <!-- One output folder per project (round 97): no two projects write the same file. A folder receives copies of the assemblies its project runs (ProjectReference block below). -->
     <OutputPath>$(MegaOut)bin\$(MSBuildProjectName)\</OutputPath>
+    <!-- Restore reads only the single existing global package folder: no other source, fallback folder or audit (MegaRestorePolicy). -->
     <RestoreSources>$(USERPROFILE)\.nuget\packages</RestoreSources>
     <RestorePackagesPath>$(USERPROFILE)\.nuget\packages</RestorePackagesPath>
     <NuGetAudit>false</NuGetAudit>
@@ -82,18 +89,24 @@
   <ItemGroup Condition="'$(MegaIsTest)' != 'true'">
     <Reference Include="Microsoft.Bcl.TimeProvider">
       <HintPath>$(MegaTimeProviderReference)</HintPath>
+      <MegaPinnedSha256>$(MegaTimeProviderSha256)</MegaPinnedSha256>
       <Private>false</Private>
     </Reference>
     <!-- TimeProvider 9.0.20's declared dependency (its nuspec): ITimer is IAsyncDisposable, so any timer use needs it to compile.
-         The same cached package version, compile reference only (closure 64); runtime loading is owed like TimeProvider's. -->
+         The same cached package version, a compile reference here (closure 64). Its runtime copy reaches a shipping folder through
+         Runs_RuntimeCommands.Entry's resolved package closure (Bcl.TimeProvider depends on it) and Exposes_FitSharpFixture.Entry's
+         Private=true copy of the pinned file; a production project that declares neither does not ship it. -->
     <Reference Include="Microsoft.Bcl.AsyncInterfaces">
       <HintPath>$(MegaAsyncInterfacesReference)</HintPath>
+      <MegaPinnedSha256>$(MegaAsyncInterfacesSha256)</MegaPinnedSha256>
       <Private>false</Private>
     </Reference>
-    <!-- Collection-bearing values use ImmutableArray<T> (formation-62 DECISIONS.md). Compile reference only: package 1.5.0, the asset
-         NuGet selects for .NET Framework 4.5+, pinned by file hash below. Production package/runtime loading is still owed. -->
+    <!-- Collection-bearing values use ImmutableArray<T> (formation-62 DECISIONS.md). A compile reference here: package 1.5.0, the asset
+         NuGet selects for .NET Framework 4.5+, pinned by file hash below. Runs_RuntimeCommands.Entry declares the package
+         (ExcludeAssets=compile) so its resolved runtime copy ships in that folder, and Exposes_FitSharpFixture.Entry copies the pinned file. -->
     <Reference Include="System.Collections.Immutable">
       <HintPath>$(MegaImmutableReference)</HintPath>
+      <MegaPinnedSha256>$(MegaImmutableSha256)</MegaPinnedSha256>
       <Private>false</Private>
     </Reference>
   </ItemGroup>
@@ -101,7 +114,7 @@
   <!-- Rehearsal 87 profile P1 (scratch only): test arrangements execute, so their runtime comes from pinned PackageReferences restored
        from the existing global package folder as the only source (no network, no install). NuGet's normal closure decides the runtime
        set; the declaration's compile-only xUnit HintPaths are replaced by the same packages for test projects. Production projects keep
-       their compile-only, Private=false profile above. -->
+       the compile-only, Private=false profile of their three package References above; their ProjectReferences are copy-local (below). -->
   <PropertyGroup Condition="'$(MegaIsTest)' == 'true'">
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!-- A normal owned .config prevents the SDK testhost's unrelated global redirects from deciding this assembly's runtime.
@@ -123,20 +136,46 @@
   </ItemGroup>
   <!-- Facility-specific dependencies belong to their owning project; normal NuGet assets flow through ProjectReference. -->
 
-  <ItemDefinitionGroup Condition="'$(MegaIsTest)' != 'true'">
-    <ProjectReference>
-      <Private>false</Private>
-    </ProjectReference>
-  </ItemDefinitionGroup>
-  <!-- A test assembly runs from its own output folder, so it copies the producer outputs it references; build.ps1 requires every such
-       copy to be byte-identical to its producer's fresh output. -->
-  <ItemDefinitionGroup Condition="'$(MegaIsTest)' == 'true'">
+  <!-- Runtime closure: every project copies what it references (the standard Private=true) into its own output folder. A referenced
+       project's own references arrive beside it the same way, so an assembly that runs, a test above all, finds the closure its
+       ProjectReferences actually reach, a box composition's unit assemblies included, without any list. First-party compile access
+       stays direct-only: DisableTransitiveProjectReferences stays on and the compiler is given only the declared projects' outputs; a
+       transitive Mega assembly copied beside the output is runtime presence, never a compile reference (boundary guard MEGA002 still
+       refuses a test project that declares a unit). Packages are different: NuGet's normal transitive compile assets of a declared
+       package or project root reach the compiler, and build.ps1 admits them only from the selected restore graph. build.ps1 requires
+       every copy of a producer's output, in any project's folder, to be byte-identical to that producer's fresh output. A production
+       folder holds Mega assemblies and the normal runtime copies of declared PackageReferences (the shared baseline is compile-only);
+       BuildVerification/Stage-ShippingFolders.ps1 stages the two Entry folders whole from a fresh verified build; installation and
+       deployment proof remain owed. -->
+  <ItemDefinitionGroup>
     <ProjectReference>
       <Private>true</Private>
     </ProjectReference>
   </ItemDefinitionGroup>
 
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+
+  <!-- Restore policy, judged before NuGet can fetch. NuGet.targets' Restore depends on _GenerateRestoreGraph, which runs
+       _GetRestoreSettings in every project of the restore closure and records its effective _OutputSources, _OutputPackagesPath and
+       _OutputFallbackFolders (property defaults, NuGet.Config, Additional*/override inputs) on that project's ProjectSpec entry. This
+       target runs after that graph exists and before RestoreTask receives it, so each spec, a closure project not importing this file
+       included, must name only the existing global package folder (derived from the user profile, not from these settings), no
+       fallback folder and no audit. Static-graph restore skips that seam and is refused. This constrains supported restore
+       configuration, not arbitrary MSBuild code; build.ps1 rechecks the bound assets file afterward. -->
+  <Target Name="MegaRestorePolicy" BeforeTargets="Restore">
+    <PropertyGroup>
+      <_MegaGlobalPackages>$([MSBuild]::EnsureTrailingSlash($([System.IO.Path]::Combine($([System.Environment]::GetFolderPath(SpecialFolder.UserProfile)), '.nuget', 'packages'))))</_MegaGlobalPackages>
+    </PropertyGroup>
+    <ItemGroup>
+      <_MegaRestoreSpec Include="@(_RestoreGraphEntry)" Condition="'%(_RestoreGraphEntry.Type)' == 'ProjectSpec'" />
+      <_MegaRestoreRefused Include="@(_MegaRestoreSpec)" Condition="'%(_MegaRestoreSpec.ProjectStyle)' != 'PackageReference' or '$([MSBuild]::EnsureTrailingSlash(`%(_MegaRestoreSpec.Sources)`))' != '$(_MegaGlobalPackages)' or '$([MSBuild]::EnsureTrailingSlash(`%(_MegaRestoreSpec.PackagesPath)`))' != '$(_MegaGlobalPackages)' or '%(_MegaRestoreSpec.FallbackFolders)' != '' or '%(_MegaRestoreSpec.NuGetAudit)' != 'false'" />
+    </ItemGroup>
+    <Error Condition="'$(RestoreUseStaticGraphEvaluation)' == 'true'" Text="$(MSBuildProjectName): static-graph restore bypasses the judged restore settings; refused before NuGet restore." />
+    <Error Condition="!Exists('$(_MegaGlobalPackages)')" Text="$(MSBuildProjectName): the global package folder $(_MegaGlobalPackages) does not exist; refused before NuGet restore." />
+    <Error Condition="'@(_MegaRestoreSpec)' == ''" Text="$(MSBuildProjectName): no restore project spec to judge; refused before NuGet restore." />
+    <Error Condition="'@(_MegaRestoreRefused)' != ''" Text="Restore settings other than the single global package folder $(_MegaGlobalPackages); refused before NuGet restore: @(_MegaRestoreRefused->'%(ProjectUniqueName) style=%(ProjectStyle) sources=%(Sources) packagesPath=%(PackagesPath) fallbackFolders=%(FallbackFolders) audit=%(NuGetAudit)', '; ')" />
+    <Message Importance="normal" Text="MegaRestorePolicy: @(_MegaRestoreSpec->Count()) restore specs use only $(_MegaGlobalPackages)." />
+  </Target>
 
   <!-- Fail closed: no skeleton project compiles unless the guard is supplied and will run. It runs after the host's own
        _ComputeSkipAnalyzers, so it reads the evaluated _SkipAnalyzers that Csc receives (RunAnalyzers, RunAnalyzersDuringBuild).
@@ -199,7 +238,7 @@
        The acceptance wrapper checks these facts, current evaluated membership and the final artifacts. -->
   <Target Name="MegaHashCompileInputs" BeforeTargets="CoreCompile" DependsOnTargets="ResolveReferences">
     <ItemGroup>
-      <_MegaCompileInput Include="@(Compile);@(ReferencePathWithRefAssemblies);@(Analyzer);$(MSBuildProjectFullPath);$(MSBuildAllProjects);$(ProjectAssetsFile)" />
+      <_MegaCompileInput Include="@(Compile);@(ReferencePathWithRefAssemblies);@(ReferenceCopyLocalPaths);@(Analyzer);$(MSBuildProjectFullPath);$(MSBuildAllProjects);$(MegaDeclarationsRoot)Mega.Skeleton.targets;@(PackageReference->'%(DefiningProjectFullPath)');$(ProjectAssetsFile)" />
       <_MegaCompileInput Remove="@(_MegaCompileInput)" Condition="!Exists('%(Identity)')" />
     </ItemGroup>
     <GetFileHash Files="@(_MegaCompileInput)" Algorithm="SHA256">
@@ -219,6 +258,18 @@
       <_MegaLine Include="@(Analyzer->'analyzer=%(FullPath)')" />
       <_MegaLine Include="skipAnalyzers=$(_SkipAnalyzers)" />
       <_MegaLine Include="errorlog=$(MegaErrorLog)" />
+      <_MegaLine Include="assets=$(ProjectAssetsFile)" />
+      <_MegaLine Include="targetframework=$(TargetFramework)" />
+      <_MegaLine Include="runtimeidentifier=$(RuntimeIdentifier)" />
+      <_MegaLine Include="packageroot=$(NuGetPackageRoot)" />
+      <_MegaLine Include="@(PackageReference->'package=%(Identity)|%(Version)|%(VersionOverride)|%(DefiningProjectFullPath)')" />
+      <_MegaLine Include="@(ProjectReference->'projectreference=%(FullPath)')" />
+      <_MegaPinnedReference Include="@(Reference)" Condition="'%(Reference.MegaPinnedSha256)' != ''" />
+      <_MegaLine Include="@(_MegaPinnedReference->'pinnedreference=%(HintPath)|%(MegaPinnedSha256)|%(DefiningProjectFullPath)')" />
+      <_MegaPackageCompile Include="@(ReferencePathWithRefAssemblies)" Condition="'%(ReferencePathWithRefAssemblies.PathInPackage)' != ''" />
+      <_MegaLine Include="@(_MegaPackageCompile->'packagecompile=%(FullPath)|%(NuGetPackageId)|%(NuGetPackageVersion)|%(PathInPackage)')" />
+      <_MegaPackageCopy Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' != ''" />
+      <_MegaLine Include="@(_MegaPackageCopy->'packagecopy=%(FullPath)|%(NuGetPackageId)|%(NuGetPackageVersion)|%(PathInPackage)|%(AssetType)|%(DestinationSubPath)|%(DestinationSubDirectory)')" />
     </ItemGroup>
     <WriteLinesToFile File="$(MegaManifestDirectory)$(AssemblyName).txt" Lines="@(_MegaLine)" Overwrite="true" />
   </Target>

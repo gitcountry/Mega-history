@@ -24,22 +24,40 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class PerformRequest
     {
-        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan budget, TimeSpan pollInterval, MonotonicCut cut)
-        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; Budget = budget; PollInterval = pollInterval; Cut = cut; }
+        public PerformRequest(SessionRef session, CommandIntent intent, string authoredTarget, string value, ImmutableArray<string> expectedValues, EffectAttempt attempt, TimeSpan pollInterval, MonotonicCut cut, BrowserReadSelection readSelection)
+        { Session = session; Intent = intent; AuthoredTarget = authoredTarget; Value = value; ExpectedValues = expectedValues; Attempt = attempt; PollInterval = pollInterval; Cut = cut; ReadSelection = readSelection; }
         public SessionRef Session { get; }
         public CommandIntent Intent { get; }
         public string AuthoredTarget { get; }
         public string Value { get; }
         public ImmutableArray<string> ExpectedValues { get; }
+        public BrowserReadSelection ReadSelection { get; }
         // [Constraint] Required for a state-changing operation; null for a read-only verification or wait.
         public EffectAttempt Attempt { get; }
-        public TimeSpan Budget { get; }
         public TimeSpan PollInterval { get; }
+        // [Constraint] the line's one original cut, stamped from its arrival: Bound is the operation's whole budget,
+        //   never restarted, extended or recomputed by this box.
         public MonotonicCut Cut { get; }
     }
 
-    public enum EffectStatus { Completed, Failed, CompletionUnknown, NotStarted, Refused, Expired, Cancelled }
+    // [Constraint] how this invocation ended, elapsed first. Concluded: Conclusion holds its objective conclusion; the
+    //   operation's own lapse, once read, always concludes, so it is never a separate status. Cancelled: the caller
+    //   withdrew before the cut lapsed and before any provider work was admitted. CompletionUnknown: the objective
+    //   conclusion is unestablished, whether or not a start was observed: a withdrawal or loss (EndedByLoss) after
+    //   provider work may have begun, a generic unknown, or a failed start or closing reading; no success, loss or
+    //   expiry is invented from an unreadable time. NotStarted: the record's issuance answer was not FreshIssued for
+    //   another reason (Issuance names it) and nothing was performed. Refused: Refusal says why; nothing was performed.
+    public enum EffectStatus { Concluded, CompletionUnknown, NotStarted, Refused, Cancelled }
 
+    // [Constraint] open provider facts stay opaque to durable consumers. Chrome's version1 HTTP kinds are
+    //   mega.http.response.v1 (actual HTTP/S500..599 metadata) and mega.http.collection.v1 (begin/end window).
+    //   Their complete ASCII JSON is at most2048 bytes with OmittedBytes0; body/headers are never read. Reserved
+    //   markers identify exact session occurrence/window/response ordinals and retain their own ObservationTime;
+    //   statuses excluded by admission, drops, malformed/unresolved notifications and limits are disclosed at end.
+    //   Endpoint selects scheme/authority/path without user-info/query/fragment; omissions prevent exact matching.
+    //   A preceding idle window is carried by a later answer, not caused by its command; the final unpersisted tail
+    //   remains unknown. Console overflow uses one mega.diagnostics.omitted.v1 final snapshot (or explicitly unknown
+    //   totals with pending callbacks), separate from per-entry UTF8 OmittedBytes. It grants no outcome authority.
     public sealed class DiagnosticEntry
     {
         public DiagnosticEntry(string kind, string message, int omittedBytes, ObservationTime observed) { Kind = kind; Message = message; OmittedBytes = omittedBytes; Observed = observed; }
@@ -59,10 +77,25 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class EffectFacts
     {
-        public EffectFacts(EffectStatus status, bool effectIssued, bool completionObserved, string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<PollRecord> polls, ObservationTime started, ObservationTime ended, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued)
-        { Status = status; EffectIssued = effectIssued; CompletionObserved = completionObserved; ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Started = started; Ended = ended; Refusal = refusal; Issuance = issuance; Issued = issued; }
+        public EffectFacts(EffectStatus status, ObjectiveResultKind? conclusion, bool deliveryObserved, bool completionObserved, string providerCode, ImmutableArray<CommandDetail> details, ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection diagnosticsCollection, ImmutableArray<PollRecord> polls, ObservationTime started, ObservationTime ended, BrowserRefusal refusal, IssueStatus? issuance, EffectIssuance issued, long endedByLoss)
+        { Status = status; Conclusion = conclusion; DeliveryObserved = deliveryObserved; CompletionObserved = completionObserved; ProviderCode = providerCode; Details = details; Diagnostics = diagnostics; DiagnosticsCollection = diagnosticsCollection; Polls = polls; Started = started; Ended = ended; Refusal = refusal; Issuance = issuance; Issued = issued; EndedByLoss = endedByLoss; }
         public EffectStatus Status { get; }
-        public bool EffectIssued { get; }
+        // [Constraint] the operation's objective conclusion, decided once from its closing reading, elapsed first;
+        //   null unless Concluded. Satisfied or matched within the cut: Succeeded. A provider failure, or the cut
+        //   lapsing for an action or a verification (before or after its provider work, before issuance included, with
+        //   zero samples allowed): Failed; a late provider Done is still Failed. The cut lapsing for a standalone wait:
+        //   WaitExpired, distinct from an observed failed wait. Unobservable is never concluded here. A conclusion
+        //   reached before the cut stays as reached whatever the caller's later continuation, and a loss also observed
+        //   never removes it; no consumer redecides it from a later reading.
+        public ObjectiveResultKind? Conclusion { get; }
+        // [Constraint] this invocation's provider mutation was actually observed delivered (the provider's own answer);
+        //   distinct from FreshIssued, which is permission, and from Started; false when not observed and for a
+        //   read-only verification or wait.
+        public bool DeliveryObserved { get; }
+        // [Constraint] the operation's final provider call returned its own settled answer (Completed or Failed from
+        //   the provider), independent of Status and Conclusion: a late Done is Failed with true, a lapse with that
+        //   call unsettled is Failed with false, a settled answer whose closing time is unreadable stays true beside
+        //   CompletionUnknown; false when no provider call was made.
         public bool CompletionObserved { get; }
         public string ProviderCode { get; }
         public ImmutableArray<CommandDetail> Details { get; }
@@ -72,15 +105,29 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   independent of Status.
         public DiagnosticsCollection DiagnosticsCollection { get; }
         public ImmutableArray<PollRecord> Polls { get; }
-        // [Constraint] when provider work actually began, before its first call; for a state-changing operation this is
-        //   after FreshIssued; null when no provider work started.
+        // [Constraint] the reading taken when this invocation's provider work was admitted, before its first provider
+        //   call (for a state-changing operation, after FreshIssued); null when this invocation observed no such
+        //   admission. No provider call is dispatched until that reading succeeds, so null also means this invocation
+        //   made no call; it is never a certificate that no earlier attempt delivered, and non-null never proves a
+        //   physical call or mutation.
         public ObservationTime Started { get; }
+        // [Constraint] the ClockReading.Observed of the one closing reading whose raw Timestamp decided this answer,
+        //   TimeProvider.GetElapsedTime(Cut.EntryTimestamp, Timestamp) checked elapsed first with MonotonicCut.End;
+        //   never a later read. Null when no closing reading was obtained, which is distinct from no returned response.
         public ObservationTime Ended { get; }
         public BrowserRefusal Refusal { get; }
         // [Constraint] the record's answer to the browser's own issuance request (FreshIssued only when the effect
         //   could proceed); null when no issuance was asked, for a read-only verification or wait.
         public IssueStatus? Issuance { get; }
         public EffectIssuance Issued { get; }
+        // [Constraint] the ReadBoundary sequence of the loss that ended one of this operation's own provider calls
+        //   before its completion or observation concluded, established only from that call's own provider answer:
+        //   its control connection was lost or its page closed. That loss is published before this answer, and a loss
+        //   received before the call is named when the call fails on it. Never a loss merely observed while the
+        //   operation was outstanding (an auxiliary member exit, another session's loss), and never a MemberExited:
+        //   when the browser process dies, the call observes its control connection's loss and that loss is named.
+        //   0 when no loss ended its calls; a generic provider unavailability is 0.
+        public long EndedByLoss { get; }
     }
 
     public sealed class BrowserInterveneRequest

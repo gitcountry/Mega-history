@@ -2,6 +2,8 @@
 <Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <AssemblyName>Mega.Tests.ProductGoals</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>Mega.Tests.ProductGoals.FixtureEntryChild</StartupObject>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="*.cs" />
@@ -40,6 +42,8 @@
     <ProjectReference Include="..\..\ProductionRealization\TestRunnerIntegration\Connects_FitSharpToRuntime\Connects_FitSharpToRuntime.Composition.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\TestRunnerIntegration\Connects_FitSharpToRuntime\Connects_FitSharpToRuntime.csproj" />
     <ProjectReference Include="..\..\ProductionRealization\TestRunnerIntegration\Exposes_FitSharpFixture\Exposes_FitSharpFixture.Entry.csproj" />
+    <ProjectReference Include="..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
+    <ProjectReference Include="..\TestFacilities\Controls_TestProcesses\Controls_TestProcesses.Tests.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

@@ -17,11 +17,19 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         //   bounded frame at a time with the connection's own token and takes each frame's receipt timestamp from the
         //   received TimeProvider. A request frame is admitted through OutstandingRequests and handed to the dispatch
         //   activity, which calls onRequest(frame, receiptTimestamp) for one request at a time; a request refused
-        //   admission is answered from OutstandingRequests and never dispatched. A Retire frame, a definitive transport
+        //   admission is answered from OutstandingRequests and never dispatched, and an admitted request whose answer
+        //   already won (a timeout answer before its dispatch began) is never dispatched either. While an answered
+        //   request's dispatch still acts, later requests are refused Busy. A Retire frame, a definitive transport
         //   loss, a failed reply write or a peer that overruns the fixed send queue calls onLoss once, while a dispatch
         //   may still be blocked inside onRequest. The writer writes each queued answer within that answer's own cut,
         //   holding no lock, and records its write outcome.
         ConnectionStart Start(Action<ChannelFrame, long> onRequest, Action<ConnectionLoss> onLoss);
+
+        // [Constraint] the writer's one reply-queue wake: called after OutstandingRequests.TryAnswerFirst answered
+        //   First, outside the State's gate, from any thread. Nonblocking: it advances the connection's wake generation
+        //   under its own short gate and returns; it writes, waits for and starts nothing. A wake with nothing queued,
+        //   before Start or after Stop is harmless.
+        void NotifyReplyQueued();
 
         // [Constraint] closes admission, cancels the connection token and calls ITransport.Close within the caller's
         //   own cut and token, then joins pending startup and the reader, dispatch and writer. Transport cancellation

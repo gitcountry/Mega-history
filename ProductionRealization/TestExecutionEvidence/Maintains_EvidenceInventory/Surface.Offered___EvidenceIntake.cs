@@ -29,7 +29,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         GapAnswer RecordGap(GapRequest request, CancellationToken cancellation);
 
         // [Constraint] RecordSamples [REQ-016]: Keep a bounded resource series; a missing sample stays a gap and blocks
-        //   nothing.
+        //   nothing. The bound is the producer's schedule: one sample per admitted tick, ticks admitted only within the
+        //   execution's original cut at the frozen cadence (the capture producer's schedule); no tail count or cap is
+        //   added here. A batch is identified by (whole ProducerRef, BatchSequence): an identical earlier batch answers
+        //   Existing with its recorded count, appending nothing, also after retirement, handoff or a writer change; the
+        //   same identity with other samples is Refused(Conflict); an empty batch or a negative sequence is Invalid.
         SamplesAnswer RecordSamples(SamplesRequest request, CancellationToken cancellation);
     }
 }

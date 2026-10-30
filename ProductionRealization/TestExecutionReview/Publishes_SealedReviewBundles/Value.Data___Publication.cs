@@ -17,6 +17,20 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         public MonotonicCut Cut { get; }
     }
 
+    // [Constraint] The one publication-root budget: the longest publication root, in characters of the normalized,
+    //   fully qualified string the box receives, at which a producing runtime (Live, SharedWorker, Recovery) stages
+    //   every review bundle and failure record of any legal execution id. It is the current declared conservative
+    //   path profile, which assumes no long-path policy (a file path of at most 259 characters, a directory path of at
+    //   most 247), not a universal Windows limit; the publication store's private layout honours it. A producing
+    //   mode's startup must refuse a longer root as a configuration fault; read-only modes do not apply it. Above
+    //   this budget, individual writes may still fit: the store refuses a write only when its calculated staged paths
+    //   exceed the private file or directory profile, and that refusal makes publication Unavailable.
+    public sealed class PublicationRootBudget
+    {
+        private PublicationRootBudget() { }
+        public const int MaxLength = 46;
+    }
+
     public sealed class PublishedFile
     {
         public PublishedFile(string relativePath, long length, string sha256) { RelativePath = relativePath; Length = length; Sha256 = sha256; }
@@ -38,7 +52,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
 
     public enum PublicationStatus { Completed, Existing, Failed, Incomplete, Uncertain, StaleAuthority, Unavailable, Expired, Cancelled }
 
-    public enum PublicationFailureReason { SourcePayloadLost, SourcePayloadMismatch, SeriesUnreadable }
+    // [Constraint] SeriesUnreadable: the pinned series positively missing or lost; SeriesMismatch: its sealed bytes
+    //   positively changed (a digest mismatch).
+    public enum PublicationFailureReason { SourcePayloadLost, SourcePayloadMismatch, SeriesUnreadable, SeriesMismatch }
 
     // [Constraint] why this sealed source can never be published, as durably recorded in its namespace: the reason and
     //   the sealed items that a definitive read found absent or changed. Finalization only: the automation outcome and
@@ -154,8 +170,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
         public ImmutableArray<TimelineEntry> Timeline { get; }
         public ImmutableArray<IndexEntry> Index { get; }
         // [Constraint] the sealed jobs unchanged (trigger, disposition, verified output, windows with their frames in
-        //   capture order, original producer/class and Missing facts): the job-to-trigger-to-window-to-frame links, by
-        //   the same EvidenceReference the index uses. Not a second copy of any payload.
+        //   capture order, original producer/class, Missing facts and the bounded attempt summary the seal copied):
+        //   the job-to-trigger-to-window-to-frame links, by
+        //   the same EvidenceReference the index uses. Not a second copy of any payload, and no reread of live
+        //   history: a seal with no summary projects none.
         public ImmutableArray<SealedJob> Jobs { get; }
         // [Constraint] the sealed trigger ledger unchanged: every qualifying trigger with its identity, type, time,
         //   command, effect and the jobs (or the footage gap) for it, including triggers no footage was ever accepted

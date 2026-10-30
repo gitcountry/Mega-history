@@ -20,18 +20,34 @@ namespace Mega.TestExecution.Controls_LiveExecution
         RunActivationAnswer Activate(RunActivationRequest request, IScriptStop stop, CancellationToken cancellation);
 
         // [Constraint] ExecuteAuthoredLine [REQ-021, REQ-022, REQ-023, REQ-036]: Run one authored line with one budget
-        //   through admission, issuance, effect and result; after the cut admit nothing and answer the terminal.
+        //   through admission, issuance, effect and result; after the cut admit nothing and answer the terminal. A line
+        //   that ends with no truthful final answer (its operation ended with no answer to freeze, or the line owner
+        //   answered Unestablished) answers Unestablished with Stop, closes further line admission and requests every
+        //   source and browser stop at once; the run then ends by its End or the execution deadline, and nothing is
+        //   replayed. A line's answer keeps its own status, never rewritten to Terminal: a terminal established
+        //   independently of the line is carried with it (Durable, Stop), and a begun ending without one is
+        //   Unconfirmed.
         LineAnswer Execute(ExecuteRequest request, CancellationToken cancellation);
 
-        // [Constraint] ObserveBoundary [REQ-015, REQ-019]: Record a runner, connection or browser observation as a
-        //   fact; an observation alone never ends the run; an observed runner channel loss makes terminal delivery
-        //   Undeliverable, never Delivered.
+        // [Constraint] ObserveBoundary [REQ-015, REQ-019]: The authenticated runner channel's loss report: an accepted
+        //   Runner Disconnected for this host's invocation or binding is latched at once, without the lifecycle attempt
+        //   slot or storage, and answered Recorded (a duplicate too); from then on no line is admitted and terminal
+        //   delivery is Undeliverable, never Delivered; the observation alone never ends the run. Unsupported input
+        //   and an observation for another invocation or binding are Ignored and record nothing. Browser, control
+        //   connection and page losses are not reported here: IBrowserSessions.ReadBoundary carries them, read at
+        //   Execute entry, the normal end and the deadline course with their exact sequence and attribution.
         ObservationAnswer ObserveBoundary(BoundaryObservationRequest request, CancellationToken cancellation);
 
-        // [Constraint] EndRun [REQ-001, REQ-042]: Elect the terminal from the normal end and report it with release
-        //   still owed; before startup completed, never elect one of its own (never Succeeded): report the terminal the
-        //   deadline course established, Owed until it is durable, or Refused for an abandoned startup; a terminal
-        //   report alone never releases the next test.
+        // [Constraint] EndRun [REQ-001, REQ-042]: Its receipt is its first act. An End received before the original
+        //   execution cut lapsed (elapsed first at that receipt, however late the timer callback runs) is the normal
+        //   end: it closes admission and requests every source and browser stop before any wait, and the normal end
+        //   stays frozen at that receipt whatever a later boundary reading or persistence does. It reports the terminal
+        //   once durable, or Owed with its blockers while a classification input (owed line facts, the boundary
+        //   reading, a line still in progress) or the commit is owed; it never assumes no loss or Succeeded from an
+        //   unreadable input. An End received after the lapse is no normal end: it reports the deadline course,
+        //   entering it itself when the timer callback is late. Before startup completed, never elect one of its own
+        //   (never Succeeded): report the terminal the deadline course established, Owed until it is durable, or
+        //   Refused for an abandoned startup; a terminal report alone never releases the next test.
         EndAnswer End(EndRequest request, CancellationToken cancellation);
 
         // [Constraint] AwaitRelease [REQ-017, REQ-034]: Treat this request after the terminal report as its delivery,

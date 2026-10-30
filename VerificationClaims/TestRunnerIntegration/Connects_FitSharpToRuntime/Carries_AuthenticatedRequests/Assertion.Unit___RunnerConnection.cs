@@ -1,0 +1,628 @@
+// ◆ RunnerConnection unit claims: startup admission, the reader/dispatch/writer course, losses, and Stop's join
+//   over the scripted transport, a real OutstandingRequests and a FakeTimeProvider each case moves between events.
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Linq;
+using System.Diagnostics;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
+using Microsoft.Extensions.Time.Testing;
+using Xunit;
+
+namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
+{
+    public sealed class RunnerConnectionUnitTest
+    {
+        // [Constraint] Answered (0), id "r1", payload 5A: the harness server's own answer, written out by hand.
+        private static readonly byte[] AnsweredR1 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
+        private static readonly byte[] AnsweredR2 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
+        private static readonly byte[] AnsweredR3 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x33, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
+        private static readonly byte[] TimedOutR1 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x00, 0x7E };
+        private static readonly byte[] RefusedR2 = { 0x02, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0x00, 0x00, 0x00, 0x00 };
+        private static readonly byte[] RefusedR3 = { 0x02, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x33, 0x00, 0x00, 0x00, 0x00, 0x00 };
+
+        private static byte[] Request(char id)
+        {
+            return new byte[] { 0x01, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, (byte)id, 0x00, 0x03, 0x00, 0x00, 0x00, 0xAA, 0x00, 0xFF };
+        }
+
+        [Fact]
+        public void Start_DispatchesAnAdmittedRequestWithItsReceiptTimestamp_AndTheWriterWritesItsAnswerWithinItsCut()
+        {
+            using (var h = new Harness())
+            {
+                Assert.Equal(ConnectionStart.Started, h.Start());
+                long started = h.Clock.GetTimestamp();
+                h.Clock.Advance(TimeSpan.FromSeconds(3));
+                long receipt = h.Clock.GetTimestamp();
+                Assert.NotEqual(started, receipt);
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.Transport.AwaitWrites(1));
+                Assert.Equal(AnsweredR1, h.Transport.Written[0]);
+                Dispatched only = Assert.Single(h.Dispatched);
+                Assert.Equal(ChannelFrameKind.Execute, only.Frame.Kind);
+                Assert.Equal("r1", only.Frame.RequestId);
+                Assert.Equal(new byte[] { 0xAA, 0x00, 0xFF }, only.Frame.Payload.ToArray());
+                Assert.Equal(receipt, only.Receipt);
+                Assert.Equal(receipt, h.Transport.WriteCuts[0].EntryTimestamp);
+                Assert.Equal(Harness.ExchangeBudget, h.Transport.WriteCuts[0].Bound);
+                Assert.True(h.AwaitRecorded("r1"));
+                ConnectionStop stop = h.StopWithin();
+                Assert.True(stop.Joined);
+                Assert.Equal(ConnectionActivity.None, stop.Acting);
+                Assert.Equal(new[] { false }, h.Transport.TokenDisposedAtClose);
+                Assert.True(ScriptedTransport.IsDisposed(h.Transport.LastToken));
+                Assert.Empty(h.Losses);
+                Assert.True(h.StopWithin().Joined);
+                Assert.Equal(1, h.Transport.CloseCalls);
+                Assert.Equal(ConnectionStart.Stopped, h.Start());
+            }
+        }
+
+        [Fact]
+        public void Start_AnswersAlreadyStarted_ToASecondStart()
+        {
+            using (var h = new Harness())
+            {
+                Assert.Equal(ConnectionStart.Started, h.Start());
+                Assert.Equal(ConnectionStart.AlreadyStarted, h.Start());
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Reader_ReportsTransportLossOnce_WhileTheDispatchIsStillBlocked()
+        {
+            using (var h = new Harness())
+            {
+                h.DispatchGate.Reset();
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
+                long dispatchedAt = h.Dispatched[0].Receipt;
+                h.Clock.Advance(TimeSpan.FromSeconds(2));
+                long lossTime = h.Clock.GetTimestamp();
+                h.Transport.QueueRead(TransportStatus.Disconnected, null);
+                Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
+                Assert.False(h.DispatchReturned.IsSet);
+                ConnectionLoss loss = Assert.Single(h.Losses);
+                Assert.Equal(ConnectionLossKind.TransportLost, loss.Kind);
+                Assert.Equal(lossTime, loss.ReceiptTimestamp);
+                Assert.NotEqual(dispatchedAt, loss.ReceiptTimestamp);
+                h.DispatchGate.Set();
+                Assert.True(h.StopWithin().Joined);
+                Assert.Single(h.Losses);
+            }
+        }
+
+        [Fact]
+        public void Reader_AnswersRequestsBusyWithOverBoundWithoutDispatch_AndReportsPeerOverrunWhenNoRefusalPlaceIsLeft()
+        {
+            using (var h = new Harness())
+            {
+                h.DispatchGate.Reset();
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
+                h.Transport.WriteGate.Reset();
+                h.Clock.Advance(TimeSpan.FromSeconds(1));
+                long refusedAt = h.Clock.GetTimestamp();
+                h.Transport.QueueRead(TransportStatus.Done, Request('2'));
+                Assert.True(h.Transport.AwaitWrites(1));
+                Assert.Equal(RefusedR2, h.Transport.Written[0]);
+                Assert.Equal(refusedAt, h.Transport.WriteCuts[0].EntryTimestamp);
+                Assert.Equal(TimeSpan.FromSeconds(5), h.Transport.WriteCuts[0].Bound);
+                Assert.NotEqual(h.Dispatched[0].Receipt, refusedAt);
+                h.Transport.QueueRead(TransportStatus.Done, Request('3'));
+                h.Transport.QueueRead(TransportStatus.Done, Request('4'));
+                Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(ConnectionLossKind.PeerOverrun, Assert.Single(h.Losses).Kind);
+                h.Transport.WriteGate.Set();
+                Assert.True(h.Transport.AwaitWrites(2));
+                Assert.Equal(RefusedR3, h.Transport.Written[1]);
+                Assert.Single(h.Dispatched);
+                h.DispatchGate.Set();
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Reader_ReportsARetireFrameAsItsLoss_WithoutDispatchingIt()
+        {
+            using (var h = new Harness())
+            {
+                h.Start();
+                long started = h.Clock.GetTimestamp();
+                h.Clock.Advance(TimeSpan.FromSeconds(4));
+                long receipt = h.Clock.GetTimestamp();
+                Assert.NotEqual(started, receipt);
+                h.Transport.QueueRead(TransportStatus.Done, new byte[] { 0x05, 0x01, 0x00, 0x00, 0x00, 0x71, 0x00, 0x00, 0x00, 0x00, 0x00 });
+                Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
+                ConnectionLoss loss = Assert.Single(h.Losses);
+                Assert.Equal(ConnectionLossKind.RetireFrame, loss.Kind);
+                Assert.Equal(receipt, loss.ReceiptTimestamp);
+                Assert.True(h.StopWithin().Joined);
+                Assert.Empty(h.Dispatched);
+            }
+        }
+
+        [Fact]
+        public void Reader_ReportsTransportLost_ForAnOverBoundOrUndecodableFrame()
+        {
+            using (var h = new Harness())
+            {
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, new byte[] { 0x01, 0x02 });
+                Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(ConnectionLossKind.TransportLost, Assert.Single(h.Losses).Kind);
+                Assert.True(h.StopWithin().Joined);
+                Assert.Empty(h.Dispatched);
+            }
+            using (var h = new Harness())
+            {
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.OverBound, null);
+                Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(ConnectionLossKind.TransportLost, Assert.Single(h.Losses).Kind);
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Reader_TreatsExpiredReadsAsSilence_AndKeepsReading()
+        {
+            using (var h = new Harness())
+            {
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Expired, null);
+                h.Transport.QueueRead(TransportStatus.Expired, null);
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.Transport.AwaitWrites(1));
+                Assert.Equal(AnsweredR1, h.Transport.Written[0]);
+                Assert.Empty(h.Losses);
+                Assert.True(h.Transport.ReadCalls >= 3);
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Writer_ReportsWriteFailed_WhenAnAnswerCannotBeWritten()
+        {
+            using (var h = new Harness())
+            {
+                h.Transport.QueueWriteAnswer(TransportStatus.Disconnected);
+                h.DispatchGate.Reset();
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
+                h.Clock.Advance(TimeSpan.FromSeconds(2));
+                long failure = h.Clock.GetTimestamp();
+                h.DispatchGate.Set();
+                Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
+                ConnectionLoss loss = Assert.Single(h.Losses);
+                Assert.Equal(ConnectionLossKind.WriteFailed, loss.Kind);
+                Assert.Equal(failure, loss.ReceiptTimestamp);
+                Assert.NotEqual(h.Dispatched[0].Receipt, loss.ReceiptTimestamp);
+                TransportStatus recorded;
+                Assert.True(h.Requests.TryReadWrite("r1", out recorded));
+                Assert.Equal(TransportStatus.Disconnected, recorded);
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Reader_ReportsTransportLost_WhenATransportReadThrows()
+        {
+            using (var h = new Harness())
+            {
+                h.Start();
+                h.Transport.ThrowNextRead = true;
+                h.Clock.Advance(TimeSpan.FromSeconds(1));
+                long thrownAt = h.Clock.GetTimestamp();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
+                ConnectionLoss loss = Assert.Single(h.Losses);
+                Assert.Equal(ConnectionLossKind.TransportLost, loss.Kind);
+                Assert.Equal(thrownAt, loss.ReceiptTimestamp);
+                Assert.Empty(h.Dispatched);
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Writer_ReportsWriteFailed_WhenATransportWriteThrows()
+        {
+            using (var h = new Harness())
+            {
+                h.Transport.ThrowNextWrite = true;
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.LossSeen.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(ConnectionLossKind.WriteFailed, Assert.Single(h.Losses).Kind);
+                TransportStatus recorded;
+                Assert.True(h.Requests.TryReadWrite("r1", out recorded));
+                Assert.Equal(TransportStatus.Disconnected, recorded);
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Writer_WritesATimeoutAnswerWhileTheDispatchIsBlocked_AndTheLateDispatchAnswerIsAlreadyAnswered()
+        {
+            var held = new ManualResetEventSlim(false);
+            var release = new ManualResetEventSlim(false);
+            int armed = 0;
+            Action writerIdle = () =>
+            {
+                if (Interlocked.Exchange(ref armed, 0) == 0) return;
+                held.Set();
+                release.Wait(ScriptedTransport.Watchdog);
+            };
+            using (var h = new Harness(thread => thread.Start(), writerIdle))
+            {
+                h.DispatchGate.Reset();
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
+                Volatile.Write(ref armed, 1);
+                h.Subject.NotifyReplyQueued();
+                Assert.True(held.Wait(ScriptedTransport.Watchdog));
+                var timedOut = new ChannelReply(ChannelReplyStatus.Answered, "r1", ImmutableArray.Create<byte>(0x7E));
+                var timeoutCut = new MonotonicCut(h.Clock.GetTimestamp(), TimeSpan.FromSeconds(3));
+                Assert.Equal(AnswerAdmission.First, h.Requests.TryAnswerFirst("r1", timedOut, timeoutCut));
+                Assert.Empty(h.Transport.Written);
+                release.Set();
+                h.Subject.NotifyReplyQueued();
+                Assert.True(h.Transport.AwaitWrites(1));
+                Assert.Equal(TimedOutR1, h.Transport.Written[0]);
+                Assert.Equal(TimeSpan.FromSeconds(3), h.Transport.WriteCuts[0].Bound);
+                Assert.False(h.DispatchReturned.IsSet);
+                h.Transport.QueueRead(TransportStatus.Done, Request('2'));
+                Assert.True(h.Transport.AwaitWrites(2));
+                Assert.Equal(RefusedR2, h.Transport.Written[1]);
+                Assert.Single(h.Dispatched);
+                h.DispatchGate.Set();
+                Assert.True(h.DispatchReturned.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(AnswerAdmission.AlreadyAnswered, h.Answers[0]);
+                h.DispatchReturned.Reset();
+                h.Transport.QueueRead(TransportStatus.Done, Request('3'));
+                Assert.True(h.Transport.AwaitWrites(3));
+                Assert.Equal(AnsweredR3, h.Transport.Written[2]);
+                Assert.Equal(2, h.Dispatched.Count);
+                Assert.Equal("r3", h.Dispatched[1].Frame.RequestId);
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Writer_IsWokenByAReplyQueuedBetweenItsEmptyLookAndItsWait_WhileTheDispatchIsHeld()
+        {
+            var idleOnce = new ManualResetEventSlim(false);
+            Harness h = null;
+            int armed = 0;
+            int fired = 0;
+            AnswerAdmission raced = AnswerAdmission.NoOutstanding;
+            Action writerIdle = () =>
+            {
+                if (Volatile.Read(ref armed) == 0 || Interlocked.Exchange(ref fired, 1) != 0) return;
+                var answer = new ChannelReply(ChannelReplyStatus.Answered, "r1", ImmutableArray.Create<byte>(0x7E));
+                raced = h.Requests.TryAnswerFirst("r1", answer, new MonotonicCut(h.Clock.GetTimestamp(), TimeSpan.FromSeconds(3)));
+                h.Subject.NotifyReplyQueued();
+                idleOnce.Set();
+            };
+            using (h = new Harness(thread => thread.Start(), writerIdle))
+            {
+                h.DispatchGate.Reset();
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
+                Volatile.Write(ref armed, 1);
+                h.Subject.NotifyReplyQueued();
+                Assert.True(idleOnce.Wait(ScriptedTransport.Watchdog));
+                Assert.Equal(AnswerAdmission.First, raced);
+                Assert.True(h.Transport.AwaitWrites(1));
+                Assert.Equal(TimedOutR1, h.Transport.Written[0]);
+                Assert.False(h.DispatchReturned.IsSet);
+                h.DispatchGate.Set();
+                Assert.True(h.DispatchReturned.Wait(ScriptedTransport.Watchdog));
+                h.DispatchReturned.Reset();
+                h.Transport.QueueRead(TransportStatus.Done, Request('2'));
+                Assert.True(h.Transport.AwaitWrites(2));
+                Assert.Equal(AnsweredR2, h.Transport.Written[1]);
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        [Fact]
+        public void Start_FailsWithoutAnyRead_WhenAnActivityCannotStart_AndStopJoinsTheStartedOnes()
+        {
+            using (var h = new Harness(thread =>
+            {
+                if (thread.Name.EndsWith("writer", StringComparison.Ordinal)) throw new InvalidOperationException("injected writer start failure");
+                thread.Start();
+            }))
+            {
+                Assert.Equal(ConnectionStart.Failed, h.Start());
+                Assert.Equal(ConnectionStart.Failed, h.Start());
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                ConnectionStop stop = h.StopWithin();
+                Assert.True(stop.Joined);
+                Assert.Equal(0, h.Transport.ReadCalls);
+                Assert.Equal(1, h.Transport.PendingReads);
+                Assert.Empty(h.Dispatched);
+                Assert.Equal(ConnectionStart.Stopped, h.Start());
+            }
+        }
+
+        [Fact]
+        public void Stop_RacingPendingSetup_ReportsSetup_AndLateSetupNeverAdmits()
+        {
+            var starterEntered = new ManualResetEventSlim(false);
+            var starterGate = new ManualResetEventSlim(false);
+            using (var h = new Harness(thread =>
+            {
+                if (thread.Name.EndsWith("writer", StringComparison.Ordinal))
+                {
+                    starterEntered.Set();
+                    starterGate.Wait(ScriptedTransport.Watchdog);
+                }
+                thread.Start();
+            }))
+            {
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                ConnectionStart started = ConnectionStart.Started;
+                var starter = new Thread(() => started = h.Start()) { IsBackground = true };
+                starter.Start();
+                try
+                {
+                    Assert.True(starterEntered.Wait(ScriptedTransport.Watchdog));
+                    ConnectionStop early = h.Subject.Stop(h.Lapsed(), CancellationToken.None);
+                    Assert.False(early.Joined);
+                    Assert.Equal(ConnectionActivity.Setup, early.Acting);
+                }
+                finally
+                {
+                    starterGate.Set();
+                    Assert.True(starter.Join(ScriptedTransport.Watchdog));
+                }
+                Assert.Equal(ConnectionStart.Stopped, started);
+                Assert.True(h.StopWithin().Joined);
+                Assert.Equal(0, h.Transport.ReadCalls);
+                Assert.Empty(h.Dispatched);
+            }
+        }
+
+        [Fact]
+        public void Stop_ReportsABlockedDispatchAfterNotifyingCancellation_ThenJoinsOnceItReturns()
+        {
+            using (var h = new Harness())
+            {
+                h.DispatchGate.Reset();
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
+                Assert.True(h.Transport.AwaitReadCalls(2));
+                ConnectionStop early = h.Subject.Stop(h.Lapsed(), CancellationToken.None);
+                Assert.True(h.Transport.CancellationNotified.IsSet);
+                Assert.Equal(1, h.Transport.CloseCalls);
+                early = h.StopUntil(ConnectionActivity.Dispatch);
+                Assert.False(early.Joined);
+                Assert.Equal(ConnectionActivity.Dispatch, early.Acting);
+                Assert.False(ScriptedTransport.IsDisposed(h.Transport.LastToken));
+                h.DispatchGate.Set();
+                Assert.True(h.StopWithin().Joined);
+                Assert.True(ScriptedTransport.IsDisposed(h.Transport.LastToken));
+                Assert.Empty(h.Losses);
+            }
+        }
+
+        [Fact]
+        public void Stop_KeepsTheSourceUntilTransportCloseAnswersClosed()
+        {
+            using (var h = new Harness())
+            {
+                h.Transport.CloseDefault = TransportCloseStatus.Acting;
+                h.Start();
+                Assert.True(h.Transport.AwaitReadCalls(1));
+                ConnectionStop stop = h.StopUntil(ConnectionActivity.Transport);
+                Assert.False(stop.Joined);
+                Assert.Equal(ConnectionActivity.Transport, stop.Acting);
+                Assert.False(ScriptedTransport.IsDisposed(h.Transport.LastToken));
+                h.Transport.CloseDefault = TransportCloseStatus.Closed;
+                Assert.True(h.StopWithin().Joined);
+                Assert.True(ScriptedTransport.IsDisposed(h.Transport.LastToken));
+                Assert.DoesNotContain(true, h.Transport.TokenDisposedAtClose);
+            }
+        }
+
+        [Fact]
+        public void Stop_ConcurrentCallsBothJoin_AndTheSourceOutlivesEveryClose()
+        {
+            using (var h = new Harness())
+            {
+                h.Start();
+                Assert.True(h.Transport.AwaitReadCalls(1));
+                h.Transport.CloseGate.Reset();
+                ConnectionStop first = null, second = null;
+                var a = new Thread(() => first = h.StopWithin()) { IsBackground = true };
+                var b = new Thread(() => second = h.StopWithin()) { IsBackground = true };
+                a.Start();
+                b.Start();
+                try
+                {
+                    Stopwatch waited = Stopwatch.StartNew();
+                    while (h.Transport.CloseCalls < 2 && waited.Elapsed < ScriptedTransport.Watchdog) Thread.Sleep(5);
+                    Assert.Equal(2, h.Transport.CloseCalls);
+                    Assert.False(ScriptedTransport.IsDisposed(h.Transport.LastToken));
+                }
+                finally
+                {
+                    h.Transport.CloseGate.Set();
+                    Assert.True(a.Join(ScriptedTransport.Watchdog));
+                    Assert.True(b.Join(ScriptedTransport.Watchdog));
+                }
+                Assert.True(first.Joined);
+                Assert.True(second.Joined);
+                Assert.Equal(new[] { false, false }, h.Transport.TokenDisposedAtClose);
+                Assert.True(ScriptedTransport.IsDisposed(h.Transport.LastToken));
+            }
+        }
+
+        [Fact]
+        public void Stop_FromInsideOnRequest_ReportsItsOwnDispatchWithoutWaitingForIt()
+        {
+            using (var h = new Harness())
+            {
+                ConnectionStop inner = null;
+                TimeSpan innerTook = TimeSpan.Zero;
+                h.OnDispatch = frame =>
+                {
+                    Stopwatch took = Stopwatch.StartNew();
+                    inner = h.StopWithin();
+                    innerTook = took.Elapsed;
+                };
+                h.Start();
+                h.Transport.QueueRead(TransportStatus.Done, Request('1'));
+                Assert.True(h.DispatchReturned.Wait(ScriptedTransport.Watchdog));
+                Assert.False(inner.Joined);
+                Assert.Equal(ConnectionActivity.Dispatch, inner.Acting);
+                Assert.True(innerTook < TimeSpan.FromSeconds(10));
+                Assert.True(h.StopWithin().Joined);
+            }
+        }
+
+        private sealed class Dispatched
+        {
+            internal Dispatched(ChannelFrame frame, long receipt)
+            {
+                Frame = frame;
+                Receipt = receipt;
+            }
+
+            internal readonly ChannelFrame Frame;
+            internal readonly long Receipt;
+        }
+
+        // [Constraint] One connection over the scripted transport. Its onRequest plays the server's answer: one reply
+        //   (payload 5A) through OutstandingRequests with a cut stamped from the receipt and ExchangeBudget, after the
+        //   dispatch gate opens, then NotifyReplyQueued when that answer was First, as the server's Constraint says.
+        //   Dispose releases every hold and stops within the watchdog without throwing, so a primary failure is never
+        //   masked; each case asserts its own join.
+        private sealed class Harness : IDisposable
+        {
+            internal static readonly TimeSpan ExchangeBudget = TimeSpan.FromSeconds(7);
+            private readonly object _gate = new object();
+            private readonly List<Dispatched> _dispatched = new List<Dispatched>();
+            private readonly List<ConnectionLoss> _losses = new List<ConnectionLoss>();
+            private readonly List<AnswerAdmission> _answers = new List<AnswerAdmission>();
+            internal readonly ScriptedTransport Transport = new ScriptedTransport();
+            internal readonly OutstandingRequests Requests = new OutstandingRequests();
+            internal readonly FakeTimeProvider Clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 25, 21, 0, 0, TimeSpan.Zero));
+            internal readonly RunnerConnection Subject;
+            internal readonly ManualResetEventSlim DispatchGate = new ManualResetEventSlim(true);
+            internal readonly ManualResetEventSlim DispatchEntered = new ManualResetEventSlim(false);
+            internal readonly ManualResetEventSlim DispatchReturned = new ManualResetEventSlim(false);
+            internal readonly ManualResetEventSlim LossSeen = new ManualResetEventSlim(false);
+            internal Action<ChannelFrame> OnDispatch;
+
+            internal Harness()
+            {
+                Subject = new RunnerConnection(Transport, Requests, 4096, Clock);
+            }
+
+            internal Harness(Action<Thread> startActivity, Action writerIdle = null)
+            {
+                Subject = new RunnerConnection(Transport, Requests, 4096, Clock, startActivity, writerIdle);
+            }
+
+            internal ConnectionStart Start()
+            {
+                return Subject.Start(OnRequest, OnLoss);
+            }
+
+            internal MonotonicCut Lapsed()
+            {
+                return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.Zero);
+            }
+
+            // [Constraint] A Stop whose cut never lapses on the unmoved clock, bounded by the watchdog token instead.
+            internal ConnectionStop StopWithin()
+            {
+                using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
+                {
+                    return Subject.Stop(new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromHours(1)), watchdog.Token);
+                }
+            }
+
+            // [Constraint] Repeats a lapsed-cut Stop until it names acting (activities that are still ending are named
+            //   first), bounded by the watchdog.
+            internal ConnectionStop StopUntil(ConnectionActivity acting)
+            {
+                ConnectionStop stop = Subject.Stop(Lapsed(), CancellationToken.None);
+                Stopwatch waited = Stopwatch.StartNew();
+                while (stop.Acting != acting && !stop.Joined && waited.Elapsed < ScriptedTransport.Watchdog)
+                {
+                    Thread.Sleep(10);
+                    stop = Subject.Stop(Lapsed(), CancellationToken.None);
+                }
+                return stop;
+            }
+
+            internal bool AwaitRecorded(string requestId)
+            {
+                Stopwatch waited = Stopwatch.StartNew();
+                TransportStatus outcome;
+                while (waited.Elapsed < ScriptedTransport.Watchdog)
+                {
+                    if (Requests.TryReadWrite(requestId, out outcome)) return outcome == TransportStatus.Done;
+                    Thread.Sleep(5);
+                }
+                return false;
+            }
+
+            internal List<Dispatched> Dispatched { get { lock (_gate) return new List<Dispatched>(_dispatched); } }
+
+            internal List<ConnectionLoss> Losses { get { lock (_gate) return new List<ConnectionLoss>(_losses); } }
+
+            internal List<AnswerAdmission> Answers { get { lock (_gate) return new List<AnswerAdmission>(_answers); } }
+
+            private void OnRequest(ChannelFrame frame, long receipt)
+            {
+                lock (_gate) _dispatched.Add(new Dispatched(frame, receipt));
+                DispatchEntered.Set();
+                try
+                {
+                    DispatchGate.Wait(ScriptedTransport.Watchdog);
+                    if (OnDispatch != null)
+                    {
+                        OnDispatch(frame);
+                        return;
+                    }
+                    var reply = new ChannelReply(ChannelReplyStatus.Answered, frame.RequestId, ImmutableArray.Create<byte>(0x5A));
+                    AnswerAdmission answered = Requests.TryAnswerFirst(frame.RequestId, reply, new MonotonicCut(receipt, ExchangeBudget));
+                    if (answered == AnswerAdmission.First) Subject.NotifyReplyQueued();
+                    lock (_gate) _answers.Add(answered);
+                }
+                finally
+                {
+                    DispatchReturned.Set();
+                }
+            }
+
+            private void OnLoss(ConnectionLoss loss)
+            {
+                lock (_gate) _losses.Add(loss);
+                LossSeen.Set();
+            }
+
+            public void Dispose()
+            {
+                DispatchGate.Set();
+                Transport.ReleaseAll();
+                StopWithin();
+            }
+        }
+    }
+}

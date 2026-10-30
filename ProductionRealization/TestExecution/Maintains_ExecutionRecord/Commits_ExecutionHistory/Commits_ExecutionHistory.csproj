@@ -12,6 +12,7 @@
     <ProjectReference Include="..\Decides_CommandTransitions\Decides_CommandTransitions.csproj" />
     <ProjectReference Include="..\Decides_ContinuationAndExecutionOutcome\Decides_ContinuationAndExecutionOutcome.csproj" />
     <ProjectReference Include="..\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\..\TestExecutionEvidence\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>
