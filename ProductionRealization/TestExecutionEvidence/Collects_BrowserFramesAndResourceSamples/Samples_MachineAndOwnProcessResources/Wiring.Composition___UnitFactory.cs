@@ -6,8 +6,8 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submit
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
-    //◆ used only by Collects_BrowserFramesAndResourceSamples's box composition (boundary guard MEGA003);
-    //◆  each call builds new instances and forwards no operation.
+    //◆ used only by Collects_BrowserFramesAndResourceSamples's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static ISeriesControl Create(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time)

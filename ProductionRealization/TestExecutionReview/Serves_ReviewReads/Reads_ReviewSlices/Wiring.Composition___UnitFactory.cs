@@ -7,8 +7,8 @@ using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
-    //◆ used only by Serves_ReviewReads's box composition (boundary guard MEGA003); each call builds new
-    //◆  instances and forwards no operation.
+    //◆ used only by Serves_ReviewReads's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static IReviewRead Create(IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication,

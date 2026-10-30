@@ -6,8 +6,8 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles.Derives_ReviewFound
 
 namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
-    //◆ used only by Publishes_SealedReviewBundles's box composition (boundary guard MEGA003); each call
-    //◆  builds new instances and forwards no operation.
+    //◆ used only by Publishes_SealedReviewBundles's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static void Create(IEvidenceRead evidence, IProjectionRules projection, string publicationRoot,

@@ -8,8 +8,8 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    //◆ used only by Encodes_EvidenceVideos's box composition (boundary guard MEGA003); each call builds new
-    //◆  instances and forwards no operation.
+    //◆ used only by Encodes_EvidenceVideos's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         //◆ the encoding attempt with its Media Foundation encoder Mechanism, offered as the box's video

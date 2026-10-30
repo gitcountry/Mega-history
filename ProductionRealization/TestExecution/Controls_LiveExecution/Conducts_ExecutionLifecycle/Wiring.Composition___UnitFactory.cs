@@ -12,8 +12,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    //◆ used only by Controls_LiveExecution's box composition (boundary guard MEGA003); each call builds new
-    //◆  instances and forwards no operation.
+    //◆ used only by Controls_LiveExecution's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static IRunControl Create(ILineExecution lines, IExecutionAuthority authority, IExecutionActivation activation, IExecutionHistoryRecord history, IExecutionRead read, IPolicyResolutionRead policy, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, ILiveHandoff handoff, IWorkKick kick, IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation, string holder, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget)

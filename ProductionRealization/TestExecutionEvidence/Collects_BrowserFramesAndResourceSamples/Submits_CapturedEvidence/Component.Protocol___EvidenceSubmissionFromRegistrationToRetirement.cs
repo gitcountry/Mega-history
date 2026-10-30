@@ -410,7 +410,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        //◆ the in-run registration and gap progress of QueueSamples (its Protocol Constraint): under the
+        //◆ the in-run registration and gap progress of QueueSamples (its Protocol specification): under the
         //◆  scope's live grant and the call's one cut; an authority loss ends it, and failed or unknown outcomes stay
         //◆  bounded owed work for the next course and for Flush. A definitively refused registration is not attempted
         //◆  again in-run.

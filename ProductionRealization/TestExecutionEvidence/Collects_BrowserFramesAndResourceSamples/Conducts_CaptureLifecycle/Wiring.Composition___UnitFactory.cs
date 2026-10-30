@@ -11,8 +11,8 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submit
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ used only by Collects_BrowserFramesAndResourceSamples's box composition (boundary guard MEGA003);
-    //◆  each call builds new instances and forwards no operation.
+    //◆ used only by Collects_BrowserFramesAndResourceSamples's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static ICaptureControl Create(IFrameProtection protection, IFrameSink sink, IWindowFrames windows, IWindowRules rules, IEvidenceSubmission submission, ISeriesControl series, IFrameStreamControl frames, IInvocationRead invocations, IAuthorityRead authority, string temporaryRoot, TimeProvider time)

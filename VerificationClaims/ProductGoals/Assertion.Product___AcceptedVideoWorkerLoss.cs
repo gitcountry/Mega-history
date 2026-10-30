@@ -25,7 +25,7 @@ namespace Mega.Tests.ProductGoals
         private const int ReadBoundMs = 180000;
 
         //◆ The evidence view's own disclosed --max-bytes ceiling (OfflineReviewEntry's evidence
-        //◆  Constraint): a published output longer than this needs more than one read, which this case refuses
+        //◆  specification): a published output longer than this needs more than one read, which this case refuses
         //◆  rather than exporting a prefix whose digest the entry would not check.
         private const long MaxEvidenceBytes = 23592960;
 
@@ -73,14 +73,14 @@ namespace Mega.Tests.ProductGoals
         //◆ The three timeline lines establish automation preservation only. They do NOT establish that
         //◆  the dead EncodingAttempt A is preserved verbatim or that no deferral was fabricated to close it: the rows
         //◆  rendering carries no AttemptId or predecessor, so no public view can witness those. That promise is not
-        //◆  waived; it stays at its owner (the JobRules.Progress opening Constraint) and is asserted over closed values
-        //◆  by Decides_VideoJobTransitionsUnitTest's
+        //◆  waived; it stays at its owner (the JobRules.Progress opening specification) and is asserted over closed
+        //◆  values by Decides_VideoJobTransitionsUnitTest's
         //◆  Progress_ALaterOpening_FindsItsStatedPredecessorUnclosed_AndRefusesChangedForAnyOtherPredecessor case
         //◆  with its sibling deferral and closure cases. That controlled transition scope carries its own run; this
         //◆  live-interruption Fact claims none of it and is not evidence for it.
         //◆ Proof limits: this establishes interruption after a durable attempt-open at a held payload
         //◆  read. It does not establish an actively executing codec or frame write (the payload read precedes the
-        //◆  decode, MediaFoundationEncoder's frame Constraint), nor a concurrently live peer execution; both remain
+        //◆  decode, MediaFoundationEncoder's frame specification), nor a concurrently live peer execution; both remain
         //◆  owed. Independent consumer playback or export is NOT established here, by the digest export either; it
         //◆  stays owned by the portable review/decoder course (ReviewTimelineProductTest.
         //◆  OfflineReview_ReadsCopiedQualifiedArtifactsAndWholeSeries_WithoutSourceRecords_AndReloadsFromStage)

@@ -1,4 +1,5 @@
 //◆ Exact owned processes: launch, adopt, intervene and retire by pinned identity only.
+//◆  In comments elsewhere, B1 names this box, Controls_OwnedProcesses.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

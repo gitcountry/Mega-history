@@ -45,7 +45,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //◆ Containment course (a): the root is launched into the scope's own B1 OwnedJob (no breakaway, a
     //◆  member before it runs, never uncontained), so once a launch was submitted ReadMembership answers Contained and
     //◆  B1's Retire of the scope is the whole browser's end under the supported launch profile (limit at the
-    //◆  Protocol's coverage Constraint). Open's members are only the B1-launched root. The browser's children are
+    //◆  Protocol's coverage specification). Open's members are only the B1-launched root. The browser's children are
     //◆  pinned only by B1, through ObserveContainedMembers on a held task started after each Open and each completed
     //◆  Navigate, as the scope's exact members for its samplers and retirement; they are never this provider's
     //◆  session members, so a child's routine exit (a renderer swap, a page close) is not a boundary loss here.

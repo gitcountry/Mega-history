@@ -6,8 +6,8 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    //◆ used only by Collects_BrowserFramesAndResourceSamples's box composition (boundary guard MEGA003);
-    //◆  each call builds new instances and forwards no operation.
+    //◆ used only by Collects_BrowserFramesAndResourceSamples's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         //◆ one protected frame buffer, over one pool and its temporary store, serves as protection, the

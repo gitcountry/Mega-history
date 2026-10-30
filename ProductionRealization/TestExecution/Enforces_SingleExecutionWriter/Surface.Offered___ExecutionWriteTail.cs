@@ -5,10 +5,10 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter
 {
     public interface IExecutionWriteTail
     {
-        //◆ BeginWriteTail [REQ-034]: Admit one owned Adapter operation only when the presented grant equals
+        //◆ BeginWriteTail [REQ-034]: Admit one owned Mechanism operation only when the presented grant equals
         //◆  this process's current grant for that execution in every field (binding, holder, epoch, fence and purpose);
         //◆  a copied grant with any field changed, including a Live grant relabelled Recovery, is Stale; registered
-        //◆  until the Adapter disposes the tail after joining its native completion; refuse once release has closed
+        //◆  until the Mechanism disposes the tail after joining its native completion; refuse once release has closed
         //◆  admission. The tail is returned through `tail` only when the status is Admitted.
         //◆ The admission checks no writer generation: no authority operation ever installs one. Content
         //◆  fences belong to the record owners: Maintains_ExecutionRecord closes command recording, and

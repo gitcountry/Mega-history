@@ -30,7 +30,7 @@ $build=Join-Path $source $BuildName
 if(-not(Test-Path -LiteralPath (Join-Path $build 'provenance.json') -PathType Leaf)){throw 'verified build provenance absent'}
 $tool=Join-Path $PSScriptRoot 'Invoke-JenkinsEvidence.ps1'
 if(-not(Test-Path -LiteralPath $tool -PathType Leaf)){throw 'adopted data-only evidence tool absent'}
-$oracle=Join-Path $source 'VerificationClaims\ProductGoals\Assertion.Product___JenkinsRehearsal.cs'
+$oracle=Join-Path $source 'VerificationClaims\ProductGoals\Assertion.Product___JenkinsCourse.cs'
 $workspacePath=[IO.Path]::GetFullPath($Workspace).TrimEnd('\')
 $expectedWorkspace=Join-Path (Join-Path $owned 'workspaces') $RunId
 if(-not [string]::Equals($workspacePath,$expectedWorkspace,[StringComparison]::OrdinalIgnoreCase)){throw 'Jenkins must expand the per-run custom workspace exactly; foreign or reused workspace refused'}
