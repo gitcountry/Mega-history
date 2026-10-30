@@ -18,6 +18,10 @@ namespace Mega.Tests.CooperationGuarantees
     //   Observation/settings values are disclosed fixture Data; no browser, native-clock or kernel-stall claim.
     internal sealed class WriterHandoffParticipants
     {
+        // [Constraint] Closed TEST corpus: no commands, one accepted normal-end and one refused stale probe.
+        //   Every fresh ER composition uses this same explicit finite profile, never a shipping default.
+        private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
+            1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
         private readonly bool _failAfterReady = false;
         private readonly object _journalGate = new object();
         private readonly List<string> _journal = new List<string>();
@@ -33,11 +37,11 @@ namespace Mega.Tests.CooperationGuarantees
         internal HeldHistoryWriteTail Barrier { get; private set; }
         internal LifecycleRequest OriginalRequest { get; private set; }
         internal ActivateResult Activation { get; private set; }
-        internal ExecutionSnapshot HeldRead { get; private set; }
-        internal ExecutionSnapshot AfterOldWrite { get; private set; }
-        internal ExecutionSnapshot BeforeClosure { get; private set; }
-        internal ExecutionSnapshot AfterClosure { get; private set; }
-        internal ExecutionSnapshot AfterStaleProbe { get; private set; }
+        internal HandoffHistoryObservation HeldRead { get; private set; }
+        internal HandoffHistoryObservation AfterOldWrite { get; private set; }
+        internal HandoffHistoryObservation BeforeClosure { get; private set; }
+        internal HandoffHistoryObservation AfterClosure { get; private set; }
+        internal HandoffHistoryObservation AfterStaleProbe { get; private set; }
         internal LifecycleAnswer OldWrite { get; private set; }
         internal LifecycleAnswer StaleProbe { get; private set; }
         internal CloseRecordingAnswer NewClosure { get; private set; }
@@ -96,18 +100,18 @@ namespace Mega.Tests.CooperationGuarantees
             Directory.CreateDirectory(_storage.Identity);
             _a = new Lease { Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(_storage, TimeProvider.System)), Holder = "writer-a-" + identity, Purpose = GrantPurpose.Live };
             Barrier = new HeldHistoryWriteTail(_a.Writer.WriteTail);
-            _recordA = ExecutionRecordBox.Create(new ExecutionRecordOptions(_storage, TimeProvider.System), Barrier);
+            _recordA = ComposeRecord(Barrier);
             string invocation = "writer-handoff-" + identity;
             Binding = _recordA.Activation.BindInvocation(invocation);
             AcquireResult first = Acquire(_a, 10);
             Require(first.Status == AcquireStatus.Acquired && _a.Grant != null, "WriterHandoff original live acquisition failed");
             Activation = _recordA.Activation.Activate(new ActivateRequest(_a.Grant, invocation, new ExternalReferences("writer-run", "held-history", identity), new LifecycleSettings(TimeSpan.FromMinutes(1), false, 4, false), new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None), new DeadlineCoordinates(10, _domain, TimeSpan.FromMinutes(1)), At(10), Cut(10)), CancellationToken.None);
             Require(Activation != null && Activation.Status == ActivateStatus.Accepted, "WriterHandoff real activation was not accepted");
-            ExecutionSnapshot warm = Read(_a.Writer);
-            Require(warm.Activation != null && warm.Activation.LiveEpoch == _a.Grant.Epoch && warm.Terminal == null && warm.RecordingClosure == null, "WriterHandoff activation warmup did not establish the intended state");
+            HandoffHistoryObservation warm = Read(_a.Writer);
+            Require(warm.Summary.Activation != null && warm.Summary.Activation.LiveEpoch == _a.Grant.Epoch && warm.Summary.Terminal == null && warm.Summary.RecordingClosure == null, "WriterHandoff activation warmup did not establish the intended state");
             Save("activation", Describe(warm));
             _b = new Lease { Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(_storage, TimeProvider.System)), Holder = "writer-b-" + identity, Purpose = GrantPurpose.Recovery };
-            _recordB = ExecutionRecordBox.Create(new ExecutionRecordOptions(_storage, TimeProvider.System), _b.Writer.WriteTail);
+            _recordB = ComposeRecord(_b.Writer.WriteTail);
         }
 
         internal void ObserveHeldWriteAndDrain()
@@ -161,7 +165,7 @@ namespace Mega.Tests.CooperationGuarantees
             Require(_b.Grant != null, "WriterHandoff replacement acquisition did not return a real grant");
             HealthyAuthority = _b.Writer.Read.ReadAuthority(new ReadAuthorityRequest(Binding, _b.Grant, Cut(5)), CancellationToken.None);
             BeforeClosure = Read(_b.Writer);
-            Require(BeforeClosure.RecordingClosure == null, "WriterHandoff closure already existed before healthy replacement write");
+            Require(BeforeClosure.Summary.RecordingClosure == null, "WriterHandoff closure already existed before healthy replacement write");
             NewClosure = _recordB.Recovery.CloseCommandRecording(new CloseRecordingRequest(_b.Grant, At(30), Cut(10)), CancellationToken.None);
             AfterClosure = Read(_b.Writer);
             Save("replacement-write", Describe(AfterClosure));
@@ -231,12 +235,38 @@ namespace Mega.Tests.CooperationGuarantees
             return failures;
         }
         private static void Attempt(List<Exception> failures, Action action) { try { action(); } catch (Exception failure) { failures.Add(failure); } }
-        private ExecutionSnapshot Read(SingleExecutionWriterOffer writer)
+        private ExecutionRecordOffer ComposeRecord(IExecutionWriteTail tail)
         {
-            ExecutionRecordOffer fresh = ExecutionRecordBox.Create(new ExecutionRecordOptions(_storage, TimeProvider.System), writer.WriteTail);
-            ReadExecutionResult result = fresh.Read.ReadExecution(new ReadExecutionRequest(Binding, 0, "", Cut(5)), CancellationToken.None);
-            Require(result != null && result.Status == ReadExecutionStatus.Found && result.Snapshot != null, "WriterHandoff fresh durable history read failed");
-            return result.Snapshot;
+            return ExecutionRecordBox.Create(new ExecutionRecordOptions(_storage, TimeProvider.System, _historyReadLimits,
+                8, 2, 2L * 1024 * 1024, 4L * 1024 * 1024, 4L * 1024 * 1024,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16), 8), tail);
+        }
+        private HandoffHistoryObservation Read(SingleExecutionWriterOffer writer)
+        {
+            ExecutionRecordOffer fresh = ComposeRecord(writer.WriteTail);
+            var observed = new HandoffHistoryObservation();
+            var cut = Cut(5);
+            ReadExecutionResult summary = BoundedCooperationReads.History(fresh.Read,
+                new ReadExecutionRequest(Binding, null, ExecutionReadSelection.ForSummary(),
+                    new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16), null, cut),
+                page => { observed.Pin = page.Pin; observed.Summary = page.Summary; });
+            Require(summary.Status == ReadExecutionStatus.Ready && observed.Summary != null, "WriterHandoff fresh durable summary unavailable");
+            long facts = 0;
+            ReadExecutionResult lifecycle = BoundedCooperationReads.History(fresh.Read,
+                new ReadExecutionRequest(Binding, new ExecutionReadExpectation(observed.Pin, 0, null),
+                    ExecutionReadSelection.ForLifecycle(null), new ExecutionReadPageBudget(1, 65536),
+                    new ExecutionReadWorkBudget(65536, 16), null, cut), page =>
+                    {
+                        Require(page.Lifecycle != null && !page.Lifecycle.Items.IsDefault, "WriterHandoff lifecycle knowledge missing");
+                        foreach (LifecycleFact fact in page.Lifecycle.Items)
+                        {
+                            Require(++facts <= 2, "WriterHandoff closed corpus acquired unexpected lifecycle facts");
+                            if (fact.Identity == "writer-normal-end") { observed.NormalEndCount++; observed.NormalEnd = fact; }
+                            if (fact.Identity == "writer-stale-delivery") observed.StaleDeliveryCount++;
+                        }
+                    });
+            Require(lifecycle.Status == ReadExecutionStatus.Ready && facts == observed.Summary.LifecycleCount, "WriterHandoff pinned lifecycle conversation incomplete");
+            return observed;
         }
         private bool CutLive() { return OriginalRequest == null || !OriginalRequest.Cut.Lapsed(TimeProvider.System.GetElapsedTime(OriginalRequest.Cut.EntryTimestamp)); }
         private ObservationTime At(long tick) { return new ObservationTime(_domain, true, tick, tick, Disposition.Unavailable, new DateTimeOffset(), new DateTimeOffset(), TimeShape.Point, TimeSpan.FromTicks(1)); }
@@ -257,13 +287,22 @@ namespace Mega.Tests.CooperationGuarantees
                 File.WriteAllLines(Path.Combine(Root, "journal.txt"), _journal, new UTF8Encoding(false));
             }
         }
-        private static string Describe(ExecutionSnapshot snapshot)
+        private static string Describe(HandoffHistoryObservation observed)
         {
-            var text = new StringBuilder("revision=" + snapshot.Revision + " live-epoch=" + snapshot.Activation.LiveEpoch + " binding=" + snapshot.Activation.Binding.ExecutionId + "/" + snapshot.Activation.Binding.ActivationId + " activation-digest=" + snapshot.Activation.MeaningDigest + "\n");
+            ExecutionSummary snapshot = observed.Summary;
+            var text = new StringBuilder("revision=" + observed.Pin.Revision + " live-epoch=" + snapshot.Activation.LiveEpoch + " binding=" + snapshot.Activation.Binding.ExecutionId + "/" + snapshot.Activation.Binding.ActivationId + " activation-digest=" + snapshot.Activation.MeaningDigest + "\n");
             if (snapshot.Terminal != null) text.AppendLine("terminal=" + snapshot.Terminal.Identity + " outcome=" + snapshot.Terminal.Outcome + " revision=" + snapshot.Terminal.Revision + " basis=" + snapshot.Terminal.Basis.Kind + "/" + snapshot.Terminal.Basis.FactId);
             if (snapshot.RecordingClosure != null) text.AppendLine("closure-revision=" + snapshot.RecordingClosure.Revision);
-            foreach (LifecycleFact fact in snapshot.Events) text.AppendLine("fact=" + fact.Identity + " kind=" + fact.Kind + " delivery=" + fact.Delivery + " revision=" + fact.Revision);
+            text.AppendLine("lifecycle-count=" + snapshot.LifecycleCount + " normal-end-count=" + observed.NormalEndCount + " stale-delivery-count=" + observed.StaleDeliveryCount);
+            if (observed.NormalEnd != null) text.AppendLine("normal-end=" + observed.NormalEnd.Identity + " kind=" + observed.NormalEnd.Kind + " delivery=" + observed.NormalEnd.Delivery + " revision=" + observed.NormalEnd.Revision);
             return text.ToString();
+        }
+        internal sealed class HandoffHistoryObservation
+        {
+            internal ExecutionHistoryPin Pin;
+            internal ExecutionSummary Summary;
+            internal LifecycleFact NormalEnd;
+            internal int NormalEndCount, StaleDeliveryCount;
         }
         private sealed class Lease
         {

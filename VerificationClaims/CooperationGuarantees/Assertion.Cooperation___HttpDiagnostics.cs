@@ -30,7 +30,8 @@ namespace Mega.Tests.CooperationGuarantees
                 p.Prepare();
                 p.Progress("prepare: returned");
                 Assert.Equal(RunActivationStatus.Activated, p.Activate().Status);
-                Assert.Equal(PublicationReadStatus.Absent, p.Publication.Read.ReadPublication(new ReadPublicationRequest(p.Binding, p.Cut()), CancellationToken.None).Status);
+                Assert.Equal(PublicationReadStatus.Absent, BoundedCooperationReads.Publication(p.Publication.Read,
+                    new ReadPublicationRequest(p.Binding, p.PublicationWork, null, p.Cut())).Status);
                 p.Progress("activation: returned; initial public publication read Absent");
                 Assert.Equal(LineStatus.Passed, p.Line("timeout", 1, CommandIntent.SetOperationTimeout, "", ImmutableArray<string>.Empty, BrowserReadSelection.None, TimeSpan.FromSeconds(60)).Status);
                 p.Progress("line: timeout returned Passed");
@@ -43,11 +44,24 @@ namespace Mega.Tests.CooperationGuarantees
                 p.Progress("line: wait-ready returned Passed");
                 Assert.Equal(LineStatus.Passed, p.Line("logout", 5, CommandIntent.EndSession, "Logout", ImmutableArray<string>.Empty, BrowserReadSelection.None).Status);
                 p.Progress("line: logout returned Passed");
-                ReadExecutionResult persisted = p.Record.Read.ReadExecution(new ReadExecutionRequest(p.Binding, 0, "", p.Cut()), CancellationToken.None);
-                Assert.Equal(ReadExecutionStatus.Found, persisted.Status);
-                List<ResultDiagnostic> original = Diagnostics(persisted.Snapshot.Commands);
+                // Keep only this case's diagnostic observations while streaming the five command rows at one pin.
+                // Missing observations/arrays retain their existing meaning; no whole-history mirror is constructed.
+                var original = new List<ResultDiagnostic>();
+                int commandCount = 0;
+                ReadExecutionResult persisted = BoundedCooperationReads.History(p.Record.Read,
+                    new ReadExecutionRequest(p.Binding, null, ExecutionReadSelection.ForCommands(),
+                        new ExecutionReadPageBudget(1, 4L * 1024 * 1024), new ExecutionReadWorkBudget(4L * 1024 * 1024, 16), null, p.Cut()), page =>
+                    {
+                        Assert.NotNull(page.Commands);
+                        Assert.False(page.Commands.Items.IsDefault);
+                        commandCount += page.Commands.Items.Length;
+                        Assert.True(commandCount <= 5, "HTTP case acquired an unsubmitted command");
+                        original.AddRange(Diagnostics(page.Commands.Items));
+                    });
+                Assert.Equal(ReadExecutionStatus.Ready, persisted.Status);
+                Assert.Equal(5, commandCount);
                 AssertFacts(original, p.Origin);
-                p.Progress("history: Found; initial diagnostic oracles passed");
+                p.Progress("history: Ready; initial diagnostic oracles passed");
                 Assert.Equal(TerminalOutcome.Succeeded, p.EndAndRelease().Outcome); // HTTP metadata elects nothing.
                 Assert.Contains(p.Kick.Kicked, binding => binding.ExecutionId == p.Binding.ExecutionId);
                 p.Progress("end-and-release: Succeeded; returned and live retired");
@@ -59,15 +73,36 @@ namespace Mega.Tests.CooperationGuarantees
                 p.Progress("dispatch: returned " + dispatched.Exit + "; last sweep pending=" + (dispatched.LastSweepPending.HasValue ? dispatched.LastSweepPending.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "unknown"));
                 Assert.Equal(DispatchExit.Idle, dispatched.Exit);
                 Assert.Equal<long?>(0L, dispatched.LastSweepPending);
-                FoundationAnswer published = p.Publication.Read.ReadFoundation(new ReadPublicationRequest(p.Binding, p.Cut()), CancellationToken.None);
+                FoundationAnswer published = BoundedCooperationReads.Foundation(p.Publication.Read,
+                    new ReadPublicationRequest(p.Binding, p.PublicationWork, null, p.Cut()));
                 Assert.Equal(PublicationReadStatus.Found, published.Status);
+                Assert.NotNull(published.Header);
+                Assert.NotNull(published.Header.Source);
                 p.Progress("publication: Found");
                 string copy = p.CopyPublication();
-                var reopened = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(copy, TimeProvider.System), p.Inventory.Read, p.Writer.WriteTail);
-                FoundationAnswer reloaded = reopened.Read.ReadFoundation(new ReadPublicationRequest(p.Binding, p.Cut()), CancellationToken.None);
+                var reopened = SealedReviewBundlesBox.Create(p.PublicationOptions(copy), p.Inventory.Read, p.Writer.WriteTail);
+                FoundationAnswer reloaded = BoundedCooperationReads.Foundation(reopened.Read,
+                    new ReadPublicationRequest(p.Binding, p.PublicationWork, null, p.Cut()));
                 Assert.Equal(PublicationReadStatus.Found, reloaded.Status);
-                Assert.Equal(published.Foundation.SourceManifestDigest, reloaded.Foundation.SourceManifestDigest);
-                List<ResultDiagnostic> copied = Diagnostics(ImmutableArray.CreateRange(reloaded.Foundation.Timeline.Where(item => item != null && item.Command != null).Select(item => item.Command)));
+                Assert.NotNull(reloaded.Header);
+                Assert.NotNull(reloaded.Header.Source);
+                Assert.Equal(published.Header.Source.ManifestDigest, reloaded.Header.Source.ManifestDigest);
+                Assert.Equal(published.Header.Counts.Timeline, reloaded.Header.Counts.Timeline);
+                Assert.True(reloaded.Header.Counts.Timeline.HasValue);
+                var copied = new List<ResultDiagnostic>();
+                long timelineCount = 0;
+                PublicationPageAnswer copiedRows = BoundedCooperationReads.PublicationTimeline(reopened.Read,
+                    new ReadPublicationPageRequest(p.Binding, reloaded.Header.Publication, PublishedReviewList.Timeline,
+                        0, p.PublicationPage, p.PublicationWork, null, p.Cut()), page =>
+                    {
+                        timelineCount = checked(timelineCount + page.Timeline.Length);
+                        Assert.True(timelineCount <= reloaded.Header.Counts.Timeline.Value);
+                        foreach (TimelineEntry entry in page.Timeline)
+                            if (entry != null && entry.Command != null)
+                                copied.AddRange(Diagnostics(ImmutableArray.Create(entry.Command)));
+                    });
+                Assert.Equal(PublicationPageStatus.Page, copiedRows.Status);
+                Assert.Equal(reloaded.Header.Counts.Timeline.Value, timelineCount);
                 AssertFacts(copied, p.Origin);
                 Assert.Equal(original.Count, copied.Count);
                 for (int at = 0; at < original.Count; at++)

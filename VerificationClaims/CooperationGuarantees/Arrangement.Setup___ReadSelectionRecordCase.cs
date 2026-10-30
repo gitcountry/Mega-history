@@ -8,6 +8,7 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.Tests.CooperationGuarantees
 {
@@ -34,6 +35,12 @@ namespace Mega.Tests.CooperationGuarantees
         internal AcquireResult Reconciled { get; private set; }
         internal IReadOnlyList<ReleaseResult> Releases { get { return _releases; } }
         internal bool Released { get; private set; }
+        // [Constraint] Closed TEST corpus: four short commands, or acquisition/release only. These exact objects
+        //   govern the actual ER/EI producers, independently of the controlled authority clock.
+        internal ExecutionReadAdmissionLimits HistoryReadLimits { get; } = new ExecutionReadAdmissionLimits(2,
+            1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
+        internal SourceReadAdmissionLimits InventoryReadLimits { get; } = new SourceReadAdmissionLimits(4,
+            16L * 1024 * 1024, 64L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
 
         internal MonotonicCut Cut(TimeSpan bound) { return new MonotonicCut(_time.GetTimestamp(), bound); }
 
@@ -44,7 +51,9 @@ namespace Mega.Tests.CooperationGuarantees
             var root = new StorageRoot(System.IO.Path.Combine(Path, "data"));
             Directory.CreateDirectory(root.Identity);
             Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(root, _time));
-            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(root, _time), Writer.WriteTail);
+            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(root, _time, HistoryReadLimits,
+                8, 2, 2L * 1024 * 1024, 4L * 1024 * 1024, 4L * 1024 * 1024,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16), 8), Writer.WriteTail);
             Binding = Record.Activation.BindInvocation(Invocation);
             File.WriteAllLines(System.IO.Path.Combine(Path, "record-binding.txt"), new[] { root.Identity, Binding.ExecutionId, Binding.ActivationId });
         }
