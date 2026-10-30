@@ -164,7 +164,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Mega.TestExecutionReview.Serves_ReviewReads.IFinalWait wait;
             try
             {
-                var options = RuntimeHostComposition.CreateReadOptions(deployment, new StorageRoot(deployment.DataRoot), time);
+                var options = RuntimeHostComposition.CreateReadOptions(Records(deployment, new StorageRoot(deployment.DataRoot), time), deployment.Resources, time);
                 output = RuntimeHostComposition.CreateOperatorOutput(options);
                 wait = RuntimeHostComposition.CreateFinalWait(options);
                 exit = RuntimeHostComposition.CreateOutputExit(output, time, deployment.RetirementBudget, Report);
@@ -177,23 +177,34 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return code;
         }
 
+        private static RecordOptions Records(RuntimeDeployment deployment, StorageRoot root, TimeProvider time)
+        {
+            return RuntimeHostComposition.CreateRecordOptions(deployment, root,
+                DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoScratchChild), time);
+        }
+
         private static ObligationsEntryOptions Obligations(RuntimeDeployment deployment, StorageRoot root, Guid context, TimeProvider time)
         {
-            RecordOptions records = RuntimeHostComposition.CreateRecordOptions(deployment, root, time);
+            RecordOptions records = Records(deployment, root, time);
             return new ObligationsEntryOptions(new OwnedProcessesOptions(time, deployment.RuntimeExecutable),
-                new HostMachineOptions(time, context), records, RuntimeHostComposition.CreateVideoOptions(deployment, records, time),
-                RuntimeHostComposition.CreateSettlementOptions(deployment, time), Frames(deployment, time));
+                new HostMachineOptions(time, context), records, RuntimeHostComposition.CreateVideoOptions(deployment, records,
+                    DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoExclusionChild), time),
+                RuntimeHostComposition.CreateSettlementOptions(deployment,
+                    DataRootLayout.Child(deployment.DataRoot, DataRootLayout.DispatchExclusionChild), time), Frames(deployment, time));
         }
 
         private static LiveHostOptions Live(RuntimeDeployment deployment, string endpoint, Guid context, TimeProvider time)
         {
             var launch = new BrowserLaunchTerms(deployment.BrowserExecutable,
                 DataRootLayout.Child(deployment.DataRoot, DataRootLayout.BrowserProfilesChild), deployment.ViewportWidth, deployment.ViewportHeight);
-            RecordOptions records = RuntimeHostComposition.CreateRecordOptions(deployment, new StorageRoot(deployment.DataRoot), time);
+            RecordOptions records = Records(deployment, new StorageRoot(deployment.DataRoot), time);
             return new LiveHostOptions(new OwnedProcessesOptions(time, deployment.RuntimeExecutable),
                 new HostMachineOptions(time, context), new EvidenceSettingsOptions(deployment.EvidenceSettings, time),
                 records, new BrowserSessionsOptions(launch, time), Frames(deployment, time),
-                RuntimeHostComposition.CreateVideoOptions(deployment, records, time), RuntimeHostComposition.CreateSettlementOptions(deployment, time),
+                RuntimeHostComposition.CreateVideoOptions(deployment, records,
+                    DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoExclusionChild), time),
+                RuntimeHostComposition.CreateSettlementOptions(deployment,
+                    DataRootLayout.Child(deployment.DataRoot, DataRootLayout.DispatchExclusionChild), time),
                 new LiveExecutionOptions(endpoint, time, deployment.Resources.ExecutionPages, deployment.Resources.ExecutionWork),
                 new ServerOptions(endpoint, deployment.MaxFrameBytes, deployment.ExchangeBudget, time));
         }

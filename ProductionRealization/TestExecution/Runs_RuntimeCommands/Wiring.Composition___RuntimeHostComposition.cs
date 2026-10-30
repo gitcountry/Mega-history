@@ -198,14 +198,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 : null;
         }
 
-        internal static RecordOptions CreateRecordOptions(RuntimeDeployment deployment, StorageRoot root, TimeProvider time)
+        internal static RecordOptions CreateRecordOptions(RuntimeDeployment deployment, StorageRoot root, string videoScratchRoot, TimeProvider time)
         {
             RuntimeResourceProfile resources = deployment.Resources;
             return new RecordOptions(new SingleExecutionWriterOptions(root, time),
                 new ExecutionRecordOptions(root, time, resources.Execution, resources.CommandCapacity,
                     resources.MaxUnsettledBindings, resources.MaxUnsettledBytes, resources.ReadScratchBytes,
                     resources.WriterScratchBytes, resources.ExecutionPages, resources.ExecutionWork, resources.CatalogWindowItems),
-                new EvidenceBytesOptions(DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoScratchChild), time),
+                new EvidenceBytesOptions(videoScratchRoot, time),
                 new EvidenceInventoryOptions(root, time, resources.Inventory),
                 new SealedReviewBundlesOptions(deployment.PublicationRoot, time, resources.Publication,
                     resources.InventoryPages, resources.InventoryWork, resources.Inventory.MaxStateBytesPerRead,
@@ -213,20 +213,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     resources.MaxTotalPublicationResidentBytes, resources.MaxTimelineRunRows));
         }
 
-        internal static EvidenceVideosOptions CreateVideoOptions(RuntimeDeployment deployment, RecordOptions records, TimeProvider time)
+        internal static EvidenceVideosOptions CreateVideoOptions(RuntimeDeployment deployment, RecordOptions records, string exclusionDirectory, TimeProvider time)
         {
             RuntimeResourceProfile resources = deployment.Resources;
-            return new EvidenceVideosOptions(DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoScratchChild),
-                DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoExclusionChild), time,
+            return new EvidenceVideosOptions(records.Qualification.AllowedCandidateRoot, exclusionDirectory, time,
                 resources.ExecutionPages, resources.ExecutionWork, resources.InventoryPages, resources.InventoryWork,
                 records.Execution.ReadLimits, records.Evidence.ReadLimits, resources.Encoder);
         }
 
-        internal static ExecutionObligationsOptions CreateSettlementOptions(RuntimeDeployment deployment, TimeProvider time)
+        internal static ExecutionObligationsOptions CreateSettlementOptions(RuntimeDeployment deployment, string exclusionDirectory, TimeProvider time)
         {
             RuntimeResourceProfile resources = deployment.Resources;
-            return new ExecutionObligationsOptions(new WorkerLaunchTerms(deployment.WorkerLaunchBudget),
-                DataRootLayout.Child(deployment.DataRoot, DataRootLayout.DispatchExclusionChild), time,
+            return new ExecutionObligationsOptions(new WorkerLaunchTerms(deployment.WorkerLaunchBudget), exclusionDirectory, time,
                 resources.ExecutionPages, resources.ExecutionWork, resources.InventoryPages, resources.InventoryWork,
                 resources.PublicationWork, resources.DispatchWindowItems, resources.ActiveBindingCapacity);
         }
@@ -234,16 +232,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         // [Constraint] Only Review/FinalWait call this method. Catalog's independent pool reuses ER's configured
         //   R/Nc; SRB receives the actual EI S. These are matching logical input ceilings, not physical/shipping proof.
         //   Remaining all-selector/carrier and receiving adequacy is a proof obligation, not an invented byte default.
-        internal static ReadEntryOptions CreateReadOptions(RuntimeDeployment deployment, StorageRoot root, TimeProvider time)
+        internal static ReadEntryOptions CreateReadOptions(RecordOptions records, RuntimeResourceProfile resources, TimeProvider time)
         {
-            RuntimeResourceProfile resources = deployment.Resources;
             var review = new ReviewReadsBoxOptions(resources.Execution.MaxRetainedBytesPerScan,
                 resources.Inventory.MaxStateBytesPerRead, resources.Publication.MaxStateBytesPerRead,
                 resources.Execution.MaxRetainedBytesPerScan, resources.ReviewMaxPageItems,
                 resources.ReviewMaxPagePayloadBytes, resources.ReviewSourceQuantumBytes, resources.ReviewSourceQuantumRevisions,
                 resources.ReviewMaxConcurrentPerUnit, resources.ReviewReadinessBytes, resources.ReviewLocateBytes,
                 resources.ReviewSliceBytes, resources.ReviewFinalWaitBytes);
-            return new ReadEntryOptions(CreateRecordOptions(deployment, root, time), time, review);
+            return new ReadEntryOptions(records, time, review);
         }
 
         public static OfflineReviewOffer CreateOfflineReview(ReadEntryOptions options)
