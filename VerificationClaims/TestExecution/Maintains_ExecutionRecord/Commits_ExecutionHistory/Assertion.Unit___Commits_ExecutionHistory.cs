@@ -377,6 +377,88 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         }
 
         [Fact]
+        public void WriterHeads_EvictIdleSlotsWithAmpleBytes_WithoutLosingUnsettledPublicationProofs()
+        {
+            var limits = new HistoryMemoryLimits(HistoryReadBudgets.Small().Read, 64, 2, 1024 * 1024,
+                16 * 1024 * 1024, 64 * 1024 * 1024);
+            var committer = new HistoryCommitter(null, null, null, _store, _clock, TestCommitBytes, limits);
+            ExecutionBinding first = HistorySpecimen.Binding("C:\\history-root", "slot-first");
+            ExecutionBinding second = HistorySpecimen.Binding("C:\\history-root", "slot-second");
+            ExecutionBinding third = HistorySpecimen.Binding("C:\\history-root", "slot-third");
+            foreach (ExecutionBinding binding in new[] { first, second })
+            {
+                _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
+                Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(binding, "meaning-a", 30), CancellationToken.None).Status);
+                // A different grant may read the fact but cannot consume the original uncertain receipt.
+                Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(binding, "meaning-a", 30, epoch: 8), CancellationToken.None).Status);
+            }
+            HistoryHead thirdHead;
+            byte[] thirdLog = HistorySpecimen.Chain(third, new[] { HistorySpecimen.ActivationDelta(third, "meaning-third") }, out thirdHead);
+            _store.Replace(third, thirdHead, thirdLog);
+
+            ActivationCommitAnswer admitted = committer.Freeze(Freeze(third, "meaning-third", 30), CancellationToken.None);
+            Assert.Equal(ActivationCommitStatus.Existing, admitted.Status);
+            Assert.Equal("meaning-third", admitted.Existing.MeaningDigest);
+            foreach (ExecutionBinding binding in new[] { first, second })
+            {
+                Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(binding, "meaning-a", 30), CancellationToken.None).Status);
+                Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(binding, "meaning-a", 30), CancellationToken.None).Status);
+            }
+            Assert.Equal(2, _store.Commits);
+        }
+
+        [Fact]
+        public void WriterHeads_KeepBusySlots_ThenAdmitAnotherBindingAfterTheFoldsReturn()
+        {
+            var limits = new HistoryMemoryLimits(HistoryReadBudgets.Small().Read, 64, 2, 1024 * 1024,
+                16 * 1024 * 1024, 64 * 1024 * 1024);
+            var committer = new HistoryCommitter(null, null, null, _store, _clock, TestCommitBytes, limits);
+            ExecutionBinding first = HistorySpecimen.Binding("C:\\history-root", "busy-first");
+            ExecutionBinding second = HistorySpecimen.Binding("C:\\history-root", "busy-second");
+            ExecutionBinding third = HistorySpecimen.Binding("C:\\history-root", "busy-third");
+            foreach (ExecutionBinding binding in new[] { first, second, third })
+            {
+                HistoryHead head;
+                byte[] log = HistorySpecimen.Chain(binding, new[] { HistorySpecimen.ActivationDelta(binding, "meaning-a") }, out head);
+                _store.Replace(binding, head, log);
+            }
+            using (var entered = new CountdownEvent(2))
+            using (var release = new ManualResetEventSlim(false))
+            {
+                Held(() =>
+                {
+                    try
+                    {
+                        int reads = 0;
+                        _store.DuringFrameRead = () =>
+                        {
+                            if (Interlocked.Increment(ref reads) <= 2) entered.Signal();
+                            if (!release.Wait(Watchdog)) throw new TimeoutException("held history folds were not released");
+                        };
+                        Task<ActivationCommitAnswer> a = Start(() => committer.Freeze(Freeze(first, "meaning-a", 30), CancellationToken.None));
+                        Task<ActivationCommitAnswer> b = Start(() => committer.Freeze(Freeze(second, "meaning-a", 30), CancellationToken.None));
+                        Assert.True(entered.Wait(Watchdog), "both actual folds must hold their slots");
+                        Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(Freeze(third, "meaning-a", 30), CancellationToken.None).Status);
+                        Assert.Equal(0, _store.Commits);
+                        release.Set();
+                        Assert.True(a.Wait(Watchdog));
+                        Assert.True(b.Wait(Watchdog));
+                        Assert.Equal(ActivationCommitStatus.Existing, a.Result.Status);
+                        Assert.Equal(ActivationCommitStatus.Existing, b.Result.Status);
+                        _store.DuringFrameRead = null;
+                        Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(third, "meaning-a", 30), CancellationToken.None).Status);
+                        Assert.Equal(0, _store.Commits);
+                    }
+                    finally
+                    {
+                        _store.DuringFrameRead = null;
+                        release.Set();
+                    }
+                });
+            }
+        }
+
+        [Fact]
         public void ReadExecution_AnswersPinnedRecordMissing_AndTypedRefusals_NeverAnInventedRecord()
         {
             HistoryCommitter committer = NewCommitter();

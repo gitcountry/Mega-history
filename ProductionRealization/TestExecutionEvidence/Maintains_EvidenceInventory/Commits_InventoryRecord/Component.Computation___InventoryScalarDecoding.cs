@@ -735,7 +735,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 state = Flag(input, state);
                 if (state.Good && state.Value != 0) state = Take(Charge(state, 160, 0), 84);
                 state = Specification(input, state); state = Flag(input, state);
-                return state.Good && state.Value != 0 ? Take(Text(input, Take(Charge(state, 80, 0), 16)), 8) : state;
+                return state.Good && state.Value != 0 ? Take(Text(input, Take(Charge(state, 80, 0), 8)), 8) : state;
             }
             private InventoryDecodeState Series(byte[] input, InventoryDecodeState state)
             { state = Flag(input, state); return state.Good && state.Value != 0 ? Take(Text(input, Take(Charge(state, 64, 0), 8)), 8) : state; }

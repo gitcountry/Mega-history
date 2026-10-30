@@ -5,6 +5,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 {
     internal static class InventoryCensusRules
     {
+        internal static bool SameCommand(CommandReference a, CommandReference b)
+        { return a == null || b == null ? a == null && b == null :
+            InventoryFormat.SameExecution(a.ExecutionId, b.ExecutionId) && a.Sequence == b.Sequence &&
+            string.Equals(a.AdmissionId, b.AdmissionId); }
         internal static InventoryCensus Empty()
         { return new InventoryCensus(0, 0, null, null, null, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0, new InventoryHead(0, 0, InventoryFormat.GenesisDigest)); }

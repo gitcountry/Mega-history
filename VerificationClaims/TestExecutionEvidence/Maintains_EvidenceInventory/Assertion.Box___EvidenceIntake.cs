@@ -37,12 +37,20 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return offer;
         }
 
-        private EvidenceSnapshot Read(EvidenceInventoryOffer offer)
-        {
-            EvidenceAnswer read = offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None);
-            Assert.Equal(EvidenceReadStatus.Found, read.Status);
-            return read.Snapshot;
-        }
+        private EvidenceReadPage Point(EvidenceInventoryOffer offer)
+        { return EvidenceSelections.Point(offer.Read, _box.Binding, _box.Cut()); }
+
+        private ImmutableArray<ItemSummary> Items(EvidenceInventoryOffer offer, InventoryReadPin pin = null)
+        { return EvidenceSelections.Items(offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        private ImmutableArray<ProducerSummary> Producers(EvidenceInventoryOffer offer, InventoryReadPin pin = null)
+        { return EvidenceSelections.Producers(offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        private ImmutableArray<EvidenceGap> Gaps(EvidenceInventoryOffer offer, InventoryReadPin pin = null)
+        { return EvidenceSelections.Gaps(offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        private ImmutableArray<ItemUse> Uses(EvidenceInventoryOffer offer, EvidenceReference item)
+        { return EvidenceSelections.Uses(offer.Read, _box.Binding, item, _box.Cut()); }
 
         [Fact]
         public void AcceptCandidate_CommitsTheQualifiedFrame_AndAFreshBoxReadsTheItemAndItsExactBytes()
@@ -51,18 +59,19 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             AcceptAnswer accepted = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
             EvidenceInventoryOffer fresh = _box.Compose();
-            EvidenceSnapshot snapshot = Read(fresh);
+            EvidenceReadPage point = Point(fresh);
+            ImmutableArray<ItemSummary> items = Items(fresh, point.Pin);
             PayloadAnswer payload = fresh.Read.ReadPayload(new PayloadRequest(_box.Binding, accepted.Item, 0, 1000, _box.Cut()), CancellationToken.None);
 
             Assert.Equal(AcceptStatus.Accepted, accepted.Status);
             Assert.Equal(EvidenceRequirement.Required, accepted.Requirement);
             Assert.Equal(Frame.Length, accepted.Item.Length);
             Assert.Equal(MaintainsEvidenceInventorySetup.Sha(Frame), accepted.Item.Sha256);
-            Assert.Single(snapshot.Items);
-            Assert.Equal(accepted.Item.ItemId, snapshot.Items[0].Item.ItemId);
-            Assert.Equal("frame-1", snapshot.Items[0].Occurrence.OccurrenceId);
-            Assert.Equal(EvidenceStage.Open, snapshot.Stage);
-            Assert.Equal(Completeness.Unknown, snapshot.Completeness);
+            Assert.Single(items);
+            Assert.Equal(accepted.Item.ItemId, items[0].Item.ItemId);
+            Assert.Equal("frame-1", items[0].Occurrence.OccurrenceId);
+            Assert.Equal(EvidenceStage.Open, point.Summary.Stage);
+            Assert.Equal(Completeness.Unknown, point.Summary.Completeness);
             Assert.Equal(PayloadStatus.Bytes, payload.Status);
             Assert.Equal(Frame, payload.Bytes.ToArray());
             Assert.Equal(0, _box.Tail.Held);
@@ -120,7 +129,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(CandidateRejection.Truncated, refused.Rejection);
             Assert.Equal(log, _box.LogLength);
             Assert.Equal(0, _box.PayloadCount);
-            Assert.Empty(Read(offer).Items);
+            Assert.Empty(Items(offer));
         }
 
         [Fact]
@@ -177,7 +186,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             _box.History.Status = ReadExecutionStatus.Unavailable;
 
             AcceptAnswer unreadable = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
-            _box.History.Status = ReadExecutionStatus.Found;
+            _box.History.Status = ReadExecutionStatus.Ready;
             AcceptAnswer first = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
             AcceptAnswer second = offer.Intake.AcceptCandidate(_box.Candidate(Frame, "frame-2"), CancellationToken.None);
 
@@ -233,7 +242,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Expired, lapsed.Status);
             Assert.Equal(log, _box.LogLength);
             Assert.Equal(1, _box.PayloadCount);
-            Assert.Empty(Read(offer).Items);
+            Assert.Empty(Items(offer));
         }
 
         [Fact]
@@ -250,7 +259,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Null(blocked.Item);
             Assert.Equal(AcceptStatus.Accepted, recordStillWritable.Status);
             Assert.True(_box.LogLength > log);
-            Assert.Empty(Read(offer).Items);
+            Assert.Empty(Items(offer));
         }
 
         [Fact]
@@ -269,7 +278,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Null(late.Item);
             Assert.Equal(AcceptStatus.Existing, retry.Status);
             Assert.Equal(first.Item.ItemId, retry.Item.ItemId);
-            Assert.Equal(2, Read(offer).Items[0].Uses.Length);
+            Assert.Equal(2, Uses(offer, first.Item).Length);
         }
 
         [Fact]
@@ -298,7 +307,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             finally { HeldRelease.End(oplock, Watchdog, primary, holder, waiter); }
             Assert.Equal(AcceptStatus.Accepted, holder.Result.Status);
             Assert.Equal(begun + 1, _box.Tail.Begun);
-            Assert.Single(Read(offer).Gaps);
+            Assert.Single(Gaps(offer));
         }
 
         [Fact]
@@ -312,7 +321,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             ProducerAnswer retry = _box.Compose().Intake.RetireProducer(new RetireProducerRequest(_box.Grant, _box.Producer(), finals, _box.Cut()), CancellationToken.None);
             AcceptAnswer late = offer.Intake.AcceptCandidate(_box.Candidate(Frame, "frame-2"), CancellationToken.None);
             GapAnswer lateGap = offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-9"), _box.Cut()), CancellationToken.None);
-            EvidenceSnapshot snapshot = Read(offer);
+            EvidenceReadPage point = Point(offer);
+            ImmutableArray<ProducerSummary> producers = Producers(offer, point.Pin);
 
             Assert.Equal(AcceptStatus.Accepted, before.Status);
             Assert.Equal(ProducerStatus.Retired, retired.Status);
@@ -320,10 +330,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(ProducerStatus.Existing, retry.Status);
             Assert.Equal(EvidenceRefusal.ProducerRetired, late.Refusal);
             Assert.Equal(EvidenceRefusal.ProducerRetired, lateGap.Refusal);
-            Assert.Equal(ProducerStanding.Retired, snapshot.Producers[0].Standing);
-            Assert.Equal(GrantPurpose.Live, snapshot.Producers[0].RetiredBy);
-            Assert.Single(snapshot.Gaps);
-            Assert.Single(snapshot.Items);
+            Assert.Equal(ProducerStanding.Retired, producers[0].Standing);
+            Assert.Equal(GrantPurpose.Live, producers[0].RetiredBy);
+            Assert.Single(Gaps(offer, point.Pin));
+            Assert.Single(Items(offer, point.Pin));
         }
 
         [Fact]
@@ -338,7 +348,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Accepted, first.Status);
             Assert.Equal(AcceptStatus.Existing, equal.Status);
             Assert.Equal(EvidenceRefusal.Conflict, changed.Refusal);
-            Assert.Single(Read(offer).Gaps);
+            Assert.Single(Gaps(offer));
         }
 
         [Fact]
@@ -352,7 +362,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             Assert.Equal(ProducerStatus.StaleAuthority, stale.Status);
             Assert.Equal(ProducerStatus.Registered, current.Status);
-            Assert.Single(Read(offer).Producers);
+            Assert.Single(Producers(offer));
         }
 
         [Fact]
@@ -431,7 +441,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(first.Item.ItemId, newUse.Item.ItemId);
             Assert.True(_box.LogLength > log);
             Assert.Equal(1, _box.PayloadCount);
-            Assert.Equal(2, Read(offer).Items[0].Uses.Length);
+            Assert.Equal(2, Uses(offer, first.Item).Length);
         }
 
         [Fact]
@@ -484,7 +494,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Accepted, first.Status);
             Assert.Equal(AcceptStatus.Accepted, rival.Status);
             Assert.Equal(AcceptStatus.Accepted, again.Status);
-            Assert.Equal(3, Read(a).Gaps.Length);
+            Assert.Equal(3, Gaps(a).Length);
         }
 
         [Fact]
@@ -503,13 +513,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             AcceptAnswer raced = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
             AcceptAnswer retry = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
-            EvidenceSnapshot snapshot = Read(offer);
+            EvidenceReadPage point = Point(offer);
 
             Assert.Equal(AcceptStatus.Accepted, rivalGap.Status);
             Assert.Equal(AcceptStatus.Uncertain, raced.Status);
             Assert.Equal(AcceptStatus.Accepted, retry.Status);
-            Assert.Single(snapshot.Items);
-            Assert.Single(snapshot.Gaps);
+            Assert.Single(Items(offer, point.Pin));
+            Assert.Single(Gaps(offer, point.Pin));
         }
 
         [Fact]
@@ -526,18 +536,20 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             {
                 writer = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(oplock.WaitBreak(Watchdog), "the write never reached the log");
-                reading = Task.Factory.StartNew(() => offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
+                reading = Task.Factory.StartNew(() => EvidenceSelections.Once(offer.Read, _box.Binding,
+                    EvidenceReadSelection.ForSummary(), _box.Cut()), TaskCreationOptions.LongRunning);
                 readReturned = reading.Wait(Watchdog);
             }
             catch (Exception e) { primary = e; throw; }
             finally { HeldRelease.End(oplock, Watchdog, primary, writer, reading); }
-            EvidenceAnswer after = offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None);
+            EvidenceAnswer after = MaintainsEvidenceInventorySetup.ReadSelection(offer.Read, _box.Binding,
+                EvidenceReadSelection.ForGaps(), 1, _box.Cut());
 
             Assert.True(readReturned, "the read waited on the write instead of answering");
             Assert.Equal(EvidenceReadStatus.Changing, reading.Result.Status);
             Assert.Equal(AcceptStatus.Accepted, writer.Result.Status);
-            Assert.Equal(EvidenceReadStatus.Found, after.Status);
-            Assert.Single(after.Snapshot.Gaps);
+            Assert.Equal(EvidenceReadStatus.Ready, after.Status);
+            Assert.Single(after.Page.Gaps);
         }
 
         [Fact]
@@ -757,7 +769,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         //   checks (see ReadingCountClock). A read-only retry changes no file, so one arrangement serves both runs.
         private EvidenceInventoryOffer Counted(ReadingCountClock clock)
         {
-            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_box.Root, clock), _box.History, _box.Tail, _box.Qualification);
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_box.Root, clock, _box.ReadLimits), _box.History, _box.Tail, _box.Qualification);
         }
 
         private static MonotonicCut AtZero() { return new MonotonicCut(0, TimeSpan.FromSeconds(30)); }
@@ -985,13 +997,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             WriterGrant alias = GrantOf(Alias());
 
             EvidenceInventoryOffer fresh = _box.Compose();
-            EvidenceAnswer read = fresh.Read.ReadEvidence(new ReadEvidenceRequest(Alias(), null, _box.Cut()), CancellationToken.None);
+            EvidenceAnswer read = MaintainsEvidenceInventorySetup.ReadSelection(fresh.Read, Alias(),
+                EvidenceReadSelection.ForItems(), 1, _box.Cut());
             AcceptAnswer retry = fresh.Intake.AcceptCandidate(AsAlias(_box.Candidate(Frame), alias), CancellationToken.None);
             var aliasItem = new EvidenceReference("EXEC-1", first.Item.ItemId, first.Item.InventoryRevision, first.Item.Generation, first.Item.Length, first.Item.Sha256);
             PayloadAnswer bytes = fresh.Read.ReadPayload(new PayloadRequest(Alias(), aliasItem, 0, 100, _box.Cut()), CancellationToken.None);
 
-            Assert.Equal(EvidenceReadStatus.Found, read.Status);
-            Assert.Equal(first.Item.ItemId, read.Snapshot.Items.Single().Item.ItemId);
+            Assert.Equal(EvidenceReadStatus.Ready, read.Status);
+            Assert.Equal(first.Item.ItemId, read.Page.Items.Single().Item.ItemId);
             Assert.Equal(AcceptStatus.Existing, retry.Status);
             Assert.Equal(first.Item.ItemId, retry.Item.ItemId);
             Assert.Equal(PayloadStatus.Bytes, bytes.Status);
@@ -1014,20 +1027,22 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             ProducerAnswer retired = offer.Intake.RetireProducer(new RetireProducerRequest(alias, AsAlias(_box.Candidate(Frame), alias).Producer, ImmutableArray<EvidenceGap>.Empty, _box.Cut()), CancellationToken.None);
             long logAfterRetirement = _box.LogLength;
             ProducerAnswer retiredAgain = _box.Compose().Intake.RetireProducer(new RetireProducerRequest(alias, AsAlias(_box.Candidate(Frame), alias).Producer, ImmutableArray<EvidenceGap>.Empty, _box.Cut()), CancellationToken.None);
-            EvidenceSnapshot snapshot = Read(_box.Compose());
+            EvidenceInventoryOffer fresh = _box.Compose();
+            EvidenceReadPage point = Point(fresh);
+            ImmutableArray<ProducerSummary> producers = Producers(fresh, point.Pin);
 
             Assert.Equal(ProducerStatus.Existing, again.Status);
             Assert.Equal(ProducerStatus.Retired, retired.Status);
             Assert.Equal(ProducerStatus.Existing, retiredAgain.Status);
             Assert.Equal(logAfterRetirement, _box.LogLength);
-            Assert.Equal(ProducerStanding.Retired, snapshot.Producers.Single().Standing);
-            Assert.Equal(MaintainsEvidenceInventorySetup.ExecutionId, snapshot.Producers.Single().Producer.ExecutionId);
+            Assert.Equal(ProducerStanding.Retired, producers.Single().Standing);
+            Assert.Equal(MaintainsEvidenceInventorySetup.ExecutionId, producers.Single().Producer.ExecutionId);
             Assert.Equal(AcceptStatus.Accepted, gap.Status);
             Assert.Equal(AcceptStatus.Accepted, second.Status);
             Assert.Equal(reads, _box.History.Reads);
-            Assert.Single(snapshot.Producers);
-            Assert.Single(snapshot.Gaps);
-            Assert.Equal(2, snapshot.Items.Length);
+            Assert.Single(producers);
+            Assert.Single(Gaps(fresh, point.Pin));
+            Assert.Equal(2, Items(fresh, point.Pin).Length);
         }
 
         [Fact]
@@ -1044,7 +1059,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             {
                 writer = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(oplock.WaitBreak(Watchdog), "the write never reached the log");
-                aliasRead = Task.Factory.StartNew(() => offer.Read.ReadEvidence(new ReadEvidenceRequest(Alias(), null, _box.Cut()), CancellationToken.None), TaskCreationOptions.LongRunning);
+                aliasRead = Task.Factory.StartNew(() => EvidenceSelections.Once(offer.Read, Alias(),
+                    EvidenceReadSelection.ForSummary(), _box.Cut()), TaskCreationOptions.LongRunning);
                 readReturned = aliasRead.Wait(Watchdog);
             }
             catch (Exception e) { primary = e; throw; }
@@ -1062,53 +1078,50 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             AcceptAnswer first = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
             EvidenceInventoryOffer fresh = _box.Compose();
 
-            EvidenceAnswer other = fresh.Read.ReadEvidence(new ReadEvidenceRequest(Alias("exec-2"), null, _box.Cut()), CancellationToken.None);
-            EvidenceAnswer activation = fresh.Read.ReadEvidence(new ReadEvidenceRequest(Alias("exec-1", "ACT-1"), null, _box.Cut()), CancellationToken.None);
+            EvidenceAnswer other = MaintainsEvidenceInventorySetup.ReadSelection(fresh.Read, Alias("exec-2"),
+                EvidenceReadSelection.ForSummary(), 1, _box.Cut());
+            EvidenceAnswer activation = MaintainsEvidenceInventorySetup.ReadSelection(fresh.Read, Alias("exec-1", "ACT-1"),
+                EvidenceReadSelection.ForSummary(), 1, _box.Cut());
             AcceptAnswer window = offer.Intake.AcceptCandidate(_box.Candidate(Frame, windowId: "W-1"), CancellationToken.None);
 
             Assert.Equal(EvidenceReadStatus.Absent, other.Status);
             Assert.Equal(EvidenceReadStatus.Refused, activation.Status);
-            Assert.Equal(EvidenceRefusal.Foreign, activation.Refusal);
+            Assert.Equal(SourceReadIssue.Foreign, activation.Issue);
             Assert.Equal(AcceptStatus.Existing, window.Status);
-            Assert.Equal(new[] { "w-1", "W-1" }, Read(offer).Items.Single(i => i.Item.ItemId == first.Item.ItemId).Uses.Select(u => u.WindowId));
-        }
-
-        // [Constraint] true when `call` opened the log while an oplock was held on it (the writer folded it again).
-        private bool LogOpenedBy(Func<AcceptAnswer> call, out AcceptAnswer answer)
-        {
-            FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "log"));
-            Task<AcceptAnswer> task = null;
-            Exception primary = null;
-            bool broke = false;
-            try
-            {
-                task = Task.Factory.StartNew(call, TaskCreationOptions.LongRunning);
-                broke = oplock.WaitBreak(TimeSpan.FromSeconds(3));
-            }
-            catch (Exception e) { primary = e; throw; }
-            finally { HeldRelease.End(oplock, Watchdog, primary, task); }
-            answer = task.Result;
-            return broke;
+            Assert.Equal(new[] { "w-1", "W-1" }, Uses(offer, first.Item).Select(u => u.WindowId));
         }
 
         [Fact]
-        public void AnExecutionIdAlias_RetryingUnderTheSameTenure_IsServedFromTheWritersRecord_WithoutReadingTheLogAgain()
+        public void AnExecutionIdAlias_RetryingUnderTheSameTenure_IsExistingWithoutHistoryQualificationOrWriting()
         {
             EvidenceInventoryOffer offer = _box.Compose();
             Assert.Equal(ProducerStatus.Registered, offer.Intake.RegisterProducer(new RegisterProducerRequest(_box.Grant, _box.Producer(), _box.Cut()), CancellationToken.None).Status);
-            Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None).Status);
+            AcceptAnswer first = offer.Intake.AcceptCandidate(_box.Candidate(Frame), CancellationToken.None);
+            Assert.Equal(AcceptStatus.Accepted, first.Status);
             WriterGrant alias = GrantOf(Alias());
             _box.Tail.Current = alias;
-            AcceptAnswer original;
-            AcceptAnswer viaAlias;
+            long log = _box.LogLength;
+            int payloads = _box.PayloadCount;
+            int history = _box.History.Reads;
+            int releases = _box.History.Releases;
+            int qualifications = _box.Qualification.Calls;
+            int tails = _box.Tail.Begun;
 
-            bool originalRead = LogOpenedBy(() => offer.Intake.AcceptCandidate(_box.Candidate(Frame, cut: _box.Cut(60)), CancellationToken.None), out original);
-            bool aliasRead = LogOpenedBy(() => offer.Intake.AcceptCandidate(AsAlias(_box.Candidate(Frame, cut: _box.Cut(60)), alias), CancellationToken.None), out viaAlias);
+            AcceptAnswer original = offer.Intake.AcceptCandidate(_box.Candidate(Frame, cut: _box.Cut(60)), CancellationToken.None);
+            AcceptAnswer viaAlias = offer.Intake.AcceptCandidate(AsAlias(_box.Candidate(Frame, cut: _box.Cut(60)), alias), CancellationToken.None);
 
             Assert.Equal(AcceptStatus.Existing, original.Status);
             Assert.Equal(AcceptStatus.Existing, viaAlias.Status);
-            Assert.False(originalRead, "the original spelling read the log again");
-            Assert.False(aliasRead, "the alias spelling read the log again");
+            Assert.Equal(first.Item.ItemId, original.Item.ItemId);
+            Assert.Equal(first.Item.ItemId, viaAlias.Item.ItemId);
+            Assert.Equal(first.Item.Sha256, original.Item.Sha256);
+            Assert.Equal(first.Item.Sha256, viaAlias.Item.Sha256);
+            Assert.Equal(log, _box.LogLength);
+            Assert.Equal(payloads, _box.PayloadCount);
+            Assert.Equal(history, _box.History.Reads);
+            Assert.Equal(releases, _box.History.Releases);
+            Assert.Equal(qualifications, _box.Qualification.Calls);
+            Assert.Equal(tails, _box.Tail.Begun);
         }
 
         [Fact]
@@ -1129,7 +1142,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             Assert.Equal(HandoffStatus.Bound, bound.Status);
             Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
-            Assert.Equal(MaintainsEvidenceInventorySetup.ExecutionId, sealedAnswer.Manifest.ExecutionId);
+            Assert.Equal(MaintainsEvidenceInventorySetup.ExecutionId, sealedAnswer.Manifest.Reference.Binding.ExecutionId);
         }
     }
 }

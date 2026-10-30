@@ -123,12 +123,23 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             if (retired.Status != ProducerStatus.Retired && retired.Status != ProducerStatus.Existing) throw new InvalidOperationException("producer not retired: " + retired.Status);
         }
 
-        internal EvidenceSnapshot Read()
-        {
-            EvidenceAnswer read = Offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None);
-            if (read.Status != EvidenceReadStatus.Found) throw new InvalidOperationException("evidence not read: " + read.Status);
-            return read.Snapshot;
-        }
+        internal EvidenceReadPage Point()
+        { return EvidenceSelections.Point(Offer.Read, _box.Binding, _box.Cut()); }
+
+        internal ImmutableArray<ItemSummary> Items(InventoryReadPin pin = null)
+        { return EvidenceSelections.Items(Offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        internal ImmutableArray<JobSummary> Jobs(InventoryReadPin pin = null)
+        { return EvidenceSelections.Jobs(Offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        internal ImmutableArray<EvidenceGap> Gaps(InventoryReadPin pin = null)
+        { return EvidenceSelections.Gaps(Offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        internal ImmutableArray<CleanupDuty> Cleanup(InventoryReadPin pin = null)
+        { return EvidenceSelections.Cleanup(Offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        internal ImmutableArray<ItemUse> Uses(EvidenceReference item, InventoryReadPin pin = null)
+        { return EvidenceSelections.Uses(Offer.Read, _box.Binding, item, _box.Cut(), pin); }
 
         internal PayloadAnswer Payload(EvidenceReference item)
         {

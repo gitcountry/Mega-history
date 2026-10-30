@@ -100,10 +100,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     PublicationAnswer answer = _store.ReadPublication(new ReadPublicationRequest(request.Grant.Binding,
                         new PublicationReadWorkBudget(_sourceWorkBudget.MaxInputBytes), cursor, request.Cut), cancellation);
                     if (answer == null) return Result(PublicationStatus.Unavailable);
+                    cursor = answer.Progress?.Continuation ?? cursor;
                     if (answer.Status == PublicationReadStatus.Scanning)
                     {
                         if (!Advances(answer.Progress, previous)) return Result(PublicationStatus.Unavailable);
-                        previous = answer.Progress; cursor = answer.Progress.Continuation; continue;
+                        previous = answer.Progress; continue;
                     }
                     switch (answer.Status)
                     {
@@ -136,10 +137,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     SourceAnswer answer = _evidence.OpenSource(new OpenSourceRequest(request.Grant.Binding,
                         request.ManifestDigest, _sourceWorkBudget, cursor, request.Cut), cancellation);
                     if (answer == null) { stopped = PublicationStatus.Unavailable; return null; }
+                    cursor = answer.Progress?.Continuation ?? cursor;
                     if (answer.Status == SourceStatus.Scanning)
                     {
                         if (!Advances(answer.Progress, previous)) { stopped = PublicationStatus.Unavailable; return null; }
-                        previous = answer.Progress; cursor = answer.Progress.Continuation; continue;
+                        previous = answer.Progress; continue;
                     }
                     if (answer.Status == SourceStatus.Expired) { stopped = PublicationStatus.Expired; return null; }
                     if (answer.Status == SourceStatus.Cancelled) { stopped = PublicationStatus.Cancelled; return null; }
@@ -157,7 +159,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             MonotonicCut cut, CancellationToken cancellation, ref PublicationStatus? stopped)
         {
             if (stopped.HasValue) return false;
-            long from = 0; SourceReadCursor cursor = null; SourceReadProgress previous = null; bool transient = false;
+            const long queryStart = 0;
+            long expectedOrdinal = queryStart; SourceReadCursor cursor = null; SourceReadProgress previous = null; bool transient = false;
             int maxItems = list == SealedSourceList.Commands || list == SealedSourceList.Lifecycle
                 ? Math.Min(_sourcePageBudget.MaxItems, _maxTimelineRunRows) : _sourcePageBudget.MaxItems;
             var budget = new SourceReadPageBudget(maxItems, _sourcePageBudget.MaxPayloadBytes);
@@ -167,18 +170,19 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 {
                     if ((stopped = stage.Checkpoint()).HasValue) return false;
                     SourcePageAnswer answer = _evidence.ReadSourcePage(new ReadSourcePageRequest(source.Reference,
-                        list, from, budget, _sourceWorkBudget, cursor, cut), cancellation);
+                        list, queryStart, budget, _sourceWorkBudget, cursor, cut), cancellation);
                     if (answer == null) { stopped = PublicationStatus.Unavailable; return false; }
+                    cursor = answer.Page?.Continuation ?? answer.Progress?.Continuation ?? cursor;
                     if (answer.Status == SourcePageStatus.Scanning)
                     {
                         if (!Advances(answer.Progress, previous)) { stopped = PublicationStatus.Unavailable; return false; }
-                        previous = answer.Progress; cursor = answer.Progress.Continuation; continue;
+                        previous = answer.Progress; continue;
                     }
                     if (answer.Status == SourcePageStatus.Expired || answer.Status == SourcePageStatus.Cancelled)
                     { stopped = answer.Status == SourcePageStatus.Expired ? PublicationStatus.Expired : PublicationStatus.Cancelled; return false; }
                     SealedSourcePage page = answer.Page;
                     if (answer.Status != SourcePageStatus.Page || page == null || !SameSource(page.Source, source.Reference)
-                        || page.List != list || page.FromIndex != from || page.ParentItem != null) { stopped = PublicationStatus.Unavailable; return false; }
+                        || page.List != list || page.FromIndex != expectedOrdinal || page.ParentItem != null) { stopped = PublicationStatus.Unavailable; return false; }
                     int count = PageCount(page);
                     if (count < 0 || count > maxItems || page.End != SourcePageEnd.More && page.End != SourcePageEnd.Complete
                         || page.End == SourcePageEnd.More && (count == 0 || page.Continuation == null)
@@ -221,11 +225,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                             break;
                         default: stopped = PublicationStatus.Unavailable; return false;
                     }
-                    from = checked(from + count);
+                    expectedOrdinal = checked(expectedOrdinal + count);
                     if (page.End == SourcePageEnd.Complete)
                     {
                         long? declared = DeclaredCount(source.Counts, list);
-                        if (declared.HasValue && declared.Value != from) { stopped = PublicationStatus.Unavailable; return false; }
+                        if (declared.HasValue && declared.Value != expectedOrdinal) { stopped = PublicationStatus.Unavailable; return false; }
                         return transient;
                     }
                     cursor = page.Continuation; previous = null;
@@ -238,34 +242,36 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             MonotonicCut cut, CancellationToken cancellation, ref PublicationStatus? stopped)
         {
             if (stopped.HasValue) return null;
-            long from = 0; SourceReadCursor cursor = null; SourceReadProgress previous = null;
+            const long queryStart = 0;
+            long expectedOrdinal = queryStart; SourceReadCursor cursor = null; SourceReadProgress previous = null;
             try
             {
                 while (true)
                 {
                     if ((stopped = stage.Checkpoint()).HasValue) return null;
-                    SourcePageAnswer answer = _evidence.ReadSourcePage(new ReadSourcePageRequest(source, parent, from,
+                    SourcePageAnswer answer = _evidence.ReadSourcePage(new ReadSourcePageRequest(source, parent, queryStart,
                         _sourcePageBudget, _sourceWorkBudget, cursor, cut), cancellation);
                     if (answer == null) { stopped = PublicationStatus.Unavailable; return null; }
+                    cursor = answer.Page?.Continuation ?? answer.Progress?.Continuation ?? cursor;
                     if (answer.Status == SourcePageStatus.Scanning)
                     {
                         if (!Advances(answer.Progress, previous)) { stopped = PublicationStatus.Unavailable; return null; }
-                        previous = answer.Progress; cursor = answer.Progress.Continuation; continue;
+                        previous = answer.Progress; continue;
                     }
                     if (answer.Status == SourcePageStatus.Expired || answer.Status == SourcePageStatus.Cancelled)
                     { stopped = answer.Status == SourcePageStatus.Expired ? PublicationStatus.Expired : PublicationStatus.Cancelled; return null; }
                     if (answer.Status == SourcePageStatus.Missing)
-                    { if (from != 0) { stopped = PublicationStatus.Unavailable; return null; } return null; }
+                    { if (expectedOrdinal != queryStart) { stopped = PublicationStatus.Unavailable; return null; } return null; }
                     SealedSourcePage page = answer.Page;
                     if (answer.Status != SourcePageStatus.Page || page == null || !SameSource(source, page.Source)
                         || !SameItem(parent, page.ParentItem) || page.List != SealedSourceList.ItemUses
-                        || page.FromIndex != from || page.ItemUses.IsDefault || page.ItemUses.Length > _sourcePageBudget.MaxItems
+                        || page.FromIndex != expectedOrdinal || page.ItemUses.IsDefault || page.ItemUses.Length > _sourcePageBudget.MaxItems
                         || page.End != SourcePageEnd.More && page.End != SourcePageEnd.Complete
                         || page.End == SourcePageEnd.More && (page.ItemUses.Length == 0 || page.Continuation == null)
                         || page.End == SourcePageEnd.Complete && page.Continuation != null) { stopped = PublicationStatus.Unavailable; return null; }
                     if (emit) foreach (ItemUse use in page.ItemUses) if ((stopped = stage.Use(use)).HasValue) return null;
-                    from = checked(from + page.ItemUses.Length);
-                    if (page.End == SourcePageEnd.Complete) return from;
+                    expectedOrdinal = checked(expectedOrdinal + page.ItemUses.Length);
+                    if (page.End == SourcePageEnd.Complete) return expectedOrdinal;
                     cursor = page.Continuation; previous = null;
                 }
             }

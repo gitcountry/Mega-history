@@ -13,7 +13,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private InventoryCursorStart StartCursor(InventoryCursorQuery template, long work,
             MonotonicCut cut, CancellationToken cancellation)
         {
-            DrainReadMemory();
+            // Private writer censuses may be called under the own gate. Their public entry already joins expired
+            // foreign progress outside it; do not call ER.ReleaseRead from inside that gate during a nested scan.
+            DrainReadMemory(!template.RetainEmpty);
             Outcome end = Late(cut, cancellation);
             if (end != Outcome.Done) return StartStopped(end);
             InventoryReadAdmission admission = _terms.BeginOperation(template.Binding);
@@ -60,7 +62,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 }
                 var query = new InventoryCursorQuery(template.Operation, template.Binding, head, template.Expected,
                     template.Selection, template.Source, template.List, template.Parent, template.Digest,
-                    template.FromIndex, template.PageBudget, template.ExpectedSeries, template.ExactProducer, template.RetainEmpty);
+                    template.FromIndex, template.PageBudget, template.ExpectedSeries, template.ExactProducer, template.RetainEmpty, template.WriteKey);
                 InventoryCursorState state = NewCursorState(template.FromIndex);
                 string token;
                 if (authenticate)
@@ -80,6 +82,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (!_terms.RetainCursor(admission, token, query, state, main, frame))
                     return StartStoppedOrCapacity(cut, cancellation);
                 retained = true;
+                if (!authenticate) BeginCursorFold(admission.Token, query, state);
                 return new InventoryCursorStart(InventoryCursorRunStatus.Scanning, SourceReadIssue.None,
                     new InventoryCursorEntry(InventoryCursorEntryStatus.Entered, admission.Token, query, state, token), work);
             }

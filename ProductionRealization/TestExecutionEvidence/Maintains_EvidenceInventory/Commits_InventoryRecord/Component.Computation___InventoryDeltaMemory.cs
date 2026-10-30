@@ -1,6 +1,7 @@
 // ◆ Ordinary request-bounded delta graphs and conservative overlapping codec arrays, never a whole stored inventory.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
@@ -32,7 +33,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             long bytes = Add(128, Add(Reference(value.Item), Add(Producer(value.Producer), Occurrence(value.Occurrence))));
             return value.UseSummary == null ? bytes : Add(bytes, Add(128, Reference(value.UseSummary.Item)));
         }
-        private static long Gap(EvidenceGap value)
+        internal static long Gap(EvidenceGap value)
         {
             if (value == null) return 0;
             return Add(256, Add(Text(value.GapId), Add(Text(value.Stage), Add(Text(value.Diagnostics),
@@ -40,16 +41,22 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
         private static long Attempt(AttemptFact value)
         { return value == null ? 0 : Add(160, Add(Text(value.AttemptId), Add(Time(value.Opened), Time(value.FoundAt)))); }
-        private static long Job(JobSummary value)
+        internal static long Job(JobSummary value)
         {
             if (value == null) return 0;
             long bytes = Add(256, Add(InventoryReadMemoryCharge.Job(value.Job), Producer(value.Producer)));
             if (value.Attempts != null) bytes = Add(bytes, Add(80, Add(Attempt(value.Attempts.Latest), Attempt(value.Attempts.LastFoundUnclosed))));
             if (value.Failure != null) bytes = Add(bytes, Add(80, Add(Text(value.Failure.Reason), Time(value.Failure.Observed))));
-            if (!value.Windows.IsDefault)
+            bytes = Add(bytes, Windows(value.Windows));
+            return Add(bytes, Reference(value.VerifiedOutput));
+        }
+        internal static long Windows(ImmutableArray<JobWindow> windows)
+        {
+            long bytes = 0;
+            if (!windows.IsDefault)
             {
-                bytes = Add(bytes, 32 + 8L * value.Windows.Length);
-                foreach (JobWindow window in value.Windows)
+                bytes = Add(bytes, 32 + 8L * windows.Length);
+                foreach (JobWindow window in windows)
                 {
                     if (window == null) continue;
                     bytes = Add(bytes, Add(128, Add(Text(window.WindowId), Add(Time(window.From), Time(window.To)))));
@@ -66,9 +73,49 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     }
                 }
             }
-            return Add(bytes, Reference(value.VerifiedOutput));
+            return bytes;
         }
         private static long Array(long count) { return 32 + 8 * count; }
+
+        internal static long GrantInput(WriterGrant grant)
+        {
+            return grant == null ? 0 : Add(128, Add(InventoryReadMemoryCharge.Binding(grant.Binding),
+                Add(Text(grant.Holder), Text(grant.Fence))));
+        }
+        internal static long CandidateInput(CandidateRequest request)
+        {
+            if (request == null) return 0;
+            return Add(1024, Add(GrantInput(request.Grant), Add(Producer(request.Producer),
+                Add(Occurrence(request.Occurrence), Add(Use(request.Use), request.Bytes.IsDefault ? 0 : 32L + request.Bytes.Length)))));
+        }
+        internal static long JobInput(JobRequest request)
+        {
+            return request == null ? 0 : Add(1024, Add(GrantInput(request.Grant), Add(Producer(request.Producer),
+                Add(Text(request.JobId), Add(Text(request.TriggerId), Windows(request.Windows))))));
+        }
+        internal static long ProgressInput(ProgressRequest request)
+        {
+            if (request == null) return 0;
+            long bytes = Add(1024, Add(GrantInput(request.Grant), Add(InventoryReadMemoryCharge.Job(request.Job), Text(request.ScratchLocator))));
+            if (request.Failure != null) bytes = Add(bytes, Add(80, Add(Text(request.Failure.Reason), Time(request.Failure.Observed))));
+            if (request.Candidate != null)
+                bytes = Add(bytes, Add(128, Add(Text(request.Candidate.ScratchLocator),
+                    request.Candidate.Binding == null ? 0 : Text(request.Candidate.Binding.Sha256))));
+            if (request.Opening != null)
+                bytes = Add(bytes, Add(128, Add(Text(request.Opening.AttemptId),
+                    Add(Text(request.Opening.PredecessorAttemptId), Time(request.Opening.Opened)))));
+            return bytes;
+        }
+
+        internal static long GapRequest(ImmutableArray<EvidenceGap> gaps)
+        {
+            if (gaps.IsDefault) return 1024;
+            // Request, projection scratch/exact/immutable and pure retirement scratch/exact/immutable arrays can
+            // overlap. Their references do not duplicate content, but every original gap graph remains held.
+            long bytes = Add(1024, 7 * Array(gaps.Length));
+            foreach (EvidenceGap gap in gaps) bytes = Add(bytes, Gap(gap));
+            return bytes;
+        }
 
         internal static long Graph(InventoryDelta delta)
         {

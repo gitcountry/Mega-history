@@ -14,19 +14,19 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     {
         public StoredSeriesPage ReadSeriesPage(ExecutionBinding binding, long end, SampleSeriesReference pinned,
             bool requireEnd, long fromIndex, int maxItems, long maxStateBytes, long maxDecodedRowBytes,
-            MonotonicCut cut, CancellationToken cancellation)
+            MonotonicCut cut, CancellationToken cancellation, SeriesBatchQuery batch = null)
         {
             if (!ValidStoreBinding(binding) || end < 0 || pinned == null || pinned.Count < 0 || pinned.Revision < 0 ||
                 !InventoryFormat.ValidDigest(pinned.Sha256) || fromIndex < 0 || maxItems < 0 ||
-                maxStateBytes <= 0 || maxDecodedRowBytes <= 0)
+                maxStateBytes <= 0 || maxDecodedRowBytes <= 0 || batch != null && (batch.Producer == null || batch.Sequence < 0))
                 return SeriesPageEnd(StoredSeriesPageStatus.Unavailable, cut, cancellation);
             try
             {
                 int count = (int)Math.Min(maxItems, pinned.Count - Math.Min(fromIndex, pinned.Count));
-                if (SeriesPageReader.ControlCharge(binding, count) > maxStateBytes)
+                if (SeriesPageReader.ControlCharge(binding, count, batch) > maxStateBytes)
                     return SeriesPageEnd(StoredSeriesPageStatus.Capacity, cut, cancellation);
                 var reader = new SeriesPageReader(this, binding, end, pinned, requireEnd, fromIndex, maxItems,
-                    maxStateBytes, maxDecodedRowBytes, cut, cancellation);
+                    maxStateBytes, maxDecodedRowBytes, cut, cancellation, batch);
                 StoredSeriesPage observed = reader.Read();
                 if (End(cut, cancellation) != CutEnd.None)
                     return SeriesPageEnd(StoredSeriesPageStatus.Unavailable, cut, cancellation);
@@ -75,6 +75,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             private long _retained;
             private long _peak;
             private SHA256Managed _hash;
+            private SHA256Managed _bodyHash;
+            private readonly SeriesBatchQuery _batchQuery;
+            private SeriesBatchMatch _matchedBatch;
+            private bool _batchMatches;
 
             // [Constraint] fixed native/codec context, header, SHA state and at most two raw-read buffers (a returned
             //   slice replaces an exhausted one). Output arrays are charged twice until ImmutableArray.Create joins.
@@ -84,24 +88,29 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
             internal SeriesPageReader(InventoryStore store, ExecutionBinding binding, long end,
                 SampleSeriesReference pinned, bool requireEnd, long from, int maxItems, long limit,
-                long rowLimit, MonotonicCut cut, CancellationToken cancellation)
+                long rowLimit, MonotonicCut cut, CancellationToken cancellation, SeriesBatchQuery batchQuery)
             {
                 _store = store; _binding = binding; _end = end; _pinned = pinned; _requireEnd = requireEnd;
                 _from = Math.Min(from, pinned.Count); _count = (int)Math.Min(maxItems, pinned.Count - _from);
                 _limit = limit; _rowLimit = rowLimit; _cut = cut; _cancellation = cancellation;
+                _batchQuery = batchQuery;
                 _fixed = 4096 + 2L * (32 + ReadStepBytes) +
                     12L * TextBytes(binding.Root == null ? null : binding.Root.Identity) +
-                    12L * TextBytes(binding.ExecutionId) + 4L * TextBytes(binding.ActivationId);
+                    12L * TextBytes(binding.ExecutionId) + 4L * TextBytes(binding.ActivationId) + BatchCharge(batchQuery);
                 _arrays = 2L * (32 + 8L * _count);
             }
 
             private static long TextBytes(string text) { return text == null ? 0 : 32 + 2L * text.Length; }
-            internal static long ControlCharge(ExecutionBinding binding, int count)
+            private static long BatchCharge(SeriesBatchQuery batch)
+            {
+                return batch == null ? 0 : 4096 + 512 + InventoryReadMemoryCharge.Producer(batch.Producer);
+            }
+            internal static long ControlCharge(ExecutionBinding binding, int count, SeriesBatchQuery batch = null)
             {
                 return 4096 + 2L * (32 + ReadStepBytes) +
                     12L * TextBytes(binding.Root == null ? null : binding.Root.Identity) +
                     12L * TextBytes(binding.ExecutionId) + 4L * TextBytes(binding.ActivationId) +
-                    2L * (32 + 8L * count) + 32 + 4096;
+                    2L * (32 + 8L * count) + 32 + 4096 + BatchCharge(batch);
             }
             private static byte DigestByte(string digest, int index)
             {
@@ -158,6 +167,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     int take = Math.Min(count, _raw.Length - _rawAt);
                     if (target != null) Array.Copy(_raw, _rawAt, target, offset, take);
                     if (_hash != null) _hash.TransformBlock(_raw, _rawAt, take, null, 0);
+                    if (_bodyHash != null) _bodyHash.TransformBlock(_raw, _rawAt, take, null, 0);
                     _rawAt += take; _position += take; offset += take; count -= take;
                 }
             }
@@ -175,13 +185,53 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             private void BodyHeader(long bodyEnd, int count, byte[] scratch)
             {
                 if (!Flag(scratch)) Broken();
-                SkipText(bodyEnd, scratch); SkipText(bodyEnd, scratch);
+                bool execution = false, producer = false;
+                if (_batchQuery == null) { SkipText(bodyEnd, scratch); SkipText(bodyEnd, scratch); }
+                else
+                {
+                    execution = MatchText(bodyEnd, scratch, _batchQuery.Producer.ExecutionId, true);
+                    producer = MatchText(bodyEnd, scratch, _batchQuery.Producer.ProducerId, false);
+                }
                 int kind = Number(scratch);
                 if (kind < 0 || kind > (int)EvidenceSourceKind.FailureVideo) Broken();
                 Take(scratch, 0, 8); // Original producer generation, with its original numeric meaning.
+                long generation = Int64(scratch, 0);
                 Take(scratch, 0, 8);
-                if (Int64(scratch, 0) < 0 || Number(scratch) != count || _position > bodyEnd || count > bodyEnd - _position)
+                long sequence = Int64(scratch, 0);
+                if (sequence < 0 || Number(scratch) != count || _position > bodyEnd || count > bodyEnd - _position)
                     Broken();
+                _batchMatches = _batchQuery != null && execution && producer && kind == (int)_batchQuery.Producer.Source &&
+                    generation == _batchQuery.Producer.Generation && sequence == _batchQuery.Sequence;
+                if (!_batchMatches && _bodyHash != null) { _bodyHash.Dispose(); _bodyHash = null; }
+            }
+            // [Constraint] the same raw UTF16 grammar as SkipText, compared in bounded scratch chunks. Only execution
+            // ASCII letters fold, exactly as SeriesIdentity; no producer-id spelling, null or empty is rewritten.
+            private bool MatchText(long bodyEnd, byte[] scratch, string expected, bool execution)
+            {
+                if (!Flag(scratch)) return expected == null;
+                int units = Number(scratch);
+                if (units < 0 || 2L * units > bodyEnd - _position) Broken();
+                bool same = expected != null && expected.Length == units;
+                int done = 0;
+                while (done < units)
+                {
+                    int bytes = (int)Math.Min(scratch.Length & ~1, 2L * (units - done));
+                    Take(scratch, 0, bytes);
+                    if (same)
+                        for (int i = 0; i < bytes / 2; i++)
+                        {
+                            char actual = (char)(scratch[2 * i] | scratch[2 * i + 1] << 8);
+                            char wanted = expected[done + i];
+                            if (execution)
+                            {
+                                if (actual >= 'A' && actual <= 'Z') actual = (char)(actual + ('a' - 'A'));
+                                if (wanted >= 'A' && wanted <= 'Z') wanted = (char)(wanted + ('a' - 'A'));
+                            }
+                            if (actual != wanted) { same = false; break; }
+                        }
+                    done += bytes / 2;
+                }
+                return same;
             }
             private SeriesSampleDecoding Sample(long bodyEnd, bool keep)
             {
@@ -252,6 +302,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                             if (header[40 + i] != DigestByte(previous, i)) Broken();
                         _hash = new SHA256Managed();
                         _hash.TransformBlock(header, 0, header.Length, null, 0);
+                        if (_batchQuery != null) _bodyHash = new SHA256Managed();
                         long bodyEnd = start + length - 32;
                         BodyHeader(bodyEnd, amount, scratch);
                         _windowCount = 0;
@@ -265,8 +316,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         _hash.TransformFinalBlock(new byte[0], 0, 0);
                         byte[] actual = _hash.Hash;
                         _hash.Dispose(); _hash = null;
+                        string bodyDigest = null;
+                        if (_bodyHash != null)
+                        {
+                            _bodyHash.TransformFinalBlock(new byte[0], 0, 0); bodyDigest = Hex(_bodyHash.Hash);
+                            _bodyHash.Dispose(); _bodyHash = null;
+                        }
                         Take(scratch, 0, 32);
                         for (int i = 0; i < 32; i++) if (actual[i] != scratch[i]) Broken();
+                        // SeriesIndex historically kept the last equal batch identity. Keep that exact winner with
+                        // one scalar match, and withhold it until all subsequent pinned bytes have qualified too.
+                        if (_batchMatches) _matchedBatch = new SeriesBatchMatch(amount, bodyDigest);
                         previous = Hex(scratch); revision = currentRevision; batch++; count += amount;
                     }
                     if (count != _pinned.Count || revision != _pinned.Revision ||
@@ -276,9 +336,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     ImmutableArray<MachineSample> result = ImmutableArray.Create(_page);
                     Check();
                     return new StoredSeriesPage(StoredSeriesPageStatus.Found, result, count,
-                        _from + filled >= count, _retained + 96 + 32 + 8L * filled, _peak);
+                        _from + filled >= count, _retained + 96 + 32 + 8L * filled + (_matchedBatch == null ? 0 : 192),
+                        _peak, _matchedBatch, batch);
                 }
-                finally { if (_hash != null) { _hash.Dispose(); _hash = null; } }
+                finally
+                {
+                    if (_hash != null) { _hash.Dispose(); _hash = null; }
+                    if (_bodyHash != null) { _bodyHash.Dispose(); _bodyHash = null; }
+                }
             }
         }
     }

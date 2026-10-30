@@ -34,9 +34,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     internal sealed class InventoryPayloadBasis
     {
         internal InventoryPayloadBasis(InventoryCursorRunStatus status, SourceReadIssue issue, long ticket,
-            EvidenceReference item, bool deleted, bool knownItems, long heldBytes)
+            EvidenceReference item, bool deleted, bool knownItems, long heldBytes, InventoryReadAdmission operation = null)
         { Status = status; Issue = issue; Ticket = ticket; Item = item; Deleted = deleted;
-            KnownItems = knownItems; HeldBytes = heldBytes; }
+            KnownItems = knownItems; HeldBytes = heldBytes; Operation = operation; }
         internal InventoryCursorRunStatus Status { get; }
         internal SourceReadIssue Issue { get; }
         internal long Ticket { get; }
@@ -44,5 +44,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal bool Deleted { get; }
         internal bool KnownItems { get; }
         internal long HeldBytes { get; }
+        internal InventoryReadAdmission Operation { get; }
     }
 }

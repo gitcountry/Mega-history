@@ -38,13 +38,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             // [Constraint] reserve the bounded dictionary/borrow carriers as well as each complete policy graph.
             //   These local-profile charges require the selected-runtime measurement before body acceptance.
             _infrastructure = 256 + 512L * (_maxReads > 0 ? _maxReads : 0);
+            if (limits == null || _maxReads < 1 || _perRead < 1 || _decoded < 1 ||
+                _lifetime <= TimeSpan.Zero || _capacity < _infrastructure ||
+                _perRead > _capacity - _infrastructure)
+                throw new ArgumentException("Read limits must reserve one full operation and fixed owner accounting.", nameof(limits));
         }
 
-        internal FrozenPolicyRead BorrowResident(ExecutionBinding binding)
+        internal FrozenPolicyRead BorrowResident(ExecutionBinding binding, long callerHeldBytes = 0)
         {
             lock (_sync)
             {
-                return InventoryFormat.SameBinding(binding, _binding) ? BorrowResidentCore(binding, _policy) : null;
+                return InventoryFormat.SameBinding(binding, _binding) ? BorrowResidentCore(binding, _policy, callerHeldBytes) : null;
             }
         }
 
@@ -69,14 +73,26 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         // [Constraint] one synchronous read keeps its full allowance until its actual work and output assembly
         //   have joined. This shares slots and bytes with incoming policies, outstanding borrows and the one memo.
         internal InventoryReadAdmission BeginOperation(ExecutionBinding binding)
+        { return BeginOperationCore(binding, false); }
+
+        internal InventoryReadAdmission BeginPayloadOperation(ExecutionBinding binding)
+        { return BeginOperationCore(binding, true); }
+
+        private InventoryReadAdmission BeginOperationCore(ExecutionBinding binding, bool payload)
         {
             lock (_sync)
             {
-                long token = Reserve(binding);
+                long token = Reserve(binding, payload);
                 if (token == 0) return null;
                 var admission = new InventoryReadAdmission(token, binding);
-                _borrowed.Add(token, new Held(null, null, _perRead)
-                { Operation = admission, Created = _time == null ? 0 : _time.GetTimestamp() });
+                var held = new Held(null, null, _perRead)
+                { Operation = admission, Created = _time == null ? 0 : _time.GetTimestamp() };
+                if (payload && _payload != null && InventoryFormat.SameBinding(binding, _payload.Binding) &&
+                    !ProjectionExpired(_payload))
+                {
+                    held.Payload = _payload; _payload.Borrowers++; _idlePayloadBytes = 0;
+                }
+                _borrowed.Add(token, held);
                 _borrowedBytes += _perRead;
                 return admission;
             }
@@ -90,13 +106,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 Held held;
                 if (!_borrowed.TryGetValue(admission.Token, out held) ||
                     !object.ReferenceEquals(admission, held.Operation)) return;
+                ReturnPayloadProjection(held);
                 _borrowed.Remove(admission.Token);
                 _borrowedBytes -= held.Bytes;
             }
         }
 
-        private long Reserve(ExecutionBinding binding)
+        private long Reserve(ExecutionBinding binding, bool payload = false)
         {
+            // An idle graph is either transferred into this full reservation or evicted before any admission.
+            if (_payload != null && (_payload.Borrowers == 0 && (!payload ||
+                !InventoryFormat.SameBinding(binding, _payload.Binding)) || ProjectionExpired(_payload))) ForgetPayloadProjection();
             if (binding == null || _perRead < 1 || _maxReads < 1 || _borrowed.Count >= _maxReads ||
                 _infrastructure > _capacity || _borrowedBytes > _capacity - _infrastructure ||
                 _perRead > _capacity - _infrastructure - _borrowedBytes) return 0;
@@ -123,7 +143,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 pending.Read = read;
                 pending.Admission = null;
                 ForgetMemo();
-                if (graph <= _capacity - _infrastructure - _borrowedBytes)
+                if (graph <= _capacity - _infrastructure - _borrowedBytes - _idlePayloadBytes)
                 {
                     _binding = admission.Binding;
                     _policy = policy;
@@ -147,11 +167,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        private FrozenPolicyRead BorrowResidentCore(ExecutionBinding binding, FrozenPolicyResolution policy)
+        private FrozenPolicyRead BorrowResidentCore(ExecutionBinding binding, FrozenPolicyResolution policy, long callerHeldBytes)
         {
+            if (_payload != null && _payload.Borrowers == 0) ForgetPayloadProjection();
             if (binding == null || policy == null || _maxReads < 1 || _borrowed.Count >= _maxReads) return null;
             long graph = FrozenPolicyMemory.Charge(binding, policy);
-            long bytes = graph + 96;
+            if (callerHeldBytes < 0 || graph > _perRead - 96 || callerHeldBytes > _perRead - 96 - graph) return null;
+            long bytes = graph + 96 + callerHeldBytes;
             if (bytes > _perRead || graph > _decoded || _infrastructure > _capacity ||
                 _borrowedBytes > _capacity - _infrastructure || bytes > _capacity - _infrastructure - _borrowedBytes) return null;
             long available = _capacity - _infrastructure - _borrowedBytes - bytes;
@@ -182,6 +204,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private sealed class Held
         {
+            internal CensusFold Fold;
+            internal PayloadProjection Payload;
+            internal bool WantsPayloadProjection;
             internal Held(FrozenPolicyRead read, FrozenPolicyReadAdmission admission, long bytes)
             { Read = read; Admission = admission; Bytes = bytes; }
             internal FrozenPolicyRead Read;
@@ -191,6 +216,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             internal InventoryReadOperation CursorOperation;
             internal InventoryCursorQuery Query;
             internal InventoryCursorState Cursor;
+            internal InventoryHistoryPageState History;
             internal IInventoryRowScan Main;
             internal IInventoryRowScan Probe;
             internal IInventoryFrameScan Frame;
@@ -204,7 +230,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         internal long RetainedBytes
         {
-            get { lock (_sync) { return _infrastructure + _memoBytes + _borrowedBytes; } }
+            get { lock (_sync) { return _infrastructure + _memoBytes + _idlePayloadBytes + _borrowedBytes; } }
         }
     }
 }

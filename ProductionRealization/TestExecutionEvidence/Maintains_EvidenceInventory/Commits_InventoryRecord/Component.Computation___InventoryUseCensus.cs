@@ -1,4 +1,7 @@
 // ◆ Original legacy replacement bases and immutable append ordinals qualify one parent's bounded use facts.
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal static class InventoryUseCensusRules
@@ -13,9 +16,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal static long Charge(InventoryUseCensus value)
         {
             return value == null ? 0 : 512 + InventoryReadMemoryCharge.Item(value.Parent) +
-                (value.Summary == null ? 0 : 96 + InventoryReadMemoryCharge.Item(value.Summary.Item));
+                (value.Summary == null ? 0 : 96 + InventoryReadMemoryCharge.Item(value.Summary.Item)) +
+                InventoryReadMemoryCharge.Use(value.MatchedUse) + InventoryReadMemoryCharge.Use(value.FirstVideoWindowUse);
         }
-        internal static InventoryUseCensus Observe(InventoryUseCensus before, EvidenceReference target, InventoryLogRow row)
+        internal static InventoryUseCensus Observe(InventoryUseCensus before, EvidenceReference target, InventoryLogRow row,
+            ItemUse requested = null)
         {
             if (target == null || row == null) return before;
             if (row.Kind == InventoryLogRowKind.ItemStart && row.ParentPrefix != null && Key(target, row.ParentPrefix.Item))
@@ -26,11 +31,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             {
                 bool same = before != null && InventoryCensusRules.SameItem(before.Parent, row.Item.Item);
                 return new InventoryUseCensus(row.Item.Item, row.Item.UseSummary, same ? before.BaseRevision : 0,
-                    same ? before.BaseIndex : 0, same ? before.LedgerPresent : !row.LegacyUses,
+                    same ? before.BaseIndex : 0, row.LegacyUses ? same && before.LedgerPresent :
+                        row.Item.UseSummary == null || row.Item.UseSummary.Standing != ItemUseSetStanding.Missing,
                     same && before.LegacyMissing, true,
                     same ? before.NextOrdinal : 0, same ? before.VideoInputs : 0, same && before.UnknownMember,
                     same && before.AdmittedStill, same && before.Frame, same && before.NonInput,
-                    before != null && before.Bad || row.LegacyUses && !same);
+                    before != null && before.Bad || row.LegacyUses && !same,
+                    same ? before.MatchedUse : null, same && before.VideoWindowRecorded,
+                    same ? before.FirstVideoWindowUse : null, same && before.AnyRequired);
             }
             if (row.Kind == InventoryLogRowKind.ItemUse && Key(target, row.Parent))
             {
@@ -46,7 +54,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     before.VideoInputs + (use != null && use.Role == ItemRole.VideoInput ? 1 : 0),
                     before.UnknownMember || use == null, before.AdmittedStill || use != null && use.Role == ItemRole.AdmittedStill,
                     before.Frame || use != null && (use.Role == ItemRole.VideoInput || use.Role == ItemRole.AdmittedStill),
-                    before.NonInput || use != null && use.Role != ItemRole.VideoInput, before.Bad);
+                    before.NonInput || use != null && use.Role != ItemRole.VideoInput, before.Bad,
+                    before.MatchedUse ?? (Matches(use, requested) ? use : null),
+                    before.VideoWindowRecorded || requested != null && use != null && use.Role == ItemRole.VideoInput &&
+                        string.Equals(use.WindowId, requested.WindowId),
+                    before.FirstVideoWindowUse ?? (requested != null && use != null && use.Role == ItemRole.VideoInput &&
+                        string.Equals(use.WindowId, requested.WindowId) ? use : null),
+                    before.AnyRequired || use != null && use.Requirement == EvidenceRequirement.Required);
             }
             if (row.Kind == InventoryLogRowKind.FrameEnd && before != null && before.HeaderSeen && !Consistent(before))
                 return Failed(before, target);
@@ -58,7 +72,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 0, 0, false, false, false, false, true) :
                 new InventoryUseCensus(before.Parent, before.Summary, before.BaseRevision, before.BaseIndex,
                     before.LedgerPresent, before.LegacyMissing, before.HeaderSeen, before.NextOrdinal, before.VideoInputs,
-                    before.UnknownMember, before.AdmittedStill, before.Frame, before.NonInput, true);
+                    before.UnknownMember, before.AdmittedStill, before.Frame, before.NonInput, true,
+                    before.MatchedUse, before.VideoWindowRecorded, before.FirstVideoWindowUse, before.AnyRequired);
+        }
+        private static bool Matches(ItemUse use, ItemUse requested)
+        {
+            if (use == null || requested == null || use.Role != requested.Role || use.TriggerClass != requested.TriggerClass ||
+                !string.Equals(use.WindowId, string.IsNullOrEmpty(requested.WindowId) ? "" : requested.WindowId)) return false;
+            return InventoryCensusRules.SameCommand(use.Command, requested.Command);
         }
         internal static bool Consistent(InventoryUseCensus value)
         {

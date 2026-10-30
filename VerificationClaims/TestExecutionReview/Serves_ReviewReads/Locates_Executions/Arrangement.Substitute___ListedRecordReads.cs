@@ -29,6 +29,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         private readonly List<OwnerCall> _calls = new List<OwnerCall>();
         internal ListedRecordReads(EnumerateResult page) { Page = page; }
         internal EnumerateResult Page { get; set; }
+        internal Action BeforeCatalogAnswer { get; set; }
         internal EnumerateRequest Requested { get; private set; }
         internal OwnerCall[] Calls { get { return _calls.ToArray(); } }
         internal void Answer(ExecutionBinding binding, OwnerAnswers answers) { _answers[binding.ExecutionId] = answers; }
@@ -36,6 +37,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         {
             Requested = request;
             _calls.Add(new OwnerCall("catalog", null, request.Cut, cancellation));
+            BeforeCatalogAnswer?.Invoke();
             return Page;
         }
         public ReadinessObservation Observe(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)

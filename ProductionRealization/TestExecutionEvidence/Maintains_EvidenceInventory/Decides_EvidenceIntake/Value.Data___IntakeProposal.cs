@@ -6,7 +6,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake
 {
-    public enum IntakeDecisionKind { Proposed, NoChange, Refused }
+    // [Constraint] Unavailable is only Accept's new-payload missing-budget decision: no proposal or refusal.
+    //   It preserves an unestablished required input; it is not a permission to allocate or a permanent rejection.
+    public enum IntakeDecisionKind { Proposed, NoChange, Refused, Unavailable }
 
     public sealed class IntakeProposal
     {

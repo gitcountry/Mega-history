@@ -9,11 +9,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             InventoryHead head, InventoryReadExpectation expected, EvidenceReadSelection selection,
             SealedSourceReference source, SealedSourceList list, EvidenceReference parent, string digest,
             long fromIndex, SourceReadPageBudget pageBudget, SampleSeriesReference expectedSeries = null,
-            ProducerRef exactProducer = null, bool retainEmpty = false)
+            ProducerRef exactProducer = null, bool retainEmpty = false, InventoryWriteKey writeKey = null)
         { Operation = operation; Binding = binding; Head = head; Expected = expected; Selection = selection;
             Source = source; List = list; Parent = parent; Digest = digest; FromIndex = fromIndex;
             PageBudget = pageBudget; ExpectedSeries = expectedSeries; ExactProducer = exactProducer;
-            RetainEmpty = retainEmpty; }
+            RetainEmpty = retainEmpty; WriteKey = writeKey; }
         internal InventoryReadOperation Operation { get; }
         internal ExecutionBinding Binding { get; }
         internal InventoryHead Head { get; }
@@ -28,6 +28,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal SampleSeriesReference ExpectedSeries { get; }
         internal ProducerRef ExactProducer { get; }
         internal bool RetainEmpty { get; }
+        internal InventoryWriteKey WriteKey { get; }
     }
     internal enum InventoryCursorEntryStatus { Entered, Stale, Busy }
     internal sealed class InventoryCursorEntry

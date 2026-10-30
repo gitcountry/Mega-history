@@ -70,24 +70,46 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 using (var log = new FileStream(paths.Log, FileMode.Open, FileAccess.Read,
                     FileShare.ReadWrite | FileShare.Delete, 1))
                 {
-                    if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
-                    if (log.Length < head.EndOffset)
-                        return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
-                    if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
-                    log.Position = fromOffset;
-                    if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
-                    byte[] bytes = new byte[count];
-                    int at = 0;
-                    while (at < bytes.Length)
-                    {
-                        if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
-                        int read = log.Read(bytes, at, bytes.Length - at);
-                        if (read <= 0) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
-                        at += read;
-                    }
-                    if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
-                    return new InventoryRegion(InventoryRegionStatus.Found, bytes, fromOffset + bytes.Length);
+                    return ReadBytesCore(log, head, fromOffset, maxBytes, cut, cancellation);
                 }
+            }
+            catch (FileNotFoundException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset)); }
+            catch (DirectoryNotFoundException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+            catch (IOException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+            catch (UnauthorizedAccessException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+        }
+
+        // A scanner may reuse this acting handle only within one Advance. The same bounds, preallocation and
+        // original cut checks apply to every scalar/block read; no file handle survives the owning call.
+        private InventoryRegion ReadBytesCore(FileStream log, InventoryHead head, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (log == null || !InventoryFormat.ValidHead(head) || fromOffset < 0 || fromOffset > head.EndOffset || maxBytes <= 0)
+                return new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset);
+            if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+            int count = (int)Math.Min(ReadStepBytes, Math.Min((long)maxBytes, head.EndOffset - fromOffset));
+            if (count == 0) return new InventoryRegion(InventoryRegionStatus.Found, new byte[0], fromOffset);
+            try
+            {
+                if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                if (log.Length < head.EndOffset) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
+                if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                log.Position = fromOffset;
+                if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                byte[] bytes = new byte[count]; int at = 0;
+                while (at < bytes.Length)
+                {
+                    if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                    int read = log.Read(bytes, at, bytes.Length - at);
+                    if (read <= 0) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
+                    at += read;
+                }
+                if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                return new InventoryRegion(InventoryRegionStatus.Found, bytes, fromOffset + bytes.Length);
             }
             catch (FileNotFoundException)
             { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset)); }
@@ -116,8 +138,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     while (offset < head.EndOffset)
                     {
                         if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
-                        if (head.EndOffset - offset < InventoryFormat.FrameHeaderLength) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
-                        byte[] header = new byte[InventoryFormat.FrameHeaderLength];
+                        // Every supported whole frame has at least 88 bytes. One fixed 60-byte prefix preserves
+                        // this call's original native-read/cut boundaries. Version is selected before length;
+                        // a legacy prefix also contains four original body/trailer bytes, copied without rereading.
+                        if (head.EndOffset - offset < InventoryFormat.MaximumFrameHeaderLength) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
+                        byte[] header = new byte[InventoryFormat.MaximumFrameHeaderLength];
                         if (!Fill(log, header, 0, header.Length)) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
                         long length = InventoryFormat.FrameLength(header);
                         // [Constraint] admitted against the published end before the frame's bytes are allocated.

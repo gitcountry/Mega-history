@@ -83,6 +83,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private ObservedEffect? _lastCleanup;
         private int _cleanups;
         private ImmutableArray<ReleaseBlocker> _blockers = ImmutableArray<ReleaseBlocker>.Empty;
+        private LifecycleFaultObservation _lastFault;
 
         // [Constraint] time is the process TimeProvider, read only inside this State's gate: TryReceiveEnd's receipt,
         //   TryEnterDeadline's reading and the startup writes' elapsed-first lapse check of the held execution cut.
@@ -749,6 +750,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         internal ImmutableArray<ReleaseBlocker> Blockers { get { lock (_gate) return _blockers; } }
+
+        internal void ObserveFault(LifecycleFaultObservation fault)
+        {
+            lock (_gate) _lastFault = fault;
+        }
+
+        internal LifecycleFaultObservation LastFault { get { lock (_gate) return _lastFault; } }
 
         private sealed class PendingLoss
         {

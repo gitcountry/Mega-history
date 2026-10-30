@@ -7,6 +7,7 @@ using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord;
 using Xunit;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {

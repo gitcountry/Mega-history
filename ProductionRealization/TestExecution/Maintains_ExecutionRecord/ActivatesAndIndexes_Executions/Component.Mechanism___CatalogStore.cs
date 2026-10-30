@@ -43,16 +43,22 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         // [Constraint] retain only the K+1 smallest eligible keys, K=min(requested items, configured owner window).
         //   Finish the name scan before reporting its ordinal window; the extra key prevents a false ReachedEnd.
         //   This bounds retained names, not total directory membership or the time a complete name scan needs.
-        public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
+        // [Constraint] K includes the original-user-path Current strings under the qualified Windows basename260
+        //   representation, never a 260-character full path. BCL-private normalized/expanded managed paths,
+        //   StringBuffer native storage and shared caches are explicit platform/process premises outside K;
+        //   the admitted owned graph is not a CLR/OS heap certificate.
+        public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, long maxOwnedBytes, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = End(cut, cancellation);
             if (before == CutEnd.Expired) return Listing(CatalogListingStatus.Expired);
             if (before == CutEnd.Withdrawn) return Listing(CatalogListingStatus.Unavailable);
+            int windowItems = Math.Min(maxItems, _windowItems);
+            long? required = root == null || root.Identity == null ? (long?)null : CatalogReadMemory.Store(root.Identity.Length, windowItems, maxBytes);
+            if (!required.HasValue || required.Value > maxOwnedBytes) return After(cut, cancellation, Listing(CatalogListingStatus.Unavailable));
             string rootPath = RootPath(root);
             if (rootPath == null || maxItems <= 0 || maxBytes <= 0) return Listing(CatalogListingStatus.Unavailable);
             string folder = Path.Combine(rootPath, CatalogFolder);
-            int windowItems = Math.Min(maxItems, _windowItems);
-            var keys = new List<string>();
+            var keys = new List<string>(windowItems + 1);
             try
             {
                 using (IEnumerator<string> files = Directory.EnumerateFiles(folder, "*" + EntrySuffix).GetEnumerator())
@@ -84,7 +90,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             }
             catch (IOException) { return After(cut, cancellation, Listing(CatalogListingStatus.Unavailable)); }
             catch (UnauthorizedAccessException) { return After(cut, cancellation, Listing(CatalogListingStatus.Unavailable)); }
-            var observed = new List<CatalogEntryObservation>();
+            var observed = new List<CatalogEntryObservation>(windowItems);
             long budget = maxBytes;
             int index = 0;
             for (; index < keys.Count && observed.Count < windowItems; index++)

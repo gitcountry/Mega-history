@@ -16,6 +16,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     {
         bool IsJson { get; }
         bool OutputAttempted { get; }
+        // [Constraint] Reserve the selected route's prospective caller-held return graphs before its first source
+        //   read, including old/incoming pages and first-page references still held during nested traversal.
+        void ReserveCaller(long maximumBytes);
+        void ReportFailure(string reason);
         void Begin(long? measuredBytes, string measuredDigest);
         void Complete(out long bytes, out string digest);
         void Publish();

@@ -41,7 +41,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 InventoryCursorQuery query = entry.Query;
                 InventoryCursorState state = entry.State;
                 entry = null; original = null;
-                InventoryCursorRun run = WalkCursor(id, query, state, work, request.Cut, cancellation);
+                InventoryCursorRun run = WalkCursor(id, ref query, state, ref work, request.Cut, cancellation);
                 state = null;
                 bool usable = _terms.UpdateCursor(id, run.State);
                 Outcome late = Late(request.Cut, cancellation);
@@ -116,7 +116,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     !state.SelectedParent.EnumeratedUseCount.HasValue))
                 {
                     InventoryUseCensus uses = state.SelectedParent == null ? null : state.SelectedParent.UseFacts;
-                    if (uses != null && uses.HeaderSeen && uses.LegacyMissing && !uses.LedgerPresent)
+                    if (uses != null && uses.HeaderSeen && !uses.LedgerPresent && (uses.LegacyMissing ||
+                        uses.Summary != null && uses.Summary.Standing == ItemUseSetStanding.Missing))
                     {
                         return new EvidenceAnswer(EvidenceReadStatus.Ready,
                             new EvidenceReadPage(pin, selection, state.PageStart, default(ImmutableArray<ItemUse>),
@@ -126,7 +127,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         return EvidenceUnknown(pin, selection);
                     return EvidenceStopped(InventoryCursorRunStatus.Unavailable, SourceReadIssue.ExpectedDataMissing, null);
                 }
-                if (exact && state.Page.IsEmpty)
+                if (exact && state.Page.Length == 0)
                 {
                     bool known = kind == EvidenceReadKind.Item ? census.Items.HasValue :
                         kind == EvidenceReadKind.Job ? census.Jobs.HasValue : census.OpenCleanup.HasValue;
@@ -139,7 +140,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 SourcePageEnd end = exact || !state.More ? SourcePageEnd.Complete : SourcePageEnd.More;
                 EvidenceReadCursor continuation = end == SourcePageEnd.More ? new EvidenceReadCursor(token) : null;
                 long from = exact ? 0 : state.PageStart;
-                InventoryLogRow row = state.Page.IsEmpty ? null : state.Page[0];
+                InventoryLogRow row = state.Page.Length == 0 ? null : state.Page[0];
                 switch (kind)
                 {
                     case EvidenceReadKind.ProducersPage:

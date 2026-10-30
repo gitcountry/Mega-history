@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] the sections one commit changes, applied in this order by InventoryRevision.Apply: producers
+    // [Constraint] the sections one commit changes, qualified by bounded row/census folds in this order: producers
     //   replace the summary of the equal whole ProducerRef or are appended; items replace the item of the equal ItemId
     //   or are appended; qualifications and gaps are appended (a repeated ItemId or GapId is Corrupt); Samples adds to
     //   the stored count; jobs replace the equal JobId or are appended; Handoff and Seal are set once, the Seal only
@@ -112,13 +112,4 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal InventoryHead Head { get; }
     }
 
-    internal sealed class InventoryFold
-    {
-        internal InventoryFold(InventoryFrameStatus status, InventoryRecord record, InventoryHead end) { Status = status; Record = record; End = end; }
-        internal InventoryFrameStatus Status { get; }
-        // [Constraint] null for the genesis head (no revision committed) and for every status other than Valid.
-        internal InventoryRecord Record { get; }
-        // [Constraint] for Valid, the head the folded frames end at (the start itself for no frames); null otherwise.
-        internal InventoryHead End { get; }
-    }
 }

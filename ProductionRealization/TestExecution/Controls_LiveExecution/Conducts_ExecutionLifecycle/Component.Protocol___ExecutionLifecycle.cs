@@ -479,7 +479,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             StartupStanding held = _standing.Startup;
-            if (held == null || !held.Names(request.Binding)) return new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty);
+            if (held == null || !held.Names(request.Binding)) return new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty, null);
             if (_standing.TryReceiveEnd())
             {
                 ObservationTime receipt = Cutoff(held);
@@ -496,21 +496,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (request == null) throw new ArgumentNullException(nameof(request));
             ClockReading arrival = _observation.ReadClock();
             StartupStanding held = _standing.Startup;
-            if (held == null || !held.Names(request.Binding)) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty);
+            if (held == null || !held.Names(request.Binding)) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty, null);
             AbandonCause? abandoned = _standing.Abandoned;
             if (abandoned.HasValue)
             {
-                if (abandoned.Value != AbandonCause.NothingDurable) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty);
+                if (abandoned.Value != AbandonCause.NothingDurable) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty, _standing.LastFault);
                 if (_standing.Phase != RunPhase.Released) RunAttempt(request.Cut, cancellation);
                 return ReleaseReport();
             }
-            if (_standing.Fenced) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty);
+            if (_standing.Fenced) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty, _standing.LastFault);
             RunPhase phase = _standing.Phase;
-            if (phase != RunPhase.Ending && phase != RunPhase.Released) return new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed));
+            if (phase != RunPhase.Ending && phase != RunPhase.Released) return new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), _standing.LastFault);
             if (phase == RunPhase.Ending && _standing.Terminal == null) RunAttempt(request.Cut, cancellation);
             TerminalSnapshot terminal = _standing.Terminal;
-            if (terminal == null) return new ReleaseAnswer(ReleaseStatus.Owed, TerminalBlockers());
-            if (!string.Equals(terminal.Identity, request.TerminalIdentity, StringComparison.Ordinal)) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty);
+            if (terminal == null) return new ReleaseAnswer(ReleaseStatus.Owed, TerminalBlockers(), _standing.LastFault);
+            if (!string.Equals(terminal.Identity, request.TerminalIdentity, StringComparison.Ordinal)) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty, null);
             if (_standing.Delivery == TerminalDeliveryStanding.None && arrival != null && arrival.Observed != null) _standing.RecordDelivery(TerminalDeliveryStanding.Delivered, arrival.Observed);
             if (_standing.Phase != RunPhase.Released) RunAttempt(request.Cut, cancellation);
             return ReleaseReport();
@@ -1029,9 +1029,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 if (phase == RunPhase.Ending) Ending(attempt);
                 else if (phase == RunPhase.Abandoning) Abandonment(attempt);
             }
-            catch (Exception)
+            catch (Exception fault)
             {
-                attempt.Reported = false;
+                ObserveFault(fault, attempt);
+                attempt.Reported = true;
+                attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.LifecycleFault);
             }
             finally
             {
@@ -1053,13 +1055,47 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
+        // [Constraint] the caught failure is this attempt's current inability, replacing stale blockers. Observe
+        //   once here; an unreadable clock leaves time unknown and never replaces the original category. This makes
+        //   no release or retry decision, and retains neither exception text nor the exception object.
+        private void ObserveFault(Exception fault, Attempt attempt)
+        {
+            LifecycleFaultCategory category = fault is ArgumentException ? LifecycleFaultCategory.Argument
+                : fault is InvalidOperationException ? LifecycleFaultCategory.InvalidOperation
+                : fault is OperationCanceledException ? LifecycleFaultCategory.Cancellation : LifecycleFaultCategory.Unexpected;
+            LifecycleFaultPhase? phase = FaultPhase(_standing.Phase);
+            ObservationTime observed = null;
+            try
+            {
+                ClockReading reading = _observation.ReadClock();
+                if (reading != null) observed = reading.Observed;
+            }
+            catch (Exception) { }
+            _standing.ObserveFault(new LifecycleFaultObservation(category, phase, attempt.Step, observed));
+        }
+
+        private static LifecycleFaultPhase? FaultPhase(RunPhase phase)
+        {
+            switch (phase)
+            {
+                case RunPhase.Starting: return LifecycleFaultPhase.Starting;
+                case RunPhase.Admitting: return LifecycleFaultPhase.Admitting;
+                case RunPhase.Ending: return LifecycleFaultPhase.Ending;
+                case RunPhase.Abandoning: return LifecycleFaultPhase.Abandoning;
+                case RunPhase.Released: return LifecycleFaultPhase.Released;
+                default: return null;
+            }
+        }
+
         // [Constraint] one ending attempt: re-drive the physical retirements, then steps 1 to 9 in order, stopping at
         //   the first owed one; a fenced grant leaves only physical retirement, release and the kick.
         private void Ending(Attempt attempt)
         {
             attempt.Reported = true;
             StartupStanding held = _standing.Startup;
+            attempt.Step = LifecycleFaultStep.CaptureStopRequest;
             RequestCaptureStop(held, Cutoff(held));
+            attempt.Step = LifecycleFaultStep.PhysicalRetirement;
             RetirePhysical(held, attempt.Cut, attempt.Cancellation);
             if (!_standing.Fenced && Course(held, attempt)) return;
             if (!_standing.Has(EndingStep.BrowserRetired)) attempt.Blockers = LifecycleTranslation.With(attempt.Blockers, ReleaseBlocker.BrowserOwed);
@@ -1080,7 +1116,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   the terminal hold before step 5, keeping their order.
         private bool Course(StartupStanding held, Attempt attempt)
         {
+            attempt.Step = LifecycleFaultStep.HostAssociation;
             ObserveHostAssociation(held, attempt);
+            attempt.Step = LifecycleFaultStep.RunnerObservation;
             ObserveRunnerProcess(held, attempt);
             if (_standing.Fenced) return false;
             if (!TerminalStep(held, attempt)) return false;
@@ -1103,7 +1141,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             if (!CloseStep(held, attempt)) return false;
             if (!HandoffStep(held, attempt)) return false;
             if (!ReleaseStep(held, attempt)) return false;
-            Kick(held);
+            Kick(held, attempt);
             attempt.Blockers = ImmutableArray<ReleaseBlocker>.Empty;
             return true;
         }
@@ -1111,6 +1149,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         // [Constraint] step 1: the terminal durable, by the ending's cause.
         private bool TerminalStep(StartupStanding held, Attempt attempt)
         {
+            attempt.Step = LifecycleFaultStep.Terminal;
             string cause = _standing.EndingCause;
             if (string.Equals(cause, RunStanding.NormalEndCause, StringComparison.Ordinal)) return NormalEndStep(held, attempt);
             if (string.Equals(cause, RunStanding.DeadlineCause, StringComparison.Ordinal)) return DeadlineStep(held, attempt);
@@ -1232,6 +1271,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   LineFactRefused too when the line facts were refused.
         private LateStanding LateFacts(StartupStanding held, Attempt attempt)
         {
+            attempt.Step = LifecycleFaultStep.LateFacts;
             bool refused = false;
             if (!_standing.LineInProgress)
             {
@@ -1284,6 +1324,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   capture accounts for those protections as Unresolved.
         private bool Retirement(StartupStanding held, Attempt attempt)
         {
+            attempt.Step = LifecycleFaultStep.CaptureRetirement;
             if (!_standing.Has(EndingStep.CaptureRetired) && !_standing.LineInProgress)
             {
                 if (!_standing.Has(EndingStep.ClassResolved)) ResolveClass(held, attempt);
@@ -1478,6 +1519,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   that rule.
         private bool CleanupStep(StartupStanding held, Attempt attempt, bool retired)
         {
+            attempt.Step = LifecycleFaultStep.Cleanup;
             ObservedEffect effect = retired ? ObservedEffect.Observed : ObservedEffect.Unknown;
             for (int round = 0; round < 2; round++)
             {
@@ -1581,6 +1623,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   latch or an observed exit of the held runner; Alive or Unknown leaves delivery owed.
         private bool DeliveryStep(StartupStanding held, Attempt attempt)
         {
+            attempt.Step = LifecycleFaultStep.Delivery;
             if (_standing.Has(EndingStep.DeliveryRecorded)) return true;
             if (_standing.Delivery == TerminalDeliveryStanding.None)
             {
@@ -1614,6 +1657,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   frozen closing observation.
         private bool CloseStep(StartupStanding held, Attempt attempt)
         {
+            attempt.Step = LifecycleFaultStep.RecordingClose;
             if (_standing.Has(EndingStep.RecordingClosed)) return true;
             if (_standing.LineInProgress)
             {
@@ -1652,6 +1696,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         // [Constraint] step 7: OfferLiveHandoff with step 3's TemporaryFramesRemoved.
         private bool HandoffStep(StartupStanding held, Attempt attempt)
         {
+            attempt.Step = LifecycleFaultStep.Handoff;
             if (_standing.Has(EndingStep.HandoffBound)) return true;
             LiveHandoffAnswer handoff = _handoff.OfferLiveHandoff(new LiveHandoffRequest(held.Grant, _standing.TemporaryFramesRemoved, attempt.Cut), attempt.Cancellation);
             if (handoff != null && handoff.Status == LiveHandoffStatus.HandoffBound)
@@ -1670,11 +1715,13 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         //   Cancelled keep authority held (AuthorityOwed).
         private bool ReleaseStep(StartupStanding held, Attempt attempt)
         {
+            attempt.Step = LifecycleFaultStep.DeadlineRetirement;
             if (!RetireDeadline(held.Binding, attempt.Cut, attempt.Cancellation))
             {
                 attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.AuthorityOwed);
                 return false;
             }
+            attempt.Step = LifecycleFaultStep.AuthorityRelease;
             ReleaseResult released = _authority.Release(new ReleaseRequest(held.Grant, attempt.Cut), attempt.Cancellation);
             if (released == null || released.Status != AuthorityReleaseStatus.Released && released.Status != AuthorityReleaseStatus.StaleAuthority)
             {
@@ -1683,14 +1730,16 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
             _standing.MarkReleased();
             attempt.Established = true;
+            attempt.Step = LifecycleFaultStep.ProgressRetirement;
             _progress.Retire(held.Binding, attempt.Cut, attempt.Cancellation);
             attempt.Blockers = ImmutableArray<ReleaseBlocker>.Empty;
             return true;
         }
 
         // [Constraint] step 9, once: non-blocking; Enqueued, Busy or Closed is never awaited or retried here.
-        private void Kick(StartupStanding held)
+        private void Kick(StartupStanding held, Attempt attempt)
         {
+            attempt.Step = LifecycleFaultStep.Kick;
             if (_standing.Has(EndingStep.Kicked)) return;
             _standing.Establish(EndingStep.Kicked);
             _kick.Kick(new KickRequest(held.Binding));
@@ -1712,7 +1761,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 attempt.Blockers = ImmutableArray.Create(ReleaseBlocker.BrowserOwed);
                 return;
             }
-            if (ReleaseStep(held, attempt)) Kick(held);
+            if (ReleaseStep(held, attempt)) Kick(held, attempt);
         }
 
         // [Constraint] ReadBoundary after the last sequence read; every new loss is attributed now
@@ -1771,26 +1820,26 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 
         private EndAnswer EndReport()
         {
-            if (_standing.Abandoned.HasValue || _standing.Fenced) return new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty);
+            if (_standing.Abandoned.HasValue || _standing.Fenced) return new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty, _standing.LastFault);
             TerminalSnapshot terminal = _standing.Terminal;
-            if (terminal != null) return new EndAnswer(EndStatus.TerminalReported, terminal, true, ImmutableArray<ReleaseBlocker>.Empty);
-            return new EndAnswer(EndStatus.Owed, null, true, TerminalBlockers());
+            if (terminal != null) return new EndAnswer(EndStatus.TerminalReported, terminal, true, ImmutableArray<ReleaseBlocker>.Empty, _standing.LastFault);
+            return new EndAnswer(EndStatus.Owed, null, true, TerminalBlockers(), _standing.LastFault);
         }
 
         private ReleaseAnswer ReleaseReport()
         {
-            if (_standing.Phase == RunPhase.Released) return new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty);
-            if (_standing.Fenced) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty);
-            return new ReleaseAnswer(ReleaseStatus.Owed, _standing.Terminal == null ? TerminalBlockers() : _standing.Blockers);
+            if (_standing.Phase == RunPhase.Released) return new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, _standing.LastFault);
+            if (_standing.Fenced) return new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty, _standing.LastFault);
+            return new ReleaseAnswer(ReleaseStatus.Owed, _standing.Terminal == null ? TerminalBlockers() : _standing.Blockers, _standing.LastFault);
         }
 
-        // [Constraint] the latest attempt's blockers when they name the owed terminal, otherwise TerminalOwed alone.
+        // [Constraint] the latest attempt's terminal blockers or caught inability; otherwise TerminalOwed alone.
         private ImmutableArray<ReleaseBlocker> TerminalBlockers()
         {
             ImmutableArray<ReleaseBlocker> blockers = _standing.Blockers;
             for (int i = 0; i < blockers.Length; i++)
             {
-                if (blockers[i] == ReleaseBlocker.TerminalOwed) return blockers;
+                if (blockers[i] == ReleaseBlocker.TerminalOwed || blockers[i] == ReleaseBlocker.LifecycleFault) return blockers;
             }
             return ImmutableArray.Create(ReleaseBlocker.TerminalOwed);
         }
@@ -1860,6 +1909,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             internal CancellationToken Cancellation { get; }
             internal bool Established;
             internal bool Reported;
+            internal LifecycleFaultStep? Step;
             internal ImmutableArray<ReleaseBlocker> Blockers = ImmutableArray<ReleaseBlocker>.Empty;
         }
     }

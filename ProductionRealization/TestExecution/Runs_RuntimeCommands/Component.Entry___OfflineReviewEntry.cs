@@ -109,7 +109,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 string format = One(values, Format);
                 if (format != null && format != "text" && format != "json") return Refuse("--format accepts text or json");
                 IReviewOutput output;
-                try { output = RuntimeHostComposition.CreateReviewOutput(format == "json"); }
+                try { output = RuntimeHostComposition.CreateReviewOutput(format == "json", deployment.Resources); }
                 catch (Exception) { return Refuse("review output construction threw before read admission"); }
                 var root = new StorageRoot(deployment.DataRoot);
                 ExecutionBinding binding = null;
@@ -226,7 +226,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 OfflineReviewOffer review;
                 try
                 {
-                    var options = new ReadEntryOptions(Records(deployment, binding.Root, time), time);
+                    var options = RuntimeHostComposition.CreateReadOptions(Records(deployment, binding.Root, time), deployment.Resources, time);
                     destination = RuntimeHostComposition.CreateOperatorOutput(options);
                     review = RuntimeHostComposition.CreateOfflineReview(options);
                     exit = RuntimeHostComposition.CreateOutputExit(destination, time, deployment.RetirementBudget, Report);
@@ -280,7 +280,20 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
             private static OfflineReviewOffer ConstructReview(RuntimeDeployment deployment, StorageRoot root, TimeProvider time, IReviewOutput output, string view)
             {
-                try { return RuntimeHostComposition.CreateOfflineReview(new ReadEntryOptions(Records(deployment, root, time), time)); }
+                try
+                {
+                    // [Constraint] The returned answer remains owned by this caller after RR releases its private
+                    //   reservation. Locate/failure retains first+current+incoming pages; overview does the same;
+                    //   index retains old+incoming uses; evidence may retain its explicit CreateNew byte copy.
+                    //   Reserve their prospective configured ceilings before any read, never after receiving them.
+                    RuntimeResourceProfile resources = deployment.Resources;
+                    long slices = resources.ReviewSliceBytes;
+                    long caller = view == "locate" ? checked(resources.ReviewLocateBytes + 3 * slices)
+                        : view == "overview" ? checked(4 * slices) : view == "rows" ? checked(3 * slices)
+                        : view == "evidence" ? checked(2 * slices) : slices;
+                    output.ReserveCaller(caller);
+                    return RuntimeHostComposition.CreateOfflineReview(RuntimeHostComposition.CreateReadOptions(Records(deployment, root, time), resources, time));
+                }
                 catch (Exception)
                 {
                     if (!output.IsJson) Refuse("review construction threw before read admission");
@@ -483,20 +496,19 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
             private static int RenderThrew(IReviewOutput output, string view)
             {
-                return !output.IsJson ? OutputFailure("review rendering or output threw") :
+                return !output.IsJson ? OutputFailure(output, "review rendering or output threw") :
                     Error(output, view, "encode", "render-or-console-threw", Refused);
             }
 
-            private static int OutputFailure(string reason)
+            private static int OutputFailure(IReviewOutput output, string reason)
             {
-                try { Console.Error.WriteLine("mega: refused: " + reason); }
-                catch (Exception) { }
+                output.ReportFailure(reason);
                 return Refused;
             }
 
             private static int Error(IReviewOutput output, string view, string stage, string reason, int code)
             {
-                if (output.OutputAttempted) return OutputFailure("review stdout failed after publication began; no second document");
+                if (output.OutputAttempted) return OutputFailure(output, "review stdout failed after publication began; no second document");
                 try
                 {
                     output.Abandon(); long? measured = null; string digest = null;
@@ -507,7 +519,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     }
                     output.Publish(); return code;
                 }
-                catch (Exception) { return OutputFailure("JSON error output failed"); }
+                catch (Exception) { return OutputFailure(output, "JSON error output failed"); }
                 finally { output.Abandon(); }
             }
 

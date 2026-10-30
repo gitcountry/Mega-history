@@ -107,7 +107,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public long MaxPayloadBytes { get; }
     }
 
-    // [Constraint] positive owner admission, independent of writer state; caller budgets only narrow it. Accounted
+    // [Constraint] positive owner admission, independent of writer state; caller budgets only narrow it. Owner
+    //   construction refuses limits unable to reserve one full per-read allowance plus fixed owner accounting.
+    //   This does not guarantee that every row or native/provider graph fits the chosen allowance. Accounted
     //   bytes include rows/output/derived state. Lifetime begins on the owner's monotonic clock and is not renewed by
     //   polling. Account live and sealed reads together. Remove expired admissions before each new admission decision;
     //   expired entries alone never cause ReaderCapacity. Clock expiry ends usability; derived bytes are reclaimed on
@@ -198,6 +200,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         // [Constraint] required only for ItemUses: the full qualified parent, never an ItemId-only match. FromIndex
         //   then names its original use ordinal, bound to this exact sealed source; no sorting or deduplication.
         public EvidenceReference ParentItem { get; }
+        // [Constraint] original query start, unchanged with a continuation; the returned page names its advancing ordinal.
         public long FromIndex { get; }
         public SourceReadPageBudget PageBudget { get; }
         public SourceReadWorkBudget WorkBudget { get; }

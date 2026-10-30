@@ -125,7 +125,7 @@ namespace Mega.Tests.CooperationGuarantees
                 // Public progressive Rows requires both real history and real inventory. This deliberately empty
                 // corpus registers and retires its own zero-output producer; it offers no observation or candidate.
                 qualification = EvidenceBytesBox.Create(new EvidenceBytesOptions(owner.Path, TimeProvider.System));
-                EvidenceInventoryOffer inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(binding.Root, TimeProvider.System),
+                EvidenceInventoryOffer inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(binding.Root, TimeProvider.System, owner.InventoryReadLimits),
                     record.Read, owner.Writer.WriteTail, qualification.Qualification);
                 var producer = new ProducerRef(binding.ExecutionId, "zero-observation-corpus", EvidenceSourceKind.LifecycleObservations, 1);
                 Assert.Equal(ProducerStatus.Registered, inventory.Intake.RegisterProducer(new RegisterProducerRequest(owner.Grant, producer, Cut()), CancellationToken.None).Status);
@@ -156,31 +156,58 @@ namespace Mega.Tests.CooperationGuarantees
                         new ObjectiveResult(outcome, observations), Cut()), CancellationToken.None);
                     Assert.Equal(ResultStatus.Accepted, result.Status);
                 }
-                ReadExecutionResult found = record.Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", Cut()), CancellationToken.None);
-                Assert.Equal(ReadExecutionStatus.Found, found.Status);
-                Assert.Equal(choices.Length, found.Snapshot.Commands.Length);
-                for (int i = 0; i < choices.Length; i++)
-                {
-                    CommandFact fact = found.Snapshot.Commands[i];
-                    Assert.Equal(choices[i].Kind, fact.Admission.Meaning.ReadSelection.Kind);
-                    Assert.Equal(choices[i].KeyColumn, fact.Admission.Meaning.ReadSelection.KeyColumn);
-                    Assert.Equal(choices[i].RowKey, fact.Admission.Meaning.ReadSelection.RowKey);
-                    Assert.Equal(choices[i].Columns.ToArray(), fact.Admission.Meaning.ReadSelection.Columns.ToArray());
-                    Assert.Equal(new[] { "same", "raw", "fields" }, fact.Admission.Meaning.OriginalFields);
-                    Assert.Empty(fact.Result.Observations.Details);
-                    Assert.Empty(fact.Result.Observations.Polls);
-                    Assert.False(fact.Result.Observations.CompletionObserved);
-                }
-                Assert.NotEqual(found.Snapshot.Commands[0].Admission.Meaning.ProtectedInputDigest, found.Snapshot.Commands[1].Admission.Meaning.ProtectedInputDigest);
-                EvidenceAnswer evidence = inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, Cut()), CancellationToken.None);
-                Assert.Equal(EvidenceReadStatus.Found, evidence.Status);
-                Assert.Equal(EvidenceStage.Open, evidence.Snapshot.Stage);
-                Assert.Empty(evidence.Snapshot.Items);
-                Assert.Empty(evidence.Snapshot.Gaps);
-                Assert.Empty(evidence.Snapshot.Jobs);
-                Assert.Null(evidence.Snapshot.Handoff);
-                Assert.Null(evidence.Snapshot.SealedManifestDigest);
-                ProducerSummary retired = Assert.Single(evidence.Snapshot.Producers);
+                int commandAt = 0;
+                string firstDigest = null, secondDigest = null;
+                ReadExecutionResult found = BoundedCooperationReads.History(record.Read,
+                    new ReadExecutionRequest(binding, null, ExecutionReadSelection.ForCommands(), new ExecutionReadPageBudget(1, 65536),
+                        new ExecutionReadWorkBudget(65536, 16), null, Cut()), page =>
+                    {
+                        Assert.NotNull(page.Commands);
+                        Assert.False(page.Commands.Items.IsDefault);
+                        foreach (CommandFact fact in page.Commands.Items)
+                        {
+                            int i = commandAt++;
+                            Assert.True(i < choices.Length, "the closed read-selection corpus acquired an additional command");
+                            Assert.Equal(choices[i].Kind, fact.Admission.Meaning.ReadSelection.Kind);
+                            Assert.Equal(choices[i].KeyColumn, fact.Admission.Meaning.ReadSelection.KeyColumn);
+                            Assert.Equal(choices[i].RowKey, fact.Admission.Meaning.ReadSelection.RowKey);
+                            Assert.Equal(choices[i].Columns.ToArray(), fact.Admission.Meaning.ReadSelection.Columns.ToArray());
+                            Assert.Equal(new[] { "same", "raw", "fields" }, fact.Admission.Meaning.OriginalFields);
+                            Assert.Empty(fact.Result.Observations.Details);
+                            Assert.Empty(fact.Result.Observations.Polls);
+                            Assert.False(fact.Result.Observations.CompletionObserved);
+                            if (i == 0) firstDigest = fact.Admission.Meaning.ProtectedInputDigest;
+                            if (i == 1) secondDigest = fact.Admission.Meaning.ProtectedInputDigest;
+                        }
+                    });
+                Assert.Equal(ReadExecutionStatus.Ready, found.Status);
+                Assert.Equal(choices.Length, commandAt);
+                Assert.NotEqual(firstDigest, secondDigest);
+                EvidenceReadPage summary = null;
+                EvidenceAnswer evidence = BoundedCooperationReads.Evidence(inventory.Read,
+                    new ReadEvidenceRequest(binding, null, EvidenceReadSelection.ForSummary(), 0, new SourceReadPageBudget(1, 65536),
+                        new SourceReadWorkBudget(65536), null, Cut()), page => summary = page);
+                Assert.Equal(EvidenceReadStatus.Ready, evidence.Status);
+                Assert.NotNull(summary);
+                Assert.Equal(EvidenceStage.Open, summary.Summary.Stage);
+                Assert.Equal<long?>(0, summary.Summary.Counts.Items);
+                Assert.Equal<long?>(0, summary.Summary.Counts.Gaps);
+                Assert.Equal<long?>(0, summary.Summary.Counts.Jobs);
+                Assert.Null(summary.Summary.Handoff);
+                Assert.Null(summary.Summary.SealedManifestDigest);
+                ProducerSummary retired = null;
+                int producers = 0;
+                EvidenceAnswer producerRead = BoundedCooperationReads.Evidence(inventory.Read,
+                    new ReadEvidenceRequest(binding, new InventoryReadExpectation(summary.Pin, 0), EvidenceReadSelection.ForProducers(), 0,
+                        new SourceReadPageBudget(1, 65536), new SourceReadWorkBudget(65536), null, Cut()), page =>
+                        {
+                            Assert.False(page.Producers.IsDefault);
+                            foreach (ProducerSummary producerSummary in page.Producers)
+                            { Assert.Equal(0, producers++); retired = producerSummary; }
+                        });
+                Assert.Equal(EvidenceReadStatus.Ready, producerRead.Status);
+                Assert.Equal(1, producers);
+                Assert.NotNull(retired);
                 Assert.Equal("zero-observation-corpus", retired.Producer.ProducerId);
                 Assert.Equal(ProducerStanding.Retired, retired.Standing);
                 Assert.Equal(GrantPurpose.Live, retired.RetiredBy);

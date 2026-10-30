@@ -3,23 +3,26 @@ using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed partial class InventoryCommitter
     {
-        private void DrainReadMemory()
+        private void DrainReadMemory(bool includeHistory = true)
         {
             long id;
-            while ((id = _terms.TakeClosingCursor()) != 0)
+            while ((id = _terms.TakeClosingCursor(includeHistory)) != 0)
             {
                 IInventoryRowScan main = _terms.CursorMain(id);
                 IInventoryRowScan probe = _terms.CursorProbe(id);
                 IInventoryFrameScan frame = _terms.CursorFrame(id);
+                InventoryHistoryPageState history = _terms.CursorHistory(id);
                 if (main != null) main.Close();
                 if (probe != null) probe.Close();
                 if (frame != null) frame.Close();
-                main = null; probe = null; frame = null;
+                if (history != null && history.Cursor != null) _history.ReleaseRead(history.Cursor);
+                main = null; probe = null; frame = null; history = null;
                 _terms.AcknowledgeCursorClose(id);
             }
         }
@@ -42,9 +45,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         private IInventoryRowScan NewCursorScan(InventoryCursorQuery query, InventoryCursorState state,
-            MonotonicCut cut, CancellationToken cancellation)
+            MonotonicCut cut, CancellationToken cancellation, long otherHeld = 0)
         {
-            long held = InventoryReadMemoryCharge.Rows(query, state);
+            long held = SealPlus(InventoryReadMemoryCharge.Rows(query, state), otherHeld);
             long native = InventoryReadMemoryCharge.NativeContext(query.Binding) + 32 + 4096;
             if (held > _readLimits.MaxStateBytesPerRead || native > _readLimits.MaxStateBytesPerRead - held)
                 return null;
@@ -55,8 +58,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         // [Constraint] each identity search/probe finishes its whole prefix before the next pass starts. Only one
         //   native context acts, so progress offsets never jump backwards without a completed pass. Rescans replace
         //   an unbounded identity registry; staged output remains at most one whole row and never escapes early.
-        private InventoryCursorRun WalkCursor(long id, InventoryCursorQuery query, InventoryCursorState state,
-            long work, MonotonicCut cut, CancellationToken cancellation)
+        private InventoryCursorRun WalkCursor(long id, ref InventoryCursorQuery query, InventoryCursorState state,
+            ref long work, MonotonicCut cut, CancellationToken cancellation)
         {
             if (state.Phase == InventoryCursorPhase.Complete)
             {
@@ -65,7 +68,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 _terms.ReplaceCursorMain(id, null); old = null;
                 state = NewCursorState(state.NextIndex, state.CompletedPasses);
                 if (!_terms.UpdateCursor(id, state)) return CursorEnd(InventoryCursorRunStatus.Stale, SourceReadIssue.None, state);
-                IInventoryRowScan next = NewCursorScan(query, state, cut, cancellation);
+                BeginCursorFold(id, query, state);
+                IInventoryRowScan next = NewCursorScan(query, state, cut, cancellation,
+                    SealPlus(InventoryReadMemoryCharge.History(_terms.CursorHistory(id)), _terms.CensusFoldBytes(id)));
                 if (next == null) return CursorStopped(state, cut, cancellation, SourceReadIssue.ReaderCapacity);
                 _terms.ReplaceCursorMain(id, next); next = null;
             }
@@ -98,11 +103,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         frame.Close(); _terms.ReplaceCursorFrame(id, null); frame = null; read = null;
                         query = new InventoryCursorQuery(query.Operation, query.Binding, authenticated, query.Expected,
                             query.Selection, query.Source, query.List, query.Parent, query.Digest, query.FromIndex,
-                            query.PageBudget, query.ExpectedSeries, query.ExactProducer, query.RetainEmpty);
+                            query.PageBudget, query.ExpectedSeries, query.ExactProducer, query.RetainEmpty, query.WriteKey);
                         _terms.ReplaceCursorQuery(id, query);
                         state = NewCursorState(state.PageStart, state.CompletedPasses + 1);
                         if (!_terms.UpdateCursor(id, state)) return CursorEnd(InventoryCursorRunStatus.Stale, SourceReadIssue.None, state);
-                        IInventoryRowScan rows = NewCursorScan(query, state, cut, cancellation);
+                        BeginCursorFold(id, query, state);
+                        IInventoryRowScan rows = NewCursorScan(query, state, cut, cancellation,
+                            SealPlus(InventoryReadMemoryCharge.History(_terms.CursorHistory(id)), _terms.CensusFoldBytes(id)));
                         if (rows == null) return CursorStopped(state, cut, cancellation, SourceReadIssue.ReaderCapacity);
                         _terms.ReplaceCursorMain(id, rows); rows = null;
                         continue;
@@ -119,16 +126,33 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 }
                 IInventoryRowScan scan = _terms.CursorMain(id);
                 if (scan == null) return CursorEnd(InventoryCursorRunStatus.Unavailable, SourceReadIssue.Storage, state);
-                InventoryRowScanStep step = scan.Advance(work, InventoryReadMemoryCharge.Rows(query, state), cut, cancellation);
+                long historyBytes = InventoryReadMemoryCharge.History(_terms.CursorHistory(id));
+                long foldBytes = _terms.CensusFoldBytes(id);
+                InventoryRowScanStep step = scan.Advance(work, SealPlus(InventoryReadMemoryCharge.Rows(query, state),
+                    SealPlus(historyBytes, foldBytes)), cut, cancellation);
                 work -= step.BytesExamined;
                 progressed |= step.BytesExamined > 0;
                 state = CursorPosition(state, step.NextInputOffset);
                 if (step.Status == InventoryRowScanStatus.Row)
                 {
                     InventoryLogRow row = step.Row;
-                    long nativeHeld = step.RetainedBytes;
+                    long nativeHeld = SealPlus(step.RetainedBytes, historyBytes);
                     step = null;
-                    InventoryCursorRun handled = CursorRow(query, state, row, nativeHeld);
+                    InventoryCursorRun handled = CursorRow(query, state, row, SealPlus(nativeHeld, foldBytes));
+                    if (handled.Issue == SourceReadIssue.ReaderCapacity && foldBytes != 0)
+                    {
+                        handled = null; _terms.ClearCensusFold(id); foldBytes = 0;
+                        handled = CursorRow(query, state, row, nativeHeld);
+                    }
+                    if (handled.Status == InventoryCursorRunStatus.Scanning && foldBytes != 0)
+                    {
+                        bool bad;
+                        if (!_terms.ObserveCensusFold(id, row, query.WriteKey == null ? null : query.WriteKey.CandidateUse,
+                            SealPlus(InventoryReadMemoryCharge.Rows(query, handled.State), nativeHeld), out bad))
+                            _terms.ClearCensusFold(id);
+                        // Derived semantic failures are decided only after the native whole-prefix status. This
+                        // preserves checksum/unsupported-layout precedence of the original first reading pass.
+                    }
                     row = null;
                     if (handled.Status != InventoryCursorRunStatus.Scanning) return handled;
                     state = handled.State; handled = null;
@@ -137,18 +161,33 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (step.Status == InventoryRowScanStatus.Complete)
                 {
                     scan.Close(); _terms.ReplaceCursorMain(id, null); scan = null; step = null;
-                    InventoryCursorRun finished = CursorPass(query, state);
+                    InventoryCursorRun finished = null;
+                    if (foldBytes != 0)
+                    {
+                        try
+                        {
+                            if (_terms.CensusFoldBad(id)) return CursorEnd(InventoryCursorRunStatus.Unavailable, SourceReadIssue.Corrupt, state);
+                            finished = FinishFold(id, query, state, historyBytes);
+                            if (finished.Status == InventoryCursorRunStatus.Complete)
+                                _terms.CompletePayloadProjection(id, query, finished.State, historyBytes);
+                            if (finished.Issue == SourceReadIssue.ReaderCapacity) finished = null;
+                        }
+                        finally { _terms.ClearCensusFold(id); }
+                    }
+                    if (finished == null) finished = CursorPass(query, state, historyBytes);
                     state = finished.State;
                     if (finished.Status != InventoryCursorRunStatus.Scanning) return finished;
                     finished = null;
                     if (!_terms.UpdateCursor(id, state)) return CursorEnd(InventoryCursorRunStatus.Stale, SourceReadIssue.None, state);
-                    IInventoryRowScan next = NewCursorScan(query, state, cut, cancellation);
+                    IInventoryRowScan next = NewCursorScan(query, state, cut, cancellation, historyBytes);
                     if (next == null) return CursorStopped(state, cut, cancellation, SourceReadIssue.ReaderCapacity);
                     _terms.ReplaceCursorMain(id, next); next = null;
                     continue;
                 }
                 InventoryRowScanStatus status = step.Status;
                 step = null; scan = null;
+                if (status == InventoryRowScanStatus.Capacity && foldBytes != 0)
+                { _terms.ClearCensusFold(id); continue; }
                 if (status == InventoryRowScanStatus.Scanning) continue;
                 if (status == InventoryRowScanStatus.WorkBudget)
                     return CursorEnd(progressed ? InventoryCursorRunStatus.Scanning : InventoryCursorRunStatus.Unavailable,
@@ -207,7 +246,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
             if (s.Phase == InventoryCursorPhase.Probing)
             {
-                useFacts = InventoryUseCensusRules.Observe(useFacts, InventoryUseCensusRules.Target(candidate), row);
+                useFacts = InventoryUseCensusRules.Observe(useFacts, InventoryUseCensusRules.Target(candidate), row,
+                    query.WriteKey == null ? null : query.WriteKey.CandidateUse);
                 if (useFacts != null && useFacts.Bad)
                     return CursorEnd(InventoryCursorRunStatus.Unavailable, SourceReadIssue.Corrupt, s);
             }
@@ -243,7 +283,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return CursorEnd(InventoryCursorRunStatus.Scanning, SourceReadIssue.None, s);
         }
 
-        private InventoryCursorRun CursorPass(InventoryCursorQuery query, InventoryCursorState s)
+        private InventoryCursorRun CursorPass(InventoryCursorQuery query, InventoryCursorState s, long otherHeld)
         {
             if (s.CompletedPasses == long.MaxValue) return CursorEnd(InventoryCursorRunStatus.Unavailable, SourceReadIssue.Corrupt, s);
             long passes = s.CompletedPasses + 1;
@@ -306,7 +346,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     s.Page, s.PageBytes, s.More, s.NextIndex, parent, s.QualifiedSeriesEnd, s.UseFacts);
                 if (SelectedLogicalKind(query, logical))
                 {
-                    InventoryCursorRun captured = CaptureCursorRow(query, s, logical, 0, SelectedLogicalRow(query, logical));
+                    InventoryCursorRun captured = CaptureCursorRow(query, s, logical, otherHeld, SelectedLogicalRow(query, logical));
                     if (captured.Status != InventoryCursorRunStatus.Scanning) return captured;
                     s = captured.State;
                 }
@@ -328,14 +368,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             bool more = s.More;
             if (matches && index >= s.PageStart)
             {
-                if (!page.IsEmpty) more = true;
+                if (page.Length != 0) more = true;
                 else
                 {
                     long held = InventoryReadMemoryCharge.Rows(query, s);
                     long remaining = _readLimits.MaxStateBytesPerRead - held - nativeHeld;
                     if (remaining < 4096 || row.RetainedBytes > (remaining - 4096) / 3)
                         return CursorEnd(InventoryCursorRunStatus.Unavailable, SourceReadIssue.ReaderCapacity, s);
-                    long encoded = InventoryFormat.PageRowBytes(row);
+                    int commandEncoding = s.Census.Source == null ? 6 : s.Census.Source.Encoding;
+                    long encoded = InventoryFormat.PageRowBytes(row, commandEncoding);
                     if (encoded > query.PageBudget.MaxPayloadBytes)
                         return CursorEnd(InventoryCursorRunStatus.Unavailable, SourceReadIssue.PageBudget, s);
                     page = ImmutableArray.Create(row); bytes = row.RetainedBytes + 128; next = index + 1;
@@ -358,6 +399,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private static bool SelectedLogicalKind(InventoryCursorQuery query, InventoryLogRow row)
         {
+            if (query.Operation == InventoryReadOperation.Writer)
+                return query.WriteKey != null && row.Kind == query.WriteKey.Kind;
             if (query.Operation == InventoryReadOperation.Source)
                 return query.List == SealedSourceList.Commands && row.Kind == InventoryLogRowKind.Command;
             if (query.Operation != InventoryReadOperation.Evidence) return false;
@@ -377,6 +420,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private static bool SelectedLogicalRow(InventoryCursorQuery query, InventoryLogRow row)
         {
+            if (query.Operation == InventoryReadOperation.Writer) return InventoryWriteKeys.Matches(query.WriteKey, row);
             if (query.Operation != InventoryReadOperation.Evidence) return true;
             switch (query.Selection.Kind)
             {

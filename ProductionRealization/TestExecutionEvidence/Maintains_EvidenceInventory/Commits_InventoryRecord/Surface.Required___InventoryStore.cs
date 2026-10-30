@@ -53,6 +53,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   not answer Valid, or another frame, is NotSubmitted before any native step.
         InventoryCommit Commit(WriterGrant grant, ExecutionBinding binding, InventoryHead expected, byte[] frame, MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] bounded streamed replacement for a seal frame, not a whole SourceManifest adapter. The
+        // caller qualifies/stamps the exact original census and emits every declared row in canonical order. The
+        // returned context owns only its body temporary, native control/hash buffers and write tail; maxStateBytes
+        // is reserved by the caller through actual Complete/Close. Failure is present only when no context returned.
+        IInventorySealWrite BeginSeal(WriterGrant grant, ExecutionBinding binding, InventoryHead expected,
+            long retirementHeaders, long maxStateBytes, MonotonicCut cut, CancellationToken cancellation,
+            out InventoryCommitStatus? failure);
+
         // [Constraint] the payload file named `generation` holds exactly `bytes` (InventoryCommitter's own qualified
         //   snapshot) once Committed: written to an owned temporary, flushed, then renamed over the name, so the name
         //   is published only when the bytes are established. A temporary left by a lapse or failure is removed by
@@ -94,6 +102,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   the seal step to find leftovers of a crashed process. Not a scan of any other path.
         StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
+        // [Constraint] bounded form of the same owned-directory listing: zero/one canonical filename, the first
+        // ordinal name strictly after `after`. No whole-directory array or retained enumerator. Read+Empty means
+        // this complete enumeration found no later name; unavailable/capacity never authorizes any removal.
+        StoredWrites ListWrites(ExecutionBinding binding, string after, long maxStateBytes,
+            MonotonicCut cut, CancellationToken cancellation);
+
         // [Constraint] appends one series record past the accepted series end, under the grant's write tail: it
         //   re-reads the published head and acts only when that is `expected` (otherwise Conflict, or the head's own
         //   Corrupt, Foreign or Incompatible); a series file shorter than `acceptedEnd`, or missing while it is
@@ -126,7 +140,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   temporary admission failure, never a storage/absence conclusion. A live pin requires the exact end.
         StoredSeriesPage ReadSeriesPage(ExecutionBinding binding, long end, SampleSeriesReference pinned,
             bool requireEnd, long fromIndex, int maxItems, long maxStateBytes, long maxDecodedRowBytes,
-            MonotonicCut cut, CancellationToken cancellation);
+            MonotonicCut cut, CancellationToken cancellation, SeriesBatchQuery batch = null);
     }
 
     // [Constraint] Found carries a valid head of the binding. Absent only when this store's root is observed to be a
@@ -221,15 +235,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     {
         internal StoredSeriesPage(StoredSeriesPageStatus status,
             ImmutableArray<Mega.TestExecution.Observes_HostMachine.MachineSample> samples, long total,
-            bool exhausted, long retainedBytes, long peakBytes)
+            bool exhausted, long retainedBytes, long peakBytes, SeriesBatchMatch batch = null, long? batches = null)
         { Status = status; Samples = samples; Total = total; Exhausted = exhausted;
-            RetainedBytes = retainedBytes; PeakBytes = peakBytes; }
+            RetainedBytes = retainedBytes; PeakBytes = peakBytes; Batch = batch; Batches = batches; }
         internal StoredSeriesPageStatus Status { get; }
         internal ImmutableArray<Mega.TestExecution.Observes_HostMachine.MachineSample> Samples { get; }
         internal long Total { get; }
         internal bool Exhausted { get; }
         internal long RetainedBytes { get; }
         internal long PeakBytes { get; }
+        internal SeriesBatchMatch Batch { get; }
+        internal long? Batches { get; }
     }
 
     internal enum StoredPayloadStatus { Read, Absent, Unavailable, Expired }

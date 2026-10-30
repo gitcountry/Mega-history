@@ -8,7 +8,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     {
         // [Constraint] the caller first admits the row plus growing MemoryStream overlap; no encoded length is
         //   used as a decoded-graph bound. The stream never contains more than this one complete row.
-        internal static long PageRowBytes(InventoryLogRow row)
+        // Legacy encodings1/2 can carry their original Uncertain+Result tuple; encoding3 has no ReadSelection byte.
+        // Measuring that returned DTO retains its historical shape rather than a later canonical writer's shape. Other
+        // command pages retain this page codec's existing current shape. The native caller supplies only the
+        // authenticated source encoding, never a selector supplied by a reader.
+        internal static long PageRowBytes(InventoryLogRow row, int commandEncoding = 6)
         {
             using (var stream = new MemoryStream())
             using (var writer = new BinaryWriter(stream, new UTF8Encoding(false, true), true))
@@ -18,6 +22,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     case InventoryLogRowKind.Producer: WriteProducerSummary(writer, row.Producer); break;
                     case InventoryLogRowKind.Item:
                         WriteItemHeader(writer, row.Item); break;
+                    case InventoryLogRowKind.Qualification: WriteQualification(writer, row.Qualification); break;
                     case InventoryLogRowKind.ItemUse:
                     case InventoryLogRowKind.EntryUse: WriteUse(writer, row.Use); break;
                     case InventoryLogRowKind.Gap:
@@ -36,7 +41,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         break;
                     case InventoryLogRowKind.SealedJob: WriteSealedJob(writer, row.SealedJob, 6); break;
                     case InventoryLogRowKind.Trigger: WriteTrigger(writer, row.Trigger); break;
-                    case InventoryLogRowKind.Command: WriteCommandFact(writer, row.Command, 6); break;
+                    case InventoryLogRowKind.Command: WriteCommandFact(writer, row.Command, commandEncoding < 4 ? commandEncoding : 6); break;
                     case InventoryLogRowKind.Lifecycle: WriteLifecycle(writer, row.Lifecycle, 6); break;
                 }
                 writer.Flush(); return stream.Length;

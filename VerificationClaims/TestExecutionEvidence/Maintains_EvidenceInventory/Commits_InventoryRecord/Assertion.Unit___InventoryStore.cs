@@ -4,14 +4,18 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord;
+using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
@@ -62,24 +66,100 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return head;
         }
 
-        private InventoryFold ReadAll(InventoryStore store, ExecutionBinding binding)
+        // [Constraint] physical rows remain provisional until Complete. Assertions inspect one row at a time;
+        //   the real read-only committer separately establishes logical replacement/census facts below.
+        private InventoryRowScanStatus ObserveRows(InventoryStore store, ExecutionBinding binding, InventoryHead head,
+            Action<InventoryLogRow> observe = null)
         {
-            InventoryHeadRead read = store.ReadHead(binding, Cut(), CancellationToken.None);
-            Assert.Equal(InventoryHeadStatus.Found, read.Status);
-            InventoryRecord record = null;
-            InventoryHead at = Genesis;
-            while (at.EndOffset < read.Head.EndOffset)
+            MonotonicCut cut = Cut();
+            IInventoryRowScan scan = store.BeginRowScan(binding, head, 8L << 20, 1L << 20, cut, CancellationToken.None);
+            Assert.NotNull(scan);
+            var watchdog = Stopwatch.StartNew();
+            try
             {
-                InventoryRegion page = store.ReadRegion(binding, read.Head, at.EndOffset, 1, Cut(), CancellationToken.None);
-                Assert.Equal(InventoryRegionStatus.Found, page.Status);
-                InventoryHead next = new InventoryHead(at.Revision + 1, page.NextOffset, InventoryFormat.FrameDigest(page.Content));
-                InventoryFold fold = InventoryFormat.Fold(record, at, page.Content, next, binding);
-                if (fold.Status != InventoryFrameStatus.Valid) return fold;
-                record = fold.Record;
-                at = next;
+                InventoryRowScanStep step = null;
+                while (true)
+                {
+                    Assert.True(watchdog.Elapsed < Watchdog, "the original-prefix row scan did not join");
+                    step = scan.Advance(8L << 20, 0, cut, CancellationToken.None);
+                    Assert.NotNull(step);
+                    if (step.Status == InventoryRowScanStatus.Row)
+                    {
+                        Assert.NotNull(step.Row);
+                        if (observe != null) observe(step.Row);
+                    }
+                    else if (step.Status == InventoryRowScanStatus.Scanning)
+                    {
+                        Assert.Null(step.Row);
+                        Assert.True(step.BytesExamined > 0, "scanning must consume its original input quantum");
+                    }
+                    else { Assert.Null(step.Row); return step.Status; }
+                    step = null;
+                }
             }
-            Assert.True(InventoryFormat.SameHead(at, read.Head));
-            return new InventoryFold(InventoryFrameStatus.Valid, record, at);
+            finally { scan.Close(); }
+        }
+
+        private static SourceReadAdmissionLimits ReadLimits()
+        { return new SourceReadAdmissionLimits(4, 8L << 20, 40L << 20, 1L << 20, TimeSpan.FromSeconds(30)); }
+
+        // [Constraint] the caller owns the complete course, including a returned More token. Capture before any
+        //   assertion and release in the caller's finally; every resumed call retains this exact pin/cut/page bound
+        //   and original FromIndex, distinct from the returned page's current interval start.
+        private EvidenceAnswer ReadReady(InventoryCommitter reader, ExecutionBinding binding, InventoryReadPin pin,
+            EvidenceReadSelection selection, long from, MonotonicCut cut, ref EvidenceReadCursor cursor)
+        {
+            long pass = -1, offset = -1;
+            var watchdog = Stopwatch.StartNew();
+            while (true)
+            {
+                Assert.True(watchdog.Elapsed < Watchdog, "the original evidence read course did not join");
+                EvidenceAnswer answer = reader.ReadEvidence(new ReadEvidenceRequest(binding,
+                    new InventoryReadExpectation(pin, 0), selection, from, new SourceReadPageBudget(1, 1L << 20),
+                    new SourceReadWorkBudget(8L << 20), cursor, cut), CancellationToken.None);
+                if (answer != null)
+                {
+                    if (answer.Progress != null && answer.Progress.Continuation != null) cursor = answer.Progress.Continuation;
+                    if (answer.Page != null && answer.Page.Continuation != null) cursor = answer.Page.Continuation;
+                }
+                Assert.NotNull(answer);
+                if (answer.Status == EvidenceReadStatus.Ready)
+                {
+                    Assert.NotNull(answer.Page); Assert.Null(answer.Progress); Assert.Null(answer.Conclusion);
+                    Assert.Equal(SourceReadIssue.None, answer.Issue);
+                }
+                if (answer.Status != EvidenceReadStatus.Scanning) return answer;
+                Assert.Null(answer.Page); Assert.Null(answer.Conclusion);
+                Assert.NotNull(answer.Progress); Assert.NotNull(cursor);
+                Assert.True(answer.Progress.CompletedPasses > pass || answer.Progress.CompletedPasses == pass &&
+                    answer.Progress.NextInputOffset > offset, "the original read prefix did not advance");
+                pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
+            }
+        }
+
+        private EvidenceAnswer ReadSummary(InventoryStore store, ExecutionBinding binding)
+        {
+            MonotonicCut cut = Cut();
+            InventoryHeadRead head = store.ReadHead(binding, cut, CancellationToken.None);
+            Assert.Equal(InventoryHeadStatus.Found, head.Status);
+            var reader = new InventoryCommitter(null, null, null, null, null, null, store, _clock, ReadLimits());
+            EvidenceReadCursor cursor = null;
+            try
+            {
+                EvidenceAnswer answer = ReadReady(reader, binding,
+                    new InventoryReadPin(binding, head.Head.Revision, head.Head.EndOffset, head.Head.TailDigest),
+                    EvidenceReadSelection.ForSummary(), 0, cut, ref cursor);
+                Assert.Equal(EvidenceReadStatus.Ready, answer.Status);
+                Assert.NotNull(answer.Page); Assert.NotNull(answer.Page.Summary);
+                Assert.Equal(head.Head.Revision, answer.Page.Pin.Revision);
+                Assert.Equal(head.Head.EndOffset, answer.Page.Pin.CommittedEndOffset);
+                Assert.Equal(head.Head.TailDigest, answer.Page.Pin.TailDigest);
+                Assert.Equal(binding.Root.Identity, answer.Page.Pin.Binding.Root.Identity);
+                Assert.Equal(binding.ExecutionId, answer.Page.Pin.Binding.ExecutionId);
+                Assert.Equal(binding.ActivationId, answer.Page.Pin.Binding.ActivationId);
+                return answer;
+            }
+            finally { if (cursor != null) reader.ReleaseEvidenceRead(cursor); }
         }
 
         private static long Length(string path) { return File.Exists(path) ? new FileInfo(path).Length : -1; }
@@ -90,14 +170,250 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             ExecutionBinding binding = Binding();
             InventoryHead head = CommitAll(NewStore(), binding, 3);
 
-            InventoryFold fold = ReadAll(NewStore(), binding);
+            MonotonicCut frameCut = Cut();
+            InventoryHead previous = Genesis;
+            InventoryStore fresh = NewStore();
+            for (int index = 0; index < 3; index++)
+            {
+                byte[] written = FrameAfter(binding, previous, index);
+                InventoryRegion frame = fresh.ReadRegion(binding, head, previous.EndOffset, 1, frameCut, CancellationToken.None);
+                Assert.Equal(InventoryRegionStatus.Found, frame.Status);
+                Assert.Equal(written, frame.Content);
+                Assert.Equal(previous.EndOffset + written.Length, frame.NextOffset);
+                previous = new InventoryHead(index + 1, frame.NextOffset, InventoryFormat.FrameDigest(frame.Content));
+            }
+            Assert.True(InventoryFormat.SameHead(head, previous));
 
-            Assert.Equal(InventoryFrameStatus.Valid, fold.Status);
-            Assert.Equal(InventoryFieldView.Of(InventorySpecimen.Expected(binding)), InventoryFieldView.Of(fold.Record));
+            int producers = 0, items = 0, qualifications = 0, gaps = 0, uses = 0, duties = 0, frames = 0;
+            InventoryRowScanStatus scanned = ObserveRows(NewStore(), binding, head, row =>
+            {
+                switch (row.Kind)
+                {
+                    case InventoryLogRowKind.Producer:
+                        Assert.Equal(producers + 1, row.Revision);
+                        AssertProducer(row.Producer.Producer);
+                        Assert.Equal(producers == 0 ? ProducerStanding.Registered : ProducerStanding.Retired, row.Producer.Standing);
+                        Assert.Equal(producers == 0 ? (GrantPurpose?)null : GrantPurpose.Recovery, row.Producer.RetiredBy);
+                        producers++; break;
+                    case InventoryLogRowKind.Item:
+                        Assert.NotNull(row.Item);
+                        if (items < 2)
+                        {
+                            Assert.Equal(items + 1, row.Revision); AssertItemOne(row.Item.Item);
+                            AssertProducer(row.Item.Producer);
+                            SourceOccurrence occurrence = row.Item.Occurrence;
+                            Assert.Equal("frame-item-1", occurrence.OccurrenceId);
+                            Assert.Equal("", occurrence.Session.SessionId); Assert.Equal(2, occurrence.Session.Occurrence);
+                            AssertTime(10, true, occurrence.Captured); Assert.True(occurrence.Held);
+                            Assert.Equal(100, occurrence.Binding.Length); Assert.Equal("ab12", occurrence.Binding.Sha256);
+                            AssertItemOne(row.Item.UseSummary.Item);
+                            Assert.Equal(ItemUseSetStanding.Present, row.Item.UseSummary.Standing);
+                            Assert.Equal(items + 1L, row.Item.UseSummary.Count);
+                            Assert.Equal(false, row.Item.UseSummary.HasAdmittedStill);
+                            Assert.Equal(items == 0, row.Item.UseSummary.AllVideoInput);
+                            Assert.Equal(items == 1, row.Item.RetirementMarked);
+                            Assert.Equal(items == 1, row.Item.DeletionEstablished);
+                        }
+                        else
+                        {
+                            Assert.Equal(2, row.Revision); Assert.Equal("item-2", row.Item.Item.ItemId);
+                            Assert.Null(row.Item.Item.ExecutionId); Assert.Equal(0, row.Item.Item.InventoryRevision);
+                            Assert.Null(row.Item.Item.Generation); Assert.Equal(0, row.Item.Item.Length); Assert.Null(row.Item.Item.Sha256);
+                            Assert.Null(row.Item.Producer); Assert.NotNull(row.Item.Occurrence);
+                            Assert.Null(row.Item.Occurrence.OccurrenceId); Assert.Null(row.Item.Occurrence.Session);
+                            Assert.Null(row.Item.Occurrence.Captured); Assert.False(row.Item.Occurrence.Held); Assert.Null(row.Item.Occurrence.Binding);
+                            Assert.NotNull(row.Item.UseSummary.Item); Assert.Equal("item-2", row.Item.UseSummary.Item.ItemId);
+                            Assert.Null(row.Item.UseSummary.Item.ExecutionId); Assert.Equal(0, row.Item.UseSummary.Item.InventoryRevision);
+                            Assert.Null(row.Item.UseSummary.Item.Generation); Assert.Equal(0, row.Item.UseSummary.Item.Length); Assert.Null(row.Item.UseSummary.Item.Sha256);
+                            Assert.Equal(ItemUseSetStanding.Missing, row.Item.UseSummary.Standing);
+                            Assert.Null(row.Item.UseSummary.Count); Assert.Null(row.Item.UseSummary.HasAdmittedStill); Assert.Null(row.Item.UseSummary.AllVideoInput);
+                            Assert.False(row.Item.RetirementMarked); Assert.False(row.Item.DeletionEstablished);
+                        }
+                        items++; break;
+                    case InventoryLogRowKind.Qualification:
+                        Assert.Equal(1, row.Revision); Assert.Equal("item-1", row.Qualification.ItemId);
+                        Assert.Equal(CandidateKind.Utf8Text, row.Qualification.Kind); Assert.Equal("rule-\uDC00", row.Qualification.RuleId);
+                        qualifications++; break;
+                    case InventoryLogRowKind.Gap:
+                        Assert.Equal(1, row.Revision); Assert.Equal("gap-" + (gaps + 1), row.Gap.GapId);
+                        Assert.Equal(EvidenceSourceKind.ResourceSeries, row.Gap.Obligation.Source);
+                        Assert.Equal(EvidenceRequirement.Optional, row.Gap.Obligation.Requirement);
+                        Assert.Equal(TriggerClass.InterruptionOrBoundaryLoss, row.Gap.Obligation.TriggerClass);
+                        Assert.Equal(EvidenceRequirement.Required, row.Gap.Requirement); Assert.Equal(GapKind.ProducerLost, row.Gap.Kind);
+                        Assert.Null(row.Gap.Stage); AssertTime(20, false, row.Gap.From); Assert.Null(row.Gap.To);
+                        Assert.Equal(gaps == 0 ? "lost" : null, row.Gap.Diagnostics); gaps++; break;
+                    case InventoryLogRowKind.ItemUse:
+                        Assert.False(row.LegacyUses); Assert.Equal(uses + 1, row.Revision); Assert.Equal(uses, row.Index);
+                        AssertItemOne(row.Parent);
+                        Assert.Equal(uses == 0 ? ItemRole.VideoInput : ItemRole.VideoOutput, row.Use.Role);
+                        Assert.Equal(uses == 0 ? EvidenceRequirement.Required : EvidenceRequirement.Optional, row.Use.Requirement);
+                        Assert.Equal(uses == 0 ? "w-1" : "", row.Use.WindowId);
+                        Assert.Equal(uses == 0 ? (TriggerClass?)TriggerClass.EvidenceDegradation : null, row.Use.TriggerClass);
+                        if (uses == 0)
+                        { Assert.Equal("exec-1", row.Use.Command.ExecutionId); Assert.Equal("adm-3", row.Use.Command.AdmissionId); Assert.Equal(3, row.Use.Command.Sequence); }
+                        else Assert.Null(row.Use.Command);
+                        uses++; break;
+                    case InventoryLogRowKind.Cleanup:
+                        Assert.Equal(duties == 0 ? 1 : 3, row.Revision); Assert.Equal("duty-1", row.Cleanup.DutyId);
+                        Assert.Equal(CleanupKind.EncoderScratch, row.Cleanup.Kind);
+                        Assert.Equal("exec-1", row.Cleanup.Job.ExecutionId); Assert.Equal("job-1", row.Cleanup.Job.JobId);
+                        Assert.Equal("trig-1", row.Cleanup.Job.TriggerId); Assert.Equal(4, row.Cleanup.Job.AcceptedRevision);
+                        Assert.Equal("scratch\\job-1", row.Cleanup.Locator); Assert.Equal(duties == 1, row.Cleanup.Done);
+                        duties++; break;
+                    case InventoryLogRowKind.FrameEnd:
+                        frames++; Assert.Equal(frames, row.Revision); Assert.Equal(frames, row.Head.Revision);
+                        Assert.Equal(frames == 1 ? 0 : frames == 2 ? 5 : 2, row.Samples);
+                        if (frames == 1) Assert.Null(row.Series);
+                        else
+                        { long end = frames == 2 ? 100 : 160; Assert.Equal(end, row.Series.End); Assert.Equal(end.ToString("x").PadLeft(64, '0'), row.Series.Digest); }
+                        if (frames == 3) Assert.True(InventoryFormat.SameHead(head, row.Head));
+                        break;
+                    default: Assert.True(false, "unexpected sequence row " + row.Kind); break;
+                }
+            });
+            Assert.Equal(InventoryRowScanStatus.Complete, scanned);
+            Assert.Equal(2, producers); Assert.Equal(3, items); Assert.Equal(1, qualifications);
+            Assert.Equal(2, gaps); Assert.Equal(2, uses); Assert.Equal(2, duties); Assert.Equal(3, frames);
+
+            EvidenceSummary summary = ReadSummary(NewStore(), binding).Page.Summary;
+            Assert.Equal(EvidenceStage.Open, summary.Stage); Assert.Null(summary.Handoff); Assert.Null(summary.SealedManifestDigest);
+            Assert.Equal(Completeness.Unknown, summary.Completeness);
+            Assert.Equal(1L, summary.Counts.Producers); Assert.Equal(2L, summary.Counts.Items); Assert.Equal(2L, summary.Counts.Gaps);
+            Assert.Equal(0L, summary.Counts.Jobs); Assert.Equal(0L, summary.Counts.PendingJobs); Assert.Equal(0L, summary.Counts.OpenCleanup);
+            Assert.NotNull(summary.Series); Assert.Equal(7, summary.Series.Count);
+            Assert.Equal(InventorySpecimen.Step(160).Digest, summary.Series.Sha256); Assert.Equal(3, summary.Series.Revision);
+            ReadLatestSequenceRows(binding, head);
             Assert.Equal(head.EndOffset, Length(LogPath(binding)));
             Assert.False(File.Exists(TempHeadPath(binding)));
             Assert.Equal(3, _tail.Begun);
             Assert.Equal(0, _tail.Held);
+            ReadValidReferenceUsesInOriginalOrder();
+        }
+
+        private static void AssertProducer(ProducerRef producer)
+        {
+            Assert.NotNull(producer); Assert.Equal("exec-1", producer.ExecutionId); Assert.Equal("capture", producer.ProducerId);
+            Assert.Equal(EvidenceSourceKind.FailureVideo, producer.Source); Assert.Equal(1, producer.Generation);
+        }
+
+        private static void AssertItemOne(EvidenceReference item)
+        {
+            Assert.NotNull(item); Assert.Equal("exec-1", item.ExecutionId); Assert.Equal("item-1", item.ItemId);
+            Assert.Equal(1, item.InventoryRevision); Assert.Equal("item-1-r1", item.Generation);
+            Assert.Equal(100, item.Length); Assert.Equal("ab12", item.Sha256);
+        }
+
+        private static void AssertTime(long tick, bool known, ObservationTime actual)
+        {
+            ObservationTime expected = InventorySpecimen.Time(tick, known);
+            Assert.NotNull(actual); Assert.Equal(expected.ClockDomain, actual.ClockDomain);
+            Assert.Equal(known, actual.SourceKnown); Assert.Equal(tick, actual.SourceTick); Assert.Equal(tick + 3, actual.ReceiptTick);
+            Assert.Equal(expected.UtcDisposition, actual.UtcDisposition);
+            Assert.Equal(expected.UtcBefore.Ticks, actual.UtcBefore.Ticks); Assert.Equal(expected.UtcBefore.Offset, actual.UtcBefore.Offset);
+            Assert.Equal(expected.UtcAfter.Ticks, actual.UtcAfter.Ticks); Assert.Equal(expected.UtcAfter.Offset, actual.UtcAfter.Offset);
+            Assert.Equal(expected.Shape, actual.Shape); Assert.Equal(expected.Precision.Ticks, actual.Precision.Ticks);
+        }
+
+        private void ReadLatestSequenceRows(ExecutionBinding binding, InventoryHead head)
+        {
+            var reader = new InventoryCommitter(null, null, null, null, null, null, NewStore(), _clock, ReadLimits());
+            var pin = new InventoryReadPin(binding, head.Revision, head.EndOffset, head.TailDigest);
+            MonotonicCut cut = Cut();
+            EvidenceReadCursor cursor = null;
+            try
+            {
+                EvidenceAnswer answer = ReadReady(reader, binding, pin, EvidenceReadSelection.ForProducers(), 0, cut, ref cursor);
+                Assert.Equal(EvidenceReadStatus.Ready, answer.Status); Assert.Equal(SourcePageEnd.Complete, answer.Page.End);
+                ProducerSummary producer = Assert.Single(answer.Page.Producers);
+                AssertProducer(producer.Producer); Assert.Equal(ProducerStanding.Retired, producer.Standing);
+                Assert.Equal(GrantPurpose.Recovery, producer.RetiredBy);
+            }
+            finally { if (cursor != null) reader.ReleaseEvidenceRead(cursor); cursor = null; }
+            try
+            {
+                EvidenceAnswer answer = ReadReady(reader, binding, pin, EvidenceReadSelection.ForItems(), 0, cut, ref cursor);
+                Assert.Equal(EvidenceReadStatus.Ready, answer.Status); Assert.Equal(SourcePageEnd.More, answer.Page.End);
+                ItemSummary item = Assert.Single(answer.Page.Items);
+                AssertItemOne(item.Item); Assert.True(item.RetirementMarked); Assert.True(item.DeletionEstablished);
+                Assert.Equal(2L, item.UseSummary.Count); Assert.Equal(false, item.UseSummary.HasAdmittedStill);
+                Assert.Equal(false, item.UseSummary.AllVideoInput);
+                answer = null; item = null;
+                answer = ReadReady(reader, binding, pin, EvidenceReadSelection.ForItems(), 0, cut, ref cursor);
+                Assert.Equal(EvidenceReadStatus.Ready, answer.Status); Assert.Equal(SourcePageEnd.Complete, answer.Page.End);
+                Assert.Equal(1, answer.Page.FromIndex);
+                item = Assert.Single(answer.Page.Items);
+                Assert.Equal("item-2", item.Item.ItemId); Assert.Null(item.Item.ExecutionId); Assert.Null(item.Item.Sha256);
+                Assert.Equal(ItemUseSetStanding.Missing, item.UseSummary.Standing); Assert.Null(item.UseSummary.Count);
+            }
+            finally { if (cursor != null) reader.ReleaseEvidenceRead(cursor); cursor = null; }
+            try
+            {
+                EvidenceAnswer answer = ReadReady(reader, binding, pin, EvidenceReadSelection.ForGaps(), 0, cut, ref cursor);
+                Assert.Equal(EvidenceReadStatus.Ready, answer.Status); Assert.Equal(SourcePageEnd.More, answer.Page.End);
+                EvidenceGap gap = Assert.Single(answer.Page.Gaps);
+                Assert.Equal("gap-1", gap.GapId); Assert.Equal("lost", gap.Diagnostics);
+                answer = null; gap = null;
+                answer = ReadReady(reader, binding, pin, EvidenceReadSelection.ForGaps(), 0, cut, ref cursor);
+                Assert.Equal(EvidenceReadStatus.Ready, answer.Status); Assert.Equal(SourcePageEnd.Complete, answer.Page.End);
+                Assert.Equal(1, answer.Page.FromIndex);
+                gap = Assert.Single(answer.Page.Gaps); Assert.Equal("gap-2", gap.GapId); Assert.Null(gap.Diagnostics);
+            }
+            finally { if (cursor != null) reader.ReleaseEvidenceRead(cursor); }
+        }
+
+        // [Constraint] the original ab12 wire value above remains original. This separate native fixture has a
+        //   valid full item identity, so exact ItemUses pagination proves logical retained ordinals without respelling it.
+        private void ReadValidReferenceUsesInOriginalOrder()
+        {
+            ExecutionBinding binding = Binding("exec-uses");
+            var tail = new ScriptedWriteTail();
+            var store = new InventoryStore(_root.Root, tail, _clock);
+            MonotonicCut cut = Cut();
+            byte[] raw = { 1, 2, 3 };
+            var bytes = ImmutableArray.Create(raw);
+            var item = new EvidenceReference(binding.ExecutionId, "known-item", 1, "known-item-r1", bytes.Length,
+                InventoryFormat.Sha256Hex(raw));
+            var producer = new ProducerRef(binding.ExecutionId, "capture", EvidenceSourceKind.BrowserFrames, 1);
+            var occurrence = new SourceOccurrence("known-frame", null, InventorySpecimen.Time(10), false,
+                new ContentBinding(item.Length, item.Sha256));
+            var first = new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Required, null, "window-a", TriggerClass.BlockingFailure);
+            var second = new ItemUse(ItemRole.AdmittedStill, EvidenceRequirement.Optional, null, null, null);
+            Assert.Equal(StoreOutcomeStatus.Committed, store.WritePayload(Grant(binding), binding, item.Generation, bytes, cut, CancellationToken.None).Status);
+            var head = Genesis;
+            for (int ordinal = 0; ordinal < 2; ordinal++)
+            {
+                var header = new ItemSummary(item, producer, occurrence,
+                    new ItemUseSummary(item, ItemUseSetStanding.Present, ordinal + 1, ordinal == 1, ordinal == 0), false, false);
+                var delta = new InventoryDelta(ordinal == 0 ? ImmutableArray.Create(new ProducerSummary(producer, ProducerStanding.Registered, null)) : ImmutableArray<ProducerSummary>.Empty,
+                    ImmutableArray.Create(header), ImmutableArray<ItemQualification>.Empty, ImmutableArray<EvidenceGap>.Empty, 0,
+                    ImmutableArray<JobSummary>.Empty, null, null, ImmutableArray<CleanupDuty>.Empty, null,
+                    ImmutableArray.Create(new InventoryUseAppend(item, ordinal, ordinal == 0 ? first : second)), null);
+                InventoryCommit committed = store.Commit(Grant(binding), binding, head,
+                    InventoryFormat.EncodeFrame(binding, head.Revision + 1, delta, head.TailDigest), cut, CancellationToken.None);
+                Assert.Equal(InventoryCommitStatus.Committed, committed.Status); head = committed.Head;
+            }
+            var reader = new InventoryCommitter(null, null, null, null, null, null,
+                new InventoryStore(_root.Root, tail, _clock), _clock, ReadLimits());
+            var pin = new InventoryReadPin(binding, head.Revision, head.EndOffset, head.TailDigest);
+            EvidenceReadCursor cursor = null;
+            try
+            {
+                EvidenceAnswer a = ReadReady(reader, binding, pin, EvidenceReadSelection.ForItemUses(item), 0, cut, ref cursor);
+                Assert.Equal(EvidenceReadStatus.Ready, a.Status); Assert.Equal(0, a.Page.FromIndex);
+                Assert.Equal(SourcePageEnd.More, a.Page.End); Assert.NotNull(a.Page.Continuation);
+                ItemUse use = Assert.Single(a.Page.ItemUses);
+                Assert.Equal(ItemRole.VideoInput, use.Role); Assert.Equal(EvidenceRequirement.Required, use.Requirement);
+                Assert.Equal("window-a", use.WindowId); Assert.Null(use.Command); Assert.Equal(TriggerClass.BlockingFailure, use.TriggerClass);
+                a = null; use = null;
+                EvidenceAnswer b = ReadReady(reader, binding, pin, EvidenceReadSelection.ForItemUses(item), 0, cut, ref cursor);
+                Assert.Equal(EvidenceReadStatus.Ready, b.Status); Assert.Equal(1, b.Page.FromIndex);
+                Assert.Equal(SourcePageEnd.Complete, b.Page.End); Assert.Null(b.Page.Continuation);
+                use = Assert.Single(b.Page.ItemUses);
+                Assert.Equal(ItemRole.AdmittedStill, use.Role); Assert.Equal(EvidenceRequirement.Optional, use.Requirement);
+                Assert.Null(use.Command); Assert.Null(use.WindowId); Assert.Null(use.TriggerClass);
+            }
+            finally { if (cursor != null) reader.ReleaseEvidenceRead(cursor); }
+            Assert.Equal(3, tail.Begun); Assert.Equal(0, tail.Held);
         }
 
         [Fact]
@@ -256,7 +572,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
 
             Assert.Equal(InventoryCommitStatus.Committed, next.Status);
             Assert.Equal(next.Head.EndOffset, Length(LogPath(binding)));
-            Assert.Equal(InventoryFrameStatus.Valid, ReadAll(store, binding).Status);
+            Assert.Equal(EvidenceReadStatus.Ready, ReadSummary(store, binding).Status);
         }
 
         [Fact]
@@ -280,10 +596,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             InventoryStore store = NewStore();
             InventoryHead head = CommitAll(store, binding, 1);
             byte[] log = File.ReadAllBytes(LogPath(binding));
-            int bodyLengthAt = InventoryFormat.FrameHeaderLength - 4;
-            int claimed = BitConverter.ToInt32(log, bodyLengthAt) + 5;
+            int header = InventoryFormat.FrameHeaderSize(log); Assert.Equal(60, header);
+            int bodyLengthAt = header - 8;
+            long claimed = BitConverter.ToInt64(log, bodyLengthAt) + 5;
             byte[] patched = BitConverter.GetBytes(claimed);
-            Array.Copy(patched, 0, log, bodyLengthAt, 4);
+            Array.Copy(patched, 0, log, bodyLengthAt, 8);
             byte[] withTail = new byte[log.Length + 5];
             Array.Copy(log, withTail, log.Length);
             File.WriteAllBytes(LogPath(binding), withTail);
@@ -301,14 +618,22 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             InventoryStore store = NewStore();
             InventoryHead head = CommitAll(store, binding, 2);
             byte[] log = File.ReadAllBytes(LogPath(binding));
-            log[InventoryFormat.FrameHeaderLength + 3] ^= 0x01;
+            byte[] intact = (byte[])log.Clone();
+            Assert.Equal(InventoryRowScanStatus.Complete, ObserveRows(NewStore(), binding, head));
+            int header = InventoryFormat.FrameHeaderSize(log); Assert.Equal(60, header);
+            log[header + 3] ^= 0x01;
             File.WriteAllBytes(LogPath(binding), log);
 
             InventoryRegion region = store.ReadRegion(binding, head, 0, 1 << 20, Cut(), CancellationToken.None);
 
             Assert.Equal(InventoryRegionStatus.Found, region.Status);
-            Assert.Equal(InventoryFrameStatus.Corrupt, InventoryFormat.Fold(null, Genesis, region.Content, head, binding).Status);
+            Assert.Equal(log, region.Content);
+            Assert.Equal(InventoryRowScanStatus.Corrupt, ObserveRows(NewStore(), binding, head));
             Assert.Equal(log, File.ReadAllBytes(LogPath(binding)));
+            File.WriteAllBytes(LogPath(binding), intact);
+            Assert.Equal(InventoryRowScanStatus.Complete, ObserveRows(NewStore(), binding, head));
+            Assert.Equal(EvidenceReadStatus.Ready, ReadSummary(NewStore(), binding).Status);
+            Assert.Equal(0, _tail.Held);
         }
 
         [Fact]
@@ -427,7 +752,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             InventoryCommit full = NewStore(new LapsingClock(13)).Commit(Grant(binding), binding, head, frame, ZeroCut(), CancellationToken.None);
             Assert.Equal(InventoryCommitStatus.Committed, full.Status);
             Assert.Equal(full.Head.EndOffset, Length(LogPath(binding)));
-            Assert.Equal(InventoryFrameStatus.Valid, ReadAll(NewStore(), binding).Status);
+            Assert.Equal(EvidenceReadStatus.Ready, ReadSummary(NewStore(), binding).Status);
         }
 
         // [Constraint] the first commit's elapsed checks in order: entry; under the tail; the head read's own check,
@@ -659,7 +984,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(0, _tail.Begun);
             Assert.False(Directory.Exists(Folder(binding)));
             Assert.Equal(InventoryCommitStatus.Committed, store.Commit(Grant(binding), binding, Genesis, FrameAfter(binding, Genesis, 0), Cut(), CancellationToken.None).Status);
-            Assert.Equal(InventoryFrameStatus.Valid, ReadAll(store, binding).Status);
+            Assert.Equal(EvidenceReadStatus.Ready, ReadSummary(store, binding).Status);
         }
 
         [Fact]
@@ -707,7 +1032,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(0, _tail.Begun);
         }
 
-        // [Constraint] a hand-built intact frame (header of 56 bytes, the body, the digest) whose body is empty, names
+        // [Constraint] a hand-built intact current frame (header of 60 bytes, the body, the digest) whose body is empty, names
         //   no binding, or claims a text far longer than its bytes.
         [Fact]
         public void Commit_SubmitsNothingWithoutThrowing_ForAFrameWhoseBindingBodyIsMalformed()
@@ -724,7 +1049,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                     writer.Write(InventoryFormat.Version);
                     writer.Write(1L);
                     writer.Write(new byte[32]);
-                    writer.Write(body.Length);
+                    writer.Write((long)body.Length);
                     writer.Write(body);
                     writer.Flush();
                     content = stream.ToArray();
@@ -734,6 +1059,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 byte[] frame = new byte[content.Length + 32];
                 Array.Copy(content, frame, content.Length);
                 Array.Copy(hash, 0, frame, content.Length, 32);
+
+                Assert.Equal(60 + body.Length + 32, frame.Length);
 
                 Assert.Equal(InventoryCommitStatus.NotSubmitted, store.Commit(Grant(binding), binding, Genesis, frame, Cut(), CancellationToken.None).Status);
             }
@@ -800,7 +1127,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
 
             Assert.Equal(InventoryCommitStatus.Committed, next.Status);
             Assert.Equal(next.Head.EndOffset, Length(LogPath(binding)));
-            Assert.Equal(InventoryFrameStatus.Valid, ReadAll(store, binding).Status);
+            Assert.Equal(EvidenceReadStatus.Ready, ReadSummary(store, binding).Status);
         }
 
         [Fact]

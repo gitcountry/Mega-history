@@ -34,6 +34,13 @@ namespace Mega.Tests.CooperationGuarantees
     //   C deadline supplies the terminal and retires capture. No browser action, shipping process or corpus is reused.
     internal sealed class PendingJobAttributionCase
     {
+        // [Constraint] Proposed finite TEST read/encoder profile, shared by this case's actual reconstructions.
+        //   These logical allowances and the opaque native assumption are not shipping or physical adequacy.
+        private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
+            1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
+        private readonly SourceReadAdmissionLimits _inventoryReadLimits = new SourceReadAdmissionLimits(4,
+            16L * 1024 * 1024, 64L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
+        private readonly EncoderMemoryProfile _encoderMemory = new EncoderMemoryProfile(256L * 1024 * 1024, 32L * 1024 * 1024);
         private const int Width = 320, Height = 240;
         private readonly bool _failAfterDurableWitness = false;
         private readonly object _journalGate = new object();
@@ -55,6 +62,9 @@ namespace Mega.Tests.CooperationGuarantees
         private bool _released, _diagnosticAttempted, _diagnosticEnded;
         private WriterGrant _diagnosticGrant;
         private string _diagnosticHolder;
+        private bool _handoffObservationAttempted;
+        private Exception _handoffObservationFailure;
+        private CommandReference _submittedCommand;
 
         internal string Root { get; private set; }
         internal string PublicationRoot { get; private set; }
@@ -64,9 +74,18 @@ namespace Mega.Tests.CooperationGuarantees
         internal PendingJobFrameSource Frames { get; private set; }
         internal JobRequest AcceptedRequest { get; private set; }
         internal JobAnswer AcceptedAnswer { get; private set; }
-        internal EvidenceSnapshot DurableWitness { get; private set; }
-        internal EvidenceSnapshot Pending { get; private set; }
-        internal EvidenceSnapshot Completed { get; private set; }
+        internal EvidenceReadPage DurableWitness { get; private set; }
+        internal EvidenceReadPage HandoffBoundary { get; private set; }
+        internal JobSummary PendingJob { get; private set; }
+        internal HandoffInputObservation[] HandoffInputs { get; private set; }
+        internal int PendingProducerCount { get; private set; }
+        internal bool PendingProducersRetired { get; private set; }
+        internal bool PendingForbiddenGap { get; private set; }
+        internal EvidenceReadPage CompletedSummary { get; private set; }
+        internal JobSummary CompletedJob { get; private set; }
+        internal bool CompletedForbiddenGap { get; private set; }
+        internal SealedJob SealedJob { get; private set; }
+        internal TriggerFact SealedTrigger { get; private set; }
         internal RetireCaptureRequest LostRetirement { get; private set; }
         internal RetireCaptureAnswer Retired { get; private set; }
         internal RetireProducerRequest FrameFence { get; private set; }
@@ -152,15 +171,30 @@ namespace Mega.Tests.CooperationGuarantees
             _participants.Add(p);
             TimeProvider time = TimeProvider.System;
             p.Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Storage, time));
-            p.Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, time), p.Writer.WriteTail);
+            p.Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, time, _historyReadLimits,
+                8, 2, 2L * 1024 * 1024, 4L * 1024 * 1024, 4L * 1024 * 1024,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 64), 8), p.Writer.WriteTail);
             p.Host = HostMachineBox.Create(new HostMachineOptions(time, HostMachineBox.CreateClockContextSource().Acquire()));
             p.Owned = OwnedProcessesBox.Create(new OwnedProcessesOptions(time, null));
             p.Qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(_scratch, time));
-            p.Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, time), p.Record.Read, p.Writer.WriteTail, p.Qualifier.Qualification);
-            p.Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, time), p.Inventory.Read, p.Writer.WriteTail);
-            p.Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(_scratch, _videoExclusion, time), p.Inventory.Jobs, p.Inventory.Read, p.Record.Read, p.Host, p.Owned.Read);
+            p.Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, time, _inventoryReadLimits), p.Record.Read, p.Writer.WriteTail, p.Qualifier.Qualification);
+            if (live) p.Inventory = new EvidenceInventoryOffer(p.Inventory.Intake, p.Inventory.Jobs,
+                new PendingHandoffObservation(p.Inventory.Finalization, p.Inventory.Read, this), p.Inventory.Read);
+            long publicationBytes = checked(5 * _inventoryReadLimits.MaxStateBytesPerRead + 2L * 1024 * 1024
+                + 2048 * 16 + 5 * 81920 + 65536 + 16L * PublicationRoot.Length);
+            p.Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, time,
+                new PublicationReadAdmissionLimits(2, 8L * 1024 * 1024, 16L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2)),
+                new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024),
+                _inventoryReadLimits.MaxStateBytesPerRead, 1, publicationBytes, publicationBytes, 16), p.Inventory.Read, p.Writer.WriteTail);
+            p.Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(_scratch, _videoExclusion, time,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 64),
+                new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024),
+                _historyReadLimits, _inventoryReadLimits, _encoderMemory), p.Inventory.Jobs, p.Inventory.Read, p.Record.Read, p.Host, p.Owned.Read);
             var captureOptions = new BrowserFramesAndResourceSamplesOptions(_temporary, time);
-            p.Obligations = ExecutionObligationsBox.Create(new ExecutionObligationsOptions(new WorkerLaunchTerms(TimeSpan.FromSeconds(5)), _dispatchExclusion, time), p.Record, p.Writer, p.Inventory, p.Video.Processing, p.Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(captureOptions, p.Writer.WriteTail), p.Owned.Control, p.Owned.Independent, p.Host);
+            p.Obligations = ExecutionObligationsBox.Create(new ExecutionObligationsOptions(new WorkerLaunchTerms(TimeSpan.FromSeconds(5)), _dispatchExclusion, time,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16),
+                new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), new PublicationReadWorkBudget(1024 * 1024), 2, 4),
+                p.Record, p.Writer, p.Inventory, p.Video.Processing, p.Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(captureOptions, p.Writer.WriteTail), p.Owned.Control, p.Owned.Independent, p.Host);
             if (live)
             {
                 p.Policy = EvidenceSettingsBox.Create(new EvidenceSettingsOptions(_settings, time));
@@ -171,7 +205,9 @@ namespace Mega.Tests.CooperationGuarantees
                 _closedKick = new PendingClosedKick();
                 _stop = new PendingScriptStop();
                 var liveObligations = new ExecutionObligationsOffer(p.Obligations.Handoff, p.Obligations.Recovery, _closedKick, p.Obligations.KickRetirement, p.Obligations.Dispatch);
-                p.RunControl = LiveExecutionBox.Create(new LiveExecutionOptions(holder, time), p.Record, p.Writer.Authority, p.Policy, p.Browser.Sessions, p.Browser.Effects, _captureView, liveObligations, p.Owned.Control, p.Owned.Read, p.Host);
+                p.RunControl = LiveExecutionBox.Create(new LiveExecutionOptions(holder, time,
+                    new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16)),
+                    p.Record, p.Writer.Authority, p.Policy, p.Browser.Sessions, p.Browser.Effects, _captureView, liveObligations.Handoff, liveObligations.Kick, p.Owned.Control, p.Owned.Read, p.Host);
             }
             return p;
         }
@@ -187,19 +223,21 @@ namespace Mega.Tests.CooperationGuarantees
             Require(LiveGrant != null, "C23 did not observe actual capture startup grant");
             PumpUntil(() => Frames.Offered >= 44, TimeSpan.FromSeconds(18));
             Require(!Frames.Stopping && JobCalls == 0, "C23 reached deadline/intake before the open protection");
-            BoundaryAnswer opened = _captureView.RecordCommandBoundary(new BoundaryRequest(LiveGrant, new CommandReference(Binding.ExecutionId, "c23-open-command", 1), BoundaryPhase.Start, null, false, TimeSpan.FromSeconds(60), Clock(), Cut(30)), CancellationToken.None);
+            _submittedCommand = new CommandReference(Binding.ExecutionId, "c23-open-command", 1);
+            BoundaryAnswer opened = _captureView.RecordCommandBoundary(new BoundaryRequest(LiveGrant, _submittedCommand, BoundaryPhase.Start, null, false, TimeSpan.FromSeconds(60), Clock(), Cut(30)), CancellationToken.None);
             Require(opened != null && opened.Status == BoundaryStatus.Protected, "C23 command protection did not open");
             PumpUntil(() => Frames.Stopping, TimeSpan.FromSeconds(30));
-            ExecutionSnapshot history = AwaitTerminal();
+            ExecutionSummary history = AwaitTerminal();
             Terminal = history.Terminal;
             Require(Terminal != null && Terminal.Basis != null && Terminal.Basis.Kind == BasisKind.Lifecycle && Terminal.Basis.FactId == "deadline", "C23 terminal is not the actual C deadline");
             EndAndRelease(true);
             Require(LostReplies == 1 && AcceptedRequest != null && DurableWitness != null, "C23 never lost an actual durably witnessed retirement reply");
             Require(Retired != null && Retired.Status == RetireCaptureStatus.Retired, "C23 actual capture retirement was not established");
             RetireRun();
-            Pending = Read(_live.Inventory.Read);
-            Save("pending", Describe(Pending));
-            foreach (JobFrame frame in Pending.Jobs.SelectMany(job => job.Windows).SelectMany(window => window.Frames))
+            if (HandoffBoundary == null || _handoffObservationFailure != null)
+                throw new InvalidOperationException("C23 exact handoff boundary was not established", _handoffObservationFailure);
+            Save("pending", Describe(HandoffBoundary, PendingJob));
+            foreach (JobFrame frame in PendingJob.Windows.SelectMany(window => window.Frames))
             {
                 PayloadAnswer payload = _live.Inventory.Read.ReadPayload(new PayloadRequest(Binding, frame.Item, 0, frame.Item.Length + 1, Cut(30)), CancellationToken.None);
                 _pendingPayloads.Add(payload);
@@ -222,7 +260,7 @@ namespace Mega.Tests.CooperationGuarantees
             Require(reached(), "C23 frame/deadline prerequisite did not occur within its observation bound");
         }
 
-        private ExecutionSnapshot AwaitTerminal()
+        private ExecutionSummary AwaitTerminal()
         {
             DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(30);
             do
@@ -230,8 +268,12 @@ namespace Mega.Tests.CooperationGuarantees
                 Exception failure;
                 lock (_journalGate) failure = _injected;
                 if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
-                ReadExecutionResult read = _live.Record.Read.ReadExecution(new ReadExecutionRequest(Binding, 0, "", Cut(5)), CancellationToken.None);
-                if (read != null && read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Terminal != null) return read.Snapshot;
+                ExecutionSummary summary = null;
+                ReadExecutionResult read = BoundedCooperationReads.History(_live.Record.Read,
+                    new ReadExecutionRequest(Binding, null, ExecutionReadSelection.ForSummary(),
+                        new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 64), null, Cut(5)),
+                    page => summary = page.Summary);
+                if (read.Status == ReadExecutionStatus.Ready && summary != null && summary.Terminal != null) return summary;
                 Thread.Sleep(50);
             } while (DateTime.UtcNow < end);
             throw new InvalidOperationException("C23 C deadline terminal is not durable");
@@ -283,6 +325,24 @@ namespace Mega.Tests.CooperationGuarantees
             return _captureView.RetireCapture(LostRetirement, CancellationToken.None);
         }
 
+        internal JobSummary ReadAfterRetirementRetry()
+        {
+            var cut = Cut(30);
+            EvidenceReadPage current = ReadSummary(_live.Inventory.Read, Binding, cut);
+            Require(current.Summary.Counts.Jobs == 1 && current.Summary.Handoff != null
+                && current.Summary.Handoff.Revision == HandoffBoundary.Summary.Handoff.Revision,
+                "C23 retirement retry changed accepted membership or the original handoff");
+            JobSummary job = ReadJob(_live.Inventory.Read, Binding, AcceptedAnswer.Job, current.Pin, cut).Jobs.Single();
+            foreach (HandoffInputObservation original in HandoffInputs)
+            {
+                ItemSummary item = ReadItem(_live.Inventory.Read, Binding, original.Item.Item, current.Pin, cut);
+                Require(!item.RetirementMarked && !item.DeletionEstablished && item.UseSummary != null
+                    && item.UseSummary.AllVideoInput == true && item.UseSummary.HasAdmittedStill == false,
+                    "C23 identical retirement replay lost an input or added a masking retained use");
+            }
+            return job;
+        }
+
         internal void ObservePendingSeal()
         {
             _diagnosticHolder = "c23-seal-" + _identity;
@@ -332,10 +392,19 @@ namespace Mega.Tests.CooperationGuarantees
             _worker = Compose("c23-worker-" + _identity, false);
             using (var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
                 Dispatch = _worker.Obligations.Dispatch.RunDispatch(new RunDispatchRequest(Storage, TimeSpan.FromMilliseconds(1500), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60), Binding), cancellation.Token);
-            Completed = Read(_worker.Inventory.Read);
-            Save("completed", Describe(Completed));
-            if (!string.IsNullOrEmpty(Completed.SealedManifestDigest)) SealedSource = _worker.Inventory.Read.OpenSource(new OpenSourceRequest(Binding, Completed.SealedManifestDigest, Cut(30)), CancellationToken.None);
-            JobSummary job = Completed.Jobs.Length == 1 ? Completed.Jobs[0] : null;
+            var cut = Cut(30);
+            CompletedSummary = ReadSummary(_worker.Inventory.Read, Binding, cut);
+            Require(CompletedSummary.Summary.Counts.Jobs == 1, "C23 completion did not establish exactly the accepted job");
+            CompletedJob = ReadJob(_worker.Inventory.Read, Binding, AcceptedAnswer.Job, CompletedSummary.Pin, cut).Jobs.Single();
+            CompletedForbiddenGap = ReadForbiddenGaps(_worker.Inventory.Read, CompletedSummary, cut);
+            Save("completed", Describe(CompletedSummary, CompletedJob));
+            if (!string.IsNullOrEmpty(CompletedSummary.Summary.SealedManifestDigest))
+            {
+                SealedSource = BoundedCooperationReads.Open(_worker.Inventory.Read, new OpenSourceRequest(Binding,
+                    CompletedSummary.Summary.SealedManifestDigest, new SourceReadWorkBudget(1024 * 1024), null, cut));
+                if (SealedSource.Status == SourceStatus.Opened) ReadSealedFacts(_worker.Inventory.Read, SealedSource.Manifest, cut);
+            }
+            JobSummary job = CompletedJob;
             if (job != null && job.VerifiedOutput != null)
             {
                 VerifiedPayload = _worker.Inventory.Read.ReadPayload(new PayloadRequest(Binding, job.VerifiedOutput, 0, job.VerifiedOutput.Length + 1, Cut(30)), CancellationToken.None);
@@ -394,9 +463,12 @@ namespace Mega.Tests.CooperationGuarantees
         {
             lock (_journalGate) if (_replyDecisionTaken) { Stamp("job.retry-forwarded; no repeated fault or reply loss"); return false; }
             if (answer == null || (answer.Status != AcceptStatus.Accepted && answer.Status != AcceptStatus.Existing) || answer.Job == null) { Note("job.actual-nonaccept " + (answer == null ? "null" : answer.Status.ToString())); return false; }
-            EvidenceInventoryOffer fresh = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, TimeProvider.System), _live.Record.Read, _live.Writer.WriteTail, _live.Qualifier.Qualification);
-            EvidenceAnswer observed = fresh.Read.ReadEvidence(new ReadEvidenceRequest(request.Grant.Binding, new EvidenceExpectation(0, ImmutableArray.Create(answer.Job), ImmutableArray<EvidenceReference>.Empty), request.Cut), CancellationToken.None);
-            if (observed == null || observed.Status != EvidenceReadStatus.Found || observed.Snapshot == null || observed.Snapshot.Jobs.Length != 1 || Meaning(request) != Meaning(observed.Snapshot.Jobs[0]) || Reference(answer.Job) != Reference(observed.Snapshot.Jobs[0].Job))
+            EvidenceInventoryOffer fresh = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, TimeProvider.System, _inventoryReadLimits), _live.Record.Read, _live.Writer.WriteTail, _live.Qualifier.Qualification);
+            EvidenceReadPage observed = null;
+            EvidenceAnswer read = BoundedCooperationReads.Evidence(fresh.Read,
+                EvidenceRequest(request.Grant.Binding, EvidenceReadSelection.ForJob(answer.Job), null, request.Cut),
+                page => observed = page);
+            if (read.Status != EvidenceReadStatus.Ready || observed == null || observed.Jobs.IsDefault || observed.Jobs.Length != 1 || Meaning(request) != Meaning(observed.Jobs[0]) || Reference(answer.Job) != Reference(observed.Jobs[0].Job))
             {
                 Note("job.durable-witness-unestablished; actual answer forwarded");
                 return false;
@@ -407,11 +479,11 @@ namespace Mega.Tests.CooperationGuarantees
                 _replyDecisionTaken = true;
                 AcceptedRequest = request;
                 AcceptedAnswer = answer;
-                DurableWitness = observed.Snapshot;
+                DurableWitness = observed;
                 LostRetirement = _activeRequest;
                 Stamp("job.actual-durable-witness course=" + _activeCourse + " actual=" + answer.Status + " ref=" + Reference(answer.Job));
             }
-            Save("accepted", Describe(observed.Snapshot));
+            Save("accepted", "pin=" + observed.Pin.Revision + " job=" + Reference(observed.Jobs[0].Job) + " " + Meaning(observed.Jobs[0]));
             lock (_journalGate)
             {
                 if (_failAfterDurableWitness) { _injected = new InvalidDataException("C23 post-durable-accept setup probe"); Stamp("setup.probe-after-durable-witness"); throw _injected; }
@@ -469,7 +541,199 @@ namespace Mega.Tests.CooperationGuarantees
         }
         private ObservationTime Clock() { ClockReading read = _live.Host.ReadClock(); Require(read != null && read.Observed != null, "C23 host clock is unavailable"); return read.Observed; }
         internal static MonotonicCut Cut(int seconds) { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
-        private EvidenceSnapshot Read(IEvidenceRead source) { EvidenceAnswer read = source.ReadEvidence(new ReadEvidenceRequest(Binding, null, Cut(30)), CancellationToken.None); Require(read != null && read.Status == EvidenceReadStatus.Found && read.Snapshot != null, "C23 inventory read unavailable"); return read.Snapshot; }
+        private static ReadEvidenceRequest EvidenceRequest(ExecutionBinding binding, EvidenceReadSelection selection,
+            InventoryReadPin pin, MonotonicCut cut)
+        {
+            return new ReadEvidenceRequest(binding, pin == null ? null : new InventoryReadExpectation(pin, 0),
+                selection, 0, new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, cut);
+        }
+        private static EvidenceReadPage ReadSummary(IEvidenceRead source, ExecutionBinding binding, MonotonicCut cut)
+        {
+            EvidenceReadPage page = null;
+            EvidenceAnswer answer = BoundedCooperationReads.Evidence(source,
+                EvidenceRequest(binding, EvidenceReadSelection.ForSummary(), null, cut), current => page = current);
+            Require(answer.Status == EvidenceReadStatus.Ready && page != null && page.Summary != null, "C23 complete inventory summary unavailable: " + answer.Status);
+            return page;
+        }
+        private static EvidenceReadPage ReadJob(IEvidenceRead source, ExecutionBinding binding, JobRef job,
+            InventoryReadPin pin, MonotonicCut cut)
+        {
+            EvidenceReadPage page = null;
+            EvidenceAnswer answer = BoundedCooperationReads.Evidence(source,
+                EvidenceRequest(binding, EvidenceReadSelection.ForJob(job), pin, cut), current => page = current);
+            Require(answer.Status == EvidenceReadStatus.Ready && page != null && !page.Jobs.IsDefault && page.Jobs.Length == 1
+                && Reference(page.Jobs[0].Job) == Reference(job), "C23 full qualified job unavailable: " + answer.Status);
+            return page;
+        }
+        private static ItemSummary ReadItem(IEvidenceRead source, ExecutionBinding binding, EvidenceReference item,
+            InventoryReadPin pin, MonotonicCut cut)
+        {
+            ItemSummary found = null;
+            EvidenceAnswer answer = BoundedCooperationReads.Evidence(source,
+                EvidenceRequest(binding, EvidenceReadSelection.ForItem(item), pin, cut), page =>
+                {
+                    Require(!page.Items.IsDefault && page.Items.Length == 1, "C23 exact item knowledge missing");
+                    found = page.Items[0];
+                });
+            Require(answer.Status == EvidenceReadStatus.Ready && found != null && Reference(found.Item) == Reference(item), "C23 full qualified item unavailable: " + answer.Status);
+            return found;
+        }
+        private bool ReadForbiddenGaps(IEvidenceRead source, EvidenceReadPage summary, MonotonicCut cut)
+        {
+            Require(summary.Summary.Counts.Gaps.HasValue, "C23 gap count is unknown");
+            long count = 0;
+            bool forbidden = false;
+            EvidenceAnswer answer = BoundedCooperationReads.Evidence(source,
+                EvidenceRequest(Binding, EvidenceReadSelection.ForGaps(), summary.Pin, cut), page =>
+                {
+                    Require(!page.Gaps.IsDefault, "C23 gap ledger is missing");
+                    Require(page.FromIndex == count, "C23 gap page changed its source position");
+                    foreach (EvidenceGap gap in page.Gaps)
+                    {
+                        Require(++count <= 64 && gap != null, "C23 closed gap corpus exceeded its observation allowance");
+                        forbidden |= gap.Kind == GapKind.CandidateRefused || gap.Kind == GapKind.ExpectedRecordMissing || gap.Kind == GapKind.DeliveryUnconfirmed;
+                    }
+                });
+            Require(answer.Status == EvidenceReadStatus.Ready && count == summary.Summary.Counts.Gaps.Value, "C23 pinned gap observation incomplete");
+            return forbidden;
+        }
+
+        // [Constraint] This observer runs only after the real handoff committed. Its separate finite read allowance
+        //   never replaces the subject request/cut. The first observation either establishes THAT returned revision
+        //   or preserves its failure; no later-current retry can manufacture the missing boundary witness.
+        internal void ObserveHandoff(IEvidenceRead reader, HandoffRequest request, HandoffAnswer answer)
+        {
+            if (answer == null || (answer.Status != HandoffStatus.Bound && answer.Status != HandoffStatus.Existing)) return;
+            lock (_journalGate) { if (_handoffObservationAttempted) return; _handoffObservationAttempted = true; }
+            try
+            {
+                Require(answer.Handoff != null && AcceptedRequest != null && AcceptedAnswer != null, "C23 handoff returned no closed accepted basis");
+                var observationCut = Cut(30);
+                EvidenceReadPage summary = ReadSummary(reader, request.Grant.Binding, observationCut);
+                Require(summary.Pin.Revision == answer.Handoff.Revision && summary.Summary.Handoff != null
+                    && summary.Summary.Handoff.Revision == answer.Handoff.Revision
+                    && summary.Summary.Handoff.TerminalIdentity == answer.Handoff.TerminalIdentity
+                    && summary.Summary.Handoff.BoundEpoch == answer.Handoff.BoundEpoch,
+                    "C23 actual returned handoff revision has no exact offered pin");
+                Require(answer.Handoff.FrozenJobCount == 1 && summary.Summary.Counts.Jobs == 1,
+                    "C23 handoff did not freeze exactly the independently submitted job");
+                JobSummary job = ReadJob(reader, request.Grant.Binding, AcceptedAnswer.Job, summary.Pin, observationCut).Jobs.Single();
+                Require(Reference(job.Job) == Reference(AcceptedAnswer.Job) && Meaning(job) == Meaning(AcceptedRequest),
+                    "C23 exact handoff membership/windows differ from the submitted acceptance");
+                Require(!job.Windows.IsDefault && job.Windows.Length == AcceptedRequest.Windows.Length, "C23 handoff window knowledge changed");
+                int frameCount = 0;
+                foreach (JobWindow window in job.Windows)
+                {
+                    Require(window != null && !window.Frames.IsDefault, "C23 submitted frame knowledge missing");
+                    frameCount = checked(frameCount + window.Frames.Length);
+                    Require(frameCount <= 400, "C23 submitted inputs exceeded the declared capture corpus");
+                }
+                var inputs = new HandoffInputObservation[frameCount];
+                int at = 0;
+                foreach (JobFrame frame in job.Windows.SelectMany(window => window.Frames))
+                {
+                    ItemSummary item = ReadItem(reader, request.Grant.Binding, frame.Item, summary.Pin, observationCut);
+                    var uses = new List<ItemUse>();
+                    EvidenceAnswer useAnswer = BoundedCooperationReads.Evidence(reader,
+                        EvidenceRequest(request.Grant.Binding, EvidenceReadSelection.ForItemUses(frame.Item), summary.Pin, observationCut), page =>
+                        {
+                            Require(!page.ItemUses.IsDefault, "C23 input use knowledge missing");
+                            Require(page.FromIndex == uses.Count, "C23 input use page changed its ordinal");
+                            foreach (ItemUse use in page.ItemUses)
+                            {
+                                Require(uses.Count < AcceptedRequest.Windows.Length, "C23 input acquired a use outside the submitted closed windows");
+                                uses.Add(use);
+                            }
+                        });
+                    Require(useAnswer.Status == EvidenceReadStatus.Ready && uses.Count > 0 && item.UseSummary != null
+                        && item.UseSummary.Standing == ItemUseSetStanding.Present && item.UseSummary.Count == uses.Count
+                        && item.UseSummary.AllVideoInput == true && item.UseSummary.HasAdmittedStill == false,
+                        "C23 complete use census cannot exclude another retention reason");
+                    foreach (ItemUse use in uses)
+                        Require(use != null && use.Role == ItemRole.VideoInput && use.Requirement == EvidenceRequirement.Required
+                            && use.TriggerClass == AcceptedRequest.TriggerClass
+                            && AcceptedRequest.Windows.Any(window => window.WindowId == use.WindowId)
+                            && use.Command != null && use.Command.ExecutionId == _submittedCommand.ExecutionId
+                            && use.Command.AdmissionId == _submittedCommand.AdmissionId && use.Command.Sequence == _submittedCommand.Sequence,
+                            "C23 an input use differs from the submitted command/window or masks the pending pin");
+                    int submittedUses = 0;
+                    foreach (JobWindow submitted in AcceptedRequest.Windows)
+                        if (submitted.Frames.Any(input => Reference(input.Item) == Reference(frame.Item)))
+                        {
+                            submittedUses++;
+                            Require(uses.Count(use => use.WindowId == submitted.WindowId) == 1,
+                                "C23 input lost or duplicated a submitted window's use at handoff");
+                        }
+                    Require(uses.Count == submittedUses, "C23 complete uses differ from independently submitted window membership");
+                    Require(!item.RetirementMarked && !item.DeletionEstablished, "C23 input was retired at the handoff boundary");
+                    inputs[at++] = new HandoffInputObservation { Item = item, Uses = uses.ToArray() };
+                }
+                Require(summary.Summary.Counts.Producers.HasValue, "C23 producer count is unknown");
+                int producers = 0;
+                bool retired = true;
+                EvidenceAnswer producerAnswer = BoundedCooperationReads.Evidence(reader,
+                    EvidenceRequest(request.Grant.Binding, EvidenceReadSelection.ForProducers(), summary.Pin, observationCut), page =>
+                    {
+                        Require(!page.Producers.IsDefault, "C23 producer ledger is missing");
+                        Require(page.FromIndex == producers, "C23 producer page changed its source position");
+                        foreach (ProducerSummary producer in page.Producers)
+                        {
+                            Require(++producers <= 2 && producer != null, "C23 closed capture acquired an unexpected producer");
+                            retired &= producer.Standing == ProducerStanding.Retired;
+                        }
+                    });
+                Require(producerAnswer.Status == EvidenceReadStatus.Ready && producers == summary.Summary.Counts.Producers.Value,
+                    "C23 pinned producer observation incomplete");
+                bool forbidden = ReadForbiddenGaps(reader, summary, observationCut);
+                HandoffBoundary = summary;
+                PendingJob = job;
+                HandoffInputs = inputs;
+                PendingProducerCount = producers;
+                PendingProducersRetired = retired;
+                PendingForbiddenGap = forbidden;
+                Note("handoff.boundary pin=" + summary.Pin.Revision + " returned=" + answer.Handoff.Revision + " input-count=" + inputs.Length + " subject-cut=" + request.Cut.EntryTimestamp + " observation-cut=" + observationCut.EntryTimestamp);
+            }
+            catch (Exception failure) { _handoffObservationFailure = failure; Note("handoff.boundary-unestablished " + failure); }
+        }
+
+        private void ReadSealedFacts(IEvidenceRead reader, SourceManifest manifest, MonotonicCut cut)
+        {
+            Require(manifest != null && manifest.Counts.Jobs == 1, "C23 sealed job membership is unknown or changed");
+            int jobs = 0;
+            SourcePageAnswer jobAnswer = BoundedCooperationReads.Source(reader,
+                new ReadSourcePageRequest(manifest.Reference, SealedSourceList.Jobs, 0, new SourceReadPageBudget(1, 1024 * 1024),
+                    new SourceReadWorkBudget(1024 * 1024), null, cut), page =>
+                    {
+                        Require(!page.Jobs.IsDefault, "C23 sealed job ledger missing");
+                        Require(page.FromIndex == jobs, "C23 sealed job page changed its ordinal");
+                        foreach (SealedJob job in page.Jobs) { Require(++jobs == 1, "C23 sealed an additional job"); SealedJob = job; }
+                    });
+            Require(jobAnswer.Status == SourcePageStatus.Page && jobs == 1, "C23 complete sealed job read unavailable");
+            Require(manifest.Counts.Triggers.HasValue, "C23 sealed trigger count unknown");
+            long triggers = 0;
+            int matches = 0;
+            SourcePageAnswer triggerAnswer = BoundedCooperationReads.Source(reader,
+                new ReadSourcePageRequest(manifest.Reference, SealedSourceList.Triggers, 0, new SourceReadPageBudget(1, 1024 * 1024),
+                    new SourceReadWorkBudget(1024 * 1024), null, cut), page =>
+                    {
+                        Require(!page.Triggers.IsDefault, "C23 sealed trigger ledger missing");
+                        Require(page.FromIndex == triggers, "C23 sealed trigger page changed its ordinal");
+                        foreach (TriggerFact trigger in page.Triggers)
+                        {
+                            Require(++triggers <= 64 && trigger != null, "C23 closed trigger corpus exceeded its observation allowance");
+                            if (trigger.TriggerId == CompletedJob.Job.TriggerId) { matches++; SealedTrigger = trigger; }
+                        }
+                    });
+            Require(triggerAnswer.Status == SourcePageStatus.Page && triggers == manifest.Counts.Triggers.Value && matches == 1,
+                "C23 complete sealed trigger relation unavailable or ambiguous");
+        }
+        internal ItemSummary ReadCompletedInput(EvidenceReference item)
+        { return ReadItem(_worker.Inventory.Read, Binding, item, CompletedSummary.Pin, Cut(30)); }
+        internal sealed class HandoffInputObservation
+        {
+            internal ItemSummary Item;
+            internal ItemUse[] Uses;
+        }
         private static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
         private static bool SameBinding(ExecutionBinding a, ExecutionBinding b) { return a != null && b != null && a.Root.Identity == b.Root.Identity && a.ExecutionId == b.ExecutionId && a.ActivationId == b.ActivationId; }
         internal static string Reference(JobRef job) { return job == null ? "null" : job.ExecutionId + "/" + job.JobId + "/" + job.TriggerId + "/" + job.AcceptedRevision; }
@@ -495,14 +759,13 @@ namespace Mega.Tests.CooperationGuarantees
             return text.ToString();
         }
         private static string Time(ObservationTime time) { return time == null ? "null" : time.SourceKnown + "/" + time.SourceTick + "/" + time.ReceiptTick + "/" + time.ClockDomain + "/" + time.UtcDisposition + "/" + time.UtcBefore.ToString("o") + "/" + time.UtcAfter.ToString("o") + "/" + time.Shape + "/" + time.Precision.Ticks; }
-        private static string Describe(EvidenceSnapshot snapshot)
+        private static string Describe(EvidenceReadPage page, JobSummary job)
         {
-            var text = new StringBuilder("revision=" + snapshot.Revision + " stage=" + snapshot.Stage + " manifest=" + snapshot.SealedManifestDigest + " completeness=" + snapshot.Completeness + "\n");
-            foreach (JobSummary job in snapshot.Jobs) text.AppendLine("job=" + Reference(job.Job) + " disposition=" + job.Disposition + " pending=" + job.Pending + " output=" + Reference(job.VerifiedOutput) + " " + Meaning(job));
-            foreach (ProducerSummary producer in snapshot.Producers) text.AppendLine("producer=" + producer.Producer.Source + "/" + producer.Producer.Generation + " standing=" + producer.Standing + " retired-by=" + producer.RetiredBy);
-            foreach (EvidenceGap gap in snapshot.Gaps) text.AppendLine("gap=" + gap.GapId + " kind=" + gap.Kind + " stage=" + gap.Stage);
-            if (snapshot.Handoff != null) { text.AppendLine("handoff=" + snapshot.Handoff.TerminalIdentity + " epoch=" + snapshot.Handoff.BoundEpoch + " frozen-jobs=" + snapshot.Handoff.FrozenJobCount); foreach (OwedWork work in snapshot.Handoff.Work) text.AppendLine("work=" + work.Kind + " job=" + Reference(work.Job) + " pins=" + string.Join(",", work.Pins.Select(Reference))); }
-            foreach (CleanupDuty duty in snapshot.OpenCleanup) text.AppendLine("cleanup=" + duty.DutyId + " kind=" + duty.Kind + " job=" + Reference(duty.Job) + " done=" + duty.Done + " locator=" + duty.Locator);
+            EvidenceSummary snapshot = page.Summary;
+            var text = new StringBuilder("revision=" + page.Pin.Revision + " stage=" + snapshot.Stage + " manifest=" + snapshot.SealedManifestDigest + " completeness=" + snapshot.Completeness + "\n");
+            text.AppendLine("job=" + Reference(job.Job) + " disposition=" + job.Disposition + " pending=" + job.Pending + " output=" + Reference(job.VerifiedOutput) + " " + Meaning(job));
+            text.AppendLine("producers=" + snapshot.Counts.Producers + " gaps=" + snapshot.Counts.Gaps + " open-cleanup=" + snapshot.Counts.OpenCleanup);
+            if (snapshot.Handoff != null) text.AppendLine("handoff=" + snapshot.Handoff.TerminalIdentity + " epoch=" + snapshot.Handoff.BoundEpoch + " frozen-jobs=" + snapshot.Handoff.FrozenJobCount);
             return text.ToString();
         }
         private static byte[] CreateJpeg()

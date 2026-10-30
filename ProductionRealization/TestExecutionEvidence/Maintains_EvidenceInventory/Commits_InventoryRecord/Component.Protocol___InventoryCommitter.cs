@@ -46,8 +46,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     // [Constraint] Protocol: SealEvidenceSource, always the original request Cut across both gate entries:
     //   1 Under the own gate settle uncertain own commits and read current inventory. An established Seal answers
     //   Existing with its same identity/digest. Otherwise release the gate before any cross-box call.
-    //   2 Read one Found ExecutionSnapshot through IExecutionRead outside the gate; it already contains the activation
-    //   and exact FrozenPolicyResolution. Pin its one settled history revision as SealedExecution. The read is the
+    //   2 Read the complete current Summary through IExecutionRead outside the gate; it contains the activation
+    //   and exact FrozenPolicyResolution. Preserve its validated Pin and Summary as SealedExecution. The read is the
     //   current one, unpinned, so its terminal and activation are checked explicitly: another activation, or a
     //   terminal other than the bound handoff's (checked in step 3), is Refused(Conflict); a missing terminal or
     //   command-recording closure leaves the source unestablished. Absent/Changing/Unavailable/Refused and an
@@ -58,14 +58,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   terminal check, so a positively observed other terminal stays Refused(Conflict).
     //   3 Re-enter the gate, settle/reread CURRENT inventory and recognize any established Seal. Validate
     //   execution/activation binding, frozen identity, handoff terminal and command-recording closure against the
-    //   pinned snapshot. Use every current producer/job/item/readiness fact and current head as the commit
-    //   expectation; never an old pre-snapshot inventory.
-    //   4 Under this own gate read/re-hash accepted payloads against recorded length/digest: Present,
+    //   pinned Summary. Capture every current producer/job/item/readiness census and the current head as the commit
+    //   expectation, then read bounded original rows at those exact pins without holding the own gate.
+    //   4 At that exact inventory pin read/re-hash accepted payloads against recorded length/digest: Present,
     //   ConfirmedMismatch, ConfirmedAbsent only from a successful store read, or Unreadable on failed/expired reads;
     //   the pinned resource series is verified the same way (SeriesCheck) and its assessment passed to SealReadiness.
     //   Established deletion is Retired; an input marked for retirement and confirmed absent has its own deletion
     //   confirmed in the same seal commit. IObligationRules.SealReadiness uses these current facts and the one pinned
-    //   history/policy. Proposed sweeps leftovers (Sweep), then commits one manifest. No other box is called while
+    //   history/policy. Ready sweeps leftovers and streams canonical rows, then commits their authenticated source.
+    //   Re-enter the gate only for the final native head check and publication. No other box is called while
     //   this gate is held except the existing brief write-tail admission. This is not an atomic latest-of-two-boxes
     //   snapshot. Seal is written once; later cleanup/retirement/progress never changes it.
     // [Constraint] Protocol: OpenSource answers the stored SourceManifest by its digest, unchanged: the publication
@@ -102,15 +103,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   the frozen capture bounds; a Qualified answer counts only when its kind, exact length, digest and RuleId equal
     //   the request's, and that RuleId is committed with the new item unchanged. A lapse after the history read or the
     //   qualification answers Expired or Cancelled and writes nothing.
-    // [Constraint] Protocol: every write reads the published head under the gate; the writer's own folded record
-    //   serves it only when WriterRecords matches the exact grant and that head, otherwise the committed region is
-    //   folded again. Readers (ReadEvidence, ReadPayload) take no gate and hold no grant: they fold [0, head.EndOffset)
+    // [Constraint] Protocol: every write reads the published head and completely qualifies its captured prefix;
+    //   requested-key projections never replace qualification or turn unknown totals into zero. There is no whole
+    //   writer-record cache. Readers (ReadEvidence, ReadPayload) take no gate and hold no grant: they qualify [0, head.EndOffset)
     //   and answer Changing only while this process's commit of the execution acts. ReadPayload re-hashes the whole
     //   recorded payload against its length and digest before returning a bounded range.
     // [Constraint] Protocol: RecordSamples: under the gate, read the record; the canonical batch body names the
     //   recorded ProducerRef (an alias never respells it) and the BatchSequence. The batch identities come from the
-    //   committed series itself (SeriesIndex is only its verified cache, brought to the pinned end first; a series
-    //   that cannot be verified answers Unavailable and proves neither absence nor acceptance). A recorded identity
+    //   committed series itself (bounded same-byte scanning qualifies the entire prefix; an unreadable series
+    //   answers Unavailable and proves neither absence nor acceptance). A recorded identity
     //   with an equal body answers Existing with its recorded count, writing nothing, under any grant and after
     //   retirement or handoff; with another body Refused(Conflict). Otherwise IIntakeRules.Samples decides; Proposed
     //   appends one series record past the record's accepted series end (AppendSeries: the head re-read under the
@@ -133,9 +134,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //   Collection immutability is not assumed: InventoryCommitter relies only on its own snapshot.
     internal sealed partial class InventoryCommitter : IEvidenceIntake, IVideoJobs, IEvidenceFinalization, IEvidenceRead
     {
-        // [Constraint] a mechanism value, not a product limit: the most log bytes one region read asks for while
-        //   folding (always at least one whole frame).
-        private const long ReadPageBytes = 1 << 20;
         private static readonly InventoryHead Genesis = new InventoryHead(0, 0, InventoryFormat.GenesisDigest);
 
         private readonly IExecutionRead _history;
@@ -147,10 +145,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private readonly IInventoryStore _store;
         private readonly TimeProvider _time;
         private readonly InventoryGate _gate;
-        private readonly WriterRecords _records = new WriterRecords();
         private readonly InventoryReadMemory _terms;
         private readonly SourceReadAdmissionLimits _readLimits;
-        private readonly SeriesIndex _series = new SeriesIndex();
 
         internal InventoryCommitter(IExecutionRead history, IRepresentationQualification qualification, IIntakeRules intake, IJobRules jobs, IRetentionRules retention, IObligationRules obligations, IInventoryStore store, TimeProvider time, SourceReadAdmissionLimits readLimits)
         {
@@ -168,67 +164,28 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         public ProducerAnswer RegisterProducer(RegisterProducerRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidGrant(request.Grant)) return new ProducerAnswer(ProducerStatus.Refused, 0, EvidenceRefusal.Invalid);
-            ExecutionBinding binding = request.Grant.Binding;
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return new ProducerAnswer(Late(request.Cut, cancellation) == Outcome.Cancelled ? ProducerStatus.Cancelled : ProducerStatus.Expired, 0, EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return new ProducerAnswer(ProducerStatusOf(loaded.Failure), 0, loaded.Refusal);
-                IntakeDecision decision = _intake.Register(IntakeViewOf(loaded, binding), request.Producer);
-                if (decision.Kind == IntakeDecisionKind.Refused) return new ProducerAnswer(ProducerStatus.Refused, 0, decision.Refusal);
-                if (decision.Kind == IntakeDecisionKind.NoChange) { Outcome late = Late(request.Cut, cancellation); return late == Outcome.Done ? new ProducerAnswer(ProducerStatus.Existing, 0, EvidenceRefusal.None) : new ProducerAnswer(ProducerStatusOf(late), 0, EvidenceRefusal.None); }
-                InventoryDelta delta = Delta(ImmutableArray.Create(decision.Proposal.Producer), Items(), Qualifications(), Gaps());
-                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                return new ProducerAnswer(written == Outcome.Done ? ProducerStatus.Registered : ProducerStatusOf(written), 0, EvidenceRefusal.None);
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
+        { DrainReadMemory(); return RegisterProducerBounded(request, cancellation); }
 
         public ProducerAnswer RetireProducer(RetireProducerRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidGrant(request.Grant) || request.Producer == null) return new ProducerAnswer(ProducerStatus.Refused, 0, EvidenceRefusal.Invalid);
-            ExecutionBinding binding = request.Grant.Binding;
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return new ProducerAnswer(Late(request.Cut, cancellation) == Outcome.Cancelled ? ProducerStatus.Cancelled : ProducerStatus.Expired, 0, EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return new ProducerAnswer(ProducerStatusOf(loaded.Failure), 0, loaded.Refusal);
-                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
-                var view = new ProducerRetirementView(record.Binding.ExecutionId, record.Revision, FindProducer(record, request.Producer), SharedGaps(record, request.FinalGaps), request.Grant.Purpose);
-                RetirementDecision decision = _intake.Retire(view, request.Producer, request.FinalGaps);
-                if (decision.Kind == RetirementDecisionKind.Refused) return new ProducerAnswer(ProducerStatus.Refused, 0, decision.Refusal);
-                if (decision.Kind == RetirementDecisionKind.Existing) { Outcome late = Late(request.Cut, cancellation); return late == Outcome.Done ? new ProducerAnswer(ProducerStatus.Existing, 0, EvidenceRefusal.None) : new ProducerAnswer(ProducerStatusOf(late), 0, EvidenceRefusal.None); }
-                ProducerRetirementProposal proposal = decision.Proposal;
-                var retired = new ProducerSummary(view.Producer != null ? view.Producer.Producer : proposal.Producer, ProducerStanding.Retired, proposal.RetiredBy);
-                InventoryDelta delta = Delta(ImmutableArray.Create(retired), Items(), Qualifications(), proposal.NewGaps);
-                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                return written == Outcome.Done ? new ProducerAnswer(ProducerStatus.Retired, proposal.NewGaps.Length, EvidenceRefusal.None) : new ProducerAnswer(ProducerStatusOf(written), 0, EvidenceRefusal.None);
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
+        { DrainReadMemory(); return RetireProducerBounded(request, cancellation); }
 
         public AcceptAnswer AcceptCandidate(CandidateRequest request, CancellationToken cancellation)
         {
             if (request == null || !ValidGrant(request.Grant) || request.Occurrence == null || request.Occurrence.Binding == null || request.Use == null || request.Bytes.IsDefault) return Refused(EvidenceRefusal.Invalid, CandidateRejection.None);
             if (request.Kind != CandidateKind.Jpeg) return Refused(EvidenceRefusal.Invalid, CandidateRejection.None);
+            DrainReadMemory();
             ExecutionBinding binding = request.Grant.Binding;
             if (Late(request.Cut, cancellation) != Outcome.Done) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation)), null, EvidenceRequirement.Required);
             ImmutableArray<byte> snapshot = request.Bytes;
             AcceptAnswer recorded = RecordedRetry(request, binding, snapshot, cancellation);
             if (recorded != null) return recorded;
             AcceptStatus policyFailure;
-            FrozenPolicyRead policyRead = FrozenPolicy(binding, request.Cut, cancellation, out policyFailure);
+            FrozenPolicyRead policyRead = FrozenPolicy(binding, request.Cut, cancellation, out policyFailure, InventoryDeltaMemory.CandidateInput(request));
             if (policyRead == null) return Accepted(policyFailure, null, EvidenceRequirement.Required);
             try
             {
+                Outcome policyEnd = Late(request.Cut, cancellation);
+                if (policyEnd != Outcome.Done) return Accepted(AcceptStatusOf(policyEnd), null, EvidenceRequirement.Required);
                 FrozenPolicyResolution policy = policyRead.Policy;
                 PolicyTerms terms = policy.Kind == FrozenPolicyKind.Resolved ? policy.Terms : null;
                 if (terms == null || terms.Capture == null) return Refused(EvidenceRefusal.Invalid, CandidateRejection.None);
@@ -246,23 +203,49 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (!_gate.Enter(binding, request.Cut, cancellation)) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired), null, EvidenceRequirement.Required);
                 try
                 {
-                    Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                    if (loaded.Failure != Outcome.Done) return new AcceptAnswer(AcceptStatusOf(loaded.Failure), null, EvidenceRequirement.Required, CandidateRejection.None, loaded.Refusal);
-                    IntakeDecision decision = _intake.Accept(IntakeViewOf(loaded, binding), terms, request, qualified);
-                    if (decision.Kind == IntakeDecisionKind.Refused) return Refused(decision.Refusal, CandidateRejection.None);
-                    ItemSummary item = decision.Proposal.Item;
-                    if (decision.Kind == IntakeDecisionKind.NoChange) { Outcome late = Late(request.Cut, cancellation); return late == Outcome.Done ? new AcceptAnswer(AcceptStatus.Existing, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None) : Accepted(AcceptStatusOf(late), null, EvidenceRequirement.Required); }
-                    ImmutableArray<ItemQualification> identity = Qualifications();
-                    if (decision.Proposal.NewPayload)
+                    InventoryCensusRead read = null;
+                    try
                     {
-                        StoreOutcome payload = _store.WritePayload(request.Grant, binding, item.Item.Generation, snapshot, request.Cut, cancellation);
-                        if (payload.Status != StoreOutcomeStatus.Committed) return Accepted(AcceptStatusOf(PayloadFailure(payload.Status, request.Cut, cancellation)), null, EvidenceRequirement.Required);
-                        identity = ImmutableArray.Create(new ItemQualification(item.Item.ItemId, CandidateKind.Jpeg, qualified.RuleId));
+                        IntakeView view;
+                        ItemQualification ignored;
+                        long held;
+                        Outcome projected = CandidateProjection(request, false, cancellation, out read, out view, out ignored, out held);
+                        if (projected != Outcome.Done) return new AcceptAnswer(AcceptStatusOf(projected), null,
+                            EvidenceRequirement.Required, CandidateRejection.None, projected == Outcome.Refused ? EvidenceRefusal.Foreign : EvidenceRefusal.None);
+                        IntakeDecision decision = _intake.Accept(view, terms, request, qualified);
+                        if (decision.Kind == IntakeDecisionKind.Unavailable)
+                            return Accepted(AcceptStatus.Unavailable, null, decision.Requirement);
+                        if (decision.Kind == IntakeDecisionKind.Refused) return Refused(decision.Refusal, CandidateRejection.None);
+                        ItemSummary item = decision.Proposal.Item;
+                        if (decision.Kind == IntakeDecisionKind.NoChange)
+                        {
+                            Outcome late = Late(request.Cut, cancellation);
+                            return late == Outcome.Done ? new AcceptAnswer(AcceptStatus.Existing, item.Item, decision.Requirement,
+                                CandidateRejection.None, EvidenceRefusal.None) : Accepted(AcceptStatusOf(late), null, EvidenceRequirement.Required);
+                        }
+                        ImmutableArray<ItemQualification> identity = decision.Proposal.NewPayload ?
+                            ImmutableArray.Create(new ItemQualification(item.Item.ItemId, CandidateKind.Jpeg, qualified.RuleId)) : Qualifications();
+                        var delta = new InventoryDelta(Producers(), ImmutableArray.Create(item), identity, Gaps(), 0,
+                            ImmutableArray<JobSummary>.Empty, null, null, ImmutableArray<CleanupDuty>.Empty, null,
+                            ImmutableArray.Create(new InventoryUseAppend(item.Item, decision.Proposal.AddedUseOrdinal.Value,
+                                decision.Proposal.AddedUse)), null);
+                        if (!DeltaFits(read, binding, delta, held))
+                            return Accepted(AcceptStatus.Unavailable, null, EvidenceRequirement.Required);
+                        if (decision.Proposal.NewPayload)
+                        {
+                            // The native inline write currently makes one byte[] copy of this admitted snapshot.
+                            // Reserve it before the submission, in addition to the retained request/projection.
+                            if (!ProjectionFits(read, held + snapshot.Length + 8192L))
+                                return Accepted(AcceptStatus.Unavailable, null, EvidenceRequirement.Required);
+                            StoreOutcome payload = _store.WritePayload(request.Grant, binding, item.Item.Generation, snapshot, request.Cut, cancellation);
+                            if (payload.Status != StoreOutcomeStatus.Committed) return Accepted(AcceptStatusOf(PayloadFailure(payload.Status, request.Cut, cancellation)), null, EvidenceRequirement.Required);
+                        }
+                        Outcome written = CommitBoundedDelta(request.Grant, binding, read, delta, held, request.Cut, cancellation);
+                        if (written != Outcome.Done) return Accepted(AcceptStatusOf(written), null, EvidenceRequirement.Required);
+                        return new AcceptAnswer(decision.Proposal.NewPayload ? AcceptStatus.Accepted : AcceptStatus.Existing,
+                            item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
                     }
-                    InventoryDelta delta = Delta(Producers(), ImmutableArray.Create(item), identity, Gaps());
-                    Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                    if (written != Outcome.Done) return Accepted(AcceptStatusOf(written), null, EvidenceRequirement.Required);
-                    return new AcceptAnswer(decision.Proposal.NewPayload ? AcceptStatus.Accepted : AcceptStatus.Existing, item.Item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
+                    finally { if (read != null) CloseCensus(read.Ticket); }
                 }
                 finally
                 {
@@ -285,193 +268,43 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private AcceptAnswer RecordedRetry(CandidateRequest request, ExecutionBinding binding, ImmutableArray<byte> snapshot, CancellationToken cancellation)
         {
             if (!_gate.Enter(binding, request.Cut, cancellation)) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired), null, EvidenceRequirement.Required);
-            IntakeDecision decision;
+            InventoryCensusRead read = null;
             try
             {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return new AcceptAnswer(AcceptStatusOf(loaded.Failure), null, EvidenceRequirement.Required, CandidateRejection.None, loaded.Refusal);
-                if (loaded.Record == null) return null;
-                decision = _intake.Recorded(IntakeViewOf(loaded, binding), request);
-                if (decision == null || decision.Kind != IntakeDecisionKind.NoChange || decision.Proposal == null || decision.Proposal.Item == null) return null;
-                if (!QualifiedAsJpeg(loaded.Record, decision.Proposal.Item.Item.ItemId)) return null;
+                IntakeDecision decision;
+                long held;
+                try
+                {
+                    IntakeView view;
+                    ItemQualification qualification;
+                    Outcome projected = CandidateProjection(request, true, cancellation, out read, out view, out qualification, out held);
+                    if (projected != Outcome.Done) return new AcceptAnswer(AcceptStatusOf(projected), null,
+                        EvidenceRequirement.Required, CandidateRejection.None, projected == Outcome.Refused ? EvidenceRefusal.Foreign : EvidenceRefusal.None);
+                    decision = _intake.Recorded(view, request);
+                    if (decision == null || decision.Kind != IntakeDecisionKind.NoChange || decision.Proposal == null ||
+                        decision.Proposal.Item == null || qualification == null || qualification.Kind != CandidateKind.Jpeg ||
+                        !string.Equals(qualification.RuleId, RepresentationRules.JpegV1RuleId)) return null;
+                }
+                finally { _gate.Exit(binding); }
+                EvidenceReference item = decision.Proposal.Item.Item;
+                if (snapshot.Length != item.Length) return null;
+                if (!ProjectionFits(read, held + snapshot.Length + 8192L)) return Accepted(AcceptStatus.Unavailable, null, EvidenceRequirement.Required);
+                if (!string.Equals(InventoryFormat.ImmutableSha256(snapshot), item.Sha256)) return null;
+                Outcome late = Late(request.Cut, cancellation);
+                if (late != Outcome.Done) return Accepted(AcceptStatusOf(late), null, EvidenceRequirement.Required);
+                return new AcceptAnswer(AcceptStatus.Existing, item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
             }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-            EvidenceReference item = decision.Proposal.Item.Item;
-            if (snapshot.Length != item.Length) return null;
-            byte[] bytes = new byte[snapshot.Length];
-            for (int i = 0; i < bytes.Length; i++) bytes[i] = snapshot[i];
-            if (!string.Equals(InventoryFormat.Sha256Hex(bytes), item.Sha256)) return null;
-            Outcome late = Late(request.Cut, cancellation);
-            if (late != Outcome.Done) return Accepted(AcceptStatusOf(late), null, EvidenceRequirement.Required);
-            return new AcceptAnswer(AcceptStatus.Existing, item, decision.Requirement, CandidateRejection.None, EvidenceRefusal.None);
-        }
-
-        private static bool QualifiedAsJpeg(InventoryRecord record, string itemId)
-        {
-            for (int i = 0; i < record.Qualifications.Length; i++)
-            {
-                ItemQualification q = record.Qualifications[i];
-                if (string.Equals(q.ItemId, itemId)) return q.Kind == CandidateKind.Jpeg && string.Equals(q.RuleId, RepresentationRules.JpegV1RuleId);
-            }
-            return false;
+            finally { if (read != null) CloseCensus(read.Ticket); }
         }
 
         public GapAnswer RecordGap(GapRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidGrant(request.Grant)) return new GapAnswer(AcceptStatus.Refused, EvidenceRefusal.Invalid);
-            ExecutionBinding binding = request.Grant.Binding;
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return new GapAnswer(AcceptStatusOf(Late(request.Cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired), EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return new GapAnswer(AcceptStatusOf(loaded.Failure), loaded.Refusal);
-                IntakeDecision decision = _intake.Gap(IntakeViewOf(loaded, binding), request.Producer, request.Gap);
-                if (decision.Kind == IntakeDecisionKind.Refused) return new GapAnswer(AcceptStatus.Refused, decision.Refusal);
-                if (decision.Kind == IntakeDecisionKind.NoChange) { Outcome late = Late(request.Cut, cancellation); return new GapAnswer(late == Outcome.Done ? AcceptStatus.Existing : AcceptStatusOf(late), EvidenceRefusal.None); }
-                InventoryDelta delta = Delta(Producers(), Items(), Qualifications(), ImmutableArray.Create(decision.Proposal.Gap));
-                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                return new GapAnswer(written == Outcome.Done ? AcceptStatus.Accepted : AcceptStatusOf(written), EvidenceRefusal.None);
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
+        { DrainReadMemory(); return RecordGapBounded(request, cancellation); }
 
         public SamplesAnswer RecordSamples(SamplesRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidGrant(request.Grant) || request.Producer == null || request.BatchSequence < 0 || request.Samples.IsDefault || request.Samples.Length == 0) return SamplesOf(AcceptStatus.Refused, 0, EvidenceRefusal.Invalid);
-            ExecutionBinding binding = request.Grant.Binding;
-            int count = request.Samples.Length;
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return SamplesOf(AcceptStatusOf(Lapse(request.Cut, cancellation)), 0, EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return SamplesOf(AcceptStatusOf(loaded.Failure), 0, loaded.Refusal);
-                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
-                ProducerSummary recorded = FindProducer(record, request.Producer);
-                byte[] body = InventoryFormat.EncodeSeriesBody(recorded != null ? recorded.Producer : request.Producer, request.BatchSequence, request.Samples);
-                if (body == null) return SamplesOf(AcceptStatus.Refused, 0, EvidenceRefusal.Invalid);
-                Outcome indexed = Index(binding, record, request.Cut, cancellation);
-                if (indexed != Outcome.Done) return SamplesOf(AcceptStatusOf(indexed), 0, EvidenceRefusal.None);
-                string identity = InventoryFormat.SeriesIdentity(request.Producer, request.BatchSequence);
-                string bodyDigest = InventoryFormat.Sha256Hex(body);
-                SeriesRecord prior = _series.Recorded(binding, identity);
-                if (prior != null)
-                {
-                    if (!string.Equals(prior.BodyDigest, bodyDigest)) return SamplesOf(AcceptStatus.Refused, 0, EvidenceRefusal.Conflict);
-                    Outcome late = Late(request.Cut, cancellation);
-                    return late == Outcome.Done ? SamplesOf(AcceptStatus.Existing, prior.Count, EvidenceRefusal.None) : SamplesOf(AcceptStatusOf(late), 0, EvidenceRefusal.None);
-                }
-                IntakeDecision decision = _intake.Samples(IntakeViewOf(loaded, binding), request.Producer, null, count);
-                if (decision.Kind != IntakeDecisionKind.Proposed) return SamplesOf(AcceptStatus.Refused, 0, decision.Kind == IntakeDecisionKind.Refused ? decision.Refusal : EvidenceRefusal.Invalid);
-                long acceptedEnd = record.Series == null ? 0 : record.Series.End;
-                string previous = record.Series == null ? InventoryFormat.SeriesGenesis(binding) : record.Series.Digest;
-                long revision = loaded.Head.Revision + 1;
-                byte[] series = InventoryFormat.EncodeSeriesRecord(revision, record.Series == null ? 0 : record.Series.Batches, record.Samples, count, previous, body);
-                InventoryCommitStatus appended = _store.AppendSeries(request.Grant, binding, loaded.Head, acceptedEnd, series, request.Cut, cancellation);
-                if (appended != InventoryCommitStatus.Committed) return SamplesOf(AcceptStatusOf(AppendFailure(binding, appended, request.Cut, cancellation)), 0, EvidenceRefusal.None);
-                var step = new SeriesStep(acceptedEnd + series.Length, InventoryFormat.SeriesRecordDigest(series));
-                var delta = new InventoryDelta(Producers(), Items(), Qualifications(), Gaps(), count, ImmutableArray<JobSummary>.Empty, null, null, ImmutableArray<CleanupDuty>.Empty, step);
-                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                if (written != Outcome.Done) return SamplesOf(AcceptStatusOf(written), 0, EvidenceRefusal.None);
-                var tip = new SeriesTail(step.End, record.Series == null ? 1 : record.Series.Batches + 1, step.Digest, revision);
-                _series.Extend(binding, record.Series, tip, record.Samples + (long)count, new SeriesRecord(series.Length, revision, count, step.Digest, identity, bodyDigest));
-                return SamplesOf(AcceptStatus.Accepted, count, EvidenceRefusal.None);
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
+        { DrainReadMemory(); return RecordSamplesBounded(request, cancellation); }
 
-        // [Constraint] brings SeriesIndex to the record's pinned series: the records from the held prefix's end (or the
-        //   series start) to the pinned end are read, verified and chained, and that end's batch count, sample count,
-        //   digest and revision must equal the record's. A held prefix that does not continue there is forgotten and
-        //   the series verified from its start once. Done; otherwise the index is forgotten and the answer is Expired
-        //   or Cancelled by the cut, or Unavailable for a missing, damaged or unreadable series.
-        // [Constraint] Cost: the first call for an execution in a process reads and hashes the whole pinned series (an
-        //   estimated 1MB per hour of execution); later calls read only records committed since.
-        private Outcome Index(ExecutionBinding binding, InventoryRecord record, MonotonicCut cut, CancellationToken cancellation)
-        {
-            if (record.Series == null)
-            {
-                _series.Forget(binding);
-                return Outcome.Done;
-            }
-            long samples;
-            SeriesTail tip = _series.Tip(binding, out samples);
-            Outcome caught = tip != null && tip.End <= record.Series.End ? CatchUp(binding, record, tip, samples, cut, cancellation) : Outcome.Unavailable;
-            if (caught == Outcome.Unavailable)
-            {
-                Outcome late = Late(cut, cancellation);
-                caught = late == Outcome.Done ? CatchUp(binding, record, null, 0, cut, cancellation) : late;
-            }
-            if (caught != Outcome.Done) _series.Forget(binding);
-            return caught;
-        }
 
-        private Outcome CatchUp(ExecutionBinding binding, InventoryRecord record, SeriesTail tip, long samples, MonotonicCut cut, CancellationToken cancellation)
-        {
-            SeriesTail at = tip;
-            string previous = tip == null ? InventoryFormat.SeriesGenesis(binding) : tip.Digest;
-            long revision = tip == null ? 0 : tip.Revision;
-            long batch = tip == null ? 0 : tip.Batches;
-            long offset = tip == null ? 0 : tip.End;
-            long count = samples;
-            long end = record.Series.End;
-            while (offset < end)
-            {
-                StoredSeries region = _store.ReadSeries(binding, end, offset, ReadPageBytes, cut, cancellation);
-                if (region.Status != StoredSeriesStatus.Found)
-                {
-                    Outcome late = Late(cut, cancellation);
-                    return late != Outcome.Done ? late : Outcome.Unavailable;
-                }
-                int position = 0;
-                while (position < region.Content.Length)
-                {
-                    SeriesRecord found = InventoryFormat.InspectSeriesRecord(region.Content, position, previous, batch, count, revision);
-                    if (found == null) return Outcome.Unavailable;
-                    var next = new SeriesTail(offset + found.Length, batch + 1, found.Digest, found.Revision);
-                    count += found.Count;
-                    _series.Extend(binding, at, next, count, found);
-                    at = next;
-                    previous = found.Digest;
-                    revision = found.Revision;
-                    batch++;
-                    position += found.Length;
-                    offset += found.Length;
-                }
-            }
-            if (count != record.Samples || batch != record.Series.Batches || !string.Equals(previous, record.Series.Digest) || revision != record.Series.Revision) return Outcome.Unavailable;
-            return Late(cut, cancellation);
-        }
 
-        // [Constraint] an append that did not land: NotPublished is Expired or Cancelled by the cut, otherwise
-        //   Unavailable; Stale or Closed admission is StaleAuthority; Conflict is Uncertain, as for a commit, and drops
-        //   the writer's record so the next call re-reads; anything else is Unavailable. None of its bytes is accepted.
-        private Outcome AppendFailure(ExecutionBinding binding, InventoryCommitStatus status, MonotonicCut cut, CancellationToken cancellation)
-        {
-            switch (status)
-            {
-                case InventoryCommitStatus.NotPublished:
-                    Outcome end = Late(cut, cancellation);
-                    return end == Outcome.Done ? Outcome.Unavailable : end;
-                case InventoryCommitStatus.Stale:
-                case InventoryCommitStatus.Closed:
-                    return Outcome.Stale;
-                case InventoryCommitStatus.Conflict:
-                    _records.Forget(binding);
-                    return Outcome.Uncertain;
-                default:
-                    _records.Forget(binding);
-                    return Outcome.Unavailable;
-            }
-        }
 
         private static SamplesAnswer SamplesOf(AcceptStatus status, int recorded, EvidenceRefusal refusal) { return new SamplesAnswer(status, recorded, refusal); }
         // [Constraint] Protocol: AcceptVideoWork: while this activation's frozen terms are not yet held, a JobId the
@@ -481,6 +314,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   one revision. A read-only Existing classifies the original cut elapsed-first at the answer.
         public JobAnswer AcceptVideoWork(JobRequest request, CancellationToken cancellation)
         {
+            DrainReadMemory();
             if (request == null || !ValidGrant(request.Grant) || string.IsNullOrEmpty(request.JobId)) return JobOf(AcceptStatus.Refused, null, EvidenceRefusal.Invalid);
             ExecutionBinding binding = request.Grant.Binding;
             Outcome late = Late(request.Cut, cancellation);
@@ -491,7 +325,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (recorded != null) return recorded;
             }
             AcceptStatus failed;
-            FrozenPolicyRead policyRead = FrozenPolicy(binding, request.Cut, cancellation, out failed);
+            FrozenPolicyRead policyRead = FrozenPolicy(binding, request.Cut, cancellation, out failed, InventoryDeltaMemory.JobInput(request));
             if (policyRead == null) return JobOf(failed, null, EvidenceRefusal.None);
             try
             {
@@ -507,31 +341,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         // [Constraint] under the own gate, IJobRules.Accept on the current record; with `recordedOnly`, null (not a
         //   recorded job) unless the record already holds request.JobId.
         private JobAnswer AdmitJob(JobRequest request, ExecutionBinding binding, PolicyTerms terms, bool recordedOnly, CancellationToken cancellation)
-        {
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return JobOf(AcceptStatusOf(Lapse(request.Cut, cancellation)), null, EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return JobOf(AcceptStatusOf(loaded.Failure), null, loaded.Refusal);
-                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
-                if (recordedOnly && FindJob(record, request.JobId) == null) return null;
-                JobDecision decision = _jobs.Accept(JobViewOf(record), terms, request);
-                if (decision.Kind == JobDecisionKind.Refused) return JobOf(AcceptStatus.Refused, null, decision.Refusal);
-                JobSummary job = decision.Proposal.Job;
-                if (decision.Kind == JobDecisionKind.NoChange)
-                {
-                    Outcome late = Late(request.Cut, cancellation);
-                    return late == Outcome.Done ? JobOf(AcceptStatus.Existing, job.Job, EvidenceRefusal.None) : JobOf(AcceptStatusOf(late), null, EvidenceRefusal.None);
-                }
-                var delta = new InventoryDelta(Producers(), Items(), Qualifications(), decision.Proposal.NewGaps, 0, ImmutableArray.Create(job), null, null, ImmutableArray<CleanupDuty>.Empty);
-                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                return written == Outcome.Done ? JobOf(AcceptStatus.Accepted, job.Job, EvidenceRefusal.None) : JobOf(AcceptStatusOf(written), null, EvidenceRefusal.None);
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
+        { return AdmitJobBounded(request, binding, terms, recordedOnly, cancellation); }
 
         // [Constraint] Protocol: RecordWorkProgress: IJobRules.Progress decides under the own gate on the current
         //   record and Proposed commits one revision (a first Processing with its EncoderScratch duty). Completed
@@ -543,6 +353,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   BindingMismatch) and commits nothing.
         public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation)
         {
+            DrainReadMemory();
             if (request == null || !ValidGrant(request.Grant) || request.Job == null) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.None, EvidenceRefusal.Invalid, 0);
             ExecutionBinding binding = request.Grant.Binding;
             Outcome late = Late(request.Cut, cancellation);
@@ -553,10 +364,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ProgressAnswer recorded = Progress(request, binding, null, true, cancellation);
             if (recorded != null) return recorded;
             AcceptStatus failed;
-            FrozenPolicyRead policyRead = FrozenPolicy(binding, request.Cut, cancellation, out failed);
+            FrozenPolicyRead policyRead = FrozenPolicy(binding, request.Cut, cancellation, out failed, InventoryDeltaMemory.ProgressInput(request));
             if (policyRead == null) return ProgressOf(failed, null, CandidateRejection.None, EvidenceRefusal.None, 0);
             try
             {
+                Outcome policyEnd = Late(request.Cut, cancellation);
+                if (policyEnd != Outcome.Done) return ProgressOf(AcceptStatusOf(policyEnd), null, CandidateRejection.None, EvidenceRefusal.None, 0);
                 FrozenPolicyResolution policy = policyRead.Policy;
                 VideoSpecification video = policy.Kind == FrozenPolicyKind.Resolved && policy.Terms != null ? policy.Terms.Video : null;
                 if (video == null) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.None, EvidenceRefusal.Invalid, 0);
@@ -583,43 +396,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   step 0) only a NoChange answers, anything else is null and the full path continues. Existing carries the
         //   recorded verified output and, for Processing, the recorded attempt's number.
         private ProgressAnswer Progress(ProgressRequest request, ExecutionBinding binding, QualifiedRepresentation qualified, bool recordedOnly, CancellationToken cancellation)
-        {
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return ProgressOf(AcceptStatusOf(Lapse(request.Cut, cancellation)), null, CandidateRejection.None, EvidenceRefusal.None, 0);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return ProgressOf(AcceptStatusOf(loaded.Failure), null, CandidateRejection.None, loaded.Refusal, 0);
-                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
-                JobDecision decision = _jobs.Progress(JobViewOf(record), request, qualified);
-                if (recordedOnly && decision.Kind != JobDecisionKind.NoChange) return null;
-                if (decision.Kind == JobDecisionKind.Refused) return ProgressOf(AcceptStatus.Refused, null, decision.Rejection, decision.Refusal, 0);
-                JobSummary job = decision.Proposal.Job;
-                if (decision.Kind == JobDecisionKind.NoChange)
-                {
-                    Outcome late = Late(request.Cut, cancellation);
-                    return late == Outcome.Done ? ProgressOf(AcceptStatus.Existing, job.VerifiedOutput, CandidateRejection.None, EvidenceRefusal.None, AttemptNumberOf(job, request))
-                        : ProgressOf(AcceptStatusOf(late), null, CandidateRejection.None, EvidenceRefusal.None, 0);
-                }
-                ItemSummary output = decision.Proposal.Output;
-                ImmutableArray<ItemQualification> identity = Qualifications();
-                if (output != null)
-                {
-                    StoreOutcome adopted = _store.AdoptScratch(request.Grant, binding, output.Item.Generation, request.Candidate.ScratchLocator, new ContentBinding(qualified.Length, qualified.Sha256), request.Cut, cancellation);
-                    if (adopted.Status == StoreOutcomeStatus.BindingMismatch) return ProgressOf(AcceptStatus.Refused, null, CandidateRejection.BindingMismatch, EvidenceRefusal.QualificationRefused, 0);
-                    if (adopted.Status != StoreOutcomeStatus.Committed) return ProgressOf(AcceptStatusOf(PayloadFailure(adopted.Status, request.Cut, cancellation)), null, CandidateRejection.None, EvidenceRefusal.None, 0);
-                    identity = ImmutableArray.Create(new ItemQualification(output.Item.ItemId, CandidateKind.Mp4, qualified.RuleId));
-                }
-                ImmutableArray<CleanupDuty> duties = decision.Proposal.ScratchDuty == null ? ImmutableArray<CleanupDuty>.Empty : ImmutableArray.Create(decision.Proposal.ScratchDuty);
-                var delta = new InventoryDelta(Producers(), output == null ? Items() : ImmutableArray.Create(output), identity, Gaps(), 0, ImmutableArray.Create(job), null, null, duties);
-                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                if (written != Outcome.Done) return ProgressOf(AcceptStatusOf(written), null, CandidateRejection.None, EvidenceRefusal.None, 0);
-                return ProgressOf(AcceptStatus.Accepted, job.VerifiedOutput, CandidateRejection.None, EvidenceRefusal.None, AttemptNumberOf(job, request));
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
+        { return ProgressBounded(request, binding, qualified, recordedOnly, cancellation); }
 
         // [Constraint] Protocol: RetireInputs, under the own gate for the whole operation and the original cut:
         //   IRetentionRules.Decide on the current record (a refusal answers Refused). Inputs whose deletion is already
@@ -632,75 +409,18 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   does not land answers its own status (Uncertain, StaleAuthority, Unavailable, Expired, Cancelled), a stale
         //   delete StaleAuthority and a lapse Expired or Cancelled, never Retired; a later call converges.
         public RetireInputsAnswer RetireInputs(RetireInputsRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidGrant(request.Grant) || request.Job == null || request.VerifiedOutput == null || request.Inputs.IsDefault) return RetireOf(RetireInputsStatus.Refused, EvidenceRefusal.Invalid);
-            ExecutionBinding binding = request.Grant.Binding;
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return RetireOf(RetireStatusOf(Lapse(request.Cut, cancellation)), EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return RetireOf(RetireStatusOf(loaded.Failure), loaded.Refusal);
-                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
-                RetentionDecision decision = _retention.Decide(RetentionViewOf(record), request.Job, request.VerifiedOutput, request.Inputs);
-                if (decision.Proposal == null) return RetireOf(RetireInputsStatus.Refused, decision.Refusal);
-                ImmutableArray<EvidenceReference> eligible = decision.Proposal.Marked;
-                EvidenceReference[] retired = new EvidenceReference[0];
-                for (int i = 0; i < decision.Proposal.Established.Length; i++) retired = Append(retired, decision.Proposal.Established[i]);
-                ItemSummary[] marks = new ItemSummary[0];
-                for (int i = 0; i < eligible.Length; i++)
-                {
-                    ItemSummary item = FindItem(record, eligible[i]);
-                    if (item != null && !item.RetirementMarked) marks = Append(marks, new ItemSummary(item.Item, item.Producer, item.Occurrence, item.Uses, true, false));
-                }
-                if (marks.Length > 0)
-                {
-                    Outcome marked = Commit(request.Grant, binding, loaded, Delta(Producers(), ImmutableArray.Create(marks), Qualifications(), Gaps()), request.Cut, cancellation);
-                    if (marked != Outcome.Done) return RetireOf(RetireStatusOf(marked), EvidenceRefusal.None);
-                    loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                    if (loaded.Failure != Outcome.Done) return RetireOf(RetireStatusOf(loaded.Failure), loaded.Refusal);
-                    record = loaded.Record ?? InventoryRevision.Empty(binding);
-                }
-                RetentionView view = RetentionViewOf(record);
-                ItemSummary[] deleted = new ItemSummary[0];
-                EvidenceReference[] owed = new EvidenceReference[0];
-                for (int i = 0; i < eligible.Length; i++)
-                {
-                    StoreOutcome removal = _store.DeletePayload(request.Grant, binding, eligible[i].Generation, request.Cut, cancellation);
-                    if (removal.Status == StoreOutcomeStatus.Stale || removal.Status == StoreOutcomeStatus.Closed) return RetireOf(RetireInputsStatus.StaleAuthority, EvidenceRefusal.None);
-                    Outcome lapse = Late(request.Cut, cancellation);
-                    if (lapse != Outcome.Done) return RetireOf(RetireStatusOf(lapse), EvidenceRefusal.None);
-                    bool absent = removal.Status == StoreOutcomeStatus.Committed || removal.Status == StoreOutcomeStatus.AlreadyAbsent;
-                    RetentionDecision confirmed = _retention.ConfirmDeletion(view, new RemovalObservation(eligible[i], absent ? RemovalStatus.Absent : RemovalStatus.Unknown, record.Revision));
-                    if (confirmed.Proposal == null) return RetireOf(RetireInputsStatus.Refused, confirmed.Refusal);
-                    for (int e = 0; e < confirmed.Proposal.Established.Length; e++)
-                    {
-                        ItemSummary item = FindItem(record, confirmed.Proposal.Established[e]);
-                        if (item != null && !item.DeletionEstablished) deleted = Append(deleted, new ItemSummary(item.Item, item.Producer, item.Occurrence, item.Uses, true, true));
-                        retired = Append(retired, confirmed.Proposal.Established[e]);
-                    }
-                    for (int m = 0; m < confirmed.Proposal.Marked.Length; m++) owed = Append(owed, confirmed.Proposal.Marked[m]);
-                }
-                Outcome end = deleted.Length > 0 ? Commit(request.Grant, binding, loaded, Delta(Producers(), ImmutableArray.Create(deleted), Qualifications(), Gaps()), request.Cut, cancellation)
-                    : Late(request.Cut, cancellation);
-                if (end != Outcome.Done) return RetireOf(RetireStatusOf(end), EvidenceRefusal.None);
-                RetireInputsStatus status = owed.Length == 0 && decision.Kept.Length == 0 ? RetireInputsStatus.Retired : RetireInputsStatus.Partial;
-                return new RetireInputsAnswer(status, ImmutableArray.Create(retired), ImmutableArray.Create(owed), decision.Kept, EvidenceRefusal.None);
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
+        { DrainReadMemory(); return RetireInputsBounded(request, cancellation); }
 
         // [Constraint] policy only from this exact activation's verified Summary or the recent memo. Continue scans
         //   under the original cut; every exit releases owner progress. Failed/unestablished reads are not remembered.
-        private FrozenPolicyRead FrozenPolicy(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation, out AcceptStatus failed)
+        private FrozenPolicyRead FrozenPolicy(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation,
+            out AcceptStatus failed, long callerHeldBytes = 0)
         {
             failed = AcceptStatus.Unavailable;
             DrainReadMemory();
             Outcome before = Late(cut, cancellation);
             if (before != Outcome.Done) { failed = AcceptStatusOf(before); return null; }
-            FrozenPolicyRead resident = _terms.BorrowResident(binding);
+            FrozenPolicyRead resident = _terms.BorrowResident(binding, callerHeldBytes);
             if (resident != null)
             {
                 Outcome after = Late(cut, cancellation);
@@ -713,53 +433,23 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (_readLimits == null || _readLimits.MaxStateBytesPerRead <= 0 || _readLimits.MaxDecodedRowBytes <= 0) return null;
             FrozenPolicyReadAdmission admission = _terms.BeginRead(binding);
             if (admission == null) return null;
-            ExecutionReadCursor cursor = null;
-            ExecutionHistoryPin captured = null;
-            long completedPasses = -1;
-            long nextOffset = -1;
             try
             {
-                while (true)
+                Outcome historyFailure;
+                ReadExecutionResult read = ReadHistorySummary(binding, new ExecutionReadExpectation(null, 0, null),
+                    cut, cancellation, out historyFailure, false, callerHeldBytes);
+                if (historyFailure != Outcome.Done)
                 {
-                    var request = new ReadExecutionRequest(binding, new ExecutionReadExpectation(null, 0, null),
-                        ExecutionReadSelection.ForSummary(), new ExecutionReadPageBudget(1, _readLimits.MaxDecodedRowBytes),
-                        new ExecutionReadWorkBudget(_readLimits.MaxStateBytesPerRead, int.MaxValue), cursor, cut);
-                    ReadExecutionResult read = _history.ReadExecution(request, cancellation);
-                    ExecutionReadCursor returned = read != null && read.Progress != null ? read.Progress.Continuation : null;
-                    if (cursor != null && (returned == null || !string.Equals(cursor.Token, returned.Token, StringComparison.Ordinal))) _history.ReleaseRead(cursor);
-                    cursor = returned;
-                    Outcome late = Late(cut, cancellation);
-                    if (late != Outcome.Done) { failed = AcceptStatusOf(late); return null; }
-                    if (read != null && read.Status == ReadExecutionStatus.Scanning)
-                    {
-                        if (cursor == null || read.Progress.CapturedPin == null ||
-                            !InventoryFormat.SameBinding(binding, read.Progress.CapturedPin.Binding)) return null;
-                        if (captured != null && (!SameHistoryPin(captured, read.Progress.CapturedPin) ||
-                            read.Progress.CompletedPasses < completedPasses ||
-                            (read.Progress.CompletedPasses == completedPasses && read.Progress.NextOffset <= nextOffset))) return null;
-                        captured = read.Progress.CapturedPin;
-                        completedPasses = read.Progress.CompletedPasses;
-                        nextOffset = read.Progress.NextOffset;
-                        continue;
-                    }
-                    ActivationSnapshot activation = read != null && read.Status == ReadExecutionStatus.Ready &&
-                        read.Page != null && read.Page.Summary != null ? read.Page.Summary.Activation : null;
-                    if (activation == null || activation.Policy == null || read.Page.Pin == null ||
-                        read.Page.Selection == null || read.Page.Selection.Kind != ExecutionReadKind.Summary ||
-                        !InventoryFormat.SameBinding(binding, read.Page.Pin.Binding) || !InventoryFormat.SameBinding(binding, activation.Binding) ||
-                        (captured != null && !SameHistoryPin(captured, read.Page.Pin)))
-                    {
-                        failed = HistoryFailure(read);
-                        return null;
-                    }
-                    return _terms.CompleteRead(admission, activation.Policy);
+                    failed = AcceptStatusOf(historyFailure);
+                    return null;
                 }
+                ActivationSnapshot activation = read != null && read.Status == ReadExecutionStatus.Ready &&
+                    read.Page != null && read.Page.Summary != null ? read.Page.Summary.Activation : null;
+                if (activation == null || activation.Policy == null || !InventoryFormat.SameBinding(binding, activation.Binding))
+                { failed = HistoryFailure(read); return null; }
+                return _terms.CompleteRead(admission, activation.Policy);
             }
-            finally
-            {
-                try { if (cursor != null) _history.ReleaseRead(cursor); }
-                finally { _terms.AbandonRead(admission); }
-            }
+            finally { _terms.AbandonRead(admission); }
         }
 
         private static bool SameHistoryPin(ExecutionHistoryPin a, ExecutionHistoryPin b)
@@ -769,42 +459,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 string.Equals(a.TailDigest, b.TailDigest, StringComparison.Ordinal);
         }
 
-        // [Constraint] the record as the job rules see it, under the execution id spelled as recorded.
-        private static JobView JobViewOf(InventoryRecord record)
-        {
-            return new JobView(record.Binding.ExecutionId, record.Revision, record.Items, record.Producers, record.Jobs, record.Gaps, record.Handoff != null, record.Cleanup);
-        }
-
-        private static RetentionView RetentionViewOf(InventoryRecord record)
-        {
-            return new RetentionView(record.Binding.ExecutionId, record.Revision, record.Items, record.Jobs, record.Producers);
-        }
-
-        private static JobSummary FindJob(InventoryRecord record, string jobId)
-        {
-            for (int i = 0; i < record.Jobs.Length; i++) if (string.Equals(record.Jobs[i].Job.JobId, jobId)) return record.Jobs[i];
-            return null;
-        }
-
-        // [Constraint] the duty's job is recorded Completed or Irrecoverable; a missing job is not terminal.
-        private static bool JobTerminal(InventoryRecord record, JobRef job)
-        {
-            JobSummary recorded = job == null ? null : FindJob(record, job.JobId);
-            return recorded != null && (recorded.Disposition == JobDisposition.Completed || recorded.Disposition == JobDisposition.Irrecoverable);
-        }
-
         private static int AttemptNumberOf(JobSummary job, ProgressRequest request)
         {
             return request.Kind == ProgressKind.Processing && job.Attempts != null && job.Attempts.Latest != null ? job.Attempts.Latest.Number : 0;
         }
 
-        private static T[] Append<T>(T[] values, T value)
-        {
-            T[] copy = new T[values.Length + 1];
-            for (int i = 0; i < values.Length; i++) copy[i] = values[i];
-            copy[values.Length] = value;
-            return copy;
-        }
 
         private static JobAnswer JobOf(AcceptStatus status, JobRef job, EvidenceRefusal refusal) { return new JobAnswer(status, job, refusal); }
 
@@ -829,203 +488,19 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         public HandoffAnswer BindHandoff(HandoffRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidGrant(request.Grant) || string.IsNullOrEmpty(request.TerminalIdentity)) return HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Invalid);
-            ExecutionBinding binding = request.Grant.Binding;
-            Outcome late = Late(request.Cut, cancellation);
-            if (late != Outcome.Done) return HandoffOf(HandoffStatusOf(late), null, HandoffOwedReason.None, EvidenceRefusal.None);
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return HandoffOf(HandoffStatusOf(Lapse(request.Cut, cancellation)), null, HandoffOwedReason.None, EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return HandoffOf(HandoffStatusOf(loaded.Failure), null, HandoffOwedReason.None, loaded.Refusal);
-                if (loaded.Record != null && loaded.Record.Handoff != null) return BoundAlready(loaded.Record.Handoff, request.TerminalIdentity);
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, null, request.Cut), cancellation);
-            late = Late(request.Cut, cancellation);
-            if (late != Outcome.Done) return HandoffOf(HandoffStatusOf(late), null, HandoffOwedReason.None, EvidenceRefusal.None);
-            HandoffAnswer durability = Durability(read, binding, request.TerminalIdentity);
-            if (durability != null) return durability;
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return HandoffOf(HandoffStatusOf(Lapse(request.Cut, cancellation)), null, HandoffOwedReason.None, EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return HandoffOf(HandoffStatusOf(loaded.Failure), null, HandoffOwedReason.None, loaded.Refusal);
-                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
-                if (record.Handoff != null) return BoundAlready(record.Handoff, request.TerminalIdentity);
-                HandoffDecision decision = _obligations.HandoffWork(ObligationViewOf(record), request.TerminalIdentity, request.TemporaryFramesRemoved);
-                if (decision.Owed != HandoffOwedReason.None || decision.Proposal == null) return HandoffOf(HandoffStatus.Owed, null, decision.Owed, EvidenceRefusal.None);
-                Handoff proposal = decision.Proposal;
-                var handoff = new Handoff(proposal.TerminalIdentity, proposal.FrozenJobCount, proposal.Work, loaded.Head.Revision + 1, request.Grant.Epoch);
-                ImmutableArray<CleanupDuty> duties = decision.TemporaryFrames == null ? ImmutableArray<CleanupDuty>.Empty : ImmutableArray.Create(decision.TemporaryFrames);
-                var delta = new InventoryDelta(Producers(), Items(), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, handoff, null, duties);
-                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                return written == Outcome.Done ? HandoffOf(HandoffStatus.Bound, handoff, HandoffOwedReason.None, EvidenceRefusal.None) : HandoffOf(HandoffStatusOf(written), null, HandoffOwedReason.None, EvidenceRefusal.None);
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
+        { DrainReadMemory(); return BindHandoffBounded(request, cancellation); }
 
         public SealAnswer SealEvidenceSource(SealRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidGrant(request.Grant)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Invalid);
-            ExecutionBinding binding = request.Grant.Binding;
-            Outcome late = Late(request.Cut, cancellation);
-            if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
-            SealAnswer established = EstablishedSeal(request, binding, cancellation);
-            if (established != null) return established;
-            ReadExecutionResult read = _history.ReadExecution(new ReadExecutionRequest(binding, 0, null, request.Cut), cancellation);
-            late = Late(request.Cut, cancellation);
-            if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
-            if (read != null && (read.Status == ReadExecutionStatus.Expired || read.Status == ReadExecutionStatus.Cancelled)) return SealOf(read.Status == ReadExecutionStatus.Expired ? SealStatus.Expired : SealStatus.Cancelled, null, EvidenceRefusal.None);
-            ExecutionSnapshot snapshot = read != null && read.Status == ReadExecutionStatus.Found ? read.Snapshot : null;
-            ActivationSnapshot activation = snapshot == null ? null : snapshot.Activation;
-            if (activation != null && !InventoryFormat.SameBinding(activation.Binding, binding)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Conflict);
-            if (activation == null || snapshot.Terminal == null || snapshot.RecordingClosure == null)
-            {
-                SealAnswer meanwhile = EstablishedSeal(request, binding, cancellation);
-                return meanwhile ?? NotReady(SealNotReadyReason.SourceUnread);
-            }
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return SealOf(SealStatusOf(Lapse(request.Cut, cancellation)), null, EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return SealOf(SealStatusOf(loaded.Failure), null, loaded.Refusal);
-                InventoryRecord record = loaded.Record ?? InventoryRevision.Empty(binding);
-                if (record.Seal != null) return SealOf(SealStatus.Existing, record.Seal, EvidenceRefusal.None);
-                if (record.Handoff != null && !string.Equals(record.Handoff.TerminalIdentity, snapshot.Terminal.Identity)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Conflict);
-                if (activation.Settings == null) return NotReady(SealNotReadyReason.SourceUnread);
-                ImmutableArray<PayloadCheck> checks = ImmutableArray<PayloadCheck>.Empty;
-                SeriesAssessment series = SeriesAssessment.Present;
-                if (Prerequisites(record))
-                {
-                    checks = Checks(record, binding, request.Cut, cancellation);
-                    late = Late(request.Cut, cancellation);
-                    if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
-                    series = SeriesCheck(binding, record, request.Cut, cancellation);
-                    late = Late(request.Cut, cancellation);
-                    if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
-                }
-                var execution = new SealedExecution(snapshot.Revision, activation.ExternalReferences, snapshot.Terminal, snapshot.Commands, snapshot.Events);
-                SealDecision decision = _obligations.SealReadiness(ObligationViewOf(record), checks, series, execution, activation.Settings, activation.Policy);
-                if (decision.Proposal == null) return new SealAnswer(SealStatus.NotReady, null, decision.NotReady, EvidenceRefusal.None);
-                Sweep(request.Grant, binding, record, request.Cut, cancellation);
-                late = Late(request.Cut, cancellation);
-                if (late != Outcome.Done) return SealOf(SealStatusOf(late), null, EvidenceRefusal.None);
-                SourceManifest manifest = InventoryFormat.Finalized(decision.Proposal, loaded.Head.Revision + 1);
-                var delta = new InventoryDelta(Producers(), RetiredByTheSeal(record, manifest), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, manifest, ImmutableArray<CleanupDuty>.Empty);
-                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                return written == Outcome.Done ? SealOf(SealStatus.Sealed, manifest, EvidenceRefusal.None) : SealOf(SealStatusOf(written), null, EvidenceRefusal.None);
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
+        { DrainReadMemory(); return SealEvidenceSourceBounded(request, cancellation); }
 
         public CleanupAnswer RecordCleanup(CleanupRequest request, CancellationToken cancellation)
-        {
-            if (request == null || !ValidGrant(request.Grant) || string.IsNullOrEmpty(request.DutyId)) return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Invalid);
-            ExecutionBinding binding = request.Grant.Binding;
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return new CleanupAnswer(CleanupStatusOf(Lapse(request.Cut, cancellation)), EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return new CleanupAnswer(CleanupStatusOf(loaded.Failure), loaded.Refusal);
-                CleanupDuty duty = loaded.Record == null ? null : FindDuty(loaded.Record, request.DutyId);
-                if (duty == null) return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Invalid);
-                if (duty.Done) return new CleanupAnswer(CleanupStatus.Existing, EvidenceRefusal.None);
-                if (request.Outcome == CleanupOutcome.Remaining) return new CleanupAnswer(CleanupStatus.Owed, EvidenceRefusal.None);
-                if (duty.Kind == CleanupKind.EncoderScratch && !JobTerminal(loaded.Record, duty.Job)) return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Conflict);
-                var closed = new CleanupDuty(duty.DutyId, duty.Kind, duty.Job, duty.Locator, true);
-                var delta = new InventoryDelta(Producers(), Items(), Qualifications(), Gaps(), 0, ImmutableArray<JobSummary>.Empty, null, null, ImmutableArray.Create(closed));
-                Outcome written = Commit(request.Grant, binding, loaded, delta, request.Cut, cancellation);
-                return new CleanupAnswer(written == Outcome.Done ? CleanupStatus.Done : CleanupStatusOf(written), EvidenceRefusal.None);
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
+        { DrainReadMemory(); return RecordCleanupBounded(request, cancellation); }
 
         public EvidenceAnswer ReadEvidence(ReadEvidenceRequest request, CancellationToken cancellation)
         { return ReadEvidenceRows(request, cancellation); }
 
         public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation)
         { return ReadSeriesRows(request, cancellation); }
-
-        // [Constraint] one page of the pinned prefix. Every record from the series start is read, hashed and chained
-        //   from SeriesGenesis (batch index, first sample index and increasing revision checked) up to the record where
-        //   the pinned count is reached, whose chain digest and revision must equal the pinned ones; a live read also
-        //   ends exactly at the record's series end. Anything else is Unavailable(DigestMismatch), a missing file
-        //   Unavailable(ExpectedDataMissing) and a failed read Unavailable(Storage), never a shorter or empty series.
-        //   The same owner allowance as frozen policy reads admits encoded buffers, nested decoded rows and output;
-        //   it stays held until all actual native work and output assembly have returned.
-        private SeriesAnswer Scan(ExecutionBinding binding, InventoryRecord record, SampleSeriesReference pinned, bool live, long fromIndex, int maxItems, MonotonicCut cut, CancellationToken cancellation)
-        {
-            InventoryReadAdmission admission = _terms.BeginOperation(binding);
-            if (admission == null)
-            {
-                Outcome ended = Late(cut, cancellation);
-                return ended == Outcome.Done ? SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ReaderCapacity)
-                    : SeriesOf(SeriesStatusOf(ended), RetainedDataUnavailableReason.None);
-            }
-            try
-            {
-                StoredSeriesPage page = _store.ReadSeriesPage(binding, record.Series == null ? 0 : record.Series.End,
-                    pinned, live, fromIndex, maxItems, _readLimits.MaxStateBytesPerRead,
-                    _readLimits.MaxDecodedRowBytes, cut, cancellation);
-                Outcome late = Late(cut, cancellation);
-                if (late != Outcome.Done) return SeriesOf(SeriesStatusOf(late), RetainedDataUnavailableReason.None);
-                switch (page.Status)
-                {
-                    case StoredSeriesPageStatus.Found:
-                        return new SeriesAnswer(SeriesReadStatus.Read, page.Samples, page.Total, page.Exhausted,
-                            RetainedDataUnavailableReason.None);
-                    case StoredSeriesPageStatus.Absent:
-                        return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
-                    case StoredSeriesPageStatus.Corrupt:
-                        return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
-                    case StoredSeriesPageStatus.Capacity:
-                        return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ReaderCapacity);
-                    case StoredSeriesPageStatus.Expired: return SeriesOf(SeriesReadStatus.Expired, RetainedDataUnavailableReason.None);
-                    case StoredSeriesPageStatus.Cancelled: return SeriesOf(SeriesReadStatus.Cancelled, RetainedDataUnavailableReason.None);
-                    default: return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
-                }
-            }
-            finally { _terms.EndOperation(admission); }
-        }
-
-        // [Constraint] a series read that found no records: a lapse or withdrawal is Expired or Cancelled (elapsed
-        //   first); an absent file is ExpectedDataMissing, damage DigestMismatch, a fault Storage.
-        private SeriesAnswer SeriesFailure(StoredSeriesStatus status, MonotonicCut cut, CancellationToken cancellation)
-        {
-            Outcome late = Late(cut, cancellation);
-            if (late != Outcome.Done) return SeriesOf(SeriesStatusOf(late), RetainedDataUnavailableReason.None);
-            if (status == StoredSeriesStatus.Absent) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.ExpectedDataMissing);
-            if (status == StoredSeriesStatus.Corrupt) return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.DigestMismatch);
-            return SeriesOf(SeriesReadStatus.Unavailable, RetainedDataUnavailableReason.Storage);
-        }
-
-        // [Constraint] the seal's observation of the record's pinned series: one Scan of the whole pinned prefix with
-        //   no page (bytes past the pinned end are not read). Read is Present, ExpectedDataMissing ConfirmedAbsent,
-        //   DigestMismatch ConfirmedMismatch, anything else (a failed read, a lapse) Unreadable. Present when no series
-        //   is pinned (SealReadiness then does not use it).
-        private SeriesAssessment SeriesCheck(ExecutionBinding binding, InventoryRecord record, MonotonicCut cut, CancellationToken cancellation)
-        {
-            if (record.Series == null) return SeriesAssessment.Present;
-            SeriesAnswer scanned = Scan(binding, record, Reference(record), true, 0, 0, cut, cancellation);
-            if (scanned.Status == SeriesReadStatus.Read) return SeriesAssessment.Present;
-            if (scanned.Status != SeriesReadStatus.Unavailable) return SeriesAssessment.Unreadable;
-            if (scanned.Unavailable == RetainedDataUnavailableReason.ExpectedDataMissing) return SeriesAssessment.ConfirmedAbsent;
-            return scanned.Unavailable == RetainedDataUnavailableReason.DigestMismatch ? SeriesAssessment.ConfirmedMismatch : SeriesAssessment.Unreadable;
-        }
 
         private static bool ValidReference(SampleSeriesReference expected)
         {
@@ -1042,97 +517,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return outcome == Outcome.Expired ? SeriesReadStatus.Expired : outcome == Outcome.Cancelled ? SeriesReadStatus.Cancelled : SeriesReadStatus.Unavailable;
         }
 
-        // [Constraint] the series the record pins: its sample count, last chain digest and the revision that committed
-        //   it; null while no batch is accepted.
-        private static SampleSeriesReference Reference(InventoryRecord record)
-        {
-            return record.Series == null ? null : new SampleSeriesReference(record.Samples, record.Series.Digest, record.Series.Revision);
-        }
 
         public SourceAnswer OpenSource(OpenSourceRequest request, CancellationToken cancellation)
         { return OpenSourceRows(request, cancellation); }
 
         public PayloadAnswer ReadPayload(PayloadRequest request, CancellationToken cancellation)
         { return ReadPayloadRows(request, cancellation); }
-
-        // [Constraint] the published head and the record folded to it. A writer (grant given) reuses its own record
-        //   only when WriterRecords matches the exact grant and that head; a reader always folds [0, head.EndOffset).
-        //   Absent is the genesis state with no record; a corrupt, incompatible or unreadable log is Unavailable and a
-        //   foreign one Refused(Foreign); a lapse or withdrawal is Expired or Cancelled, elapsed first.
-        private Loaded Load(WriterGrant grant, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
-        {
-            InventoryHeadRead head = _store.ReadHead(binding, cut, cancellation);
-            if (head.Status == InventoryHeadStatus.Absent) return new Loaded(Outcome.Done, EvidenceRefusal.None, Genesis, null);
-            if (head.Status != InventoryHeadStatus.Found) return LoadFailure(head.Status == InventoryHeadStatus.Foreign, cut, cancellation);
-            if (grant != null)
-            {
-                InventoryRecord cached = _records.Find(binding, grant, head.Head);
-                if (cached != null) return new Loaded(Outcome.Done, EvidenceRefusal.None, head.Head, cached);
-            }
-            InventoryRecord record = null;
-            InventoryHead at = Genesis;
-            while (at.EndOffset < head.Head.EndOffset)
-            {
-                InventoryRegion page = _store.ReadRegion(binding, head.Head, at.EndOffset, ReadPageBytes, cut, cancellation);
-                if (page.Status != InventoryRegionStatus.Found) return LoadFailure(false, cut, cancellation);
-                InventoryFold fold = InventoryFormat.Fold(record, at, page.Content, binding);
-                if (fold.Status != InventoryFrameStatus.Valid) return LoadFailure(fold.Status == InventoryFrameStatus.Foreign, cut, cancellation);
-                record = fold.Record;
-                at = fold.End;
-            }
-            if (!InventoryFormat.SameHead(at, head.Head)) return LoadFailure(false, cut, cancellation);
-            if (grant != null) _records.Remember(binding, grant, head.Head, record);
-            return new Loaded(Outcome.Done, EvidenceRefusal.None, head.Head, record);
-        }
-
-        private Loaded LoadFailure(bool foreign, MonotonicCut cut, CancellationToken cancellation)
-        {
-            Outcome end = Late(cut, cancellation);
-            if (end != Outcome.Done) return new Loaded(end, EvidenceRefusal.None, null, null);
-            return foreign ? new Loaded(Outcome.Refused, EvidenceRefusal.Foreign, null, null) : new Loaded(Outcome.Unavailable, EvidenceRefusal.None, null, null);
-        }
-
-        // [Constraint] one revision for `delta` on the loaded head. Committed refreshes the writer's own record; one
-        //   published after the cut lapsed is Uncertain (established, not denied). NotPublished is Expired or
-        //   Cancelled by the cut, otherwise Unavailable. EndedUnestablished and Conflict are Uncertain and drop the
-        //   writer's record, so the next call settles by re-reading. Stale or Closed admission is StaleAuthority. A
-        //   Corrupt, Foreign or Incompatible head, a NotSubmitted request or a native fault is Unavailable.
-        private Outcome Commit(WriterGrant grant, ExecutionBinding binding, Loaded loaded, InventoryDelta delta, MonotonicCut cut, CancellationToken cancellation)
-        {
-            long revision = loaded.Head.Revision + 1;
-            InventoryRecord next = InventoryRevision.Apply(loaded.Record, binding, revision, delta);
-            if (next == null) return Outcome.Unavailable;
-            byte[] frame = InventoryFormat.EncodeFrame(binding, revision, delta, loaded.Head.TailDigest);
-            InventoryCommit commit;
-            _gate.MarkActing(binding, true);
-            try
-            {
-                commit = _store.Commit(grant, binding, loaded.Head, frame, cut, cancellation);
-            }
-            finally
-            {
-                _gate.MarkActing(binding, false);
-            }
-            switch (commit.Status)
-            {
-                case InventoryCommitStatus.Committed:
-                    _records.Remember(binding, grant, commit.Head, next);
-                    return Late(cut, cancellation) == Outcome.Done ? Outcome.Done : Outcome.Uncertain;
-                case InventoryCommitStatus.NotPublished:
-                    Outcome end = Late(cut, cancellation);
-                    return end == Outcome.Done ? Outcome.Unavailable : end;
-                case InventoryCommitStatus.Stale:
-                case InventoryCommitStatus.Closed:
-                    return Outcome.Stale;
-                case InventoryCommitStatus.EndedUnestablished:
-                case InventoryCommitStatus.Conflict:
-                    _records.Forget(binding);
-                    return Outcome.Uncertain;
-                default:
-                    _records.Forget(binding);
-                    return Outcome.Unavailable;
-            }
-        }
 
         private Outcome PayloadFailure(StoreOutcomeStatus status, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1146,86 +536,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
             return end == CutEnd.None ? Outcome.Done : end == CutEnd.Expired ? Outcome.Expired : Outcome.Cancelled;
-        }
-
-        private static IntakeView IntakeViewOf(Loaded loaded, ExecutionBinding binding)
-        {
-            InventoryRecord record = loaded.Record;
-            if (record == null) return new IntakeView(binding.ExecutionId, 0, ImmutableArray<ProducerSummary>.Empty, ImmutableArray<ItemSummary>.Empty, 0, 0, false, ImmutableArray<EvidenceGap>.Empty);
-            long bytes = 0;
-            int frames = 0;
-            for (int i = 0; i < record.Items.Length; i++)
-            {
-                ItemSummary item = record.Items[i];
-                if (!IsFrame(item)) continue;
-                bytes += item.Item.Length;
-                frames++;
-            }
-            return new IntakeView(record.Binding.ExecutionId, record.Revision, record.Producers, record.Items, bytes, frames, record.Handoff != null, record.Gaps);
-        }
-
-        // [Constraint] a captured frame (any VideoInput or AdmittedStill use) is charged to the frame and byte bounds
-        //   once, however many uses it gains, and stays charged after its input is retired.
-        private static bool IsFrame(ItemSummary item)
-        {
-            if (item.Uses.IsDefault) return false;
-            for (int i = 0; i < item.Uses.Length; i++)
-            {
-                if (item.Uses[i].Role == ItemRole.VideoInput || item.Uses[i].Role == ItemRole.AdmittedStill) return true;
-            }
-            return false;
-        }
-
-        private static ProducerSummary FindProducer(InventoryRecord record, ProducerRef producer)
-        {
-            for (int i = 0; i < record.Producers.Length; i++)
-            {
-                ProducerRef p = record.Producers[i].Producer;
-                if (InventoryFormat.SameExecution(p.ExecutionId, producer.ExecutionId) && string.Equals(p.ProducerId, producer.ProducerId) && p.Source == producer.Source && p.Generation == producer.Generation) return record.Producers[i];
-            }
-            return null;
-        }
-
-        private static ImmutableArray<EvidenceGap> SharedGaps(InventoryRecord record, ImmutableArray<EvidenceGap> finalGaps)
-        {
-            if (finalGaps.IsDefault) return ImmutableArray<EvidenceGap>.Empty;
-            EvidenceGap[] shared = new EvidenceGap[record.Gaps.Length];
-            int count = 0;
-            for (int i = 0; i < record.Gaps.Length; i++)
-            {
-                for (int j = 0; j < finalGaps.Length; j++)
-                {
-                    if (finalGaps[j] == null || !string.Equals(finalGaps[j].GapId, record.Gaps[i].GapId)) continue;
-                    shared[count++] = record.Gaps[i];
-                    break;
-                }
-            }
-            EvidenceGap[] exact = new EvidenceGap[count];
-            for (int i = 0; i < count; i++) exact[i] = shared[i];
-            return ImmutableArray.Create(exact);
-        }
-
-        private static ItemSummary FindItem(InventoryRecord record, EvidenceReference wanted)
-        {
-            for (int i = 0; i < record.Items.Length; i++)
-            {
-                EvidenceReference e = record.Items[i].Item;
-                if (InventoryFormat.SameExecution(e.ExecutionId, wanted.ExecutionId) && string.Equals(e.ItemId, wanted.ItemId) && e.InventoryRevision == wanted.InventoryRevision
-                    && string.Equals(e.Generation, wanted.Generation) && e.Length == wanted.Length && string.Equals(e.Sha256, wanted.Sha256)) return record.Items[i];
-            }
-            return null;
-        }
-
-
-
-        private static ImmutableArray<CleanupDuty> OpenCleanup(InventoryRecord record)
-        {
-            CleanupDuty[] open = new CleanupDuty[record.Cleanup.Length];
-            int count = 0;
-            for (int i = 0; i < record.Cleanup.Length; i++) if (!record.Cleanup[i].Done) open[count++] = record.Cleanup[i];
-            CleanupDuty[] exact = new CleanupDuty[count];
-            for (int i = 0; i < count; i++) exact[i] = open[i];
-            return ImmutableArray.Create(exact);
         }
 
         private static bool ValidGrant(WriterGrant grant) { return grant != null && ValidBinding(grant.Binding); }
@@ -1354,132 +664,19 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 : HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Conflict);
         }
 
-        // [Constraint] the terminal's durability from one current history read, checked explicitly: a Found snapshot of
-        //   this binding naming the requested terminal establishes it (null: proceed); a Found snapshot of another
-        //   activation, or naming another terminal, is Refused(Conflict); a Found snapshot without a terminal, Absent
-        //   or Changing leaves durability unestablished, Owed(TerminalNotDurable), which never claims that no terminal
-        //   was durable; the port's own Expired or Cancelled answers as such; any other answer is Unavailable.
+        // [Constraint] only a completed current Summary of this binding establishes terminal durability. Missing or
+        // changing history leaves it unestablished; a contrary original terminal is a conflict, never replaced.
         private static HandoffAnswer Durability(ReadExecutionResult read, ExecutionBinding binding, string terminalIdentity)
         {
             if (read == null) return HandoffOf(HandoffStatus.Unavailable, null, HandoffOwedReason.None, EvidenceRefusal.None);
             if (read.Status == ReadExecutionStatus.Expired) return HandoffOf(HandoffStatus.Expired, null, HandoffOwedReason.None, EvidenceRefusal.None);
             if (read.Status == ReadExecutionStatus.Cancelled) return HandoffOf(HandoffStatus.Cancelled, null, HandoffOwedReason.None, EvidenceRefusal.None);
-            if (read.Status == ReadExecutionStatus.Absent || read.Status == ReadExecutionStatus.Changing) return HandoffOf(HandoffStatus.Owed, null, HandoffOwedReason.TerminalNotDurable, EvidenceRefusal.None);
-            if (read.Status != ReadExecutionStatus.Found || read.Snapshot == null || read.Snapshot.Activation == null) return HandoffOf(HandoffStatus.Unavailable, null, HandoffOwedReason.None, EvidenceRefusal.None);
-            if (!InventoryFormat.SameBinding(read.Snapshot.Activation.Binding, binding)) return HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Conflict);
-            if (read.Snapshot.Terminal == null) return HandoffOf(HandoffStatus.Owed, null, HandoffOwedReason.TerminalNotDurable, EvidenceRefusal.None);
-            if (!string.Equals(read.Snapshot.Terminal.Identity, terminalIdentity)) return HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Conflict);
-            return null;
-        }
-
-        // [Constraint] under the own gate: a committed seal answers Existing with its stored manifest; otherwise null.
-        //   A failed read answers its own status.
-        private SealAnswer EstablishedSeal(SealRequest request, ExecutionBinding binding, CancellationToken cancellation)
-        {
-            if (!_gate.Enter(binding, request.Cut, cancellation)) return SealOf(SealStatusOf(Lapse(request.Cut, cancellation)), null, EvidenceRefusal.None);
-            try
-            {
-                Loaded loaded = Load(request.Grant, binding, request.Cut, cancellation);
-                if (loaded.Failure != Outcome.Done) return SealOf(SealStatusOf(loaded.Failure), null, loaded.Refusal);
-                return loaded.Record != null && loaded.Record.Seal != null ? SealOf(SealStatus.Existing, loaded.Record.Seal, EvidenceRefusal.None) : null;
-            }
-            finally
-            {
-                _gate.Exit(binding);
-            }
-        }
-
-        // [Constraint] the seal's sweep of leftovers (Lifetime): every write identity ListWrites finds in this
-        //   execution's payloads directory that no committed item's Generation names, a temporary included, is removed
-        //   through RemoveUnreferenced. The gate is per composition and activation, so it does not exclude another
-        //   writer; safety rests instead on when the sweep runs. It runs only once SealReadiness proposes, so `record`
-        //   (folded at the published head) has a bound handoff, every job terminal and every producer retired. From
-        //   that state no payload-bearing item can commit again: intake refuses after the handoff, Completed needs a
-        //   non-terminal job, and terminal dispositions never revert. A writer that loaded an earlier head fails its
-        //   commit on the head conflict, so its payload never becomes named. Each removal takes the grant's write tail,
-        //   so a superseded grant removes nothing (Stale). It never blocks the seal: a listing or removal that is not
-        //   established leaves that file, which no committed item names and no reader opens. It stops at a lapse or
-        //   withdrawal; the caller then answers it.
-        private void Sweep(WriterGrant grant, ExecutionBinding binding, InventoryRecord record, MonotonicCut cut, CancellationToken cancellation)
-        {
-            StoredWrites listed = _store.ListWrites(binding, cut, cancellation);
-            if (listed == null || listed.Status != StoredPayloadStatus.Read) return;
-            for (int i = 0; i < listed.WriteIdentities.Length; i++)
-            {
-                if (Named(record, listed.WriteIdentities[i])) continue;
-                if (Late(cut, cancellation) != Outcome.Done) return;
-                _store.RemoveUnreferenced(grant, binding, listed.WriteIdentities[i], cut, cancellation);
-            }
-        }
-
-        private static bool Named(InventoryRecord record, string generation)
-        {
-            for (int i = 0; i < record.Items.Length; i++) if (record.Items[i].Item != null && string.Equals(record.Items[i].Item.Generation, generation)) return true;
-            return false;
-        }
-
-        // [Constraint] the rule's own prerequisites, checked first so no payload is read for a seal that cannot
-        //   proceed.
-        private static bool Prerequisites(InventoryRecord record)
-        {
-            if (record.Handoff == null) return false;
-            for (int i = 0; i < record.Jobs.Length; i++) if (record.Jobs[i].Disposition == JobDisposition.Pending || record.Jobs[i].Disposition == JobDisposition.Processing) return false;
-            for (int i = 0; i < record.Producers.Length; i++) if (record.Producers[i].Standing != ProducerStanding.Retired) return false;
-            return true;
-        }
-
-        // [Constraint] the store's observation of every accepted payload whose deletion is not established: Present
-        //   (read with the recorded length and digest), ConfirmedMismatch (read, another length or digest),
-        //   ConfirmedAbsent (a successful read found no file), Unreadable (the read failed or a length the read cannot
-        //   hold).
-        private ImmutableArray<PayloadCheck> Checks(InventoryRecord record, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
-        {
-            PayloadCheck[] checks = new PayloadCheck[record.Items.Length];
-            int count = 0;
-            for (int i = 0; i < record.Items.Length; i++)
-            {
-                ItemSummary item = record.Items[i];
-                if (item.DeletionEstablished) continue;
-                EvidenceReference reference = item.Item;
-                PayloadAssessment assessment = PayloadAssessment.Unreadable;
-                if (reference.Length >= 0 && reference.Length < int.MaxValue)
-                {
-                    StoredPayload stored = _store.ReadPayload(binding, reference.Generation, 0, reference.Length + 1, cut, cancellation);
-                    if (stored.Status == StoredPayloadStatus.Absent) assessment = PayloadAssessment.ConfirmedAbsent;
-                    else if (stored.Status == StoredPayloadStatus.Read)
-                        assessment = stored.TotalLength == reference.Length && stored.Bytes.Length == reference.Length && string.Equals(InventoryFormat.Sha256Hex(stored.Bytes), reference.Sha256)
-                            ? PayloadAssessment.Present : PayloadAssessment.ConfirmedMismatch;
-                }
-                checks[count++] = new PayloadCheck(reference, assessment);
-            }
-            PayloadCheck[] exact = new PayloadCheck[count];
-            for (int i = 0; i < count; i++) exact[i] = checks[i];
-            return ImmutableArray.Create(exact);
-        }
-
-        // [Constraint] the inputs the seal entered Retired whose deletion was not yet established: their deletion is
-        //   confirmed in the seal's own commit.
-        private static ImmutableArray<ItemSummary> RetiredByTheSeal(InventoryRecord record, SourceManifest manifest)
-        {
-            ItemSummary[] retired = new ItemSummary[record.Items.Length];
-            int count = 0;
-            for (int i = 0; i < manifest.Entries.Length; i++)
-            {
-                if (manifest.Entries[i].Payload != SealedPayload.Retired) continue;
-                ItemSummary item = FindItem(record, manifest.Entries[i].Item);
-                if (item == null || item.DeletionEstablished) continue;
-                retired[count++] = new ItemSummary(item.Item, item.Producer, item.Occurrence, item.Uses, item.RetirementMarked, true);
-            }
-            ItemSummary[] exact = new ItemSummary[count];
-            for (int i = 0; i < count; i++) exact[i] = retired[i];
-            return ImmutableArray.Create(exact);
-        }
-
-
-
-        private static CleanupDuty FindDuty(InventoryRecord record, string dutyId)
-        {
-            for (int i = 0; i < record.Cleanup.Length; i++) if (string.Equals(record.Cleanup[i].DutyId, dutyId)) return record.Cleanup[i];
+            if (read.Status == ReadExecutionStatus.ExecutionAbsent || read.Status == ReadExecutionStatus.Changing) return HandoffOf(HandoffStatus.Owed, null, HandoffOwedReason.TerminalNotDurable, EvidenceRefusal.None);
+            ExecutionSummary summary = read.Status == ReadExecutionStatus.Ready && read.Page != null ? read.Page.Summary : null;
+            if (summary == null || summary.Activation == null) return HandoffOf(HandoffStatus.Unavailable, null, HandoffOwedReason.None, EvidenceRefusal.None);
+            if (!InventoryFormat.SameBinding(summary.Activation.Binding, binding)) return HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Conflict);
+            if (summary.Terminal == null) return HandoffOf(HandoffStatus.Owed, null, HandoffOwedReason.TerminalNotDurable, EvidenceRefusal.None);
+            if (!string.Equals(summary.Terminal.Identity, terminalIdentity)) return HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Conflict);
             return null;
         }
 
@@ -1539,13 +736,5 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private enum Outcome { Done, Uncertain, Stale, Unavailable, Refused, Expired, Cancelled }
 
-        private sealed class Loaded
-        {
-            internal Loaded(Outcome failure, EvidenceRefusal refusal, InventoryHead head, InventoryRecord record) { Failure = failure; Refusal = refusal; Head = head; Record = record; }
-            internal Outcome Failure { get; }
-            internal EvidenceRefusal Refusal { get; }
-            internal InventoryHead Head { get; }
-            internal InventoryRecord Record { get; }
-        }
     }
 }

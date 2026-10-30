@@ -164,7 +164,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ICaptureControl capture = BrowserFramesAndResourceSamplesBox.Create(options.Capture, records.Evidence.Intake, records.Evidence.Jobs, browser.Frames, host, owned.Read, records.Execution.Invocations, records.Writer.Read, records.Writer.WriteTail);
             EvidenceVideosOffer video = EvidenceVideosBox.Create(options.Video, records.Evidence.Jobs, records.Evidence.Read, records.Execution.Read, host, owned.Read);
             ExecutionObligationsOffer obligations = ExecutionObligationsBox.Create(options.Obligations, records.Execution, records.Writer, records.Evidence, video.Processing, records.Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(options.Capture, records.Writer.WriteTail), processes, owned.Independent, host);
-            IRunControl run = LiveExecutionBox.Create(options.Run, records.Execution, records.Writer.Authority, policy, browser.Sessions, browser.Effects, capture, obligations, processes, owned.Read, host);
+            IRunControl run = LiveExecutionBox.Create(options.Run, records.Execution, records.Writer.Authority, policy, browser.Sessions, browser.Effects, capture, obligations.Handoff, obligations.Kick, processes, owned.Read, host);
             return new LiveHostOffer(FitSharpToRuntimeBox.CreateServer(options.Server, run, host), browser.Retirement, obligations.KickRetirement, owned.Retirement, video.Retirement, records.Qualification.Retirement);
         }
 
@@ -189,6 +189,54 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new SharedWorkerOffer(root.Obligations.Dispatch, root.Processes, root.Video.Retirement, root.Qualification.Retirement, root.ExecutionRead);
         }
 
+        internal static RecordOptions CreateRecordOptions(RuntimeDeployment deployment, StorageRoot root, string videoScratchRoot, TimeProvider time)
+        {
+            RuntimeResourceProfile resources = deployment.Resources;
+            return new RecordOptions(new SingleExecutionWriterOptions(root, time),
+                new ExecutionRecordOptions(root, time, resources.Execution, resources.CommandCapacity,
+                    resources.MaxUnsettledBindings, resources.MaxUnsettledBytes, resources.ReadScratchBytes,
+                    resources.WriterScratchBytes, resources.ExecutionPages, resources.ExecutionWork, resources.CatalogWindowItems),
+                new EvidenceBytesOptions(videoScratchRoot, time),
+                new EvidenceInventoryOptions(root, time, resources.Inventory),
+                new SealedReviewBundlesOptions(deployment.PublicationRoot, time, resources.Publication,
+                    resources.InventoryPages, resources.InventoryWork, resources.InventoryTransferBytes,
+                    resources.MaxActivePublications, resources.MaxPublicationResidentBytes,
+                    resources.MaxTotalPublicationResidentBytes, resources.MaxTimelineRunRows));
+        }
+
+        internal static EvidenceVideosOptions CreateVideoOptions(RuntimeDeployment deployment, RecordOptions records, string exclusionDirectory, TimeProvider time)
+        {
+            RuntimeResourceProfile resources = deployment.Resources;
+            return new EvidenceVideosOptions(records.Qualification.AllowedCandidateRoot, exclusionDirectory, time,
+                resources.ExecutionPages, resources.ExecutionWork, resources.InventoryPages, resources.InventoryWork,
+                records.Execution.ReadLimits, records.Evidence.ReadLimits, resources.Encoder);
+        }
+
+        internal static ExecutionObligationsOptions CreateSettlementOptions(RuntimeDeployment deployment, string exclusionDirectory, TimeProvider time)
+        {
+            RuntimeResourceProfile resources = deployment.Resources;
+            return new ExecutionObligationsOptions(new WorkerLaunchTerms(deployment.WorkerLaunchBudget), exclusionDirectory, time,
+                resources.ExecutionPages, resources.ExecutionWork, resources.InventoryPages, resources.InventoryWork,
+                resources.PublicationWork, resources.DispatchWindowItems, resources.ActiveBindingCapacity);
+        }
+
+        // [Constraint] Only Review/FinalWait call this method. Catalog's independent pool reuses ER's configured
+        //   R/Nc; SRB receives the actual EI S. These are matching logical input ceilings, not physical/shipping proof.
+        //   Remaining all-selector/carrier and receiving adequacy is a proof obligation, not an invented byte default.
+        internal static ReadEntryOptions CreateReadOptions(RecordOptions records, RuntimeResourceProfile resources, TimeProvider time)
+        {
+            var review = new ReviewReadsBoxOptions(resources.HistoryTransferBytes,
+                resources.InventoryTransferBytes, resources.PublicationTransferBytes,
+                resources.HistoryTransferBytes, resources.ReviewMaxPageItems,
+                resources.ReviewMaxPagePayloadBytes, resources.ReviewSourceQuantumBytes, resources.ReviewSourceQuantumRevisions,
+                resources.ReviewMaxConcurrentPerUnit, resources.ReviewReadinessBytes, resources.ReviewLocateBytes,
+                resources.ReviewSliceBytes, resources.ReviewFinalWaitBytes);
+            return new ReadEntryOptions(records, time, review);
+        }
+
+        internal static IWorkerLingerSelection CreateWorkerLingerSelection(IExecutionRead execution, TimeProvider time)
+        { return new WorkerLingerSelectionProtocol(execution, time); }
+
         public static OfflineReviewOffer CreateOfflineReview(ReadEntryOptions options)
         {
             ReviewReadsOffer reads = CreateReads(options);
@@ -197,11 +245,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         // [Constraint] Inert construction of the selected text or JSON stage owner. The entry abandons its stage
         //   before exit, including after a rendering or output failure.
-        internal static IReviewOutput CreateReviewOutput(bool json)
+        internal static IReviewOutput CreateReviewOutput(bool json, RuntimeResourceProfile resources)
         {
-            int segmentCharacters = 1024;
-            int copyBufferBytes = 4096;
-            return new ReviewOutput(json, segmentCharacters, copyBufferBytes);
+            return new ReviewOutput(json, resources.OutputSegmentCharacters, resources.OutputCopyBufferBytes, resources.OutputTransientBytes);
         }
 
         // [Constraint] The one create-new operator output instance, constructed inertly. Its native tail remains

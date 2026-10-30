@@ -216,10 +216,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
 
     public sealed class BrowserRetireAnswer
     {
-        public BrowserRetireAnswer(BrowserRetireStatus status, ImmutableArray<ProcessRef> stillOwned, int pageUsesActing, int outstandingOperations)
-            : this(status, stillOwned, pageUsesActing, outstandingOperations, default(ImmutableArray<BrowserProfileCleanup>)) { }
-        public BrowserRetireAnswer(BrowserRetireStatus status, ImmutableArray<ProcessRef> stillOwned, int pageUsesActing, int outstandingOperations, ImmutableArray<BrowserProfileCleanup> profiles)
-        { Status = status; StillOwned = stillOwned; PageUsesActing = pageUsesActing; OutstandingOperations = outstandingOperations; Profiles = profiles; }
+        public BrowserRetireAnswer(BrowserRetireStatus status, ImmutableArray<ProcessRef> stillOwned, int pageUsesActing, int outstandingOperations, BrowserRetirementObservation currentPrerequisite, BrowserRetirementFaultObservation lastFault)
+            : this(status, stillOwned, pageUsesActing, outstandingOperations, default(ImmutableArray<BrowserProfileCleanup>), currentPrerequisite, lastFault) { }
+        public BrowserRetireAnswer(BrowserRetireStatus status, ImmutableArray<ProcessRef> stillOwned, int pageUsesActing, int outstandingOperations, ImmutableArray<BrowserProfileCleanup> profiles, BrowserRetirementObservation currentPrerequisite, BrowserRetirementFaultObservation lastFault)
+        { Status = status; StillOwned = stillOwned; PageUsesActing = pageUsesActing; OutstandingOperations = outstandingOperations; Profiles = profiles; CurrentPrerequisite = currentPrerequisite; LastFault = lastFault; }
         public BrowserRetireStatus Status { get; }
         public ImmutableArray<ProcessRef> StillOwned { get; }
         public int PageUsesActing { get; }
@@ -231,5 +231,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   leaf is passive residue, not a running effect or a claim of absence. Public identifiers/reasons are
         //   generated/fixed codes, never locators, profile content or native exception messages.
         public ImmutableArray<BrowserProfileCleanup> Profiles { get; }
+        public BrowserRetirementObservation CurrentPrerequisite { get; }
+        public BrowserRetirementFaultObservation LastFault { get; }
     }
 }

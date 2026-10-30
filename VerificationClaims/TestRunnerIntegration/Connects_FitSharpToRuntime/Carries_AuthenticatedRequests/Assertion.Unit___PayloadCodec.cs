@@ -1,4 +1,4 @@
-// ◆ PayloadCodec unit claims against hand-written version-2 vectors: exact bytes, present versus null, the header-only
+// ◆ PayloadCodec unit claims against hand-written version-3 vectors: exact bytes, present versus null, the header-only
 //   reply discriminator, the maxFrameBytes ceiling and refusal of malformed, truncated, unknown-tag and trailing payloads.
 using System;
 using System.Collections.Immutable;
@@ -133,7 +133,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void Decode_RefusesAnotherVersion_AnotherTag_TrailingBytes_AndAMissingPayload()
         {
             Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x01), ReceiverCut));
-            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x03), ReceiverCut));
+            Assert.Null(Codec.DecodeActivate(Changed(PayloadVectors.ActivateAcknowledged, 0, 0x02), ReceiverCut));
             Assert.Null(Codec.DecodeActivate(Of(PayloadVectors.ExecuteTimeout), ReceiverCut));
             Assert.Null(Codec.DecodeExecute(Of(PayloadVectors.ActivateAcknowledged), "r"));
             Assert.Null(Codec.DecodeActivate(Extended(PayloadVectors.ActivateAcknowledged), ReceiverCut));
@@ -260,7 +260,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(ReplyPayloadKind.Timeout, Codec.ReplyKindOf(Of(PayloadVectors.TimeoutUnconfirmed)));
             Assert.Null(Codec.ReplyKindOf(Changed(PayloadVectors.LineUnestablished, 1, 0x85)));
             Assert.Null(Codec.ReplyKindOf(Changed(PayloadVectors.LineUnestablished, 0, 0x01)));
-            Assert.Null(Codec.ReplyKindOf(Changed(PayloadVectors.LineUnestablished, 0, 0x03)));
+            Assert.Null(Codec.ReplyKindOf(Changed(PayloadVectors.LineUnestablished, 0, 0x02)));
             Assert.Null(Codec.ReplyKindOf(Of(PayloadVectors.EndR)));
             Assert.Null(Codec.ReplyKindOf(default(ImmutableArray<byte>)));
             Assert.Null(Codec.DecodeLineAnswer(Of(PayloadVectors.TimeoutUnconfirmed)));
@@ -299,13 +299,13 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(end.Terminal);
             Assert.True(end.ReleaseOwed);
             Assert.Equal(new[] { ReleaseBlocker.TerminalOwed }, end.Blockers.ToArray());
-            Assert.Equal(PayloadVectors.EndOwedTerminalOwed, Codec.EncodeEndAnswer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed))).ToArray());
+            Assert.Equal(PayloadVectors.EndOwedTerminalOwed, Codec.EncodeEndAnswer(new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null)).ToArray());
             ReleaseAnswer released = Codec.DecodeReleaseAnswer(Of(PayloadVectors.ReleasedEmpty));
             Assert.Equal(ReleaseStatus.Released, released.Status);
             Assert.False(released.Blockers.IsDefault);
             Assert.Empty(released.Blockers);
-            Assert.True(Codec.DecodeReleaseAnswer(Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Owed, default(ImmutableArray<ReleaseBlocker>)))).Blockers.IsDefault);
-            Assert.Null(Codec.DecodeEndAnswer(Changed(PayloadVectors.EndOwedTerminalOwed, 12, 0x09)));
+            Assert.True(Codec.DecodeReleaseAnswer(Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Owed, default(ImmutableArray<ReleaseBlocker>), null))).Blockers.IsDefault);
+            Assert.Null(Codec.DecodeEndAnswer(Changed(PayloadVectors.EndOwedTerminalOwed, 12, 0x0A)));
         }
 
         [Fact]
@@ -427,7 +427,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         public void Encode_AnswersNoPayloadForAnUndeclaredEnumValue_TheSameRangeTheDecoderAdmits()
         {
             Assert.True(Codec.EncodeLineAnswer(new LineAnswer((LineStatus)9, "m", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable)).IsDefault);
-            Assert.True(Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray.Create((ReleaseBlocker)(-1)))).IsDefault);
+            Assert.True(Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray.Create((ReleaseBlocker)(-1)), null)).IsDefault);
             var scoped = new ProcessRef(42, AtPlusOne, new OwnedScope("s", (OwnedScopeKind)2));
             Assert.True(Codec.EncodeActivate(new RunActivationRequest("i", null, false, TimeSpan.Zero, false, 0, scoped, null, SenderCut)).IsDefault);
         }

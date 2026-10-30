@@ -182,11 +182,12 @@ namespace Mega.TestExecution.Controls_LiveExecution
     {
         // [Constraint] ReleaseOwed is always true here: the next test waits for AwaitRelease. Blockers names what keeps
         //   an Owed End from its terminal, in the existing release vocabulary; empty otherwise.
-        public EndAnswer(EndStatus status, TerminalSnapshot terminal, bool releaseOwed, ImmutableArray<ReleaseBlocker> blockers) { Status = status; Terminal = terminal; ReleaseOwed = releaseOwed; Blockers = blockers; }
+        public EndAnswer(EndStatus status, TerminalSnapshot terminal, bool releaseOwed, ImmutableArray<ReleaseBlocker> blockers, LifecycleFaultObservation lastFault) { Status = status; Terminal = terminal; ReleaseOwed = releaseOwed; Blockers = blockers; LastFault = lastFault; }
         public EndStatus Status { get; }
         public TerminalSnapshot Terminal { get; }
         public bool ReleaseOwed { get; }
         public ImmutableArray<ReleaseBlocker> Blockers { get; }
+        public LifecycleFaultObservation LastFault { get; }
     }
 
     public sealed class AwaitReleaseRequest
@@ -202,13 +203,14 @@ namespace Mega.TestExecution.Controls_LiveExecution
     //   LineFactsOwed: a line's known facts are frozen but not yet durable. LineFactRefused: the record refused a
     //   frozen line fact for good (a defect): it is kept, never dropped and never turned into a terminal; authority
     //   and release stay held until the operator acts.
-    public enum ReleaseBlocker { CaptureOwed, BrowserOwed, CleanupNotObserved, WritersOwed, HandoffOwed, AuthorityOwed, TerminalOwed, LineFactsOwed, LineFactRefused }
+    public enum ReleaseBlocker { CaptureOwed, BrowserOwed, CleanupNotObserved, WritersOwed, HandoffOwed, AuthorityOwed, TerminalOwed, LineFactsOwed, LineFactRefused, LifecycleFault }
 
     public sealed class ReleaseAnswer
     {
-        public ReleaseAnswer(ReleaseStatus status, ImmutableArray<ReleaseBlocker> blockers) { Status = status; Blockers = blockers; }
+        public ReleaseAnswer(ReleaseStatus status, ImmutableArray<ReleaseBlocker> blockers, LifecycleFaultObservation lastFault) { Status = status; Blockers = blockers; LastFault = lastFault; }
         public ReleaseStatus Status { get; }
         public ImmutableArray<ReleaseBlocker> Blockers { get; }
+        public LifecycleFaultObservation LastFault { get; }
     }
 
     public sealed class ScriptStopRequest

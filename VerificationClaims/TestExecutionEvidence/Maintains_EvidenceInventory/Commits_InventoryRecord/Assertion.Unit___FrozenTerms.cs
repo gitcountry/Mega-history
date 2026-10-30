@@ -11,6 +11,31 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
 {
     public sealed class FrozenTermsUnitTest
     {
+        [Fact]
+        public void Construction_RequiresOneFullReadAndTheObservedFixedCharge_BeforeAnyAdmission()
+        {
+            const long perRead = 8192;
+            var roomy = new InventoryReadMemory(new SourceReadAdmissionLimits(2, perRead, 32768, 4096,
+                TimeSpan.FromSeconds(30)));
+            long fixedCharge = roomy.RetainedBytes;
+            Assert.InRange(fixedCharge, 1, perRead - 1);
+            Assert.Throws<ArgumentException>(() => new InventoryReadMemory(new SourceReadAdmissionLimits(
+                2, perRead, perRead + fixedCharge - 1, 4096, TimeSpan.FromSeconds(30))));
+            Assert.Throws<ArgumentException>(() => new InventoryReadMemory(new SourceReadAdmissionLimits(
+                2, perRead, perRead, 4096, TimeSpan.FromSeconds(30))));
+            var exact = new InventoryReadMemory(new SourceReadAdmissionLimits(2, perRead,
+                perRead + fixedCharge, 4096, TimeSpan.FromSeconds(30)));
+            var binding = InventorySpecimen.Binding("root");
+            InventoryReadAdmission first = exact.BeginOperation(binding);
+            Assert.NotNull(first); Assert.Equal(perRead + fixedCharge, exact.RetainedBytes);
+            Assert.Null(exact.BeginOperation(binding));
+            exact.EndOperation(first);
+            Assert.Equal(fixedCharge, exact.RetainedBytes);
+            InventoryReadAdmission restored = exact.BeginOperation(binding);
+            Assert.NotNull(restored); exact.EndOperation(restored);
+            Assert.Equal(fixedCharge, exact.RetainedBytes);
+        }
+
         private static FrozenPolicyRead ColdRead(InventoryReadMemory state, ExecutionBinding binding, FrozenPolicyResolution policy)
         {
             FrozenPolicyReadAdmission admission = state.BeginRead(binding);

@@ -17,14 +17,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 null, null, null, default(SealedSourceList), null, request.ManifestDigest, 0, null);
             InventorySourceReadResult read = ReadSourceSelection(query, request.WorkBudget.MaxInputBytes,
                 request.Continuation == null ? null : request.Continuation.Token, request.Cut, cancellation);
-            SourceStatus status = read.Status == InventoryCursorRunStatus.Complete ? SourceStatus.Opened :
-                read.Status == InventoryCursorRunStatus.Absent ? SourceStatus.NotSealed :
-                read.Status == InventoryCursorRunStatus.Scanning ? SourceStatus.Scanning :
-                read.Status == InventoryCursorRunStatus.Expired ? SourceStatus.Expired :
-                read.Status == InventoryCursorRunStatus.Cancelled ? SourceStatus.Cancelled :
-                read.Status == InventoryCursorRunStatus.Refused ? SourceStatus.Refused :
-                read.Status == InventoryCursorRunStatus.Stale ? SourceStatus.StaleContinuation : SourceStatus.Unavailable;
-            return new SourceAnswer(status, read.Manifest, read.Progress, read.Issue);
+            Outcome late = Late(request.Cut, cancellation);
+            if (late == Outcome.Done) return read.Opened;
+            if (read.Progress != null) ReleaseSourceRead(read.Progress.Continuation);
+            return new SourceAnswer(late == Outcome.Expired ? SourceStatus.Expired : SourceStatus.Cancelled,
+                null, null, SourceReadIssue.None);
         }
 
         private SourcePageAnswer ReadSourceRows(ReadSourcePageRequest request, CancellationToken cancellation)
@@ -36,14 +33,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 null, null, request.Source, request.List, request.ParentItem, null, request.FromIndex, request.PageBudget);
             InventorySourceReadResult read = ReadSourceSelection(query, request.WorkBudget.MaxInputBytes,
                 request.Continuation == null ? null : request.Continuation.Token, request.Cut, cancellation);
-            SourcePageStatus status = read.Status == InventoryCursorRunStatus.Complete
-                ? read.Missing ? SourcePageStatus.Missing : SourcePageStatus.Page :
-                read.Status == InventoryCursorRunStatus.Scanning ? SourcePageStatus.Scanning :
-                read.Status == InventoryCursorRunStatus.Expired ? SourcePageStatus.Expired :
-                read.Status == InventoryCursorRunStatus.Cancelled ? SourcePageStatus.Cancelled :
-                read.Status == InventoryCursorRunStatus.Refused ? SourcePageStatus.Refused :
-                read.Status == InventoryCursorRunStatus.Stale ? SourcePageStatus.StaleContinuation : SourcePageStatus.Unavailable;
-            return new SourcePageAnswer(status, read.Page, read.Progress, read.Issue);
+            Outcome late = Late(request.Cut, cancellation);
+            if (late == Outcome.Done) return read.Paged;
+            if (read.Progress != null) ReleaseSourceRead(read.Progress.Continuation);
+            if (read.Page != null && read.Page.Continuation != null) ReleaseSourceRead(read.Page.Continuation);
+            return new SourcePageAnswer(late == Outcome.Expired ? SourcePageStatus.Expired : SourcePageStatus.Cancelled,
+                null, null, SourceReadIssue.None);
         }
 
         private InventorySourceReadResult ReadSourceSelection(InventoryCursorQuery original, long work,
@@ -75,7 +70,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 InventoryCursorQuery query = entry.Query;
                 InventoryCursorState state = entry.State;
                 entry = null; original = null;
-                InventoryCursorRun run = WalkCursor(id, query, state, work, cut, cancellation);
+                InventoryCursorRun run = WalkCursor(id, ref query, state, ref work, cut, cancellation);
                 state = null;
                 bool usable = _terms.UpdateCursor(id, run.State);
                 Outcome late = Late(cut, cancellation);
@@ -90,10 +85,24 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     run.Status == InventoryCursorRunStatus.Cancelled || run.Status == InventoryCursorRunStatus.Complete && run.State.More;
                 if (run.Status != InventoryCursorRunStatus.Complete)
                     return SourceStopped(run.Status, run.Issue, keep ? SourceProgress(run.State, token) : null);
-                InventorySourceReadResult answer = SourceReady(query, run.State, token);
+                InventorySourceHeader source = run.State.Census.Source;
+                bool pinnedHistory = query.Operation == InventoryReadOperation.Source && source != null &&
+                    source.Execution != null && source.Execution.Storage == SealedExecutionStorage.PinnedHistory &&
+                    (query.List == SealedSourceList.Commands || query.List == SealedSourceList.Lifecycle);
+                InventorySourceReadResult answer = pinnedHistory ? ReadPinnedSourceRows(id, query, run.State, token,
+                    work, cut, cancellation) : SourceReady(query, run.State, token);
                 keep = answer.Page != null && answer.Page.End == SourcePageEnd.More;
+                keep |= answer.Status == InventoryCursorRunStatus.Scanning ||
+                    (answer.Status == InventoryCursorRunStatus.Expired || answer.Status == InventoryCursorRunStatus.Cancelled) && answer.Progress != null;
                 late = Late(cut, cancellation);
                 if (late == Outcome.Done) return answer;
+                if (pinnedHistory && answer.Status == InventoryCursorRunStatus.Complete)
+                {
+                    // A provider page may have advanced its own cursor, but no row is returned after this cut.
+                    // Restart ER at the same requested ordinal on a later legitimate retry, never skip that row.
+                    ResetPinnedHistory(id);
+                    _terms.UpdateCursor(id, HistoryCursorPosition(run.State, run.State.PageStart));
+                }
                 keep = true;
                 return SourceStopped(late == Outcome.Expired ? InventoryCursorRunStatus.Expired :
                     InventoryCursorRunStatus.Cancelled, SourceReadIssue.None, SourceProgress(run.State, token));
@@ -103,9 +112,32 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private static SourceReadProgress SourceProgress(InventoryCursorState state, string token)
         { return new SourceReadProgress(state.CompletedPasses, state.InputOffset, new SourceReadCursor(token)); }
+
+        // Assemble the final public reply while the synchronous owner allowance is still held. The entry wrapper
+        // returns this already-built value after joined cleanup; it does not allocate the output graph after release.
+        private static InventorySourceReadResult SourceValue(InventoryCursorRunStatus status, SourceReadIssue issue,
+            SourceManifest manifest, SealedSourcePage page, SourceReadProgress progress, bool missing)
+        {
+            SourceStatus openStatus = status == InventoryCursorRunStatus.Complete ? SourceStatus.Opened :
+                status == InventoryCursorRunStatus.Absent ? SourceStatus.NotSealed :
+                status == InventoryCursorRunStatus.Scanning ? SourceStatus.Scanning :
+                status == InventoryCursorRunStatus.Expired ? SourceStatus.Expired :
+                status == InventoryCursorRunStatus.Cancelled ? SourceStatus.Cancelled :
+                status == InventoryCursorRunStatus.Refused ? SourceStatus.Refused :
+                status == InventoryCursorRunStatus.Stale ? SourceStatus.StaleContinuation : SourceStatus.Unavailable;
+            SourcePageStatus pageStatus = status == InventoryCursorRunStatus.Complete ?
+                missing ? SourcePageStatus.Missing : SourcePageStatus.Page :
+                status == InventoryCursorRunStatus.Scanning ? SourcePageStatus.Scanning :
+                status == InventoryCursorRunStatus.Expired ? SourcePageStatus.Expired :
+                status == InventoryCursorRunStatus.Cancelled ? SourcePageStatus.Cancelled :
+                status == InventoryCursorRunStatus.Refused ? SourcePageStatus.Refused :
+                status == InventoryCursorRunStatus.Stale ? SourcePageStatus.StaleContinuation : SourcePageStatus.Unavailable;
+            return new InventorySourceReadResult(status, issue, manifest, page, progress, missing,
+                new SourceAnswer(openStatus, manifest, progress, issue), new SourcePageAnswer(pageStatus, page, progress, issue));
+        }
         private static InventorySourceReadResult SourceStopped(InventoryCursorRunStatus status, SourceReadIssue issue,
             SourceReadProgress progress)
-        { return new InventorySourceReadResult(status, issue, null, null, progress, false); }
+        { return SourceValue(status, issue, null, null, progress, false); }
 
         private static SourceManifest SourceDescriptor(InventoryCensus census)
         {
@@ -131,7 +163,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (query.Operation == InventoryReadOperation.OpenSource)
             {
                 return query.Digest == null || string.Equals(query.Digest, manifest.Reference.ManifestDigest)
-                    ? new InventorySourceReadResult(InventoryCursorRunStatus.Complete, SourceReadIssue.None, manifest, null, null, false)
+                    ? SourceValue(InventoryCursorRunStatus.Complete, SourceReadIssue.None, manifest, null, null, false)
                     : SourceStopped(InventoryCursorRunStatus.Refused, SourceReadIssue.DigestMismatch, null);
             }
             if (!InventoryReadQueries.SameSource(query.Source, manifest.Reference))
@@ -150,10 +182,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         return SourceStopped(InventoryCursorRunStatus.Unavailable, SourceReadIssue.ExpectedDataMissing, null);
                     missing = !state.SelectedParent.EnumeratedUseCount.HasValue; break;
             }
-            if (missing) return new InventorySourceReadResult(InventoryCursorRunStatus.Complete, SourceReadIssue.None, null, null, null, true);
+            if (missing) return SourceValue(InventoryCursorRunStatus.Complete, SourceReadIssue.None, null, null, null, true);
             SourcePageEnd end = state.More ? SourcePageEnd.More : SourcePageEnd.Complete;
             SourceReadCursor continuation = state.More ? new SourceReadCursor(token) : null;
-            InventoryLogRow row = state.Page.IsEmpty ? null : state.Page[0];
+            InventoryLogRow row = state.Page.Length == 0 ? null : state.Page[0];
             SealedSourcePage page;
             switch (query.List)
             {
@@ -179,7 +211,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     page = new SealedSourcePage(query.Source, query.Parent, state.PageStart, row == null ? ImmutableArray<ItemUse>.Empty :
                         ImmutableArray.Create(row.Use), end, continuation); break;
             }
-            return new InventorySourceReadResult(InventoryCursorRunStatus.Complete, SourceReadIssue.None, null, page, null, false);
+            return SourceValue(InventoryCursorRunStatus.Complete, SourceReadIssue.None, null, page, null, false);
         }
     }
 }

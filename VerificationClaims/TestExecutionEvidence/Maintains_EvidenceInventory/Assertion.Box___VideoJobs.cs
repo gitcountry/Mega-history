@@ -28,7 +28,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         public void Dispose() { _box.Dispose(); }
 
-        private static JobSummary Single(EvidenceSnapshot snapshot) { return snapshot.Jobs.Single(); }
+        private static JobSummary Single(ImmutableArray<JobSummary> jobs) { return jobs.Single(); }
 
         [Fact]
         public void AcceptVideoWork_CommitsTheJobWithItsWindowGapsInOneRevision_AndAFreshBoxAnswersTheRetryWithoutAHistoryRead()
@@ -38,10 +38,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             JobFrame b = work.Frame(FrameB, "frame-2", "w-1");
             EvidenceGap lost = VideoWorkSetup.Missing("w-1", 1, 100, 200);
             JobRequest request = work.Job("job-1", VideoWorkSetup.Window("w-1", ImmutableArray.Create(lost), a, b));
-            long before = work.Read().Revision;
+            long before = work.Point().Pin.Revision;
 
             JobAnswer accepted = work.Offer.Jobs.AcceptVideoWork(request, CancellationToken.None);
-            EvidenceSnapshot after = work.Read();
+            EvidenceReadPage after = work.Point();
             long log = _box.LogLength;
             int reads = _box.History.Reads;
             JobAnswer retry = _box.Compose().Jobs.AcceptVideoWork(request, CancellationToken.None);
@@ -49,14 +49,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Accepted, accepted.Status);
             Assert.Equal("job-1", accepted.Job.JobId);
             Assert.Equal(VideoWorkSetup.TriggerId, accepted.Job.TriggerId);
-            Assert.Equal(before + 1, after.Revision);
-            Assert.Equal(after.Revision, accepted.Job.AcceptedRevision);
-            JobSummary job = Single(after);
+            Assert.Equal(before + 1, after.Pin.Revision);
+            Assert.Equal(after.Pin.Revision, accepted.Job.AcceptedRevision);
+            JobSummary job = Single(work.Jobs(after.Pin));
             Assert.Equal(JobDisposition.Pending, job.Disposition);
             Assert.Equal(PendingReason.NotStarted, job.Pending);
             Assert.Equal(new[] { a.Item.ItemId, b.Item.ItemId }, job.Windows.Single().Frames.Select(f => f.Item.ItemId));
             Assert.Equal(lost.GapId, job.Windows.Single().Missing.Single().GapId);
-            Assert.Equal(lost.GapId, after.Gaps.Single().GapId);
+            Assert.Equal(lost.GapId, work.Gaps(after.Pin).Single().GapId);
             Assert.Equal(AcceptStatus.Existing, retry.Status);
             Assert.Equal(accepted.Job.AcceptedRevision, retry.Job.AcceptedRevision);
             Assert.Equal(reads, _box.History.Reads);
@@ -81,7 +81,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Refused, otherProducer.Status);
             Assert.Equal(EvidenceRefusal.Invalid, otherProducer.Refusal);
             Assert.Equal(log, _box.LogLength);
-            Assert.Empty(work.Read().Gaps);
+            Assert.Empty(work.Gaps());
         }
 
         [Fact]
@@ -91,7 +91,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             JobFrame a = work.Frame(FrameA, "frame-1", "w-1", "w-2");
             JobRequest first = work.Job("job-1", VideoWorkSetup.Window("w-1", VideoWorkSetup.NoMissing(), a));
             work.Accepted(first);
-            work.Offer.Jobs.RecordWorkProgress(work.Failed(work.Read().Jobs.Single().Job, "frames unreadable"), CancellationToken.None);
+            work.Offer.Jobs.RecordWorkProgress(work.Failed(work.Jobs().Single().Job, "frames unreadable"), CancellationToken.None);
             work.RetireProducer();
             _box.History.Terminal = new TerminalSnapshot("terminal-1", TerminalOutcome.Failed, 3, 7, MaintainsEvidenceInventorySetup.Time(70), new TerminalBasis(BasisKind.Lifecycle, "end-1"));
             Assert.Equal(HandoffStatus.Bound, work.Offer.Finalization.BindHandoff(new HandoffRequest(_box.Grant, "terminal-1", true, _box.Cut()), CancellationToken.None).Status);
@@ -111,7 +111,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             JobRef job = work.Accepted(work.Job("job-1", VideoWorkSetup.Window("w-1", VideoWorkSetup.NoMissing(), work.Frame(FrameA, "frame-1", "w-1"))));
 
             ProgressAnswer opened = work.Offer.Jobs.RecordWorkProgress(work.Processing(job), CancellationToken.None);
-            EvidenceSnapshot snapshot = work.Read();
+            EvidenceReadPage point = work.Point();
             long log = _box.LogLength;
             ProgressAnswer resent = _box.Compose().Jobs.RecordWorkProgress(work.Processing(job), CancellationToken.None);
             long afterResend = _box.LogLength;
@@ -120,19 +120,19 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Accepted, opened.Status);
             Assert.Equal(1, opened.AttemptNumber);
             Assert.False(File.Exists(work.Locator(job.JobId)));
-            CleanupDuty duty = snapshot.OpenCleanup.Single();
+            CleanupDuty duty = work.Cleanup(point.Pin).Single();
             Assert.Equal(CleanupKind.EncoderScratch, duty.Kind);
             Assert.Equal(work.Locator(job.JobId), duty.Locator);
             Assert.Equal("job-1", duty.Job.JobId);
             Assert.Equal(ValueDigest.Of(ImmutableArray.Create(MaintainsEvidenceInventorySetup.ExecutionId, "cleanup", "EncoderScratch", "job-1")), duty.DutyId);
-            Assert.Equal(JobDisposition.Processing, Single(snapshot).Disposition);
+            Assert.Equal(JobDisposition.Processing, Single(work.Jobs(point.Pin)).Disposition);
             Assert.Equal(AcceptStatus.Existing, resent.Status);
             Assert.Equal(1, resent.AttemptNumber);
             Assert.Equal(log, afterResend);
             Assert.Equal(AcceptStatus.Accepted, second.Status);
             Assert.Equal(2, second.AttemptNumber);
-            Assert.Single(work.Read().OpenCleanup);
-            Assert.Equal("a-1", Single(work.Read()).Attempts.LastFoundUnclosed.AttemptId);
+            Assert.Single(work.Cleanup());
+            Assert.Equal("a-1", Single(work.Jobs()).Attempts.LastFoundUnclosed.AttemptId);
         }
 
         [Fact]
@@ -152,7 +152,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Existing, retry.Status);
             Assert.Equal("job-1", retry.Job.JobId);
             Assert.Equal(log, _box.LogLength);
-            Assert.Single(work.Read().Gaps);
+            Assert.Single(work.Gaps());
         }
 
         [Fact]
@@ -175,7 +175,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Existing, retry.Status);
             Assert.Equal(qualifications, _box.Qualification.Calls);
             Assert.Equal(Video, work.Payload(retry.VerifiedOutput).Bytes.ToArray());
-            Assert.Equal(JobDisposition.Completed, Single(work.Read()).Disposition);
+            Assert.Equal(JobDisposition.Completed, Single(work.Jobs()).Disposition);
         }
 
         [Fact]
@@ -187,12 +187,12 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Accepted, work.Offer.Jobs.RecordWorkProgress(opening, CancellationToken.None).Status);
 
             ProgressAnswer deferred = work.Offer.Jobs.RecordWorkProgress(work.Deferral(opening), CancellationToken.None);
-            JobSummary afterDeferral = Single(work.Read());
+            JobSummary afterDeferral = Single(work.Jobs());
             long log = _box.LogLength;
             ProgressAnswer retry = _box.Compose().Jobs.RecordWorkProgress(work.Deferral(opening), CancellationToken.None);
             long afterRetry = _box.LogLength;
             ProgressAnswer next = work.Offer.Jobs.RecordWorkProgress(work.Processing(job, "a-2"), CancellationToken.None);
-            JobSummary reopened = Single(work.Read());
+            JobSummary reopened = Single(work.Jobs());
 
             Assert.Equal(AcceptStatus.Accepted, deferred.Status);
             Assert.Equal(JobDisposition.Pending, afterDeferral.Disposition);
@@ -223,7 +223,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             long log = _box.LogLength;
             int afterCompletion = _box.Qualification.Calls;
             ProgressAnswer retry = _box.Compose().Jobs.RecordWorkProgress(work.Completed(job, scratch, Video), CancellationToken.None);
-            EvidenceSnapshot snapshot = work.Read();
+            EvidenceReadPage point = work.Point();
 
             Assert.Equal(AcceptStatus.Accepted, completed.Status);
             Assert.Equal(qualifications + 1, afterCompletion);
@@ -240,13 +240,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             PayloadAnswer payload = work.Payload(output);
             Assert.Equal(PayloadStatus.Bytes, payload.Status);
             Assert.Equal(Video, payload.Bytes.ToArray());
-            JobSummary recorded = Single(snapshot);
+            JobSummary recorded = Single(work.Jobs(point.Pin));
             Assert.Equal(JobDisposition.Completed, recorded.Disposition);
             Assert.Equal(output.ItemId, recorded.VerifiedOutput.ItemId);
-            ItemSummary item = snapshot.Items.Single(i => i.Item.ItemId == output.ItemId);
-            Assert.Equal(ItemRole.VideoOutput, item.Uses.Single().Role);
-            Assert.Equal(EvidenceRequirement.Required, item.Uses.Single().Requirement);
-            Assert.Single(snapshot.OpenCleanup);
+            ItemSummary item = work.Items(point.Pin).Single(i => i.Item.ItemId == output.ItemId);
+            ItemUse use = Assert.Single(work.Uses(item.Item, point.Pin));
+            Assert.Equal(ItemRole.VideoOutput, use.Role);
+            Assert.Equal(EvidenceRequirement.Required, use.Requirement);
+            Assert.Single(work.Cleanup(point.Pin));
             Assert.Equal(AcceptStatus.Existing, retry.Status);
             Assert.Equal(output.ItemId, retry.VerifiedOutput.ItemId);
             Assert.Equal(afterCompletion, _box.Qualification.Calls);
@@ -278,7 +279,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(CandidateRejection.Malformed, malformed.Rejection);
             Assert.Equal(log, _box.LogLength);
             Assert.Equal(payloads, _box.PayloadCount);
-            Assert.Equal(JobDisposition.Processing, Single(work.Read()).Disposition);
+            Assert.Equal(JobDisposition.Processing, Single(work.Jobs()).Disposition);
             Assert.Equal(changed, File.ReadAllBytes(scratch));
         }
 
@@ -300,7 +301,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(EvidenceRefusal.Conflict, other.Refusal);
             Assert.Equal(AcceptStatus.Refused, reopened.Status);
             Assert.Equal(log, _box.LogLength);
-            JobSummary recorded = Single(work.Read());
+            JobSummary recorded = Single(work.Jobs());
             Assert.Equal(JobDisposition.Irrecoverable, recorded.Disposition);
             Assert.Equal("frames unreadable", recorded.Failure.Reason);
             Assert.Equal(900, recorded.Failure.Observed.SourceTick);
@@ -326,7 +327,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Expired, lapsed.Status);
             Assert.Equal(log, _box.LogLength);
             Assert.Equal(payloads, _box.PayloadCount);
-            Assert.Equal(JobDisposition.Processing, Single(work.Read()).Disposition);
+            Assert.Equal(JobDisposition.Processing, Single(work.Jobs()).Disposition);
         }
     }
 }

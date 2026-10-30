@@ -32,6 +32,17 @@ namespace Mega.Tests.CooperationGuarantees
     internal sealed class HttpDiagnosticParticipants
     {
         private readonly object _gate = new object();
+        // [Constraint] The real browser's bounded console storm needs a larger explicit TEST history envelope.
+        //   These SAME immutable limit objects govern producer and encoder construction; native reserve is unmeasured.
+        private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
+            16L * 1024 * 1024, 32L * 1024 * 1024, 4L * 1024 * 1024, 64L * 1024 * 1024, TimeSpan.FromMinutes(2));
+        private readonly SourceReadAdmissionLimits _inventoryReadLimits = new SourceReadAdmissionLimits(4,
+            128L * 1024 * 1024, 512L * 1024 * 1024, 16L * 1024 * 1024, TimeSpan.FromMinutes(2));
+        private readonly EncoderMemoryProfile _encoderMemory = new EncoderMemoryProfile(512L * 1024 * 1024, 32L * 1024 * 1024);
+        private readonly PublicationReadAdmissionLimits _publicationReadLimits = new PublicationReadAdmissionLimits(2,
+            128L * 1024 * 1024, 256L * 1024 * 1024, 16L * 1024 * 1024, TimeSpan.FromMinutes(2));
+        internal PublicationReadWorkBudget PublicationWork { get; } = new PublicationReadWorkBudget(4L * 1024 * 1024);
+        internal PublicationReadPageBudget PublicationPage { get; } = new PublicationReadPageBudget(1, 4L * 1024 * 1024);
         private TcpListener _listener;
         private TcpClient _client;
         private Thread _server;
@@ -59,6 +70,17 @@ namespace Mega.Tests.CooperationGuarantees
         internal RecordingWorkKick Kick { get; private set; }
 
         internal MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
+
+        // [Constraint] Actual EI S governs staging. This is the matrix's exact owner admission floor for the owned
+        //   root, not an encoded-byte estimate or shipping allowance. The reopened publisher keeps the same limits.
+        internal SealedReviewBundlesOptions PublicationOptions(string root)
+        {
+            long bytes = checked(5 * _inventoryReadLimits.MaxStateBytesPerRead + 2L * 4 * 1024 * 1024
+                + 2048 * 16 + 5 * 81920 + 65536 + 16L * root.Length);
+            return new SealedReviewBundlesOptions(root, TimeProvider.System, _publicationReadLimits,
+                new SourceReadPageBudget(1, 4L * 1024 * 1024), new SourceReadWorkBudget(4L * 1024 * 1024),
+                _inventoryReadLimits.MaxStateBytesPerRead, 1, bytes, bytes, 16);
+        }
 
         // [Constraint] Test-owned phase evidence only: primary is recorded before cleanup, never a product fact or
         //   a replacement for the runner receipt. An evidence-write failure cannot hide either primary or cleanup.
@@ -91,18 +113,28 @@ namespace Mega.Tests.CooperationGuarantees
             Host = HostMachineBox.Create(new HostMachineOptions(time, HostMachineBox.CreateClockContextSource().Acquire()));
             var policy = EvidenceSettingsBox.Create(new EvidenceSettingsOptions(Path.Combine(Root, "undeployed-settings"), time));
             Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Storage, time));
-            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, time), Writer.WriteTail);
+            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, time, _historyReadLimits,
+                16, 2, 32L * 1024 * 1024, 80L * 1024 * 1024, 128L * 1024 * 1024,
+                new ExecutionReadPageBudget(1, 4L * 1024 * 1024), new ExecutionReadWorkBudget(4L * 1024 * 1024, 64), 16), Writer.WriteTail);
             Qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(Path.Combine(Root, "qualified"), time));
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, time), Record.Read, Writer.WriteTail, Qualifier.Qualification);
-            Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, time), Inventory.Read, Writer.WriteTail);
+            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, time, _inventoryReadLimits), Record.Read, Writer.WriteTail, Qualifier.Qualification);
+            Publication = SealedReviewBundlesBox.Create(PublicationOptions(PublicationRoot), Inventory.Read, Writer.WriteTail);
             Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(PinnedChromeImage.Image, Path.Combine(Root, "profiles"), 800, 600), time), Owned.Control, Host, Record.Effects);
             var captureOptions = new BrowserFramesAndResourceSamplesOptions(Path.Combine(Root, "frames"), time);
             var capture = BrowserFramesAndResourceSamplesBox.Create(captureOptions, Inventory.Intake, Inventory.Jobs, Browser.Frames, Host, Owned.Read, Record.Invocations, Writer.Read, Writer.WriteTail);
-            Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(Path.Combine(Root, "video"), Path.Combine(Root, "video-exclusion"), time), Inventory.Jobs, Inventory.Read, Record.Read, Host, Owned.Read);
-            ExecutionObligationsOffer shipping = ExecutionObligationsBox.Create(new ExecutionObligationsOptions(new WorkerLaunchTerms(TimeSpan.FromSeconds(5)), Path.Combine(Root, "dispatch"), time), Record, Writer, Inventory, Video.Processing, Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(captureOptions, Writer.WriteTail), Owned.Control, Owned.Independent, Host);
+            Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(Path.Combine(Root, "video"), Path.Combine(Root, "video-exclusion"), time,
+                new ExecutionReadPageBudget(1, 4L * 1024 * 1024), new ExecutionReadWorkBudget(4L * 1024 * 1024, 64),
+                new SourceReadPageBudget(1, 4L * 1024 * 1024), new SourceReadWorkBudget(4L * 1024 * 1024),
+                _historyReadLimits, _inventoryReadLimits, _encoderMemory), Inventory.Jobs, Inventory.Read, Record.Read, Host, Owned.Read);
+            ExecutionObligationsOffer shipping = ExecutionObligationsBox.Create(new ExecutionObligationsOptions(new WorkerLaunchTerms(TimeSpan.FromSeconds(5)), Path.Combine(Root, "dispatch"), time,
+                new ExecutionReadPageBudget(1, 4L * 1024 * 1024), new ExecutionReadWorkBudget(4L * 1024 * 1024, 16),
+                new SourceReadPageBudget(1, 4L * 1024 * 1024), new SourceReadWorkBudget(4L * 1024 * 1024), PublicationWork, 2, 4),
+                Record, Writer, Inventory, Video.Processing, Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(captureOptions, Writer.WriteTail), Owned.Control, Owned.Independent, Host);
             Kick = new RecordingWorkKick();
             Obligations = new ExecutionObligationsOffer(shipping.Handoff, shipping.Recovery, Kick, shipping.KickRetirement, shipping.Dispatch);
-            Run = LiveExecutionBox.Create(new LiveExecutionOptions(_holder, time), Record, Writer.Authority, policy, Browser.Sessions, Browser.Effects, capture, Obligations, Owned.Control, Owned.Read, Host);
+            Run = LiveExecutionBox.Create(new LiveExecutionOptions(_holder, time,
+                new ExecutionReadPageBudget(1, 4L * 1024 * 1024), new ExecutionReadWorkBudget(4L * 1024 * 1024, 16)),
+                Record, Writer.Authority, policy, Browser.Sessions, Browser.Effects, capture, Obligations.Handoff, Obligations.Kick, Owned.Control, Owned.Read, Host);
         }
 
         internal RunActivationAnswer Activate()

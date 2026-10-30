@@ -56,7 +56,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
             Commits_ExecutionHistory.UnitFactory.Create(Decides_CommandTransitions.UnitFactory.Create(), classification, outcomes, root, writeTail, time,
                 options.ReadLimits, options.CompactCommandCapacity, options.MaxUnsettledBindings, options.MaxUnsettledBytes, options.ReadScratchBytes, options.WriterScratchBytes,
                 out Commits_ExecutionHistory.IActivationCommit commit, out IExecutionHistoryRecord history, out IEffectAuthorization effects, out IExecutionRecoveryRecord recovery, out IExecutionRead read);
-            ActivatesAndIndexes_Executions.UnitFactory.Create(root, commit, read, writeTail, time, options.CatalogPageBudget, options.CatalogWorkBudget, options.CatalogWindowItems,
+            ActivatesAndIndexes_Executions.UnitFactory.Create(root, commit, read, writeTail, time, options.CatalogPageBudget, options.CatalogWorkBudget, options.CatalogWindowItems, options.ReadLimits,
                 out IExecutionActivation activation, out IInvocationRead invocations);
             return new ExecutionRecordOffer(activation, invocations, history, effects, recovery, read);
         }

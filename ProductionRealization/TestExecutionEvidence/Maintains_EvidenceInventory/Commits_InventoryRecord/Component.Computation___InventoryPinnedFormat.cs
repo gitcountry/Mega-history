@@ -89,6 +89,59 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             var pin = new ExecutionHistoryPin(binding, revision, end, digest);
             return new SealedExecution(pin, ReadExecutionSummary(stream, reader));
         }
+        // [Constraint] a new seal carries the exact validated history pin and its bounded original summary.
+        // Legacy embedded headers stay in their original <=7 frames; they are never upgraded to an invented pin.
+        private static void WritePinnedExecution(BinaryWriter writer, SealedExecution execution)
+        {
+            WriteFlag(writer, execution != null);
+            if (execution == null) return;
+            if (execution.Storage != SealedExecutionStorage.PinnedHistory || execution.Pin == null ||
+                execution.Summary == null) throw new ArgumentException("validated pinned execution required", nameof(execution));
+            ExecutionHistoryPin pin = execution.Pin;
+            WriteBinding(writer, pin.Binding); writer.Write(pin.Revision); writer.Write(pin.CommittedEndOffset);
+            WriteText(writer, pin.TailDigest); WriteExecutionSummary(writer, execution.Summary);
+        }
+        private static void WriteExecutionSummary(BinaryWriter writer, ExecutionSummary summary)
+        {
+            WriteFlag(writer, summary != null);
+            if (summary == null) return;
+            WritePinnedActivation(writer, summary.Activation); WriteTerminal(writer, summary.Terminal);
+            WriteFlag(writer, summary.RecordingClosure != null);
+            if (summary.RecordingClosure != null)
+            {
+                writer.Write(summary.RecordingClosure.Revision); WriteTime(writer, summary.RecordingClosure.Observed);
+            }
+            WriteFlag(writer, summary.DistinctCommandCount.HasValue);
+            if (summary.DistinctCommandCount.HasValue) writer.Write(summary.DistinctCommandCount.Value);
+            writer.Write(summary.CommandHighWater); writer.Write(summary.LifecycleCount);
+            WriteFlag(writer, summary.LatestCleanupEffect.HasValue);
+            if (summary.LatestCleanupEffect.HasValue) writer.Write((int)summary.LatestCleanupEffect.Value);
+            WriteFlag(writer, summary.TerminalDeliverySettled);
+        }
+        private static void WritePinnedActivation(BinaryWriter writer, ActivationSnapshot activation)
+        {
+            WriteFlag(writer, activation != null);
+            if (activation == null) return;
+            WriteBinding(writer, activation.Binding); WriteText(writer, activation.InvocationId);
+            ExternalReferences external = activation.ExternalReferences;
+            WriteFlag(writer, external != null);
+            if (external != null)
+            { WriteText(writer, external.Run); WriteText(writer, external.Test); WriteText(writer, external.Attempt); }
+            LifecycleSettings settings = activation.Settings;
+            WriteFlag(writer, settings != null);
+            if (settings != null)
+            {
+                writer.Write(settings.ExecutionDuration.Ticks); WriteFlag(writer, settings.DurationOverridden);
+                writer.Write(settings.SoftFailureMaximum); WriteFlag(writer, settings.SoftFailureOverridden);
+            }
+            WritePolicy(writer, activation.Policy);
+            DeadlineCoordinates deadline = activation.Deadline;
+            WriteFlag(writer, deadline != null);
+            if (deadline != null)
+            { writer.Write(deadline.ArmedMonotonicTick); WriteText(writer, deadline.ClockDomain); writer.Write(deadline.Duration.Ticks); }
+            WriteTime(writer, activation.Activated); writer.Write(activation.Revision);
+            WriteText(writer, activation.MeaningDigest); writer.Write(activation.LiveEpoch);
+        }
         private static ExecutionSummary ReadExecutionSummary(MemoryStream stream, BinaryReader reader)
         {
             if (!ReadFlag(reader)) return null;
