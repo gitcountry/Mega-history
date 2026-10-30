@@ -16,13 +16,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   capture failure is degradation, not session failure; refuse a second active session. A loss that makes its
         //   outcome unknown is published to ReadBoundary before it answers, and EndedByLoss names it when it ended one
         //   of this establishment's own provider calls (Open, by the provider's own Closed answer, or Navigate).
+        //   Return its actually collected diagnostics and attachment standing; late page attachment is partial,
+        //   independently of establishment success. HTTP window markers qualify their own receipt coverage.
+        //   An incomplete provider answer with no attachment observation remains unanswered; never fill it with a
+        //   never-attached claim. Returned snapshots certify no later native tail, which remains this box's work.
         SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation);
 
         // [Constraint] EndSession [REQ-023, REQ-036]: For the admitted authored EndSession line, obtain fresh issuance
         //   exactly as EstablishSession does, then end one exact session once its page uses have ended; ending it ends
         //   neither another session nor the execution. A loss that makes its outcome unknown is published to
         //   ReadBoundary before it answers, and EndedByLoss names it when it ended one of this end's own provider
-        //   calls.
+        //   calls. Return the obtained diagnostics/final omission snapshot and actual collection; preceding HTTP
+        //   idle facts are carried with their own session/window context, never attributed as this end's effects.
         SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation);
 
         // [Constraint] ReadBoundary [REQ-015, REQ-019, REQ-040]: Return each control-connection loss, page closure or

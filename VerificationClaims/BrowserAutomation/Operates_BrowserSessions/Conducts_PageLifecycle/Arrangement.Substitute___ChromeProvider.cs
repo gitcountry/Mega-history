@@ -93,6 +93,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal ImmutableArray<ProcessRef> Members { get; set; }
         internal Func<MonotonicCut, CancellationToken, ProviderStatus> OnOpen { get; set; }
         internal ProviderCloseOutcome RetireOutcome { get; set; }
+        internal ProviderDiagnostics OpenDiagnostics { get; set; } = new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected);
 
         // [Constraint] when set, Retire answers through it (for example after waiting out its cut) instead of
         //   RetireOutcome.
@@ -130,8 +131,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             lock (_gate) _disconnect = new ProviderDisconnect(true, received);
         }
 
-        public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode)
+        public ProviderStatus Open(BrowserLaunchTerms launch, OwnedScope scope, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, out ImmutableArray<ProcessRef> members, out string providerCode, out ProviderDiagnostics diagnostics)
         {
+            diagnostics = OpenDiagnostics;
             Log.Add("Open");
             ProviderStatus status = OnOpen == null ? ProviderStatus.Done : OnOpen(cut, cancellation);
             members = Members;
@@ -171,6 +173,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
     {
         private int _executes;
         private int _observes;
+        private DiagnosticsCollection _collection = DiagnosticsCollection.NotCollected;
+        internal ImmutableArray<DiagnosticEntry> Prefix { get; set; } = ImmutableArray<DiagnosticEntry>.Empty;
+        internal Func<ProviderDiagnostics> OnEndSpan { get; set; }
+        internal int EndSpanCalls { get; private set; }
 
         internal ScriptedPage(CallLog log, string name)
         {
@@ -212,13 +218,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         public ProviderOperationOutcome Execute(CommandIntent intent, string authoredTarget, string value, MonotonicCut cut, CancellationToken cancellation)
         {
             Log.Add(Name + ".Execute:" + intent);
-            return OnExecute(new PageCall(intent, authoredTarget, value, cut, cancellation, Interlocked.Increment(ref _executes)));
+            ProviderOperationOutcome outcome = OnExecute(new PageCall(intent, authoredTarget, value, cut, cancellation, Interlocked.Increment(ref _executes)));
+            _collection = outcome == null ? DiagnosticsCollection.NotCollected : outcome.Collection;
+            return outcome;
         }
 
         public ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
         {
             Log.Add(Name + ".Observe:" + selection.Kind);
-            return OnObserve(new PageCall(selection, authoredTarget, cut, cancellation, Interlocked.Increment(ref _observes)));
+            ProviderObservation outcome = OnObserve(new PageCall(selection, authoredTarget, cut, cancellation, Interlocked.Increment(ref _observes)));
+            _collection = outcome == null ? DiagnosticsCollection.NotCollected : outcome.Collection;
+            return outcome;
         }
 
         public ScreencastOutcome Subscribe(FrameBounds bounds, SessionRef session, MonotonicCut cut, CancellationToken cancellation)
@@ -229,9 +239,17 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return OnSubscribe(new PageCall(CommandIntent.Navigate, null, null, cut, cancellation, 1));
         }
 
-        public void BeginOperationSpan()
+        public ImmutableArray<DiagnosticEntry> BeginOperationSpan()
         {
             Log.Add(Name + ".BeginOperationSpan");
+            _collection = DiagnosticsCollection.NotCollected;
+            return Prefix;
+        }
+
+        public ProviderDiagnostics EndOperationSpan()
+        {
+            EndSpanCalls++;
+            return OnEndSpan == null ? new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, _collection) : OnEndSpan();
         }
 
         public ProviderCloseOutcome Unsubscribe(MonotonicCut cut, CancellationToken cancellation)

@@ -1,7 +1,9 @@
-# Mega
+# Mega desktop baseline
 
-Mega is a Windows browser automation and evidence system for supported Chrome test instructions. [PRODUCT.md](PRODUCT.md) is the approved behavior.
+Mega is a Windows browser automation and evidence system for supported Chrome test instructions. [PRODUCT.md](PRODUCT.md) defines the intended behavior.
 
-**Current state: clean source skeleton, before new bodies.** The repository holds the newly designed ownership tree, 130 projects and their references, offered and required declarations, inert values and composition, owed component bodies and owed test cases, plus purpose-built build, guard and test-facility tooling. No product behavior is implemented and no product test passes; a selected owed case fails. [ORIGIN.md](ORIGIN.md) records what came from where and what was deliberately left out.
+This milestone publishes the reviewed desktop implementation baseline: explicit component boundaries, guarded builds, stock FitSharp integration, durable execution/evidence records, verified review publication, public JSON review output, and bounded HTTP server-error diagnostics. It is a development baseline, not a completed release or company deployment.
 
-Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md). The task in hand supplies the authorization, writable root and exact freeze; nothing in this repository starts implementation by itself.
+Existing validation includes the whole131-project guarded build and separate accepted public-JSON and real Chrome/HTTP cooperation cases. Those results retain their original source and runtime scopes; a build alone executes no tests. Full-history traversal resource bounds remain a release blocker. Current complete-runtime, Jenkins investigation, portable packaging/media, human/AI usability and receiving-laptop acceptance remain outstanding.
+
+Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md), use [COMMAND-ROUTE.md](DevelopmentPractice/COMMAND-ROUTE.md) for build/test commands, and read [ORIGIN.md](ORIGIN.md) for provenance. Historical external research references are not bundled runtime dependencies.

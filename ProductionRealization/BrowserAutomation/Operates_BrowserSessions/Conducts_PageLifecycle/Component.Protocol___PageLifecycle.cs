@@ -28,7 +28,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
     //   each. Perform first calls BeginOperationSpan, so the first call's span starts at this operation's start and
     //   each later span at the operation's previous call: the spans cover the operation's whole represented interval
     //   (the moments before the first call and the gaps between polls included) and nothing before it, so a detach and
-    //   reattach in the idle time before the line neither marks it Interrupted nor adds idle entries to it.
+    //   reattach in idle time does not itself mark the line Interrupted. Idle console text is excluded; separately
+    //   marked HTTP windows may be carried without claiming command causality. Session answers retain the obtained
+    //   diagnostics, and the final span drain preserves bounded omissions independently of outcome election.
     //   DiagnosticsCollection is Observed only when every span was Observed, NotCollected when no span was attached at
     //   any point, and Interrupted otherwise (late attachment, a gap, loss or reconnection), whatever the action's
     //   outcome; omitted bytes stay with their entries. ReadBoundary merges the provider's recorded disconnect
@@ -237,7 +239,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (use != PageAdmission.InUse) return RefusedEffect(course, Refusal(use));
                 try
                 {
-                    page.BeginOperationSpan();
+                    course.Page = page;
+                    course.Append(page.BeginOperationSpan());
                     return stateChanging ? Act(request, operation, page, course, cancellation) : Observe(request, operation, page, course, cancellation);
                 }
                 finally
@@ -283,15 +286,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 IProviderPage page;
                 ImmutableArray<ProcessRef> members;
                 string providerCode;
-                ProviderStatus opened = _chrome.Open(_launch, request.Scope, cut, operation.Token, out page, out members, out providerCode);
+                ProviderDiagnostics opening;
+                ProviderStatus opened = _chrome.Open(_launch, request.Scope, session, cut, operation.Token, out page, out members, out providerCode, out opening);
                 course.Members = members;
                 course.ProviderCode = providerCode;
                 bool usable = opened == ProviderStatus.Done && page != null;
                 course.Settled(usable || opened == ProviderStatus.Failed, false, opened == ProviderStatus.Failed);
                 course.DeliveryObserved = usable;
                 _pages.RecordOpened(session, usable ? page : null, members);
+                // An absent attachment observation cannot be encoded as confirmed never-attached. Preserve the
+                //   incomplete-answer route; the page/members remain owned for cleanup even without this answer.
+                if (opening == null) return null;
+                course.Collect(opening.Entries, opening.Collection);
                 if (opened == ProviderStatus.Closed) course.EndedByLoss = MergeDisconnect();
                 if (!usable) return ConcludedSession(course, cut, cancellation);
+                course.Page = page;
                 FrameSubscriptionReading frames = _subscription.Read(request.Binding.ExecutionId);
                 if (frames != null && frames.Status == FrameSubscriptionStatus.Active && frames.Bounds != null)
                 {
@@ -305,6 +314,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (navigated != null)
                 {
                     course.ProviderCode = navigated.ProviderCode;
+                    course.Collect(navigated.Diagnostics, navigated.Collection);
                     if (navigated.DeliveryObserved) course.DeliveryObserved = true;
                 }
                 Settle(course, session, navigated);
@@ -328,6 +338,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             bool joined = false;
             try
             {
+                course.Page = page;
+                course.Append(page.BeginOperationSpan());
                 MergeProviderLosses();
                 _losses.BeginSessionClosure(session, course.Started);
                 page.Unsubscribe(cut, operation.Token);
@@ -623,9 +635,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return new EffectFacts(EffectStatus.Refused, null, false, false, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected, ImmutableArray<PollRecord>.Empty, null, null, refusal, course.Issuance, course.Issued, 0);
         }
 
-        private static SessionAnswer Session(Course course, SessionStatus status, ObservationTime observed)
+        private SessionAnswer Session(Course course, SessionStatus status, ObservationTime observed)
         {
-            return new SessionAnswer(status, course.Session, course.Members, course.Capture, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.Issuance, course.Issued, course.EndedByLoss);
+            FinishDiagnostics(course);
+            return new SessionAnswer(status, course.Session, course.Members, course.Capture, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.Issuance, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection());
         }
 
         // [Constraint] an end answer carries the session answer's own facts, Established read as Ended; an end has
@@ -643,16 +656,18 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 case SessionStatus.NotStarted: status = SessionEndStatus.NotStarted; break;
                 default: status = SessionEndStatus.Unknown; break;
             }
-            return new SessionEndAnswer(status, null, answer.Started, answer.DeliveryObserved, answer.CompletionObserved, answer.Observed, answer.Refusal, answer.Issuance, answer.Issued, answer.EndedByLoss);
+            return new SessionEndAnswer(status, null, answer.Started, answer.DeliveryObserved, answer.CompletionObserved, answer.Observed, answer.Refusal, answer.Issuance, answer.Issued, answer.EndedByLoss, answer.Diagnostics, answer.DiagnosticsCollection);
         }
 
-        private static EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended)
+        private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended)
         {
+            FinishDiagnostics(course);
             return new EffectFacts(status, null, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.Issuance, course.Issued, course.EndedByLoss);
         }
 
-        private static EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended, ObjectiveResultKind conclusion)
+        private EffectFacts Effect(Course course, EffectStatus status, ObservationTime ended, ObjectiveResultKind conclusion)
         {
+            FinishDiagnostics(course);
             return new EffectFacts(status, conclusion, course.DeliveryObserved, course.CompletionObserved, course.ProviderCode, course.Details, course.Diagnostics(), course.Collection(), course.Polls(), course.Started, ended, BrowserRefusal.None, course.Issuance, course.Issued, course.EndedByLoss);
         }
 
@@ -663,6 +678,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         // [Constraint] Perform's bounded inputs, checked once: an exact session, a supported provider intent, present
         //   ExpectedValues, an Attempt exactly when state-changing, and a positive PollInterval for a read-only one.
+        // [Constraint] obtained diagnostics are reporting only. This never changes the already elected conclusion,
+        //   closing observation, cut or issuance and never replays provider work. An absent answer remains absent.
+        private static void FinishDiagnostics(Course course)
+        {
+            if (course.Page == null || course.DiagnosticsFinished) return;
+            course.DiagnosticsFinished = true;
+            ProviderDiagnostics ending = course.Page.EndOperationSpan();
+            if (ending != null) course.Collect(ending.Entries, ending.Collection);
+        }
+
         private static bool Valid(PerformRequest request)
         {
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;
@@ -744,6 +769,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Details = ImmutableArray<CommandDetail>.Empty;
             }
 
+            internal IProviderPage Page { get; set; }
+            internal bool DiagnosticsFinished { get; set; }
             internal bool Wait { get; }
             internal bool ProviderWork { get; set; }
             internal bool Stopped { get; set; }
@@ -774,12 +801,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 FinalFailed = failed;
             }
 
+            internal void Append(ImmutableArray<DiagnosticEntry> diagnostics)
+            {
+                if (!diagnostics.IsDefault) foreach (DiagnosticEntry entry in diagnostics) _diagnostics.Add(entry);
+            }
+
             internal void Collect(ImmutableArray<DiagnosticEntry> diagnostics, DiagnosticsCollection collection)
             {
-                if (!diagnostics.IsDefault)
-                {
-                    foreach (DiagnosticEntry entry in diagnostics) _diagnostics.Add(entry);
-                }
+                Append(diagnostics);
                 _spans++;
                 if (collection == DiagnosticsCollection.Observed) _observedSpans++;
                 if (collection == DiagnosticsCollection.Observed || collection == DiagnosticsCollection.Interrupted) _attachedSpans++;

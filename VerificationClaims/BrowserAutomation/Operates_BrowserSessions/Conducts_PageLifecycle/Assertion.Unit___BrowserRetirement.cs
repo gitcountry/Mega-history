@@ -180,7 +180,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                     IProviderPage page;
                     ImmutableArray<ProcessRef> members;
                     string code;
-                    return provider.Open(PageLifecycleWorld.Launch, new OwnedScope("held-setup", OwnedScopeKind.Execution), cut, withdrawn.Token, out page, out members, out code);
+            ProviderDiagnostics diagnostics;
+                    return provider.Open(PageLifecycleWorld.Launch, new OwnedScope("held-setup", OwnedScopeKind.Execution), new SessionRef("exec-held", "session-1", 1), cut, withdrawn.Token, out page, out members, out code, out diagnostics);
                 });
                 clock.Reading.AwaitEntered();
                 Exception failure = null;
