@@ -554,10 +554,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] Cleanup not observed: while the browser retirement stays Owed each attempt re-drives it and the
         //   record holds one Unknown Cleanup (not one per attempt); the first Retired adds one Observed Cleanup. No
-        //   lifecycle step waits on the browser: delivery and closure proceed and it
-        //   is reported as BrowserOwed, while release is held by the handoff owner, which answers Owed
-        //   (CleanupNotObserved) as its contract says while cleanup is unobserved. Twin: a browser that never retires
-        //   keeps release held by that same contract-valid answer, with its Cleanup recorded Unknown.
+        //   lifecycle step waits on the browser: delivery and closure proceed and it is reported as BrowserOwed, while
+        //   release is held by the handoff owner, which answers Owed (CleanupNotObserved) as its contract says while
+        //   cleanup is unobserved. Twin: a browser that never retires keeps release held by that same contract-valid
+        //   answer, with its Cleanup recorded Unknown.
         [Fact]
         public void Cleanup_NotObserved_IsReDrivenEachAttempt_AndRecordedOncePerChange()
         {
@@ -630,11 +630,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Root's TerminalClass ruling: the class translates only the elected terminal's selected
-        //   committed basis. A NormalEnd basis (here electing Failed) and a Succeeded terminal give no class; a
-        //   command basis whose committed command the read-back does not hold gives none either, and RetireCapture
-        //   waits rather than assert one. Each class itself: the command-terminal case (both command classes), the
-        //   deadline and loss-election cases (ExecutionTimeout, InterruptionOrBoundaryLoss) and the translation cases.
+        // [Constraint] The class translates only the elected terminal's selected committed basis. A NormalEnd basis
+        //   (here electing Failed) and a Succeeded terminal give no class; a command basis whose committed command the
+        //   read-back does not hold gives none either, and RetireCapture waits rather than assert one. Each class
+        //   itself: the command-terminal case (both command classes), the deadline and loss-election cases
+        //   (ExecutionTimeout, InterruptionOrBoundaryLoss) and the translation cases.
         [Fact]
         public void TerminalClass_TranslatesOnlyTheSelectedEstablishedBasis()
         {
@@ -669,8 +669,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         // [Constraint] A stale grant answered during the ending fences this host: no further record write, End and
         //   AwaitRelease Refused, and the stale grant released after physical retirement, with the later writer kicked.
-        //   Twin: a browser retirement still Owed (Root's B1 containment course (c)) holds no fenced release once the
-        //   owned processes are Retired.
+        //   Twin: a browser retirement still Owed holds no fenced release once the owned processes are Retired.
         [Fact]
         public void StaleAuthority_DuringTheEnding_FencesTheHost_ReleasingAfterPhysicalRetirement()
         {

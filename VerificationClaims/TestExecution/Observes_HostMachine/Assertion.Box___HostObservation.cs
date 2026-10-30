@@ -118,9 +118,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.True(second.Observed.ReceiptTick - first.Observed.ReceiptTick >= TimeSpan.FromMilliseconds(50).Ticks);
         }
 
-        // [Constraint] decision 2 through the box on the process's real clock: the reading's raw timestamp lies within
-        //   the caller's own timestamp bracket on the same TimeProvider, and its tick is that same timestamp converted
-        //   once (not a second read), so a cut stamped on this clock can be decided from it.
+        // [Constraint] ReadClock's raw timestamp, through the box on the process's real clock: the reading's raw
+        //   timestamp lies within the caller's own timestamp bracket on the same TimeProvider, and its tick is that
+        //   same timestamp converted once (not a second read), so a cut stamped on this clock can be decided from it.
         [Fact]
         public void ReadClock_GivesTheRawTimestampOfTheSameReading_ThatItsTickWasConvertedFrom()
         {
@@ -182,8 +182,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
 
         // [Constraint] observations of two different producing clock contexts give no duration by ticks (Unavailable),
         //   while two of one context do (Observed). Order is not tested here: these findings have no known source time,
-        //   so ObservedOrder uses only their UTC whatever their domains; the discriminating order case is the D1 box
-        //   read case.
+        //   so ObservedOrder uses only their UTC whatever their domains; the discriminating order case is
+        //   ReadExecution_InAnotherProcess_KeepsTheStoredClockCoordinates_AndTheirOriginalDomains in
+        //   TestExecution/Maintains_ExecutionRecord/Assertion.Box___ExecutionRead.cs.
         [Fact]
         public void DifferentContexts_GiveNoDuration_WhileOneContextDoes()
         {

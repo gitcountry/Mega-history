@@ -1999,12 +1999,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(BoundaryPhase.EndSucceeded, arrangement.Capture.Boundaries[1].Phase);
         }
 
-        // [Constraint] a session line binds the inputs actually consumed: its admission digests the empty sequence
-        //   even with a nonempty authored value, while the meaning keeps the exact original command, target and fields;
-        //   the establish request carries that exact target as StartLocation and the end request as AuthoredTarget,
-        //   with the current session as its only selector (Root B/Page ruling). A scripted issuance gate compares the
-        //   received target and the empty-payload digest with the admitted meaning, as the record's exact binding
-        //   comparison does: the exact inputs pass, and a changed end target is refused with nothing performed.
+        // [Constraint] a session line binds the inputs actually consumed: its admission digests the empty sequence even
+        //   with a nonempty authored value, while the meaning keeps the exact original command, target and fields; the
+        //   establish request carries that exact target as StartLocation and the end request as AuthoredTarget, with
+        //   the current session as its only selector. A scripted issuance gate compares the received target and the
+        //   empty-payload digest with the admitted meaning, as the record's exact binding comparison does: the exact
+        //   inputs pass, and a changed end target is refused with nothing performed.
         [Fact]
         public void SessionLines_BindAnEmptyConsumedPayload_AndTheExactAuthoredTarget()
         {

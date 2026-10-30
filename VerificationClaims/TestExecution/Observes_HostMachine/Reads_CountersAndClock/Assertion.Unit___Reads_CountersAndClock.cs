@@ -267,12 +267,12 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal("", unresolved.Observed.ClockDomain);
         }
 
-        // [Constraint] decision 2: ReadClock carries the raw timestamp of the same reading beside its persisted
-        //   observation, so an elapsed-first decision against a MonotonicCut uses TimeProvider.GetElapsedTime(entry,
-        //   that timestamp). With a frequency of 3 per second the persisted coordinates overstate this 2/3 s interval
-        //   by one unit: the raw reading leaves a cut of 6666667 units open while the persisted ticks would call it
-        //   lapsed. The observation keeps the read's asymmetric UTC bracket and the clock's precision (one 1/3 s
-        //   period, rounded up), with no source time.
+        // [Constraint] ReadClock carries the raw timestamp of the same reading beside its persisted observation, so an
+        //   elapsed-first decision against a MonotonicCut uses TimeProvider.GetElapsedTime(entry, that timestamp). With
+        //   a frequency of 3 per second the persisted coordinates overstate this 2/3 s interval by one unit: the raw
+        //   reading leaves a cut of 6666667 units open while the persisted ticks would call it lapsed. The observation
+        //   keeps the read's asymmetric UTC bracket and the clock's precision (one 1/3 s period, rounded up), with no
+        //   source time.
         [Fact]
         public void ReadClock_ExposesTheRawTimestampOfTheSameReading_BesideItsFloorConvertedObservation()
         {

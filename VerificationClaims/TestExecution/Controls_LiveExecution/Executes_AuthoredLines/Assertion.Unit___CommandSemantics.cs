@@ -167,7 +167,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         // [Constraint] An establish- or end-session line consumes no value payload: its consumed values are the empty
         //   sequence and its digest ValueDigest.Of([]) even when it carries a nonempty authored value and expected
-        //   values, while the meaning keeps its command, target and fields verbatim (Root B/Page ruling).
+        //   values, while the meaning keeps its command, target and fields verbatim.
         [Fact]
         public void Meaning_OfASessionLine_DigestsAnEmptyPayload_AndKeepsItsAuthoredTrace()
         {

@@ -16,9 +16,8 @@ using Xunit.Abstractions;
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
     // [Constraint] these cases pair what Windows answers with what this unit's reading establishes from it, and say
-    //   nothing about any settlement or about activation-13's cause. The refused open that means no process has the
-    //   pid, and a readable other birth, are the two nonpresence facts and read NotPresent; a denied open stays
-    //   Unknown, so the distinction the earlier reading flattened is now kept.
+    //   nothing about any settlement. The refused open that means no process has the pid, and a readable other birth,
+    //   are the two nonpresence facts and read NotPresent; a denied open stays Unknown.
     public sealed class ExactProcessPresenceUnitTest
     {
         private const uint Synchronize = 0x00100000;

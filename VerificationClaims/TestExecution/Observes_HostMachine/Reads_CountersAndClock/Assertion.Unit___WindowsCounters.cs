@@ -1,4 +1,4 @@
-// ◆ Unit cases for the WindowsCounters adapter on the real OS: exact-process standing, exit facts, least rights,
+// ◆ Unit cases for the WindowsCounters mechanism on the real OS: exact-process standing, exit facts, least rights,
 //   machine counters, the producing clock context, and where each original-cut check falls between native steps.
 using System;
 using System.Collections.Immutable;
@@ -122,7 +122,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         }
 
         // [Constraint] least rights: a child whose DACL grants this user exactly SYNCHRONIZE |
-        //   PROCESS_QUERY_LIMITED_INFORMATION is Alive with its resources readable, so the adapter asks for no more;
+        //   PROCESS_QUERY_LIMITED_INFORMATION is Alive with its resources readable, so the mechanism asks for no more;
         //   granted only one of the two, the same exact process is Unknown, never Exited.
         [Fact]
         public void ReadProcesses_NeedsExactlyQueryLimitedAndSynchronize_AndAnswersUnknownWithLess()

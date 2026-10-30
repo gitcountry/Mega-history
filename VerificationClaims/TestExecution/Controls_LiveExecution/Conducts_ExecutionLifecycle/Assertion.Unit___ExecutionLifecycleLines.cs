@@ -204,10 +204,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Root's line-fault ruling: a line whose Run throws closes further admission and requests every
-        //   source and browser stop at once (request-only, before any storage call), from the fault's own reading and
-        //   not the ending's cutoff; it answers Unestablished with Stop, no terminal and NotApplicable. The next
-        //   Execute is refused without any entry step. Twin: a line that returns keeps admission open.
+        // [Constraint] A line whose Run throws closes further admission and requests every source and browser stop at
+        //   once (request-only, before any storage call), from the fault's own reading and not the ending's cutoff; it
+        //   answers Unestablished with Stop, no terminal and NotApplicable. The next Execute is refused without any
+        //   entry step. Twin: a line that returns keeps admission open.
         [Fact]
         public void LineFault_ClosesAdmission_RequestsEveryStopAtOnce_AndAnswersUnestablished()
         {
@@ -275,8 +275,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] After a line fault with no End, the original execution deadline supplies the terminal (Root
-        //   accepts that wait); the timeout notice names no outstanding request, since the faulted Execute answered.
+        // [Constraint] After a line fault with no End, the original execution deadline supplies the terminal; the
+        //   timeout notice names no outstanding request, since the faulted Execute answered.
         [Fact]
         public void LineFault_WithoutAnEnd_LeavesTheTerminalToTheExecutionDeadline()
         {
@@ -411,13 +411,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] The review's R5 race, made deterministic: an Execute whose arrival reading has returned, and
-        //   which has passed every check made before the slot while no line runs, is parked there (at the lapse
-        //   check's clock-frequency read, before it takes the slot) while another line begins and runs. Resuming, it
-        //   takes the free slot, finds the running line under it and is refused (LineRunning) with no entry step: it
-        //   settles nothing, reads no boundary, records no loss and leaves the running line's request id, which the
-        //   timeout notice then names. Twin: an Execute refused at entry drops its id under the slot, so a later notice
-        //   names none.
+        // [Constraint] A race made deterministic: an Execute whose arrival reading has returned, and which has passed
+        //   every check made before the slot while no line runs, is parked there (at the lapse check's clock-frequency
+        //   read, before it takes the slot) while another line begins and runs. Resuming, it takes the free slot, finds
+        //   the running line under it and is refused (LineRunning) with no entry step: it settles nothing, reads no
+        //   boundary, records no loss and leaves the running line's request id, which the timeout notice then names.
+        //   Twin: an Execute refused at entry drops its id under the slot, so a later notice names none.
         [Fact]
         public void Execute_ArrivingBeforeAnotherLineBegan_IsRefusedUnderTheSlot_AndLeavesTheRunningLinesRequestId()
         {

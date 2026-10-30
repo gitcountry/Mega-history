@@ -253,7 +253,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
 
         // [Constraint] this small scripted source exposes only the actual closed selections used by the lifecycle.
-        //   Cases override individual replies for scan/page/failure boundaries; this is not the real ER engine.
+        //   Cases override individual replies for scan/page/failure boundaries; not the real ExecutionRecord engine.
         internal ReadExecutionResult ReadModel(ReadExecutionRequest request)
         {
             lock (_gate)

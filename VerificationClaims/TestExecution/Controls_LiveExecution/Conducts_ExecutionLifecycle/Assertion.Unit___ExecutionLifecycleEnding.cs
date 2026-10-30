@@ -501,10 +501,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Root's ending ruling: after a real pre-lapse End, a permanently refused result never becomes a
-        //   deadline terminal. That End froze the winning receipt and retired the timer, so after the lapse neither a
-        //   wake-up nor a repeated End elects anything: no Deadline fact, no timeout notice, the source cutoff stays
-        //   End's receipt, and TerminalOwed with LineFactRefused hold recording close, handoff and release.
+        // [Constraint] After a real pre-lapse End, a permanently refused result never becomes a deadline terminal. That
+        //   End froze the winning receipt and retired the timer, so after the lapse neither a wake-up nor a repeated
+        //   End elects anything: no Deadline fact, no timeout notice, the source cutoff stays End's receipt, and
+        //   TerminalOwed with LineFactRefused hold recording close, handoff and release.
         [Fact]
         public void RealEnd_ThenARefusedResult_NeverElectsTheDeadline_AndKeepsTheHold()
         {
@@ -536,10 +536,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Root's no-terminal capture course: after a real End whose result is refused for good (no line in
-        //   progress, SettleOwed attempted), capture is physically retired with Terminal null (not established, never
-        //   success), no TerminalClass and End's frozen receipt as the source cutoff, while TerminalOwed and
-        //   LineFactRefused still hold recording close, handoff and release. Twin: a transient Owed retires nothing.
+        // [Constraint] After a real End whose result is refused for good (no line in progress, SettleOwed attempted),
+        //   capture is physically retired with Terminal null (not established, never success), no TerminalClass and
+        //   End's frozen receipt as the source cutoff, while TerminalOwed and LineFactRefused still hold recording
+        //   close, handoff and release. Twin: a transient Owed retires nothing.
         [Fact]
         public void RefusedResult_WithNoTerminal_RetiresCapturePhysically_AndReleaseStaysHeld()
         {
@@ -803,11 +803,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Root's window ruling 3: once the Deadline terminal is durable, no line is in progress and step 2
-        //   has run SettleOwed, a definitive refusal does not gate RetireCapture (actual basis, class and the lapse
-        //   cutoff), the Cleanup fact or the TerminalDelivery fact; the close step's own settlement check then holds
-        //   recording close, handoff and release on LineFactRefused. Twin: a transient Owed retires no capture, keeping
-        //   the frozen endpoints and joins.
+        // [Constraint] Once the Deadline terminal is durable, no line is in progress and step 2 has run SettleOwed, a
+        //   definitive refusal does not gate RetireCapture (actual basis, class and the lapse cutoff), the Cleanup fact
+        //   or the TerminalDelivery fact; the close step's own settlement check then holds recording close, handoff and
+        //   release on LineFactRefused. Twin: a transient Owed retires no capture, keeping the frozen endpoints and
+        //   joins.
         [Fact]
         public void RefusedLineFact_AfterADurableDeadline_StillRetiresCapture_AndHoldsCloseHandoffAndRelease()
         {

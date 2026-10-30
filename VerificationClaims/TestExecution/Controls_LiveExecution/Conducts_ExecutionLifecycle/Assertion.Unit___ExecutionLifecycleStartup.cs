@@ -504,11 +504,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] The fixture's gate case (Root's binding-before-acquisition ruling): an answer the predecessor
-        //   read gives before anything is acquired names no binding and no Policy, so a gate holding the unsettled
-        //   predecessor is never replaced by an execution that was never acquired: PredecessorUnsettled, the read's
-        //   Expired and Cancelled, and an unreleased predecessor with no identity (Refused(Invalid)). Neighbour: once
-        //   the read answers Settled, the host acquires once and answers Activated with the exact binding.
+        // [Constraint] The fixture's gate case: an answer the predecessor read gives before anything is acquired names
+        //   no binding and no Policy, so a gate holding the unsettled predecessor is never replaced by an execution
+        //   that was never acquired: PredecessorUnsettled, the read's Expired and Cancelled, and an unreleased
+        //   predecessor with no identity (Refused(Invalid)). Neighbour: once the read answers Settled, the host
+        //   acquires once and answers Activated with the exact binding.
         [Fact]
         public void Activate_PredecessorReadAnswers_NameNoBindingBeforeAnyAcquisition_AndTheSettledNeighbourActivates()
         {
@@ -676,12 +676,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] D-RP-2: a request that overrides nothing, in the shape the fixture sends (Duration zero, soft
-        //   maximum 0, both not overridden), gets REQ-021's 20-minute default and REQ-020's default 4: the stamped
-        //   and armed deadline, the capture's execution cut and the frozen settings all carry them, and a retry of the
-        //   same shape agrees with the held inputs (Existing, not Conflict). A false flag's placeholder never wins and
-        //   is never range-checked: non-default placeholders in range (30 s, 2) and out of range (5 s, 9) still
-        //   activate with 20 minutes and 4.
+        // [Constraint] A request that overrides nothing, in the shape the fixture sends (Duration zero, soft maximum 0,
+        //   both not overridden), gets REQ-021's 20-minute default and REQ-020's default 4: the stamped and armed
+        //   deadline, the capture's execution cut and the frozen settings all carry them, and a retry of the same shape
+        //   agrees with the held inputs (Existing, not Conflict). A false flag's placeholder never wins and is never
+        //   range-checked: non-default placeholders in range (30 s, 2) and out of range (5 s, 9) still activate with 20
+        //   minutes and 4.
         [Fact]
         public void Activate_WithoutOverrides_AppliesTheTwentyMinuteAndSoftMaximumFourDefaults_IgnoringTheCarriedValues()
         {
