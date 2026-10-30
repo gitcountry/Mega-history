@@ -24,7 +24,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         internal CutEnd LastObservedEnd { get; private set; }
         internal Exception NextFault { get; set; }
 
-        public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
+        public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, long maxOwnedBytes, MonotonicCut cut, CancellationToken cancellation)
         {
             Interlocked.Increment(ref _reads);
             LastCut = cut;

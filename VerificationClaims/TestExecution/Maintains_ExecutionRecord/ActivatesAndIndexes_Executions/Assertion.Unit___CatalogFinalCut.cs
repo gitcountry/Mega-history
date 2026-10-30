@@ -28,17 +28,17 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         private EnumerateRequest Request(TimeProvider clock)
         { return new EnumerateRequest(_root, null, 4, 1 << 20, null, new MonotonicCut(clock.GetTimestamp(), Bound)); }
 
-        private HeldCatalogStore Store(TimeProvider clock, bool damaged)
+        private HeldCatalogStore Store(TimeProvider clock, bool damaged, bool reachedEnd = true)
         {
             CatalogEntryObservation good = ScriptedCatalogStore.Entry(_root, "good", new ExternalReferences("run", "test", "attempt"));
             ImmutableArray<CatalogEntryObservation> entries = damaged
                 ? ImmutableArray.Create(good, new CatalogEntryObservation("damaged", CatalogEntryOutcome.Unreadable, null))
                 : ImmutableArray.Create(good);
             return new HeldCatalogStore(() => { }, clock)
-            { ReadAnswer = new CatalogRead(CatalogListingStatus.Listed, entries, true) };
+            { ReadAnswer = new CatalogRead(CatalogListingStatus.Listed, entries, reachedEnd) };
         }
 
-        private void AssertDecoded(EnumerateResult answer, bool damaged)
+        private void AssertDecoded(EnumerateResult answer, bool damaged, bool reachedEnd = true)
         {
             Assert.Equal(damaged ? EnumerateStatus.Partial : EnumerateStatus.Page, answer.Status);
             CatalogItem item = Assert.Single(answer.Items);
@@ -47,8 +47,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal("run", item.ExternalReferences.Run);
             Assert.Equal("test", item.ExternalReferences.Test);
             Assert.Equal("attempt", item.ExternalReferences.Attempt);
-            Assert.Equal(!damaged, answer.TraversalComplete);
-            Assert.Null(answer.Continuation);
+            Assert.Equal(!damaged && reachedEnd, answer.TraversalComplete);
+            if (reachedEnd) Assert.Null(answer.Continuation);
+            else
+            {
+                Assert.NotNull(answer.Continuation);
+                Assert.Equal(damaged ? "damaged" : "good", answer.Continuation.AfterKey);
+            }
             Assert.Equal(damaged ? new[] { "damaged" } : new string[0], answer.DamagedKeys);
         }
 
@@ -67,8 +72,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             for (int i = 0; i < late.Length; i++)
             {
                 bool damaged = i == 1;
+                bool reachedEnd = damaged;
                 var clock = new UndeliveredTimerClock();
-                HeldCatalogStore store = Store(clock, damaged);
+                HeldCatalogStore store = Store(clock, damaged, reachedEnd);
                 ActivationCatalog subject = Subject(store, clock);
                 EnumerateRequest healthyRequest = Request(clock);
                 store.OnDelivery = () => clock.Advance(Bound - TimeSpan.FromTicks(1));
@@ -77,7 +83,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
                 Assert.Equal(TimeSpan.Zero, store.LastObservedElapsed);
                 Assert.Equal(CutEnd.None, store.LastObservedEnd);
                 Assert.Equal(Bound - TimeSpan.FromTicks(1), clock.GetElapsedTime(healthyRequest.Cut.EntryTimestamp));
-                AssertDecoded(healthy, damaged);
+                AssertDecoded(healthy, damaged, reachedEnd);
 
                 EnumerateRequest lateRequest = Request(clock);
                 store.OnDelivery = () => clock.Advance(Bound);
@@ -88,7 +94,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
                 Assert.Equal(Bound, clock.GetElapsedTime(lateRequest.Cut.EntryTimestamp));
 
                 store.OnDelivery = null;
-                AssertDecoded(subject.EnumerateExecutions(Request(clock), CancellationToken.None), damaged);
+                AssertDecoded(subject.EnumerateExecutions(Request(clock), CancellationToken.None), damaged, reachedEnd);
                 Assert.Equal(3, store.Reads);
             }
             Assert.Equal(new[] { EnumerateStatus.Expired, EnumerateStatus.Expired }, new[] { late[0].Status, late[1].Status });
