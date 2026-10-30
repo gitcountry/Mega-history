@@ -100,10 +100,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     PublicationAnswer answer = _store.ReadPublication(new ReadPublicationRequest(request.Grant.Binding,
                         new PublicationReadWorkBudget(_sourceWorkBudget.MaxInputBytes), cursor, request.Cut), cancellation);
                     if (answer == null) return Result(PublicationStatus.Unavailable);
+                    cursor = answer.Progress?.Continuation ?? cursor;
                     if (answer.Status == PublicationReadStatus.Scanning)
                     {
                         if (!Advances(answer.Progress, previous)) return Result(PublicationStatus.Unavailable);
-                        previous = answer.Progress; cursor = answer.Progress.Continuation; continue;
+                        previous = answer.Progress; continue;
                     }
                     switch (answer.Status)
                     {
@@ -136,10 +137,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     SourceAnswer answer = _evidence.OpenSource(new OpenSourceRequest(request.Grant.Binding,
                         request.ManifestDigest, _sourceWorkBudget, cursor, request.Cut), cancellation);
                     if (answer == null) { stopped = PublicationStatus.Unavailable; return null; }
+                    cursor = answer.Progress?.Continuation ?? cursor;
                     if (answer.Status == SourceStatus.Scanning)
                     {
                         if (!Advances(answer.Progress, previous)) { stopped = PublicationStatus.Unavailable; return null; }
-                        previous = answer.Progress; cursor = answer.Progress.Continuation; continue;
+                        previous = answer.Progress; continue;
                     }
                     if (answer.Status == SourceStatus.Expired) { stopped = PublicationStatus.Expired; return null; }
                     if (answer.Status == SourceStatus.Cancelled) { stopped = PublicationStatus.Cancelled; return null; }
@@ -169,10 +171,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     SourcePageAnswer answer = _evidence.ReadSourcePage(new ReadSourcePageRequest(source.Reference,
                         list, from, budget, _sourceWorkBudget, cursor, cut), cancellation);
                     if (answer == null) { stopped = PublicationStatus.Unavailable; return false; }
+                    cursor = answer.Page?.Continuation ?? answer.Progress?.Continuation ?? cursor;
                     if (answer.Status == SourcePageStatus.Scanning)
                     {
                         if (!Advances(answer.Progress, previous)) { stopped = PublicationStatus.Unavailable; return false; }
-                        previous = answer.Progress; cursor = answer.Progress.Continuation; continue;
+                        previous = answer.Progress; continue;
                     }
                     if (answer.Status == SourcePageStatus.Expired || answer.Status == SourcePageStatus.Cancelled)
                     { stopped = answer.Status == SourcePageStatus.Expired ? PublicationStatus.Expired : PublicationStatus.Cancelled; return false; }
@@ -247,10 +250,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     SourcePageAnswer answer = _evidence.ReadSourcePage(new ReadSourcePageRequest(source, parent, from,
                         _sourcePageBudget, _sourceWorkBudget, cursor, cut), cancellation);
                     if (answer == null) { stopped = PublicationStatus.Unavailable; return null; }
+                    cursor = answer.Page?.Continuation ?? answer.Progress?.Continuation ?? cursor;
                     if (answer.Status == SourcePageStatus.Scanning)
                     {
                         if (!Advances(answer.Progress, previous)) { stopped = PublicationStatus.Unavailable; return null; }
-                        previous = answer.Progress; cursor = answer.Progress.Continuation; continue;
+                        previous = answer.Progress; continue;
                     }
                     if (answer.Status == SourcePageStatus.Expired || answer.Status == SourcePageStatus.Cancelled)
                     { stopped = answer.Status == SourcePageStatus.Expired ? PublicationStatus.Expired : PublicationStatus.Cancelled; return null; }
