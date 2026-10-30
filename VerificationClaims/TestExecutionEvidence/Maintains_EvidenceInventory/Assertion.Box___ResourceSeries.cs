@@ -63,12 +63,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return offer.Read.ReadSeries(new ReadSeriesRequest(_box.Binding, expected, from, max, _box.Cut()), CancellationToken.None);
         }
 
-        private EvidenceSnapshot Snapshot(EvidenceInventoryOffer offer)
-        {
-            EvidenceAnswer read = offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None);
-            Assert.Equal(EvidenceReadStatus.Found, read.Status);
-            return read.Snapshot;
-        }
+        private SampleSeriesReference Series(EvidenceInventoryOffer offer)
+        { return EvidenceSelections.Point(offer.Read, _box.Binding, _box.Cut()).Summary.Series; }
 
         private static long[] Ticks(SeriesAnswer answer) { return answer.Samples.Select(s => s.Observed.SourceTick).ToArray(); }
 
@@ -79,9 +75,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(SeriesReadStatus.Missing, Page(offer, 0, 10).Status);
 
             SamplesAnswer first = Record(offer, 0, Batch(1, 3));
-            SampleSeriesReference pinned = Snapshot(offer).Series;
+            SampleSeriesReference pinned = Series(offer);
             SamplesAnswer second = Record(offer, 1, Batch(4, 2));
-            SampleSeriesReference live = Snapshot(offer).Series;
+            SampleSeriesReference live = Series(offer);
             SeriesAnswer head = Page(offer, 0, 2);
             SeriesAnswer tail = Page(offer, 2, 10);
             SeriesAnswer prefix = Page(offer, 0, 10, pinned);
@@ -113,17 +109,17 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             EvidenceInventoryOffer offer = Registered();
             Assert.Equal(AcceptStatus.Accepted, Record(offer, 0, Batch(1, 3)).Status);
             Assert.Equal(AcceptStatus.Accepted, Record(offer, 1, Batch(4, 2)).Status);
-            SampleSeriesReference before = Snapshot(offer).Series;
+            SampleSeriesReference before = Series(offer);
             long log = _box.LogLength;
             long series = new FileInfo(SeriesPath).Length;
 
             SamplesAnswer retry = Record(_box.Compose(), 0, Batch(1, 3));
             SamplesAnswer changed = Record(_box.Compose(), 0, Batch(1, 2));
-            SampleSeriesReference unchanged = Snapshot(offer).Series;
+            SampleSeriesReference unchanged = Series(offer);
             long logUnchanged = _box.LogLength;
             long seriesUnchanged = new FileInfo(SeriesPath).Length;
             SamplesAnswer otherGeneration = Record(Registered(Sampler(2)), 0, Batch(1, 3), Sampler(2));
-            SampleSeriesReference after = Snapshot(offer).Series;
+            SampleSeriesReference after = Series(offer);
 
             Assert.Equal(AcceptStatus.Existing, retry.Status);
             Assert.Equal(3, retry.Recorded);
@@ -174,7 +170,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         {
             EvidenceInventoryOffer offer = Registered();
             Assert.Equal(AcceptStatus.Accepted, Record(offer, 0, Batch(1, 2)).Status);
-            SampleSeriesReference pinned = Snapshot(offer).Series;
+            SampleSeriesReference pinned = Series(offer);
             long accepted = new FileInfo(SeriesPath).Length;
             byte[] prefix = File.ReadAllBytes(SeriesPath);
             using (var series = new FileStream(SeriesPath, FileMode.Append)) series.Write(new byte[300], 0, 300);
@@ -196,7 +192,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         {
             EvidenceInventoryOffer offer = Registered();
             Assert.Equal(AcceptStatus.Accepted, Record(offer, 0, Batch(1, 2)).Status);
-            SampleSeriesReference pinned = Snapshot(offer).Series;
+            SampleSeriesReference pinned = Series(offer);
             var wrongDigest = new SampleSeriesReference(pinned.Count, new string('a', 64), pinned.Revision);
             var wrongRevision = new SampleSeriesReference(pinned.Count, pinned.Sha256, pinned.Revision + 1);
             var tooMany = new SampleSeriesReference(pinned.Count + 1, pinned.Sha256, pinned.Revision);
@@ -283,7 +279,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         public void TheSeal_VerifiesThePinnedSeries_AndSealsItComplete_AndALaterPinnedReadStillValidates()
         {
             EvidenceInventoryOffer offer = Sampled();
-            SampleSeriesReference pinned = Snapshot(offer).Series;
+            SampleSeriesReference pinned = Series(offer);
             using (var series = new FileStream(SeriesPath, FileMode.Append)) series.Write(new byte[64], 0, 64);
 
             SealAnswer sealedAnswer = Seal(offer);
@@ -296,7 +292,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(pinned.Count, sealedAnswer.Manifest.Series.Count);
             Assert.Equal(pinned.Sha256, sealedAnswer.Manifest.Series.Sha256);
             Assert.Equal(pinned.Revision, sealedAnswer.Manifest.Series.Revision);
-            Assert.DoesNotContain(sealedAnswer.Manifest.Gaps, g => g.Obligation != null && g.Obligation.Source == EvidenceSourceKind.ResourceSeries);
+            Assert.DoesNotContain(EvidenceSelections.SourceRows(offer.Read, sealedAnswer.Manifest,
+                SealedSourceList.Gaps, page => page.Gaps, _box.Cut()),
+                g => g.Obligation != null && g.Obligation.Source == EvidenceSourceKind.ResourceSeries);
             Assert.Equal(new long[] { 1, 2, 3, 4 }, Ticks(later));
             Assert.Equal(SeriesReadStatus.Unavailable, damagedLater.Status);
             Assert.Equal(RetainedDataUnavailableReason.DigestMismatch, damagedLater.Unavailable);
@@ -310,7 +308,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
                 using (var box = new ResourceSeriesBoxTest())
                 {
                     EvidenceInventoryOffer offer = box.Sampled();
-                    SampleSeriesReference pinned = box.Snapshot(offer).Series;
+                    SampleSeriesReference pinned = box.Series(offer);
                     if (deleted) File.Delete(box.SeriesPath);
                     else { byte[] bytes = File.ReadAllBytes(box.SeriesPath); bytes[100] ^= 1; File.WriteAllBytes(box.SeriesPath, bytes); }
 
@@ -318,7 +316,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
                     Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
                     Assert.Equal(Completeness.Incomplete, sealedAnswer.Manifest.Completeness);
-                    EvidenceGap gap = sealedAnswer.Manifest.Gaps.Single(g => g.GapId == box.SeriesGapId);
+                    EvidenceGap gap = EvidenceSelections.SourceRows(offer.Read, sealedAnswer.Manifest,
+                        SealedSourceList.Gaps, page => page.Gaps, box._box.Cut()).Single(g => g.GapId == box.SeriesGapId);
                     Assert.Equal(EvidenceRequirement.Required, gap.Requirement);
                     Assert.Equal(GapKind.ExpectedRecordMissing, gap.Kind);
                     Assert.Equal(deleted ? "ConfirmedAbsent" : "ConfirmedMismatch", gap.Stage);
@@ -346,7 +345,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         private EvidenceInventoryOffer Counted(ReadingCountClock clock)
         {
-            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_box.Root, clock), _box.History, _box.Tail, _box.Qualification);
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_box.Root, clock, _box.ReadLimits), _box.History, _box.Tail, _box.Qualification);
         }
 
         // [Constraint] reading counts follow the committer's elapsed checks on a fresh composition's exact retry: the
@@ -496,7 +495,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             SealAnswer sealedAnswer = offer.Finalization.SealEvidenceSource(new SealRequest(grant, _box.Cut()), CancellationToken.None);
 
             Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
-            Assert.Contains(sealedAnswer.Manifest.Gaps, g => g.GapId == SeriesGapId);
+            Assert.Contains(EvidenceSelections.SourceRows(offer.Read, sealedAnswer.Manifest,
+                SealedSourceList.Gaps, page => page.Gaps, _box.Cut()), g => g.GapId == SeriesGapId);
         }
     }
 }
