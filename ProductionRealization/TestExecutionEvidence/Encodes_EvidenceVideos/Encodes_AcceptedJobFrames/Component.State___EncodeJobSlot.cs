@@ -96,18 +96,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return SlotClaim.Free;
             }
         }
-        // [Constraint] Lower-level State challenge seam; production asks Enter with its actual binding.
-        internal SlotClaim Claim(JobRef job)
-        {
-            OwedSettlement ignored;
-            lock (_gate)
-            {
-                Custody entry = Find(job);
-                if (_retiring) return SlotClaim.Retiring;
-                if (entry != null && entry.Owed != null) return SlotClaim.InCall;
-                return Enter(job, null, out ignored);
-            }
-        }
         internal bool Prepare(JobRef job, EncodeJob encode)
         {
             long retained = EncodeMemoryCharge.Add(EncodeMemoryCharge.Input(encode), 4096);

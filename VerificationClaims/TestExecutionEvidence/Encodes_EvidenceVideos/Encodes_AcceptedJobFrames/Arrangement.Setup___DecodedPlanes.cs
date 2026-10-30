@@ -3,11 +3,14 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
+using System.Runtime.ExceptionServices;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     // [Constraint] Independent of the encoder under test: its own MFStartup/MFShutdown pair on the calling thread, its
-    //   own reader, every COM object released before returning. A frame is accepted only when the decoder's
+    //   own reader, every owned release/shutdown attempted independently before returning. A failed cleanup preserves
+    //   all causes plus bounded unresolved references in the reported exception; it never reports a clean read.
+    //   A frame is accepted only when the decoder's
     //   contiguous buffer is exactly width x height x 3 / 2 bytes (unpadded NV12), otherwise the case fails rather
     //   than guessing a stride.
     internal static class DecodedPlanesSetup
@@ -23,12 +26,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         internal static List<byte[]> Frames(string path, int width, int height, int limit)
         {
-            Check(MFStartup(MfVersion, 0), "MFStartup");
             var frames = new List<byte[]>();
+            var cleanup = new List<Exception>(6);
+            var unresolved = new List<object>(5);
+            Exception primary = null;
+            bool started = false, locked = false;
             IMFSourceReader reader = null;
             IMFMediaType type = null;
+            IMFSample sample = null;
+            IMFMediaBuffer buffer = null;
             try
             {
+                Check(MFStartup(MfVersion, 0), "MFStartup");
+                started = true;
                 Check(MFCreateSourceReaderFromURL(path, IntPtr.Zero, out reader), "MFCreateSourceReaderFromURL");
                 Check(reader.SetStreamSelection(AllStreams, false), "SetStreamSelection(all)");
                 Check(reader.SetStreamSelection(FirstVideoStream, true), "SetStreamSelection(video)");
@@ -42,45 +52,77 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 {
                     uint actual, flags;
                     long timestamp;
-                    IMFSample sample;
                     Check(reader.ReadSample(FirstVideoStream, 0, out actual, out flags, out timestamp, out sample), "ReadSample");
                     if (sample != null)
                     {
-                        IMFMediaBuffer buffer = null;
                         try
                         {
                             Check(sample.ConvertToContiguousBuffer(out buffer), "ConvertToContiguousBuffer");
                             IntPtr data;
                             int max, current;
                             Check(buffer.Lock(out data, out max, out current), "Lock");
-                            try
-                            {
-                                if (current != expected) throw new InvalidOperationException("decoded NV12 frame is " + current + " bytes, not the unpadded " + expected);
-                                var frame = new byte[current];
-                                Marshal.Copy(data, frame, 0, current);
-                                frames.Add(frame);
-                            }
-                            finally
-                            {
-                                buffer.Unlock();
-                            }
+                            locked = true;
+                            if (current != expected) throw new InvalidOperationException("decoded NV12 frame is " + current + " bytes, not the unpadded " + expected);
+                            var frame = new byte[current];
+                            Marshal.Copy(data, frame, 0, current);
+                            frames.Add(frame);
                         }
                         finally
                         {
-                            if (buffer != null) Marshal.ReleaseComObject(buffer);
-                            Marshal.ReleaseComObject(sample);
+                            ReleaseSample(ref buffer, ref sample, ref locked, cleanup, unresolved);
                         }
                     }
+                    if (cleanup.Count != 0) break; // no further read after uncertain cleanup
                     if ((flags & EndOfStream) != 0) break;
                 }
-                return frames;
             }
+            catch (Exception failure) { primary = failure; }
             finally
             {
-                if (type != null) Marshal.ReleaseComObject(type);
-                if (reader != null) Marshal.ReleaseComObject(reader);
-                MFShutdown();
+                // ReadSample/ConvertToContiguousBuffer may have assigned an owned result before an error return.
+                ReleaseSample(ref buffer, ref sample, ref locked, cleanup, unresolved);
+                if (type != null)
+                    try { Marshal.ReleaseComObject(type); }
+                    catch (Exception failure) { cleanup.Add(failure); unresolved.Add(type); }
+                if (reader != null)
+                    try { Marshal.ReleaseComObject(reader); }
+                    catch (Exception failure) { cleanup.Add(failure); unresolved.Add(reader); }
+                if (started)
+                    try { Check(MFShutdown(), "MFShutdown"); }
+                    catch (Exception failure) { cleanup.Add(failure); }
             }
+            if (primary != null && cleanup.Count == 0) ExceptionDispatchInfo.Capture(primary).Throw();
+            if (cleanup.Count != 0)
+            {
+                if (primary != null) cleanup.Insert(0, primary);
+                var reported = new AggregateException("decoded frame readback or native cleanup failed", cleanup);
+                // Transfer actual unresolved references to this bounded diagnostic owner; never replay a release.
+                if (unresolved.Count != 0) reported.Data["UnestablishedDecodedReadbackResources"] = unresolved.ToArray();
+                throw reported;
+            }
+            return frames;
+        }
+
+        // [Constraint] Each acquired sample's exact unlock/buffer/sample operations are attempted once, even when
+        //   an earlier one fails. Failed references transfer to the run's bounded diagnostic exception, not a cache.
+        private static void ReleaseSample(ref IMFMediaBuffer buffer, ref IMFSample sample, ref bool locked,
+            List<Exception> cleanup, List<object> unresolved)
+        {
+            IMFMediaBuffer endingBuffer = buffer;
+            IMFSample endingSample = sample;
+            bool unlock = locked;
+            buffer = null; sample = null; locked = false;
+            if (endingBuffer != null)
+            {
+                if (unlock)
+                    try { Check(endingBuffer.Unlock(), "Unlock"); }
+                    catch (Exception failure) { cleanup.Add(failure); unresolved.Add(endingBuffer); }
+                try { Marshal.ReleaseComObject(endingBuffer); }
+                catch (Exception failure) { cleanup.Add(failure); unresolved.Add(endingBuffer); }
+            }
+            if (endingSample != null)
+                try { Marshal.ReleaseComObject(endingSample); }
+                catch (Exception failure) { cleanup.Add(failure); unresolved.Add(endingSample); }
         }
 
         // [Constraint] Mean luma over [x0, x1) x [y0, y1) in luma coordinates.

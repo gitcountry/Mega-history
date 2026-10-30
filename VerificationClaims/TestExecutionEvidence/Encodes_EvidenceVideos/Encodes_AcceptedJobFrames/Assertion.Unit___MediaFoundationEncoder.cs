@@ -212,6 +212,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(4000, decoded.TimescaleHz);
             Assert.Equal(new long[] { 4000, 800, 1200, 2000, 4000, 6000, 2000, 4000, 4000, 4000, 4000, 2000, 2000, 2000, 4000, 1800, 4000, 4000 }, decoded.Samples.Select(s => s.Duration).ToArray());
 
+            // The real reader acquires a sample, then this deliberately wrong expected shape rejects it. Its
+            //   primary must survive cleanup; the following full healthy read uses a fresh reader/context pair.
+            InvalidOperationException wrongShape = Assert.Throws<InvalidOperationException>(() =>
+                DecodedPlanesSetup.Frames(job.ScratchLocator, Width + 2, Height, 1));
+            Assert.Contains("not the unpadded", wrongShape.Message);
             System.Collections.Generic.List<byte[]> frames = DecodedPlanesSetup.Frames(job.ScratchLocator, Width, Height, 19);
             Assert.Equal(18, frames.Count);
             bool[] between = { false, false, false, false, false, true, false, false, true, false, true, false, false, false, false, false, true, false };

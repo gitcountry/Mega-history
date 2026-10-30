@@ -90,6 +90,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             long cells = events == 0 ? 0 : events - 1;
             // Two arrangement workspaces, exact+immutable interval/reference arrays, interval objects, contributor
             //   arrays+immutable copies and membership bool arrays. K<=E-1; C<=K*(W+F), including tied alternatives.
+            // [Constraint] EncodingAttempt.Decode supplies exactly this represented K to DecodeBack. The borrowed
+            //   decode envelope covers that actual owner course, not arbitrarily larger caller-supplied counts.
             return Add(2048, Add(Times(2, Add(Array(events, 8), Array(windows, 1))),
                 Add(Times(2, Array(cells, 8)), Add(Times(cells, 160),
                     Add(Times(2, Array(Times(cells, alternatives), 8)), Times(2, Array(cells, 1)))))));
