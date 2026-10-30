@@ -115,7 +115,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             lock (_gate)
             {
                 BrowserRetireStatus status = _retires.Count > 0 ? _retires.Dequeue() : BrowserRetireStatus.Retired;
-                LastRetirement = new BrowserRetireAnswer(status, ImmutableArray<ProcessRef>.Empty, 0, status == BrowserRetireStatus.Retired ? 0 : 1, Profiles);
+                LastRetirement = new BrowserRetireAnswer(status, ImmutableArray<ProcessRef>.Empty, 0, status == BrowserRetireStatus.Retired ? 0 : 1, Profiles, null, null);
                 return LastRetirement;
             }
         }
