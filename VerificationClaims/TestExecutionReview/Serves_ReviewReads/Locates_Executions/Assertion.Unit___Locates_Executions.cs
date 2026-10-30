@@ -180,6 +180,33 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Same(published.Derived, answer.Items[0].Readiness);
         }
 
+        // [Constraint] a Partial page names each damaged catalog key it skipped, in the catalog's order, beside the
+        //   executions it did list; a clean page and a failed listing name none.
+        [Fact]
+        public void LocateExecutions_DisclosesEachDamagedKeyOfAPartialPage_AndNoneOtherwise()
+        {
+            var partialPage = new EnumerateResult(EnumerateStatus.Partial, ImmutableArray.Create(new CatalogItem(A, null)), false,
+                Next("key-7"), ImmutableArray.Create("key-2", "key-5"));
+            var partial = new ListedRecordReads(partialPage);
+            partial.Answer(A, RecordAnswers.Published(A));
+            var clean = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A));
+            clean.Answer(A, RecordAnswers.Published(A));
+            var refused = new ListedRecordReads(new EnumerateResult(EnumerateStatus.Refused, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray.Create("key-9")));
+
+            LocateAnswer disclosed = Locate(partial, Request(null), CancellationToken.None);
+            LocateAnswer none = Locate(clean, Request(null), CancellationToken.None);
+            LocateAnswer failed = Locate(refused, Request(null), CancellationToken.None);
+
+            Assert.Equal(LocateStatus.Partial, disclosed.Status);
+            Assert.Equal(new[] { "key-2", "key-5" }, disclosed.DamagedKeys);
+            Assert.Same(A, Assert.Single(disclosed.Items).Item.Binding);
+            Assert.False(none.DamagedKeys.IsDefault);
+            Assert.Empty(none.DamagedKeys);
+            Assert.Equal(LocateStatus.Refused, failed.Status);
+            Assert.False(failed.DamagedKeys.IsDefault);
+            Assert.Empty(failed.DamagedKeys);
+        }
+
         // [Constraint] an empty page claims absence (TraversalComplete) only when the catalog's complete clean
         //   traversal does; an empty filtered page in mid-traversal does not, and keeps its continuation.
         [Fact]

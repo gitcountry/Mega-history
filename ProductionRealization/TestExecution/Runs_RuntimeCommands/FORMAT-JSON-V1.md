@@ -72,8 +72,11 @@ No property is discovered through reflection and no second DTO graph is built.
 
 Locate writes status, items, each binding/external reference/readiness,
 TraversalComplete and the full typed continuation: root, selector, afterKey,
-maxItems, maxBytes, fromStart, cleanSoFar. Partial and clean traversal remain
-different facts; no page claims simultaneous catalog membership.
+maxItems, maxBytes, fromStart, cleanSoFar. Its answer also carries
+damagedKeys: each catalog key of that page that could not be read as an
+execution, in listing order (a Partial page names at least one; [] otherwise).
+Partial and clean traversal remain different facts; no page claims
+simultaneous catalog membership.
 
 Overview retains readiness, final, published overview or live summary, spine,
 terminal and typed basis, all frozen policy terms, counts and source/foundation

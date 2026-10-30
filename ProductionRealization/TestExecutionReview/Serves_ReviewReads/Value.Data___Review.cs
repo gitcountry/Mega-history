@@ -33,12 +33,16 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
 
     public sealed class LocateAnswer
     {
-        public LocateAnswer(LocateStatus status, ImmutableArray<LocatedExecution> items, bool traversalComplete, CatalogContinuation continuation) { Status = status; Items = items; TraversalComplete = traversalComplete; Continuation = continuation; }
+        public LocateAnswer(LocateStatus status, ImmutableArray<LocatedExecution> items, bool traversalComplete, CatalogContinuation continuation, ImmutableArray<string> damagedKeys)
+        { Status = status; Items = items; TraversalComplete = traversalComplete; Continuation = continuation; DamagedKeys = damagedKeys; }
         public LocateStatus Status { get; }
         public ImmutableArray<LocatedExecution> Items { get; }
         // [Constraint] as EnumerateResult.TraversalComplete; not membership at any instant.
         public bool TraversalComplete { get; }
         public CatalogContinuation Continuation { get; }
+        // [Constraint] as EnumerateResult.DamagedKeys: each key of this page the catalog could not read as an
+        //   execution.
+        public ImmutableArray<string> DamagedKeys { get; }
     }
 
     public sealed class OpenReviewRequest

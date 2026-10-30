@@ -11,8 +11,9 @@ using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
     // [Constraint] Protocol: one EnumerateExecutions page with the request's root, selector, limits, continuation and
-    //   cut, answered with the catalog's own status, TraversalComplete and continuation unchanged, so a Partial page is
-    //   disclosed and an empty page claims no absence unless the catalog says TraversalComplete. Each listed item then
+    //   cut, answered with the catalog's own status, TraversalComplete, continuation and DamagedKeys unchanged, so a
+    //   Partial page is disclosed with each damaged key and an empty page claims no absence unless the catalog says
+    //   TraversalComplete. Each listed item then
     //   gets its own qualified readiness observation under the same cut through
     //   IReadinessObservation, in listing order. Its acquisition honors that cut and withdrawal, and its Expired or
     //   Cancelled answer is never read as a fact it did not establish (a failed history read derives
@@ -77,7 +78,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                 CatalogItem item = page.Items[i];
                 located[i] = new LocatedExecution(item, Observe(item, request.Cut, cancellation));
             }
-            return new LocateAnswer(page.Status == EnumerateStatus.Partial ? LocateStatus.Partial : LocateStatus.Page, ImmutableArray.Create(located), page.TraversalComplete, page.Continuation);
+            return new LocateAnswer(page.Status == EnumerateStatus.Partial ? LocateStatus.Partial : LocateStatus.Page, ImmutableArray.Create(located), page.TraversalComplete, page.Continuation, page.DamagedKeys);
         }
 
         private Readiness Observe(CatalogItem item, MonotonicCut cut, CancellationToken cancellation)
@@ -88,7 +89,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
         private static LocateAnswer Empty(LocateStatus status)
         {
-            return new LocateAnswer(status, ImmutableArray.Create<LocatedExecution>(), false, null);
+            return new LocateAnswer(status, ImmutableArray.Create<LocatedExecution>(), false, null, ImmutableArray<string>.Empty);
         }
 
         private static Readiness Unavailable(string what)
