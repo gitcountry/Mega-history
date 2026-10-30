@@ -54,7 +54,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
                 DiagnosticsCollection.NotCollected, ImmutableArray<ResultPoll>.Empty, null, started ? Time(5) : null, delivered, completed, TimeSpan.FromSeconds(10), Time(6)));
         }
 
-        //◆ continuation and count are deliberately non-default so a decision that rebuilds them is seen.
+        //◇ continuation and count are deliberately non-default so a decision that rebuilds them is seen.
         internal static CommandFact Fact(CommandIntent intent, CommandStage stage, string attempt = null, ObjectiveResult result = null,
             UncertaintyKind uncertainty = UncertaintyKind.None, EffectReason reason = EffectReason.First, CommandObservations observations = null)
         {

@@ -124,8 +124,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, observations, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
-        //◆ the narrow pre-issuance route's result: Failed, and its observations report no provider start,
-        //◆  delivery or completion (consistency conditions, not evidence of no effect; the Admitted stage decides).
+        //◆ the narrow pre-issuance route's result conditions, whose home is ICommandRules (Complete of an Admitted
+        //◆  command).
         private static bool FailedBeforeIssuance(ObjectiveResult result)
         {
             CommandObservations observed = result.Observations;

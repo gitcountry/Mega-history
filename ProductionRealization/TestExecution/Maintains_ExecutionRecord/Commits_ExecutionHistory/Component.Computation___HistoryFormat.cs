@@ -36,12 +36,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         //◆  unestablished selection (null), never reconstructed from authored fields or filled as None.
         internal const int Version = 4;
         internal const int FirstVersion = 1;
-        //◆ a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
+        //◇ a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
         internal const int ChunkPayloadMax = 256 * 1024;
         internal const int ChunkHeaderBytes = 8 + 4 + 8 + 4 + 4 + 4 + DigestBytes + DigestBytes;
         internal const int MaxHeadBytes = 4096;
-        //◆ provisional composition value for one revision's admitted body until the producer bounds (P1,
-        //◆  P3) fix the shipping value; not a product limit and not a whole-history cap.
+        //◆ provisional composition value for one revision's admitted body until the producer bounds fix the shipping
+        //◆  value; not a product limit and not a whole-history cap.
         internal const long ProvisionalCommitBytes = 4 * 1024 * 1024;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
         private const long ChunkMagic = 0x4B4E484354534948;
@@ -57,10 +57,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal static long MeasureCommand(CommandFact command) { return MCommand(command); }
         internal static long MeasureLifecycle(LifecycleFact fact) { return MEvent(fact); }
 
-        //◆ optional writer-cache admission over already typed, size-admitted input. A reference-array
-        //◆  entry consumes at least one encoded byte; text is UTF16; every fixed object is below the per-arm 512-byte
-        //◆  allowance. Sixteen bytes per encoded byte overcharges the nested reference/object layouts on the
-        //◆  supported CLR. This is not the decoder's preallocation ledger or a process-peak promise.
+        //◆ optional writer-cache admission over already typed, size-admitted input. This is not the decoder's
+        //◆  preallocation ledger or a process-peak promise.
+        //◇ A reference-array entry consumes at least one encoded byte; text is UTF16; every fixed object is below the
+        //◇  per-arm 512-byte allowance. Sixteen bytes per encoded byte overcharges the nested reference/object layouts
+        //◇  on the supported CLR.
         internal static HistoryRetainedParts CacheRetainedParts(ExecutionBinding binding, HistoryDelta delta)
         {
             return new HistoryRetainedParts(RetainedBindingBytes(binding), delta.Activation == null ? 0 : 16 * MActivation(delta.Activation) + 512,
@@ -657,7 +658,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         {
             byte value = r.ReadByte();
             if (value > 1) throw new ArgumentException("flag");
-            //◆ flags allocate nothing. Each owning reader reserves its actual typed object separately.
+            //◇ flags allocate nothing. Each owning reader reserves its actual typed object separately.
             return new HistoryField<bool>(value == 1, budget);
         }
 

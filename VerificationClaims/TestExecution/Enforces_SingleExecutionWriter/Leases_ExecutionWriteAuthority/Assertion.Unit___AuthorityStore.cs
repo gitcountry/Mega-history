@@ -16,13 +16,13 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    //◆ The system clock drives these real-effect cases with a generous cut; the 10 s rendezvous bounds are
-    //◆  the test's own watchdogs. A competing holder is always another real handle (another store or a child
-    //◆  process), never a scripted Busy. Disposal releases every hold a case took, then removes the owned roots, and
-    //◆  fails the case when either is refused.
-    //◆ InheritableHandles collection: the inheriting child would duplicate any inheritable handle this
-    //◆  test host holds at its launch, and JobLaunch creates inheritable output handles, so every class that does
-    //◆  either runs in this one collection and never beside another.
+    //◇ The system clock drives these real-effect cases with a generous cut; the 10 s rendezvous bounds are
+    //◇  the test's own watchdogs. A competing holder is always another real handle (another store or a child
+    //◇  process), never a scripted Busy. Disposal releases every hold a case took, then removes the owned roots, and
+    //◇  fails the case when either is refused.
+    //◇ InheritableHandles collection: the inheriting child would duplicate any inheritable handle this
+    //◇  test host holds at its launch, and JobLaunch creates inheritable output handles, so every class that does
+    //◇  either runs in this one collection and never beside another.
     [Collection("InheritableHandles")]
     public sealed class AuthorityStoreUnitTest : IDisposable
     {
@@ -138,9 +138,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(ExclusionStatus.Released, Release(second, Binding(_root, "exec-shared", "activation-2")));
         }
 
-        //◆ Equal execution/activation IDs leave the configured storage root as the only distinguishing
-        //◆  identity.
-        //◆ Also close a mistakenly accepted foreign hold if a regression sends it to the supplied root.
+        //◇ Equal execution/activation IDs leave the configured storage root as the only distinguishing
+        //◇  identity.
+        //◇ Also close a mistakenly accepted foreign hold if a regression sends it to the supplied root.
         [Fact]
         public void ForeignRootTake_IsUnavailable_WithoutAcquiringEitherExecution()
         {

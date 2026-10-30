@@ -22,9 +22,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal void ArmAfterNextAdmission(Action action) { _afterNextAdmission = action; }
 
-        //◆ the new bounded derivation may read the log before any write tail. This hold is installed
-        //◆  only after the real authority admits the mutating call, so its break witnesses that call's native open.
-        //◆  The case closes it and joins the issuing task before disposing this arrangement.
+        //◇ the new bounded derivation may read the log before any write tail. This hold is installed
+        //◇  only after the real authority admits the mutating call, so its break witnesses that call's native open.
+        //◆ The case closes it and joins the issuing task before disposing this arrangement.
         internal void ArmOplockAfterNextAdmission(string path)
         { _oplockPath = path; _oplockReady = new ManualResetEventSlim(false); }
 

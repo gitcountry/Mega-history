@@ -54,8 +54,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         {
             if (!_completed.WaitOne(0)) CancelIoEx(_handle, _overlapped);
             _handle.Dispose();
-            //◆ the kernel may write the overlapped block until the request completes; if completion is
-            //◆  not observed within the bound the block is deliberately leaked rather than freed under it.
+            //◇ the kernel may write the overlapped block until the request completes; if completion is
+            //◇  not observed within the bound the block is deliberately leaked rather than freed under it.
             if (_completed.WaitOne(TimeSpan.FromSeconds(10))) Marshal.FreeHGlobal(_overlapped);
         }
 

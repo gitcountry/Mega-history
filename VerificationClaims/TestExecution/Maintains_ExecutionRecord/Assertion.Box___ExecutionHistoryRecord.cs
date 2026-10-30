@@ -16,7 +16,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
     //◆  that exact occurrence, leaves the stop recorded and readable unchanged with no terminal and the execution
     //◆  able to end Succeeded; a stop whose Command names an Uncertain (ProviderLost) line elects Interrupted, and
     //◆  the same stop with no Command elects nothing. Each case reads the committed command outcomes back from a
-    //◆  fresh composition, so HistoryRevision.Outcomes (EndedSession) is exercised, not a hand-built view.
+    //◆  fresh composition, so HistoryRevision.Outcome (EndedSession) is exercised, not a hand-built view.
     public sealed class ExecutionHistoryRecordBoxTest : IDisposable
     {
         private readonly MaintainsExecutionRecordSetup _setup = new MaintainsExecutionRecordSetup();
@@ -85,10 +85,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        //◆ one supported line end to end, each step its own committed revision: admission, fresh issuance,
-        //◆  the first objective result with its continuation, a normal end electing Succeeded (PRODUCT outcome
-        //◆  vocabulary: a truthful normal completion with no supported-operation failure), then the closure, after
-        //◆  which nothing is admitted; a fresh box reads the same history.
         [Fact]
         public void HistoryRecord_CommitsLineToTerminalAndClosure_ThenRefusesAdmission()
         {
@@ -128,8 +124,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        //◆ REQ-021/042: an issued line marked uncertain gains no result for its attempt (Conflict) and is
-        //◆  never replayed; the normal end then elects Failed because a line is unfinished; the line stays Uncertain.
         [Fact]
         public void HistoryRecord_UncertainLineStaysUnknown_AndNormalEndElectsFailed()
         {
@@ -159,8 +153,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        //◆ REQ-020/023: a Blocking line's Failed result stops at once and elects Failed with that command
-        //◆  as its basis; the terminal then closes new admission (Refused(Closed)).
         [Fact]
         public void HistoryRecord_BlockingFailureStopsAndElectsFailed_ThenRefusesNewAdmission()
         {
@@ -189,8 +181,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(TerminalOutcome.Failed, header.Page.Summary.Terminal.Outcome);
         }
 
-        //◆ a result whose committed revision would exceed the admitted commit bound (4 MiB) answers
-        //◆  Refused(Invalid) and publishes nothing: a fresh reader still finds the issued line at the earlier revision.
+        //◇ a result whose committed revision would exceed the admitted commit bound (4 MiB) answers
+        //◇  Refused(Invalid) and publishes nothing: a fresh reader still finds the issued line at the earlier revision.
         [Fact]
         public void HistoryRecord_RefusesAResultOverTheCommitBound_AsInvalid_AndPublishesNothing()
         {
@@ -215,9 +207,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        //◆ damage inside the committed region is never repaired or read past: a fresh box answers
-        //◆  Refused(Corrupt) to an admission and to a read, the closure, whose answer has no refusal field, answers a
-        //◆  bare Refused, and the log and head bytes are left exactly as found.
         [Fact]
         public void HistoryRecord_AnswersCorrupt_ForDamageInsideTheCommittedRegion()
         {
@@ -241,8 +230,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        //◆ a log shorter than its published end is Corrupt, never zero-filled: a fresh box traverses the
-        //◆  published region and answers Refused(Corrupt) to a read and to an admission; nothing is written.
         [Fact]
         public void HistoryRecord_AnswersCorrupt_ForALogShorterThanItsPublishedEnd_InAFreshBox()
         {
@@ -265,9 +252,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        //◆ the writer that last published finds the log shorter than its own published end while
-        //◆  committing (its cached head, no traversal): the commit refuses before any append, Refused(Corrupt), and the
-        //◆  log is neither extended nor further truncated.
+        //◇ the writer that last published finds the log shorter than its own published end while
+        //◇  committing (its cached head, no traversal): the commit refuses before any append, Refused(Corrupt), and the
+        //◇  log is neither extended nor further truncated.
         [Fact]
         public void HistoryRecord_RefusesTheCommitAsCorrupt_WhenTheLogShrankUnderTheSameWriter()
         {
@@ -286,7 +273,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        //◆ verifies the TerminalSnapshot.AdmittedThroughSequence declaration through the real committer.
         [Fact]
         public void HistoryRecord_FreezesAdmittedThroughSequenceAtElection_AgainstLaterCompletionsAndAdmissions()
         {
@@ -326,10 +312,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        //◆ ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: through
-        //◆  the public box, an alias grant, command reference, read, selector and a fresh box all reach the one
-        //◆  committed history and catalog entry, and no alias spelling writes a second fact. The activation id and
-        //◆  the admission id stay exact.
         [Fact]
         public void HistoryRecord_TreatsAnAliasSpellingAsOneExecution_AcrossGrantsReferencesReadsAndAFreshBox()
         {
@@ -409,9 +391,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             foreach (KeyValuePair<string, byte[]> file in before) Assert.True(file.Value.SequenceEqual(after[file.Key]), file.Key + " changed");
         }
 
-        //◆ a lifecycle fact's Session goes through the real record and its reads: recorded once, read back
-        //◆  unchanged by a fresh composition (distinct from the closure target), an exact retry is ExistingFact, and a
-        //◆  fact under the same identity with a changed Session is Refused(Conflict) and publishes nothing.
         [Fact]
         public void HistoryRecord_KeepsALifecycleFactsSession_AcrossAFreshReadExactRetryAndAChangedSession()
         {
@@ -475,11 +454,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
                 ExecutionRecordSpecimen.Time(4100), null, null, OwnClosureScope.None, null, null, null, 0);
         }
 
-        //◆ the narrow read-only route through the real record: an Admitted verification takes
-        //◆  Uncertain(ProviderLost) with no attempt, issuance or result, read back unchanged by a fresh composition.
-        //◆  The exact retry is Existing, another kind Refused(Conflict), an attempt Refused(Foreign) and a later
-        //◆  completion Refused. Local configuration, a state-changing line, another kind and an attempt stay
-        //◆  Refused(Invalid).
         [Fact]
         public void HistoryRecord_RecordsAReadOnlyProviderLost_WithNoIssuance_AndRefusesEveryOtherRoute()
         {
@@ -519,11 +493,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(CommandStage.Admitted, read.Page.Commands.Items.Single(c => c.Admission.Reference.Sequence == timeout.Sequence).Stage);
         }
 
-        //◆ the election through the real record: the command's own ProviderLost makes NormalEnd
-        //◆  Interrupted with or without a loss recorded before it, while ordinary unknown delivery of an issued line is
-        //◆  Failed. A loss naming the command by its whole reference (also under an alias execution spelling) elects
-        //◆  Interrupted; the same sequence under a foreign execution or a wrong admission, or no Command, is appended
-        //◆  and borrows nothing.
         [Fact]
         public void HistoryRecord_ElectsFromTheCommandsOwnProviderLost_AndKeepsOrdinaryUnknownDeliveryFailed()
         {
@@ -566,15 +535,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             }
         }
 
-        //◆ the narrow pre-issuance route (CommandStages.Complete) through the real record owner: an
-        //◆  Admitted state-changing line whose budget lapsed before issuance commits Completed Failed with no attempt
-        //◆  or issuance, blocks at once (a Blocking Failed elects Failed), retries exactly, and is read back unchanged
-        //◆  by a fresh composition. A claimed success, a reported start, or an issuance that already landed is refused
-        //◆  with nothing committed. The completed line gains no effect permission: its Blocking Failed elected the
-        //◆  terminal in the same revision, so an issue is Refused(Closed) here. The Completed-stage guard behind that
-        //◆  (Refused(Invalid) with an open cut) is not reachable through the real record, whose classification makes
-        //◆  every state-changing line Blocking (REQ-023); the rule case
-        //◆  Complete_RecordsAPreIssuanceFailure_WithNoAttemptOrIssuance_AndGrantsNoEffect pins it.
+        //◆ The completed line's Blocking Failed elects the terminal in the same revision, so an issue is
+        //◆  Refused(Closed) here. The Completed-stage guard behind that (Refused(Invalid) with an open cut) is not
+        //◆  reachable through the real record, whose classification makes every state-changing line Blocking (REQ-023);
+        //◆  the rule case Complete_RecordsAPreIssuanceFailure_WithNoAttemptOrIssuance_AndGrantsNoEffect pins it.
         [Fact]
         public void HistoryRecord_CompletesAPreIssuanceFailure_WithNoIssuance_AndRefusesItsNeighbours()
         {
@@ -632,13 +596,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(TerminalOutcome.Failed, header.Page.Summary.Terminal.Outcome);
         }
 
-        //◆ through the real record and its codec: an issued line's uncertainty and a read-only line's
-        //◆  returned unknown response (CompletionUnobserved, no attempt or issuance) keep their observations, retry
-        //◆  exactly (also from a fresh composition comparing against the decoded record, a null poll element included)
-        //◆  and refuse a changed payload; a read-only line with no returned response is refused and stays Admitted. A
-        //◆  fresh composition reads every observation back unchanged (a missing array still missing), and a normal end
-        //◆  whose only unfinished line is such a read-only unknown elects Failed, not Interrupted: the kept response
-        //◆  claims no loss.
         [Fact]
         public void HistoryRecord_KeepsReturnedObservationsWithUncertainty_AndReadsThemBack_WithoutClaimingLoss()
         {
@@ -698,10 +655,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(TerminalOutcome.Failed, end.Terminal.Outcome);
         }
 
-        //◆ CommandObservations.Elapsed through the real record and codec: a returned unknown response with
-        //◆  no closing observation keeps Elapsed absent beside its full diagnostics, provider code, start and flags,
-        //◆  while a measured zero stays a zero; each retries exactly from a fresh composition over the decoded record,
-        //◆  and the other's elapsed is a Conflict, never an equal retry.
         [Fact]
         public void HistoryRecord_KeepsAnUnclosedResponsesAbsentElapsed_DistinctFromAMeasuredZero()
         {

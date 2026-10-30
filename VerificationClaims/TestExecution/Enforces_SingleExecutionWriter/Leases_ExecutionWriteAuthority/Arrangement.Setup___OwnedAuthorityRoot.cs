@@ -6,16 +6,15 @@ using System.Threading;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    //◆ Anything left in an owned root also fails the acceptance run, which hashes every file under its
-    //◆  out-x\bin before and after; this setup reports it first, against the case that owned the root.
+    //◇ Anything left in an owned root also fails the acceptance run, which hashes every file under its
+    //◇  out-x\bin before and after; this setup reports it first, against the case that owned the root.
     internal sealed class AuthorityRootSetup : IDisposable
     {
         private const string Prefix = "authority-";
         private readonly string _output;
         private bool _disposed;
 
-        //◆ The isolated root is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\ (one folder
-        //◆  per project, SDK route 97).
+        //◆ The isolated root is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\ (one folder per project).
         internal AuthorityRootSetup()
         {
             _output = IsolatedOutput();

@@ -131,10 +131,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         internal void Establish() { _complete = true; }
 
-        //◆ overflow uses disjoint sequence windows: each full pass retains the smallest capacity keys
-        //◆  strictly above its prior lower bound. The maximum retained key only decreases during a pass, so a newly
-        //◆  admitted key's first occurrence has never been skipped earlier in that pass. Replacements keep that first
-        //◆  position and update its full authenticated latest location/raw disposition. No unseen key is counted.
+        //◆ overflow uses disjoint sequence windows: each full pass retains the smallest capacity keys strictly above
+        //◆  its prior lower bound. Replacements keep a key's first position and update its full authenticated latest
+        //◆  location/raw disposition. No unseen key is counted.
+        //◇ The maximum retained key only decreases during a pass, so a newly admitted key's first occurrence has never
+        //◇  been skipped earlier in that pass.
         internal bool ObserveMetadata(HistoryDecodedRevision decoded, long startOffset, long endOffset, string previousDigest, bool hadTerminal, bool hadClosure)
         {
             return decoded.Delta.Command == null || ObserveCommand(decoded.Delta.Command, decoded.Parts.Command, decoded.Revision,

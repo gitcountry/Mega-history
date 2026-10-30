@@ -11,8 +11,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 {
     public sealed class BoundedHistoryReadUnitTest
     {
-        //◆ an authentic exact genesis pin is an as-of-prefix answer, never current nonacceptance and
-        //◆  never a source of activation/effect facts. Stronger expectations and unsupported pins stay unavailable.
         [Fact]
         public void ExactGenesis_AnswersOnlyForTheQualifiedEmptyPrefix_AndCarriesNoFactsOrProgress()
         {
@@ -138,8 +136,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
-        //◆ a metadata window is not a history cap: a supported three-command prefix with only two
-        //◆  metadata slots must complete through bounded extra passes, with exact count and first-encounter order.
+        //◇ a metadata window is not a history cap: a supported three-command prefix with only two
+        //◇  metadata slots must complete through bounded extra passes, with exact count and first-encounter order.
         [Fact]
         public void MetadataCapacity_IsAWindow_AndLargerSupportedHistoryStillCompletes()
         {

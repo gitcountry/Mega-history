@@ -41,8 +41,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             if (stopped != null) return stopped;
             CatalogRead answer = ReadAnswer ?? new CatalogRead(CatalogListingStatus.IndexAbsent,
                 ImmutableArray<CatalogEntryObservation>.Empty, true);
-            //◆ The read was qualified at the observation above. Delivery may be delayed afterwards;
-            //◆  this callback controls that interval, not a fake observation inside the caller's pure paging rules.
+            //◇ The read was qualified at the observation above. Delivery may be delayed afterwards;
+            //◇  this callback controls that interval, not a fake observation inside the caller's pure paging rules.
             if (OnDelivery != null) OnDelivery();
             return answer;
         }

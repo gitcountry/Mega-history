@@ -47,8 +47,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Null(denied.Continuation); Assert.False(denied.TraversalComplete);
             Assert.Equal("good", Assert.Single(actual.EnumerateExecutions(Request(), CancellationToken.None).Items).Binding.ExecutionId);
 
-            //◆ deliberately invalid producer reply: a borrowed large byte graph must be rejected before
-            //◆  decoding, even though these bytes would otherwise merely become a damaged key.
+            //◇ deliberately invalid producer reply: a borrowed large byte graph must be rejected before
+            //◇  decoding, even though these bytes would otherwise merely become a damaged key.
             store.ReadAnswer = new CatalogRead(CatalogListingStatus.Listed,
                 ImmutableArray.Create(new CatalogEntryObservation("large", CatalogEntryOutcome.Read, new byte[65536])), true);
             EnumerateResult oversized = actual.EnumerateExecutions(Request(), CancellationToken.None);
@@ -78,8 +78,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
                         CatalogWrite written = store.Append(ActivationSpecimen.Grant(binding, 3), new CatalogItem(binding, null), Cut(), CancellationToken.None);
                         Assert.Equal(CatalogWriteStatus.Committed, written.Status);
                     }
-                    //◆ independently reduced from the documented logical charge model for W=1,
-                    //◆  a 65536-byte raw allowance and this root's UTF-16 length. No subject charge helper is called.
+                    //◇ independently reduced from the documented logical charge model for W=1,
+                    //◇  a 65536-byte raw allowance and this root's UTF-16 length. No subject charge helper is called.
                     long envelope = 344318L + 10L * root.Path.Length;
                     CatalogRead denied = store.Read(root.Root, null, 1, 65536, envelope - 1, Cut(), CancellationToken.None);
                     Assert.Equal(CatalogListingStatus.Unavailable, denied.Status);

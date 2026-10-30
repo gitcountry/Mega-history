@@ -11,8 +11,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    //◆ Every case moves time only by an explicit Advance, inside the store step it is meant for; the 10 s
-    //◆  waits bound the test's own rendezvous and never stand in for the product's cut.
+    //◇ Every case moves time only by an explicit Advance, inside the store step it is meant for; the 10 s
+    //◇  waits bound the test's own rendezvous and never stand in for the product's cut.
     public sealed class Leases_ExecutionWriteAuthorityUnitTest
     {
         private const string RootIdentity = @"C:\controlled\authority-root";
@@ -436,8 +436,6 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(TenureStanding.Ended, released.Standing);
             Assert.Equal(5, released.CurrentEpoch);
 
-            //◆ Once this process no longer holds the exclusion, CurrentEpoch is the durable epoch; an
-            //◆  unreadable record leaves the own epoch, and Ended still stands.
             _store.Durable("exec-1", 9, "f9");
             TenureAnswer advanced = ReadTenure(binding, 5);
             Assert.Equal(TenureStanding.Ended, advanced.Standing);
@@ -539,8 +537,6 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(AcquireStatus.Acquired, Acquire(Binding("com10.run_2-b"), "holder-a", GrantPurpose.Live).Status);
         }
 
-        //◆ ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: the
-        //◆  held grant keeps the acquiring spelling, and Root and ActivationId stay exact.
         [Fact]
         public void Acquire_SameHolderUnderAnAliasSpelling_AnswersExistingWithTheHeldGrant_AndTouchesNoStore()
         {
@@ -595,8 +591,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(AuthorityStanding.Valid, ReadAuthority(Binding("exec-1"), held).Standing);
         }
 
-        //◆ An abandonment release runs under its own live cut, not the caller's lapsed one, and without the
-        //◆  caller's cancellation; otherwise a real store would keep the handle.
+        //◇ An abandonment release runs under its own live cut, not the caller's lapsed one, and without the
+        //◇  caller's cancellation; otherwise a real store would keep the handle.
         private void AssertAbandonment(StoreCall call)
         {
             Assert.Equal(ControlledAuthorityStore.Release, call.Operation);

@@ -50,7 +50,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             try { return admission; }
             finally
             {
-                //◆ no native work was admitted: the tail is given back at once.
+                //◇ no native work was admitted: the tail is given back at once.
                 tail.Dispose();
             }
         }
@@ -125,7 +125,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
             finally
             {
-                //◆ every native call above has returned and every owned handle is closed.
+                //◇ every native call above has returned and every owned handle is closed.
                 tail.Dispose();
             }
         }

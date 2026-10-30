@@ -22,8 +22,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             catch { _entered.Dispose(); throw; }
         }
 
-        //◆ Only the first two calls are held. An erroneously admitted contender returns normally so its
-        //◆  product answer, not a setup timeout or thrown Signal, distinguishes the missing count gate.
+        //◇ Only the first two calls are held. An erroneously admitted contender returns normally so its
+        //◇  product answer, not a setup timeout or thrown Signal, distinguishes the missing count gate.
         internal void Enter()
         {
             if (Interlocked.Increment(ref _visits) > 2) return;

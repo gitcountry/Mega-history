@@ -117,8 +117,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.False(page.TraversalComplete);
         }
 
-        //◆ entry bytes that fail validation are damage too: torn bytes, or a valid entry of another root or
-        //◆  filed under another key.
         [Fact]
         public void EnumerateExecutions_DisclosesEntriesFailingValidation_AsDamagedKeys()
         {
@@ -161,8 +159,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.False(after.TraversalComplete);
         }
 
-        //◆ a listing stopped by its byte or item bound is an ordinary Page with a continuation; an absent
-        //◆  index is an empty complete traversal.
+        //◇ an absent index is an empty complete traversal.
         [Fact]
         public void EnumerateExecutions_AnswersPageWithContinuation_WhenListingStoppedAtBound()
         {
@@ -232,8 +229,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(ReadActivationStatus.Absent, _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "", Cut()), CancellationToken.None).Status);
         }
 
-        //◆ Changing is re-read only after one pause each time: settled reads answer, and when the pauses
-        //◆  carry the controlled clock past the cut the answer is Expired with no read after the lapse.
         [Fact]
         public void ReadActivation_PausesBetweenChangingReads_UntilSettledOrCut()
         {
@@ -254,8 +249,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(5, _pause.Pauses);
         }
 
-        //◆ MaxBytes below one maximal entry is refused before listing; exactly one maximal entry is a valid
-        //◆  budget.
         [Fact]
         public void EnumerateExecutions_RefusesBudgetBelowOneMaximalEntry_AndAcceptsExactlyOne()
         {
@@ -278,7 +271,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             return -1;
         }
 
-        //◆ the entry digest alone: same length, root, key and structure; one character of Run changed.
+        //◇ the entry digest alone: same length, root, key and structure; one character of Run changed.
         [Fact]
         public void EnumerateExecutions_DisclosesEntryWhoseRunCharacterChanged_AsDamaged()
         {
@@ -292,10 +285,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(new[] { "k1" }, page.DamagedKeys);
         }
 
-        //◆ ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: a
-        //◆  selector or continuation naming an execution under an alias spelling is the same selection, and an entry
-        //◆  stored with a capitalized id is filed under, and valid for, the lower spelling. The stored spelling is
-        //◆  returned unchanged.
         [Fact]
         public void EnumerateExecutions_SelectsAnExecutionByAnAliasSpelling_AndAcceptsTheContinuationOfAnAliasSelector()
         {

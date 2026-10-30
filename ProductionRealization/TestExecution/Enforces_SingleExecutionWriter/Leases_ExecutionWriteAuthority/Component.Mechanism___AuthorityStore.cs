@@ -14,9 +14,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
 {
     //◆ The exclusion belongs to the execution across activations. Epoch/fence changes are a separate
     //◆  persisted operation. Every answer, absence and local release included, is IAuthorityStore's obligation.
-    //◆ A lock path is a full path without a trailing separator, except a volume root, which keeps its
-    //◆  separator: on .NET Framework "D:" is drive-relative, so Path.Combine("D:", ...) would resolve under the
-    //◆  process's current directory on that drive.
+    //◆ A lock path is a full path without a trailing separator, except a volume root, which keeps its separator.
+    //◇ On .NET Framework "D:" is drive-relative, so Path.Combine("D:", ...) would resolve under the process's current
+    //◇  directory on that drive.
     //◆ The exclusion is one lock file in the execution's directory, opened for read with no sharing and
     //◆  never inheritable: Windows ends it when that handle closes or its process exits, and no child keeps it alive.
     //◆  Only a binding of this store's exact root identity, which must be a fully qualified existing directory, and a
@@ -158,8 +158,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Answer(cut, cancellation, established);
         }
 
-        //◆ No claim is needed: Replace only ever swaps whole files, so a read sees the previous or the new
-        //◆  record, never a mixture.
+        //◇ No claim is needed: Replace only ever swaps whole files, so a read sees the previous or the new
+        //◇  record, never a mixture.
         public EpochRead ReadEpoch(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             string name, directory;
@@ -426,8 +426,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Replacement.Unknown;
         }
 
-        //◆ FILE_RENAME_INFO for FileRenameInfoEx: flags, a null root directory, the name's byte length,
-        //◆  then the full target name; field offsets follow the process's pointer size.
+        //◇ FILE_RENAME_INFO for FileRenameInfoEx: flags, a null root directory, the name's byte length,
+        //◇  then the full target name; field offsets follow the process's pointer size.
         private static bool RenameOver(SafeFileHandle handle, string target, out int error)
         {
             bool wide = IntPtr.Size == 8;

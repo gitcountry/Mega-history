@@ -189,10 +189,10 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(EpochReadStatus.Found, _store.ReadEpoch(written, Cut(), CancellationToken.None).Status);
         }
 
-        //◆ Over an existing record a write checks on reads s + 1 to s + 3 (reading it), then s + 4 (stale
-        //◆  listing), s + 5 (creating the temporary), s + 6 (write), s + 7 (flush), s + 8 (rename), s + 9 (commit
-        //◆  flush). Stopped at or before the creation check no file appears in the directory; from the write check on
-        //◆  the temporary is created and removed again, which calibrates the observer.
+        //◇ Over an existing record a write checks on reads s + 1 to s + 3 (reading it), then s + 4 (stale
+        //◇  listing), s + 5 (creating the temporary), s + 6 (write), s + 7 (flush), s + 8 (rename), s + 9 (commit
+        //◇  flush). Stopped at or before the creation check no file appears in the directory; from the write check on
+        //◇  the temporary is created and removed again, which calibrates the observer.
         [Fact]
         public void WriteEpoch_StoppedBeforeTheRename_NeverChangesTheRecordAndLeavesNoFile()
         {
@@ -259,9 +259,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(EpochWriteStatus.Committed, _store.WriteEpoch(binding, 3, "fence-three", 2, Cut(), CancellationToken.None).Status);
         }
 
-        //◆ The stale temporary is a real one: a file named as the temporary a stopped write actually
-        //◆  created (seen by the observer), as an interrupted writer leaves it. With it present the write checks the
-        //◆  stale listing on read s + 4 and its deletion on s + 5.
+        //◇ The stale temporary is a real one: a file named as the temporary a stopped write actually
+        //◇  created (seen by the observer), as an interrupted writer leaves it. With it present the write checks the
+        //◇  stale listing on read s + 4 and its deletion on s + 5.
         [Fact]
         public void WriteEpoch_LapsedBeforeStaleRemoval_LeavesTheStaleTemporary_ThenAHealthyWriteRemovesIt()
         {
@@ -296,8 +296,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.False(File.Exists(stale));
         }
 
-        //◆ Over an existing record the read takes checks s + 1 to s + 3 and the classification reads
-        //◆  s + 4, so a Conflict found as the cut lapses answers elapsed-first.
+        //◇ Over an existing record the read takes checks s + 1 to s + 3 and the classification reads
+        //◇  s + 4, so a Conflict found as the cut lapses answers elapsed-first.
         [Fact]
         public void WriteEpoch_ConflictFoundAsTheCutLapses_AnswersElapsedFirst_ThenConflict()
         {
@@ -356,8 +356,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return Directory.GetFiles(Path.GetDirectoryName(lockFile)).Single(f => !string.Equals(f, lockFile, StringComparison.OrdinalIgnoreCase));
         }
 
-        //◆ Change notification is asynchronous, so a creation is awaited for at most 1 s in every phase;
-        //◆  the phases that do create one show that this window observes it.
+        //◇ Change notification is asynchronous, so a creation is awaited for at most 1 s in every phase;
+        //◇  the phases that do create one show that this window observes it.
         private static bool Observed(ConcurrentQueue<string> created)
         {
             var waited = System.Diagnostics.Stopwatch.StartNew();
@@ -376,8 +376,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return oplock;
         }
 
-        //◆ A call that must submit no open runs off the test thread: if it does submit one, the oplock
-        //◆  holds it, the bounded wait fails the case, and disposal closes the oplock so the call can end.
+        //◇ A call that must submit no open runs off the test thread: if it does submit one, the oplock
+        //◇  holds it, the bounded wait fails the case, and disposal closes the oplock so the call can end.
         private T Bounded<T>(Func<T> call, string what)
         {
             Task<T> task = Pending(call);

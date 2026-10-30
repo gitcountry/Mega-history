@@ -11,9 +11,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    //◆ every distinct field gets a value no other field shares, so a codec that drops, swaps or defaults a
-    //◆  field changes the flattened view. Text covers null versus empty, embedded NUL and unpaired surrogates; numbers
-    //◆  cover the 64-bit extremes and negative ticks.
+    //◇ every distinct field gets a value no other field shares, so a codec that drops, swaps or defaults a
+    //◇  field changes the flattened view. Text covers null versus empty, embedded NUL and unpaired surrogates; numbers
+    //◇  cover the 64-bit extremes and negative ticks.
     internal static class HistorySpecimen
     {
         internal const string HighSurrogateAlone = "a\uD800b";
@@ -47,11 +47,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         //◆  the closure.
         internal const long FullRevision = 8;
 
-        //◆ a record this writer can encode, each stage carrying only its own payload: a Completed command
-        //◆  keeps the rich result with its issuance, an Uncertain one keeps its own rich observations and no result,
-        //◆  and a sparse read-only Completed one keeps a result of null and missing values. The Completed command's
-        //◆  nonzero Uncertainty is codec field coverage only; the rules complete no command after an uncertainty, so
-        //◆  a Completed fact they produce has Uncertainty None.
+        //◆ a record this writer can encode, each stage carrying only its own payload: a Completed command keeps the
+        //◆  rich result with its issuance, an Uncertain one keeps its own rich observations and no result, and a sparse
+        //◆  read-only Completed one keeps a result of null and missing values.
+        //◇ The Completed command's nonzero Uncertainty is codec field coverage only; the rules complete no command
+        //◇  after an uncertainty, so a Completed fact they produce has Uncertainty None.
         internal static HistoryRecord Full(ExecutionBinding binding, long revision)
         {
             var completed = new CommandFact(RichAdmission(binding), CommandStage.Completed, RichIssuance(), RichResult(), UncertaintyKind.DeliveryUnconfirmed, null, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);

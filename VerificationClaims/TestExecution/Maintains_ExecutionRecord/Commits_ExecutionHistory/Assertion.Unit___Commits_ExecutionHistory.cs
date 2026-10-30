@@ -27,8 +27,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         private const long TestCommitBytes = 64 * 1024;
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
 
-        //◆ an independent literal ValueDigest vector of the six protocol strings pins ASCII execution
-        //◆  folding, exact kind/role, invariant PID and UTC birth. Neither finding time nor a job is an input.
+        //◇ an independent literal ValueDigest vector of the six protocol strings pins ASCII execution
+        //◇  folding, exact kind/role, invariant PID and UTC birth. Neither finding time nor a job is an input.
         [Fact]
         public void ProcessObservationIdentity_MatchesTheLiteralProtocolVector()
         {
@@ -194,8 +194,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(ReadExecutionStatus.Ready, Read(committer, 1, "").Status);
         }
 
-        //◆ PRODUCT invariant 7: a publication after the cut lapsed is reported Uncertain, never as success,
-        //◆  and the retry that reads it back answers Committed.
         [Fact]
         public void Freeze_AnswersUncertain_WhenPublishedAfterCutLapsed_ThenCommittedOnRetry()
         {
@@ -215,7 +213,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             });
         }
 
-        //◆ NotPublished answers from the cut: a stop after the lapse is Expired, otherwise Unavailable.
         [Fact]
         public void Freeze_AnswersFromTheCut_WhenStoreDidNotPublish()
         {
@@ -237,8 +234,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             });
         }
 
-        //◆ genesis retry: with only head(0) published, the freeze commits revision 1 at head(0); a writer
-        //◆  that presented no head would meet a Conflict and answer Uncertain.
+        //◇ genesis retry: with only head(0) published, the freeze commits revision 1 at head(0); a writer
+        //◇  that presented no head would meet a Conflict and answer Uncertain.
         [Fact]
         public void Freeze_CommitsRevisionOneAtHeadZero_WhenOnlyHeadZeroIsPublished()
         {
@@ -250,8 +247,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(ReadExecutionStatus.Ready, Read(committer, 1, "").Status);
         }
 
-        //◆ elapsed first at the actual end: a store call that stalled past the cut and then failed answers
-        //◆  Expired, never Unavailable.
         [Fact]
         public void Freeze_AnswersExpired_WhenTheStoreFailsAfterTheCutLapsed()
         {
@@ -290,8 +285,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(ReadExecutionStatus.Ready, Read(committer, 1, "").Status);
         }
 
-        //◆ the gate is held across the store call: a second freeze of one execution reads nothing until the
-        //◆  first returns, and answers Expired at its own cut; another execution is never behind that gate.
         [Fact]
         public void Freeze_WaitsBehindSameExecutionGate_AndExpiresAtItsCut_WhileOtherExecutionCommits()
         {
@@ -339,8 +332,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(0, _store.Commits);
         }
 
-        //◆ size admission comes before encoding: a delta over the admitted body bound is refused with
-        //◆  nothing submitted; one within it commits.
         [Fact]
         public void Freeze_RefusesDeltaOverTheAdmittedBound_BeforeAnythingIsSubmitted()
         {
@@ -352,8 +343,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
         }
 
-        //◆ the writer reuses its own fold only under the same grant at the same durable head; a new tenure
-        //◆  or a head changed behind it folds again, and a reader always traverses the durable region.
         [Fact]
         public void WriterMemory_IsScopedToGrantAndHead_AndNeverAnswersReaders()
         {
@@ -389,7 +378,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             {
                 _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
                 Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(binding, "meaning-a", 30), CancellationToken.None).Status);
-                //◆ A different grant may read the fact but cannot consume the original uncertain receipt.
+                //◇ A different grant may read the fact but cannot consume the original uncertain receipt.
                 Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(binding, "meaning-a", 30, epoch: 8), CancellationToken.None).Status);
             }
             HistoryHead thirdHead;
@@ -481,8 +470,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(ReadUnavailableReason.Storage, unavailable.Unavailable);
         }
 
-        //◆ a head whose committed region does not fold to exactly that head is Corrupt for readers and
-        //◆  writers alike, and nothing is written.
         [Fact]
         public void ReadAndFreeze_RefuseCorrupt_WhenCommittedRegionDoesNotMatchTheHead()
         {
@@ -495,10 +482,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(0, _store.Commits);
         }
 
-        //◆ unit simulation over the held store: a failed read-back is not a settlement. After
-        //◆  an unestablished freeze that did land, a retry whose head read fails answers Unavailable and must keep this
-        //◆  process's only own-settlement provenance, so the next healthy exact retry still settles it once
-        //◆  (Committed), then Existing, with no further commit.
+        //◇ unit simulation over the held store: a failed read-back is not a settlement. After
+        //◇  an unestablished freeze that did land, a retry whose head read fails answers Unavailable and must keep this
+        //◇  process's only own-settlement provenance, so the next healthy exact retry still settles it once
+        //◇  (Committed), then Existing, with no further commit.
         [Fact]
         public void Freeze_KeepsTheOwnSettlement_ThroughAFailedReadBack_AndSettlesOnceWhenHealthy()
         {
@@ -513,9 +500,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(1, _store.Commits);
         }
 
-        //◆ unit simulation, controlled delivery: the own settlement is decided at the retry's
-        //◆  original cut after its load. The cut lapsing while the head read is in progress answers Expired, never the
-        //◆  settled Committed, and keeps the provenance; the next healthy exact retry settles once.
+        //◇ unit simulation, controlled delivery: the own settlement is decided at the retry's
+        //◇  original cut after its load. The cut lapsing while the head read is in progress answers Expired, never the
+        //◇  settled Committed, and keeps the provenance; the next healthy exact retry settles once.
         [Fact]
         public void Freeze_DecidesTheOwnSettlementAtTheOriginalCut_WhenItLapsesDuringTheReadBack()
         {
@@ -529,8 +516,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(1, _store.Commits);
         }
 
-        //◆ withdrawal, unit simulation: the call withdrawn while its head read is in progress
-        //◆  answers Cancelled, never the settled Committed, and keeps the provenance for the next healthy exact retry.
+        //◇ withdrawal, unit simulation: the call withdrawn while its head read is in progress
+        //◇  answers Cancelled, never the settled Committed, and keeps the provenance for the next healthy exact retry.
         [Fact]
         public void Freeze_DecidesTheOwnSettlementWithTheOriginalCancellation_WhenWithdrawnDuringTheReadBack()
         {
@@ -547,9 +534,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(1, _store.Commits);
         }
 
-        //◆ ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: reads
-        //◆  and retries under an alias spelling find the committed fact and add none, from a fresh committer too; the
-        //◆  activation id stays exact.
         [Fact]
         public void ReadAndFreeze_UnderAnAliasSpelling_FindTheCommittedActivation_AndWriteNoSecondFact()
         {
@@ -571,10 +555,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(1, _store.Commits);
         }
 
-        //◆ the alias spelling shares the execution's gate. The second freeze is proved parked in the gate's
-        //◆  wait loop before the clock moves: it keeps re-reading the polling clock while it neither completes nor
-        //◆  reads the head, so a late-scheduled task, or one behind its own gate, cannot pass for a gate wait. Only
-        //◆  then does the cut lapse, and it answers Expired without having read anything.
+        //◇ the alias spelling shares the execution's gate. The second freeze is proved parked in the gate's
+        //◇  wait loop before the clock moves: it keeps re-reading the polling clock while it neither completes nor
+        //◇  reads the head, so a late-scheduled task, or one behind its own gate, cannot pass for a gate wait. Only
+        //◇  then does the cut lapse, and it answers Expired without having read anything.
         [Fact]
         public void Freeze_UnderAnAliasSpelling_WaitsBehindTheSameExecutionGate()
         {
@@ -604,10 +588,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(ActivationCommitStatus.Committed, first.Result.Status);
         }
 
-        //◆ the representative failed-arrangement control: an arrangement that fails after its commit is
-        //◆  held, while an independent execution still commits, is released and drained, so its task completes and the
-        //◆  injected failure is the one reported; an unfinished or faulted task is reported beside it, and with a clean
-        //◆  body it fails the case.
+        //◇ the representative failed-arrangement control: an arrangement that fails after its commit is
+        //◇  held, while an independent execution still commits, is released and drained, so its task completes and the
+        //◇  injected failure is the one reported; an unfinished or faulted task is reported beside it, and with a clean
+        //◇  body it fails the case.
         [Fact]
         public void HeldArrangement_ReleasesAndDrainsOnAFailedExit_KeepsThePrimaryFailure_AndReportsIncompleteCleanup()
         {
@@ -645,8 +629,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Contains("did not complete", unfinished.Message);
         }
 
-        //◆ the writer's unsettled commit is one slot per execution: an Uncertain freeze retried under an
-        //◆  alias spelling settles that commit (Committed, one store commit), not a second one.
         [Fact]
         public void Freeze_UnderAnAliasSpelling_SettlesTheUnsettledCommitOfTheSameExecution()
         {
@@ -658,8 +640,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(1, _store.Commits);
         }
 
-        //◆ the writer's own head memory is one entry per execution: after a commit, an alias spelling of
-        //◆  the same execution answers from that memory and reads no chunk.
         [Fact]
         public void Freeze_UnderAnAliasSpelling_UsesTheWritersHeadMemory_AndTraversesNoChunk()
         {
@@ -671,8 +651,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(traversals, _store.ChunkReads);
         }
 
-        //◆ a grant whose activation id differs from the binding's only in case is another activation's
-        //◆  grant: StaleAuthority, nothing committed.
         [Fact]
         public void Freeze_AnswersStaleAuthority_ForAGrantWhoseActivationIdDiffersOnlyInCase()
         {
@@ -683,9 +661,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(0, _store.Commits);
         }
 
-        //◆ CommandOutcome is the committed fact projected: the stored Reference (same object, nothing
-        //◆  rebuilt) and Uncertainty unchanged; EndedSession is the exact session of a Completed Succeeded EndSession
-        //◆  whose answer named one, never for another intent, a failed or unobservable end, or one still unfinished.
         [Fact]
         public void Outcomes_CarryEndedSessionOnlyForASucceededCompletedEndSession()
         {
@@ -716,9 +691,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(UncertaintyKind.ProviderLost, outcomes[7].Uncertainty);
         }
 
-        //◆ CommandOutcome.ResultKind is the stored result's kind and absent without one. An Admitted,
-        //◆  Issued or Uncertain line projects null, never an invented Succeeded; each Completed kind keeps its own;
-        //◆  Stage and Uncertainty stay the stored ones.
         [Fact]
         public void Outcomes_CarryTheStoredResultKind_AndNoneForALineWithoutAResult()
         {

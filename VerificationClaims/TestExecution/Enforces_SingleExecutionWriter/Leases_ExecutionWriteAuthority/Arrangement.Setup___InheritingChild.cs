@@ -9,10 +9,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    //◆ The Controls_TestProcesses launcher passes an explicit handle list, which would hide inheritance;
-    //◆  this launch passes bInheritHandles with no list, so the child receives every inheritable handle. The child is
-    //◆  created suspended and assigned to this setup's Job before it runs any code. The control file is opened with
-    //◆  no sharing and an inheritable handle: while any copy of that handle is open, the file cannot be opened.
+    //◇ The Controls_TestProcesses launcher passes an explicit handle list, which would hide inheritance;
+    //◇  this launch passes bInheritHandles with no list, so the child receives every inheritable handle. The child is
+    //◇  created suspended and assigned to this setup's Job before it runs any code. The control file is opened with
+    //◇  no sharing and an inheritable handle: while any copy of that handle is open, the file cannot be opened.
     internal sealed class InheritingChildSetup : IDisposable
     {
         private const uint GenericRead = 0x80000000;

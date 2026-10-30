@@ -147,7 +147,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             CatalogStore store = NewStore();
             bool[] entryWrittenBeforeRelease = new bool[1];
             _tail.OnDispose = () => entryWrittenBeforeRelease[0] = _root.Files().Any(f => f.EndsWith("\\0key.entry", StringComparison.Ordinal));
-            //◆ ordinal order: '0' < '_' < 'a' by code unit; culture order would put '_' first.
+            //◇ ordinal order: '0' < '_' < 'a' by code unit; culture order would put '_' first.
             foreach (string key in new[] { "b-key", "_key", "a-key", "0key" }) Assert.Equal(CatalogWriteStatus.Committed, Append(store, Item(key, "run-" + key)));
             CatalogRead read = List(NewStore(), null, 10, 1 << 20);
             Assert.Equal(CatalogListingStatus.Listed, read.Status);
@@ -177,8 +177,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Single(_root.Files());
         }
 
-        //◆ item and byte bounds stop a listing early, ReachedEnd false, never reading more than maxBytes
-        //◆  of entry bytes; afterKey resumes strictly after the last key.
         [Fact]
         public void Read_StopsAtItemAndByteBounds_AndResumesAfterKey()
         {
@@ -199,8 +197,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.False(below.ReachedEnd);
         }
 
-        //◆ a key whose file cannot be read or exceeds the entry bound is reported with that outcome and no
-        //◆  bytes; the listing continues past it and nothing is repaired.
         [Fact]
         public void Read_ReportsUnreadableAndOversizeKeys_AndContinues()
         {
@@ -227,8 +223,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Empty(_root.Files());
         }
 
-        //◆ absence is never inferred from an error: a root that does not exist, or a drive that is not
-        //◆  mapped, answers Unavailable on read and on append, and append never creates the missing root.
         [Fact]
         public void ReadAndAppend_AnswerUnavailable_WhenRootIsMissingOrUnreachable()
         {
@@ -249,8 +243,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.NotNull(unmapped);
         }
 
-        //◆ a damaged existing entry is neither conflicting reuse nor repaired: appending the equal item
-        //◆  answers Unavailable and the file keeps its damaged bytes.
         [Fact]
         public void Append_AnswersUnavailable_AndKeepsBytes_WhenExistingEntryIsCorrupt()
         {
@@ -268,7 +260,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Empty(File.ReadAllBytes(file));
         }
 
-        //◆ every field round-trips exactly: null references, and null versus empty text in each.
         [Fact]
         public void Append_ThenRead_KeepsEveryEntryFieldExactly_IncludingNullVersusEmpty()
         {
@@ -314,9 +305,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Empty(_root.Files());
         }
 
-        //◆ only the canonical execution id is a key: the authority's grammar; a capitalized spelling is the
-        //◆  same key, folded (see the capitalized-id Fact). Anything else is refused before admission, and a
-        //◆  96-character canonical key is accepted.
+        //◇ only the canonical execution id is a key: the authority's grammar; a capitalized spelling is the
+        //◇  same key, folded (see the capitalized-id Fact). Anything else is refused before admission, and a
+        //◇  96-character canonical key is accepted.
         [Fact]
         public void Append_RefusesNonCanonicalKeys_BeforeAdmission_AndAcceptsCanonicalAtLengthBound()
         {
@@ -329,9 +320,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(CatalogWriteStatus.Committed, Append(store, Item("com10", "run")));
         }
 
-        //◆ the catalog never enumerates the root's execution directories: one holding only authority files
-        //◆  is ignored, and an execution whose canonical id is "catalog" keeps its directory apart from the catalog's
-        //◆  own entries.
+        //◇ the catalog never enumerates the root's execution directories: one holding only authority files
+        //◇  is ignored, and an execution whose canonical id is "catalog" keeps its directory apart from the catalog's
+        //◇  own entries.
         [Fact]
         public void Read_ListsOnlyCatalogEntries_EvenBesideAnExecutionDirectoryNamedCatalog()
         {
@@ -362,9 +353,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Empty(_root.Files());
         }
 
-        //◆ ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: one
-        //◆  entry file named by the lower spelling, the stored entry keeps the committed spelling, and an alias append
-        //◆  reads the stored entry and writes no second fact. The activation id stays exact.
         [Fact]
         public void Append_UnderAnAliasSpelling_ReadsTheStoredEntry_AndWritesNoSecondFact()
         {
@@ -420,8 +408,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(before, File.ReadAllBytes(_root.Files().Single()));
         }
 
-        //◆ the fold's edge letters: 'A' and 'Z' are folded, so the spellings of one id are one entry; an
-        //◆  alias append of the same fact never writes a second file.
+        //◇ the fold's edge letters: 'A' and 'Z' are folded, so the spellings of one id are one entry; an
+        //◇  alias append of the same fact never writes a second file.
         [Fact]
         public void Append_FoldsTheEdgeLettersAAndZ_ToOneEntryPerExecution()
         {
@@ -435,8 +423,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(2, _root.Files().Length);
         }
 
-        //◆ only the ExecutionId ignores case: under an alias spelling the Run, Test and Attempt references
-        //◆  and the activation id stay exact, so a case difference in any of them is a Conflict, never the same fact.
         [Fact]
         public void Append_UnderAnAliasSpelling_KeepsReferencesAndActivationCaseExact()
         {
@@ -450,8 +436,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Single(_root.Files());
         }
 
-        //◆ a grant naming another activation id that differs only in case is not the item's grant: nothing
-        //◆  is admitted and nothing is written; the same activation under an alias execution spelling is.
         [Fact]
         public void Append_RefusesAGrantWhoseActivationIdDiffersOnlyInCase_AndAdmitsTheAliasExecutionSpelling()
         {

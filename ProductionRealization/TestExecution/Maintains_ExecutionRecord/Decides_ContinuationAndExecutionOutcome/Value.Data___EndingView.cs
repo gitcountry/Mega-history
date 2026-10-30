@@ -47,7 +47,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
     }
 
     //◆ one committed command as the outcome rules see it, projected only from the committed CommandFact
-    //◆  (HistoryRevision.Outcomes): its exact CommandReference (execution id, admission id and sequence as stored,
+    //◆  (HistoryRevision.Outcome): its exact CommandReference (execution id, admission id and sequence as stored,
     //◆  never rebuilt from a naming convention; Sequence is derived from it), classification, stage, result kind,
     //◆  soft-failure count, stored UncertaintyKind, and EndedSession. Nothing is stored here and no identity is
     //◆  duplicated. The constructor takes every fact explicitly (EndedSession null and Uncertainty None for a line

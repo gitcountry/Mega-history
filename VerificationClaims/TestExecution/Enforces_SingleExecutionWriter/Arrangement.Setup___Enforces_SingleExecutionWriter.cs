@@ -11,8 +11,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter
 {
     //◆ Each Compose is a separate box composition with its own authority and store over the same root, as
     //◆  a second process would be; only the operating system's exclusion and the durable epoch connect them.
-    //◆ The isolated root is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\; the acceptance
-    //◆  route hashes everything under it before and after the run, so a root left behind also fails the run.
+    //◇ The isolated root is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\; the acceptance
+    //◇  route hashes everything under it before and after the run, so a root left behind also fails the run.
     internal sealed class EnforcesSingleExecutionWriterSetup : IDisposable
     {
         private const string Prefix = "writer-";

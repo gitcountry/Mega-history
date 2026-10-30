@@ -11,8 +11,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
     //◆  The wait is the clock's own Delay, cancelled with the caller's token; it holds no timer after it returns.
     internal sealed class ChangingPause : IChangingPause
     {
-        //◆ short enough that a reader sees a finished write promptly, long enough that a stalled native
-        //◆  write (A32) costs at most one wake per interval instead of a spinning core.
+        //◇ short enough that a reader sees a finished write promptly, long enough that a stalled native
+        //◇  write (A32) costs at most one wake per interval instead of a spinning core.
         private static readonly TimeSpan PauseInterval = TimeSpan.FromMilliseconds(20);
         private readonly TimeProvider _time;
 

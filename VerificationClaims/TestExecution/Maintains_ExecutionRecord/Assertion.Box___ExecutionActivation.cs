@@ -20,8 +20,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             return offer.Invocations.EnumerateExecutions(new EnumerateRequest(_setup.Root, null, 20, 1 << 20, null, _setup.Cut()), CancellationToken.None);
         }
 
-        //◆ REQ-001/033: Accepted only with frozen, discoverable history; an activation whose writes are not
-        //◆  admitted is acknowledged as nothing and leaves nothing discoverable.
         [Fact]
         public void Activate_AcknowledgesOnlyDurablyDiscoverableExecution()
         {
@@ -61,8 +59,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal("attempt-1", page.Items.Single().ExternalReferences.Attempt);
         }
 
-        //◆ reopened by identity: the same binding, the frozen activation authenticated by its digest, a
-        //◆  foreign digest refused, and an exact retry under the original tenure answered Existing by the fresh box.
         [Fact]
         public void ReadActivation_AnswersFound_WhenAcceptedExecutionReopenedByIdentity()
         {

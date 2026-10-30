@@ -49,9 +49,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return Join(Log, suffix);
         }
 
-        //◆ A validly hashed/chained final empty revision whose sole corruption is an invalid closure
-        //◆  presence byte or an extra body byte. Private layout belongs to this own-unit negative fixture: payload
-        //◆  length at 28, payload SHA256 in the final 32 header bytes. These are not public producer values.
+        //◆ A validly hashed/chained final empty revision whose sole corruption is an invalid closure presence byte or
+        //◆  an extra body byte.
+        //◇ Private layout belongs to this own-unit negative fixture: payload length at 28, payload SHA256 in the final
+        //◇  32 header bytes. These are not public producer values.
         internal byte[] MalformedSuffix(bool trailing, out HistoryHead head)
         {
             byte[] suffix = HistoryFormat.EncodeRevision(Binding, Head.Revision + 1,

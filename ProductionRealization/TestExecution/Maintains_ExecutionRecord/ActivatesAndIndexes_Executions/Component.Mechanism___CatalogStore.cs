@@ -43,10 +43,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         //◆ retain only the K+1 smallest eligible keys, K=min(requested items, configured owner window).
         //◆  Finish the name scan before reporting its ordinal window; the extra key prevents a false ReachedEnd.
         //◆  This bounds retained names, not total directory membership or the time a complete name scan needs.
-        //◆ K includes the original-user-path Current strings under the qualified Windows basename260
-        //◆  representation, never a 260-character full path. BCL-private normalized/expanded managed paths,
-        //◆  StringBuffer native storage and shared caches are explicit platform/process premises outside K;
-        //◆  the admitted owned graph is not a CLR/OS heap certificate.
+        //◆ K includes the original-user-path Current strings under the qualified Windows basename260 representation,
+        //◆  never a 260-character full path.
+        //◆ BCL-private normalized/expanded managed paths, StringBuffer native storage and shared caches are explicit
+        //◆  platform/process premises outside K; the admitted owned graph is not a CLR/OS heap certificate.
         public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, long maxOwnedBytes, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = End(cut, cancellation);
@@ -137,7 +137,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             }
             finally
             {
-                //◆ AppendFile returns only after its native calls returned.
+                //◇ AppendFile returns only after its native calls returned.
                 tail.Dispose();
             }
         }

@@ -11,8 +11,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 {
     public sealed class HistorySelectionUnitTest
     {
-        //◆ Established against the original full Fold: sparse sequences, lowered high water, replacement of
-        //◆  a Completed command by Uncertain, and repeated lifecycle identities.
+        //◇ Established against the original full Fold: sparse sequences, lowered high water, replacement of
+        //◇  a Completed command by Uncertain, and repeated lifecycle identities.
         [Fact]
         public void OriginalFold_RetainsLatestCommandAndEveryRepeatedFact()
         {
@@ -124,7 +124,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             {
                 HistoryHead head;
                 byte[] log = sample.MalformedSuffix(trailing, out head);
-                //◆ The chunk chain is valid; the body's invalid presence/trailing byte fails.
+                //◇ The chunk chain is valid; the body's invalid presence/trailing byte fails.
                 Assert.NotNull(head.TailDigest);
                 Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, log, sample.Binding).Status);
                 foreach (HistorySelection selection in Selections()) AssertFailure(log, sample.Binding, head, selection, HistoryFrameStatus.Corrupt);
@@ -219,9 +219,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
                 new HistorySelection(HistorySelectionKind.FactIdentity, 0, "repeat") };
         }
 
-        //◆ The admitted codec can store a first command without Admission or Reference. The original
-        //◆  full Fold retains that value. Its later array replacement still assumes keys; HistoryFormat.Select does not
-        //◆  repair that old limitation or turn a missing key into a fabricated sequence/Corrupt/established absence.
+        //◇ The admitted codec can store a first command without Admission or Reference. The original
+        //◇  full Fold retains that value. Its later array replacement still assumes keys; HistoryFormat.Select does not
+        //◇  repair that old limitation or turn a missing key into a fabricated sequence/Corrupt/established absence.
         [Fact]
         public void Select_KeylessCommandKeepsHeaderValidWithoutInventingAnExactAbsence()
         {

@@ -147,8 +147,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             }
         }
 
-        //◆ one settled revision survives reconstruction; pins the record cannot satisfy answer
-        //◆  Unavailable(ExpectedRecordMissing), never an invented or older record; an unknown binding is Absent.
         [Fact]
         public void ReadExecution_ReturnsSettledRevision_AfterReconstruction_AndHonoursPins()
         {
@@ -169,12 +167,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(ReadExecutionStatus.ExecutionAbsent, _setup.Read(fresh, offer.Activation.BindInvocation("inv-2"), ExecutionReadSelection.ForSummary()).Status);
         }
 
-        //◆ a stored record keeps its producing clock coordinates in another process: a child process reads
-        //◆  the activation's deadline (tick and domain) and two commands' Started observations exactly as written, each
-        //◆  in its original domain (literal fixture domains). Two Started observations of different domains with
-        //◆  overlapping UTC are Unordered by time (the same coordinates in one domain order by ticks), and the record
-        //◆  still orders them by sequence. Representative of stored observations only; frame and video selection is not
-        //◆  exercised here.
+        //◇ a stored record keeps its producing clock coordinates in another process: a child process reads the
+        //◇  activation's deadline (tick and domain) and two commands' Started observations exactly as written, each in
+        //◇  its original domain (literal fixture domains). Two Started observations of different domains with
+        //◇  overlapping UTC are Unordered by time (the same coordinates in one domain order by ticks), and the record
+        //◇  still orders them by sequence.
+        //◆ Representative of stored observations only; frame and video selection is not exercised here.
         [Fact]
         public void ReadExecution_InAnotherProcess_KeepsTheStoredClockCoordinates_AndTheirOriginalDomains()
         {

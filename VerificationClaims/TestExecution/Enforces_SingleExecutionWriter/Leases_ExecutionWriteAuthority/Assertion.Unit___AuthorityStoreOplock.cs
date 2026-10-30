@@ -17,9 +17,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 {
     //◆ Discover the one fixture-owned file through the actual store; no private lock filename or encoded
     //◆  layout is asserted.
-    //◆ A stalled call is established positively: the oplock's break notification shows its open arrived,
-    //◆  and the call has not returned when the other call's answer is read. Disposal closes every oplock first, so a
-    //◆  stalled call always ends before holds are released and roots removed.
+    //◇ A stalled call is established positively: the oplock's break notification shows its open arrived,
+    //◇  and the call has not returned when the other call's answer is read. Disposal closes every oplock first, so a
+    //◇  stalled call always ends before holds are released and roots removed.
     public sealed class AuthorityStoreOplockUnitTest : IDisposable
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
@@ -97,12 +97,12 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(ExclusionStatus.Held, Take(Store(), held));
         }
 
-        //◆ A real native sharing denial reached after the original cut lapsed (a controlled late-denial
-        //◆  schedule): another store really holds the file; the contender's controlled clock advances 5 s on every
-        //◆  read, so against a 20 s cut stamped at 0 the root query (5), directory (10) and open (15) checks admit the
-        //◆  open, and the final classification reads 20. Elapsed-first: Expired, never Busy. The twin on a free file
-        //◆  opens at 15, finds the cut lapsed at its admission check (20) and closes the late handle again: Expired,
-        //◆  and nothing stays held.
+        //◇ A real native sharing denial reached after the original cut lapsed (a controlled late-denial
+        //◇  schedule): another store really holds the file; the contender's controlled clock advances 5 s on every
+        //◇  read, so against a 20 s cut stamped at 0 the root query (5), directory (10) and open (15) checks admit the
+        //◇  open, and the final classification reads 20. Elapsed-first: Expired, never Busy. The twin on a free file
+        //◇  opens at 15, finds the cut lapsed at its admission check (20) and closes the late handle again: Expired,
+        //◇  and nothing stays held.
         [Fact]
         public void Take_LateNativeSharingDenial_AnswersExpired_NotBusy()
         {
@@ -126,9 +126,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(ExclusionStatus.Held, Take(Store(), binding));
         }
 
-        //◆ WriteAuthority over the real store on controlled time: a real oplock holds the native epoch read
-        //◆  open while the cut lapses; the late read answers Expired, the attempt abandons its lock, and another store
-        //◆  then takes that lock.
+        //◇ WriteAuthority over the real store on controlled time: a real oplock holds the native epoch read
+        //◇  open while the cut lapses; the late read answers Expired, the attempt abandons its lock, and another store
+        //◇  then takes that lock.
         [Fact]
         public void Acquire_EpochReadStalledPastTheCut_AbandonsItsLock_SoAnotherStoreTakesIt()
         {

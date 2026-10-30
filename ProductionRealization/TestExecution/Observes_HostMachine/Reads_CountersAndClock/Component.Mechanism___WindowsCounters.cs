@@ -22,7 +22,7 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private const uint Synchronize = 0x00100000;
         private const uint WaitObject0 = 0;
         private const uint WaitTimeout = 0x102;
-        //◆ ERROR_INVALID_PARAMETER: the one refusal that means no process has the requested pid.
+        //◇ ERROR_INVALID_PARAMETER: the one refusal that means no process has the requested pid.
         private const int ErrorInvalidParameter = 87;
         private const long FileTimeEpochTicks = 504911232000000000L;
         private const string DomainPrefix = "mega-clock-";
@@ -66,9 +66,9 @@ namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             return new CounterSnapshot(cpuReadable, new TimeSpan(idle), new TimeSpan(kernel + user), memoryReadable, inUse, available, diskReadable, freeDisk, ReadClock());
         }
 
-        //◆ GetSystemTimes covers every logical processor only when the host has one active processor
-        //◆  group; with more it covers the calling thread's primary group alone, and 0 is a failed group read. Only
-        //◆  one group makes its processor times the whole machine's.
+        //◇ GetSystemTimes covers every logical processor only when the host has one active processor
+        //◇  group; with more it covers the calling thread's primary group alone, and 0 is a failed group read. Only
+        //◇  one group makes its processor times the whole machine's.
         internal static bool CoversTheWholeMachine(ushort activeProcessorGroups) { return activeProcessorGroups == 1; }
 
         public ImmutableArray<ProcessCounter> ReadProcesses(ImmutableArray<ProcessRef> processes, MonotonicCut cut, CancellationToken cancellation)

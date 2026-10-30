@@ -77,8 +77,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return AwaitFile(ExitOrder(control)) ? Released : Abandoned;
         }
 
-        //◆ xUnit supplies this assembly's generated config in its own AppDomain. Use that bound output, not
-        //◆  a shadow-copy image.
+        //◇ xUnit supplies this assembly's generated config in its own AppDomain. Use that bound output, not
+        //◇  a shadow-copy image.
         internal static string BoundEntry()
         {
             string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;
@@ -204,8 +204,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         private int _pid;
         private long _created;
 
-        //◆ Use the original bound test output. WinExe gives this file-only child no console-helper
-        //◆  lifetime.
+        //◇ Use the original bound test output. WinExe gives this file-only child no console-helper
+        //◇  lifetime.
         internal AuthorityChildRunSetup(string root, string execution, string control, bool advance = false)
         {
             string entry = AuthorityStoreChildSetup.BoundEntry();
@@ -284,8 +284,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             finally { CloseHandle(process); }
         }
 
-        //◆ JobLaunch keeps the child's output files open for writing until it returns, so they are read
-        //◆  with shared access.
+        //◇ JobLaunch keeps the child's output files open for writing until it returns, so they are read
+        //◇  with shared access.
         internal string Diagnostics()
         {
             return "ready=" + Shared(AuthorityStoreChildSetup.ReadyFile(_control)) + " stderr=" + Shared(Path.Combine(_control, "child.stderr.txt")) + " result=" + (_result == null ? "pending" : _result.Describe());
