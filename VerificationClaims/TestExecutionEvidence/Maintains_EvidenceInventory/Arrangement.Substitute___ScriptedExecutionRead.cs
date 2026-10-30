@@ -19,6 +19,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         private readonly TimeProvider _time;
         private readonly Dictionary<string, Held> _held = new Dictionary<string, Held>(StringComparer.Ordinal);
         private int _reads;
+        private int _releases;
 
         internal ScriptedExecutionRead(ExecutionBinding binding, FrozenPolicyResolution policy, TimeProvider time)
         { _binding = binding; Policy = policy; _time = time; }
@@ -34,6 +35,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal ExecutionBinding ActivationBinding { get; set; }
         internal ReadExecutionStatus Status { get; set; } = ReadExecutionStatus.Ready;
         internal int Reads { get { return Volatile.Read(ref _reads); } }
+        internal int Releases { get { return Volatile.Read(ref _releases); } }
         // [Constraint] runs after the answer is formed and before it returns: logical time moved here lapses a cut
         //   exactly after the read.
         internal Action AfterRead { get; set; }
@@ -90,7 +92,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
                         new CommandReadPage(ImmutableArray.Create(found), ExecutionPageEnd.Complete, null)));
                 }
                 int count = selected.IsDefault ? 0 : Math.Min(held.Page.MaxItems, selected.Length - held.Next);
-                var rows = selected.IsDefault ? default(ImmutableArray<CommandFact>) : selected.Slice(held.Next, count);
+                var rows = selected.IsDefault ? default(ImmutableArray<CommandFact>) : PageRows(selected, held.Next, count);
                 held.Next += count;
                 ExecutionReadCursor next = Continue(held, !selected.IsDefault && held.Next < selected.Length);
                 return new ReadExecutionResult(new ExecutionReadPage(held.Pin, held.Selection,
@@ -100,13 +102,20 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             {
                 if (held.Selection.LifecycleFilter != null) throw new InvalidOperationException("filtered lifecycle source was not arranged");
                 int count = held.Events.IsDefault ? 0 : Math.Min(held.Page.MaxItems, held.Events.Length - held.Next);
-                var rows = held.Events.IsDefault ? default(ImmutableArray<LifecycleFact>) : held.Events.Slice(held.Next, count);
+                var rows = held.Events.IsDefault ? default(ImmutableArray<LifecycleFact>) : PageRows(held.Events, held.Next, count);
                 held.Next += count;
                 ExecutionReadCursor next = Continue(held, !held.Events.IsDefault && held.Next < held.Events.Length);
                 return new ReadExecutionResult(new ExecutionReadPage(held.Pin, held.Selection,
                     new LifecycleReadPage(rows, next == null ? ExecutionPageEnd.Complete : ExecutionPageEnd.More, next)));
             }
             throw new InvalidOperationException("unarranged ER selection: " + held.Selection.Kind);
+        }
+
+        private static ImmutableArray<T> PageRows<T>(ImmutableArray<T> source, int from, int count)
+        {
+            var page = ImmutableArray.CreateBuilder<T>(count);
+            for (int i = 0; i < count; i++) page.Add(source[from + i]);
+            return page.ToImmutable();
         }
 
         private Held Capture(ExecutionReadSelection selection, ExecutionReadPageBudget page)
@@ -152,7 +161,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         }
 
         public void ReleaseRead(ExecutionReadCursor cursor)
-        { if (cursor != null && cursor.Token != null) _held.Remove(cursor.Token); }
+        {
+            Interlocked.Increment(ref _releases);
+            if (cursor != null && cursor.Token != null) _held.Remove(cursor.Token);
+        }
 
         private static ReadExecutionResult Failure(ReadExecutionStatus status, RefusalExplanation refusal = RefusalExplanation.None)
         { return new ReadExecutionResult(status, ReadUnavailableReason.None, refusal); }
