@@ -77,6 +77,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal const string ReviewFinalWaitBytesSetting = "MEGA_REVIEW_FINAL_WAIT_BYTES";
         internal const string OutputSegmentCharactersSetting = "MEGA_REVIEW_OUTPUT_SEGMENT_CHARACTERS";
         internal const string OutputCopyBufferBytesSetting = "MEGA_REVIEW_OUTPUT_COPY_BUFFER_BYTES";
+        internal const string OutputTransientBytesSetting = "MEGA_REVIEW_OUTPUT_TRANSIENT_BYTES";
 
         internal RuntimeDeployment(string dataRoot, string publicationRoot, string runtimeExecutable,
             string browserExecutable, int viewportWidth, int viewportHeight, string evidenceSettings,
@@ -123,10 +124,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     internal sealed class WorkerLingerSelection
     {
         internal const long OperationalDefaultMilliseconds = 60000;
-        internal WorkerLingerSelection(TimeSpan bound, WorkerLingerOrigin origin, string reason)
-        { Bound = bound; Origin = origin; Reason = reason; }
+        internal WorkerLingerSelection(TimeSpan bound, WorkerLingerOrigin origin, string reason, int unconfirmedReleases)
+        { Bound = bound; Origin = origin; Reason = reason; UnconfirmedReleases = unconfirmedReleases; }
         internal TimeSpan Bound { get; }
         internal WorkerLingerOrigin Origin { get; }
         internal string Reason { get; }
+        internal int UnconfirmedReleases { get; }
     }
 }

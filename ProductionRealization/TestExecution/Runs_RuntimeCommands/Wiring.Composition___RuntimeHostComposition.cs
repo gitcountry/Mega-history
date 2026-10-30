@@ -189,15 +189,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new SharedWorkerOffer(root.Obligations.Dispatch, root.Processes, root.Video.Retirement, root.Qualification.Retirement, root.ExecutionRead);
         }
 
-        // [Constraint] Only the cross-owner incoming graph relation belongs here. Positivity, total capacities,
-        //   scratch/stage floors and checked arithmetic stay with their existing owners, not a second validator.
-        internal static string ResourceProfileRefusal(RuntimeResourceProfile resources)
-        {
-            return resources.Execution.MaxRetainedBytesPerScan > resources.Inventory.MaxDecodedRowBytes
-                ? RuntimeDeployment.InventoryDecodedRowBytesSetting + " must cover " + RuntimeDeployment.ExecutionRetainedBytesPerScanSetting
-                : null;
-        }
-
         internal static RecordOptions CreateRecordOptions(RuntimeDeployment deployment, StorageRoot root, string videoScratchRoot, TimeProvider time)
         {
             RuntimeResourceProfile resources = deployment.Resources;
@@ -208,7 +199,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 new EvidenceBytesOptions(videoScratchRoot, time),
                 new EvidenceInventoryOptions(root, time, resources.Inventory),
                 new SealedReviewBundlesOptions(deployment.PublicationRoot, time, resources.Publication,
-                    resources.InventoryPages, resources.InventoryWork, resources.Inventory.MaxStateBytesPerRead,
+                    resources.InventoryPages, resources.InventoryWork, resources.InventoryTransferBytes,
                     resources.MaxActivePublications, resources.MaxPublicationResidentBytes,
                     resources.MaxTotalPublicationResidentBytes, resources.MaxTimelineRunRows));
         }
@@ -234,14 +225,17 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   Remaining all-selector/carrier and receiving adequacy is a proof obligation, not an invented byte default.
         internal static ReadEntryOptions CreateReadOptions(RecordOptions records, RuntimeResourceProfile resources, TimeProvider time)
         {
-            var review = new ReviewReadsBoxOptions(resources.Execution.MaxRetainedBytesPerScan,
-                resources.Inventory.MaxStateBytesPerRead, resources.Publication.MaxStateBytesPerRead,
-                resources.Execution.MaxRetainedBytesPerScan, resources.ReviewMaxPageItems,
+            var review = new ReviewReadsBoxOptions(resources.HistoryTransferBytes,
+                resources.InventoryTransferBytes, resources.PublicationTransferBytes,
+                resources.HistoryTransferBytes, resources.ReviewMaxPageItems,
                 resources.ReviewMaxPagePayloadBytes, resources.ReviewSourceQuantumBytes, resources.ReviewSourceQuantumRevisions,
                 resources.ReviewMaxConcurrentPerUnit, resources.ReviewReadinessBytes, resources.ReviewLocateBytes,
                 resources.ReviewSliceBytes, resources.ReviewFinalWaitBytes);
             return new ReadEntryOptions(records, time, review);
         }
+
+        internal static IWorkerLingerSelection CreateWorkerLingerSelection(IExecutionRead execution, TimeProvider time)
+        { return new WorkerLingerSelectionProtocol(execution, time); }
 
         public static OfflineReviewOffer CreateOfflineReview(ReadEntryOptions options)
         {
@@ -253,7 +247,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //   before exit, including after a rendering or output failure.
         internal static IReviewOutput CreateReviewOutput(bool json, RuntimeResourceProfile resources)
         {
-            return new ReviewOutput(json, resources.OutputSegmentCharacters, resources.OutputCopyBufferBytes);
+            return new ReviewOutput(json, resources.OutputSegmentCharacters, resources.OutputCopyBufferBytes, resources.OutputTransientBytes);
         }
 
         // [Constraint] The one create-new operator output instance, constructed inertly. Its native tail remains
