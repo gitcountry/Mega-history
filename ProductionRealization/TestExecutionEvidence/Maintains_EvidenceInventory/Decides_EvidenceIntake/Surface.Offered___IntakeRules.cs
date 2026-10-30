@@ -64,6 +64,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         //   identity (the terms freeze no still count), which is not a proven memory bound (a held resource claim). A
         //   use naming a command of another execution is Refused(Foreign). The requirement always comes from the frozen
         //   obligation.
+        // [Constraint] after the earlier request, qualification, producer and local payload/window checks, a new
+        //   payload with either accepted-byte or accepted-frame total unestablished is Unavailable, with no proposal
+        //   or refusal and the frozen obligation's requirement. Any established negative total remains Invalid before
+        //   this missing-knowledge decision. Exact retries, recorded items' new uses and nonpayload operations do not
+        //   require these unrelated totals.
         // [Constraint] an equal retry is NoChange even after the producer retired or the item was marked or deleted; a
         //   new item or use after retirement is Refused(ProducerRetired) (binding the handoff requires every producer
         //   retired, so no other handoff check is needed), an unregistered producer Refused(Invalid). NoChange and

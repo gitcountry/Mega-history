@@ -34,6 +34,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 12L * Text(binding == null ? null : binding.ExecutionId) +
                 4L * Text(binding == null ? null : binding.ActivationId);
         }
+        // [Constraint] the exact payload output/native overlap law is shared by optional-fact admission and the
+        // actual native allocation. MaxBytes is only a request ceiling; the remaining item bytes determine length.
+        internal static bool PayloadFits(ExecutionBinding binding, EvidenceReference item, long offset,
+            long maxBytes, long maxStateBytes, long maxDecodedRowBytes)
+        {
+            long length = offset >= item.Length ? 0 : System.Math.Min(maxBytes, item.Length - offset);
+            long control = NativeContext(binding) + 8L * Text(item.Generation);
+            long output = 256 + Text(item.Sha256);
+            return length <= int.MaxValue && output <= maxDecodedRowBytes && length <= maxDecodedRowBytes - output &&
+                maxStateBytes >= 64 && control <= maxStateBytes - 64 && length <= (maxStateBytes - control - 64) / 2;
+        }
         internal static long Query(InventoryCursorQuery query)
         {
             if (query == null) return 0;

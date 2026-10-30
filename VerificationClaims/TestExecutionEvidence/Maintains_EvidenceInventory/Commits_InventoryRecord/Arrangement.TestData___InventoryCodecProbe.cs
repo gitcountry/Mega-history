@@ -23,6 +23,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private readonly ScriptedWriteTail _tail = new ScriptedWriteTail();
         internal ExecutionBinding Binding { get; }
         internal InventoryStore Store { get; }
+        internal UndeliveredTimerClock Clock { get { return _clock; } }
         internal InventoryHead Head { get; private set; }
         internal string LastTrace { get; private set; }
         internal MonotonicCut Cut { get { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); } }

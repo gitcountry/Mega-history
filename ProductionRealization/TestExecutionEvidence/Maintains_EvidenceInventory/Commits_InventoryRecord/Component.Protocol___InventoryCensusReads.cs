@@ -8,7 +8,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     internal sealed partial class InventoryCommitter
     {
         private InventoryCensusRead ReadCensus(InventoryCursorQuery query, MonotonicCut cut,
-            CancellationToken cancellation)
+            CancellationToken cancellation, bool payloadProjection = false)
         {
             InventoryCursorStart started = StartCursor(query, long.MaxValue, cut, cancellation);
             if (started.Entry == null)
@@ -16,6 +16,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     started.Status == InventoryCursorRunStatus.Absent ? Genesis : null,
                     started.Status == InventoryCursorRunStatus.Absent ? InventoryCensusRules.Empty() : null, null);
             long id = started.Entry.Id;
+            if (payloadProjection) _terms.RequestPayloadProjection(id);
             InventoryCursorState state = started.Entry.State;
             query = started.Entry.Query;
             long work = started.RemainingWork;
@@ -84,10 +85,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private InventoryPayloadBasis PayloadBasis(ExecutionBinding binding, EvidenceReference item,
             MonotonicCut cut, CancellationToken cancellation)
         {
+            InventoryPayloadBasis reused = ReusedPayloadBasis(binding, item, cut, cancellation);
+            if (reused != null) return reused;
             var query = new InventoryCursorQuery(InventoryReadOperation.Evidence, binding, Genesis, null,
                 EvidenceReadSelection.ForItem(item), null, default(SealedSourceList), null, null,
                 0, new SourceReadPageBudget(1, long.MaxValue));
-            InventoryCensusRead read = ReadCensus(query, cut, cancellation);
+            InventoryCensusRead read = ReadCensus(query, cut, cancellation, true);
             if (read.Status != InventoryCursorRunStatus.Complete)
                 return new InventoryPayloadBasis(read.Status, read.Issue, 0, null, false, false, 0);
             long ticket = read.Ticket;
@@ -98,7 +101,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 var basis = new InventoryPayloadBasis(read.Status, read.Issue, ticket,
                     selected == null ? null : selected.Item, selected != null && selected.DeletionEstablished,
                     read.Census.Items.HasValue, InventoryReadMemoryCharge.Query(query) +
-                        InventoryReadMemoryCharge.Item(selected == null ? null : selected.Item) + 1024);
+                        InventoryReadMemoryCharge.Item(selected == null ? null : selected.Item) + 1024 +
+                        _terms.PayloadProjectionBytes(ticket));
                 selected = null;
                 if (!_terms.UpdateCursor(ticket, NewCursorState(0)))
                     return new InventoryPayloadBasis(InventoryCursorRunStatus.Unavailable, SourceReadIssue.ReaderCapacity,

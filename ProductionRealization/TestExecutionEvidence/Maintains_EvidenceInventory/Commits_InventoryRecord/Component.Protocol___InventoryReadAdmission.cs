@@ -82,6 +82,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (!_terms.RetainCursor(admission, token, query, state, main, frame))
                     return StartStoppedOrCapacity(cut, cancellation);
                 retained = true;
+                if (!authenticate) BeginCursorFold(admission.Token, query, state);
                 return new InventoryCursorStart(InventoryCursorRunStatus.Scanning, SourceReadIssue.None,
                     new InventoryCursorEntry(InventoryCursorEntryStatus.Entered, admission.Token, query, state, token), work);
             }
