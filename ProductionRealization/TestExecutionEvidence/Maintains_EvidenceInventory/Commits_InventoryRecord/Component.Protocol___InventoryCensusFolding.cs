@@ -15,6 +15,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (held > _readLimits.MaxStateBytesPerRead || native > _readLimits.MaxStateBytesPerRead - held) return;
             _terms.BeginCensusFold(id);
         }
+        //◆ The read cursor reports a broken fold law as Unavailable with SourceReadIssue.Corrupt, as does its rescan.
         private InventoryCursorRun FinishFold(long id, InventoryCursorQuery query, InventoryCursorState state, long otherHeld)
         {
             if (state.CompletedPasses == long.MaxValue)

@@ -20,6 +20,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             context.Close(); return null;
         }
 
+        //◆ folds the frames from genesis up to the trusted head and requires them to end exactly at it: its
+        //◆  revision and tail digest, with no byte left over. A broken frame, chain link, revision step or leftover is
+        //◆  Corrupt; an intact frame of another version is Incompatible, and of another binding Foreign.
         private sealed partial class RowScan : IInventoryRowScan
         {
             private InventoryStore _store;

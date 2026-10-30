@@ -179,13 +179,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return HexOf(frame, frame.Length - DigestBytes);
         }
 
-        //◆ folds the frames in `region` (exactly the committed bytes after `start`, whose record is
-        //◆  `prior`, null at genesis) and requires them to end exactly at `end`: its revision and tail digest, with no
-        //◆  byte left over. A broken frame, chain link, revision step, fold rule or leftover is Corrupt; an intact
-        //◆  frame of another version is Incompatible, and of another binding Foreign.
 
-        //◆ folds the whole frames of `region` after `start` and answers the head they end at (End), so a
-        //◆  reader can fold page by page and compare the last End with the published head once.
 
         internal static byte[] EncodeHead(ExecutionBinding binding, InventoryHead head)
         {
@@ -799,12 +793,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
 
 
-        //◆ the manifest digest: SHA-256, lowercase hex, of the codec Version followed by the manifest's
-        //◆  encoding without its ManifestDigest (the execution id, then every other field in section order, the seal's
-        //◆  own inventory and history revisions among them), so it covers all of it. It is computed once, over final
-        //◆  fields, when the seal is committed and stored with it; a later read, cleanup revision or codec version
-        //◆  never recomputes or restamps a committed seal's digest. The encoding stays private to this unit: a consumer
-        //◆  compares the digest through OpenSource and never re-encodes the manifest.
 
         //◆ the manifest encoding a frame of this version carries: 7 from frame 8 on, 6 from frame 7,
         //◆  5 from frame 6, 4 from frame 5, else the frame's own version bounded at 3.

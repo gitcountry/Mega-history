@@ -110,6 +110,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 _sourceStarted = true;
                 return status;
             }
+            //◆ the manifest digest: SHA-256, lowercase hex, of the Int32 manifest encoding number (ManifestEncodingOf;
+            //◆  ManifestVersion for a new seal) followed by the manifest's encoding without its ManifestDigest (the
+            //◆  execution id, then every other field in section order, the seal's own inventory and history revisions
+            //◆  among them), so it covers all of it. It is computed once, over final fields, when the seal is committed
+            //◆  and stored with it; a later read, cleanup revision or codec version never restamps a committed seal's
+            //◆  digest, and a read recomputes it only to verify the stored value. The encoding stays private to this
+            //◆  unit: a consumer compares the digest through OpenSource and never re-encodes the manifest.
             public InventoryCommitStatus EndSource()
             {
                 if (_closed || !_sourceStarted || _sourceEnded) return InventoryCommitStatus.NotSubmitted;

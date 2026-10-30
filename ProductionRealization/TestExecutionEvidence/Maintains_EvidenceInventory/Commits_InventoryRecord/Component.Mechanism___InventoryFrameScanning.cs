@@ -70,6 +70,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 finally { _actingFile = null; }
             }
 
+            //◆ folds the frames from genesis up to the trusted head and requires them to end exactly at it: its
+            //◆  revision and tail digest, with no byte left over. A broken frame, chain link, revision step or leftover
+            //◆  is Corrupt; an intact frame of another version is Incompatible.
             private InventoryFrameScanStep AdvanceCore(long maxInputBytes, MonotonicCut cut, CancellationToken cancellation)
             {
                 long examined = 0;
