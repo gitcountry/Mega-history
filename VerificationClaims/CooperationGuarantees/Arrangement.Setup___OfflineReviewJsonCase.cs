@@ -34,6 +34,14 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly TimeProvider _time = TimeProvider.System;
         private readonly string _parent;
         private readonly List<Acquisition> _acquisitions = new List<Acquisition>();
+        // [Constraint] Finite TEST corpus limits, shared by every actual producer in this fixture. Eleven live
+        //   bindings are not eleven uncertain store commits. The longest command's four text copies fit M64KiB.
+        private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
+            1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
+        private readonly SourceReadAdmissionLimits _inventoryReadLimits = new SourceReadAdmissionLimits(4,
+            16L * 1024 * 1024, 64L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
+        private readonly PublicationReadAdmissionLimits _publicationReadLimits = new PublicationReadAdmissionLimits(2,
+            8L * 1024 * 1024, 16L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
         private int _runs;
         private int _commands;
         internal const long BaseTick = 9007199254740993;
@@ -49,10 +57,16 @@ namespace Mega.Tests.CooperationGuarantees
             Image = Path.Combine(bin, "Runs_RuntimeCommands.Entry", "Mega.TestExecution.Runs_RuntimeCommands.Entry.exe");
             Storage = new StorageRoot(DataRoot);
             Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Storage, _time));
-            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, _time), Writer.WriteTail);
+            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, _time, _historyReadLimits,
+                8, 2, 2L * 1024 * 1024, 4L * 1024 * 1024, 4L * 1024 * 1024,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16), 8), Writer.WriteTail);
             Qualification = EvidenceBytesBox.Create(new EvidenceBytesOptions(Path.Combine(Root, "scratch"), _time));
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, _time), Record.Read, Writer.WriteTail, Qualification.Qualification);
-            Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time), Inventory.Read, Writer.WriteTail);
+            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, _time, _inventoryReadLimits), Record.Read, Writer.WriteTail, Qualification.Qualification);
+            long publicationBytes = checked(5 * _inventoryReadLimits.MaxStateBytesPerRead + 2L * 1024 * 1024
+                + 2048 * 16 + 5 * 81920 + 65536 + 16L * PublicationRoot.Length);
+            Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time,
+                _publicationReadLimits, new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024),
+                _inventoryReadLimits.MaxStateBytesPerRead, 1, publicationBytes, publicationBytes, 16), Inventory.Read, Writer.WriteTail);
         }
 
         internal string Root { get; }
@@ -149,8 +163,11 @@ namespace Mega.Tests.CooperationGuarantees
             ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(acquired.Grant, empty,
                 ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
             if (retired.Status != ProducerStatus.Retired) throw new InvalidOperationException("public empty producer retirement failed: " + retired.Status);
-            EvidenceAnswer inventory = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, Cut()), CancellationToken.None);
-            if (inventory.Status != EvidenceReadStatus.Found || inventory.Snapshot == null)
+            EvidenceReadPage summary = null;
+            EvidenceAnswer inventory = BoundedCooperationReads.Evidence(Inventory.Read,
+                new ReadEvidenceRequest(binding, null, EvidenceReadSelection.ForSummary(), 0,
+                    new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, Cut()), page => summary = page);
+            if (inventory.Status != EvidenceReadStatus.Ready || summary == null || summary.Summary == null)
                 throw new InvalidOperationException("public inventory setup did not establish a readable record: " + inventory.Status);
             return acquired.Grant;
         }
@@ -303,11 +320,26 @@ namespace Mega.Tests.CooperationGuarantees
                 throw new InvalidOperationException("public normal end did not retain terminal");
             CloseRecordingAnswer closed = Record.History.CloseCommandRecording(new CloseRecordingRequest(grant, At(BaseTick + 40000001), Cut()), CancellationToken.None);
             if (closed.Status != CloseRecordingStatus.Closed) throw new InvalidOperationException("public command closure failed: " + closed.Status);
-            EvidenceAnswer snapshot = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, Cut()), CancellationToken.None);
-            foreach (ProducerSummary producer in snapshot.Snapshot.Producers)
+            // [Constraint] Collect only the at-most-five actual producer references at one pin, then release the
+            //   read course before retiring anything. Missing/incomplete producers never become an empty ledger.
+            var producers = new List<ProducerRef>();
+            EvidenceAnswer producerRead = BoundedCooperationReads.Evidence(Inventory.Read,
+                new ReadEvidenceRequest(grant.Binding, null, EvidenceReadSelection.ForProducers(), 0,
+                    new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, Cut()), page =>
+                {
+                    if (page.Producers.IsDefault) throw new InvalidOperationException("public producer ledger is unestablished");
+                    foreach (ProducerSummary producer in page.Producers)
+                    {
+                        if (producer == null || producer.Producer == null) throw new InvalidOperationException("public producer row is missing");
+                        if (producer.Standing == ProducerStanding.Retired) continue;
+                        if (producers.Count == 5) throw new InvalidOperationException("closed corpus acquired extra producers");
+                        producers.Add(producer.Producer);
+                    }
+                });
+            if (producerRead.Status != EvidenceReadStatus.Ready) throw new InvalidOperationException("public producer traversal failed: " + producerRead.Status);
+            foreach (ProducerRef producer in producers)
             {
-                if (producer.Standing == ProducerStanding.Retired) continue;
-                ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(grant, producer.Producer, ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
+                ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(grant, producer, ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
                 if (retired.Status != ProducerStatus.Retired) throw new InvalidOperationException("public producer retirement failed: " + retired.Status);
             }
             // [Constraint] No capture-removal owner ran in this public producer fixture. Keep the auxiliary duty;
@@ -316,7 +348,7 @@ namespace Mega.Tests.CooperationGuarantees
             if (handoff.Status != HandoffStatus.Bound) throw new InvalidOperationException("public handoff failed: " + handoff.Status);
             SealAnswer sealedSource = Inventory.Finalization.SealEvidenceSource(new SealRequest(grant, Cut()), CancellationToken.None);
             if (sealedSource.Status != SealStatus.Sealed) throw new InvalidOperationException("public seal failed: " + sealedSource.Status);
-            PublicationResult publication = Publication.Publish.PublishReview(new PublishRequest(grant, sealedSource.Manifest.ManifestDigest, Cut()), CancellationToken.None);
+            PublicationResult publication = Publication.Publish.PublishReview(new PublishRequest(grant, sealedSource.Manifest.Reference.ManifestDigest, Cut()), CancellationToken.None);
             if (publication.Status != PublicationStatus.Completed) throw new InvalidOperationException("public publication failed: " + publication.Status);
             return sealedSource.Manifest;
         }
