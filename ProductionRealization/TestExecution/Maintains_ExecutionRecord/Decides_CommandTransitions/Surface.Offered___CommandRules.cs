@@ -11,7 +11,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
     //◆  Refused(RecordingClosed). An exact retry of an already established admission, result or uncertainty answers
     //◆  NoChange with the existing fact, never a fresh effect permission, also after closure or a terminal.
     //◆ Issue compares the actual OperationBinding with the admitted meaning (intent, session, authored
-    //◆  target, protected-input digest) and, on an effect intent, refuses any difference with
+    //◆  target, protected-input digest) and, on an admitted effect intent, refuses any difference with
     //◆  Refused(OperationMismatch); only a fresh attempt, or a repeat with a recorded justification, is Proposed. A
     //◆  command whose intent needs no provider effect (SetOperationTimeout, ResetOperationTimeout) and a read-only
     //◆  verification or wait complete with no issuance and a null attempt.
