@@ -20,7 +20,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
     //   instances (no in-memory carryover). The clock is logical; real decodes and real files run in real time.
     internal sealed class EvidenceInventoryPairSetup : IDisposable
     {
-        private readonly List<KeyValuePair<SingleExecutionWriterOffer, WriterGrant>> _grants = new List<KeyValuePair<SingleExecutionWriterOffer, WriterGrant>>();
+        private readonly List<Acquisition> _grants = new List<Acquisition>();
         private readonly List<EvidenceBytesOffer> _qualifiers = new List<EvidenceBytesOffer>();
 
         internal EvidenceInventoryPairSetup()
@@ -90,12 +90,20 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return Directory.Exists(payloads) ? Directory.GetFiles(payloads).Length : 0;
         }
 
-        // [Constraint] acquires through the real authority and records the grant for release at disposal.
+        // [Constraint] custody precedes the real acquisition call; a lost/throwing reply is reconciled by the same
+        //   binding/holder/purpose at cleanup, never by inventing a grant or reporting unknown ownership released.
         internal WriterGrant Acquire(SingleExecutionWriterOffer writer, ExecutionBinding binding, string holder = "live-holder", GrantPurpose purpose = GrantPurpose.Live)
         {
+            var pending = new Acquisition { Writer = writer, Binding = binding, Holder = holder, Purpose = purpose };
+            _grants.Add(pending);
             AcquireResult result = writer.Authority.Acquire(new AcquireRequest(binding, holder, purpose, Cut()), CancellationToken.None);
-            if (result.Status != AcquireStatus.Acquired) throw new InvalidOperationException("setup acquire answered " + result.Status);
-            _grants.Add(new KeyValuePair<SingleExecutionWriterOffer, WriterGrant>(writer, result.Grant));
+            if (result != null)
+            {
+                pending.Grant = result.Grant;
+                pending.DefinitivelyUnowned = result.Grant == null && (result.Status == AcquireStatus.Refused || result.Status == AcquireStatus.Busy);
+            }
+            if (result == null || result.Status != AcquireStatus.Acquired || result.Grant == null)
+                throw new InvalidOperationException("setup acquire answered " + (result == null ? "null" : result.Status.ToString()));
             return result.Grant;
         }
 
@@ -104,29 +112,81 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return writer.Authority.Release(new ReleaseRequest(grant, Cut()), CancellationToken.None).Status;
         }
 
-        // [Constraint] every recorded grant must answer Released (again) or StaleAuthority, every qualification box
-        //   must retire Retired, and the root must be removed; anything else fails the case.
+        // [Constraint] attempt every owned cleanup independently. The actual consumer is the xUnit test class's
+        //   IDisposable; its pinned runner aggregates this exception beside the primary assertion. Unknown resource
+        //   cleanup retains this exact owned root; a returned Retired/Released never substitutes for a thrown call.
         public void Dispose()
         {
-            var problems = new List<string>();
-            foreach (KeyValuePair<SingleExecutionWriterOffer, WriterGrant> grant in _grants)
+            var problems = new List<Exception>();
+            foreach (Acquisition owned in _grants)
             {
-                AuthorityReleaseStatus status = Release(grant.Key, grant.Value);
-                if (status != AuthorityReleaseStatus.Released && status != AuthorityReleaseStatus.StaleAuthority) problems.Add(grant.Value.Binding.ExecutionId + " epoch " + grant.Value.Epoch + " answered " + status);
+                try
+                {
+                    if (owned.DefinitivelyUnowned) continue;
+                    if (owned.Grant == null)
+                    {
+                        AcquireResult reconciled = owned.Writer.Authority.Acquire(new AcquireRequest(owned.Binding,
+                            owned.Holder, owned.Purpose, Cut()), CancellationToken.None);
+                        if (reconciled == null || (reconciled.Status != AcquireStatus.Acquired && reconciled.Status != AcquireStatus.Existing)
+                            || reconciled.Grant == null) throw new InvalidOperationException("same-holder acquisition cleanup remained unknown");
+                        owned.Grant = reconciled.Grant;
+                    }
+                    AuthorityReleaseStatus status = Release(owned.Writer, owned.Grant);
+                    if (status != AuthorityReleaseStatus.Released && status != AuthorityReleaseStatus.StaleAuthority)
+                        throw new InvalidOperationException("release answered " + status);
+                }
+                catch (Exception failure)
+                {
+                    problems.Add(new InvalidOperationException("pair authority cleanup failed at " + RootPath + "; execution " +
+                        owned.Binding.ExecutionId + "; holder " + owned.Holder + "; epoch " +
+                        (owned.Grant == null ? "unknown" : owned.Grant.Epoch.ToString(System.Globalization.CultureInfo.InvariantCulture)), failure));
+                }
             }
             foreach (EvidenceBytesOffer qualifier in _qualifiers)
             {
-                QualificationRetirement retired = qualifier.Retirement.Retire(new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
-                if (retired != QualificationRetirement.Retired) problems.Add("qualification retirement answered " + retired);
+                try
+                {
+                    QualificationRetirement retired = qualifier.Retirement.Retire(new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)), CancellationToken.None);
+                    if (retired != QualificationRetirement.Retired) throw new InvalidOperationException("qualification retirement answered " + retired);
+                }
+                catch (Exception failure) { problems.Add(new InvalidOperationException("pair qualification cleanup failed at " + RootPath, failure)); }
             }
-            for (int attempt = 0; attempt < 40 && Directory.Exists(RootPath); attempt++)
+            if (problems.Count == 0)
             {
-                try { Directory.Delete(RootPath, true); }
-                catch (IOException) { Thread.Sleep(50); }
-                catch (UnauthorizedAccessException) { Thread.Sleep(50); }
+                try
+                {
+                    string full = Path.GetFullPath(RootPath);
+                    string temporary = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                    if (!full.StartsWith(temporary, StringComparison.OrdinalIgnoreCase)
+                        || !Path.GetFileName(full).StartsWith("mega-e1-m2-", StringComparison.Ordinal))
+                        throw new InvalidOperationException("pair cleanup root escaped its owned TEMP");
+                    Exception last = null;
+                    for (int attempt = 0; attempt < 40 && Directory.Exists(full); attempt++)
+                    {
+                        try { Directory.Delete(full, true); }
+                        catch (IOException failure) { last = failure; Thread.Sleep(50); }
+                        catch (UnauthorizedAccessException failure) { last = failure; Thread.Sleep(50); }
+                    }
+                    if (Directory.Exists(full)) throw new IOException("owned pair root not removed: " + full, last);
+                }
+                catch (Exception failure) { problems.Add(failure); }
             }
-            if (Directory.Exists(RootPath)) problems.Add("owned root not removed: " + RootPath);
-            if (problems.Count > 0) throw new InvalidOperationException("pair cleanup refused: " + string.Join("; ", problems));
+            if (problems.Count > 0)
+            {
+                var failure = new AggregateException("pair cleanup incomplete; retained " + RootPath, problems);
+                failure.Data["EvidenceInventoryPairRoot"] = RootPath;
+                throw failure;
+            }
+        }
+
+        private sealed class Acquisition
+        {
+            internal SingleExecutionWriterOffer Writer;
+            internal ExecutionBinding Binding;
+            internal string Holder;
+            internal GrantPurpose Purpose;
+            internal WriterGrant Grant;
+            internal bool DefinitivelyUnowned;
         }
     }
 }
