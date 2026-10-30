@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Derives_ExecutionReadiness (box Serves_ReviewReads): inert wiring of its own
-//   components and Adapters.
+// ◆ Inert wiring of the pure readiness rules and their separate acquisition course.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -11,7 +10,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
     //   instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the readiness rules.
         public static IReadinessRules Create()
         {
             return new ReadinessRules();

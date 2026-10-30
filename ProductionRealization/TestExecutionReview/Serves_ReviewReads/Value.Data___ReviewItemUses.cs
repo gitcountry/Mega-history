@@ -1,4 +1,4 @@
-// ◆ Exclusive qualified item-use source and bounded original use pages for existing index output.
+// ◆ Exclusive qualified item-use source and bounded original use pages for index output.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

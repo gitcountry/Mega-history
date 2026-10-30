@@ -1,4 +1,4 @@
-// ◆ Publication work, immutable failure identity and the existing review row values.
+// ◆ Publication work, immutable failure identity and the review row values.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -105,11 +105,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
     //   each keeps its original observation time separately. Exactly one of Command or Lifecycle is set. A boundary
     //   observation is shown with its own ordering context only: ClosureScope chooses this exact ClosureTarget session
     //   or the execution; None adds no closure wording. SharedPrimitives ObservedOrder must order Source after
-    //   OwnClosureBegan
-    //   to say "observed after Mega began closing"; Unordered says "order relative to Mega's closing unknown". Session
-    //   joins only preceding admitted EndSession commands of that exact neutral session id/occurrence, by commit
-    //   revision (name all if several); Execution may name its terminal. The source/seal retain this context unchanged.
-    //   Never infer a target from proximity, or say "caused by".
+    //   OwnClosureBegan to say "observed after Mega began closing"; Unordered says "order relative to Mega's closing
+    //   unknown". Session joins only preceding admitted EndSession commands of that exact neutral session
+    //   id/occurrence, by commit revision (name all if several); Execution may name its terminal. The source/seal
+    //   retain this context unchanged. Never infer a target from proximity, or say "caused by".
     public sealed class TimelineEntry
     {
         public TimelineEntry(TimelineEntryKind kind, CommandFact command, LifecycleFact lifecycle) { Kind = kind; Command = command; Lifecycle = lifecycle; }

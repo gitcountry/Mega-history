@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Locates_Executions (box Serves_ReviewReads): inert wiring of its own components and
-//   Adapters.
+// ◆ Inert wiring of execution discovery over the catalog and readiness observation.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -12,7 +11,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
     //   instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the execution discovery.
         public static ILocateExecutions Create(IInvocationRead invocations, IReadinessObservation readiness, ReviewReadLimits limits)
         {
             return new ExecutionDiscovery(invocations, readiness, limits);

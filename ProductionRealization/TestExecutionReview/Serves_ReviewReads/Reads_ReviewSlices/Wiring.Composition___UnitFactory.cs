@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Reads_ReviewSlices (box Serves_ReviewReads): inert wiring of its own components and
-//   Adapters.
+// ◆ Inert wiring of review retrieval over history, inventory, publication and readiness reads.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -12,7 +11,6 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     //   instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the review retrieval.
         public static IReviewRead Create(IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication,
             IReadinessObservation readiness, TimeProvider time, ReviewReadLimits limits)
         {

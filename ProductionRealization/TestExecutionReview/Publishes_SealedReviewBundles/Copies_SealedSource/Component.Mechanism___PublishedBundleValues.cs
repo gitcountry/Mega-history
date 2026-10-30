@@ -31,7 +31,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
         // [Constraint] scalar grammar: integers/IEEE doubles and ticks are little-endian; presence/bool bytes are 0/1;
         //   strings are presence, int32 code-unit count and exact UTF16 units; nested arrays are missing or int32
-        //   count and elements. Legacy1–3 admit six boundary-observation members,4–5 nine, without retagging old data.
+        //   count and elements. Legacy encodings 1–3 admit six boundary-observation members, 4–5 nine, without
+        //   retagging old data.
         // [Constraint] operation-local only: the enclosing read closes its stream before returning. No reader or
         //   native handle is put in a continuation. Charges reserve fresh arrays plus immutable copies and strings
         //   before allocation; they are a declared conservative CLR admission model, not a peak-memory witness.

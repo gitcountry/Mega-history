@@ -1,4 +1,4 @@
-// ◆ Qualified original publication-failure item pages for existing readiness output.
+// ◆ Qualified original publication-failure item pages for readiness output.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

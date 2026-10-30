@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Copies_SealedSource (box Publishes_SealedReviewBundles): inert wiring of its own
-//   components.
+// ◆ Inert wiring of the verified source copy over one publication store.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;

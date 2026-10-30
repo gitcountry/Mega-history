@@ -1,4 +1,4 @@
-// ◆ Qualified coverage text pages for the existing complete overview wire representation.
+// ◆ Qualified coverage text pages for the complete overview wire representation.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

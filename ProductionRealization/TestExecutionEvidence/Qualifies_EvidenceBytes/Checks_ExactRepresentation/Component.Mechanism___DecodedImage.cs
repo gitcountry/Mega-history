@@ -10,9 +10,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     //   thread starts at the first admitted Decode, starts GDI+ there before its first decode, and shuts GDI+ down
     //   there when retirement finds no decode pending; then it ends. A decode creates the image from an in-memory
     //   stream of the exact bytes, reads its raw format and size, and locks its pixels so the decoder processes the
-    //   image. A failed step's status is judged by DecoderFailure (only the defective-data status is Undecodable;
-    //   any other status, and any unexpected exception, is Unavailable), and the work is always finished. A width or
-    //   height beyond Int32 is Undecodable. The facts established are format and dimensions only: GDI+ answers
+    //   image. A failed step's status or exception is judged by DecoderFailure, and the work is always finished. A
+    //   width or height beyond Int32 is Undecodable. The facts established are format and dimensions only: GDI+ answers
     //   Decoded for truncated or corrupt entropy data inside an intact SOI/EOI frame, so JPEG integrity rests on
     //   JpegFacts' frame and the producer digest, not on this decode. GDI+ that cannot start, or a missing platform
     //   entry point, is Unavailable. Format names: JpegFacts.DecodedFormat for JPEG, "png", "gif", "bmp", otherwise

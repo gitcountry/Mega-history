@@ -122,8 +122,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //   data being queried: a stored observation, or a known stored anchor plus an offset in its units. The reading
         //   process's own clock is not an anchor (its domain differs). An entry of another domain, or under a bound
         //   with an unestablished domain, is excluded and counted in UnknownExcluded; no UTC-to-monotonic guess is
-        //   made. Bound and row compare on ReceiptTick (the represented point), within one non-empty
-        //   ClockDomain.
+        //   made. Bound and row compare on ReceiptTick (the represented point), within one non-empty ClockDomain.
         public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime CapturedFrom { get; }
         public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime CapturedTo { get; }
         public ImmutableArray<string> ProducerIds { get; }

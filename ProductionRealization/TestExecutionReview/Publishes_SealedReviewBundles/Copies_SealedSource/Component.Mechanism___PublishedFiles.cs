@@ -14,9 +14,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 {
     internal sealed partial class PublicationStore
     {
-        // [Constraint] these established operations promise bounded retained output/buffers, not resumable input
-        //   quanta. Private qualification may advance through several fixed-memory passes under the SAME original
-        //   cut and admission. Output positions never authorize skipping hash/grammar/source qualification.
+        // [Constraint] the retained-output and qualification law is IPublicationRead's (ReadPublishedSeries,
+        //   ReadPublishedPayload). Private qualification may advance through several fixed-memory passes under the
+        //   SAME original cut and admission.
         public SeriesAnswer ReadPublishedSeries(ReadSeriesRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null || request.FromIndex < 0 || request.MaxItems < 1

@@ -95,8 +95,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
     }
 
     // [Constraint] owner-issued token bound to operation/source/list/position/page limits, never a native handle or
-    //   effect right. Release/eviction/lease expiry/restart makes it stale. Fresh CLI processes cannot resume it; public
-    //   review continuations keep their own qualified source binding, not this private owner's in-memory lifetime.
+    //   effect right. Release/eviction/lease expiry/restart makes it stale. Fresh CLI processes cannot resume it;
+    //   public review continuations keep their own qualified source binding, not this private owner's in-memory
+    //   lifetime.
     public sealed class PublicationReadCursor
     {
         public PublicationReadCursor(string token) { Token = token; }

@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Checks_ExactRepresentation (box Qualifies_EvidenceBytes): inert wiring of its own
-//   components and Mechanisms.
+// ◆ Inert wiring of exact-representation qualification with its candidate-byte reader and platform decoder.
 using System;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation

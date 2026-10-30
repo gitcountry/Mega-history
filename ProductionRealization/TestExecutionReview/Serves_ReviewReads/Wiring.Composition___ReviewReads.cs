@@ -1,6 +1,6 @@
-// ◆ Box Serves_ReviewReads. Owns read-only review: locating executions, progressive review reads, readiness derivation
-//   and a bounded final wait. Hides readiness derivation and paging. Changes for review reading needs. Mutates nothing.
-//   Construction is inert.
+// ◆ Owns read-only review: locating executions, progressive review reads, readiness derivation and a bounded final
+//   wait. Hides readiness derivation and paging. Changes for review reading needs. Mutates nothing. Construction is
+//   inert.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;

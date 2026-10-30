@@ -65,7 +65,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
         internal static bool Failure(PublicationFailure a, PublicationFailure b)
         {
-            // Count is qualified knowledge, not identity: a caller's unknown or invented zero cannot replace it.
+            // [Constraint] count is qualified knowledge, not identity: a caller's unknown or invented zero cannot
+            //   replace it.
             return a != null && b != null && a.Reason == b.Reason && Text(a.ManifestDigest, b.ManifestDigest) &&
                 File(a.Record, b.Record) && a.FormatVersion == b.FormatVersion;
         }

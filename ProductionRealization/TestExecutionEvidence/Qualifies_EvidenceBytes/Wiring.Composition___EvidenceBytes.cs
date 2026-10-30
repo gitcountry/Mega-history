@@ -1,6 +1,6 @@
-// ◆ Box Qualifies_EvidenceBytes. Owns fail-closed qualification of exact candidate evidence bytes against their binding
-//   and the admitted representation. Hides byte reading, platform decoding and the MP4 and UTF-8 grammars. Changes for
-//   admitted formats. Does not accept evidence. Construction is inert.
+// ◆ Owns fail-closed qualification of exact candidate evidence bytes against their binding and the admitted
+//   representation. Hides byte reading, platform decoding and the MP4 and UTF-8 grammars. Changes for admitted
+//   formats. Does not accept evidence. Construction is inert.
 using System;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes

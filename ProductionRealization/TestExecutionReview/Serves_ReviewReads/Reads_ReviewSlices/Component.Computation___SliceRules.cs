@@ -1,4 +1,4 @@
-// ◆ Pure per-row predicates, exact relations and the existing canonical filter digest; no source acquisition.
+// ◆ Pure per-row predicates, exact relations and the canonical filter digest; no source acquisition.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;

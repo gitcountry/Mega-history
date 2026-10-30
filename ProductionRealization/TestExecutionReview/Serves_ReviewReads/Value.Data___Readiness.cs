@@ -9,9 +9,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
     //   may still freeze (or never will), so it is never terminal. FinalizationFailed: the publication owner recorded a
     //   PublicationFailure; finalization, never the test result.
     // [Constraint] NotIndexed: produced only by the final wait, for a selected binding that a complete clean catalog
-    //   traversal (TraversalComplete) did not list; it maps to exit 2.
-    //   Locate, Review and ReadinessRules never produce it. It rests on one traversal at wait time: an activation
-    //   indexed during that traversal can read NotIndexed.
+    //   traversal (TraversalComplete) did not list; it maps to exit 2. Locate, Review and ReadinessRules never produce
+    //   it. It rests on one traversal at wait time: an activation indexed during that traversal can read NotIndexed.
     public enum ReadinessKind { Running, TerminalPendingWork, Published, FinalizationFailed, ActivationAbsent, Unavailable, NotIndexed }
 
     // [Constraint] why a readiness is Unavailable. ReadFailed: a read failed or expired. ExpectedRecordMissing: a

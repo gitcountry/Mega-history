@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Validates_DeployedSettingsFile (box Resolves_EvidenceSettings): inert wiring of its
-//   own components and Mechanisms.
+// ◆ Inert wiring of deployed-settings resolution with its settings-file reader.
 using System;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile

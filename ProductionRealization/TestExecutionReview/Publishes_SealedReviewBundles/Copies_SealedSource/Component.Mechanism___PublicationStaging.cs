@@ -207,7 +207,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 
             // [Constraint] cleanup is restricted to the exact nonce stage created by this scope, never a published
             //   namespace/source root. No cut suppresses cleanup. All native joins and tail disposal precede release
-            //   of the capacity reservation. A cleanup/disposal failure remains false; an earlier success cannot hide it.
+            //   of the capacity reservation. A cleanup/disposal failure remains false; an earlier success cannot hide
+            //   it.
             public bool Close()
             {
                 lock (_closeGate)

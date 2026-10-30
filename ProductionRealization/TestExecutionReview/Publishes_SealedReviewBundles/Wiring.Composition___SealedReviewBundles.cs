@@ -1,6 +1,6 @@
-// ◆ Box Publishes_SealedReviewBundles. Owns the published review namespace: a verified copy of exactly the sealed
-//   source plus one derived foundation, and its reads. Hides staging, verification, rename and the projection rules.
-//   Changes for bundle layout or projection. Adds no fact the sealed source lacks. Construction is inert.
+// ◆ Owns the published review namespace: a verified copy of exactly the sealed source plus one derived foundation,
+//   and its reads. Hides staging, verification, rename and the projection rules. Changes for bundle layout or
+//   projection. Adds no fact the sealed source lacks. Construction is inert.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;

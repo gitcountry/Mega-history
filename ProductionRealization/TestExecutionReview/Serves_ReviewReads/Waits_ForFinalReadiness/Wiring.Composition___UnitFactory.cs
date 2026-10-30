@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Waits_ForFinalReadiness (box Serves_ReviewReads): inert wiring of its own components
-//   and Adapters.
+// ◆ Inert wiring of the bounded final wait and its poll pause.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;

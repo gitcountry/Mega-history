@@ -16,10 +16,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     //   publication never becomes absent, empty or a live replacement. OpenReview returns compact header/count facts.
     //   Fixed-order Timeline, Index, Triggers, Jobs, Gaps selection is bounded in one response and echoes its filter;
     //   complete same-source relations and constrained unknown exclusions are independent of the output page.
-    // [Constraint] Continuations capture immutable qualified live ER/EI prefixes or the qualified publication,
-    //   filter and original sort/ordinal position. Later appends need a fresh traversal. A missing old prefix is never
-    //   replaced with current data. Opaque rr1 lacks these pins and is refused; invalid/foreign rr2 is also refused.
-    //   Source failure/pressure/expiry/withdrawal exposes no rows or false enumeration completion.
+    // [Constraint] continuation pins and the rr1 and foreign rr2 refusals: see ReviewContinuation; an invalid rr2 is
+    //   also refused. Source failure/pressure/expiry/withdrawal exposes no rows or false enumeration completion.
     // [Constraint] Original source ordinals and stored revision keys govern ordering. Live triggers are empty until
     //   the seal; live availability is unestablished, not sealed verification. Every constrained unknown field counts
     //   once unless another constraint is a known non-match. No complete timeline, index or use ledger is retained.
@@ -227,8 +225,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return standing == Standing.Expired ? ReviewStatus.Expired : standing == Standing.Cancelled ? ReviewStatus.Cancelled : ReviewStatus.Unavailable;
         }
 
-        // [Constraint] a Found header counts only with spine/count knowledge and the exact qualified publication, bound to the
-        //   publication's own manifest digest; otherwise it is Unavailable, Expired or Cancelled as read.
+        // [Constraint] a Found header counts only with spine/count knowledge and the exact qualified publication,
+        //   bound to the publication's own manifest digest; otherwise it is Unavailable, Expired or Cancelled as read.
         private static ReviewStatus Bound(FoundationAnswer foundation, PublicationAnswer publication)
         {
             if (foundation == null) return ReviewStatus.Unavailable;
