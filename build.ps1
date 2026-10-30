@@ -40,6 +40,26 @@ function Invoke-MegaMSBuild([string[]]$MSBuildArgs) {
 
 $code = Invoke-MegaMSBuild @((Join-Path $root 'ArchitectureChecks\ArchitectureChecks.csproj'), '-restore', '-nologo', '-v:m', '-nodeReuse:false', '-warnaserror', $megaOut, "-flp:logfile=$(Join-Path $out 'guard.log');verbosity=minimal")
 if ($code -ne 0) { Write-Output "FAIL boundary guard build (exit $code); see out\guard.log"; exit 1 }
+# The comment grammar over the sources no skeleton compilation carries: the guard's own (compiled once more under the guard just built,
+# output thrown away) and every test-data specimen (read, never compiled). Runs in every build, selected projects included.
+$selfCheckOut = Join-Path $out 'guard-selfcheck'
+$selfCheckLog = Join-Path $out 'guard-selfcheck.log'
+$code = Invoke-MegaMSBuild @((Join-Path $root 'ArchitectureChecks\ArchitectureChecks.csproj'), '-restore', '-nologo', '-v:m', '-nodeReuse:false', '-warnaserror', "/p:MegaOut=$selfCheckOut\", "/p:MegaGuardSelfCheck=$([IO.Path]::GetFullPath((Join-Path $out 'ArchitectureChecks\Mega.ArchitectureChecks.dll')))", "-flp:logfile=$selfCheckLog;verbosity=minimal")
+if ($code -ne 0) {
+  Write-Output "FAIL guard self-check (exit $code); see out\guard-selfcheck.log"
+  Get-Content $selfCheckLog | Where-Object { $_ -match ': (error|warning) ' } | Sort-Object -Unique | ForEach-Object { Write-Output "     $_" }
+  exit 1
+}
+if ((Get-FileHash -LiteralPath (Join-Path $out 'ArchitectureChecks\Mega.ArchitectureChecks.dll')).Hash -ne (Get-FileHash -LiteralPath (Join-Path $selfCheckOut 'ArchitectureChecks\Mega.ArchitectureChecks.dll')).Hash) { Write-Output 'FAIL guard self-check: the guard and its self-check did not compile to the same bytes, so the guard and its self-check compiled different sources'; exit 1 }
+$selfCheckSarif = Join-Path $selfCheckOut 'obj\Mega.ArchitectureChecks\selfcheck.sarif'
+if (-not (Test-Path $selfCheckSarif) -or (Get-Item $selfCheckSarif).LastWriteTimeUtc -lt $started) { Write-Output 'FAIL guard self-check: no fresh compiler error log'; exit 1 }
+if (Select-String -Path $selfCheckSarif -Pattern '"ruleId": "(MEGA\d+|AD0001)"' -Quiet) { Write-Output 'FAIL guard self-check: a guard result is in its error log although the compilation succeeded (suppressed in source)'; exit 1 }
+if (@((Get-Content $selfCheckSarif -Raw | ConvertFrom-Json).runs | ForEach-Object { $_.tool.driver.rules } | ForEach-Object { $_.id }) -notcontains 'MEGA017') { Write-Output 'FAIL guard self-check: the guard ran without MEGA017'; exit 1 }
+# Every C# source in this repository belongs to a category the comment grammar reaches: the two governed roots or the guard's own folder.
+$covered = @($src, $vc, (Join-Path $root 'ArchitectureChecks')) | ForEach-Object { $_ + '\' }
+$repositorySources = @(Get-ChildItem $root | Where-Object { $_.Name -notmatch '^(out-.*|runs|\.git|\.claude)$' } | ForEach-Object { if ($_.PSIsContainer) { Get-ChildItem $_.FullName -Recurse -Filter '*.cs' -File } elseif ($_.Extension -eq '.cs') { $_ } })
+$escaped = @($repositorySources | Where-Object { $path = $_.FullName; -not @($covered | Where-Object { $path.StartsWith($_, 'OrdinalIgnoreCase') }).Count })
+if ($escaped.Count) { $escaped | ForEach-Object { Write-Output "FAIL C# source outside every comment-covered category: $($_.FullName)" }; exit 1 }
 # Every SDK-evaluated project restores into this build's fresh obj folder from the global package folder as the only source (the shared
 # targets set it). No network source exists, so nothing is downloaded. A selected project's restore covers its ProjectReference closure.
 $restoreTargets = if ($selectedProjects.Count) { $selectedProjects } else { @(Join-Path $root 'Mega.Skeleton.proj') }
@@ -81,11 +101,11 @@ $projects = @(Get-ChildItem $src, $vc -Recurse -Filter '*.csproj' | ForEach-Obje
 $entries = @{}
 # Every rule both analyzers declare (BoundaryGuard and ComponentGuard); each compilation's log must list them all, so an analyzer
 # dropped from the guard assembly fails the build instead of silently checking less.
-$requiredRules = @(1..16 | ForEach-Object { 'MEGA{0:D3}' -f $_ }) + 'EDGE001', 'LINK001', 'OWED001'
+$requiredRules = @(1..17 | ForEach-Object { 'MEGA{0:D3}' -f $_ }) + 'EDGE001', 'LINK001', 'OWED001'
 foreach ($m in @(Get-ChildItem (Join-Path $out 'manifest') -Filter '*.txt' -ErrorAction SilentlyContinue)) {
   $lines = Get-Content $m.FullName -Encoding UTF8
   $value = { param($key) @($lines | Where-Object { $_.StartsWith("$key=") } | ForEach-Object { $_.Substring($key.Length + 1) }) }
-  $e = [pscustomobject]@{ Project = @(& $value 'project')[0]; Assembly = @(& $value 'assembly')[0]; Output = @(& $value 'output')[0]; RefOutput = @(& $value 'refoutput'); Sources = @(& $value 'source'); References = @(& $value 'reference'); Analyzers = @(& $value 'analyzer'); Skip = (@(& $value 'skipAnalyzers') + 'missing')[0]; ErrorLog = @(& $value 'errorlog')[0] }
+  $e = [pscustomobject]@{ Project = @(& $value 'project')[0]; Assembly = @(& $value 'assembly')[0]; Output = @(& $value 'output')[0]; RefOutput = @(& $value 'refoutput'); Sources = @(& $value 'source'); References = @(& $value 'reference'); Analyzers = @(& $value 'analyzer'); AnalyzerConfigs = @(& $value 'analyzerconfig'); Skip = (@(& $value 'skipAnalyzers') + 'missing')[0]; ErrorLog = @(& $value 'errorlog')[0] }
   if ($entries.ContainsKey($e.Project)) { $fail.Add("two manifests for $($e.Project)") }
   $entries[$e.Project] = $e
 }
@@ -98,6 +118,13 @@ if($selectedProject){
 foreach ($p in $projects) { if (-not $entries.ContainsKey($p)) { $fail.Add("project compiled no manifest (not built, or not importing Mega.Skeleton.targets): $p") } }
 foreach ($e in $entries.Values) {
   if ($projects -notcontains $e.Project) { $fail.Add("manifest for a project outside ProductionRealization and VerificationClaims: $($e.Project)") }
+  # What the compiler actually produced and received, not what the project file claims. Compiling as the guard reaches its tooling placement, where
+  # no boundary rule runs, and a root altered, hidden or overridden changes what the guard governs.
+  $outputIdentity = try { [Reflection.AssemblyName]::GetAssemblyName($e.Output).Name } catch { '(unreadable)' }
+  if ($outputIdentity -ne $e.Assembly -or $outputIdentity -eq 'Mega.ArchitectureChecks') { $fail.Add("$($e.Project): output $($e.Output) has PE identity $outputIdentity; a skeleton project compiles as its own assembly, never as the guard's") }
+  $ownConfig = Join-Path $obj ('{0}\{0}.GeneratedMSBuildEditorConfig.editorconfig' -f [IO.Path]::GetFileNameWithoutExtension($e.Project))
+  $receivedRoots = @(foreach ($config in @($e.AnalyzerConfigs | Where-Object { Test-Path -LiteralPath $_ })) { foreach ($hit in @(Select-String -LiteralPath $config -Pattern '^\s*build_property\.Mega')) { [IO.Path]::GetFullPath($config) + '|' + $hit.Line.Trim() } })
+  if (Compare-Object $receivedRoots @("$ownConfig|build_property.MegaSourceRoot = $src\", "$ownConfig|build_property.MegaTestRoot = $vc\")) { $fail.Add("$($e.Project): the compiler did not receive exactly the two governed roots in its own generated config: $($receivedRoots -join '; ')") }
   if (-not (Test-Path $e.Output) -or (Get-Item $e.Output).LastWriteTimeUtc -lt $started) { $fail.Add("$($e.Assembly): output missing or older than this build") }
   if (@($e.Analyzers).Count -ne 1 -or @($e.Analyzers | Where-Object { [IO.Path]::GetFullPath($_) -eq $guard }).Count -ne 1) { $fail.Add("$($e.Assembly): evaluated analyzer set is not exactly the reviewed guard") }
   if ($e.Skip -ne '') { $fail.Add("$($e.Assembly): compiled with analyzers skipped ($($e.Skip))") }
