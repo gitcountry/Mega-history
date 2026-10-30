@@ -32,6 +32,13 @@ namespace Mega.Tests.CooperationGuarantees
     internal sealed class HttpDiagnosticParticipants
     {
         private readonly object _gate = new object();
+        // [Constraint] The real browser's bounded console storm needs a larger explicit TEST history envelope.
+        //   These SAME immutable limit objects govern producer and encoder construction; native reserve is unmeasured.
+        private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
+            16L * 1024 * 1024, 32L * 1024 * 1024, 4L * 1024 * 1024, 64L * 1024 * 1024, TimeSpan.FromMinutes(2));
+        private readonly SourceReadAdmissionLimits _inventoryReadLimits = new SourceReadAdmissionLimits(4,
+            128L * 1024 * 1024, 512L * 1024 * 1024, 16L * 1024 * 1024, TimeSpan.FromMinutes(2));
+        private readonly EncoderMemoryProfile _encoderMemory = new EncoderMemoryProfile(512L * 1024 * 1024, 32L * 1024 * 1024);
         private TcpListener _listener;
         private TcpClient _client;
         private Thread _server;
@@ -91,14 +98,19 @@ namespace Mega.Tests.CooperationGuarantees
             Host = HostMachineBox.Create(new HostMachineOptions(time, HostMachineBox.CreateClockContextSource().Acquire()));
             var policy = EvidenceSettingsBox.Create(new EvidenceSettingsOptions(Path.Combine(Root, "undeployed-settings"), time));
             Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Storage, time));
-            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, time), Writer.WriteTail);
+            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, time, _historyReadLimits,
+                16, 2, 32L * 1024 * 1024, 80L * 1024 * 1024, 128L * 1024 * 1024,
+                new ExecutionReadPageBudget(1, 4L * 1024 * 1024), new ExecutionReadWorkBudget(4L * 1024 * 1024, 64), 16), Writer.WriteTail);
             Qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(Path.Combine(Root, "qualified"), time));
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, time), Record.Read, Writer.WriteTail, Qualifier.Qualification);
+            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, time, _inventoryReadLimits), Record.Read, Writer.WriteTail, Qualifier.Qualification);
             Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, time), Inventory.Read, Writer.WriteTail);
             Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(PinnedChromeImage.Image, Path.Combine(Root, "profiles"), 800, 600), time), Owned.Control, Host, Record.Effects);
             var captureOptions = new BrowserFramesAndResourceSamplesOptions(Path.Combine(Root, "frames"), time);
             var capture = BrowserFramesAndResourceSamplesBox.Create(captureOptions, Inventory.Intake, Inventory.Jobs, Browser.Frames, Host, Owned.Read, Record.Invocations, Writer.Read, Writer.WriteTail);
-            Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(Path.Combine(Root, "video"), Path.Combine(Root, "video-exclusion"), time), Inventory.Jobs, Inventory.Read, Record.Read, Host, Owned.Read);
+            Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(Path.Combine(Root, "video"), Path.Combine(Root, "video-exclusion"), time,
+                new ExecutionReadPageBudget(1, 4L * 1024 * 1024), new ExecutionReadWorkBudget(4L * 1024 * 1024, 64),
+                new SourceReadPageBudget(1, 4L * 1024 * 1024), new SourceReadWorkBudget(4L * 1024 * 1024),
+                _historyReadLimits, _inventoryReadLimits, _encoderMemory), Inventory.Jobs, Inventory.Read, Record.Read, Host, Owned.Read);
             ExecutionObligationsOffer shipping = ExecutionObligationsBox.Create(new ExecutionObligationsOptions(new WorkerLaunchTerms(TimeSpan.FromSeconds(5)), Path.Combine(Root, "dispatch"), time), Record, Writer, Inventory, Video.Processing, Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(captureOptions, Writer.WriteTail), Owned.Control, Owned.Independent, Host);
             Kick = new RecordingWorkKick();
             Obligations = new ExecutionObligationsOffer(shipping.Handoff, shipping.Recovery, Kick, shipping.KickRetirement, shipping.Dispatch);
