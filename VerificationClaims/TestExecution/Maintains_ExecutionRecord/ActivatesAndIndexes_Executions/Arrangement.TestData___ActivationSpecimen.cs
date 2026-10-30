@@ -11,6 +11,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
 {
     internal static class ActivationSpecimen
     {
+        // [Constraint] Finite own-unit construction values; these count cases do not establish a K/provider or
+        //   shipping profile. MaxScans is the count under test, not a new catalog configuration default.
+        internal static ExecutionReadAdmissionLimits CatalogReadLimits(int maxReads)
+        {
+            return new ExecutionReadAdmissionLimits(maxReads, 8L * 1024 * 1024, maxReads * 8L * 1024 * 1024,
+                64 * 1024, 128 * 1024, TimeSpan.FromMinutes(1));
+        }
+
         internal static ObservationTime Time(long tick)
         {
             return new ObservationTime("boot-a", true, tick, tick + 1, Disposition.Observed, new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero), new DateTimeOffset(2026, 10, 24, 12, 0, 1, TimeSpan.Zero), TimeShape.Point, TimeSpan.FromTicks(1));
