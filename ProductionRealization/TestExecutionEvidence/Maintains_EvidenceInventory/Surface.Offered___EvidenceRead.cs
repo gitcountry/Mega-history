@@ -1,4 +1,4 @@
-//◆ Reads that never turn absence into proof of nonacceptance (O88).
+//◆ Reads that never turn absence into proof of nonacceptance.
 using System.Threading;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory

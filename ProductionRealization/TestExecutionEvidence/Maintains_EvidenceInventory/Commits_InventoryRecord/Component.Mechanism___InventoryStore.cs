@@ -302,11 +302,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        //◆ the canonical names of the files directly in this execution's payloads directory (payload
-        //◆  generations and their temporaries), in ordinal order; another name, or a directory, is not this store's
-        //◆  write and is not listed. Read with the names; Absent (empty) only when the directory is observed missing
-        //◆  beneath this store's existing root; Unavailable for a root that is not an existing directory, a failed
-        //◆  listing or a withdrawal; Expired when the cut lapsed by the end of the call. No other path is read.
         public StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             Paths paths = Locate(binding);

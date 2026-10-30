@@ -34,7 +34,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             AppDomain.MonitoringIsEnabled = true;
             var overall = Stopwatch.StartNew();
             //◇ the separately bounded target-only course.
-            //◆ The cubic whole-course predictor was used for 8/16/32/128/512; its skipped 512 remains unproved.
+            //◇ The cubic whole-course predictor was used for 8/16/32/128/512.
+            //◆ Its skipped 512 remains unproved.
             RunCorpus(512, overall);
             _output.WriteLine("EI_COST completeCases=1; targetOnlyFrames=512; totalWallTicks={0}; stopwatchFrequency={1}; overallBudgetSeconds=90; directSubjectBudgetSeconds=30; directSubjectAllocationBudget=1073741824; nativeIOCounts=unobserved; realER=false; realJPEG=false; shippingProfile=false",
                 overall.ElapsedTicks, Stopwatch.Frequency);

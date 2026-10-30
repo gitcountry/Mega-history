@@ -98,13 +98,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //◆  unreferenced; never for a payload any committed item names.
         StoreOutcome RemoveUnreferenced(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation);
 
-        //◆ Precondition: bounded to this execution's own payload directory: the generations present, for
-        //◆  the seal step to find leftovers of a crashed process. Not a scan of any other path.
+        //◆ the canonical names of the files directly in this execution's payloads directory (payload
+        //◆  generations and their temporaries), in ordinal order; another name, or a directory, is not this store's
+        //◆  write and is not listed. Read with the names; Absent (empty) only when the directory is observed missing
+        //◆  beneath this store's existing root; Unavailable for a root that is not an existing directory, a failed
+        //◆  listing or a withdrawal; Expired when the cut lapsed by the end of the call. No other path is read.
         StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
-        //◆ bounded form of the same owned-directory listing: zero/one canonical filename, the first
-        //◆  ordinal name strictly after `after`. No whole-directory array or retained enumerator. Read+Empty means
-        //◆  this complete enumeration found no later name; unavailable/capacity never authorizes any removal.
+        //◆ bounded form of the same owned-directory listing, under the same name and status rules, for the
+        //◆  seal step to find leftovers of a crashed process: zero/one canonical filename, the first ordinal name
+        //◆  strictly after `after`. No whole-directory array or retained enumerator. Read+Empty means this complete
+        //◆  enumeration found no later name; unavailable/capacity never authorizes any removal.
         StoredWrites ListWrites(ExecutionBinding binding, string after, long maxStateBytes,
             MonotonicCut cut, CancellationToken cancellation);
 

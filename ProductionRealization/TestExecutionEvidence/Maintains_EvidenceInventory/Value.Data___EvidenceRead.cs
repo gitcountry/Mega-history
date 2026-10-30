@@ -1,4 +1,4 @@
-//◆ Producer, item and job headers, resource-series pages and payload reads with O88 meanings.
+//◆ Producer, item and job headers, resource-series pages and payload reads; absence never proves nonacceptance.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
