@@ -99,6 +99,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         //   RetireOutcome.
         internal Func<MonotonicCut, CancellationToken, ProviderCloseOutcome> OnRetire { get; set; }
         internal ProcessMembership Membership { get; set; }
+        internal Func<ProcessMembership> OnReadMembership { get; set; }
         internal int RetiresOn(int thread)
         {
             int count = 0;
@@ -163,7 +164,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         public ProcessMembership ReadMembership()
         {
-            return Membership;
+            return OnReadMembership == null ? Membership : OnReadMembership();
         }
     }
 
