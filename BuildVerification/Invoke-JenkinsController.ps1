@@ -1,7 +1,14 @@
 # Runs one prepared finite Jenkins controller from the portable pinned Java/WAR in an owned kill-on-close Job.
 # The packet's startup hook queues its builds, serves a finite read window and exits the JVM; nothing is installed.
+# [Constraint] Only the pinned java.exe is started; javaw.exe is never launched (the JVM keeps this Job's console and its
+#   BatchFile steps start no JVM), so javaw is not pinned. Every process of the Job is in its completion accounting.
 param(
  [Parameter(Mandatory=$true)][string]$PreparedDirectory,
+ # prepared.json's SHA-256, carried apart from the packet; prepared.json pins every other packet file.
+ [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{64}$')][string]$PreparedSha256,
+ # The named launch profile (receiving-v1) whose settings every build step, stock runner and runtime host inherits.
+ [Parameter(Mandatory=$true)][string]$LaunchProfile,
+ [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{64}$')][string]$LaunchProfileSha256,
  [Parameter(Mandatory=$true)][string]$EvidenceDirectory,
  [Parameter(Mandatory=$true)][string]$JavaExecutable,
  [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{64}$')][string]$JavaSha256,
@@ -14,7 +21,14 @@ $ErrorActionPreference='Stop'; Set-StrictMode -Version Latest
 function Sha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
 function SaveNew([string]$p,$v){$b=[Text.UTF8Encoding]::new($false).GetBytes(($v|ConvertTo-Json -Depth 8));$s=[IO.FileStream]::new($p,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read);try{$s.Write($b,0,$b.Length)}finally{$s.Dispose()}}
 $packet=[IO.Path]::GetFullPath($PreparedDirectory); $evidence=[IO.Path]::GetFullPath($EvidenceDirectory)
+if((Sha (Join-Path $packet 'prepared.json')) -cne $PreparedSha256){throw 'prepared.json differs from its separately carried hash'}
 $prepared=Get-Content -LiteralPath (Join-Path $packet 'prepared.json') -Raw -Encoding UTF8|ConvertFrom-Json
+if((Sha $LaunchProfile) -cne $LaunchProfileSha256){throw 'launch profile differs from its pin'}
+$profile_=Get-Content -LiteralPath $LaunchProfile -Raw -Encoding UTF8|ConvertFrom-Json
+if($profile_.schema -cne 'mega.runtime-launch-profile' -or $profile_.version -ne 1 -or $profile_.name -cne 'receiving-v1' -or $null -eq $profile_.environment){throw 'not version 1 of launch profile receiving-v1'}
+$profileValues=[ordered]@{}
+foreach($e in $profile_.environment.PSObject.Properties){if($e.Name -cnotmatch '^MEGA_[A-Z0-9_]+$' -or -not ($e.Value -is [string]) -or $e.Value -notmatch '^[1-9][0-9]{0,18}$'){throw ('unsupported launch profile entry '+$e.Name)};$profileValues[$e.Name]=$e.Value}
+if($profileValues.Count -eq 0){throw 'launch profile names no settings'}
 foreach($pin in @(@('job-config.xml',$prepared.jobConfigSha256),@('startup.groovy',$prepared.startupSha256),@('controller-config.xml',$prepared.controllerConfigSha256))){if((Sha (Join-Path $packet $pin[0])) -cne $pin[1]){throw ('prepared file differs from prepared.json: '+$pin[0])}}
 if((Sha $JavaExecutable) -cne $JavaSha256 -or (Sha $War) -cne $WarSha256){throw 'portable Java or WAR differs from its pin'}
 if($prepared.listen -cne '127.0.0.1:4179'){throw 'only the loopback 127.0.0.1:4179 profile is supported'}
@@ -42,9 +56,13 @@ $environment=New-Object 'System.Collections.Generic.Dictionary[string,string]' (
 foreach($name in @('SystemRoot','windir','SystemDrive','ComSpec','PATHEXT','OS','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS','USERNAME','USERPROFILE','APPDATA','LOCALAPPDATA','ProgramData','ProgramFiles','ProgramFiles(x86)','CommonProgramFiles')){$v=[Environment]::GetEnvironmentVariable($name);if($v){$environment[$name]=$v}}
 $environment['PATH']=$env:SystemRoot+'\System32;'+$env:SystemRoot+'\System32\WindowsPowerShell\v1.0'
 $environment['TEMP']=$temporary; $environment['TMP']=$temporary; $environment['JENKINS_HOME']=$home_
+# [Constraint] Jenkins build steps inherit the controller environment, and the stock runners and runtime hosts inherit theirs;
+#   the profile is delivered once here, never overriding an allowlisted name.
+foreach($k in $profileValues.Keys){if($environment.ContainsKey($k)){throw ('launch profile setting collides: '+$k)};$environment[$k]=$profileValues[$k]}
 $launch=[ordered]@{schema='mega-jenkins-controller-launch/v1';packet=$packet;preparedSha256=(Sha (Join-Path $packet 'prepared.json'));command=$command;boundSeconds=$BoundSeconds
  java=[ordered]@{path=$JavaExecutable;sha256=$JavaSha256;version=$javaRelease['JAVA_RUNTIME_VERSION'];implementor=$javaRelease['IMPLEMENTOR_VERSION']}
  war=[ordered]@{path=$War;sha256=$WarSha256;jenkinsVersion=$jenkinsVersion}
+ launchProfile=[ordered]@{name='receiving-v1';path=$LaunchProfile;sha256=$LaunchProfileSha256;values=$profileValues}
  home=$home_;temp=$temporary;userHome=$userHome;webRoot=$webRoot;listen='127.0.0.1:4179';inboundAgentPort=-1;environmentNames=@($environment.Keys|Sort-Object)
  noServiceInstallerAccountOrGlobalChange=$true}
 if($ValidateOnly){$launch['validatedOnly']=$true;$launch|ConvertTo-Json -Depth 6;exit 0}

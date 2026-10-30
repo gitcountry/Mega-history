@@ -19,7 +19,9 @@ param(
   # freeze-review event, never inferred from a smaller green run).
   [ValidatePattern('^[0-9A-Za-z][0-9A-Za-z_-]*$')][string]$Prior = '',
   # vstest's per-assembly parallel test hosts (each assembly in its own process); off by default.
-  [switch]$Parallel
+  [switch]$Parallel,
+  # A fresh, short, absolute TEMP for this run's test hosts, created here; omitted keeps the inherited TEMP (tempFresh=false).
+  [string]$TempRoot = ''
 )
 $ErrorActionPreference = 'Stop'
 # Lists may arrive as one comma-separated string (powershell -File); both forms are accepted.
@@ -31,7 +33,10 @@ $out = Join-Path $root $BuildName
 if (-not $Bin) { $Bin = Join-Path $out 'bin' }
 $run = Join-Path $root (Join-Path 'runs' $RunName)
 if (Test-Path $run) { Write-Output "FAIL run folder already exists: $run"; exit 1 }
+if ($TempRoot -and (-not [IO.Path]::IsPathRooted($TempRoot) -or $TempRoot.Length -gt 40 -or (Test-Path -LiteralPath $TempRoot))) { Write-Output "FAIL -TempRoot must be an absolute new folder of at most 40 characters: $TempRoot"; exit 1 }
 New-Item -ItemType Directory $run | Out-Null
+if ($TempRoot) { New-Item -ItemType Directory $TempRoot | Out-Null; $env:TEMP = $TempRoot; $env:TMP = $TempRoot }
+$tempUsed = [IO.Path]::GetTempPath()
 $dotnet = Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'
 $adapter = Join-Path $env:USERPROFILE '.nuget\packages\xunit.runner.visualstudio\2.8.2\build\net462'
 $started = (Get-Date).ToUniversalTime()
@@ -211,7 +216,7 @@ if ($launch -and -not $launch.TimedOut) {
     foreach ($r in $doc.SelectNodes('//t:UnitTestResult', $ns)) {
       $executed += $r.testName
       $stdOutNode = $r.SelectSingleNode('.//t:StdOut', $ns)
-      $printed = if ($stdOutNode) { @($stdOutNode.InnerText -split "\r?\n" | Where-Object { $_ -match '^\s*MEGA_(DATA|PUBLICATION)_ROOT=' } | ForEach-Object { $_.Trim() } | Select-Object -Unique) } else { @() }
+      $printed = if ($stdOutNode) { @($stdOutNode.InnerText -split "\r?\n" | Where-Object { $_ -cmatch '^MEGA_TEST_ROOT (data|publication)=\S' } | Select-Object -Unique) } else { @() }
       $results += [ordered]@{ id = $r.testName; outcome = $r.outcome; duration = $r.duration; trxExecutionId = $r.executionId; printedRoots = @($printed) }
       if ($r.outcome -ne 'Passed') {
         $message = $r.SelectSingleNode('.//t:Message', $ns)
@@ -252,8 +257,9 @@ $receipt = [ordered]@{
   parallel = [bool]$Parallel
   windows = if ($windows) { @($windows.Keys | Sort-Object | ForEach-Object { [ordered]@{ assembly = $_; start = $windows[$_][0].ToString('o'); end = $windows[$_][1].ToString('o') } }) } else { @() }
   # [Constraint] TRX gives each result an equal start and end; duration is the only per-test timing. A test-owned
-  #   root is located only as its test printed it (printedRoots) beneath this run's inherited TEMP.
-  tempRoot = [IO.Path]::GetTempPath()
+  #   root is located only by its test's own `MEGA_TEST_ROOT <data|publication>=<absolute path>` StdOut line (printedRoots).
+  tempRoot = $tempUsed
+  tempFresh = [bool]$TempRoot
   results = @($results)
 }
 ($receipt | ConvertTo-Json -Depth 7) | Set-Content -Encoding UTF8 (Join-Path $run 'receipt.json')

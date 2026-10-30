@@ -12,13 +12,15 @@ param(
   [string]$EvidenceDir = '',
   [string]$RunnerPackage = '',
   [string]$RunnerVariant = 'net462',
-  [string]$ChromeImage = 'C:\Program Files\Google\Chrome\Application\chrome.exe',
+  # The browser the course drives: the pinned Chromium image, recorded as the course browser (an installed Chrome is not used).
+  [string]$ChromeImage = 'C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe',
   [string]$EncoderEvidence = '',
   # The Facts of the queue-join run (receipt qj-991dbd4, PASS) that drive the real Media Foundation encode while the next test runs.
   [string[]]$EncoderEvidenceCases = @(
     'Mega.Tests.CooperationGuarantees.QueuedVideoNextTestCooperationTest.NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsQueued_ThenTheWorkerEncodesIt',
     'Mega.Tests.CooperationGuarantees.QueuedVideoNextTestCooperationTest.NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsProcessing_ThenTheEncodeCompletes'),
   [string]$ExpectedManifestSha256 = '',
+  [string]$LaunchProfile = '',
   [switch]$Prove,
   [switch]$Verify
 )
@@ -28,6 +30,9 @@ $ManifestName = 'stage-manifest.json'
 $TransferName = 'TRANSFER.md'
 $ScriptName = 'Stage-ShippingFolders.ps1'
 $MaxStageRootLength = 40
+# The one named launch profile the stage ships; -Prove launches only with it, named explicitly.
+$ShippedLaunchProfile = 'receiving-v1'
+$ProfileFolder = 'LaunchProfiles'
 $HashModuleManifest = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1'
 Import-Module -Name $HashModuleManifest -ErrorAction Stop
 
@@ -51,6 +56,19 @@ function Get-FixtureSettings([string[]]$Lines, [hashtable]$Names) {
   return $fixtureSettings
 }
 function Fail([string]$Text) { Write-Output ('FAIL ' + $Text); exit 1 }
+# A launch profile is data for the existing ENV boundary: named, versioned, MEGA_* names with positive decimal values.
+function Read-LaunchProfile([string]$Path, [string]$Name) {
+  if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) { Fail "launch profile $Name is absent: no $Path" }
+  $p = Get-Content -LiteralPath $Path -Raw | ConvertFrom-Json
+  if ($p.schema -ne 'mega.runtime-launch-profile' -or $p.version -ne 1 -or $p.name -ne $Name -or $null -eq $p.environment) { Fail "$Path is not version 1 of launch profile $Name" }
+  $values = [ordered]@{}
+  foreach ($e in $p.environment.PSObject.Properties) {
+    if ($e.Name -notmatch '^MEGA_[A-Z0-9_]+$' -or -not ($e.Value -is [string]) -or $e.Value -notmatch '^[1-9][0-9]{0,18}$') { Fail "launch profile $Name holds an unsupported entry $($e.Name)" }
+    $values[$e.Name] = $e.Value
+  }
+  if ($values.Count -eq 0) { Fail "launch profile $Name names no settings" }
+  return $values
+}
 function Job-Evidence($Job) {
   if ($null -eq $Job) { return $null }
   return [ordered]@{
@@ -100,7 +118,7 @@ function Copy-Whole([string]$From, [string]$To) {
 
 # Observations of THIS host, read only; a Media Foundation DLL's presence is not an encoder outcome.
 function Get-HostEvidence([string]$Chrome) {
-  $c = [ordered]@{ path = $Chrome; present = (Test-Path -LiteralPath $Chrome -PathType Leaf) }
+  $c = [ordered]@{ role = 'course browser image (pinned Chromium)'; path = $Chrome; present = (Test-Path -LiteralPath $Chrome -PathType Leaf) }
   if ($c.present) { $vi = (Get-Item -LiteralPath $Chrome).VersionInfo; $c['fileVersion'] = $vi.FileVersion; $c['productVersion'] = $vi.ProductVersion; $c['sha256'] = (Get-Sha $Chrome); $c['size'] = (Get-Item -LiteralPath $Chrome).Length }
   $mf = Join-Path $env:windir 'System32\mfreadwrite.dll'
   $mi = [ordered]@{ path = $mf; present = (Test-Path -LiteralPath $mf); meaning = 'presence only; a Media Foundation DLL is not an encoder outcome' }
@@ -211,11 +229,16 @@ if ($Verify) {
 # ----------------------------------------------------------------------------------------------------------------- Prove
 if ($Prove) {
   if (-not $StageRoot -or -not $EvidenceDir) { Fail '-Prove needs -StageRoot and -EvidenceDir' }
+  if (-not $LaunchProfile) { Fail "-Prove needs -LaunchProfile naming the launch profile shipped in the stage; nothing was run" }
   $m = Get-Content -LiteralPath (Join-Path $StageRoot $ManifestName) -Raw | ConvertFrom-Json
   # The stage must be exactly what its manifest records before anything is run from it.
   if ($ExpectedManifestSha256 -and $ExpectedManifestSha256.ToLowerInvariant() -ne (Get-Sha (Join-Path $StageRoot $ManifestName))) { Fail "-Prove: $ManifestName does not hash to the expected $ExpectedManifestSha256; nothing was run" }
   $stageProblems = @(Test-Stage $StageRoot $m)
   if ($stageProblems.Count) { $stageProblems | ForEach-Object { Write-Output $_ }; Fail "-Prove: stage $StageRoot does not match $ManifestName; nothing was run" }
+  # [Constraint] the profile is the stage's own verified copy, never values written into this script.
+  if ($null -eq $m.launchProfile -or $m.launchProfile.name -ne $LaunchProfile) { Fail "-Prove: the stage ships no launch profile named $LaunchProfile; nothing was run" }
+  $profilePath = Join-Path $StageRoot $m.launchProfile.path
+  $profileValues = Read-LaunchProfile $profilePath $LaunchProfile
   $entry = @($m.folders | Where-Object { $_.assembly -like '*Runs_RuntimeCommands.Entry' })
   if ($entry.Count -ne 1) { Fail 'the stage names no single Runs_RuntimeCommands.Entry folder' }
   $exe = Join-Path (Join-Path $StageRoot $entry[0].stageName) ($entry[0].assembly + '.exe')
@@ -234,11 +257,17 @@ if ($Prove) {
     MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_RUNTIME_EXECUTABLE = $exe; MEGA_BROWSER_EXECUTABLE = $exe
     MEGA_BROWSER_VIEWPORT_WIDTH = '1280'; MEGA_BROWSER_VIEWPORT_HEIGHT = '720'; MEGA_EVIDENCE_SETTINGS = $settingsFile
     MEGA_CHANNEL_MAX_FRAME_BYTES = '65536'; MEGA_EXCHANGE_TIMEOUT_MS = '5000'; MEGA_WORKER_LAUNCH_TIMEOUT_MS = '5000'
-    MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'
   }
-  $readEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
-  $finalEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000'; MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'; MEGA_REPORT_WRITE_TIMEOUT_MS = '5000' }
-  $missingPub = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = (Join-Path $scratch 'no-such-pub'); MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
+  $readEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub }
+  $finalEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub }
+  $missingPub = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = (Join-Path $scratch 'no-such-pub') }
+  # Every deployed case also receives the whole profile; a case value never overrides a profile value.
+  foreach ($deployed in $liveEnv, $readEnv, $finalEnv, $missingPub) {
+    foreach ($k in $profileValues.Keys) {
+      if ($deployed.Contains($k)) { Fail "-Prove: case setting $k is also in launch profile $LaunchProfile; nothing was run" }
+      $deployed[$k] = $profileValues[$k]
+    }
+  }
   # name, arguments, extra environment, accepted exit codes, text the output must hold
   $cases = @(
     @('no arguments', @(), @{}, @(2), 'no arguments'),
@@ -261,6 +290,7 @@ if ($Prove) {
   $json = Join-Path $EvidenceDir 'refusal-runs.json'
   $record = [ordered]@{
     stage = $StageRoot; verifiedBeforeRun = $true; manifestSha256 = (Get-Sha (Join-Path $StageRoot $ManifestName)); executable = $exe; executableSha256 = (Get-Sha $exe); commit = $m.source.commit; utc = (Get-Date).ToUniversalTime().ToString('o')
+    launchProfile = [ordered]@{ name = $LaunchProfile; path = $profilePath; sha256 = (Get-Sha $profilePath); values = $profileValues; appliedTo = 'every case that names a deployment (MEGA_DATA_ROOT); the without-deployment cases carry none' }
     note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the named MEGA_* values (nothing of the launcher''s environment); no developer root, SDK, package cache or output folder is named. job = the actual returned Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode. Any unexpected result stops before another child.'
     cases = @()
   }
@@ -460,12 +490,16 @@ foreach ($k in $missing.Keys) { Write-Output ('unresolved=' + $k + ' (referenced
 # settings, generated from the shipping sources
 function Read-Source([string]$Relative) { Get-Content -LiteralPath (Join-Path $root $Relative) }
 function Eval-Need([string]$Expression, $Vars) {
+  # [Constraint] fail closed: every non-blank character must belong to a known token and every token must be consumed.
   $tokens = @([regex]::Matches($Expression, 'Need\.\w+|\w+|\|\||\?|:|\(|\)') | ForEach-Object { $_.Value })
+  if (($tokens -join '') -cne ($Expression -replace '\s', '')) { throw "unsupported operator in $Expression" }
   $script:pos = 0
   function Peek { if ($script:pos -lt $tokens.Count) { $tokens[$script:pos] } else { '' } }
+  function Expect([string]$t) { if ((Peek) -ne $t) { throw "expected $t in $Expression" }; $script:pos++ }
   function Primary {
+    if ($script:pos -ge $tokens.Count) { throw "incomplete $Expression" }
     $t = $tokens[$script:pos]; $script:pos++
-    if ($t -eq '(') { $v = Ternary; $script:pos++; return $v }
+    if ($t -eq '(') { $v = Ternary; Expect ')'; return $v }
     if ($t.StartsWith('Need.')) { return $t.Substring(5) }
     if ($Vars.ContainsKey($t)) { return [bool]$Vars[$t] }
     throw "unknown token $t in $Expression"
@@ -474,11 +508,18 @@ function Eval-Need([string]$Expression, $Vars) {
   function Ternary {
     $c = ParseOr
     if ((Peek) -ne '?') { return $c }
-    $script:pos++; $a = Ternary; $script:pos++; $b = Ternary
+    $script:pos++; $a = Ternary; Expect ':'; $b = Ternary
     if ($c -eq $true) { return $a } else { return $b }
   }
   $v = Ternary
+  if ($script:pos -ne $tokens.Count) { throw "unconsumed text in $Expression" }
   if ($v -eq $true) { return 'Required' } elseif ($v -eq $false) { return 'Ignored' } else { return [string]$v }
+}
+# Controls: a negated, conjoined or compared condition is refused, never read as its operand.
+foreach ($control in '!producing ? Need.Required : Need.Ignored', 'producing && review', 'producing == review', '(producing') {
+  $refused = $false
+  try { [void](Eval-Need $control @{ producing = $true; review = $false }) } catch { $refused = $true }
+  if (-not $refused) { Fail "the settings generator accepted the unsupported condition '$control'" }
 }
 $deploySource = Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Value.Data___RuntimeDeployment.cs'
 $entrySource = Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Entry___RuntimeCommandEntry.cs'
@@ -490,7 +531,7 @@ if (-not ($entrySource -match 'kicks = live \|\| recovery')) { Fail 'RuntimeComm
 if (-not ($entrySource -match 'bool producing = mode == RuntimeMode\.Live \|\| mode == RuntimeMode\.SharedWorker \|\| mode == RuntimeMode\.Recovery;') -or
     -not ($entrySource -match 'bool review = mode == RuntimeMode\.Review \|\| mode == RuntimeMode\.FinalWait;')) { Fail 'RuntimeCommandEntry.ReadResources changed its mode flags; the settings generator needs review' }
 $modes = [ordered]@{ Live = 'live'; SharedWorker = 'worker'; Recovery = 'recovery'; Review = 'review'; FinalWait = 'wait' }
-$settings = @()
+$settings = @(); $resourceNames = @()
 $region = $null; $guard = $null
 foreach ($l in $entrySource) {
   if ($l -match 'static RuntimeDeployment ReadDeployment\(') { $region = 'deployment' }
@@ -506,6 +547,7 @@ foreach ($l in $entrySource) {
   if ($guardEnds) { $guard = $null }
   if (-not $region) { Fail "setting $const is read outside ReadDeployment/ReadResources; the settings generator needs review" }
   $row = [ordered]@{ setting = $names[$const]; kind = $kind }
+  if ($region -eq 'resources') { $resourceNames += $names[$const] }
   foreach ($mode in $modes.Keys) {
     $vars = @{ true = $true; reviewOnly = ($mode -eq 'Review') }
     if ($region -eq 'deployment') {
@@ -525,6 +567,14 @@ foreach ($l in $entrySource) {
 }
 if (@($settings | ForEach-Object { $_.setting } | Select-Object -Unique).Count -ne $settings.Count -or @($settings | Where-Object { -not $_.setting }).Count) { Fail 'the generated Entry settings repeat or name an unknown RuntimeDeployment constant' }
 if ($settings.Count -ne $names.Count) { Fail ("generated $($settings.Count) Entry settings but RuntimeDeployment names $($names.Count)") }
+# The shipped profile carries every resource setting, only Entry numeric settings, and no per-launch path or identity.
+$profileSource = Join-Path $root ('BuildVerification\' + $ProfileFolder + '\' + $ShippedLaunchProfile + '.json')
+$profileValues = Read-LaunchProfile $profileSource $ShippedLaunchProfile
+$profileRelative = $ProfileFolder + '\' + $ShippedLaunchProfile + '.json'
+$numericNames = @($settings | Where-Object { $_.kind -ne 'Text' } | ForEach-Object { $_.setting })
+$profileStray = @($profileValues.Keys | Where-Object { $numericNames -notcontains $_ })
+$profileMissing = @($resourceNames | Where-Object { -not $profileValues.Contains($_) })
+if ($profileStray.Count -or $profileMissing.Count) { Fail ("launch profile $ShippedLaunchProfile does not match the Entry settings: not numeric Entry settings: " + ($profileStray -join ', ') + '; resource settings missing: ' + ($profileMissing -join ', ')) }
 $fixtureNames = @{}
 foreach ($l in $fixtureSource) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
 $fixtureSettings = @(Get-FixtureSettings $fixtureSource $fixtureNames)
@@ -565,6 +615,7 @@ $longest = 0
 foreach ($set in @($folders) + @($runner)) { foreach ($x in $set.files) { $len = ($StageRoot + '\' + $set.stageName + '\' + $x.Path).Length; if ($len -gt $longest) { $longest = $len } } }
 if ($longest -ge 260) { Fail "the longest staged path is $longest characters; stage into a shorter root" }
 # TRANSFER.md
+$entryFolder = @($folders | Where-Object { $_.assembly -like '*Runs_RuntimeCommands.Entry' })[0]; $entryFolderName = $entryFolder.stageName; $entryAssemblyName = $entryFolder.assembly
 $entryRid = (($manifests | Where-Object { $_.Assembly -like '*Runs_RuntimeCommands.Entry' } | Select-Object -First 1).Lines | Where-Object { $_ -like 'runtimeidentifier=*' } | Select-Object -First 1) -replace 'runtimeidentifier=', ''
 $perFolder = @{}
 foreach ($pk in $packages.Values) { if ($pk.use -eq 'runtime copy') { if (-not $perFolder.ContainsKey($pk.id)) { $perFolder[$pk.id] = @{} }; $perFolder[$pk.id][$pk.folder] = $pk.version } }
@@ -621,11 +672,11 @@ Line ""
 Line "## 6. Host evidence"
 Line ""
 Line "Recorded on the STAGING host ($($host_.machine)). Nothing here is a fact about the receiving host."
-Line ("- Chrome image (staging host): " + $(if ($chrome.present) { "``$($chrome.path)``, file version $($chrome.fileVersion), product version $($chrome.productVersion), $($chrome.size) bytes, sha256 ``$($chrome.sha256)``." } else { "NOT FOUND at ``$ChromeImage``." }) + " Chrome is a host prerequisite, not part of the stage.")
+Line ("- Course browser image, pinned Chromium (staging host): " + $(if ($chrome.present) { "``$($chrome.path)``, file version $($chrome.fileVersion), product version $($chrome.productVersion), $($chrome.size) bytes, sha256 ``$($chrome.sha256)``." } else { "NOT FOUND at ``$ChromeImage``." }) + " The course drives this pinned image; an installed Chrome is not used and not recorded. It is a host prerequisite, not part of the stage.")
 Line ("- Media Foundation (staging host): " + $(if ($mfInfo.present) { "``mfreadwrite.dll`` $($mfInfo.fileVersion) present (presence only)." } else { "``mfreadwrite.dll`` NOT present." }))
 Line ("- Real encoder outcome: " + $(if ($encoder.recorded) { "receipt ``$($encoder.path)`` (run ``$($encoder.run)``, build ``$($encoder.build)``), sha256 ``$($encoder.sha256)``, naming $(@($encoder.cases).Count) passing case(s) (Facts of ``$($encoder.testAssembly)`` in this build; test assembly bytes identical to the run's: $($encoder.testAssemblySameAsRan)) and hashing the staged encoder assemblies ($(@($encoder.boundEncoderFiles).Count) files) as run: $(@($encoder.cases) -join '; '). Caveat: " + $encoder.meaning + "." } else { "NOT RECORDED. $($encoder.meaning)." + $(if ($encoder.rejected) { " A supplied receipt was rejected: $($encoder.rejected)." } else { '' }) }))
 Line "- Staging host: $($os.Caption) $($os.Version) $($os.OSArchitecture), .NET Framework release $release."
-Line "- Receiving host: run ``-Verify`` there (it prints and, with ``-EvidenceDir``, writes ``receiving-host-evidence.json``: Chrome path, version and sha256, Media Foundation presence, OS and Framework release). Record the receiving host's encoder outcome as its own acceptance receipt; the stage cannot produce it."
+Line "- Receiving host: run ``-Verify`` there (it prints and, with ``-EvidenceDir``, writes ``receiving-host-evidence.json``: the pinned course Chromium path, version and sha256 (pass ``-ChromeImage`` where the course browser lives elsewhere), Media Foundation presence, OS and Framework release). Record the receiving host's encoder outcome as its own acceptance receipt; the stage cannot produce it."
 Line ""
 Line "## 7. Rebuild inputs (not needed to run the stage)"
 Line ""
@@ -637,14 +688,48 @@ foreach ($c in $closure) { Line "- Closure of ``$($c.folder)``: $($c.assemblies)
 Line ("- Package runtime copies whose version differs between the two folders: " + $(if ($differing.Count) { $differing -join '; ' } else { 'none' }) + ". The runner process loads the fixture folder beside its own AppDomain; whether the differing copies conflict there is for the real-path run (the runner ``.config`` and redirects belong to its owned test copy).")
 Line ("- Not shown by staging: a live start through the real path, the FitSharp runner loading the staged fixture (the runner ``.config`` and Unsafe redirect belong to the real-path author's owned test copy), " + $(if ($encoder.recorded) { "an encoder outcome of THIS host (the recorded acceptance run's claim about the staged encoder code, section 6)" } else { "a real encoder outcome (section 6: NOT RECORDED)" }) + ", the portable review of a copied bundle, and the company-laptop commissioning items (company endpoint inventory and parity, company login mapping, Jenkins, five-runner isolation, REQ-046 measurements).")
 Line "- Vocabulary limits to disclose with the transfer: ``FitSharpVocabulary`` is provisional development vocabulary; TAB-delimited fields cannot carry a literal TAB; ``FinalizationIdentity`` is refused visibly (UnsupportedFinalization); non-empty ``meaningFingerprint`` and similar fields are refused before launch."
+Line ""
+Line "## 9. Launch profile"
+Line ""
+Line ('- Every launch (course, product tests, `-Prove`, receiving) takes its resource settings from the shipped profile `' + $profileRelative + '` (' + $profileValues.Count + ' settings; sha256 recorded in `' + $ManifestName + '` `launchProfile`). Its derivation is `BuildVerification\' + $ProfileFolder + '\profile-derivation.md` at the source commit; values marked PENDING there await measurement. Record the profile name and sha256 with every run.')
+Line ('- Prove the stage: `powershell -NoProfile -ExecutionPolicy Bypass -File <source>\BuildVerification\' + $ScriptName + ' -Prove -StageRoot <stage> -EvidenceDir <new folder> -ExpectedManifestSha256 <hash> -LaunchProfile ' + $ShippedLaunchProfile + '`. It refuses without `-LaunchProfile` or when the stage ships no profile of that name, and writes the applied profile values into `refusal-runs.json`.')
+Line '- The stock FitSharp runner starts the fixture, and the fixture starts the runtime host, which inherits the runner''s environment and refuses (exit 1) without these settings. So the profile''s settings must be in the environment of the process that starts the runner:'
+Line ('  - Desktop Jenkins course: `Invoke-JenkinsController.ps1 ... -LaunchProfile <stage>\' + $profileRelative + ' -LaunchProfileSha256 <sha256 from the manifest>` puts every profile setting into the controller environment; each build step, runner and host inherits it, and `controller-launch.json` records name, sha256 and values.')
+Line '  - Any other launcher (company Jenkins agent, FitNesse, a console): before starting the runner, set each `environment` entry of the profile as a process environment variable, unchanged and all together, and record the profile sha256 with the run. Never set them machine- or user-wide, and never edit single values for one run.'
+Line ""
+Line "## 10. Review one data root (on the machine that produced it)"
+Line ""
+Line '```powershell'
+Line ('$exe = ''<stage>\' + $entryFolderName + '\' + $entryAssemblyName + '.exe''')
+Line ('$p = Get-Content -Raw ''<stage>\' + $profileRelative + ''' | ConvertFrom-Json')
+Line 'foreach ($k in $p.environment.PSObject.Properties) { Set-Item ("env:" + $k.Name) $k.Value }'
+Line '$env:MEGA_DATA_ROOT = ''<data root>''; $env:MEGA_PUBLICATION_ROOT = ''<publication root>''; $env:TEMP = $env:TMP = ''<fresh empty folder>'''
+Line '& $exe --mega-review locate --max-items 10 --max-bytes 65536 --format json'
+Line '& $exe --mega-review overview --execution <executionId> <activationId> --format json'
+Line '& $exe --mega-review rows --execution <executionId> <activationId> --max-items 16 --format json'
+Line '& $exe --mega-review evidence --execution <executionId> <activationId> --item-id <id> --inventory-revision <r> --generation <g> --length <n> --sha256 <sha> --offset 0 --max-bytes <n> --out-file <absolute new file>'
+Line '```'
+Line ""
+Line '- `--max-items` is 1..20; `--max-bytes` is at most 23592960. The `evidence` arguments are copied from an `EvidenceReference` in an `overview` or `rows` answer.'
+Line '- An acceptance run lists each test''s roots in `receipt.json` `results[].printedRoots` (the test''s own `MEGA_TEST_ROOT data=` / `publication=` lines) under its `tempRoot`. Managed fixtures keep a root only when the test fails.'
+Line ""
+Line "## 11. What may leave the run machine"
+Line ""
+Line '- A raw data root is deliberately NOT portable: its catalog entry binds the absolute root, so a copied root answers history as `Foreign`.'
+Line '- Supported route, all on the run machine: (1) write each needed review page with `--format json` to a file and export each needed evidence item with `evidence ... --out-file`; (2) run `Invoke-JenkinsEvidence.ps1 -Mode Report -InputFile <manifest> -OutputDirectory <workspace>` over those exports; (3) copy only those outputs (the exported pages and files, and Report''s `mega-run.json`, `mega-index.html`, `run/<runId>/**`). The Jenkins course exports and reports inside the controller workspace before archiving, and archives only the Report outputs.'
 $transferText = $md.ToString()
 $transferPath = Join-Path $StageRoot $TransferName
 [IO.File]::WriteAllText($transferPath, $transferText, (New-Object System.Text.UTF8Encoding($false)))
 Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $StageRoot $ScriptName)
+New-Item -ItemType Directory -Path (Join-Path $StageRoot $ProfileFolder) | Out-Null
+Copy-Item -LiteralPath $profileSource -Destination (Join-Path $StageRoot $profileRelative)
+$profileSha = Get-Sha (Join-Path $StageRoot $profileRelative)
+if ($profileSha -ne (Get-Sha $profileSource)) { Fail "the staged launch profile does not hash as its source $profileSource" }
 
 $loose = @(
   [pscustomobject]@{ path = $TransferName; sha256 = (Get-Sha $transferPath) },
-  [pscustomobject]@{ path = $ScriptName; sha256 = (Get-Sha (Join-Path $StageRoot $ScriptName)) }
+  [pscustomobject]@{ path = $ScriptName; sha256 = (Get-Sha (Join-Path $StageRoot $ScriptName)) },
+  [pscustomobject]@{ path = $profileRelative; sha256 = $profileSha }
 )
 $manifest = [ordered]@{
   schema = 1
@@ -653,6 +738,7 @@ $manifest = [ordered]@{
   folders = @($folders | ForEach-Object { [ordered]@{ name = $_.name; stageName = $_.stageName; assembly = $_.assembly; project = $_.project; fileCount = $_.files.Count; files = @($_.files | ForEach-Object { [ordered]@{ path = $_.Path; size = $_.Size; sha256 = $_.Sha256 } }) } })
   runner = [ordered]@{ name = 'runner'; stageName = 'runner'; package = $runner.package; version = $runner.version; variant = $runner.variant; sourceFolder = $runner.sourceFolder; nupkgSha256 = $runner.nupkgSha256; nupkgSha512 = $runner.nupkgSha512; fileCount = $runnerCopied.Count; files = @($runnerCopied | ForEach-Object { [ordered]@{ path = $_.Path; size = $_.Size; sha256 = $_.Sha256 } }) }
   loose = $loose
+  launchProfile = [ordered]@{ name = $ShippedLaunchProfile; path = $profileRelative; sha256 = $profileSha; settingCount = $profileValues.Count }
   inputs = [ordered]@{
     sdk = [ordered]@{ globalJson = $global.sdk; files = @($sdkFiles | Sort-Object path) }
     targetingPack = [ordered]@{ folder = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2'; files = @($targeting.Keys | Sort-Object | ForEach-Object { [ordered]@{ path = $_; sha256 = $targeting[$_] } }) }

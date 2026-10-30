@@ -45,8 +45,11 @@ The input manifest is produced only by the Jenkins course arrangement
 records each occurrence's public review reads, qualified exports and process
 facts. An ordinary `Invoke-Acceptance` run (receipt, TRX) is not an input and
 yields no facts, index or Compare. Its per-test data is `receipt.json`
-`results` (outcome, TRX duration, printed data/publication roots) and the
-retained roots under its `tempRoot`, read with `--mega-review`.
+`results` (outcome, TRX duration, `printedRoots`) and the retained roots under
+its `tempRoot` (fresh when `-TempRoot` is given), read with `--mega-review`.
+A root is listed only from the test's own StdOut line
+`MEGA_TEST_ROOT data=<absolute path>` or `MEGA_TEST_ROOT publication=<absolute path>`;
+environment dumps are not read.
 
 ## Commands and results
 
