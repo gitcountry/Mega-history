@@ -251,17 +251,29 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void Writer_WritesATimeoutAnswerWhileTheDispatchIsBlocked_AndTheLateDispatchAnswerIsAlreadyAnswered()
         {
-            using (var h = new Harness())
+            var held = new ManualResetEventSlim(false);
+            var release = new ManualResetEventSlim(false);
+            int armed = 0;
+            Action writerIdle = () =>
+            {
+                if (Interlocked.Exchange(ref armed, 0) == 0) return;
+                held.Set();
+                release.Wait(ScriptedTransport.Watchdog);
+            };
+            using (var h = new Harness(thread => thread.Start(), writerIdle))
             {
                 h.DispatchGate.Reset();
                 h.Start();
                 h.Transport.QueueRead(TransportStatus.Done, Request('1'));
                 Assert.True(h.DispatchEntered.Wait(ScriptedTransport.Watchdog));
+                Volatile.Write(ref armed, 1);
+                h.Subject.NotifyReplyQueued();
+                Assert.True(held.Wait(ScriptedTransport.Watchdog));
                 var timedOut = new ChannelReply(ChannelReplyStatus.Answered, "r1", ImmutableArray.Create<byte>(0x7E));
                 var timeoutCut = new MonotonicCut(h.Clock.GetTimestamp(), TimeSpan.FromSeconds(3));
                 Assert.Equal(AnswerAdmission.First, h.Requests.TryAnswerFirst("r1", timedOut, timeoutCut));
-                Thread.Sleep(300);
                 Assert.Empty(h.Transport.Written);
+                release.Set();
                 h.Subject.NotifyReplyQueued();
                 Assert.True(h.Transport.AwaitWrites(1));
                 Assert.Equal(TimedOutR1, h.Transport.Written[0]);

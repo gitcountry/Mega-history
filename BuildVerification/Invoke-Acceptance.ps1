@@ -56,9 +56,18 @@ foreach($m in @(Get-ChildItem (Join-Path $out 'manifest') -Filter '*.txt' -Error
   $lines=Get-Content $m.FullName
   $name=@($lines | Where-Object { $_ -like 'assembly=*' } | ForEach-Object { $_.Substring(9) })[0]
   $output=@($lines | Where-Object { $_ -like 'output=*' } | ForEach-Object { $_.Substring(7) })[0]
-  if($name -and $output){$assemblyPath[$name]=[IO.Path]::GetFullPath($output)}
+  if($name -and $output){
+    if($assemblyPath.ContainsKey($name)){$failures.Add("duplicate assembly manifest: $name")}
+    else{$assemblyPath[$name]=[IO.Path]::GetFullPath($output)}
+  }
 }
 function SelectedPath([string]$a){ if($assemblyPath.ContainsKey($a) -and $assemblyPath[$a].StartsWith([IO.Path]::GetFullPath($Bin)+'\','OrdinalIgnoreCase')){ return $assemblyPath[$a] }; return (Join-Path $Bin "$a.dll") }
+
+$selectedAssemblies=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+foreach($a in $Assemblies){
+  if(-not $selectedAssemblies.Add($a)){$failures.Add("duplicate selected assembly: $a")}
+  if(-not $assemblyPath.ContainsKey($a) -or -not $assemblyPath[$a].StartsWith([IO.Path]::GetFullPath($Bin)+'\','OrdinalIgnoreCase')){$failures.Add("selected assembly is not bound to a manifest output inside this build: $a")}
+}
 
 # 1. Build binding and freshness: actual compile-input and output hashes; source mtime is not an identity.
 $inventory = Join-Path $out 'inventory.json'
@@ -85,21 +94,54 @@ function Completion($launched) { [ordered]@{ normalCompletion = $launched.Normal
 $before = Inputs
 foreach ($k in @($before.Keys)) { if ($before[$k] -eq 'missing') { $failures.Add("selected test assembly missing: $k") } }
 
-# 2. Expected identities from the compiled assemblies (separate process: no lock stays on the files).
+# 2. Expected identities: one fresh owned metadata process per manifest output. Reflection-only assemblies cannot be
+# unloaded independently inside one AppDomain; sharing that domain across folders makes discovery depend on selection order.
 $expected = @(); $theories = @()
 $listingLaunch = $null
+$listingHosts = New-Object System.Collections.Generic.List[object]
 if (-not $failures.Count) {
   Add-Type -Path (Join-Path $root 'VerificationClaims\TestFacilities\Controls_TestProcesses\Arrangement.Setup___OwnedJob.cs')
-  $listingCommand='"'+(Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe')+'" -NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $PSScriptRoot 'List-Facts.ps1')+'" -Paths "'+(($Assemblies | ForEach-Object { SelectedPath $_ }) -join ',')+'"'
-  $remaining=[math]::Max(1,$TimeoutSeconds*1000-$budget.ElapsedMilliseconds)
-  $listingLaunch=[Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::Run($listingCommand,$root,(Join-Path $run 'listing.json'),(Join-Path $run 'listing.stderr.txt'),[int]$remaining,[IntPtr]::Zero)
-  if(-not $listingLaunch.NormalCompletion){$failures.Add('metadata listing did not complete normally (owned Job contained): '+$listingLaunch.Describe())}
-  elseif($listingLaunch.ExitCode -ne 0){$failures.Add('metadata listing failed; inspect listing.stderr.txt')}
+  $listedFacts = New-Object System.Collections.Generic.List[string]
+  $listedTheories = New-Object System.Collections.Generic.List[string]
+  $seenFacts = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::Ordinal)
+  foreach($a in $Assemblies){
+    $remaining=$TimeoutSeconds*1000-$budget.ElapsedMilliseconds
+    if($remaining -le 0){$failures.Add("operation budget exhausted before metadata listing: $a");break}
+    $stem=if($Assemblies.Count -eq 1){'listing'}else{'listing-'+($listingHosts.Count+1).ToString('000')}
+    $listingOutput=Join-Path $run ($stem+'.json')
+    $listingError=Join-Path $run ($stem+'.stderr.txt')
+    $listingCommandPath=Join-Path $run ($stem+'.command.txt')
+    $path=SelectedPath $a
+    $listingCommand='"'+(Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe')+'" -NoProfile -ExecutionPolicy Bypass -File "'+(Join-Path $PSScriptRoot 'List-Facts.ps1')+'" -Paths "'+$path+'"'
+    [IO.File]::WriteAllText($listingCommandPath,$listingCommand)
+    $hostRecord=[ordered]@{assembly=$a;path=$path;command=$listingCommand;commandFile=$listingCommandPath;output=$listingOutput;error=$listingError;remainingMs=$remaining;completion=$null;launchError=$null}
+    $listingHosts.Add($hostRecord)
+    try{$hostLaunch=[Mega.Tests.TestFacilities.Controls_TestProcesses.JobLaunch]::Run($listingCommand,$root,$listingOutput,$listingError,[int]$remaining,[IntPtr]::Zero)}
+    catch{$hostRecord.launchError=$_.Exception.ToString();$failures.Add("metadata listing launch failed for ${a}: $($hostRecord.launchError)");break}
+    $hostRecord.completion=Completion $hostLaunch
+    if($Assemblies.Count -eq 1){$listingLaunch=$hostLaunch}
+    if(-not $hostLaunch.NormalCompletion){$failures.Add("metadata listing did not complete normally for $a (owned Job contained): "+$hostLaunch.Describe())}
+    elseif($hostLaunch.ExitCode -ne 0){$failures.Add("metadata listing failed for $a (exit $($hostLaunch.ExitCode)); inspect $($stem).stderr.txt")}
+    elseif(-not(Test-Path -LiteralPath $listingError) -or (Get-Item -LiteralPath $listingError).Length -ne 0){$failures.Add("metadata listing wrote stderr for ${a}; inspect $($stem).stderr.txt")}
+    if($failures.Count){break}
+    try{
+      $facts=Get-Content -LiteralPath $listingOutput -Raw|ConvertFrom-Json
+      if($null -eq $facts -or $facts.facts -isnot [array] -or $facts.theories -isnot [array]){throw 'expected facts and theories arrays'}
+      foreach($case in $facts.facts){
+        if($case -isnot [string] -or -not $case.StartsWith($a+'.','Ordinal')){throw "Fact identity is outside the selected assembly: $case"}
+        if(-not $seenFacts.Add($case)){throw "duplicate metadata Fact identity: $case"}
+        $listedFacts.Add($case)
+      }
+      foreach($case in $facts.theories){$listedTheories.Add([string]$case)}
+    }
+    catch{$failures.Add("invalid metadata listing for ${a}: $($_.Exception.Message)");break}
+  }
   if (-not $failures.Count) {
-    $listed=Get-Content -LiteralPath (Join-Path $run 'listing.json') -Raw
-    $facts = $listed | ConvertFrom-Json
-    $theories = @($facts.theories)
-    $expected = @($facts.facts | Where-Object { $f = $_; -not @($ExcludeClasses | Where-Object { $f.StartsWith("$_.") }).Count })
+    $theories=@($listedTheories | Sort-Object)
+    $allFacts=@($listedFacts | Sort-Object)
+    # For multiple hosts this file is derived JSON only. It carries no process identity or invented completion facts.
+    if($Assemblies.Count -gt 1){[IO.File]::WriteAllText((Join-Path $run 'listing.json'),([pscustomobject]@{facts=$allFacts;theories=$theories}|ConvertTo-Json -Depth 3 -Compress))}
+    $expected = @($allFacts | Where-Object { $f = $_; -not @($ExcludeClasses | Where-Object { $f.StartsWith("$_.") }).Count })
     if ($theories.Count) { $failures.Add("theories are not supported by this command: $($theories -join ', ')") }
     if (-not $expected.Count) { $failures.Add('empty scope: no Fact selected') }
     if ($Prior) {
@@ -179,11 +221,12 @@ $receipt = [ordered]@{
   expected = $expected; executed = @($executed | Sort-Object); notPassed = $notPassed; failures = @($failures)
   runner = if ($launch) { Completion $launch } else { $null }
   listing = if ($listingLaunch) { Completion $listingLaunch } else { $null }
+  listingHosts = @($listingHosts.ToArray())
   inputs = $before
   parallel = [bool]$Parallel
   windows = if ($windows) { @($windows.Keys | Sort-Object | ForEach-Object { [ordered]@{ assembly = $_; start = $windows[$_][0].ToString('o'); end = $windows[$_][1].ToString('o') } }) } else { @() }
 }
-($receipt | ConvertTo-Json -Depth 5) | Set-Content -Encoding UTF8 (Join-Path $run 'receipt.json')
+($receipt | ConvertTo-Json -Depth 7) | Set-Content -Encoding UTF8 (Join-Path $run 'receipt.json')
 $md = @("# Acceptance $RunName : $verdict", '', "expected $($expected.Count), executed $($executed.Count), not passed $($notPassed.Count), wall $($receipt.wallSeconds) s") + @($failures | ForEach-Object { "- $_" })
 [IO.File]::WriteAllLines((Join-Path $run 'receipt.md'), [string[]]$md)
 Write-Output "$verdict $RunName expected=$($expected.Count) executed=$($executed.Count) notPassed=$($notPassed.Count) wall=$($receipt.wallSeconds)s"

@@ -112,9 +112,11 @@ namespace Mega.TestExecution.Controls_LiveExecution
         public AuthoredLine Line { get; }
     }
 
-    // [Constraint] Unestablished: no truthful final line answer was established (the line's operation ended with no
-    //   answer to freeze); it asserts neither success nor an observed failure, and it elects nothing. With Continuation
-    //   Stop the runner follows its End and AwaitRelease exit and starts no further line or next test on it alone.
+    // [Constraint] Unestablished: no truthful final answer was established for the line or its settlement (its
+    //   operation ended with no answer to freeze, or its result, uncertainty, admission or retry read-back could not
+    //   be settled into one); it asserts neither success nor an observed failure, and it elects nothing. With
+    //   Continuation Stop the runner follows its End and AwaitRelease exit and starts no further line or next test on
+    //   it alone.
     public enum LineStatus { Passed, FailedContinue, FailedStop, Neutral, Terminal, Refused, Expired, Cancelled, Unestablished }
 
     public sealed class LineAnswer
@@ -199,6 +201,10 @@ namespace Mega.TestExecution.Controls_LiveExecution
     }
 
     public enum TerminalPersistence { NotApplicable, Unconfirmed, Durable }
+    // [Constraint] Requested: a bounded intervention was requested and no successful stop was established, also when
+    //   no operation was outstanding to stop; it is a coarse summary, so a consumer needing the intervention's own
+    //   answer reads that answer's contract, never reconstructs it from Requested. Observed, Failed and Unknown state
+    //   the intervention's observed outcome.
     public enum StopStanding { Requested, Observed, Failed, Unknown }
 
     // [Constraint] what the deadline path can say without storage: the lapse, the intervention so far, and whether the
