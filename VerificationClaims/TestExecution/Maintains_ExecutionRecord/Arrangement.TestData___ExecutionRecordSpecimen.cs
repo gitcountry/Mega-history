@@ -18,8 +18,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal static ActivateRequest Activation(WriterGrant grant, string invocationId, MonotonicCut cut)
         {
+            return Activation(grant, invocationId, cut, new DeadlineCoordinates(1000, "boot-a", TimeSpan.FromMinutes(20)));
+        }
+
+        internal static ActivateRequest Activation(WriterGrant grant, string invocationId, MonotonicCut cut, DeadlineCoordinates deadline)
+        {
             return new ActivateRequest(grant, invocationId, new ExternalReferences("run-1", "test-1", "attempt-1"), new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false),
-                new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None), new DeadlineCoordinates(1000, "boot-a", TimeSpan.FromMinutes(20)), Time(1000), cut);
+                new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None), deadline, Time(1000), cut);
         }
 
         // [Constraint] one authored Navigate line in session s1; Operation is its matching actual binding.

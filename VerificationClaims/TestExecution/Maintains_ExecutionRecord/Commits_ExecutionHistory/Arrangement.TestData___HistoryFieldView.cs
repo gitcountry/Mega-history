@@ -122,7 +122,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             if (Present(lines, path + ".deadline", value.Deadline))
             {
                 Add(lines, path + ".deadline.tick", value.Deadline.ArmedMonotonicTick);
-                Text(lines, path + ".deadline.bootDomain", value.Deadline.BootDomain);
+                Text(lines, path + ".deadline.clockDomain", value.Deadline.ClockDomain);
                 Add(lines, path + ".deadline.duration", value.Deadline.Duration);
             }
             Time(lines, path + ".activated", value.Activated);
@@ -326,7 +326,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             if (!Present(lines, path, value)) return;
             Text(lines, path + ".identity", value.Identity);
             Kind(lines, path + ".outcome", value.Outcome);
-            Add(lines, path + ".commandCut", value.CommandCut);
+            Add(lines, path + ".admittedThroughSequence", value.AdmittedThroughSequence);
             Add(lines, path + ".revision", value.Revision);
             Time(lines, path + ".observed", value.Observed);
             if (Present(lines, path + ".basis", value.Basis))

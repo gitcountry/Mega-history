@@ -1,0 +1,97 @@
+// ◆ Own-unit recorder around the actual IProcessHost: forwards every call to the real host, records Create,
+//   Terminate, ObserveExit (with its cut) and Release in order, and can run one test step right after a real Create
+//   or a real Release returns. It decides nothing.
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
+
+namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
+{
+    // [Constraint] The step after Create stands for time passing or the caller withdrawing while the real creation
+    //   returned, and the step after Release for the same while a delivered pin was released; each moves a test clock
+    //   or cancels a test token and touches no handle. Calls arrive from the slot's activity and from callers, so the
+    //   records are kept under one lock and read as snapshots.
+    internal sealed class RecordingProcessHost : IProcessHost
+    {
+        private readonly object _gate = new object();
+        private readonly IProcessHost _inner;
+        private readonly Action _afterCreate;
+        private readonly Action _afterRelease;
+        private readonly List<NativeLaunchOutcome> _created = new List<NativeLaunchOutcome>();
+        private readonly List<PinnedProcess> _released = new List<PinnedProcess>();
+        private readonly List<MonotonicCut> _observedCuts = new List<MonotonicCut>();
+        private readonly List<string> _order = new List<string>();
+        private int _terminations;
+
+        internal RecordingProcessHost(IProcessHost inner, Action afterCreate) : this(inner, afterCreate, null) { }
+
+        internal RecordingProcessHost(IProcessHost inner, Action afterCreate, Action afterRelease)
+        {
+            _inner = inner;
+            _afterCreate = afterCreate;
+            _afterRelease = afterRelease;
+        }
+
+        internal IReadOnlyList<NativeLaunchOutcome> Created { get { lock (_gate) return _created.ToArray(); } }
+        internal IReadOnlyList<PinnedProcess> Released { get { lock (_gate) return _released.ToArray(); } }
+        internal int Terminations { get { lock (_gate) return _terminations; } }
+        internal IReadOnlyList<MonotonicCut> ObservedCuts { get { lock (_gate) return _observedCuts.ToArray(); } }
+
+        // [Constraint] The names of the native-effect calls in the order they were made: Create, Terminate,
+        //   ObserveExit and Release (Pin and ObserveSelf are not listed).
+        internal IReadOnlyList<string> Order { get { lock (_gate) return _order.ToArray(); } }
+
+        public NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate) _order.Add("Create");
+            NativeLaunchOutcome outcome = _inner.Create(spec, cut, cancellation);
+            lock (_gate) _created.Add(outcome);
+            if (_afterCreate != null) _afterCreate();
+            return outcome;
+        }
+
+        public PinnedProcess Pin(int pid, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return _inner.Pin(pid, cut, cancellation);
+        }
+
+        public NativeExitOutcome Terminate(PinnedProcess process, InterventionKind kind, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate)
+            {
+                _terminations++;
+                _order.Add("Terminate");
+            }
+            return _inner.Terminate(process, kind, cut, cancellation);
+        }
+
+        public NativeExitOutcome ObserveExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate)
+            {
+                _observedCuts.Add(cut);
+                _order.Add("ObserveExit");
+            }
+            return _inner.ObserveExit(process, cut, cancellation);
+        }
+
+        public void Release(PinnedProcess process)
+        {
+            lock (_gate)
+            {
+                _released.Add(process);
+                _order.Add("Release");
+            }
+            _inner.Release(process);
+            if (_afterRelease != null) _afterRelease();
+        }
+
+        public NativeSelf ObserveSelf()
+        {
+            return _inner.ObserveSelf();
+        }
+    }
+}

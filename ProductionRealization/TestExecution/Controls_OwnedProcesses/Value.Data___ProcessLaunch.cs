@@ -17,6 +17,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
         public string Value { get; }
     }
 
+    // [Constraint] Environment: an empty array means the parent's environment unchanged; explicit entries are applied
+    //   over the inherited entries, adding or replacing by case-insensitive name, and nothing is ever deleted. A
+    //   default (missing) array, a missing or malformed entry (an empty or '='-bearing name, a null value) or two
+    //   entries whose names differ only by case are refused Invalid before any native submission. Stdio OwnedPipes
+    //   is refused Unsupported, before any native submission, until its consumer defines it.
     public sealed class LaunchRequest
     {
         public LaunchRequest(OwnedScope scope, string image, ImmutableArray<string> arguments, ImmutableArray<EnvironmentEntry> environment, StdioInheritance stdio, MonotonicCut cut)
@@ -35,18 +40,27 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     //   identity. On Expired, Cancelled or Refused, Process is present only when this call created a process it could
     //   not publish and did not observe it exit: the process is retained by this box, is not a member, and stays in its
     //   scope's Retire StillOwned until an exit is observed. Unknown (within the cut and before cancellation): a
-    //   process was created but its start identity could not be read. A created unidentified process never has a
-    //   Process here, under Unknown, Expired or Cancelled; unless its exit was observed and released it is retained by
-    //   this box and its scope's Retire stays Owed with no reference for it. So an absent Process never by itself
-    //   establishes that no created resource remains: only the scope's Retired does. The status is decided when the
-    //   answer is given, after this call's own cleanup of an unpublished process ended: elapsed first, then
-    //   cancellation, else the reason established in time.
+    //   process was created but its start identity could not be read, or whether one was created is not established
+    //   (below). A created unidentified process never has a Process here, under Unknown, Expired or Cancelled; unless
+    //   its exit was observed and released it is retained by this box and its scope's Retire stays Owed with no
+    //   reference for it. So an absent Process never by itself establishes that no created resource remains: only the
+    //   scope's Retired does. Once the native creation returned to this call, the status is decided when the answer is
+    //   given, after this call's own cleanup of an unpublished process ended: elapsed first, then cancellation, else
+    //   the reason established in time.
+    // [Constraint] An answer given while the native creation still acts is a bounded snapshot: Expired when the cut
+    //   lapsed, Cancelled when the caller withdrew, Unknown when the box's root retirement closed its acquisitions
+    //   first; no Process, and no fact about whether a process was or will be created. The reservation and anything
+    //   created later stay this box's: such a process is never admitted or published, takes the unpublished cleanup
+    //   and is otherwise retained, and the scope's Retire stays Owed until that settles. Refused with AcquisitionBusy
+    //   or AcquisitionClosed submitted nothing.
     public sealed class LaunchResult
     {
         public LaunchResult(LaunchStatus status, ProcessRef process, int win32Error, OwnedRefusal refusal)
         { Status = status; Process = process; Win32Error = win32Error; Refusal = refusal; }
         public LaunchStatus Status { get; }
         public ProcessRef Process { get; }
+        // [Constraint] With Failed, the Win32 error of the failed creation, or 0 when no error code was established (a
+        //   failure of unknown cause, never ERROR_SUCCESS); 0 with every other status.
         public int Win32Error { get; }
         public OwnedRefusal Refusal { get; }
     }
@@ -64,9 +78,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     public enum RegisterStatus { Registered, AlreadyExited, Refused, Expired, Cancelled, Unavailable }
 
     // [Constraint] Registered only for the exact process admitted within the cut and before cancellation; Process is
-    //   then its identity. Every other answer is given after this call released the pin it did not admit (never
-    //   terminating it) and is classified at that point: elapsed first, then cancellation, else the reason established
-    //   in time.
+    //   then its identity. Once Pin returned to this call, every other answer is given after this call released the
+    //   pin it did not admit (never terminating it) and is classified at that point: elapsed first, then
+    //   cancellation, else the reason established in time.
+    // [Constraint] An answer given while Pin still acts is a bounded snapshot: Expired when the cut lapsed, Cancelled
+    //   when the caller withdrew, Unavailable when the box's root retirement closed its acquisitions first; no
+    //   Process and no fact about the target. A pin that arrives later is never adopted: this box releases it, never
+    //   terminating its target, and the scope's Retire stays Owed until then. Refused with AcquisitionBusy or
+    //   AcquisitionClosed opened nothing.
     public sealed class RegisterResult
     {
         public RegisterResult(RegisterStatus status, ProcessRef process, OwnedRefusal refusal) { Status = status; Process = process; Refusal = refusal; }

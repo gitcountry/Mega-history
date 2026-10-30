@@ -1,0 +1,46 @@
+// ◆ The decoder port for protocol cases: answers scripted facts and scripted retirements in order, runs a stimulus
+//   after a decode returned, and records what it was given.
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
+
+namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
+{
+    internal sealed class ScriptedDecodedImage : IDecodedImage
+    {
+        private readonly ImageDecodeFacts _facts;
+        private readonly Queue<DecodeRetirement> _retirements = new Queue<DecodeRetirement>();
+
+        internal ScriptedDecodedImage(ImageDecodeFacts facts, params DecodeRetirement[] retirements)
+        {
+            _facts = facts;
+            foreach (DecodeRetirement retirement in retirements) _retirements.Enqueue(retirement);
+        }
+
+        internal Action AfterDecode { get; set; }
+        internal int Decodes { get; private set; }
+        internal byte[] LastBytes { get; private set; }
+        internal MonotonicCut LastCut { get; private set; }
+        internal int Retirements { get; private set; }
+        internal MonotonicCut LastRetireCut { get; private set; }
+
+        public ImageDecodeFacts Decode(byte[] bytes, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Decodes++;
+            LastBytes = bytes;
+            LastCut = cut;
+            if (AfterDecode != null) AfterDecode();
+            return _facts;
+        }
+
+        // [Constraint] answers the scripted retirements in order and repeats the last one.
+        public DecodeRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
+        {
+            Retirements++;
+            LastRetireCut = cut;
+            return _retirements.Count > 1 ? _retirements.Dequeue() : _retirements.Peek();
+        }
+    }
+}

@@ -262,6 +262,208 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(ReadExecutionStatus.Found, record.Read.ReadExecution(new ReadExecutionRequest(otherExecution, progressed.Admission.Revision, "", _setup.Cut()), CancellationToken.None).Status);
         }
 
+        // [Constraint] 248 case 1: a landed lost reply leaves this record instance remembering an own unsettled
+        //   issuance; once the real authority has released the Live grant, the exact retry with that ended grant and a
+        //   fresh cut is refused StaleAuthority by the real admission, never FreshIssued, and nothing is appended.
+        [Fact]
+        public void AuthorizeEffect_NeverPermitsTheOwnSettlement_WithTheEndedGrant_OnTheSameInstance()
+        {
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            ExecutionRecordOffer record = _setup.ComposeRecord(writer);
+            LostReply lost = LandLostReply(writer, record, "inv-1");
+            Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, lost.Grant).Status);
+
+            IssueResult retry = record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.StaleAuthority, retry.Status);
+            lost.AssertNothingAppended();
+        }
+
+        // [Constraint] 248 case 2: while the original Live grant is current, a copy with its holder, epoch, fence or
+        //   purpose changed (binding, command and attempt kept) is refused by the real authority and never yields
+        //   FreshIssued; it reads the recorded issuance as UncertainIssued, and neither it nor an unrelated attempt
+        //   consumes the holder's pending settlement: the original grant's exact retry is then FreshIssued once,
+        //   then UncertainIssued, with nothing appended.
+        [Fact]
+        public void AuthorizeEffect_NeverPermitsTheOwnSettlement_ToAChangedGrant_AndKeepsItForTheOriginal()
+        {
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            ExecutionRecordOffer record = _setup.ComposeRecord(writer);
+            LostReply lost = LandLostReply(writer, record, "inv-1");
+            WriterGrant g = lost.Grant;
+            var changed = new[]
+            {
+                new WriterGrant(g.Binding, g.Holder + "-other", g.Epoch, g.Fence, g.Purpose),
+                new WriterGrant(g.Binding, g.Holder, g.Epoch + 1, g.Fence, g.Purpose),
+                new WriterGrant(g.Binding, g.Holder, g.Epoch, g.Fence + "-other", g.Purpose),
+                new WriterGrant(g.Binding, g.Holder, g.Epoch, g.Fence, GrantPurpose.Recovery),
+            };
+            foreach (WriterGrant presented in changed)
+            {
+                IWriteTail tail;
+                Assert.Equal(BeginTailStatus.Stale, writer.WriteTail.BeginTail(new BeginTailRequest(presented), out tail));
+                IssueResult forged = record.Effects.AuthorizeEffect(lost.Request(presented, _setup.Cut()), CancellationToken.None);
+                Assert.Equal(IssueStatus.UncertainIssued, forged.Status);
+            }
+            lost.AssertNothingAppended();
+            IssueResult unrelated = record.Effects.AuthorizeEffect(new IssueRequest(g, lost.Command, "attempt-2", EffectReason.First, null, ExecutionRecordSpecimen.Operation(lost.Meaning), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.Refused, unrelated.Status);
+            Assert.Equal(RefusalExplanation.Invalid, unrelated.Refusal);
+
+            Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(lost.Request(g, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(g, _setup.Cut()), CancellationToken.None).Status);
+            lost.AssertNothingAppended();
+        }
+
+        // [Constraint] 248 case 3: after the original grant ends, a different valid tenure acquired from the same real
+        //   authority, Live or Recovery, is not the original pending permission: on the SAME record instance, which
+        //   still remembers the unsettled issuance, the exact retry reads it as UncertainIssued, never FreshIssued.
+        [Fact]
+        public void AuthorizeEffect_NeverPermitsTheOwnSettlement_ToALaterTenure_OnTheSameInstance()
+        {
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            ExecutionRecordOffer record = _setup.ComposeRecord(writer);
+            LostReply lost = LandLostReply(writer, record, "inv-1");
+            Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, lost.Grant).Status);
+
+            AcquireResult later = _setup.Acquire(writer, lost.Binding, "live-holder-later", GrantPurpose.Live);
+            Assert.Equal(AcquireStatus.Acquired, later.Status);
+            Assert.True(later.Grant.Epoch > lost.Grant.Epoch);
+            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(later.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, later.Grant).Status);
+
+            AcquireResult recovery = _setup.Acquire(writer, lost.Binding, "recovery-holder", GrantPurpose.Recovery);
+            Assert.Equal(AcquireStatus.Acquired, recovery.Status);
+            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(recovery.Grant, _setup.Cut()), CancellationToken.None).Status);
+            lost.AssertNothingAppended();
+        }
+
+        // [Constraint] 248 case 5 (real participants): the exact retry's read-back of the head is stalled by a real
+        //   file-open oplock while its cut lapses (logical time moved during the stall; real-time watchdogs); the
+        //   settlement decision after the load uses that original cut, so the answer is Expired, never FreshIssued,
+        //   and the pending settlement survives: a later healthy exact retry is FreshIssued once, then UncertainIssued.
+        [Fact]
+        public void AuthorizeEffect_DecidesTheOwnSettlementAtTheOriginalCut_WhenItLapsesDuringTheReadBack()
+        {
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            ExecutionRecordOffer record = _setup.ComposeRecord(writer);
+            LostReply lost = LandLostReply(writer, record, "inv-1");
+            Task<IssueResult> stalled;
+            using (FileOpenOplock oplock = FileOpenOplock.Open(_setup.HistoryFile(lost.Binding, "head")))
+            {
+                stalled = Task.Run(() => record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None));
+                Assert.True(oplock.WaitBreak(Watchdog), "the retry's read-back never reached the held head");
+                _setup.Clock.Advance(TimeSpan.FromMinutes(1));
+                oplock.Close();
+                Assert.True(stalled.Wait(Watchdog), "the retry did not return after the stall ended");
+            }
+            Assert.Equal(IssueStatus.Expired, stalled.Result.Status);
+            Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            lost.AssertNothingAppended();
+        }
+
+        // [Constraint] 248 case 5, withdrawal: the same stalled read-back, with the call's cancellation withdrawn
+        //   during the stall: Cancelled, never FreshIssued; the later healthy exact retry is FreshIssued once.
+        [Fact]
+        public void AuthorizeEffect_DecidesTheOwnSettlementWithTheOriginalCancellation_WhenWithdrawnDuringTheReadBack()
+        {
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            ExecutionRecordOffer record = _setup.ComposeRecord(writer);
+            LostReply lost = LandLostReply(writer, record, "inv-1");
+            Task<IssueResult> stalled;
+            using (var withdrawal = new CancellationTokenSource())
+            using (FileOpenOplock oplock = FileOpenOplock.Open(_setup.HistoryFile(lost.Binding, "head")))
+            {
+                CancellationToken token = withdrawal.Token;
+                stalled = Task.Run(() => record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), token));
+                Assert.True(oplock.WaitBreak(Watchdog), "the retry's read-back never reached the held head");
+                withdrawal.Cancel();
+                oplock.Close();
+                Assert.True(stalled.Wait(Watchdog), "the retry did not return after the stall ended");
+            }
+            Assert.Equal(IssueStatus.Cancelled, stalled.Result.Status);
+            Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            lost.AssertNothingAppended();
+        }
+
+        // [Constraint] 248 case 5, after admission (controlled delivery at the real admission boundary): the exact
+        //   retry's presented grant is admitted by the real writer tail, and the original cut then lapses before the
+        //   answer. The settlement answers Expired and keeps the entry; the still-current holder's healthy exact retry
+        //   is FreshIssued once, then UncertainIssued; nothing is appended.
+        [Fact]
+        public void AuthorizeEffect_KeepsTheOwnSettlement_WhenTheCutLapsesAfterTheRealAdmission()
+        {
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            var delivery = new AdmissionDeliveryTail(writer.WriteTail);
+            ExecutionRecordOffer record = _setup.ComposeRecord(delivery);
+            LostReply lost = LandLostReply(writer, record, "inv-1");
+            delivery.ArmAfterNextAdmission(() => _setup.Clock.Advance(TimeSpan.FromMinutes(1)));
+
+            Assert.Equal(IssueStatus.Expired, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.FreshIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(IssueStatus.UncertainIssued, record.Effects.AuthorizeEffect(lost.Request(lost.Grant, _setup.Cut()), CancellationToken.None).Status);
+            lost.AssertNothingAppended();
+        }
+
+        private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
+
+        // [Constraint] a real landed lost reply on this record instance: activate under a real Live grant, admit one
+        //   line, and issue it with the clock armed to lapse just after the real rename lands (answer Uncertain); the
+        //   landed head and log length are captured for the no-append oracle.
+        private LostReply LandLostReply(SingleExecutionWriterOffer writer, ExecutionRecordOffer record, string invocation)
+        {
+            ExecutionBinding binding = record.Activation.BindInvocation(invocation);
+            WriterGrant live = Live(writer, record, binding, invocation);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            AdmitResult admitted = record.History.AdmitCommand(new AdmitRequest(live, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Accepted, admitted.Status);
+            var lost = new LostReply(_setup, binding, live, admitted.Admission.Reference, meaning);
+            _setup.Clock.ArmLapseAfterPublication(_setup.HistoryFile(binding, "head.tmp"), TimeSpan.FromMinutes(5));
+            Assert.Equal(IssueStatus.Uncertain, record.Effects.AuthorizeEffect(lost.Request(live, _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(1, _setup.Clock.Lapses);
+            lost.CaptureLanded();
+            return lost;
+        }
+
+        private sealed class LostReply
+        {
+            private readonly ExecutionRecordPairSetup _setup;
+            private byte[] _head;
+            private long _log;
+
+            internal LostReply(ExecutionRecordPairSetup setup, ExecutionBinding binding, WriterGrant grant, CommandReference command, ProtectedCommandMeaning meaning)
+            {
+                _setup = setup;
+                Binding = binding;
+                Grant = grant;
+                Command = command;
+                Meaning = meaning;
+            }
+
+            internal ExecutionBinding Binding { get; }
+            internal WriterGrant Grant { get; }
+            internal CommandReference Command { get; }
+            internal ProtectedCommandMeaning Meaning { get; }
+
+            internal IssueRequest Request(WriterGrant grant, Mega.SharedPrimitives.Calculates_MonotonicCuts.MonotonicCut cut)
+            {
+                return new IssueRequest(grant, Command, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(Meaning), cut);
+            }
+
+            internal void CaptureLanded()
+            {
+                _head = File.ReadAllBytes(_setup.HistoryFile(Binding, "head"));
+                _log = new FileInfo(_setup.HistoryFile(Binding, "log")).Length;
+            }
+
+            internal void AssertNothingAppended()
+            {
+                Assert.True(_head.SequenceEqual(File.ReadAllBytes(_setup.HistoryFile(Binding, "head"))), "the head was re-published");
+                Assert.Equal(_log, new FileInfo(_setup.HistoryFile(Binding, "log")).Length);
+            }
+        }
+
         private WriterGrant Live(SingleExecutionWriterOffer writer, ExecutionRecordOffer record, ExecutionBinding binding, string invocation = "inv-1")
         {
             AcquireResult acquired = _setup.Acquire(writer, binding, "live-holder-" + invocation, GrantPurpose.Live);

@@ -74,7 +74,7 @@ namespace Mega.TestExecution.Observes_HostMachine
         { CpuPercent = cpuPercent; CpuBusyTime = cpuBusyTime; CpuCapacityTime = cpuCapacityTime; MemoryInUseBytes = memoryInUseBytes; MemoryAvailableBytes = memoryAvailableBytes; FreeDiskBytes = freeDiskBytes; Own = own; Observed = observed; }
         // [Constraint] the busy share of all logical processors over the CPU interval, which runs from the request's
         //   Previous sample to this one: ΔCpuBusyTime / ΔCpuCapacityTime x 100. Unavailable with no Previous, another
-        //   boot domain, an Unavailable input, a counter that went backwards or no capacity elapsed. Every consumer
+        //   clock domain, an Unavailable input, a counter that went backwards or no capacity elapsed. Every consumer
         //   (the series, encoding admission) reads this same interval.
         public Measured<double> CpuPercent { get; }
         // [Constraint] cumulative processor time summed over all logical processors since boot: busy (kernel plus user
@@ -108,15 +108,16 @@ namespace Mega.TestExecution.Observes_HostMachine
 
     public sealed class ClockReading
     {
-        public ClockReading(Disposition utcDisposition, DateTimeOffset utc, long monotonicTick, string bootDomain)
-        { UtcDisposition = utcDisposition; Utc = utc; MonotonicTick = monotonicTick; BootDomain = bootDomain; }
+        public ClockReading(Disposition utcDisposition, DateTimeOffset utc, long monotonicTick, string clockDomain)
+        { UtcDisposition = utcDisposition; Utc = utc; MonotonicTick = monotonicTick; ClockDomain = clockDomain; }
         public Disposition UtcDisposition { get; }
         public DateTimeOffset Utc { get; }
         // [Constraint] persisted monotonic units (ObservedDuration), converted once from the process TimeProvider's
         //   timestamp.
         public long MonotonicTick { get; }
-        // [Constraint] this boot of this machine ("windows-qpc-boot-" and the boot time); empty when unresolved, and
-        //   then no duration is derived from the tick.
-        public string BootDomain { get; }
+        // [Constraint] the producing clock context's domain: "mega-clock-" and the namespace the process entry acquired
+        //   for its one TimeProvider (HostMachineOptions). Every tick stamped with that TimeProvider in this process
+        //   run is in this domain, and only those: an independently started process has another.
+        public string ClockDomain { get; }
     }
 }

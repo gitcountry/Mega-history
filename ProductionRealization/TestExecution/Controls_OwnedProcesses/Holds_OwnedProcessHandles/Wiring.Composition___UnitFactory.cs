@@ -8,14 +8,19 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
     //   new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the owned processes with their native host Adapter, offered as control, as read and as the
-        //   independent launch.
-        public static void Create(TimeProvider time, string independentImage, out IOwnedProcessControl control, out IOwnedProcessRead read, out IIndependentLaunch independent)
+        // [Constraint] the owned processes with their native host Adapter, one registry and the one acquisition slot,
+        //   offered as control, as read and as the independent launch, and the slot as the root-only retirement.
+        //   Construction starts no activity.
+        public static void Create(TimeProvider time, string independentImage, out IOwnedProcessControl control, out IOwnedProcessRead read, out IIndependentLaunch independent, out IOwnedProcessesRetirement retirement)
         {
-            OwnedProcesses processes = new OwnedProcesses(new NativeProcessHost(time), time, independentImage);
+            var host = new NativeProcessHost(time);
+            var registry = new OwnedProcessRegistry();
+            var slot = new AcquisitionSlot(host, registry, time);
+            var processes = new OwnedProcesses(host, slot, registry, time, independentImage);
             control = processes;
             read = processes;
             independent = processes;
+            retirement = slot;
         }
     }
 }

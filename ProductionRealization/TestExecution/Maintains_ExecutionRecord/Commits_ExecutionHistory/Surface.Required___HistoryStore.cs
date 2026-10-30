@@ -20,8 +20,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         HistoryChunks ReadChunks(ExecutionBinding binding, HistoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] publishes revision expected.Revision + 1 from its chunk frames, chained to expected; a null
-        //   expected means no head is published yet, and head(0) is published first.
+        //   expected means no head is published yet, and head(0) is published first. The grant's write tail covers this
+        //   admitted mutating operation and its cleanup only. ReadHead and ReadChunks need no write grant and may run
+        //   after release; a read never itself makes a new effect permission.
         HistoryCommit Commit(WriterGrant grant, ExecutionBinding binding, HistoryHead expected, byte[] chunks, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] admits the presented grant through the real write tail with no native work and releases that
+        //   tail before returning (Admitted, Stale or Closed): the current-grant admission for a settlement that
+        //   commits nothing but returns a permission.
+        BeginTailStatus AdmitGrant(WriterGrant grant);
     }
 
     // [Constraint] Found carries a valid head of the binding. Absent only when the history root is observed present and

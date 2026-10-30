@@ -1,6 +1,6 @@
-// ◆ Owed own-unit substitute of the unit's Required port IProcessHost: records every call with its cut and token and
-//   answers as each test scripts it. It never touches a handle (its PinnedProcess handles are inert), so it proves
-//   ownership order, not OS behavior.
+// ◆ Own-unit substitute of the unit's Required port IProcessHost: records every call with its cut, token and calling
+//   thread and answers as each test scripts it. It never touches a handle (its PinnedProcess handles are inert), so it
+//   proves ownership order, not OS behavior.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -11,42 +11,162 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
+    // [Constraint] Unscripted answers: Create gives a new identified process, Pin gives the pid with StartOf,
+    //   Terminate gives Exited, ObserveExit gives StillRunning, ObserveSelf gives SelfPid with SelfStart. A script runs
+    //   inside the port call, after the call is recorded, so it can move a test clock, cancel a test token or call the
+    //   unit under test again, exactly while that native call is in flight. Calls arrive from the slot's activity and
+    //   from callers, so the records are kept under one lock and read as snapshots.
     internal sealed class ScriptedProcessHost : IProcessHost
     {
         internal sealed class Call
         {
-            internal Call(string name, int pid, MonotonicCut cut, CancellationToken token) { throw new global::System.NotImplementedException("owed"); }
+            internal Call(string name, int pid, MonotonicCut cut, CancellationToken token)
+            {
+                Name = name;
+                Pid = pid;
+                Cut = cut;
+                Token = token;
+                Thread = Environment.CurrentManagedThreadId;
+            }
+
             internal string Name { get; }
             internal int Pid { get; }
             internal MonotonicCut Cut { get; }
             internal CancellationToken Token { get; }
+            internal int Thread { get; }
         }
 
+        internal const int SelfPid = 9000;
         internal static readonly DateTimeOffset StartOf = new DateTimeOffset(2026, 10, 23, 7, 0, 0, TimeSpan.Zero);
+        internal static readonly DateTimeOffset SelfStart = new DateTimeOffset(2026, 10, 23, 6, 0, 0, TimeSpan.Zero);
+        private readonly object _gate = new object();
+        private readonly List<Call> _calls = new List<Call>();
+        private readonly List<PinnedProcess> _released = new List<PinnedProcess>();
+        private int _nextPid = 1000;
 
-        internal ScriptedProcessHost() { throw new global::System.NotImplementedException("owed"); }
+        internal ScriptedProcessHost() { }
 
-        internal PinnedProcess NewProcess() { throw new global::System.NotImplementedException("owed"); }
+        internal Func<NativeLaunchSpec, MonotonicCut, CancellationToken, NativeLaunchOutcome> OnCreate { get; set; }
+        internal Func<int, MonotonicCut, CancellationToken, PinnedProcess> OnPin { get; set; }
+        internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnTerminate { get; set; }
+        internal Func<PinnedProcess, MonotonicCut, CancellationToken, NativeExitOutcome> OnObserveExit { get; set; }
+        internal Action<PinnedProcess> OnRelease { get; set; }
+        internal Func<NativeSelf> OnObserveSelf { get; set; }
+
+        internal PinnedProcess NewProcess()
+        {
+            int pid = NextPid();
+            return new PinnedProcess(pid, StartOf.AddSeconds(pid), Inert());
+        }
+
         // [Constraint] the native course of a created process whose start identity could not be read: pid and (inert)
         //   handle, no start time.
-        internal PinnedProcess NewUnidentified() { throw new global::System.NotImplementedException("owed"); }
-        internal static PinnedProcess Process(int pid) { throw new global::System.NotImplementedException("owed"); }
-        internal static NativeExitOutcome Exited() { throw new global::System.NotImplementedException("owed"); }
-        internal static NativeExitOutcome StillRunning() { throw new global::System.NotImplementedException("owed"); }
+        internal PinnedProcess NewUnidentified()
+        {
+            return new PinnedProcess(NextPid(), null, Inert());
+        }
 
-        internal IReadOnlyList<Call> Calls { get { throw new global::System.NotImplementedException("owed"); } }
-        internal int Count(string name, int pid = 0) { throw new global::System.NotImplementedException("owed"); }
+        internal static PinnedProcess Process(int pid)
+        {
+            return new PinnedProcess(pid, StartOf, Inert());
+        }
 
-        public NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation) { throw new global::System.NotImplementedException("owed"); }
+        internal static NativeExitOutcome Exited()
+        {
+            return Outcome(NativeExitStatus.Exited);
+        }
 
-        public PinnedProcess Pin(int pid, MonotonicCut cut, CancellationToken cancellation) { throw new global::System.NotImplementedException("owed"); }
+        internal static NativeExitOutcome StillRunning()
+        {
+            return Outcome(NativeExitStatus.StillRunning);
+        }
 
-        public NativeExitOutcome Terminate(PinnedProcess process, InterventionKind kind, MonotonicCut cut, CancellationToken cancellation) { throw new global::System.NotImplementedException("owed"); }
+        internal static NativeExitOutcome Outcome(NativeExitStatus status)
+        {
+            return new NativeExitOutcome(status, 0, StartOf);
+        }
 
-        public NativeExitOutcome ObserveExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation) { throw new global::System.NotImplementedException("owed"); }
+        internal static NativeLaunchOutcome Created(PinnedProcess process)
+        {
+            return new NativeLaunchOutcome(NativeLaunchStatus.Created, process, 0);
+        }
 
-        public void Release(PinnedProcess process) { throw new global::System.NotImplementedException("owed"); }
+        internal IReadOnlyList<Call> Calls { get { lock (_gate) return _calls.ToArray(); } }
+        internal IReadOnlyList<PinnedProcess> Released { get { lock (_gate) return _released.ToArray(); } }
 
-        public NativeSelf ObserveSelf() { throw new global::System.NotImplementedException("owed"); }
+        internal int Count(string name, int pid = 0)
+        {
+            int count = 0;
+            foreach (Call call in Calls)
+            {
+                if (call.Name == name && (pid == 0 || call.Pid == pid)) count++;
+            }
+            return count;
+        }
+
+        public NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("Create", 0, cut, cancellation));
+            var script = OnCreate;
+            return script != null ? script(spec, cut, cancellation) : Created(NewProcess());
+        }
+
+        public PinnedProcess Pin(int pid, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("Pin", pid, cut, cancellation));
+            var script = OnPin;
+            return script != null ? script(pid, cut, cancellation) : Process(pid);
+        }
+
+        public NativeExitOutcome Terminate(PinnedProcess process, InterventionKind kind, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("Terminate", process.Pid, cut, cancellation));
+            var script = OnTerminate;
+            return script != null ? script(process, cut, cancellation) : Exited();
+        }
+
+        public NativeExitOutcome ObserveExit(PinnedProcess process, MonotonicCut cut, CancellationToken cancellation)
+        {
+            Record(new Call("ObserveExit", process.Pid, cut, cancellation));
+            var script = OnObserveExit;
+            return script != null ? script(process, cut, cancellation) : StillRunning();
+        }
+
+        public void Release(PinnedProcess process)
+        {
+            lock (_gate)
+            {
+                _calls.Add(new Call("Release", process.Pid, default(MonotonicCut), CancellationToken.None));
+                _released.Add(process);
+            }
+            var script = OnRelease;
+            if (script != null) script(process);
+        }
+
+        public NativeSelf ObserveSelf()
+        {
+            Record(new Call("ObserveSelf", 0, default(MonotonicCut), CancellationToken.None));
+            var script = OnObserveSelf;
+            return script != null ? script() : new NativeSelf(NativeSelfStatus.Observed, SelfPid, SelfStart, 0);
+        }
+
+        private void Record(Call call)
+        {
+            lock (_gate) _calls.Add(call);
+        }
+
+        private int NextPid()
+        {
+            lock (_gate)
+            {
+                _nextPid += 4;
+                return _nextPid;
+            }
+        }
+
+        private static SafeWaitHandle Inert()
+        {
+            return new SafeWaitHandle(IntPtr.Zero, false);
+        }
     }
 }
