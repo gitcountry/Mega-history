@@ -68,7 +68,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //     Abandon(NothingDurable), answer Refused. Refused(Conflict) (an earlier activation with another meaning holds
     //     this binding) or Refused(OriginalTenureEnded) (another host froze it): Abandon(OtherTenure), answer Refused;
     //     the execution is a later writer's to reconcile, and its commands are never replayed. StaleAuthority:
-    //     Abandon(Fenced), answer Failed; the later writer holding the epoch reconciles whatever is durable.
+    //     Abandon(Fenced), answer Failed; the later writer holding the newer epoch reconciles whatever is durable.
     //   S4 Complete, inside the startup fence: StartCapture(held grant, the S2 execution cut unchanged as ExecutionCut,
     //     this call's cut); that cut also closes the resource series' sampling. Started or Degraded: Starting moves to
     //     Admitting; answer Activated (Existing on a retry). Evidence faults never hold or fail startup: capture
@@ -243,9 +243,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
     //   2 late facts: SettleOwed again, then the losses received after the receipt or the lapse (append)
     //   3 RetireCapture, once no authored line is in progress, so that line's frozen closing boundary is admitted first
     //     (source cutoff = the frozen cutoff, which never moves; Terminal = the actual TerminalSnapshot, Succeeded
-    //     included, with its TerminalClass; with no terminal, the no-terminal retirement), re-driving RetireBrowser
-    //     (its Owed, even with no page uses or processes, is reported, never a gate: step 4; no authored EndSession
-    //     after the terminal) and Controls_OwnedProcesses Retire until Retired
+    //     included, with its TerminalClass; with no terminal, the No-terminal capture course below), re-driving
+    //     RetireBrowser (its Owed, even with no page uses or processes, is reported, never a gate: step 4; no authored
+    //     EndSession after the terminal) and Controls_OwnedProcesses Retire until Retired
     //   4 RecordLifecycle(Cleanup: Observed, Failed or Unknown); while Cleanup is not Observed, each later attempt
     //     re-drives step 3's retirement and step 4, whose equal effect is ExistingFact, so the record holds one fact
     //     per change, not per attempt; the existing 60 s wake-up bound applies, and a host that dies first leaves it to
