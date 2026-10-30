@@ -1,5 +1,6 @@
-//◆ The single serialized writer of the inventory record: snapshot and qualify before the gate, revalidate current
-//◆  state and apply rule proposals under it, one store operation per commit, settle its own uncertain commits.
+//◆ The inventory's single record-consistency Protocol: one serialized writer and qualified reads. Writes snapshot
+//◆  and qualify before the gate, revalidate current state and apply rule proposals under it, one store operation per
+//◆  commit, settling own uncertain commits. A read takes no gate or grant and first qualifies its inventory prefix.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -16,8 +17,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    //◆ Owns: the inventory record and its payload files; applying typed rule proposals; settling its own
-    //◆  EndedUnestablished commits.
+    //◆ Owns: the inventory record and its payload files, through both its writes (intake, video jobs,
+    //◆  finalization) and its qualified reads (evidence, series, source, payload) with their bounded read memory;
+    //◆  applying typed rule proposals; settling its own EndedUnestablished commits.
     //◆ Excludes: decide admission, job, retention or obligation outcomes (the four rule units) or qualify
     //◆  bytes itself (Qualifies_EvidenceBytes).
     //◆ Protocol: Candidate protocol (AcceptCandidate, RecordWorkProgress(Completed)):
