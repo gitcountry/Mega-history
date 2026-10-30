@@ -1,12 +1,12 @@
 # Exercises the actual staging parser functions without executing staging, verification or any child subject.
 param([string]$EvidencePath = '')
 $ErrorActionPreference = 'Stop'
-$expectedCases = 62
+$expectedCases = 75
 $subject = Join-Path $PSScriptRoot 'Stage-ShippingFolders.ps1'
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile($subject, [ref]$tokens, [ref]$parseErrors)
 if (@($parseErrors).Count) { throw 'staging source does not parse' }
-foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Split-Arguments', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-NoSettingRead', 'Get-StartupSpecification') {
+foreach ($name in 'Get-FixtureSettings', 'Eval-Need', 'Get-RuntimeModes', 'Get-MethodStatements', 'Split-Arguments', 'Get-ReadRow', 'Get-MethodRows', 'Get-EntrySettings', 'Assert-NoSettingRead', 'Get-StartupSpecification', 'Get-ProveMode', 'Read-ProveResourceProfile', 'Get-ProveCases', 'Assert-ProveArrangement') {
   $functions = @($ast.FindAll({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true))
   if ($functions.Count -ne 1) { throw "expected exactly one actual staging $name" }
   . ([scriptblock]::Create($functions[0].Extent.Text))
@@ -227,12 +227,60 @@ $startupLines = [IO.File]::ReadAllLines((Join-Path $repository 'ProductionRealiz
 $startupQuote = @(Get-StartupSpecification $startupLines)
 Record 'CurrentStartupQuoteIsTheWholeSpecification' ($startupQuote.Count -eq 9 -and $startupQuote[0] -clike 'Which paths each mode admits, in this order: *' -and $startupQuote[8] -clike '  is Invalid; a query that failed is Unavailable.') 9 $startupQuote.Count
 
+# -Prove configuration: the real profile and the real source rows, then each refusal. Nothing launches; no -Prove runs.
+$profileName = 'managed-review-small-v1'
+$resource = Read-ProveResourceProfile ([IO.File]::ReadAllText((Join-Path $PSScriptRoot "LaunchProfiles\$profileName.json"))) $profileName
+function ProveCases($Resources, [string]$Pub = 'C:\p\pub') { return @(Get-ProveCases 'C:\p\x.exe' 'C:\p\data' $Pub 'C:\p\s' 'C:\p\s\r.txt' 'C:\p\s\e.json' $Resources) }
+$realThrown = ''; $realCases = @()
+try { $realCases = @(ProveCases $resource.resources); Assert-ProveArrangement $realCases $sourceRows $resource.resources $resource.publicationRootMaximum } catch { $realThrown = $_.Exception.Message }
+Record 'ProveRealArrangementsAreComplete' ($realCases.Count -eq 12 -and $realThrown -ceq '') 'twelve complete arrangements' ("$($realCases.Count) cases; " + $realThrown)
+$resourceMethod = Get-MethodStatements $entryLines 'RuntimeResourceProfile ReadResources\(RuntimeMode mode, ref string refusal\)'
+$resourceNames = @(Get-MethodRows $resourceMethod.statements $sourceModes $sourceNames @() | ForEach-Object { $_.setting } | Sort-Object)
+$heldNames = @($resource.resources.Keys | Sort-Object)
+Record 'ProveResourceProfileIsExactlyReadResources' ($resourceNames.Count -gt 0 -and ($heldNames -join ' ') -ceq ($resourceNames -join ' ')) ($resourceNames -join ' ') ($heldNames -join ' ')
+function ProveRow([string]$Setting, [string]$Live, [string]$Review) { return [pscustomobject]@{ setting = $Setting; Live = $Live; SharedWorker = $Live; Recovery = $Live; Review = $Review; FinalWait = 'Ignored' } }
+$proveRows = @((ProveRow 'MEGA_A' 'Required' 'Required'), (ProveRow 'MEGA_B' 'Required' 'Ignored'))
+function ProveCase([object[]]$Arguments, $Held, [string]$Text = 't', $Omits = $null) { return ,@(,@('c', $Arguments, $Held, @(2), $Text, $null, $Omits)) }
+CheckThrows 'ProveMissingKeyInPositiveCaseIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' })) $proveRows @{} 46 } 'lacks MEGA_B for Live'
+CheckThrows 'ProveOmitAllCaseHoldingAKeyIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{ MEGA_A = '1' } 'MEGA_A is missing' 'all')) $proveRows @{} 46 } 'names every setting omitted'
+CheckThrows 'ProveOmitAllRefusesOnItsFirstRequiredRead' { Assert-ProveArrangement @((ProveCase @('x') @{} 'MEGA_B is missing' 'all')) $proveRows @{} 46 } 'so it refuses on MEGA_A'
+CheckThrows 'ProveCaseBeforeAnyReadHoldingASettingIsRefused' { Assert-ProveArrangement @((ProveCase @() @{ MEGA_A = '1' })) $proveRows @{} 46 } 'refuses before any read but holds settings'
+CheckThrows 'ProveModeWithoutARequiredRowIsRefused' { Assert-ProveArrangement @((ProveCase @('x') @{})) @() @{} 46 } 'has no Required row for Live'
+$modeSource = ($entryLines -join "`n") + "`n" + [IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecution\Settles_ExecutionObligations\Value.Data___ExecutionObligations.cs'))
+$modeConstants = @('SharedWorkerMode = "--mega-shared-worker"', 'RecoverMode = "--mega-recover"', 'ReviewMode = "--mega-review"', 'FinalWaitMode = "--mega-final-wait"', 'ReservedPrefix = "--mega-"')
+$modeAnswers = @((Get-ProveMode @()), (Get-ProveMode @('--mega-bogus')), (Get-ProveMode @('x')), (Get-ProveMode @('--mega-shared-worker')), (Get-ProveMode @('--mega-recover')), (Get-ProveMode @('--mega-review')), (Get-ProveMode @('--mega-final-wait')))
+$modesExpected = @($null, $null, 'Live', 'SharedWorker', 'Recovery', 'Review', 'FinalWait')
+$modeSame = $true; for ($i = 0; $i -lt 7; $i++) { if ($modeAnswers[$i] -cne $modesExpected[$i]) { $modeSame = $false } }
+Record 'ProveModeFollowsTheEntryArguments' ($modeSame -and @($modeConstants | Where-Object { -not $modeSource.Contains($_) }).Count -eq 0) ($modesExpected -join ',') ($modeAnswers -join ',')
+function ProfileText([string]$Schema = 'mega.runtime-launch-profile', [string]$Version = '1', [string]$Name = 'n', [string]$Value = '"1"') { return '{"schema":"' + $Schema + '","version":' + $Version + ',"name":"' + $Name + '","scope":"s","environment":{"MEGA_A":' + $Value + '},"basis":{"publication_root_max_characters":46}}' }
+function ProfileRefusal([string]$Text) { try { $null = Read-ProveResourceProfile $Text 'n'; return '' } catch { return $_.Exception.Message } }
+$identityAnswers = @((ProfileRefusal (ProfileText -Schema 'other')), (ProfileRefusal (ProfileText -Version '2')), (ProfileRefusal (ProfileText -Name 'other')))
+$acceptedProfile = Read-ProveResourceProfile (ProfileText) 'n'
+Record 'ProveProfileWrongIdentityIsRefused' (@($identityAnswers | Where-Object { $_ -clike '*is not the resource profile n*' }).Count -eq 3 -and $acceptedProfile.name -ceq 'n' -and $acceptedProfile.scope -ceq 's' -and $acceptedProfile.publicationRootMaximum -eq 46) 'schema, version and name refused; the identity kept verbatim' ($identityAnswers -join ' | ')
+$malformedAnswers = @('"0"', '"-5"', '"+5"', '"x"', '""', '" 7"', '"1e3"', '"9223372036854775808"', '7' | ForEach-Object { ProfileRefusal (ProfileText -Value $_) })
+Record 'ProveProfileMalformedValueIsRefused' (@($malformedAnswers | Where-Object { $_ -clike '*holds a malformed MEGA_A*' }).Count -eq 9) 'nine malformed values refused' ($malformedAnswers -join ' | ')
+$unreadAnswer = ''; try { Assert-ProveArrangement @() $proveRows @{ MEGA_Z = '1' } 46 } catch { $unreadAnswer = $_.Exception.Message }
+$namedAnswer = ''; try { $null = ProveCases @{ MEGA_DATA_ROOT = '1' } } catch { $namedAnswer = $_.Exception.Message }
+Record 'ProveProfileUnreadOrNamedSettingIsRefused' ($unreadAnswer -clike '*holds MEGA_Z, which no Entry row reads*' -and $namedAnswer -ne '') 'both refused' ($unreadAnswer + ' | ' + $namedAnswer)
+$sourceBudget = [regex]::Match([IO.File]::ReadAllText((Join-Path $repository 'ProductionRealization\TestExecutionReview\Publishes_SealedReviewBundles\Value.Data___Publication.cs')), 'public const int MaxLength = (\d+);').Groups[1].Value
+$atBudget = 'C:\' + ('p' * 43)
+function BudgetAnswer([object[]]$Arguments, [string]$Root) { try { Assert-ProveArrangement @((ProveCase $Arguments @{ MEGA_A = '1'; MEGA_B = '1'; MEGA_PUBLICATION_ROOT = $Root })) $proveRows @{} 46; return '' } catch { return $_.Exception.Message } }
+$budgetAnswers = @((BudgetAnswer @('x') $atBudget), (BudgetAnswer @('x') ($atBudget + 'p')), (BudgetAnswer @('--mega-review') ($atBudget + 'p')), (BudgetAnswer @('--mega-shared-worker') ($atBudget + 'p')), (BudgetAnswer @('--mega-recover') ($atBudget + 'p')))
+Record 'ProvePublicationBudgetIsTheSources' ($sourceBudget -ceq [string]$resource.publicationRootMaximum -and $atBudget.Length -eq 46 -and $budgetAnswers[0] -ceq '' -and $budgetAnswers[1] -clike '*over the budget of 46*' -and $budgetAnswers[2] -ceq '' -and $budgetAnswers[3] -clike '*over the budget of 46*' -and $budgetAnswers[4] -clike '*over the budget of 46*') ("source $sourceBudget") ("profile $($resource.publicationRootMaximum); " + ($budgetAnswers -join ' | '))
+$proveBlock = @($ast.EndBlock.Statements | Where-Object { $_.Extent.Text.StartsWith('if ($Prove) {') })
+$proveText = if ($proveBlock.Count -eq 1) { $proveBlock[0].Extent.Text } else { '' }
+$proveOrder = @('$profilePath = Join-Path $PSScriptRoot ''LaunchProfiles\managed-review-small-v1.json''', 'Read-ProveResourceProfile ([IO.File]::ReadAllText($profilePath)) ''managed-review-small-v1''', 'catch { Fail (''-Prove: '' + $_.Exception.Message', '$cases = @(Get-ProveCases $exe $data $pub $scratch $report $settingsFile $resource.resources)', 'Assert-ProveArrangement $cases @($m.settings.entry) $resource.resources $resource.publicationRootMaximum', 'catch { $configurationProblem = $_.Exception.Message }', 'resourceProfile = [ordered]@{ name = $resource.name; sha256 = (Get-Sha $profilePath); scope = $resource.scope }', 'configurationComplete = ($null -eq $configurationProblem)', 'configurationProblem = $configurationProblem', 'if ($null -ne $configurationProblem) { Save-JobEvidence $json $record; Fail ', 'foreach ($case in $cases) {', 'RunWithEnvironment(')
+$proveAt = -1; $proveOut = @()
+foreach ($step in $proveOrder) { $found = $proveText.IndexOf($step, [StringComparison]::Ordinal); if ($found -le $proveAt) { $proveOut += $step } else { $proveAt = $found } }
+Record 'ProveBlockTextOrdersTheCheckBeforeTheLaunch' ($proveText -cne '' -and $proveOut.Count -eq 0) 'text order only; the block is unexecuted' ($proveOut -join ' | ')
+
 $failed = @($results | Where-Object { -not $_.passed })
 $record = [ordered]@{
   schema = 'shipping-setting-comment-control/v2'; atUtc = [DateTime]::UtcNow.ToString('o')
   subject = $subject; subjectSha256 = (Get-FileHash -LiteralPath $subject -Algorithm SHA256).Hash.ToLowerInvariant()
   control = $PSCommandPath; controlSha256 = (Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant()
   fixture = $fixture; fixtureSha256 = (Get-FileHash -LiteralPath $fixture -Algorithm SHA256).Hash.ToLowerInvariant()
+  profileSha256 = (Get-FileHash -LiteralPath (Join-Path $PSScriptRoot "LaunchProfiles\$profileName.json") -Algorithm SHA256).Hash.ToLowerInvariant()
   powershell = $PSVersionTable.PSVersion.ToString(); expected = $expectedCases; executed = $results.Count; failed = $failed.Count; results = $results
   scope = 'Actual local parser function ASTs only, over synthetic sources and the current source text. Full staging/prove/verify and source initializers were not invoked; no child subject, install or environment mutation.'
 }

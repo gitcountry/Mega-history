@@ -184,6 +184,89 @@ function Test-Stage([string]$Stage, $Manifest) {
   return $bad
 }
 
+# The -Prove configuration. This is configuration completeness only: it says each arrangement holds the keys the source
+# requires, not that any startup, owner profile or runtime qualifies.
+# A case's mode follows its first argument as the Entry's own Mode does. Nothing here launches anything.
+function Get-ProveMode([object[]]$Arguments) {
+  if (-not @($Arguments).Count) { return $null }
+  $first = [string]$Arguments[0]
+  if ($first -ceq '--mega-shared-worker') { return 'SharedWorker' }
+  if ($first -ceq '--mega-recover') { return 'Recovery' }
+  if ($first -ceq '--mega-review') { return 'Review' }
+  if ($first -ceq '--mega-final-wait') { return 'FinalWait' }
+  if ($first.StartsWith('--mega-', [StringComparison]::Ordinal)) { return $null }
+  return 'Live'
+}
+# The one named resource profile -Prove selects, by its text. Each value must hold the decimal grammar the Entry reads;
+# the owners' laws and each Count's maximum stay the runtime's to refuse. The profile's three deployment budgets stay
+# out by name, so a case's own budgets stay its own.
+function Read-ProveResourceProfile([string]$Text, [string]$Name) {
+  $selected = $Text | ConvertFrom-Json
+  if ($selected.schema -cne 'mega.runtime-launch-profile' -or $selected.version -ne 1 -or $selected.name -cne $Name) { throw "the profile read is not the resource profile $Name" }
+  $resources = [ordered]@{}
+  foreach ($setting in $selected.environment.PSObject.Properties) {
+    $number = [long]0
+    if ($setting.Value -isnot [string] -or -not [long]::TryParse($setting.Value, [Globalization.NumberStyles]::None, [Globalization.CultureInfo]::InvariantCulture, [ref]$number) -or $number -le 0) { throw "$Name holds a malformed $($setting.Name)" }
+    if ('MEGA_OPERATOR_READ_TIMEOUT_MS', 'MEGA_REPORT_WRITE_TIMEOUT_MS', 'MEGA_RETIRE_ATTEMPT_TIMEOUT_MS' -cnotcontains $setting.Name) { $resources.Add($setting.Name, $setting.Value) }
+  }
+  return [pscustomobject]@{ name = $selected.name; scope = $selected.scope; publicationRootMaximum = $selected.basis.publication_root_max_characters; resources = $resources }
+}
+# The twelve cases: name, arguments, extra environment, accepted exit codes, text the output must hold, file that must
+# exist, and 'all' where the case omits every setting on purpose. A case with settings holds its own values and the
+# profile's resource dimensions, and the profile cannot replace a value the case names; no MEGA value comes from the
+# launching environment.
+function Get-ProveCases([string]$Exe, [string]$Data, [string]$Pub, [string]$Scratch, [string]$Report, [string]$SettingsFile, $Resources) {
+  $liveEnv = [ordered]@{
+    MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_RUNTIME_EXECUTABLE = $Exe; MEGA_BROWSER_EXECUTABLE = $Exe
+    MEGA_BROWSER_VIEWPORT_WIDTH = '1280'; MEGA_BROWSER_VIEWPORT_HEIGHT = '720'; MEGA_EVIDENCE_SETTINGS = $SettingsFile
+    MEGA_CHANNEL_MAX_FRAME_BYTES = '65536'; MEGA_EXCHANGE_TIMEOUT_MS = '5000'; MEGA_WORKER_LAUNCH_TIMEOUT_MS = '5000'
+    MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'
+  }
+  $readEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
+  $finalEnv = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = $Pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000'; MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'; MEGA_REPORT_WRITE_TIMEOUT_MS = '5000' }
+  $missingPub = [ordered]@{ MEGA_DATA_ROOT = $Data; MEGA_PUBLICATION_ROOT = (Join-Path $Scratch 'no-such-pub'); MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
+  foreach ($held in $liveEnv, $readEnv, $finalEnv, $missingPub) { foreach ($key in $Resources.Keys) { $held.Add($key, $Resources[$key]) } }
+  return @(
+    @('no arguments', @(), @{}, @(2), 'no arguments'),
+    @('unknown mode', @('--mega-bogus'), @{}, @(2), 'unknown mode'),
+    @('live without deployment', @('x'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('worker without deployment', @('--mega-shared-worker'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('recovery without deployment', @('--mega-recover', 'e1', 'a1'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('review without deployment', @('--mega-review', 'overview', '--execution', 'e1', 'a1'), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('final wait without deployment', @('--mega-final-wait', '--empty', '--report-file', $Report), @{}, @(2), 'MEGA_DATA_ROOT is missing', $null, 'all'),
+    @('review with an absent publication root', @('--mega-review', 'overview', '--execution', 'e1', 'a1'), $missingPub, @(2), 'MEGA_PUBLICATION_ROOT'),
+    @('live without the data root .frames', @('x'), $liveEnv, @(2), '.frames'),
+    @('live past the path checks, wrong arguments', @('x'), $liveEnv, @(2), 'live startup takes exactly'),
+    @('review of an empty data root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $readEnv, @(0), @('traversal complete: true', 'items: 0')),
+    @('final wait over an empty selection', @('--mega-final-wait', '--empty', '--report-file', (Join-Path $Scratch 'final-wait-ran.txt')), $finalEnv, @(0), @('Ready (0)', 'selected: 0'), (Join-Path $Scratch 'final-wait-ran.txt'))
+  )
+}
+# Every arrangement against the source-derived rows: a case that refuses before any read holds no setting; a case that
+# omits everything holds none, and refuses on its mode's first Required read; any other case holds every Required key.
+# A producing mode's publication root also stays within the budget the profile was derived from.
+function Assert-ProveArrangement([object[]]$Cases, [object[]]$Rows, $Resources, [int]$PublicationMaximum) {
+  $read = @($Rows | ForEach-Object { $_.setting })
+  foreach ($key in $Resources.Keys) { if ($read -cnotcontains $key) { throw "the resource profile holds $key, which no Entry row reads" } }
+  foreach ($case in $Cases) {
+    $mode = Get-ProveMode $case[1]
+    $held = $case[2]
+    if (-not $mode) {
+      if ($held.Count) { throw "-Prove case '$($case[0])' refuses before any read but holds settings" }
+      continue
+    }
+    $required = @($Rows | Where-Object { $_.$mode -ceq 'Required' } | ForEach-Object { $_.setting })
+    if (-not $required.Count) { throw "-Prove case '$($case[0])' has no Required row for $mode" }
+    if ($case[6] -ceq 'all') {
+      if ($held.Count) { throw "-Prove case '$($case[0])' names every setting omitted but holds $($held.Count)" }
+      if ($case[4] -cne "$($required[0]) is missing") { throw "-Prove case '$($case[0])' omits everything, so it refuses on $($required[0])" }
+      continue
+    }
+    $absent = @($required | Where-Object { -not $held.Contains($_) })
+    if ($absent.Count) { throw "-Prove case '$($case[0])' lacks $($absent -join ', ') for $mode" }
+    if ('Live', 'SharedWorker', 'Recovery' -ccontains $mode -and ([string]$held['MEGA_PUBLICATION_ROOT']).Length -gt $PublicationMaximum) { throw "-Prove case '$($case[0])' has a publication root over the budget of $PublicationMaximum characters (it lies under EvidenceDir)" }
+  }
+}
+
 # ---------------------------------------------------------------------------------------------------------------- Verify
 if ($Verify) {
   if (-not $StageRoot) { Fail '-Verify needs -StageRoot' }
@@ -231,30 +314,15 @@ if ($Prove) {
   $system = $env:SystemRoot
   $baseEnv = [ordered]@{ SystemRoot = $system; windir = $system; TEMP = $tmp; TMP = $tmp; PATH = (Join-Path $system 'system32') }
   $settingsFile = Join-Path $scratch 'evidence-settings.json'
-  $liveEnv = [ordered]@{
-    MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_RUNTIME_EXECUTABLE = $exe; MEGA_BROWSER_EXECUTABLE = $exe
-    MEGA_BROWSER_VIEWPORT_WIDTH = '1280'; MEGA_BROWSER_VIEWPORT_HEIGHT = '720'; MEGA_EVIDENCE_SETTINGS = $settingsFile
-    MEGA_CHANNEL_MAX_FRAME_BYTES = '65536'; MEGA_EXCHANGE_TIMEOUT_MS = '5000'; MEGA_WORKER_LAUNCH_TIMEOUT_MS = '5000'
-    MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'
+  $profilePath = Join-Path $PSScriptRoot 'LaunchProfiles\managed-review-small-v1.json'
+  try { $resource = Read-ProveResourceProfile ([IO.File]::ReadAllText($profilePath)) 'managed-review-small-v1' }
+  catch { Fail ('-Prove: ' + $_.Exception.Message + '; nothing was run') }
+  $configurationProblem = $null
+  try {
+    $cases = @(Get-ProveCases $exe $data $pub $scratch $report $settingsFile $resource.resources)
+    Assert-ProveArrangement $cases @($m.settings.entry) $resource.resources $resource.publicationRootMaximum
   }
-  $readEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
-  $finalEnv = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = $pub; MEGA_OPERATOR_READ_TIMEOUT_MS = '5000'; MEGA_RETIRE_ATTEMPT_TIMEOUT_MS = '5000'; MEGA_REPORT_WRITE_TIMEOUT_MS = '5000' }
-  $missingPub = [ordered]@{ MEGA_DATA_ROOT = $data; MEGA_PUBLICATION_ROOT = (Join-Path $scratch 'no-such-pub'); MEGA_OPERATOR_READ_TIMEOUT_MS = '5000' }
-  # name, arguments, extra environment, accepted exit codes, text the output must hold
-  $cases = @(
-    @('no arguments', @(), @{}, @(2), 'no arguments'),
-    @('unknown mode', @('--mega-bogus'), @{}, @(2), 'unknown mode'),
-    @('live without deployment', @('x'), @{}, @(2), 'MEGA_DATA_ROOT is missing'),
-    @('worker without deployment', @('--mega-shared-worker'), @{}, @(2), 'MEGA_DATA_ROOT is missing'),
-    @('recovery without deployment', @('--mega-recover', 'e1', 'a1'), @{}, @(2), 'MEGA_DATA_ROOT is missing'),
-    @('review without deployment', @('--mega-review', 'overview', '--execution', 'e1', 'a1'), @{}, @(2), 'MEGA_DATA_ROOT is missing'),
-    @('final wait without deployment', @('--mega-final-wait', '--empty', '--report-file', $report), @{}, @(2), 'MEGA_DATA_ROOT is missing'),
-    @('review with an absent publication root', @('--mega-review', 'overview', '--execution', 'e1', 'a1'), $missingPub, @(2), 'MEGA_PUBLICATION_ROOT'),
-    @('live without the data root .frames', @('x'), $liveEnv, @(2), '.frames'),
-    @('live past the path checks, wrong arguments', @('x'), $liveEnv, @(2), 'live startup takes exactly'),
-    @('review of an empty data root', @('--mega-review', 'locate', '--max-items', '1', '--max-bytes', '65536'), $readEnv, @(0), @('traversal complete: true', 'items: 0')),
-    @('final wait over an empty selection', @('--mega-final-wait', '--empty', '--report-file', (Join-Path $scratch 'final-wait-ran.txt')), $finalEnv, @(0), @('Ready (0)', 'selected: 0'), (Join-Path $scratch 'final-wait-ran.txt'))
-  )
+  catch { $configurationProblem = $_.Exception.Message }
   $facility = Join-Path (Split-Path $PSScriptRoot -Parent) 'VerificationClaims\TestFacilities\Controls_TestProcesses\Arrangement.Setup___OwnedJob.cs'
   if (-not (Test-Path -LiteralPath $facility)) { Fail "-Prove runs each child in the owned Job facility of the source tree; no $facility" }
   Add-Type -Path $facility
@@ -262,9 +330,12 @@ if ($Prove) {
   $json = Join-Path $EvidenceDir 'refusal-runs.json'
   $record = [ordered]@{
     stage = $StageRoot; verifiedBeforeRun = $true; manifestSha256 = (Get-Sha (Join-Path $StageRoot $ManifestName)); executable = $exe; executableSha256 = (Get-Sha $exe); commit = $m.source.commit; utc = (Get-Date).ToUniversalTime().ToString('o')
-    note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the named MEGA_* values (nothing of the launcher''s environment); no developer root, SDK, package cache or output folder is named. job = the actual returned Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode. Any unexpected result stops before another child.'
+    resourceProfile = [ordered]@{ name = $resource.name; sha256 = (Get-Sha $profilePath); scope = $resource.scope }
+    configurationComplete = ($null -eq $configurationProblem); configurationProblem = $configurationProblem
+    note = 'Each run: the staged Entry from the stage folder, created in its own kill-on-close Job (JobLaunch.RunWithEnvironment, 30 s bound) with exactly SystemRoot, windir, TEMP, TMP and a system32-only PATH plus the case''s named MEGA_* values and, where it names any, the selected resource profile''s dimensions (nothing of the launcher''s environment); no developer root, SDK, package cache or output folder is named. job = the actual returned Job accounting of that run. Refusal and read cases only: no live start, no Chrome, no encode. Any unexpected result stops before another child.'
     cases = @()
   }
+  if ($null -ne $configurationProblem) { Save-JobEvidence $json $record; Fail ('-Prove: ' + $configurationProblem + '; nothing was run') }
   $caseNumber = 0
   foreach ($case in $cases) {
     $caseNumber++
