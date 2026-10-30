@@ -109,7 +109,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 string format = One(values, Format);
                 if (format != null && format != "text" && format != "json") return Refuse("--format accepts text or json");
                 IReviewOutput output;
-                try { output = RuntimeHostComposition.CreateReviewOutput(format == "json"); }
+                try { output = RuntimeHostComposition.CreateReviewOutput(format == "json", deployment.Resources); }
                 catch (Exception) { return Refuse("review output construction threw before read admission"); }
                 var root = new StorageRoot(deployment.DataRoot);
                 ExecutionBinding binding = null;
@@ -226,7 +226,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 OfflineReviewOffer review;
                 try
                 {
-                    var options = new ReadEntryOptions(Records(deployment, binding.Root, time), time);
+                    var options = RuntimeHostComposition.CreateReadOptions(deployment, binding.Root, time);
                     destination = RuntimeHostComposition.CreateOperatorOutput(options);
                     review = RuntimeHostComposition.CreateOfflineReview(options);
                     exit = RuntimeHostComposition.CreateOutputExit(destination, time, deployment.RetirementBudget, Report);
@@ -280,7 +280,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
             private static OfflineReviewOffer ConstructReview(RuntimeDeployment deployment, StorageRoot root, TimeProvider time, IReviewOutput output, string view)
             {
-                try { return RuntimeHostComposition.CreateOfflineReview(new ReadEntryOptions(Records(deployment, root, time), time)); }
+                try { return RuntimeHostComposition.CreateOfflineReview(RuntimeHostComposition.CreateReadOptions(deployment, root, time)); }
                 catch (Exception)
                 {
                     if (!output.IsJson) Refuse("review construction threw before read admission");

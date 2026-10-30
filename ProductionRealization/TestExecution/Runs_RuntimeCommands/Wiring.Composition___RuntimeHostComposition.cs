@@ -189,6 +189,63 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new SharedWorkerOffer(root.Obligations.Dispatch, root.Processes, root.Video.Retirement, root.Qualification.Retirement, root.ExecutionRead);
         }
 
+        // [Constraint] Only the cross-owner incoming graph relation belongs here. Positivity, total capacities,
+        //   scratch/stage floors and checked arithmetic stay with their existing owners, not a second validator.
+        internal static string ResourceProfileRefusal(RuntimeResourceProfile resources)
+        {
+            return resources.Execution.MaxRetainedBytesPerScan > resources.Inventory.MaxDecodedRowBytes
+                ? RuntimeDeployment.InventoryDecodedRowBytesSetting + " must cover " + RuntimeDeployment.ExecutionRetainedBytesPerScanSetting
+                : null;
+        }
+
+        internal static RecordOptions CreateRecordOptions(RuntimeDeployment deployment, StorageRoot root, TimeProvider time)
+        {
+            RuntimeResourceProfile resources = deployment.Resources;
+            return new RecordOptions(new SingleExecutionWriterOptions(root, time),
+                new ExecutionRecordOptions(root, time, resources.Execution, resources.CommandCapacity,
+                    resources.MaxUnsettledBindings, resources.MaxUnsettledBytes, resources.ReadScratchBytes,
+                    resources.WriterScratchBytes, resources.ExecutionPages, resources.ExecutionWork, resources.CatalogWindowItems),
+                new EvidenceBytesOptions(DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoScratchChild), time),
+                new EvidenceInventoryOptions(root, time, resources.Inventory),
+                new SealedReviewBundlesOptions(deployment.PublicationRoot, time, resources.Publication,
+                    resources.InventoryPages, resources.InventoryWork, resources.Inventory.MaxStateBytesPerRead,
+                    resources.MaxActivePublications, resources.MaxPublicationResidentBytes,
+                    resources.MaxTotalPublicationResidentBytes, resources.MaxTimelineRunRows));
+        }
+
+        internal static EvidenceVideosOptions CreateVideoOptions(RuntimeDeployment deployment, RecordOptions records, TimeProvider time)
+        {
+            RuntimeResourceProfile resources = deployment.Resources;
+            return new EvidenceVideosOptions(DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoScratchChild),
+                DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoExclusionChild), time,
+                resources.ExecutionPages, resources.ExecutionWork, resources.InventoryPages, resources.InventoryWork,
+                records.Execution.ReadLimits, records.Evidence.ReadLimits, resources.Encoder);
+        }
+
+        internal static ExecutionObligationsOptions CreateSettlementOptions(RuntimeDeployment deployment, TimeProvider time)
+        {
+            RuntimeResourceProfile resources = deployment.Resources;
+            return new ExecutionObligationsOptions(new WorkerLaunchTerms(deployment.WorkerLaunchBudget),
+                DataRootLayout.Child(deployment.DataRoot, DataRootLayout.DispatchExclusionChild), time,
+                resources.ExecutionPages, resources.ExecutionWork, resources.InventoryPages, resources.InventoryWork,
+                resources.PublicationWork, resources.DispatchWindowItems, resources.ActiveBindingCapacity);
+        }
+
+        // [Constraint] Only Review/FinalWait call this method. Catalog's independent pool reuses ER's configured
+        //   R/Nc; SRB receives the actual EI S. These are matching logical input ceilings, not physical/shipping proof.
+        //   Remaining all-selector/carrier and receiving adequacy is a proof obligation, not an invented byte default.
+        internal static ReadEntryOptions CreateReadOptions(RuntimeDeployment deployment, StorageRoot root, TimeProvider time)
+        {
+            RuntimeResourceProfile resources = deployment.Resources;
+            var review = new ReviewReadsBoxOptions(resources.Execution.MaxRetainedBytesPerScan,
+                resources.Inventory.MaxStateBytesPerRead, resources.Publication.MaxStateBytesPerRead,
+                resources.Execution.MaxRetainedBytesPerScan, resources.ReviewMaxPageItems,
+                resources.ReviewMaxPagePayloadBytes, resources.ReviewSourceQuantumBytes, resources.ReviewSourceQuantumRevisions,
+                resources.ReviewMaxConcurrentPerUnit, resources.ReviewReadinessBytes, resources.ReviewLocateBytes,
+                resources.ReviewSliceBytes, resources.ReviewFinalWaitBytes);
+            return new ReadEntryOptions(CreateRecordOptions(deployment, root, time), time, review);
+        }
+
         public static OfflineReviewOffer CreateOfflineReview(ReadEntryOptions options)
         {
             ReviewReadsOffer reads = CreateReads(options);
@@ -197,11 +254,9 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         // [Constraint] Inert construction of the selected text or JSON stage owner. The entry abandons its stage
         //   before exit, including after a rendering or output failure.
-        internal static IReviewOutput CreateReviewOutput(bool json)
+        internal static IReviewOutput CreateReviewOutput(bool json, RuntimeResourceProfile resources)
         {
-            int segmentCharacters = 1024;
-            int copyBufferBytes = 4096;
-            return new ReviewOutput(json, segmentCharacters, copyBufferBytes);
+            return new ReviewOutput(json, resources.OutputSegmentCharacters, resources.OutputCopyBufferBytes);
         }
 
         // [Constraint] The one create-new operator output instance, constructed inertly. Its native tail remains

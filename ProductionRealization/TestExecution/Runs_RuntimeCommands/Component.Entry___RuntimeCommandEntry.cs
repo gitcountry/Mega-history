@@ -43,6 +43,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     //   The channel frame value is positive and at most 65536 bytes, agreed with the separate FitSharp producer.
     //   EvidenceSettings is a location only: missing/unreadable settings remain the policy owner's resolution result,
     //   never Entry-provided terms or a fabricated profile. No operation/deadline/evidence policy default moves here.
+    //   Resource capacities use the same explicit environment boundary: ER/EI/SRB inputs are common, encoder and
+    //   dispatch inputs are required only for Live/SharedWorker/Recovery, RR only for Review/FinalWait, and review
+    //   output buffers only for Review. Counts/bytes are positive ASCII decimal Int32/Int64 respectively; lifetimes
+    //   use the existing finite-millisecond grammar. Absent, malformed or overflowing required inputs refuse before
+    //   any selected-root launch. Source-matched objects are shared within that root; owner-specific admission and
+    //   receiving/physical adequacy remain separate from parsing these configured values.
     // [Constraint] Root coherence: use one configured canonical DataRoot identity for writer/history/evidence and
     //   every binding; compare the worker's received root ordinally before construction, never normalize it to match.
     //   PublicationRoot is a separate physical location; portable read modes preserve the original logical source
@@ -117,13 +123,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             TimeSpan retirement = Budget(RuntimeDeployment.RetirementBudgetSetting, kicks || worker || wait ? Need.Required : review ? Need.Optional : Need.Ignored, ref refusal);
             TimeSpan read = Budget(RuntimeDeployment.ReadBudgetSetting, review ? Need.Required : Need.Ignored, ref refusal);
             TimeSpan output = Budget(RuntimeDeployment.OutputBudgetSetting, wait ? Need.Required : review ? Need.Optional : Need.Ignored, ref refusal);
+            RuntimeResourceProfile resources = ReadResources(mode, ref refusal);
+            if (refusal == null) refusal = RuntimeHostComposition.ResourceProfileRefusal(resources);
             if (refusal != null)
             {
                 Refuse(refusal);
                 return null;
             }
             var requested = new RuntimeDeployment(dataRoot, publicationRoot, runtimeExecutable, browserExecutable, viewportWidth,
-                viewportHeight, evidenceSettings, maxFrameBytes, exchange, launch, reconciliation, waiter, retirement, read, output);
+                viewportHeight, evidenceSettings, maxFrameBytes, exchange, launch, reconciliation, waiter, retirement, read, output, resources);
             var cut = Stamp(time, Milliseconds(StartupPathBudgetMilliseconds));
             StartupPathAnswer answer = paths.Validate(mode, requested, cut, CancellationToken.None);
             if (answer == null || answer.Status != StartupPathStatus.Valid || answer.Accepted == null)
@@ -156,7 +164,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             Mega.TestExecutionReview.Serves_ReviewReads.IFinalWait wait;
             try
             {
-                var options = new ReadEntryOptions(Records(deployment, new StorageRoot(deployment.DataRoot), time), time);
+                var options = RuntimeHostComposition.CreateReadOptions(deployment, new StorageRoot(deployment.DataRoot), time);
                 output = RuntimeHostComposition.CreateOperatorOutput(options);
                 wait = RuntimeHostComposition.CreateFinalWait(options);
                 exit = RuntimeHostComposition.CreateOutputExit(output, time, deployment.RetirementBudget, Report);
@@ -169,46 +177,119 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return code;
         }
 
-        private static RecordOptions Records(RuntimeDeployment deployment, StorageRoot root, TimeProvider time)
-        {
-            return new RecordOptions(new SingleExecutionWriterOptions(root, time), new ExecutionRecordOptions(root, time),
-                new EvidenceBytesOptions(DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoScratchChild), time),
-                new EvidenceInventoryOptions(root, time), new SealedReviewBundlesOptions(deployment.PublicationRoot, time));
-        }
-
         private static ObligationsEntryOptions Obligations(RuntimeDeployment deployment, StorageRoot root, Guid context, TimeProvider time)
         {
+            RecordOptions records = RuntimeHostComposition.CreateRecordOptions(deployment, root, time);
             return new ObligationsEntryOptions(new OwnedProcessesOptions(time, deployment.RuntimeExecutable),
-                new HostMachineOptions(time, context), Records(deployment, root, time), Video(deployment, time),
-                Settlement(deployment, time), Frames(deployment, time));
+                new HostMachineOptions(time, context), records, RuntimeHostComposition.CreateVideoOptions(deployment, records, time),
+                RuntimeHostComposition.CreateSettlementOptions(deployment, time), Frames(deployment, time));
         }
 
         private static LiveHostOptions Live(RuntimeDeployment deployment, string endpoint, Guid context, TimeProvider time)
         {
             var launch = new BrowserLaunchTerms(deployment.BrowserExecutable,
                 DataRootLayout.Child(deployment.DataRoot, DataRootLayout.BrowserProfilesChild), deployment.ViewportWidth, deployment.ViewportHeight);
+            RecordOptions records = RuntimeHostComposition.CreateRecordOptions(deployment, new StorageRoot(deployment.DataRoot), time);
             return new LiveHostOptions(new OwnedProcessesOptions(time, deployment.RuntimeExecutable),
                 new HostMachineOptions(time, context), new EvidenceSettingsOptions(deployment.EvidenceSettings, time),
-                Records(deployment, new StorageRoot(deployment.DataRoot), time), new BrowserSessionsOptions(launch, time),
-                Frames(deployment, time), Video(deployment, time), Settlement(deployment, time),
-                new LiveExecutionOptions(endpoint, time), new ServerOptions(endpoint, deployment.MaxFrameBytes, deployment.ExchangeBudget, time));
-        }
-
-        private static EvidenceVideosOptions Video(RuntimeDeployment deployment, TimeProvider time)
-        {
-            return new EvidenceVideosOptions(DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoScratchChild),
-                DataRootLayout.Child(deployment.DataRoot, DataRootLayout.VideoExclusionChild), time);
-        }
-
-        private static ExecutionObligationsOptions Settlement(RuntimeDeployment deployment, TimeProvider time)
-        {
-            return new ExecutionObligationsOptions(new WorkerLaunchTerms(deployment.WorkerLaunchBudget),
-                DataRootLayout.Child(deployment.DataRoot, DataRootLayout.DispatchExclusionChild), time);
+                records, new BrowserSessionsOptions(launch, time), Frames(deployment, time),
+                RuntimeHostComposition.CreateVideoOptions(deployment, records, time), RuntimeHostComposition.CreateSettlementOptions(deployment, time),
+                new LiveExecutionOptions(endpoint, time, deployment.Resources.ExecutionPages, deployment.Resources.ExecutionWork),
+                new ServerOptions(endpoint, deployment.MaxFrameBytes, deployment.ExchangeBudget, time));
         }
 
         private static BrowserFramesAndResourceSamplesOptions Frames(RuntimeDeployment deployment, TimeProvider time)
         {
             return new BrowserFramesAndResourceSamplesOptions(DataRootLayout.Child(deployment.DataRoot, DataRootLayout.FramesChild), time);
+        }
+
+        // [Constraint] Read every selected resource dimension once, using the same strict existing decimal/budget
+        //   grammar as deployment. No missing-value fallback; ignored groups never read their environment strings.
+        //   The values are not a receiving/shipping qualification. Existing owner constructors validate their laws;
+        //   Composition checks the ER-to-EI relationship that neither owner can establish in isolation.
+        private static RuntimeResourceProfile ReadResources(RuntimeMode mode, ref string refusal)
+        {
+            bool producing = mode == RuntimeMode.Live || mode == RuntimeMode.SharedWorker || mode == RuntimeMode.Recovery;
+            bool review = mode == RuntimeMode.Review || mode == RuntimeMode.FinalWait;
+            var execution = new ExecutionReadAdmissionLimits(
+                Count(RuntimeDeployment.ExecutionMaxScansSetting, true, int.MaxValue, ref refusal),
+                Bytes(RuntimeDeployment.ExecutionRetainedBytesPerScanSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.ExecutionRetainedBytesTotalSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.ExecutionEncodedRevisionBytesSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.ExecutionDecodedRevisionBytesSetting, true, ref refusal),
+                Budget(RuntimeDeployment.ExecutionScanLifetimeSetting, Need.Required, ref refusal));
+            var executionPages = new ExecutionReadPageBudget(
+                Count(RuntimeDeployment.ExecutionPageItemsSetting, true, int.MaxValue, ref refusal),
+                Bytes(RuntimeDeployment.ExecutionPageBytesSetting, true, ref refusal));
+            var executionWork = new ExecutionReadWorkBudget(
+                Bytes(RuntimeDeployment.ExecutionWorkBytesSetting, true, ref refusal),
+                Count(RuntimeDeployment.ExecutionWorkRevisionsSetting, true, int.MaxValue, ref refusal));
+            var inventory = new SourceReadAdmissionLimits(
+                Count(RuntimeDeployment.InventoryMaxReadsSetting, true, int.MaxValue, ref refusal),
+                Bytes(RuntimeDeployment.InventoryStateBytesPerReadSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.InventoryStateBytesTotalSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.InventoryDecodedRowBytesSetting, true, ref refusal),
+                Budget(RuntimeDeployment.InventoryReadLifetimeSetting, Need.Required, ref refusal));
+            var inventoryPages = new SourceReadPageBudget(
+                Count(RuntimeDeployment.InventoryPageItemsSetting, true, int.MaxValue, ref refusal),
+                Bytes(RuntimeDeployment.InventoryPageBytesSetting, true, ref refusal));
+            var inventoryWork = new SourceReadWorkBudget(Bytes(RuntimeDeployment.InventoryWorkBytesSetting, true, ref refusal));
+            var publication = new PublicationReadAdmissionLimits(
+                Count(RuntimeDeployment.PublicationMaxReadsSetting, true, int.MaxValue, ref refusal),
+                Bytes(RuntimeDeployment.PublicationStateBytesPerReadSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.PublicationStateBytesTotalSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.PublicationDecodedRowBytesSetting, true, ref refusal),
+                Budget(RuntimeDeployment.PublicationReadLifetimeSetting, Need.Required, ref refusal));
+            var publicationWork = producing ? new PublicationReadWorkBudget(
+                Bytes(RuntimeDeployment.PublicationWorkBytesSetting, true, ref refusal)) : null;
+            var encoder = producing ? new EncoderMemoryProfile(
+                Bytes(RuntimeDeployment.EncoderChargedBytesTotalSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.EncoderNativeReserveBytesSetting, true, ref refusal)) : null;
+            return new RuntimeResourceProfile(execution, executionPages, executionWork, inventory, inventoryPages,
+                inventoryWork, publication, publicationWork, encoder,
+                Count(RuntimeDeployment.CommandCapacitySetting, true, int.MaxValue, ref refusal),
+                Count(RuntimeDeployment.MaxUnsettledBindingsSetting, true, int.MaxValue, ref refusal),
+                Bytes(RuntimeDeployment.MaxUnsettledBytesSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.ReadScratchBytesSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.WriterScratchBytesSetting, true, ref refusal),
+                Count(RuntimeDeployment.CatalogWindowItemsSetting, true, int.MaxValue, ref refusal),
+                Count(RuntimeDeployment.MaxActivePublicationsSetting, true, int.MaxValue, ref refusal),
+                Bytes(RuntimeDeployment.MaxPublicationResidentBytesSetting, true, ref refusal),
+                Bytes(RuntimeDeployment.MaxTotalPublicationResidentBytesSetting, true, ref refusal),
+                Count(RuntimeDeployment.MaxTimelineRunRowsSetting, true, int.MaxValue, ref refusal),
+                Count(RuntimeDeployment.DispatchWindowItemsSetting, producing, int.MaxValue, ref refusal),
+                Count(RuntimeDeployment.ActiveBindingCapacitySetting, producing, int.MaxValue, ref refusal),
+                Count(RuntimeDeployment.ReviewMaxPageItemsSetting, review, int.MaxValue, ref refusal),
+                Bytes(RuntimeDeployment.ReviewMaxPagePayloadBytesSetting, review, ref refusal),
+                Bytes(RuntimeDeployment.ReviewSourceQuantumBytesSetting, review, ref refusal),
+                Count(RuntimeDeployment.ReviewSourceQuantumRevisionsSetting, review, int.MaxValue, ref refusal),
+                Count(RuntimeDeployment.ReviewMaxConcurrentPerUnitSetting, review, int.MaxValue, ref refusal),
+                Bytes(RuntimeDeployment.ReviewReadinessBytesSetting, review, ref refusal),
+                Bytes(RuntimeDeployment.ReviewLocateBytesSetting, review, ref refusal),
+                Bytes(RuntimeDeployment.ReviewSliceBytesSetting, review, ref refusal),
+                Bytes(RuntimeDeployment.ReviewFinalWaitBytesSetting, review, ref refusal),
+                Count(RuntimeDeployment.OutputSegmentCharactersSetting, mode == RuntimeMode.Review, int.MaxValue, ref refusal),
+                Count(RuntimeDeployment.OutputCopyBufferBytesSetting, mode == RuntimeMode.Review, int.MaxValue, ref refusal));
+        }
+
+        // [Constraint] Explicit positive Int64 byte counts, not encoded-to-decoded conversions or capacity defaults.
+        //   Int64 is the representation ceiling only; the owning checked arithmetic/admission remains binding.
+        private static long Bytes(string setting, bool required, ref string refusal)
+        {
+            if (!required) return 0;
+            string text = Environment.GetEnvironmentVariable(setting);
+            if (string.IsNullOrEmpty(text))
+            {
+                if (refusal == null) refusal = setting + " is missing";
+                return 0;
+            }
+            long value;
+            if (!Decimal(text, out value) || value <= 0)
+            {
+                if (refusal == null) refusal = setting + " is not a positive Int64 decimal byte count";
+                return 0;
+            }
+            return value;
         }
 
         private static string Text(string setting, Need need, ref string refusal)
