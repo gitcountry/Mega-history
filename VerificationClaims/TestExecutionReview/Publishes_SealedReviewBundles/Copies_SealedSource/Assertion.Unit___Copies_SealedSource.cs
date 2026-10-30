@@ -1,5 +1,6 @@
 // ◆ Protocol assertions over its real bounded store and explicit source-page scripts, including healthy retry.
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
@@ -19,6 +20,71 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         [Fact]
         public void Construct_CallsNoCollaborator()
         { using (var s = new SourceCopy()) { Assert.Empty(s.Evidence.Calls); Assert.Empty(s.Store.Calls); Assert.Equal(0, s.Projection.Calls); Assert.Empty(s.Tail.Begun); } }
+
+        [Fact]
+        public void PublishReview_ReleasesTheTimelineMoreCursor_WhenCancellationWinsAtTheStageBoundary_AndAFreshCallPublishes()
+        { CancelAfterMorePage(SealedSourceList.Lifecycle); }
+
+        [Fact]
+        public void PublishReview_ReleasesTheParentAndUseMoreCursors_WhenCancellationWinsAtTheUseBoundary_AndAFreshCallPublishes()
+        { CancelAfterMorePage(SealedSourceList.ItemUses); }
+
+        private static void CancelAfterMorePage(SealedSourceList wanted)
+        {
+            using (var s = new SourceCopy())
+            using (var caller = new CancellationTokenSource())
+            {
+                bool failed = true, armed = false;
+                var issued = new List<SourceReadCursor>();
+                Func<ReadSourcePageRequest, SourcePageAnswer> serve = s.Evidence.OnReadSourcePage;
+                var copy = s.NewCopy(s.Store, rows: wanted == SealedSourceList.Lifecycle ? 1 : 2);
+                try
+                {
+                    s.Evidence.OnReadSourcePage = request =>
+                    {
+                        SourcePageAnswer answer = serve(request);
+                        if (answer.Page != null && answer.Page.End == SourcePageEnd.More)
+                        {
+                            issued.Add(answer.Page.Continuation);
+                            if (request.List == wanted && !armed)
+                            {
+                                armed = true;
+                                s.Clock.OnRead = read => { s.Clock.OnRead = null; caller.Cancel(); };
+                            }
+                        }
+                        return answer;
+                    };
+                    PublicationResult cancelled;
+                    try { cancelled = copy.PublishReview(s.Request(), caller.Token); }
+                    finally { s.Clock.OnRead = null; s.Evidence.OnReadSourcePage = serve; }
+
+                    Assert.True(armed);
+                    Assert.Equal(PublicationStatus.Cancelled, cancelled.Status);
+                    Assert.Null(cancelled.Publication); Assert.Null(cancelled.Failure);
+                    Assert.Equal(wanted == SealedSourceList.Lifecycle ? 1 : 2, issued.Count);
+                    foreach (SourceReadCursor token in issued)
+                    {
+                        Assert.NotNull(token);
+                        Assert.Contains(s.Evidence.Released, released => released != null && released.Token == token.Token);
+                    }
+                    Assert.Empty(s.Tail.Begun); Assert.Empty(s.Root.Entries());
+
+                    PublicationResult healthy = copy.PublishReview(s.Request(), CancellationToken.None);
+                    Assert.Equal(PublicationStatus.Completed, healthy.Status);
+                    Assert.Single(s.Tail.Begun); Assert.Equal(0, s.Tail.Open);
+                    FoundationAnswer readback = s.Header();
+                    Assert.Equal(PublicationReadStatus.Found, readback.Status);
+                    Assert.Equal(3, readback.Header.Counts.Timeline);
+                    Assert.Equal(s.Manifest.Reference.ManifestDigest, readback.Header.Publication.ManifestDigest);
+                    failed = false;
+                }
+                finally
+                {
+                    s.Clock.OnRead = null; s.Evidence.OnReadSourcePage = serve;
+                    if (failed) s.Root.Preserve();
+                }
+            }
+        }
 
         [Fact]
         public void Create_OffersOneCopyAsPublishAndRead_WithoutTouchingRootOrCollaborators()
