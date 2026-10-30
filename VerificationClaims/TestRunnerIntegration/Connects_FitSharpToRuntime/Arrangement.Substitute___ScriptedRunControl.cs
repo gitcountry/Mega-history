@@ -21,8 +21,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         private readonly object _gate = new object();
         private readonly Queue<LineAnswer> _lines = new Queue<LineAnswer>();
         internal RunActivationAnswer ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, Binding, FrozenPolicyKind.Unavailable, RefusalExplanation.None);
-        internal EndAnswer EndAnswer = new EndAnswer(EndStatus.TerminalReported, new TerminalSnapshot("box-t1", TerminalOutcome.Succeeded, 1, 1, null, new TerminalBasis(BasisKind.Lifecycle, "box-f1")), true, ImmutableArray<ReleaseBlocker>.Empty);
-        internal ReleaseAnswer ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty);
+        internal EndAnswer EndAnswer = new EndAnswer(EndStatus.TerminalReported, new TerminalSnapshot("box-t1", TerminalOutcome.Succeeded, 1, 1, null, new TerminalBasis(BasisKind.Lifecycle, "box-f1")), true, ImmutableArray<ReleaseBlocker>.Empty, null);
+        internal ReleaseAnswer ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null);
         internal readonly List<RunActivationRequest> Activations = new List<RunActivationRequest>();
         internal readonly List<ExecuteRequest> Lines = new List<ExecuteRequest>();
         internal readonly List<EndRequest> Ends = new List<EndRequest>();

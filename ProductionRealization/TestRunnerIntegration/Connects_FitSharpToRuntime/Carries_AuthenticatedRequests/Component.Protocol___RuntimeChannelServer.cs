@@ -196,11 +196,11 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
                     return _codec.EncodeLineAnswer(_run.Execute(line, CancellationToken.None));
                 case ChannelFrameKind.End:
                     EndRequest end = _codec.DecodeEnd(frame.Payload, frame.RequestId, cut);
-                    if (end == null) return _codec.EncodeEndAnswer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty));
+                    if (end == null) return _codec.EncodeEndAnswer(new EndAnswer(EndStatus.Refused, null, true, ImmutableArray<ReleaseBlocker>.Empty, null));
                     return _codec.EncodeEndAnswer(_run.End(end, CancellationToken.None));
                 case ChannelFrameKind.AwaitRelease:
                     AwaitReleaseRequest release = _codec.DecodeAwaitRelease(frame.Payload, cut);
-                    if (release == null) return _codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty));
+                    if (release == null) return _codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Refused, ImmutableArray<ReleaseBlocker>.Empty, null));
                     return _codec.EncodeReleaseAnswer(_run.AwaitRelease(release, CancellationToken.None));
                 default:
                     return ImmutableArray<byte>.Empty;

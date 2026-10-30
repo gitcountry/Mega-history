@@ -102,7 +102,7 @@ namespace Mega.Tests.CooperationGuarantees
             ExecutionObligationsOffer shipping = ExecutionObligationsBox.Create(new ExecutionObligationsOptions(new WorkerLaunchTerms(TimeSpan.FromSeconds(5)), Path.Combine(Root, "dispatch"), time), Record, Writer, Inventory, Video.Processing, Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(captureOptions, Writer.WriteTail), Owned.Control, Owned.Independent, Host);
             Kick = new RecordingWorkKick();
             Obligations = new ExecutionObligationsOffer(shipping.Handoff, shipping.Recovery, Kick, shipping.KickRetirement, shipping.Dispatch);
-            Run = LiveExecutionBox.Create(new LiveExecutionOptions(_holder, time), Record, Writer.Authority, policy, Browser.Sessions, Browser.Effects, capture, Obligations, Owned.Control, Owned.Read, Host);
+            Run = LiveExecutionBox.Create(new LiveExecutionOptions(_holder, time), Record, Writer.Authority, policy, Browser.Sessions, Browser.Effects, capture, Obligations.Handoff, Obligations.Kick, Owned.Control, Owned.Read, Host);
         }
 
         internal RunActivationAnswer Activate()

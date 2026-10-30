@@ -1,6 +1,6 @@
 // ◆ A consumer-local IPayloadCodec for the fixture's cases: each encode records its exact value and answers an opaque
 //   token payload; each decode answers the recorded value of the kind asked for, or null. Its wire bytes are not the
-//   channel's version-1 encoding, which the codec's own unit proves.
+//   production codec's declared payload encoding, which the codec's own unit proves.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

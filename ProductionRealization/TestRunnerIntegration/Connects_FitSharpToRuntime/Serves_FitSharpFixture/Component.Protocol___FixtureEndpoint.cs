@@ -546,7 +546,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
                 case ReleaseBlocker.AuthorityOwed: return "AuthorityOwed";
                 case ReleaseBlocker.TerminalOwed: return "TerminalOwed";
                 case ReleaseBlocker.LineFactsOwed: return "LineFactsOwed";
-                default: return "LineFactRefused";
+                case ReleaseBlocker.LineFactRefused: return "LineFactRefused";
+                case ReleaseBlocker.LifecycleFault: return "LifecycleFault";
+                default: return "UnknownReleaseBlocker";
             }
         }
     }
