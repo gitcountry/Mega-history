@@ -44,7 +44,13 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 History = new PairHistory(Binding, new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-pair", Terms(), InvalidSettingsReason.None));
                 Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock, _sourceReadLimits), History, Tail, Qualification);
             }
-            catch { Dispose(); throw; }
+            catch (Exception primary)
+            {
+                try { Dispose(); }
+                catch (Exception cleanup)
+                { throw new AggregateException("inventory Pair construction and owned root cleanup failed", primary, cleanup); }
+                throw;
+            }
         }
 
         internal string RootPath { get; }
