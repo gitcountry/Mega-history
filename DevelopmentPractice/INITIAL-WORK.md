@@ -30,7 +30,7 @@ A whole build and these controls are structural proof only. They cannot pass a n
 ## First-wave packets
 
 All four packages author against frozen contracts; joined acceptance follows prerequisites.
-- **Case intent:** each case home below holds its owed intent as Constraints; the packet does not restate it.
+- **Case intent:** each case home below holds its owed intent as specification; the packet does not restate it.
 - **Writers and review:** one writer per shared State or protocol, and a nonbuilder reviews each coherent code-and-test freeze. Root gates the first authority and independent-launch mechanisms and M1.
 - **Focused commands:**
   - `Invoke-VerifiedBuild.ps1 -OutName out-<unique> -Project <test csproj>`;

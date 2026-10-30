@@ -98,21 +98,44 @@ Owed means not implemented and not passing. A message argument, a nested or cond
 
 A State may use its own private nested helpers only within the common lexical State owner, through entirely private nested ancestry. Another top-level State or a nonprivate helper is not the same owner. Every helper body remains checked as State; a hidden native call is refused. Index-based List.RemoveAt is admitted for opaque elements because it does not dispatch element equality; List.Remove/Contains remain subject to the pure compared-element rule. This is the checked language for private representation; it adds no responsibility level or public contract.
 
-## Source comments: a short purpose header, then Constraint or Workaround
+## Source comments: specification and rationale
 
-One rule covers authored production and test sources. Compiler/build tooling outside the governed roots (`ArchitectureChecks/`, `BuildVerification/`, build scripts) and uncompiled TestData specimens are reviewed separately. TestFacilities are authored VerificationClaims sources and follow this same comment rule; their executable code is retained independently of comment formatting. Legal notices and generated output are separate.
+One rule covers every authored C# source: production, tests, TestFacilities and the guard's own sources in `ArchitectureChecks/`. The guard's sources are tooling outside the two governed code roots: the comment rule applies to them, the file-role grammar does not. TestFacilities' executable code is retained independently of comment formatting. A TestData specimen's content is test input, not commentary, but its own descriptive comments follow this rule. Build scripts, project files, legal notices and generated output are separate.
 
-- **Header.** At most 3 lines, each at most 120 columns. The first line is `// ◆ <purpose>` in domain terms; `//   ` continues it. Optional boundary detail must earn its place. Never repeat the path, kind, type list or dependency inventory. A test header states the subject, scope and owed status briefly.
-- **Every other comment** is `// [Constraint] <fact>` or `// [Workaround] <identified defect or limit and its treatment>`. It is continued by `//` plus at least three spaces, and every line is at most 120 columns. It earns its place only if it is:
+- **Two kinds.** Each comment line is either `//◆ <text>` (specification) or `//◇ <text>` (rationale).
+  - It matches `^\s*//[◆◇] +\S` and is at most 120 columns.
+  - Every line of a comment repeats its symbol. Spaces after the symbol are layout, for example in hanging-indented items.
+  - Bare `//`, `/* */`, `///` and trailing comments are not used.
+
+  The kinds mean:
+  - **Specification** states required truth: responsibility, promise, precondition or refusal, invariant, required order, identity, time or custody, and outcome meaning. An exposed limit on any of these, or on what a composition or test proves, is specification.
+  - **Rationale** states a necessary reason: a nonobvious cause, an external fact or limitation, a dangerous simplification, or what a test discriminates. Rationale does not itself create a product promise.
+    - Removing a rationale first validates its causal basis.
+    - A causal trap, an external-dependency assumption or a test-discrimination reason stays.
+    - An obsolete or redundant reason goes, with the reason for removing it recorded.
+  - **Placement gives scope.** File, type, member, local and test are positions, not kinds. No Scope, Owner or Role field repeats what the path or declaration establishes.
+  - A short rule with its essential reason may stay one `◆`. A separate `◇` is for an explanation that is useful on its own or long.
+- **Header.** At most 3 lines. The first line is `//◆ <purpose>` in domain terms.
+  - Optional boundary detail must earn its place.
+  - Never repeat the path, kind, type list or dependency inventory.
+  - A test header states the subject, scope and owed status briefly.
+- **Admission.** Every comment earns its place only if it is:
   - necessary: names, types, code and assertions do not already say it;
   - nonredundant: the fact has one home;
   - grounded: in an approved requirement, a contract, a platform fact or an identified defect;
   - local: it sits on the declaration it governs.
 
   Ask what plausible wrong edit or false inference an agent would make without it. If there is none, omit it.
-- **Approved guarantees are high-importance Constraints.** An offered promise is `// [Constraint] <PromiseKey> [REQ-...]: <promise>` at its canonical home. A responsibility statement keeps its leading word (`Owns:`, `Excludes:`, `Precondition:`, `Protocol:`, `Bound:`, `Lifetime:`), so a caller obligation is never read as a guarantee. These are not algorithm narration and are never cut to save lines.
+- **Specification governs the body; it does not narrate it.**
+  - A step that only narrates the current body is omitted when the code shows it.
+  - A step that explains a nonobvious choice becomes a `◇`.
+  - Current mechanism is never promoted into a requirement.
+- **Approved guarantees are high-importance specification.**
+  - An offered promise is `//◆ <PromiseKey> [REQ-...]: <promise>` at its canonical home.
+  - A caller obligation is worded so it is never read as a guarantee. The field words (`Owns:`, `Excludes:`, `Precondition:`, `Protocol:`, `Bound:`, `Lifetime:`, `Outcomes:`, `Owed:`) are optional means to that.
+  - These are not algorithm narration and are never cut to save lines.
 - **One home per fact.** A consumer-visible obligation lives once, on its offered or required member. An internal invariant lives on its implementing member or class, and data meaning on its Data type. Elsewhere, name the home.
-- **Size.** Aim for about two lines per entry. An irreducible ordered sequence, state set or outcome mapping keeps its full conditions, quantifiers, order, uncertainty and lifetime, with hanging-indented items; never truncate it to meet a count. A Workaround or plain platform Constraint stays at about two lines and points to longer evidence.
+- **Size.** Aim for about two lines per entry. An irreducible ordered sequence, state set or outcome mapping keeps its full conditions, quantifiers, order, uncertainty and lifetime, with hanging-indented items; never truncate it to meet a count. A rationale for an identified defect or limit names it and its treatment, and grants no permission bypass. It, or a plain platform fact, stays at about two lines and points to longer evidence.
 - **Not in comments:**
   - obvious narration;
   - round, reviewer or rehearsal history;
@@ -120,15 +143,21 @@ One rule covers authored production and test sources. Compiler/build tooling out
   - copied requirement prose (cite the REQ id);
   - DEBT/TODO backlogs;
   - agent workflow;
-  - free-form trailing comments.
-- **Tests.** Owed case groups sit as Constraints on their assertion class or member and remain intent until real assertions exist, which then replace them. An owed Fact fails when selected. A `nameof` subject is compile-bound intent, not coverage. Composition and proof limits are stated where they bind.
+  - trailing comments.
+- **Tests.**
+  - Owed case groups sit as specification on their assertion class or member. They remain intent until real assertions exist, which then replace them.
+  - An owed Fact fails when selected.
+  - A `nameof` subject is compile-bound intent, not coverage.
+  - A test comment does not restate production specification. The reason a case discriminates stays as `◇`.
+  - Composition and proof limits are stated as `◆` where they bind.
 - **Changes.**
   - An equivalent rewording or wrap is ordinary review.
   - Removing or moving a fact records its disposition in the ordinary review evidence: duplicate → named home, non-promise detail, or moved → destination.
   - A change to responsibility, exclusion, guarantee or test-oracle meaning needs design review before dependents rely on it.
   - A comment is never rewritten to excuse code.
+  - A comment that a build script reads is an interface. Changing it is an interface migration bound to its consumer: the old and new block, the consumer, and equal extracted settings. It is not ordinary review.
 
-The grammar identifies purpose; AI review and discriminating tests judge truth. There is no comment analyzer, length gate or disposition ledger.
+The grammar identifies kind; AI review and discriminating tests judge truth. There is no comment analyzer, length gate or disposition ledger.
 
 ## Shared runtime and native profile
 
