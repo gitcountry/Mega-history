@@ -1,5 +1,4 @@
-//◆ One accepted job as EncodingAttempt hands it to the encoder: its binding, exact job, accepted windows, frozen
-//◆  specification and capture terms, and its scratch locator.
+//◆ One accepted job as EncodingAttempt hands it to the encoder, with the job's frozen video specification.
 using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -16,11 +15,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  attempt never inherits its acting call or late completion because the job id matches.
         internal ExecutionBinding Binding { get; }
         internal JobRef Job { get; }
-        //◆ the job's accepted windows unchanged and in their accepted order (From, To, Clamped, frames
-        //◆  with their occurrences and Missing extents), from the JobSummary. The encoder represents them as
-        //◆  EncodeTimeline.Represented states (REQ-027 actual elapsed duration, nothing fabricated) and discloses held
-        //◆  frames, gaps, missing extents and boundaries as FrameDisclosure decides. Bytes are read through
-        //◆  Maintains_EvidenceInventory's ReadPayload as the slices need them; the job holds references only.
+        //◆ the job's accepted windows unchanged and in their accepted order, from the JobSummary. The encoder
+        //◆  represents them as EncodeTimeline.Represented states (REQ-027 actual elapsed duration, nothing fabricated)
+        //◆  and discloses held frames, gaps, missing extents and boundaries as FrameDisclosure decides. Bytes are read
+        //◆  through Maintains_EvidenceInventory's ReadPayload as the slices need them; the job holds references only.
         internal ImmutableArray<JobWindow> Windows { get; }
         internal VideoSpecification Specification { get; }
         //◆ the accepted job's frozen CaptureTerms, copied by EncodingAttempt from the policy the job was

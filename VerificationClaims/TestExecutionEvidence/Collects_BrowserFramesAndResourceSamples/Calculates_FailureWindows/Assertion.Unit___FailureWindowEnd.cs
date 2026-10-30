@@ -8,9 +8,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Calculates_FailureWindows
 {
-    //◆ Protections come from OnStart at the v1 terms (10 s lead-in, 90 s maximum) with a 30 s line timeout
-    //◆  at second 1000 unless a case says otherwise: they begin at second 990 and protect 40 s, so the window can reach
-    //◆  second 1030. Every expected tick and instant is a hand-written literal.
+    //◇ Protections come from OnStart at the v1 terms (10 s lead-in, 90 s maximum) with a 30 s line timeout
+    //◇  at second 1000 unless a case says otherwise: they begin at second 990 and protect 40 s, so the window can reach
+    //◇  second 1030. Every expected tick and instant is a hand-written literal.
     public sealed class FailureWindowEndUnitTest
     {
         private const long Second = WindowSpecimen.Second;

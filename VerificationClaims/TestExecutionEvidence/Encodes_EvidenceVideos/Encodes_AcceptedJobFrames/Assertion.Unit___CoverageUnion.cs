@@ -68,7 +68,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(new[] { 0, 1 }, actual[1].Contributors.Select(c => c.Window));
             Assert.Equal(new[] { 0, -1 }, actual[1].Contributors.Select(c => c.Frame));
             ImmutableArray<bool> starts = FrameDisclosure.FirstOfWindow(actual);
-            //◆ membership changed while the chosen image did not
+            //◇ membership changed while the chosen image did not
             Assert.True(starts[1]);
             Assert.False(starts[2]);
             Assert.False(FrameDisclosure.For(actual[1], windows, starts[1]).MissingBand);
@@ -88,7 +88,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var window = Window("w", "domain", 0, 300, earlier, later);
             ImmutableArray<TimelineInterval> actual = EncodeTimeline.Represented(ImmutableArray.Create(window));
             Assert.Equal(new long[] { 0, 100 }, actual.Select(i => i.Start));
-            //◆ presentation convention, not inferred Sequence
+            //◇ presentation convention, not inferred Sequence
             Assert.Equal(1, actual[1].Frame);
             Assert.Equal(new[] { 0, 1 }, actual[1].Contributors.Select(c => c.Frame));
             Assert.True(actual[1].UnestablishedSelection);

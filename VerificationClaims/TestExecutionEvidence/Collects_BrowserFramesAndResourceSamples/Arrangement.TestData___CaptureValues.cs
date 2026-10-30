@@ -101,8 +101,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new TerminalSnapshot("terminal-1", outcome, 2, 7, At(seconds), new TerminalBasis(kind, factId));
         }
 
-        //◆ the shared TriggerFact convention, computed here from its declaration: ValueDigest.Of([execution
-        //◆  id with ASCII letters lowered, "trigger", source kind name, source id]).
+        //◇ the shared TriggerFact convention, computed here from its declaration: ValueDigest.Of([execution
+        //◇  id with ASCII letters lowered, "trigger", source kind name, source id]).
         internal static string TriggerId(string kindName, string sourceId)
         {
             return ValueDigest.Of(ImmutableArray.Create(ExecutionId.ToLowerInvariant(), "trigger", kindName, sourceId));

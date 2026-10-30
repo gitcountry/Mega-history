@@ -13,10 +13,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     //◆  inventory completeness fact this unit neither records nor reads).
     public sealed class Encodes_AcceptedJobFramesUnitTest
     {
-        //◆ A/job1's slice answers Unfinished: that call answers Expired and the slot keeps A with its
-        //◆  exclusion. B/job1 (another execution, the same local job id) is Busy (EncoderBusy) without being read or
-        //◆  committed. A's retry resumes the same session (no second opening or Begin) and completes; A's late
-        //◆  completion is A's alone: B then starts its own attempt with its own job, locator and opening.
         [Fact]
         public void SameJobRetryResumes_AnotherExecutionsSameJobIdWaits_AndStartsOnlyAfterTheActualRelease()
         {

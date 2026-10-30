@@ -14,8 +14,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 {
     public sealed class EncodeJobSlotUnitTest
     {
-        //◆ Free reserves the slot and marks the call acting; the same job is InCall while that call acts
-        //◆  and SameJob once it left; any other job is OtherJob; after Release the next job is Free.
         [Fact]
         public void Claim_FreeReserves_SameJobOnlyAfterTheActingCallLeft_OtherJobsWait_ReleaseFreesIt()
         {
@@ -35,8 +33,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotClaim.Free, Claim(slot, Job("exec-b", "job-1", 7)));
         }
 
-        //◆ Execution spelling aliases are the same job. Another execution, job, trigger or accepted
-        //◆  revision stays a different job; claiming the alias must leave the acting call before another claim.
         [Fact]
         public void Keys_FoldOnlyExecutionSpelling_AndKeepOtherJobFieldsExact()
         {
@@ -53,9 +49,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotClaim.SameJob, Claim(slot, Job("exec-a", "job-1", 7)));
         }
 
-        //◆ What is held answers only for the held job: exclusion, session (null until Begin returned one),
-        //◆  last answer and abandonment reason; Release clears them; the previous sample and attempt ordinals outlive
-        //◆  every job.
         [Fact]
         public void HeldFacts_AnswerOnlyForTheHeldJob_ReleaseClearsThem_SampleAndOrdinalsPersist()
         {
@@ -88,7 +81,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, slot.NextAttempt());
         }
 
-        //◆ After Retire every claim is Retiring, the held job's facts stay as they were.
         [Fact]
         public void Retire_RefusesEveryLaterClaim_AndKeepsTheHeldJob()
         {
@@ -104,12 +96,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(exclusion, slot.HeldExclusion(a));
         }
 
-        //◆ A job handed to settlement custody (Hand) is never Free for the next call, whatever else happens
-        //◆  to the settlement: while the handing call settles it, and while it is owed and unclaimed, it is InCall for
-        //◆  a second call (Busy to the caller); the first call that asks after it is owed claims it (Settle, with that
-        //◆  settlement) and later ones are InCall until Unsettle; Reclaim moves it back to the slot, where it is held
-        //◆  acting (InCall) and then SameJob once the acting call left; another job is unaffected; after Retire
-        //◆  everything is Retiring.
         [Fact]
         public void Enter_AJobInCustody_IsNeverFree_OneCallSettlesIt_AndReclaimMovesItBack()
         {
@@ -144,10 +130,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotClaim.Retiring, slot.Enter(a, null, out owed));
         }
 
-        //◆ The split hand-off, driven in the bad order directly: a caller that looked while the slot held
-        //◆  the job (nothing in custody), and claims only after the job was handed to custody (Hand), is answered
-        //◆  InCall and never Free, whether the settlement is still being settled by the handing call or is owed and
-        //◆  unclaimed; it is Free only once nothing is owed any more (Settled).
+        //◇ Driven in the bad order directly: the caller looked while the slot held the job and claims only after it
+        //◇  was handed to custody.
         [Fact]
         public void Claim_AfterTheJobWasHandedToCustody_IsInCallNotFree_UntilTheSettlementIsSettled()
         {
@@ -170,9 +154,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(SlotClaim.Free, slot.Claim(a));
         }
 
-        //◆ The hand-off is never seen half done: while one thread moves a job back and forth between the
-        //◆  slot and the custody (Hand, Reclaim), others asking about that job in a tight loop never get Free (the
-        //◆  job neither held nor owed), SameJob or Settle, only InCall.
+        //◇ Other threads ask about the job in a tight loop while one thread moves it between the slot and the custody,
+        //◇  so a half-done hand-off would be seen.
         [Fact]
         public void Enter_WhileAJobIsHandedBackAndForth_NeverFindsItUnclaimed()
         {
@@ -214,7 +197,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new EncodeJob(null, job, default(ImmutableArray<JobWindow>), null, null, "locator-" + job.JobId);
         }
 
-        //◆ Each direct State course explicitly models the caller's preparation and outer finally.
+        //◇ Each direct State course explicitly models the caller's preparation and outer finally.
         private static void Hold(EncodeJobSlot slot, JobRef job, ExclusionAnswer exclusion, EncodeJob encode, IEncodeSession session)
         {
             if (encode != null) Assert.True(slot.Prepare(job, encode));

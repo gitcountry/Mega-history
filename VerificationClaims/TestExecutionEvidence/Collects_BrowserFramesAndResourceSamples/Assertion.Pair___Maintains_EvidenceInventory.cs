@@ -22,9 +22,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     //◆  The real browser-stream, execution-record and authority joins remain separate proofs.
     public sealed class Maintains_EvidenceInventoryPairTest
     {
-        //◆ the real sampler, submission and inventory cooperate after an induced first-start clock
-        //◆  failure. Actual host samples, including the first unavailable CPU interval, survive inventory read-back;
-        //◆  retirement retains the one late-start gap and joins the source under its original execution cut.
         [Fact]
         public void RetireCapture_PreservesActualTickingSamplesAndOneLateStartGap_WhenTheSeriesStartsOnItsRetry()
         {
@@ -101,8 +98,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        //◆ frames sampled at 1, 3, 5 and 8 s, the line started at 12 s (protected from 2 s), then frames
-        //◆  at 13 and 15 s.
         private static void OpenLine(CaptureInventoryPair pair, CommandReference command, bool verification)
         {
             CaptureAnswer startup = pair.Start();
@@ -114,10 +109,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             pair.Offer(15);
         }
 
-        //◆ a failed line's window reaches the inventory as one accepted job under the command's trigger,
-        //◆  pinning exactly the frames sampled in the window, each an accepted item with a VideoInput use of that
-        //◆  window; retirement under the established terminal then leaves both producers retired by the live grant in
-        //◆  the inventory's record and the temporary frames removed.
         [Fact]
         public void RetireCapture_LeavesTheAcceptedWindowJobAndBothRetiredProducers_UnderAnEstablishedTerminal()
         {
@@ -148,9 +139,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ with no established terminal, capture's physical retirement still retires both producers in the
-        //◆  inventory's record by the live grant, while the open line leaves no job, item or gap there: nothing
-        //◆  terminal-derived and no success is recorded, and the protection ends Unresolved on capture's side.
         [Fact]
         public void RetireCapture_RetiresBothProducersWithNoJobItemOrGap_WhenNoTerminalIsEstablished()
         {
@@ -173,9 +161,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ a succeeded verification line's still reaches the inventory as one accepted item of the
-        //◆  BrowserFrames producer with an AdmittedStill use of its command, the per-run obligation's requirement as
-        //◆  the inventory assigns it, no window and no job.
         [Fact]
         public void RecordCommandBoundary_LeavesTheAcceptedStill_WhenAVerificationLineSucceeds()
         {
@@ -199,10 +184,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        //◆ the inventory's own bound refuses a second job (MaxVideoJobs 1): capture abandons that window
-        //◆  and records its CandidateRefused footage gap, which the inventory accepts under the BrowserFrames producer
-        //◆  with capture's stable use-gap id and the FailureVideo obligation; the first window's job stands, and its
-        //◆  JobWindow.Missing gaps, committed with that job, are the record's only other gaps.
         [Fact]
         public void RecordCommandBoundary_RecordsCandidateRefusedInTheInventory_WhenItRefusesTheWindowJob()
         {

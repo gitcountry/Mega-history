@@ -15,8 +15,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     {
         private static readonly CancellationToken None = CancellationToken.None;
 
-        //◆ The grant's execution text varies, with its other authority fields unchanged. The unchanged
-        //◆  stored JobRef reaches actual scripted encoding/verified completion, not merely a different non-success.
+        //◇ Only the grant's execution text varies, its other authority fields unchanged; the unchanged stored JobRef
+        //◇  must reach verified completion, not merely a different non-success.
         [Fact]
         public void GrantExecutionAlias_WithOriginalStoredJob_PrimesAndCompletesWithoutRewritingItsReferences()
         {
@@ -40,8 +40,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(parts.Locator(job), parts.Jobs.Requests().Last().Candidate.ScratchLocator);
         }
 
-        //◆ Public job identity permits the execution alias, but the historical scratch digest retains
-        //◆  the original stored spelling. This does not impose a caller spelling or rename any existing locator.
+        //◇ Public job identity permits the execution alias, but the historical scratch digest retains
+        //◇  the original stored spelling. This does not impose a caller spelling or rename any existing locator.
         [Fact]
         public void RequestedJobExecutionAlias_FindsTheStoredSummary_AndUsesItsOriginalSpellingScratch()
         {
@@ -70,8 +70,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 call => Assert.Equal("RemoveScratch:" + originalLocator, call));
         }
 
-        //◆ Stored spelling is not necessarily lowercase. The original uppercase digest and cleanup
-        //◆  locator remain stable when a lowercase caller asks for the same logical job.
+        //◇ Stored spelling is not necessarily lowercase: the original is uppercase and the caller asks in lowercase.
         [Fact]
         public void UppercaseStoredJob_LowercaseRequestPreservesItsOriginalScratchAndCleanupLocator()
         {
@@ -93,8 +92,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 call => Assert.Equal("RemoveScratch:" + originalLocator, call));
         }
 
-        //◆ A terminal alias follows the actual recorded duty locator, which need not be the current
-        //◆  derived name. A neighboring job's duty is untouched and no new encoding or progress commit occurs.
+        //◇ The recorded duty locator need not be the current derived name; the alias follows the recorded one, with
+        //◇  no new encoding or progress commit.
         [Fact]
         public void TerminalExecutionAlias_UsesTheRecordedDutyLocator_AndLeavesOtherJobDutiesAlone()
         {
@@ -117,8 +116,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Empty(parts.Jobs.Requests());
         }
 
-        //◆ A valid alias resumes the original held session and opening. Case changes to non-execution
-        //◆  fields and a different revision remain other jobs, without reaching collaborators or reopening the work.
+        //◇ Neighbours: case changes to non-execution fields and a different revision remain other jobs, without
+        //◇  reaching collaborators or reopening the work.
         [Fact]
         public void HeldSession_ExecutionAliasResumesIt_WhileOtherJobFieldsRemainExact()
         {
@@ -154,8 +153,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(parts.Locator(job), parts.Jobs.Requests().Last().Candidate.ScratchLocator);
         }
 
-        //◆ The native work already joined and its exact completed candidate is owed. An alias settles
-        //◆  that binding/locator with no new attempt, encode, finalize or decode, and returns the owner's output.
+        //◇ Beyond the name: the alias also runs no finalize or decode, and it returns the owner's output.
         [Fact]
         public void OwedCandidate_ExecutionAliasSettlesTheOriginalBinding_WithoutAnotherAttemptOrEncode()
         {
@@ -185,8 +183,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, parts.Admission.Acquired().Length);
         }
 
-        //◆ Execution case aliases do not merge another execution. Its refusal precedes terms, job read,
-        //◆  admission, observation, progress or encoder calls.
         [Fact]
         public void ForeignExecution_RemainsRefusedBeforeAnyCollaborator()
         {

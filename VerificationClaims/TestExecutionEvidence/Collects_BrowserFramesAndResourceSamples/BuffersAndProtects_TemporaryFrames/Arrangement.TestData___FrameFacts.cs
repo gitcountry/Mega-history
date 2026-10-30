@@ -21,8 +21,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal const string StorageIdentity = "storage-root";
         internal const long Second = TimeSpan.TicksPerSecond;
 
-        //◆ the declared temporary directory key of Binding(execution), computed here from the declared
-        //◆  tuple with the shared digest, not by the subject's own helper.
+        //◇ the declared temporary directory key of Binding(execution), computed here from the declared
+        //◇  tuple with the shared digest, not by the subject's own helper.
         internal static string Key(string execution = Execution, string activation = "activation-1", string root = StorageIdentity)
         {
             return ValueDigest.Of(ImmutableArray.Create("temporary-frames", root, execution.ToUpperInvariant(), activation));

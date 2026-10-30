@@ -82,7 +82,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                                 }
                             }
                     }
-                    // In-place heapsort of locally allocated event coordinates, O(E log E), no source mutation.
+                    //◇ In-place heapsort of the locally allocated event coordinates, O(E log E), no source mutation.
                     int root = length / 2, limit = length;
                     while (limit > 1)
                     {
@@ -264,12 +264,13 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  d_i its represented duration in 100 ns units. Correct by one unit when the running written total would
         //◆  otherwise differ from the exact running total by strictly more than one unit: one less ahead, one more
         //◆  behind. Exactly one unit is kept. The last sample is never corrected and keeps plain round-half-up;
-        //◆  presentations sum earlier written durations. This is observed behavior of this host's software H.264
-        //◆  baseline/NV12 MPEG-4 provider, not a universal provider/profile guarantee. Saved observations cover the
-        //◆  product 960x600 at 4 fps and 320x200 at 1/4/10/30 fps, with targeted drift and held-out product-shaped
-        //◆  series. Exact experiment inputs, output tables, counts and raw evidence belong to the freeze evidence, not
-        //◆  this rule. A mismatch disproves verification under this model; it does not prove irrecoverable accepted
-        //◆  work. ExcessSamples answers an ExcessSamples decode; a decoded sample or decoded frame count unequal to
+        //◆  presentations sum earlier written durations.
+        //◇ This conversion model is observed behavior of this host's software H.264 baseline/NV12 MPEG-4 provider,
+        //◇  not a universal provider/profile guarantee. Saved observations cover the product 960x600 at 4 fps and
+        //◇  320x200 at 1/4/10/30 fps, with targeted drift and held-out product-shaped series. Exact experiment inputs,
+        //◇  output tables, counts and raw evidence belong to the freeze evidence, not this rule.
+        //◆ A mismatch disproves verification under this model; it does not prove irrecoverable accepted work.
+        //◆  ExcessSamples answers an ExcessSamples decode; a decoded sample or decoded frame count unequal to
         //◆  the intervals answers CountDiffers. Unestablished answers whatever no comparison can be made for, so
         //◆  nothing is verified or contradicted: a missing timeline or decode, a decode that is not Decoded (nothing
         //◆  was counted), missing samples, a non-positive timescale, an empty timeline with no decoded sample (nothing

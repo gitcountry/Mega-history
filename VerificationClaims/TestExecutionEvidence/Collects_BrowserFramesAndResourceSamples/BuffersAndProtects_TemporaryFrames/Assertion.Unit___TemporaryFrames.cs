@@ -15,8 +15,8 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    //◆ Each case owns its root; every path beneath it is listed before and after, so "touches nothing
-    //◆  else" is an observed difference, not an assumption. Disposal releases test handles before the root goes.
+    //◇ Each case owns its root; every path beneath it is listed before and after, so "touches nothing
+    //◇  else" is an observed difference, not an assumption. Disposal releases test handles before the root goes.
     public sealed class TemporaryFramesUnitTest : IDisposable
     {
         private readonly OwnedFrameRoot _root = new OwnedFrameRoot();
@@ -168,8 +168,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_root.Snapshot());
         }
 
-        //◆ The worker's fourth admission step is the one after its open: the cut ends there, and the case
-        //◆  opens the file without delete sharing at that moment, so the write's own cleanup deletion is refused.
+        //◇ The worker's fourth admission step is the one after its open: the cut ends there, and the case
+        //◇  opens the file without delete sharing at that moment, so the write's own cleanup deletion is refused.
         [Fact]
         public void Write_RefusedAfterItsOpen_WhoseCleanupDeletionFails_IsFailed_AndItsFileRemains()
         {
@@ -190,8 +190,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(0, _tails.Active);
         }
 
-        //◆ The root is removed at the worker's second admission step, after the root query and before the
-        //◆  execution directory is created; creating that one segment then fails and nothing recreates the root.
+        //◇ The root is removed at the worker's second admission step, after the root query and before the
+        //◇  execution directory is created; creating that one segment then fails and nothing recreates the root.
         [Fact]
         public void Write_WhenTheRootVanishesBeforeItsDirectoryIsCreated_IsFailed_AndNeverRecreatesTheRoot()
         {
@@ -231,8 +231,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(new[] { "\\exec-sibling", "\\exec-sibling\\keep.jpg" }, _root.Snapshot());
         }
 
-        //◆ the directory is the whole binding's key: another storage root or activation with the same
-        //◆  ExecutionId is another directory; an ExecutionId differing only in ASCII case is the same one.
         [Fact]
         public void Calls_IsolateBindingsSharingAnExecutionId_WhileItsAsciiCaseVariantsShareOneDirectory()
         {
@@ -253,8 +251,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(Jpeg(3), File.ReadAllBytes(Path.Combine(_root.Path, Key(Execution, "activation-1", "storage-root-2"), "f1.jpg")));
         }
 
-        //◆ the worker is held after its admitted open while the caller's cut lapses, so the caller answers
-        //◆  Unfinished and the write then genuinely completes: only the late worker's own deletion can remove the file.
+        //◇ the worker is held after its admitted open while the caller's cut lapses, so the caller answers
+        //◇  Unfinished and the write then genuinely completes: only the late worker's own deletion can remove the file.
         [Fact]
         public void Write_ThatCompletesAfterItsCallerGaveUp_IsDeletedByItsWorker_AndReleasesItsReservation()
         {

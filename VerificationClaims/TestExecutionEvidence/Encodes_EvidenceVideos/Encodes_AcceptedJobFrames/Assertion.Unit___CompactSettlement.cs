@@ -84,14 +84,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(VideoProcessingStatus.Busy, sameJobDuring.Status);
 
             clock.Advance(TimeSpan.FromSeconds(5));
-            //◆ a frozen failure must not need another clock reading
+            //◇ a frozen failure must not need another clock reading
             parts.Machine.ClockAbsent = true;
             VideoProcessingAnswer settled = parts.Attempt.ProcessVideo(parts.Request(job), CancellationToken.None);
             Assert.Equal(VideoProcessingStatus.Irrecoverable, settled.Status);
             Assert.Equal("the inventory rejected the encoded output as malformed", settled.IrrecoverableReason);
             Assert.Same(failures[0].Failure, parts.Jobs.Requests().Last().Failure);
             Assert.Single(parts.Encoder.Begun().Where(e => e.Job.JobId == job.JobId));
-            //◆ A and the healthy B, no A replay
+            //◇ A and the healthy B, no A replay
             Assert.Equal(2, parts.Encoder.Count("Begin"));
             Assert.Equal(2, parts.Encoder.Count("DecodeBack"));
         }

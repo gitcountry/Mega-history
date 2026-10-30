@@ -11,9 +11,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    //◆ Controlled interval inputs (TEST-STANDARDS S6): each sample is a value whose CPU share stands for
-    //◆  one real H1 interval. The expected rows are literal, never computed by the subject's comparisons. Terms are
-    //◆  start below 50, pause at 80 unless a case names others; max output 1000 bytes.
+    //◇ Controlled interval inputs (TEST-STANDARDS S6): each sample is a value whose CPU share stands for
+    //◇  one real H1 interval. The expected rows are literal, never computed by the subject's comparisons. Terms are
+    //◇  start below 50, pause at 80 unless a case names others; max output 1000 bytes.
     public sealed class Admits_EncodingByHostCapacityUnitTest
     {
         private const long MaxOutput = 1000;
@@ -59,7 +59,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
                 AssertDecision(AdmissionDecisionKind.Defer, PendingReason.ResourcesUnknown, null, Terms, MaxOutput, running);
                 AssertDecision(AdmissionDecisionKind.Defer, PendingReason.ResourcesUnknown, Sample(Cpu(10.0), Known(5000)), null, MaxOutput, running);
                 AssertDecision(AdmissionDecisionKind.Defer, PendingReason.ResourcesUnknown, Sample(Cpu(10.0), Known(5000)), Terms, -1, running);
-                //◆ an unknown CPU is not overruled by a short disk: unknown is answered first.
+                //◇ an unknown CPU is not overruled by a short disk: unknown is answered first.
                 AssertDecision(AdmissionDecisionKind.Defer, PendingReason.ResourcesUnknown, Sample(new Measured<double>(Disposition.Unavailable, 0.0), Known(0)), Terms, MaxOutput, running);
             }
         }

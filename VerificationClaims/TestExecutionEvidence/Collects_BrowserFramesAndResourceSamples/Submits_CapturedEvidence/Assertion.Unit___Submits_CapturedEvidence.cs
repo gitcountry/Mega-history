@@ -37,10 +37,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         private ProducerRetirement Retire(ProducerRef producer) { return _submission.RetireProducer(Grant(producer.Generation), producer, Cut(), CancellationToken.None); }
 
-        //◆ each formed batch takes the next BatchSequence of ResourceProducer (0 first) and every attempt
-        //◆  for it carries that sequence and its frozen samples: a lost reply's retry sends batch 1 again and answers
-        //◆  Existing, samples queued meanwhile join batch 2, never batch 1; each attempt's cut is stamped at its entry
-        //◆  and bounded by one cadence, under the scope's grant.
         [Fact]
         public void SampleBatches_TakeTheNextSequenceUnderResourceProducer_AndRetryWithTheSameIdentity()
         {
@@ -65,10 +61,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(2, _intake.StoredBatch(Resource(3), 2).Samples.Length);
         }
 
-        //◆ before ResourceProducer's registration is established (each course's and the caller's attempt
-        //◆  answered unavailable), samples stay pending and nothing is sent; the media producer's registration
-        //◆  authorizes nothing for the series, and an unknown resource registration neither; once it is established,
-        //◆  the first batch is sequence 0 with every pending sample.
         [Fact]
         public void SamplesBeforeResourceRegistration_StayPending_AndTheFrameRegistrationAuthorizesNothing()
         {
@@ -93,9 +85,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(new[] { 1001L, 1002L, 1003L, 1004L }, first.Samples.Select(s => s.Observed.ReceiptTick).ToArray());
         }
 
-        //◆ a new resource producer generation, begun once both earlier producers are retired, restarts its
-        //◆  own sequence at 0; a scope of other producers before that, or a scope whose producers are not their
-        //◆  sources, is refused.
         [Fact]
         public void NewResourceGeneration_RestartsItsSequenceAtZero_OnlyAfterBothProducersRetired()
         {
@@ -119,11 +108,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.NotNull(_intake.StoredBatch(Resource(3), 1));
         }
 
-        //◆ QueueSamplingGap converts a fact once into one Degraded gap of the frozen resource-series
-        //◆  obligation under ResourceProducer, its GapId the declared one, its endpoints unchanged (unknown stays
-        //◆  null); handing the same fact again while it is owed adds nothing, its admission sends nothing itself, and
-        //◆  after it was recorded the same fact is sent again with the same bytes and answered Existing, adding no
-        //◆  second record.
         [Fact]
         public void SamplingGap_ConvertsOnceToTheResourceSeriesDegradedGap_UnderResourceProducer()
         {
@@ -156,10 +140,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(SourceCheckingIntake.SameGap(first.Gap, _intake.GapRequests[2].Gap), "the repeated fact changed its bytes");
         }
 
-        //◆ RecordGap's closed pairing: ResourceSeries gaps under ResourceProducer, FailureVideo and
-        //◆  VerificationStills gaps and the four final frame-loss summaries in their exact form under FrameProducer;
-        //◆  every other producer or form is refused with nothing sent; an exact retry of a recorded gap sends the
-        //◆  same bytes again and is Done (Existing), and a lost reply is retried with the same GapId.
         [Fact]
         public void RecordGap_PairsEachGapWithItsProducer_AndRefusesEveryOtherForm()
         {
@@ -201,9 +181,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(_intake.IsRecorded(cutoff.GapId));
         }
 
-        //◆ the one MaxOwedRecords bound: the oldest pending samples are dropped first and disclosed at
-        //◆  retirement as one Degraded interval from the earliest to the latest dropped sample; only the samples
-        //◆  still held form the batch.
         [Fact]
         public void SampleOverflow_DropsTheOldestSamples_AndDisclosesThemAtRetirement()
         {
@@ -228,9 +205,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal("samples 3", disclosed.Diagnostics);
         }
 
-        //◆ the bound is shared by both producers and keeps Required before Optional: a Required sampling
-        //◆  gap evicts an Optional media gap, an Optional gap arriving at a full Required bound is dropped itself, and
-        //◆  each producer discloses its own drops at its own retirement, counted per obligation and requirement.
         [Fact]
         public void SharedBound_KeepsRequiredBeforeOptional_AndEachProducerDisclosesItsOwnDrops()
         {
@@ -255,9 +229,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SamplingGapId(Resource(3), SamplingGapCause.SelfUnestablished, 2), kept.GapId);
         }
 
-        //◆ Flush delivers under the grant it is given: a grant of another execution is refused with
-        //◆  nothing sent, a stale one ends at its first answer, and the live one registers each owed producer and
-        //◆  delivers the owed gap with that same grant.
         [Fact]
         public void Flush_DeliversUnderTheActualGrant_AndRefusesAForeignOrStaleOne()
         {
@@ -278,10 +249,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(live, Assert.Single(_intake.GapRequests).Grant);
         }
 
-        //◆ RetireProducer fences only the producer it names: with no registration ever established it
-        //◆  still sends the unflushed sampling gap (same GapId) and the never-stored samples as final gaps; a lost
-        //◆  reply is retried with the same final gaps and answers Existing, a later call sends nothing more; the other
-        //◆  producer stays unretired until its own call, and a producer that is not Begin-bound is refused.
         [Fact]
         public void RetireProducer_DisclosesUnflushedGapsAndSamples_PerProducer_WithStableRetryIdentity()
         {
@@ -314,8 +281,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(new[] { still }, _intake.Retirements[2].FinalGaps.ToArray());
         }
 
-        //◆ the converted sampling gap takes the scope's frozen series requirement, here Optional, for
-        //◆  both its requirement and its obligation's; never a hard-coded Required.
+        //◇ The scope's series requirement is Optional here, so a hard-coded Required would be caught.
         [Fact]
         public void SamplingGap_TakesTheScopesSeriesRequirement_WhenItIsOptional()
         {
@@ -330,9 +296,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SamplingGapId(Resource(3), SamplingGapCause.SelfUnestablished, 4), gap.GapId);
         }
 
-        //◆ all four final frame-loss groups are recognized under FrameProducer (Provider/Ordinary,
-        //◆  Ingress/Ordinary, Ingress/Cutoff, TemporaryStorage/Ordinary); the same canonical id with another kind or
-        //◆  with a trigger class on its obligation is refused with nothing sent.
         [Fact]
         public void FrameLossSummaries_AllFourGroupsAreRecognized_AndAnyOtherShapeIsRefused()
         {
@@ -356,8 +319,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(4, _intake.GapRequests.Count);
         }
 
-        //◆ once a producer's first RetireProducer fixed its final gaps (answered Uncertain here, so it is
-        //◆  closed but not retired), a new RecordGap for it is Refused with nothing sent or kept, never Owed.
+        //◇ The first RetireProducer is answered Uncertain here, so the producer is closed but not retired.
         [Fact]
         public void RecordGap_AfterItsProducerClosedForRetirement_IsRefusedWithNothingKept()
         {
@@ -373,8 +335,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_intake.Retirements[1].FinalGaps);
         }
 
-        //◆ a definitive refusal of one producer's registration holds only that producer's records: the
-        //◆  series registers and flows, while the media gap stays owed and unsent.
         [Fact]
         public void RefusedFrameRegistration_HoldsOnlyItsOwnRecords_WhileTheSeriesFlows()
         {
@@ -389,8 +349,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_intake.GapRequests);
         }
 
-        //◆ an intake exception on the sampling thread's attempt propagates out of QueueSamples and leaves
-        //◆  the batch owed with its identity: the next call resends sequence 0 with the same samples first.
         [Fact]
         public void IntakeFaultOnABatch_Propagates_AndTheNextCallResendsTheSameBatch()
         {
@@ -407,9 +365,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(new[] { 1002L, 1003L }, sent[2].Samples.Select(s => s.Observed.ReceiptTick).ToArray());
         }
 
-        //◆ the sampling thread's batch still in flight while the lifecycle thread runs Flush and then
-        //◆  RetireProducer: Flush makes no second attempt for it (one in flight), retirement closes it as
-        //◆  DeliveryUnconfirmed, and its late answer changes neither the fixed final gaps nor their retry.
         [Fact]
         public void BatchInFlightOnTheSamplingThread_IsNotResentByFlush_AndRetiresAsDeliveryUnconfirmed()
         {
@@ -437,9 +392,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Single(_intake.Retirements);
         }
 
-        //◆ at the smallest bound (1), healthy storage and a missing-Self fact every tick: each tick's
-        //◆  QueueSamples first delivers the earlier fact in-run, so every machine sample is still stored, every fact
-        //◆  recorded, nothing dropped, and Flush delivers the last fact.
         [Fact]
         public void PersistentSelfFacts_AtBoundOne_NeverStarveTheStoredSeries()
         {
@@ -458,9 +410,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.All(Enumerable.Range(0, 5), k => Assert.NotNull(_intake.StoredBatch(Resource(3), k)));
         }
 
-        //◆ never-attempted facts coalesce only when contiguous and of the same cause: Self 3 and Self 4
-        //◆  become one fact (FirstDue 3, DueCount 2, first From, newest Finding, the same GapId); a changed cause, a
-        //◆  Self fact after it, and a Self fact after a healthy due time each stay their own fact.
         [Fact]
         public void NeverAttemptedFacts_CoalesceOnlyWhenContiguousAndOfTheSameCause()
         {
@@ -485,8 +434,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal("due 6 count 1", gaps[2].Diagnostics);
         }
 
-        //◆ a fact whose in-run attempt lost its reply is frozen: the continuing interval becomes a new
-        //◆  fact, and the next course retries the first one with exactly the bytes it sent before (answered Existing).
         [Fact]
         public void AttemptedFact_IsFrozen_AndItsRetrySendsTheSameBytes()
         {
@@ -506,8 +453,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(3, _intake.SampleRequests.Count);
         }
 
-        //◆ an intake exception during the in-run gap attempt propagates, yet that call's sample is still
-        //◆  admitted (owed, never silently lost), and the next call retries the frozen gap and sends the sample.
         [Fact]
         public void IntakeFaultOnAnInRunGap_KeepsTheSample_AndTheNextCallRetriesBoth()
         {
@@ -526,9 +471,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(new[] { 1001L, 1002L }, batch.Samples.Select(s => s.Observed.ReceiptTick).ToArray());
         }
 
-        //◆ a gap whose attempt began is never evicted: while an Optional series gap is being sent, a
-        //◆  Required media gap arriving at a full bound of 1 is itself dropped and disclosed, and the series gap,
-        //◆  then stored, is neither disclosed as dropped nor sent again.
         [Fact]
         public void GapUnderAttempt_IsNeverEvicted_SoItsDropDisclosureStaysExact()
         {
@@ -550,8 +492,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(disclosed.Stage == "OwedRecordsDropped" && disclosed.Obligation.Source == EvidenceSourceKind.FailureVideo && disclosed.Diagnostics == "records 1", disclosed.Stage + " " + disclosed.Diagnostics);
         }
 
-        //◆ an owed gap whose Flush attempt loses its reply after retirement closed its producer still
-        //◆  travels in that producer's fixed final gaps, so Flush answers Owed for it, never Refused.
         [Fact]
         public void OwedGapLostAfterRetirementClosed_StaysAFinalGap_AndFlushAnswersOwed()
         {
@@ -570,9 +510,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(new[] { still.GapId }, _intake.Retirements.Single().FinalGaps.Select(g => g.GapId).ToArray());
         }
 
-        //◆ one cut per QueueSamples course: the in-run gap attempts carry that course's cut (stamped at its
-        //◆  entry, bounded by one cadence), the same one as the batch attempt; once it lapses inside the course no
-        //◆  further gap or batch is attempted, and the next course carries them under its own cut.
         [Fact]
         public void InRunCourse_UsesOneCadenceCut_AndStopsAttemptingOnceItLapses()
         {
@@ -597,9 +534,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(new[] { 1001L, 1002L }, _intake.SampleRequests[1].Samples.Select(s => s.Observed.ReceiptTick).ToArray());
         }
 
-        //◆ at bound 1 a ResourceProducer registration whose first reply was unavailable is retried by the
-        //◆  next course before the batch, so samples resume once storage answers; a FrameProducer registration that
-        //◆  keeps failing holds none of that progress and is retried again by the following course.
         [Fact]
         public void OwedRegistrations_AreRetriedInRun_AndOneProducersFailureHoldsNotTheOther()
         {
@@ -618,8 +552,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(2, _intake.SampleRequests.Count);
         }
 
-        //◆ at bound 1 one lost reply on a media gap no longer holds the series until Flush: the next
-        //◆  course retries the frozen media gap (Existing), which frees the slot for that tick's sample.
         [Fact]
         public void OwedMediaGap_AtBoundOne_IsRetriedInRun_SoSamplesResume()
         {
@@ -636,9 +568,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(0, _submission.Flush(Grant(3), Cut(), CancellationToken.None).Dropped);
         }
 
-        //◆ at a full bound a new record evicts the oldest eligible record of the lowest class present when
-        //◆  that class is not above its own: a third Required media gap at bound 2 evicts the oldest one, which is
-        //◆  disclosed as dropped, never the newcomer.
         [Fact]
         public void FullBound_EvictsTheOldestEligibleRecord_NotTheNewcomer()
         {
@@ -656,9 +585,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(finals.Length == 3 && finals[2].Stage == "OwedRecordsDropped" && finals[2].Diagnostics == "records 1", "dropped disclosure");
         }
 
-        //◆ after closure an identity the producer already owes answers Owed (it travels in the fixed final
-        //◆  gaps) and a new one is Refused, neither sent; after an established retirement a RecordGap is only checked
-        //◆  against the inventory: the recorded identity converges as Done, a new one is refused there.
         [Fact]
         public void RecordGapAfterClosureAndRetirement_ConvergesKnownIdentities_AndRefusesNewOnes()
         {
@@ -679,8 +605,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(3, _intake.GapRequests.Count);
         }
 
-        //◆ an owed record settled by another attempt after Flush took its snapshot is not sent again: Flush
-        //◆  sends only what its atomic claim returns, never its stale snapshot.
         [Fact]
         public void OwedRecordSettledElsewhere_IsNotSentAgainFromAStaleSnapshot()
         {
@@ -697,9 +621,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(new[] { "still-2", "still-1" }, _intake.GapRequests.Select(r => r.Gap.GapId).ToArray());
         }
 
-        //◆ a definitively refused batch becomes the Degraded interval of its samples; a batch still
-        //◆  unknown after Flush's one last same-identity attempt becomes DeliveryUnconfirmed (its samples may exist);
-        //◆  both travel as ResourceProducer's final gaps.
         [Fact]
         public void Flush_TurnsAStillUnknownBatchIntoDeliveryUnconfirmed_AndARefusedOneIntoDegraded()
         {

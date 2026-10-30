@@ -7,8 +7,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Calculates_FailureWindows
 {
-    //◆ Every expected tick, instant and span is written by hand from the lead-in plus bounded active-part
-    //◆  rule (10 s lead-in, 90 s maximum: 100 s protected), never computed with the subject's operations.
+    //◇ Every expected tick, instant and span is written by hand from the lead-in plus bounded active-part
+    //◇  rule (10 s lead-in, 90 s maximum: 100 s protected), never computed with the subject's operations.
     public sealed class ProtectionStartUnitTest
     {
         private const long Second = WindowSpecimen.Second;

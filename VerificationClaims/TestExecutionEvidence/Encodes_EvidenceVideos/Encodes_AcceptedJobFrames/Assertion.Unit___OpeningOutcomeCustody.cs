@@ -13,8 +13,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     {
         private static readonly CancellationToken None = CancellationToken.None;
 
-        //◆ Diagnostic pairs do not carry MediaFoundationEncoder's actual initial phase/clean-ending proof.
-        //◆  The caller obeys the private status; these synthetic neighbors are not executed native resource failures.
+        //◇ Diagnostic pairs do not carry MediaFoundationEncoder's actual initial phase/clean-ending proof.
+        //◇  The caller obeys the private status; these synthetic neighbors are not executed native resource failures.
         [Fact]
         public void StartupFailed_DiagnosticPairsRemainPending_WithoutProtocolPlatformPolicy_ThenWorkProgresses()
         {
@@ -40,9 +40,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Scripted port results establish caller attribution, not real native late-Open behavior.
-        //◆  Unfinished retains the original encode/opening. A delivered clean startup failure permits fresh work;
-        //◆  neither that later work nor another job inherits its native observation.
+        //◇ Scripted port results establish caller attribution, not real native late-Open behavior. Neither the fresh
+        //◇  work after a clean startup failure nor another job may inherit that failure's native observation.
         [Fact]
         public void UnfinishedOpening_RetainsItsJobAndOpening_ThenCleanFailureAllowsFreshAndOtherJobProgress()
         {
@@ -79,8 +78,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(parts.Encoder.ReturnedBegins().Last().NativeCall);
         }
 
-        //◆ A thrown Pending commit never reaches Done: the original protocol opening stays held.
-        //◆  Its next Begin is fresh native work under that SAME opening, without copying the consumed native fact.
+        //◇ The next Begin under the same held opening must be fresh native work, not copying the consumed native fact.
         [Fact]
         public void StartupDeferralRecordingThrows_ResumeKeepsProtocolOpeningButSubmitsFreshNativeWork()
         {

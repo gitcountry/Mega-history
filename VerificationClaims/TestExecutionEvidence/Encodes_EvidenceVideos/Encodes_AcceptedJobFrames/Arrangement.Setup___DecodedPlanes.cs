@@ -120,8 +120,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [DllImport("mfreadwrite.dll", ExactSpelling = true)]
         private static extern int MFCreateSourceReaderFromURL([MarshalAs(UnmanagedType.LPWStr)] string url, IntPtr attributes, out IMFSourceReader reader);
 
-        //◆ Vtable slots in the SDK's declaration order (mfobjects.h, mfreadwrite.h); slots never called
-        //◆  are declared only to keep the order.
+        //◆ Vtable slots in the SDK's declaration order (mfobjects.h, mfreadwrite.h).
+        //◇ Slots never called are declared only to keep the order.
         [ComImport, Guid("44ae0fa8-ea31-4109-8d2e-4cae4997c555"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IMFMediaType
         {

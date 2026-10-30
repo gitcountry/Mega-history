@@ -241,11 +241,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(0, parts.Encoder.Count("Begin"));
         }
 
-        //◆ The healthy course across two calls. The first call only primes its sample (no decision, commit
-        //◆  or encoder call) and releases the exclusion it took. The second decides Start over the interval since that
-        //◆  sample, removes a stale scratch, commits Processing with a fresh opening before Begin, slices with a sample
-        //◆  and a running decision between slices (each with the previous sample as Previous), finalizes, decodes back,
-        //◆  hands over the candidate and removes the scratch, then releases exactly the exclusion it was granted.
         [Fact]
         public void FirstCallPrimes_NextCallStarts_CommitsBeforeBegin_EncodesDecodesHandsOver_AndRemovesItsScratch()
         {
@@ -304,8 +299,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Same(parts.Admission.Acquired()[1], parts.Admission.Released()[1]);
         }
 
-        //◆ The scratch locator is the job's own: the same for every attempt of one execution and job, a
-        //◆  different one for another execution or job, and always a hex file directly under the scratch root.
         [Fact]
         public void ScratchLocator_IsDerivedFromExecutionAndJob_AndStaysUnderTheRoot()
         {
@@ -319,9 +312,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(AttemptNames.ScratchLocator("", AttemptParts.Job("exec-a", "job-1")));
         }
 
-        //◆ A Processing commit that does not establish its fact creates no scratch: an Uncertain reply is
-        //◆  resent once with the same opening value, and a second Uncertain ends the attempt Uncertain without Begin.
-        //◆  Its twin's resent commit is Accepted, so the same opening proceeds to Begin.
+        //◇ Its twin's resent commit is Accepted, so the same opening proceeds to Begin.
         [Fact]
         public void ProcessingCommit_Uncertain_IsResentVerbatim_AndNoScratchIsCreatedUntilItIsEstablished()
         {
@@ -347,10 +338,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, twin.Encoder.Count("Begin"));
         }
 
-        //◆ Deferrals before an attempt: CpuBusy records Pending(CpuBusy) once and creates nothing; a job
-        //◆  already recorded Pending(CpuBusy) is answered without a second commit; an unreadable sample, an absent Self
-        //◆  and an absent clock each defer as ResourcesUnknown without an opening, the clock without any commit (no
-        //◆  reading means no new effect). Every exclusion taken is released.
         [Fact]
         public void Deferrals_RecordTheirReasonOnce_OpenNoAttempt_AndReleaseTheExclusion()
         {
@@ -388,11 +375,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(parts.Admission.Acquired(), parts.Admission.Released());
         }
 
-        //◆ Oscillating load: each call that reaches the pause percent after its first slice abandons at
-        //◆  once (when Abandon is called nothing of that attempt beyond its Processing commit is recorded and its
-        //◆  exclusion is still held) and only then records Pending(Paused), never Irrecoverable; the job is kept and
-        //◆  the next call starts over with a new opening. After two such pauses a quiet interval lets the third
-        //◆  attempt complete.
         [Fact]
         public void RepeatedPauses_ThenAQuietInterval_TheJobCompletes_AndNoPauseBecomesIrrecoverable()
         {
@@ -431,10 +413,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(parts.Admission.Acquired().Length, parts.Admission.Released().Length);
         }
 
-        //◆ Failed transformations are Irrecoverable, each with its observed reason, the clock read where it
-        //◆  was observed, one Irrecoverable commit after the Processing one, the scratch removed and the exclusion
-        //◆  released: the encoder refusing the job at Begin, a failed slice (its session abandoned and its failure
-        //◆  answered), a failed finalization, and an output that cannot be decoded back.
         [Fact]
         public void EncoderFailures_BeginSliceFinalizeAndUndecodable_AreIrrecoverableWithTheirReason()
         {
@@ -444,8 +422,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             AssertIrrecoverable(p => p.Encoder.DecodeAnswers.Enqueue(new DecodeBackOutcome(DecodeBackStatus.Undecodable, 0, null, default(ImmutableArray<DecodedSample>), 0)), "the encoded output could not be decoded back", 0);
         }
 
-        //◆ The twin: an opening answered StartupFailed, which is not a failed transformation. It records
-        //◆  Pending(StartupFailed), never Irrecoverable, releases the exclusion, and the next call starts over.
+        //◇ Twin of the failed transformations: StartupFailed is not one, so it stays Pending, never Irrecoverable.
         [Fact]
         public void StartupFailed_StaysPending_NeverIrrecoverable_AndTheNextCallStartsOver()
         {
@@ -466,10 +443,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Irrecoverable);
         }
 
-        //◆ A finalization or decode-back that answers Unfinished keeps the slot, session and exclusion:
-        //◆  that call answers Expired, releases nothing and records nothing, and another job is Busy meanwhile. The
-        //◆  next call resumes with no second Begin or opening and completes; after an Unfinished decode the finalized
-        //◆  output is decoded again directly (no further slice).
         [Fact]
         public void UnfinishedFinalizeOrDecode_KeepsTheSlotAndExclusion_TheNextCallResumesAndCompletes()
         {
@@ -502,10 +475,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ An exception escaping a port propagates unchanged and leaves the slot owned. After Begin (a
-        //◆  slice fault) the slot keeps the job, session and exclusion: another job is Busy and the next call resumes
-        //◆  the same session to completion. Before Begin (a job-read fault) nothing native exists, so the slot and the
-        //◆  exclusion are released and the next call proceeds normally.
         [Fact]
         public void PortException_PropagatesUnchanged_AndLeavesTheSlotOwned()
         {
@@ -551,10 +520,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, parts.Admission.Released().Length);
         }
 
-        //◆ A deferral while running (DiskInsufficient) abandons the same way and records its own reason. An
-        //◆  abandonment that answers Unfinished (its native tail still acts) records Pending with no opening, so the
-        //◆  attempt stays Open, and keeps the slot and exclusion; the next call resumes the same abandonment and, once
-        //◆  it joined, records the keyed Pending with the attempt's exact frozen opening, ending it as Deferred.
         [Fact]
         public void RunningDeferral_Abandons_AnUnfinishedAbandonmentIsResumed_AndRecordsTheSameReason()
         {
@@ -583,9 +548,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, parts.Admission.Released().Length);
         }
 
-        //◆ The keyed deferral sends the attempt's frozen opening and nothing else: when the inventory
-        //◆  refuses it as a Conflict (an opening that is not the open attempt's), the call answers Refused, resends
-        //◆  nothing, rebuilds no opening, and releases the joined session's slot and exclusion.
         [Fact]
         public void KeyedDeferral_RefusedAsConflict_AnswersRefused_WithoutRebuildingOrResending()
         {
@@ -605,9 +567,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, parts.Encoder.Count("Abandon"));
         }
 
-        //◆ A terminal job is never encoded again: Completed with an open EncoderScratch duty of this job
-        //◆  has that duty's scratch removed and the outcome answered; the twin without an open duty removes nothing and
-        //◆  answers no scratch outcome; an Irrecoverable job answers its recorded reason.
         [Fact]
         public void TerminalJobs_AreNeverEncodedAgain_OnlyTheirOpenScratchDutyIsRemoved()
         {
@@ -636,11 +595,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Empty(twin.Machine.Requests());
         }
 
-        //◆ An unestablished comparison or an interior timing mismatch to the empirical model is Uncertain,
-        //◆  never Completed or Irrecoverable. Same-count/same-total mismatched samples retain the exact candidate and
-        //◆  source inputs. Repeated bounded reinspection never opens another encode/attempt or deletes the candidate;
-        //◆  a native tail and a changed binding cannot lose that identity. A later matching decode of those same bytes
-        //◆  completes. The scripted changing interpretation proves custody mechanics, not real model resolution.
+        //◇ The scripted changing interpretation proves custody mechanics, not real model resolution.
         [Fact]
         public void DecodedTimeline_UnestablishedOrInteriorTimingMismatch_IsUncertain_AndRechecksOnlyTheRetainedCandidate()
         {
@@ -700,8 +655,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, twin.Encoder.Count("RemoveScratch"));
         }
 
-        //◆ A model mismatch releases joined native work so another accepted job can finish. The first
-        //◆  candidate remains owed and is reinspected without another encode; it cannot starve the healthy job.
         [Fact]
         public void UnverifiedTimingCandidate_DoesNotHoldTheEncoderOrStarveAnotherHealthyAcceptedJob()
         {
@@ -725,10 +678,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Job.JobId == a.JobId && p.Kind != ProgressKind.Processing);
         }
 
-        //◆ An unconfirmed Completed commit keeps the finalized candidate owed: that call answers Uncertain
-        //◆  after resending once, and the slot and exclusion were already released when the native work joined, so
-        //◆  another job encodes and completes meanwhile. The next call for the first job retries only the commit (same
-        //◆  candidate binding, no new Processing opening, Begin or decode) and completes, removing its scratch once.
         [Fact]
         public void UnconfirmedCompletion_KeepsTheFinalizedCandidate_IsNotReEncoded_WhileAnotherJobCompletes()
         {
@@ -763,7 +712,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobRef job = AttemptParts.Job("exec-a", "job-1");
             parts.Accept(job);
             parts.Attempt.ProcessVideo(parts.Request(job), None);
-            //◆ the priming call released its assessment
+            //◇ the priming call released its assessment
             Assert.Single(parts.Admission.Released());
             const string reason = "accepted window times cannot form a representable timeline";
             parts.Encoder.BeginOutcomes.Enqueue(new EncodeOutcome(EncodeStatus.Failed, null, reason, null, null));
@@ -774,13 +723,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(new[] { ProgressKind.Processing, ProgressKind.Irrecoverable }, parts.Jobs.Requests().Select(p => p.Kind));
             Assert.Equal(1, parts.Encoder.Count("Begin"));
             Assert.Equal(0, parts.Encoder.Count("DecodeBack"));
-            //◆ prime and failed attempt each release
+            //◇ prime and failed attempt each release
             Assert.Equal(2, parts.Admission.Released().Length);
         }
 
-        //◆ The handoff from the slot to settlement custody is one step: a second call for the same job made
-        //◆  while the first call's Completed (or Irrecoverable) commit is in flight is Busy, with no second opening,
-        //◆  Begin or scratch removal; the first call then completes as usual.
         [Fact]
         public void SameJobCall_DuringTheSettlementCommit_IsBusy_AndOpensNothing()
         {
@@ -809,11 +755,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ A settlement's native re-decode holds the configured exclusion: with the exclusion Busy the call
-        //◆  is Busy, decodes nothing and keeps the output owed; with it Held the retained output is decoded while the
-        //◆  exclusion is held and the job is back in the slot (a concurrent same-job call is Busy), then the exclusion
-        //◆  is released. A terminal job found while its settlement is owed has its scratch removed under the
-        //◆  exclusion too.
         [Fact]
         public void SettlementDecode_AndTerminalRemoval_HoldTheExclusion()
         {
@@ -858,9 +799,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(terminal.Admission.Acquired().Length, terminal.Admission.Released().Length);
         }
 
-        //◆ An exception from the scratch removal of a settlement's terminal course (the job found terminal
-        //◆  while its settlement was owed) propagates unchanged, releases the exclusion that course took (every
-        //◆  exclusion acquired is released) and leaves the settlement owed: the next call settles it as terminal.
         [Fact]
         public void SettlementTerminalRemoval_ThatThrows_ReleasesTheExclusion_AndStaysOwed()
         {
@@ -886,9 +824,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, parts.Encoder.Count("Begin"));
         }
 
-        //◆ An exception thrown from the first settlement attempt (the Completed commit reached straight
-        //◆  from the decode) keeps the settlement owed: it propagates unchanged, and the next call retries only the
-        //◆  commit, with no second opening and no second Begin.
         [Fact]
         public void ExceptionDuringTheFirstSettlement_KeepsItOwed_TheNextCallOnlyRecordsAgain()
         {
@@ -912,12 +847,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(parts.Admission.Acquired().Length, parts.Admission.Released().Length);
         }
 
-        //◆ A missing clock is recoverable: a failed transformation without a reading (the clock goes
-        //◆  absent after the opening) records nothing and stays owed (Unavailable); the next call with a reading
-        //◆  records Irrecoverable at that reading, with no new encode. A decoded output positively larger than the
-        //◆  job's frozen MaxVideoBytes is terminal at once (Irrecoverable with that reason, no Completed commit). The
-        //◆  inventory's OverBound refusal of a candidate within the job's own bound is not that finding: Refused, the
-        //◆  candidate stays owed and its next commit completes without a new encode.
         [Fact]
         public void MissingClock_Recovers_PositivelyOverBoundOutput_IsTerminal_AnUnprovedOverBoundStaysOwed()
         {
@@ -958,9 +887,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, unproved.Encoder.Count("Begin"));
         }
 
-        //◆ A decode-back that did not run (Unavailable: nothing of this job acts) releases the slot and the
-        //◆  exclusion at once and keeps the finalized output owed: another job encodes meanwhile, and the next call
-        //◆  decodes the retained output (no new Begin or opening) and completes.
         [Fact]
         public void DecodeThatDidNotRun_ReleasesNativeResources_KeepsTheOutputOwed_AndDecodesItLater()
         {
@@ -980,10 +906,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(3, parts.Encoder.Count("DecodeBack"));
         }
 
-        //◆ The inventory's answer to the candidate: a content rejection (Malformed) fails the job and
-        //◆  removes the scratch; a race (Changed) stays retryable: Pending, nothing recorded beyond the candidate and
-        //◆  the scratch kept, with no scratch outcome in the answer (the job is not terminal, so its EncoderScratch
-        //◆  duty stays owed and nothing offers it to be closed).
         [Fact]
         public void CandidateRejections_ContentFailsTheJob_ARaceStaysRetryable()
         {
@@ -1010,8 +932,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, twin.Encoder.Count("RemoveScratch"));
         }
 
-        //◆ Another holder of the configured exclusion makes the call Busy (EncoderBusy) before the job is
-        //◆  read; nothing is held afterwards, so the next call proceeds.
         [Fact]
         public void ExclusionBusy_AnswersBusyBeforeReadingTheJob_AndHoldsNothing()
         {
@@ -1028,8 +948,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(1, parts.Read.Reads);
         }
 
-        //◆ Retire marks the attempt retiring before asking the encoder: Owed names the acting job the
-        //◆  encoder named; a later ProcessVideo is Busy without reading anything; Retired maps to Retired.
         [Fact]
         public void Retire_MapsTheEncodersAnswer_AndLaterCallsAreBusyWithoutReading()
         {
@@ -1050,8 +968,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Null(retired.Acting);
         }
 
-        //◆ Requests that cannot name one execution's job are Refused before any effect; an elapsed cut is
-        //◆  Expired before any effect.
         [Fact]
         public void ForeignOrMalformedRequests_AreRefused_AnElapsedCutIsExpired_BeforeAnyEffect()
         {
@@ -1066,9 +982,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Empty(parts.Admission.Acquired());
         }
 
-        //◆ Native: the real Media Foundation encoder under EncodingAttempt. Real JPEG frames in two windows
-        //◆  are encoded into the attempt's own scratch, finalized, decoded back and compared (only Matches reaches the
-        //◆  Completed commit), handed over with the decoded binding of the actual file, and the scratch is removed.
         [Fact]
         public void RealEncoder_EncodesTheJobIntoItsOwnScratch_DecodesBackMatching_HandsOverAndRemovesIt()
         {
@@ -1097,12 +1010,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Native: a fresh root whose scratch root no session has created yet (the real encoder over the
-        //◆  setup's root\scratch, absent at the start), sampled through this host's actual free-disk call at the
-        //◆  request's storage root (EncoderScratchSetup.FreeDisk). Every sample is of that scratch root and
-        //◆  carries an Observed free-disk reading of its volume, never the path-not-found Unavailable that admission's
-        //◆  table answers ResourcesUnknown on every pass; the root exists after the priming call, and the first encode
-        //◆  completes and removes its scratch.
+        //◇ Sampling the not-yet-created scratch root itself would answer path-not-found Unavailable, which admission's
+        //◇  table answers ResourcesUnknown on every pass.
         [Fact]
         public void RealEncoder_AFreshRootWithoutItsScratchDirectory_SamplesTheScratchVolume_AndCompletesItsFirstEncode()
         {
@@ -1128,9 +1037,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Settings admit Int32.MaxValue fps; this does not establish provider support. The SAME actual
-        //◆  Begin must expose a clean initial representation refusal before Irrecoverable is accepted. A generic
-        //◆  StartupFailed remains Pending; Started work must verify. The record port is scripted, not durable proof.
+        //◇ Settings admit Int32.MaxValue fps, which does not establish provider support; the record port is scripted,
+        //◇  not durable proof.
         [Fact]
         public void RealEncoder_SettingsAdmittedUpperFps_RequiresObservedInitialRefusalForIrrecoverable_OrKeepsStartupPending()
         {
@@ -1221,11 +1129,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             if (cleanup != null) ExceptionDispatchInfo.Capture(cleanup).Throw();
         }
 
-        //◆ A scratch root under a missing parent cannot be provided: nothing is created (neither the root
-        //◆  nor its parent), this host's actual free-disk call there fails, and the sample handed to admission carries
-        //◆  free disk Unavailable, never an Observed value admission could read as low space. Admission's answer for
-        //◆  an unread disk (ResourcesUnknown, as Admits_EncodingByHostCapacity's table decides) is scripted here; the
-        //◆  attempt then ends Pending(ResourcesUnknown) with no Processing commit and no encode.
+        //◇ The failed free-disk call must reach admission as Unavailable, never an Observed value it could read as low
+        //◇  space; admission's answer for an unread disk (ResourcesUnknown, per Admits_EncodingByHostCapacity's table)
+        //◇  is scripted here.
         [Fact]
         public void AScratchRootThatCannotBeProvided_LeavesTheDiskUnreadable_NeverLowSpace_AndTheAttemptDefers()
         {
@@ -1255,11 +1161,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ Native: the real Media Foundation encoder under EncodingAttempt on a product-shaped window
-        //◆  (SinkObservationsTestData.ShapedLag: a lead-in gap, then 44 real JPEG frames 250-283 ms apart, the last
-        //◆  one shown until the window's end) whose last sample the sink leaves 1.27 units behind the exact total.
-        //◆  The decoded output is verified, so the attempt completes, hands over the decoded binding and removes the
-        //◆  scratch; it never records Irrecoverable for that last sample.
+        //◇ The sink leaves ShapedLag's last sample 1.27 units behind the exact total; the attempt must still verify
+        //◇  it and complete.
         [Fact]
         public void RealEncoder_AProductShapedWindow_WhoseLastSampleTheSinkLeavesUncorrected_Completes()
         {

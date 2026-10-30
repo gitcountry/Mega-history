@@ -1116,10 +1116,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 catch (Exception failure) { _cleanupFailures.Add(failure); }
             }
 
-            //◇ The sink writer's inserted RGB32-to-NV12 video processor re-times variable-duration samples
-            //◇  (retained C4 evidence enc-532b878/controls/ctl-enc-5: with RGB32 input the real-sink case decoded
-            //◇  ExcessSamples, uniform durations); NV12 is produced here (BT.601 studio range) so nothing sits between
-            //◇  the submitted samples and the H.264 encoder.
+            //◆ Converts packed BGRA pixels (4 bytes each, alpha ignored) into NV12 planes in the same row order,
+            //◆  BT.601 studio range, each chroma sample the mean of its 2 x 2 pixel block.
+            //◇ NV12 is converted here, not left to the sink writer: its inserted RGB32-to-NV12 processor re-times
+            //◇  variable-duration samples to uniform durations (C4 evidence enc-532b878/controls/ctl-enc-5); with NV12
+            //◇  input nothing sits between the submitted samples and the H.264 encoder.
             private static void ToNv12(byte[] pixels, byte[] planes, int width, int height)
             {
                 int chroma = width * height;
@@ -1605,14 +1606,15 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             }
         }
 
-        //◆ Media Foundation declarations: vtable slots in the SDK's declaration order (mfobjects.h,
-        //◆  mfreadwrite.h); slots this owner never calls are declared only to keep the order and are never invoked.
         private sealed class NativeCallFailure : COMException
         {
             internal NativeCallFailure(string call, int hresult) : base(call + " failed", hresult) { Call = call; }
             internal string Call { get; }
         }
 
+        //◆ Media Foundation declarations: vtable slots in the SDK's declaration order (mfobjects.h, mfreadwrite.h);
+        //◆  slots this owner never calls are never invoked.
+        //◇ Those slots are declared only to keep that order; their placeholder signatures are not the SDK's.
         private static class Native
         {
             internal const int MfVersion = 0x00020070;
