@@ -14,7 +14,7 @@ Rows distinguish structural enforcement from behavioral obligations. Existing co
 - **`MegaRejectSuppressed`:** any `MEGA*` or `AD0001` result present in a successful compilation's SARIF log (that is, suppressed in source) fails the build. **Violations:** v25, v25b, t05, c02.
 - **`MegaManifest`:** records what each compilation received.
 
-### BoundaryGuard (MEGA001-010, `Mega.Boundary`)
+### BoundaryGuard (MEGA001-010, MEGA017, `Mega.Boundary`)
 All of these are NotConfigurable: NoWarn, pragma and severity configuration do not turn them off (v24, v26, v27).
 
 | Rule | Meaning |
@@ -29,9 +29,11 @@ All of these are NotConfigurable: NoWarn, pragma and severity configuration do n
 | MEGA008 | test markers agree with their arrangement |
 | MEGA009 | unit-test exports carry no private authority |
 | MEGA010 | no reuse of another assertion class, within or across assemblies; a class's own helpers remain allowed |
+| MEGA017 | every comment in an authored C# source is a whole line matching `^\s*//[◆◇] +\S` (CONVENTIONS, Source comments); bare `//`, `/* */`, `///` and trailing comments are refused. One implementation (`CommentGrammar`) reads every tree under the two roots, authored assembly-attribute files included; every `.cs` under `ArchitectureChecks/`, through the guard self-check; and every `TestData` specimen, parsed and never compiled. Only build-generated fragments outside those folders are skipped, each admitted at its exact path (by `build.ps1` for a skeleton compilation, by the guard for its self-check). Form only: width and meaning stay review, and a comment in disabled preprocessor text or directive message text (`#region`, `#warning`, `#error`) is not seen |
 
 - **Facts:** LINK001 and EDGE001, collected by `build.ps1` into `links.json` and `edges.json`.
 - **Violations:** v01-v09, v13-v21, v31-v41, t01-t09, c13.
+- **MEGA017 controls:** `comment.*` (positives `comment.spec`, `comment.rationale`, `comment.hanging`, `comment.indented`), `attribute.*`, `fragment.*`, `tooling.*`, `specimen.*`, `placement.*`, `coverage.*`.
 
 ### ComponentGuard (MEGA011-016, `Mega.Component`)
 Production catalogue/effect rules, plus the shared runtime/native declaration profile in both governed code roots. NotConfigurable (c03, c04, c05). A crash refuses the build (c08). Suppression refuses the build (c02).
@@ -50,7 +52,9 @@ Production catalogue/effect rules, plus the shared runtime/native declaration pr
 
 ### `build.ps1` (after compilation)
 - a fresh output folder;
-- the guard supplied to and not skipped in every compilation, and **every compilation's log declares all 19 guard rules** (MEGA001-016, EDGE001, LINK001, OWED001), so an analyzer dropped from the guard assembly fails the build (violation c12);
+- the guard self-check: the guard's own sources compile once more with the just-built guard as the only analyzer and every `TestData` specimen read as an additional file, in every build, failing on any MEGA017, on any other source than `ArchitectureChecks/` and the compiler's one target-framework fragment, or if the guard and its self-check do not compile to the same bytes, so every `.cs` under `ArchitectureChecks/` must be listed in its project; every `.cs` in the repository outside `out-*`, `runs`, `.git` and `.claude` lies under `ProductionRealization/`, `VerificationClaims/` or `ArchitectureChecks/`;
+- each skeleton compilation's output has its manifest's PE identity, never the guard's; the compiler received exactly the two governed roots in the project's own generated analyzer config, and no other `build_property.Mega*` setting in any analyzer config (`Mega.Skeleton.targets` refuses `CompilerResponseFile`, `CscToolExe` and `CscToolPath`, which could pass configs or switches unseen). A project-added Target that changes the compiler's inputs or outputs is outside these checks and stays with project-file review;
+- the guard supplied to and not skipped in every compilation, and **every compilation's log declares all 20 guard rules** (MEGA001-017, EDGE001, LINK001, OWED001), so an analyzer dropped from the guard assembly fails the build (violation c12);
 - a fresh error log with no MEGA or AD0001 result;
 - sources only from the two roots and the project's own generated fragments;
 - exact membership: every source compiles once, and `TestData` never compiles;

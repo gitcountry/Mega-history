@@ -157,7 +157,7 @@ One rule covers every authored C# source: production, tests, TestFacilities and 
   - A comment is never rewritten to excuse code.
   - A comment that a build script reads is an interface. Changing it is an interface migration bound to its consumer: the old and new block, the consumer, and equal extracted settings. It is not ordinary review.
 
-The grammar identifies kind; AI review and discriminating tests judge truth. There is no comment analyzer, length gate or disposition ledger.
+The grammar identifies kind; AI review and discriminating tests judge truth. BoundaryGuard enforces the comment form (MEGA017) in every authored C# source, the guard's own sources and TestData specimens included; it does not judge meaning, and there is no length gate or disposition ledger.
 
 ## Shared runtime and native profile
 

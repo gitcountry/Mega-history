@@ -40,6 +40,7 @@ namespace Mega.ArchitectureChecks
     {
         //◆ The one naming exception: FitNesse loads the fixture by this pinned assembly name.
         private const string PinnedFixtureAssembly = "Mega.Automation.RunnerIntegration";
+        private const string GuardAssembly = "Mega.ArchitectureChecks";
         private const string PinnedFixtureFolder = "TestRunnerIntegration/Exposes_FitSharpFixture";
 
         //◆ Every rule is a hard boundary: NotConfigurable keeps NoWarn, rule sets, editorconfig severities, pragmas and
@@ -60,6 +61,7 @@ namespace Mega.ArchitectureChecks
         internal static readonly DiagnosticDescriptor TestMarker = Rule("MEGA008", "Test file marker disagrees with its arrangement", "{0}");
         internal static readonly DiagnosticDescriptor ExportLeak = Rule("MEGA009", "Unit-test export can carry private authority", "Public {0} in {1} exposes {2}; a unit test's exported helpers offer only box Contracts, Data and closed values to its box's tests");
         internal static readonly DiagnosticDescriptor AssertionReuse = Rule("MEGA010", "Another assertion class used as a helper", "{0} uses {1} from {2}, another assertion class (it declares test methods); a class may use its own helpers, otherwise use Setup, Substitute or TestData");
+        internal static readonly DiagnosticDescriptor CommentForm = Rule("MEGA017", "Comment outside the comment grammar", "{0} is not a whole line of the form //◆ text or //◇ text");
 
         //◆ Derived facts, not boundaries: Info results in the compiler's error log, collected by build.ps1. Their ids
         //◆ do not start with MEGA, so the suppression checks (which look for MEGA and AD0001 results) keep treating
@@ -73,7 +75,7 @@ namespace Mega.ArchitectureChecks
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics
         {
-            get { return ImmutableArray.Create(Unclassified, ForbiddenReference, ConstructionOutsideComposition, UnitTypeOnBoxSurface, SurfacePlacement, ForbiddenFriendship, UnreceivedContract, TestMarker, ExportLeak, AssertionReuse, LinkFact, EdgeFact); }
+            get { return ImmutableArray.Create(Unclassified, ForbiddenReference, ConstructionOutsideComposition, UnitTypeOnBoxSurface, SurfacePlacement, ForbiddenFriendship, UnreceivedContract, TestMarker, ExportLeak, AssertionReuse, CommentForm, LinkFact, EdgeFact); }
         }
 
         public override void Initialize(AnalysisContext context)
@@ -89,12 +91,34 @@ namespace Mega.ArchitectureChecks
             context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.MegaSourceRoot", out root);
             context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.MegaTestRoot", out testRoot);
             string problem;
+            string toolingRoot;
+            context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.MegaToolingRoot", out toolingRoot);
+            if (!string.IsNullOrEmpty(toolingRoot) && string.IsNullOrEmpty(root) && string.IsNullOrEmpty(testRoot))
+            {
+                string fragment;
+                context.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.TargetFrameworkMonikerAssemblyAttributesPath", out fragment);
+                problem = ToolingProblem(context.Compilation, toolingRoot, fragment);
+                if (problem != null)
+                {
+                    context.RegisterCompilationEndAction(end => end.ReportDiagnostic(Diagnostic.Create(Unclassified, Location.None, problem)));
+                    return;
+                }
+                context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, toolingRoot)) CheckCommentForm(tree); });
+                context.RegisterCompilationEndAction(CheckSpecimenComments);
+                return;
+            }
             Place self = Identify(context.Compilation, root, testRoot, out problem);
             if (self == null)
             {
                 context.RegisterCompilationEndAction(end => end.ReportDiagnostic(Diagnostic.Create(Unclassified, Location.None, problem)));
                 return;
             }
+
+            //◆ MEGA017 reads every tree under the two roots, an authored assembly-attribute file included. Only a tree
+            //◆ outside them is skipped: Identify admits there only the attribute shape, and build.ps1 admits only the
+            //◆ build's own generated fragments, at their exact paths. build.ps1 also refuses a project whose analyzer
+            //◆ configs give the compiler other roots; a project-added Target stays with project-file review.
+            context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, root) || IsUnder(tree.Tree, testRoot)) CheckCommentForm(tree); });
 
             var places = new Dictionary<IAssemblySymbol, Place>();
             foreach (IAssemblySymbol referenced in context.Compilation.SourceModule.ReferencedAssemblySymbols) places[referenced] = Classify(referenced.Name);
@@ -565,6 +589,55 @@ namespace Mega.ArchitectureChecks
             return unit != null && unit.Members.Count == 0 && unit.AttributeLists.Count > 0 && unit.AttributeLists.All(list => list.Target != null && list.Target.Identifier.IsKind(SyntaxKind.AssemblyKeyword));
         }
 
+        //◆ The guard's self-check compilation of its own sources, which build.ps1 runs. It compiles as the guard's own
+        //◆ assembly, carries neither skeleton root, and holds only sources under the tooling root plus the compiler's
+        //◆ one generated target-framework fragment at its exact path. Anything else fails as an unplaced compilation.
+        //◆ This placement cannot tell a skeleton project that claims it: build.ps1 refuses that project from the
+        //◆ identity of its output and the roots its compiler received.
+        private static string ToolingProblem(Compilation compilation, string toolingRoot, string fragment)
+        {
+            string name = compilation.AssemblyName ?? "";
+            if (!string.Equals(name, GuardAssembly, StringComparison.Ordinal)) return name + ": only " + GuardAssembly + " may compile under the tooling root";
+            string exactFragment = string.IsNullOrEmpty(fragment) ? null : Path.GetFullPath(fragment);
+            foreach (SyntaxTree tree in compilation.SyntaxTrees)
+            {
+                if (IsUnder(tree, toolingRoot)) continue;
+                string path = string.IsNullOrEmpty(tree.FilePath) ? "" : Path.GetFullPath(tree.FilePath);
+                if (!string.Equals(path, exactFragment, StringComparison.OrdinalIgnoreCase) || !IsAttributeFragment(tree)) return name + ": source " + path + " lies outside the tooling root " + toolingRoot + " and is not the compiler's generated target-framework fragment";
+            }
+            return null;
+        }
+
+        private static bool IsUnder(SyntaxTree tree, string folder)
+        {
+            if (string.IsNullOrEmpty(folder) || string.IsNullOrEmpty(tree.FilePath)) return false;
+            return Path.GetFullPath(tree.FilePath).StartsWith(Path.GetFullPath(folder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static void CheckCommentForm(SyntaxTreeAnalysisContext context)
+        {
+            foreach (KeyValuePair<Microsoft.CodeAnalysis.Text.TextSpan, string> violation in CommentGrammar.Violations(context.Tree))
+                context.ReportDiagnostic(Diagnostic.Create(CommentForm, context.Tree.GetLocation(violation.Key), violation.Value));
+        }
+
+        //◆ A specimen is read here, never compiled: its code is test input, and its comments follow the grammar. A
+        //◆ specimen's own diagnostics stay outside the compilation, so each violation names its file by path.
+        private static void CheckSpecimenComments(CompilationAnalysisContext context)
+        {
+            foreach (AdditionalText specimen in context.Options.AdditionalFiles)
+            {
+                Microsoft.CodeAnalysis.Text.SourceText text = specimen.GetText(context.CancellationToken);
+                if (text == null)
+                {
+                    context.ReportDiagnostic(Diagnostic.Create(Unclassified, Location.None, "specimen " + specimen.Path + " could not be read"));
+                    continue;
+                }
+                SyntaxTree tree = CSharpSyntaxTree.ParseText(text, path: specimen.Path, cancellationToken: context.CancellationToken);
+                foreach (KeyValuePair<Microsoft.CodeAnalysis.Text.TextSpan, string> violation in CommentGrammar.Violations(tree))
+                    context.ReportDiagnostic(Diagnostic.Create(CommentForm, Location.Create(specimen.Path, violation.Key, text.Lines.GetLinePositionSpan(violation.Key)), violation.Value));
+            }
+        }
+
         private static string NodeOf(string relative, bool entry)
         {
             string[] parts = relative.Split('/');
@@ -690,8 +763,8 @@ namespace Mega.ArchitectureChecks
 
         //◆ Construction surfaces are public static classes. A unit's (MEGA005 keeps it in the Wiring.Composition___
         //◆ file) may be used only by its own box's composition, or by that unit's own unit test. A box's (the <Box>Box
-        //◆ factory in its composition) may be used only by entries and box tests: boxes are composed at the entry
-        //◆ roots, never by another box.
+        //◆ factory in its composition) may be used only by entries, box tests and the CooperationGuarantees
+        //◆ arrangement: boxes are composed at the entry roots, never by another box.
         private static void CheckConstructionUse(SyntaxNodeAnalysisContext context, Place self, Dictionary<IAssemblySymbol, Place> places)
         {
             ISymbol symbol = context.SemanticModel.GetSymbolInfo(context.Node, context.CancellationToken).Symbol;
