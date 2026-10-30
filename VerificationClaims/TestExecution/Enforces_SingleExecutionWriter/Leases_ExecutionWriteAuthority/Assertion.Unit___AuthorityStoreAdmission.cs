@@ -10,6 +10,7 @@ using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority;
+using Mega.Tests.TestFacilities.Controls_FileOplocks;
 using Xunit;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
@@ -26,7 +27,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
         private static readonly TimeSpan Unbroken = TimeSpan.FromMilliseconds(500);
         private readonly List<AuthorityRootSetup> _roots = new List<AuthorityRootSetup>();
-        private readonly List<FileOpenOplockSetup> _oplocks = new List<FileOpenOplockSetup>();
+        private readonly List<FileOpenOplock> _oplocks = new List<FileOpenOplock>();
         private readonly List<Task> _pending = new List<Task>();
         private readonly List<Tuple<AuthorityStore, ExecutionBinding, Func<MonotonicCut>>> _holds = new List<Tuple<AuthorityStore, ExecutionBinding, Func<MonotonicCut>>>();
         private readonly SteppingClock _clock = new SteppingClock(TimeSpan.Zero);
@@ -88,7 +89,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         public void Take_LapsedOrWithdrawnBeforeOpeningAnExistingLockFile_NeverOpensIt()
         {
             ExecutionBinding binding = Binding("exec-existing");
-            FileOpenOplockSetup oplock = Oplock(PrepareLockFile(binding));
+            FileOpenOplock oplock = Oplock(PrepareLockFile(binding));
 
             long stamp = _clock.Reads;
             _clock.LapseAt(stamp + 3);
@@ -110,7 +111,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         public void Probe_LapsedBeforeTheOpen_NeverOpensTheLockFile()
         {
             ExecutionBinding binding = Binding("exec-probed");
-            FileOpenOplockSetup oplock = Oplock(PrepareLockFile(binding));
+            FileOpenOplock oplock = Oplock(PrepareLockFile(binding));
 
             long stamp = _clock.Reads;
             _clock.LapseAt(stamp + 1);
@@ -154,7 +155,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         public void ReadEpoch_LapsedBeforeTheOpen_NeverOpensTheRecord()
         {
             ExecutionBinding binding = Binding("exec-record");
-            FileOpenOplockSetup oplock = Oplock(WriteFirstRecord(binding));
+            FileOpenOplock oplock = Oplock(WriteFirstRecord(binding));
 
             long stamp = _clock.Reads;
             _clock.LapseAt(stamp + 1);
@@ -315,7 +316,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         public void Dispose()
         {
             var problems = new List<string>();
-            foreach (FileOpenOplockSetup oplock in _oplocks) oplock.Close();
+            foreach (FileOpenOplock oplock in _oplocks) oplock.Close();
             foreach (Task pending in _pending)
             {
                 if (!pending.Wait(Watchdog)) problems.Add("a store call did not end after its oplock closed");
@@ -368,9 +369,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return !created.IsEmpty;
         }
 
-        private FileOpenOplockSetup Oplock(string path)
+        private FileOpenOplock Oplock(string path)
         {
-            FileOpenOplockSetup oplock = FileOpenOplockSetup.Open(path);
+            FileOpenOplock oplock = FileOpenOplock.Open(path);
             _oplocks.Add(oplock);
             return oplock;
         }

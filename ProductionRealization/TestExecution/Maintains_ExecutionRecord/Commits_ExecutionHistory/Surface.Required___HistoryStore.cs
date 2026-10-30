@@ -1,4 +1,4 @@
-// ◆ Bounded read and conditional replacement of one history record.
+// ◆ The published head, bounded reads of the committed region, and one revision's chunked commit for one history.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -6,31 +6,61 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
     // [Constraint] every call returns only after its native work has returned; the Adapter never abandons a native call
-    //   when the cut lapses (A32: a stalled call returns late, it is not overtaken). The history gate is held across
-    //   each call, so no later gated operation, such as CloseCommandRecording, can start while an admitted write still
-    //   acts. EndedUnestablished means the native work returned without an established outcome; the history committer
-    //   settles it by re-reading.
+    //   when the cut lapses (A32: a stalled call returns late, it is not overtaken), checks elapsed time and withdrawal
+    //   before each native submission, and classifies its answer elapsed-first at its actual end. The history gate is
+    //   held across each call, so no later gated operation can start while an admitted commit still acts.
+    //   EndedUnestablished means the native work returned without an established publication; the committer settles
+    //   it by reading the head again.
     internal interface IHistoryStore
     {
-        StoredHistory Read(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
-        HistoryCommit Replace(WriterGrant grant, ExecutionBinding binding, long expectedRevision, byte[] content, MonotonicCut cut, CancellationToken cancellation);
+        HistoryHeadRead ReadHead(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] whole revisions of the committed region from fromOffset (a revision boundary) up to head's
+        //   EndOffset: at least one revision, then more while maxBytes allows; never a byte past EndOffset.
+        HistoryChunks ReadChunks(ExecutionBinding binding, HistoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] publishes revision expected.Revision + 1 from its chunk frames, chained to expected; a null
+        //   expected means no head is published yet, and head(0) is published first.
+        HistoryCommit Commit(WriterGrant grant, ExecutionBinding binding, HistoryHead expected, byte[] chunks, MonotonicCut cut, CancellationToken cancellation);
     }
 
-    internal enum StoredHistoryStatus { Found, Absent, Corrupt, Incompatible, Foreign, Oversize, Unavailable, Expired }
+    // [Constraint] Found carries a valid head of the binding. Absent only when the history root is observed present and
+    //   neither head nor log exists; a log without a head is Corrupt (it is refused, never deleted). Expired: the cut
+    //   lapsed by the end of the call; Unavailable: a native fault or the caller withdrew.
+    internal enum HistoryHeadStatus { Found, Absent, Corrupt, Incompatible, Foreign, Unavailable, Expired }
 
-    internal sealed class StoredHistory
+    internal sealed class HistoryHeadRead
     {
-        internal StoredHistory(StoredHistoryStatus status, byte[] content) { Status = status; Content = content; }
-        internal StoredHistoryStatus Status { get; }
-        internal byte[] Content { get; }
+        internal HistoryHeadRead(HistoryHeadStatus status, HistoryHead head) { Status = status; Head = head; }
+        internal HistoryHeadStatus Status { get; }
+        internal HistoryHead Head { get; }
     }
 
-    // [Constraint] Expired: the cut lapsed before any native work was submitted, so nothing was done.
-    internal enum HistoryCommitStatus { Committed, NotSubmitted, Conflict, EndedUnestablished, Stale, Closed, Oversize, Unavailable, Expired }
+    // [Constraint] Corrupt: the log is shorter than the published end, or a chunk header there is not valid. Content
+    //   holds whole revisions only and ends at NextOffset.
+    internal enum HistoryChunksStatus { Found, Corrupt, Unavailable, Expired }
+
+    internal sealed class HistoryChunks
+    {
+        internal HistoryChunks(HistoryChunksStatus status, byte[] content, long nextOffset) { Status = status; Content = content; NextOffset = nextOffset; }
+        internal HistoryChunksStatus Status { get; }
+        internal byte[] Content { get; }
+        internal long NextOffset { get; }
+    }
+
+    // [Constraint] Committed: the new head was published (by the rename or established by the re-read after a
+    //   failed rename), also when that finished after the cut lapsed; Head is it. NotPublished: established that no
+    //   revision of 1 or more was published (head(0) may have been; stopped at a lapse or withdrawal before
+    //   publication, or the prior head re-read).
+    //   NotSubmitted: nothing was submitted (inadmissible request). Conflict: the published head is not expected.
+    //   Corrupt: committed-region damage (head missing beside a log, or a log shorter than the published end); nothing
+    //   was changed. Unavailable: a native fault before publication. EndedUnestablished: publication unknown.
+    internal enum HistoryCommitStatus { Committed, NotPublished, NotSubmitted, Conflict, Corrupt, EndedUnestablished, Stale, Closed, Oversize, Unavailable }
 
     internal sealed class HistoryCommit
     {
-        internal HistoryCommit(HistoryCommitStatus status) { Status = status; }
+        internal HistoryCommit(HistoryCommitStatus status, HistoryHead head) { Status = status; Head = head; }
         internal HistoryCommitStatus Status { get; }
+        internal HistoryHead Head { get; }
     }
 }

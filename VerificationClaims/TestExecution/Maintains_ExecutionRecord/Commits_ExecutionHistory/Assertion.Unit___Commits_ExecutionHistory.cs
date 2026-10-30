@@ -1,11 +1,320 @@
-// ◆ Intent only: owed unit cases for Commits_ExecutionHistory; no Fact exists yet.
+// ◆ Unit cases for HistoryCommitter's freeze, read and writer-memory protocol over a held IHistoryStore (G2) and
+//   controlled time; the command and lifecycle cases that need the real decision units are box cases.
+using System;
+using System.Threading;
+using System.Threading.Tasks;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
+using Mega.Tests.TestFacilities.Controls_TestTime;
+using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
     // [Constraint] Owed: neutral None/Session/Execution closure scope and exact session occurrence survive
     //   persistence/recovery/seal; equal retry is Existing, changed target conflicts; unknown source ordering is not
-    //   inferred; session end identity comes from its actual request.
-    internal sealed class Commits_ExecutionHistoryUnitTest
+    //   inferred; session end identity comes from its actual request. Their codec half is HistoryFormatUnitTest; the
+    //   RecordLifecycle half maps OnLifecycle's result kind and needs the real IOutcomeRules, whose proposals only
+    //   that unit can construct, so it is a box case.
+    // [Constraint] the decision rules are absent (null) in these cases: freeze and read never consult them, so a call
+    //   reaching one fails the case. Commits are bounded by an explicit test value, not a shipping bound.
+    public sealed class Commits_ExecutionHistoryUnitTest
     {
+        private const long TestCommitBytes = 64 * 1024;
+        private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
+        private readonly UndeliveredTimerClock _clock = new UndeliveredTimerClock();
+        private readonly HeldHistoryStore _store = new HeldHistoryStore();
+        private readonly ExecutionBinding _binding = HistorySpecimen.Binding("C:\\history-root", "exec-1");
+
+        private HistoryCommitter NewCommitter() { return new HistoryCommitter(null, null, null, _store, _clock, TestCommitBytes); }
+        private MonotonicCut Cut(double seconds) { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
+
+        private ActivationFreeze Freeze(ExecutionBinding binding, string meaning, double seconds, long epoch = 7)
+        {
+            return new ActivationFreeze(HistorySpecimen.Grant(binding, epoch), HistorySpecimen.Activation(binding, meaning, 7), Cut(seconds));
+        }
+
+        private ReadExecutionResult Read(HistoryCommitter committer, long expectedRevision, string expectedTerminal)
+        {
+            return committer.ReadExecution(new ReadExecutionRequest(_binding, expectedRevision, expectedTerminal, Cut(30)), CancellationToken.None);
+        }
+
+        [Fact]
+        public void Freeze_CommitsRevisionOne_ThenAnswersExistingForSameMeaning_AndConflictForOther()
+        {
+            HistoryCommitter committer = NewCommitter();
+            ActivationCommitAnswer first = committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None);
+            Assert.Equal(ActivationCommitStatus.Committed, first.Status);
+            Assert.Equal(1, first.Existing.Revision);
+            Assert.Equal(7, first.Existing.LiveEpoch);
+            Assert.Equal(1, _store.Head(_binding).Revision);
+
+            ReadExecutionResult read = Read(committer, 0, "");
+            Assert.Equal(ReadExecutionStatus.Found, read.Status);
+            Assert.Equal(1, read.Snapshot.Revision);
+            HistoryFormatUnitTest.AssertSameFields(HistoryFieldView.Of(first.Existing), HistoryFieldView.Of(read.Snapshot.Activation));
+            Assert.Empty(read.Snapshot.Commands);
+            Assert.Empty(read.Snapshot.Events);
+            Assert.Null(read.Snapshot.Terminal);
+            Assert.Null(read.Snapshot.RecordingClosure);
+
+            Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            ActivationCommitAnswer other = committer.Freeze(Freeze(_binding, "meaning-b", 30), CancellationToken.None);
+            Assert.Equal(ActivationCommitStatus.Conflict, other.Status);
+            Assert.Equal("meaning-a", other.Existing.MeaningDigest);
+            Assert.Equal(1, _store.Commits);
+        }
+
+        [Fact]
+        public void Freeze_AnswersUncertain_ThenCommittedOnRetry_WhenUnestablishedPublicationLanded()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
+            Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.NotNull(_store.Head(_binding));
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+            Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void Freeze_AnswersConflict_NotCommitted_WhenUnestablishedPublicationLandedButRetryMeansOther()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
+            Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(ActivationCommitStatus.Conflict, committer.Freeze(Freeze(_binding, "meaning-b", 30), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void Freeze_CommitsOnRetry_WhenUnestablishedPublicationDidNotLand()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, false);
+            Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Null(_store.Head(_binding));
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(2, _store.Commits);
+            Assert.Equal(ReadExecutionStatus.Found, Read(committer, 1, "").Status);
+        }
+
+        // [Constraint] PRODUCT invariant 7: a publication after the cut lapsed is reported Uncertain, never as success,
+        //   and the retry that reads it back answers Committed.
+        [Fact]
+        public void Freeze_AnswersUncertain_WhenPublishedAfterCutLapsed_ThenCommittedOnRetry()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.HoldNext();
+            ActivationFreeze freeze = Freeze(_binding, "meaning-a", 5);
+            Task<ActivationCommitAnswer> late = Task.Run(() => committer.Freeze(freeze, CancellationToken.None));
+            Assert.True(_store.Entered(Watchdog), "the commit was never reached");
+            _clock.Advance(TimeSpan.FromSeconds(10));
+            _store.Release();
+            Assert.True(late.Wait(Watchdog));
+            Assert.Equal(ActivationCommitStatus.Uncertain, late.Result.Status);
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+        }
+
+        // [Constraint] NotPublished answers from the cut: a stop after the lapse is Expired, otherwise Unavailable.
+        [Fact]
+        public void Freeze_AnswersFromTheCut_WhenStoreDidNotPublish()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.ScriptNext(HistoryCommitStatus.NotPublished, false);
+            Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            _store.HoldNext();
+            _store.ScriptNext(HistoryCommitStatus.NotPublished, false);
+            ActivationFreeze freeze = Freeze(_binding, "meaning-a", 5);
+            Task<ActivationCommitAnswer> stopped = Task.Run(() => committer.Freeze(freeze, CancellationToken.None));
+            Assert.True(_store.Entered(Watchdog));
+            _clock.Advance(TimeSpan.FromSeconds(10));
+            _store.Release();
+            Assert.True(stopped.Wait(Watchdog));
+            Assert.Equal(ActivationCommitStatus.Expired, stopped.Result.Status);
+            Assert.Null(_store.Head(_binding));
+        }
+
+        // [Constraint] genesis retry: with only head(0) published, the freeze commits revision 1 at head(0); a writer
+        //   that presented no head would meet a Conflict and answer Uncertain.
+        [Fact]
+        public void Freeze_CommitsRevisionOneAtHeadZero_WhenOnlyHeadZeroIsPublished()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.Replace(_binding, new HistoryHead(0, 0, HistoryFormat.GenesisDigest), new byte[0]);
+            Assert.Equal(ReadExecutionStatus.Absent, Read(committer, 0, "").Status);
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(1, _store.Head(_binding).Revision);
+            Assert.Equal(ReadExecutionStatus.Found, Read(committer, 1, "").Status);
+        }
+
+        // [Constraint] elapsed first at the actual end: a store call that stalled past the cut and then failed answers
+        //   Expired, never Unavailable.
+        [Fact]
+        public void Freeze_AnswersExpired_WhenTheStoreFailsAfterTheCutLapsed()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.HoldNext();
+            _store.ScriptNext(HistoryCommitStatus.Unavailable, false);
+            ActivationFreeze freeze = Freeze(_binding, "meaning-a", 5);
+            Task<ActivationCommitAnswer> failed = Task.Run(() => committer.Freeze(freeze, CancellationToken.None));
+            Assert.True(_store.Entered(Watchdog), "the commit was never reached");
+            _clock.Advance(TimeSpan.FromSeconds(10));
+            _store.Release();
+            Assert.True(failed.Wait(Watchdog));
+            Assert.Equal(ActivationCommitStatus.Expired, failed.Result.Status);
+            _store.ScriptNext(HistoryCommitStatus.Unavailable, false);
+            Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+        }
+
+        [Fact]
+        public void ReadExecution_AnswersChanging_OnlyWhileThisProcessCommitActs()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.HoldNext();
+            Task<ActivationCommitAnswer> freeze = Task.Run(() => committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None));
+            try
+            {
+                Assert.True(_store.Entered(Watchdog), "the commit was never reached");
+                int reads = _store.HeadReads;
+                Assert.Equal(ReadExecutionStatus.Changing, Read(committer, 0, "").Status);
+                Assert.Equal(reads, _store.HeadReads);
+            }
+            finally
+            {
+                _store.Release();
+            }
+            Assert.True(freeze.Wait(Watchdog));
+            Assert.Equal(ActivationCommitStatus.Committed, freeze.Result.Status);
+            Assert.Equal(ReadExecutionStatus.Found, Read(committer, 1, "").Status);
+        }
+
+        // [Constraint] the gate is held across the store call: a second freeze of one execution reads nothing until the
+        //   first returns, and answers Expired at its own cut; another execution is never behind that gate.
+        [Fact]
+        public void Freeze_WaitsBehindSameExecutionGate_AndExpiresAtItsCut_WhileOtherExecutionCommits()
+        {
+            HistoryCommitter committer = NewCommitter();
+            ExecutionBinding otherBinding = HistorySpecimen.Binding("C:\\history-root", "exec-2");
+            _store.HoldNext();
+            Task<ActivationCommitAnswer> first = Task.Run(() => committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None));
+            try
+            {
+                Assert.True(_store.Entered(Watchdog), "the commit was never reached");
+                int reads = _store.HeadReads;
+                ActivationFreeze second = Freeze(_binding, "meaning-a", 5);
+                Task<ActivationCommitAnswer> waiting = Task.Run(() => committer.Freeze(second, CancellationToken.None));
+                Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(otherBinding, "meaning-o", 30), CancellationToken.None).Status);
+                Assert.Equal(2, _store.MaximumConcurrentCommits);
+                Assert.False(waiting.IsCompleted);
+                _clock.Advance(TimeSpan.FromSeconds(10));
+                Assert.True(waiting.Wait(Watchdog), "the waiting freeze did not answer at its cut");
+                Assert.Equal(ActivationCommitStatus.Expired, waiting.Result.Status);
+                Assert.Equal(reads + 1, _store.HeadReads);
+            }
+            finally
+            {
+                _store.Release();
+            }
+            Assert.True(first.Wait(Watchdog));
+            Assert.Equal(ActivationCommitStatus.Committed, first.Result.Status);
+        }
+
+        [Fact]
+        public void Freeze_AnswersStaleAuthority_AndPublishesNothing_WhenGrantIsRefusedOrForAnotherBinding()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.ScriptNext(HistoryCommitStatus.Stale, false);
+            Assert.Equal(ActivationCommitStatus.StaleAuthority, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Null(_store.Head(_binding));
+            ExecutionBinding other = HistorySpecimen.Binding("C:\\history-root", "exec-2");
+            var foreign = new ActivationFreeze(HistorySpecimen.Grant(other, 7), HistorySpecimen.Activation(_binding, "meaning-a", 7), Cut(30));
+            Assert.Equal(ActivationCommitStatus.StaleAuthority, committer.Freeze(foreign, CancellationToken.None).Status);
+            Assert.Equal(1, _store.Commits);
+        }
+
+        [Fact]
+        public void Freeze_AnswersUnavailable_AndCommitsNothing_WhenHeadIsUnreadable()
+        {
+            HistoryCommitter committer = NewCommitter();
+            _store.ReadAnswer = HistoryHeadStatus.Corrupt;
+            Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(0, _store.Commits);
+        }
+
+        // [Constraint] size admission comes before encoding: a delta over the admitted body bound is refused with
+        //   nothing submitted; one within it commits.
+        [Fact]
+        public void Freeze_RefusesDeltaOverTheAdmittedBound_BeforeAnythingIsSubmitted()
+        {
+            HistoryCommitter committer = NewCommitter();
+            ActivationSnapshot plain = HistorySpecimen.Activation(_binding, "meaning-a", 7);
+            var huge = new ActivationSnapshot(_binding, new string('i', (int)TestCommitBytes / 2), plain.ExternalReferences, plain.Settings, plain.Policy, plain.Deadline, plain.Activated, 0, plain.MeaningDigest, plain.LiveEpoch);
+            Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(new ActivationFreeze(HistorySpecimen.Grant(_binding, 7), huge, Cut(30)), CancellationToken.None).Status);
+            Assert.Equal(0, _store.Commits);
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+        }
+
+        // [Constraint] the writer reuses its own fold only under the same grant at the same durable head; a new tenure
+        //   or a head changed behind it folds again, and a reader always traverses the durable region.
+        [Fact]
+        public void WriterMemory_IsScopedToGrantAndHead_AndNeverAnswersReaders()
+        {
+            HistoryCommitter committer = NewCommitter();
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            int traversals = _store.ChunkReads;
+            Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(traversals, _store.ChunkReads);
+            Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(_binding, "meaning-a", 30, epoch: 8), CancellationToken.None).Status);
+            Assert.Equal(traversals + 1, _store.ChunkReads);
+            Read(committer, 0, "");
+            Read(committer, 0, "");
+            Assert.Equal(traversals + 3, _store.ChunkReads);
+
+            HistoryHead replaced;
+            byte[] log = HistorySpecimen.Chain(_binding, new[] { HistorySpecimen.ActivationDelta(_binding, "meaning-z") }, out replaced);
+            _store.Replace(_binding, replaced, log);
+            ActivationCommitAnswer after = committer.Freeze(Freeze(_binding, "meaning-a", 30, epoch: 8), CancellationToken.None);
+            Assert.Equal(ActivationCommitStatus.Conflict, after.Status);
+            Assert.Equal("meaning-z", after.Existing.MeaningDigest);
+        }
+
+        [Fact]
+        public void ReadExecution_AnswersPinnedRecordMissing_AndTypedRefusals_NeverAnInventedRecord()
+        {
+            HistoryCommitter committer = NewCommitter();
+            Assert.Equal(ReadExecutionStatus.Absent, Read(committer, 0, "").Status);
+            Assert.Equal(ReadUnavailableReason.ExpectedRecordMissing, Read(committer, 1, "").Unavailable);
+            Assert.Equal(ActivationCommitStatus.Committed, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(ReadUnavailableReason.ExpectedRecordMissing, Read(committer, 2, "").Unavailable);
+            ReadExecutionResult terminal = Read(committer, 1, "terminal-1");
+            Assert.Equal(ReadExecutionStatus.Unavailable, terminal.Status);
+            Assert.Equal(ReadUnavailableReason.ExpectedRecordMissing, terminal.Unavailable);
+            Assert.Null(terminal.Snapshot);
+
+            _store.ReadAnswer = HistoryHeadStatus.Corrupt;
+            Assert.Equal(RefusalExplanation.Corrupt, Read(committer, 0, "").Refusal);
+            _store.ReadAnswer = HistoryHeadStatus.Incompatible;
+            Assert.Equal(RefusalExplanation.IncompatibleFormat, Read(committer, 0, "").Refusal);
+            _store.ReadAnswer = HistoryHeadStatus.Unavailable;
+            ReadExecutionResult unavailable = Read(committer, 0, "");
+            Assert.Equal(ReadExecutionStatus.Unavailable, unavailable.Status);
+            Assert.Equal(ReadUnavailableReason.Storage, unavailable.Unavailable);
+        }
+
+        // [Constraint] a head whose committed region does not fold to exactly that head is Corrupt for readers and
+        //   writers alike, and nothing is written.
+        [Fact]
+        public void ReadAndFreeze_RefuseCorrupt_WhenCommittedRegionDoesNotMatchTheHead()
+        {
+            HistoryCommitter committer = NewCommitter();
+            HistoryHead head;
+            byte[] log = HistorySpecimen.Chain(_binding, new[] { HistorySpecimen.ActivationDelta(_binding, "meaning-a") }, out head);
+            _store.Replace(_binding, new HistoryHead(1, head.EndOffset, new string('f', 64)), log);
+            Assert.Equal(RefusalExplanation.Corrupt, Read(committer, 0, "").Refusal);
+            Assert.Equal(ActivationCommitStatus.Unavailable, committer.Freeze(Freeze(_binding, "meaning-a", 30), CancellationToken.None).Status);
+            Assert.Equal(0, _store.Commits);
+        }
     }
 }
