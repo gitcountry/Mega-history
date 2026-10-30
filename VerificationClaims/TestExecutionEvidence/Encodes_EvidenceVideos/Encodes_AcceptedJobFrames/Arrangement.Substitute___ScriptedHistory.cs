@@ -16,11 +16,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     {
         private int _reads;
 
-        internal ScriptedHistory(PolicyTerms terms)
+        internal ScriptedHistory(PolicyTerms terms, ExecutionReadAdmissionLimits limits)
         {
-            Terms = terms;
+            Terms = terms; Limits = limits;
         }
 
+        internal ExecutionReadAdmissionLimits Limits { get; }
         internal PolicyTerms Terms { get; set; }
         internal FrozenPolicyKind Kind { get; set; } = FrozenPolicyKind.Resolved;
         internal ReadExecutionStatus Status { get; set; } = ReadExecutionStatus.Ready;

@@ -19,17 +19,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Claim_FreeReserves_SameJobOnlyAfterTheActingCallLeft_OtherJobsWait_ReleaseFreesIt()
         {
-            var slot = new EncodeJobSlot();
+            var slot = EncoderMemorySetup.Custody(AttemptParts.ScratchRoot);
             JobRef a = Job("exec-a", "job-1", 7);
             Assert.Equal(SlotClaim.Free, Claim(slot, a));
             Assert.Equal(SlotClaim.InCall, Claim(slot, Job("exec-a", "job-1", 7)));
             Assert.Equal(SlotClaim.OtherJob, Claim(slot, Job("exec-b", "job-1", 7)));
-            slot.Leave(a);
+            slot.EndCall(a);
             Assert.Equal(SlotClaim.SameJob, Claim(slot, Job("exec-a", "job-1", 7)));
             Assert.Equal(SlotClaim.InCall, Claim(slot, a));
             slot.Release(Job("exec-b", "job-1", 7));
+            slot.EndCall(Job("exec-b", "job-1", 7));
             Assert.Equal(SlotClaim.OtherJob, Claim(slot, Job("exec-b", "job-1", 7)));
             slot.Release(a);
+            slot.EndCall(a);
             Assert.Equal(SlotClaim.Free, Claim(slot, Job("exec-b", "job-1", 7)));
         }
 
@@ -38,11 +40,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Keys_FoldOnlyExecutionSpelling_AndKeepOtherJobFieldsExact()
         {
-            var slot = new EncodeJobSlot();
+            var slot = EncoderMemorySetup.Custody(AttemptParts.ScratchRoot);
             Assert.Equal(SlotClaim.Free, Claim(slot, Job("exec-a", "job-1", 7)));
-            slot.Leave(Job("exec-a", "job-1", 7));
+            slot.EndCall(Job("exec-a", "job-1", 7));
             Assert.Equal(SlotClaim.SameJob, Claim(slot, Job("EXEC-A", "job-1", 7)));
-            slot.Leave(Job("EXEC-A", "job-1", 7));
+            slot.EndCall(Job("EXEC-A", "job-1", 7));
             Assert.Equal(SlotClaim.OtherJob, Claim(slot, Job("exec-b", "job-1", 7)));
             Assert.Equal(SlotClaim.OtherJob, Claim(slot, new JobRef("exec-a", "JOB-1", "trigger-job-1", 7)));
             Assert.Equal(SlotClaim.OtherJob, Claim(slot, Job("exec-a", "job-1", 8)));
@@ -57,7 +59,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void HeldFacts_AnswerOnlyForTheHeldJob_ReleaseClearsThem_SampleAndOrdinalsPersist()
         {
-            var slot = new EncodeJobSlot();
+            var slot = EncoderMemorySetup.Custody(AttemptParts.ScratchRoot);
             JobRef a = Job("exec-a", "job-1", 7);
             JobRef b = Job("exec-b", "job-1", 7);
             var exclusion = new ExclusionAnswer(ExclusionStatus.Held, "scope");
@@ -66,8 +68,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             slot.Sampled(sample);
             slot.Sampled(null);
             Assert.Equal(SlotClaim.Free, Claim(slot, a));
-            slot.Hold(a, exclusion, null, null);
-            slot.Hold(b, new ExclusionAnswer(ExclusionStatus.Held, "other"), null, null);
+            Hold(slot, a, exclusion, null, null);
+            Hold(slot, b, new ExclusionAnswer(ExclusionStatus.Held, "other"), null, null);
             slot.Note(a, EncodeStatus.Unfinished);
             slot.Abandoning(a, PendingReason.Paused);
             Assert.Same(exclusion, slot.HeldExclusion(a));
@@ -79,6 +81,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(PendingReason.None, slot.AbandonReason(b));
             Assert.Equal(1, slot.NextAttempt());
             slot.Release(a);
+            slot.EndCall(a);
             Assert.Null(slot.HeldExclusion(a));
             Assert.Null(slot.LastAnswer(a));
             Assert.Same(sample, slot.Previous());
@@ -89,12 +92,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Retire_RefusesEveryLaterClaim_AndKeepsTheHeldJob()
         {
-            var slot = new EncodeJobSlot();
+            var slot = EncoderMemorySetup.Custody(AttemptParts.ScratchRoot);
             JobRef a = Job("exec-a", "job-1", 7);
             var exclusion = new ExclusionAnswer(ExclusionStatus.Held, "scope");
             Claim(slot, a);
-            slot.Hold(a, exclusion, null, null);
-            slot.Leave(a);
+            Hold(slot, a, exclusion, null, null);
+            slot.EndCall(a);
             slot.Retire();
             Assert.Equal(SlotClaim.Retiring, Claim(slot, a));
             Assert.Equal(SlotClaim.Retiring, Claim(slot, Job("exec-b", "job-2", 1)));
@@ -110,34 +113,35 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Enter_AJobInCustody_IsNeverFree_OneCallSettlesIt_AndReclaimMovesItBack()
         {
-            var slot = new EncodeJobSlot();
+            var slot = EncoderMemorySetup.Custody(AttemptParts.ScratchRoot);
             JobRef a = Job("exec-a", "job-1", 7);
             var exclusion = new ExclusionAnswer(ExclusionStatus.Held, "scope");
             OwedSettlement owed;
-            Assert.Equal(SlotClaim.Free, slot.Enter(a, out owed));
+            Assert.Equal(SlotClaim.Free, slot.Enter(a, null, out owed));
             Assert.Null(owed);
-            slot.Hold(a, exclusion, Encode(a), null);
+            Hold(slot, a, exclusion, Encode(a), null);
             OwedSettlement settlement = Settlement(a);
             Assert.Same(exclusion, slot.Hand(a, settlement));
-            Assert.Equal(SlotClaim.InCall, slot.Enter(a, out owed));
+            Assert.Equal(SlotClaim.InCall, slot.Enter(a, null, out owed));
             Assert.Null(owed);
             Assert.Null(slot.HeldExclusion(a));
             slot.Owe(settlement);
-            Assert.Equal(SlotClaim.Settle, slot.Enter(a, out owed));
+            slot.EndCall(settlement.Job);
+            Assert.Equal(SlotClaim.Settle, slot.Enter(a, null, out owed));
             Assert.Same(settlement, owed);
-            Assert.Equal(SlotClaim.InCall, slot.Enter(a, out owed));
+            Assert.Equal(SlotClaim.InCall, slot.Enter(a, null, out owed));
             Assert.Null(owed);
-            slot.Unsettle(a);
-            Assert.Equal(SlotClaim.Settle, slot.Enter(a, out owed));
+            slot.EndCall(a);
+            Assert.Equal(SlotClaim.Settle, slot.Enter(a, null, out owed));
             Assert.False(slot.Reclaim(Job("exec-b", "job-1", 7), exclusion));
             Assert.True(slot.Reclaim(a, exclusion));
-            Assert.Equal(SlotClaim.InCall, slot.Enter(a, out owed));
+            Assert.Equal(SlotClaim.InCall, slot.Enter(a, null, out owed));
             Assert.Same(exclusion, slot.HeldExclusion(a));
-            slot.Leave(a);
-            Assert.Equal(SlotClaim.SameJob, slot.Enter(a, out owed));
+            slot.EndCall(a);
+            Assert.Equal(SlotClaim.SameJob, slot.Enter(a, null, out owed));
             Assert.Null(owed);
             slot.Retire();
-            Assert.Equal(SlotClaim.Retiring, slot.Enter(a, out owed));
+            Assert.Equal(SlotClaim.Retiring, slot.Enter(a, null, out owed));
         }
 
         // [Constraint] The split hand-off, driven in the bad order directly: a caller that looked while the slot held the
@@ -147,19 +151,22 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Claim_AfterTheJobWasHandedToCustody_IsInCallNotFree_UntilTheSettlementIsSettled()
         {
-            var slot = new EncodeJobSlot();
+            var slot = EncoderMemorySetup.Custody(AttemptParts.ScratchRoot);
             JobRef a = Job("exec-a", "job-1", 7);
             OwedSettlement owed;
-            Assert.Equal(SlotClaim.Free, slot.Enter(a, out owed));
-            slot.Hold(a, new ExclusionAnswer(ExclusionStatus.Held, "scope"), Encode(a), null);
+            Assert.Equal(SlotClaim.Free, slot.Enter(a, null, out owed));
+            Hold(slot, a, new ExclusionAnswer(ExclusionStatus.Held, "scope"), Encode(a), null);
             OwedSettlement settlement = Settlement(a);
             slot.Hand(a, settlement);
             Assert.Equal(SlotClaim.InCall, slot.Claim(a));
             slot.Owe(settlement);
+            slot.EndCall(settlement.Job);
             Assert.Equal(SlotClaim.InCall, slot.Claim(a));
             Assert.Equal(SlotClaim.Free, slot.Claim(Job("exec-b", "job-1", 7)));
             slot.Release(Job("exec-b", "job-1", 7));
+            slot.EndCall(Job("exec-b", "job-1", 7));
             slot.Settled(a);
+            slot.EndCall(a);
             Assert.Equal(SlotClaim.Free, slot.Claim(a));
         }
 
@@ -169,12 +176,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Enter_WhileAJobIsHandedBackAndForth_NeverFindsItUnclaimed()
         {
-            var slot = new EncodeJobSlot();
+            var slot = EncoderMemorySetup.Custody(AttemptParts.ScratchRoot);
             JobRef a = Job("exec-a", "job-1", 7);
             var exclusion = new ExclusionAnswer(ExclusionStatus.Held, "scope");
             OwedSettlement owed;
-            Assert.Equal(SlotClaim.Free, slot.Enter(a, out owed));
-            slot.Hold(a, exclusion, Encode(a), null);
+            Assert.Equal(SlotClaim.Free, slot.Enter(a, null, out owed));
+            Hold(slot, a, exclusion, Encode(a), null);
             OwedSettlement settlement = Settlement(a);
             int finished = 0;
             int unclaimed = 0;
@@ -187,7 +194,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                     OwedSettlement ignored;
                     Interlocked.Increment(ref asking);
                     while (Volatile.Read(ref finished) == 0)
-                        if (slot.Enter(a, out ignored) != SlotClaim.InCall) Interlocked.Increment(ref unclaimed);
+                        if (slot.Enter(a, null, out ignored) != SlotClaim.InCall) Interlocked.Increment(ref unclaimed);
                 });
                 askers[t].Start();
             }
@@ -207,6 +214,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new EncodeJob(null, job, default(ImmutableArray<JobWindow>), null, null, "locator-" + job.JobId);
         }
 
+        // Each direct State course explicitly models the caller's preparation and outer finally.
+        private static void Hold(EncodeJobSlot slot, JobRef job, ExclusionAnswer exclusion, EncodeJob encode, IEncodeSession session)
+        {
+            if (encode != null) Assert.True(slot.Prepare(job, encode));
+            slot.Hold(job, exclusion, encode, session);
+        }
+
         private static OwedSettlement Settlement(JobRef job)
         {
             return new OwedSettlement(Encode(job), SettlementPhase.Unverified, null, null, null);
@@ -215,7 +229,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private static SlotClaim Claim(EncodeJobSlot slot, JobRef job)
         {
             OwedSettlement owed;
-            return slot.Enter(job, out owed);
+            return slot.Enter(job, null, out owed);
         }
 
         private static JobRef Job(string executionId, string jobId, long revision)

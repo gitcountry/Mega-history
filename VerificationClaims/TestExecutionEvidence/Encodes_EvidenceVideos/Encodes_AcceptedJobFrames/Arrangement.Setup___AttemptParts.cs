@@ -28,21 +28,27 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         internal AttemptParts(TimeProvider clock, IEncoder encoder, string scratchRoot, VideoSpecification video = null)
+            : this(clock, encoder, scratchRoot, video, EncoderMemorySetup.Profile(), EncoderMemorySetup.History(), EncoderMemorySetup.Inventory()) { }
+
+        internal AttemptParts(TimeProvider clock, IEncoder encoder, string scratchRoot, VideoSpecification video,
+            EncoderMemoryProfile profile, ExecutionReadAdmissionLimits historyLimits, SourceReadAdmissionLimits inventoryLimits)
         {
+            Memory = new EncodeJobSlot(profile, historyLimits, inventoryLimits, scratchRoot);
             Clock = clock;
             Root = scratchRoot;
             Video = video ?? new VideoSpecification(320, 200, 4, 300000, 50000000, 64, 64000000, 4);
             var capture = new CaptureTerms(TimeSpan.FromMilliseconds(250), 640, 400, 55, 196608, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 1616, 50000000, 0, TimeSpan.FromSeconds(1), 64);
-            History = new ScriptedHistory(new PolicyTerms("1", ImmutableArray<EvidenceObligation>.Empty, capture, Video, new AdmissionTerms(50, 80, Scope, TimeSpan.Zero)));
-            Read = new ScriptedJobRead();
+            History = new ScriptedHistory(new PolicyTerms("1", ImmutableArray<EvidenceObligation>.Empty, capture, Video, new AdmissionTerms(50, 80, Scope, TimeSpan.Zero)), historyLimits);
+            Read = new ScriptedJobRead(inventoryLimits);
             Jobs = new ScriptedVideoJobs("exec-a");
             Encoder = encoder == null ? new ScriptedEncoder() : null;
             Machine = new ScriptedMachine();
             Admission = new ScriptedAdmission();
             Self = new ScriptedSelf();
-            Attempt = new EncodingAttempt(Admission, Jobs, Read, History, encoder ?? Encoder, Machine, Self, scratchRoot, clock, PageBudget, WorkBudget, InventoryPageBudget, InventoryWorkBudget);
+            Attempt = new EncodingAttempt(Admission, Jobs, Read, History, encoder ?? Encoder, Machine, Self, scratchRoot, clock, PageBudget, WorkBudget, InventoryPageBudget, InventoryWorkBudget, historyLimits, inventoryLimits, Memory);
         }
 
+        internal EncodeJobSlot Memory { get; }
         internal TimeProvider Clock { get; }
         internal string Root { get; }
         internal VideoSpecification Video { get; }
