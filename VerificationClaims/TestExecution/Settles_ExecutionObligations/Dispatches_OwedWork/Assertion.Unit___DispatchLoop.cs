@@ -825,6 +825,53 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         // [Constraint] runs the loop on its own thread and releases each wait it arms by advancing the clock past it,
         //   unless the observer answers false (then the wait stays armed); independently cancels and joins on failure.
+        [Fact]
+        public void UnsealedHandoffPrecedesEveryPublicationRead_AndCleanupAloneNeverMarksProductBusy()
+        {
+            var unsealed = new DispatchLoopUnitTest();
+            unsealed._state["exec-a"] = "owed";
+            bool unsealedBackoff = false;
+            DispatchSummary first = unsealed.Drive(Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null),
+                CancellationToken.None, due =>
+                {
+                    Assert.Empty(unsealed._publication.Requests);
+                    if (due == TimeSpan.FromSeconds(5))
+                    {
+                        unsealedBackoff = true;
+                        unsealed._state["exec-a"] = "absent";
+                    }
+                    return true;
+                });
+            Assert.True(unsealedBackoff);
+            Assert.Equal(DispatchExit.Idle, first.Exit);
+            Assert.Equal(new[] { "exec-a" }, unsealed.Reconciled());
+            Assert.Equal(new[] { TimeSpan.FromSeconds(5), Idle }, unsealed._clock.Waits.ToArray());
+            Assert.Empty(unsealed._publication.Requests);
+
+            var auxiliary = new DispatchLoopUnitTest();
+            auxiliary._state["exec-a"] = "cleanup";
+            var census = new CensusTally();
+            var loop = new DispatchLoop(auxiliary._recovery, auxiliary._catalog, auxiliary._inventory,
+                auxiliary._publication, auxiliary._exclusion, new DispatchRun(), census, auxiliary._clock,
+                auxiliary._inventoryPages, auxiliary._inventoryWork, auxiliary._publicationWork, 2);
+            bool cleanupIdle = false;
+            DispatchSummary second = auxiliary.Drive(loop,
+                Request(TimeSpan.FromSeconds(45), TimeSpan.FromSeconds(1), null), CancellationToken.None, due =>
+                {
+                    Assert.False(census.ProductOwed);
+                    Assert.Equal(Idle, due);
+                    cleanupIdle = true;
+                    return true;
+                });
+            Assert.True(cleanupIdle);
+            Assert.Equal(DispatchExit.Idle, second.Exit);
+            Assert.Equal(new[] { "exec-a" }, auxiliary.Reconciled());
+            Assert.Equal(new[] { Idle }, auxiliary._clock.Waits.ToArray());
+            Assert.False(census.ProductOwed);
+            Assert.Equal(0, second.LastSweepPending);
+            Assert.Equal("cleanup", auxiliary._state["exec-a"]);
+        }
+
         private DispatchSummary Drive(RunDispatchRequest request, CancellationToken token, Func<TimeSpan, bool> onWait) { return Drive(Loop(), request, token, onWait); }
 
         private DispatchSummary Drive(DispatchLoop loop, RunDispatchRequest request, CancellationToken token, Func<TimeSpan, bool> onWait)
