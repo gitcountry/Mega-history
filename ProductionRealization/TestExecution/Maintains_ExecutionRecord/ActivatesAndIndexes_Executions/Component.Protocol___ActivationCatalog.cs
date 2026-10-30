@@ -32,9 +32,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private readonly IChangingPause _pause;
         private readonly ExecutionReadPageBudget _pageBudget;
         private readonly ExecutionReadWorkBudget _workBudget;
+        private readonly CatalogReadAdmission _catalogReads;
 
-        internal ActivationCatalog(StorageRoot root, IActivationCommit commit, IExecutionRead history, ICatalogStore catalog, IChangingPause pause, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget)
+        internal ActivationCatalog(StorageRoot root, IActivationCommit commit, IExecutionRead history, ICatalogStore catalog, IChangingPause pause, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget, ExecutionReadAdmissionLimits catalogReadLimits)
         {
+            if (catalogReadLimits == null || catalogReadLimits.MaxScans <= 0) throw new ArgumentException("catalog read count must be positive");
             _root = root;
             _commit = commit;
             _history = history;
@@ -43,6 +45,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             _pause = pause;
             _pageBudget = pageBudget;
             _workBudget = workBudget;
+            _catalogReads = new CatalogReadAdmission(catalogReadLimits.MaxScans);
         }
 
         public ActivateResult Activate(ActivateRequest request, CancellationToken cancellation)
@@ -139,10 +142,16 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             CutEnd before = End(request.Cut, cancellation);
             if (before != CutEnd.None)
                 return new EnumerateResult(before == CutEnd.Expired ? EnumerateStatus.Expired : EnumerateStatus.Cancelled, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
-            CatalogRead read = _catalog.Read(request.Root, request.Continuation == null ? null : request.Continuation.AfterKey, request.MaxItems, request.MaxBytes, request.Cut, cancellation);
-            if (read.Status == CatalogListingStatus.Unavailable && cancellation.IsCancellationRequested)
-                return new EnumerateResult(EnumerateStatus.Cancelled, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
-            return CatalogPaging.Page(request, read);
+            if (!_catalogReads.TryEnter())
+                return new EnumerateResult(EnumerateStatus.Unavailable, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
+            try
+            {
+                CatalogRead read = _catalog.Read(request.Root, request.Continuation == null ? null : request.Continuation.AfterKey, request.MaxItems, request.MaxBytes, request.Cut, cancellation);
+                if (read.Status == CatalogListingStatus.Unavailable && cancellation.IsCancellationRequested)
+                    return new EnumerateResult(EnumerateStatus.Cancelled, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
+                return CatalogPaging.Page(request, read);
+            }
+            finally { _catalogReads.Exit(); }
         }
 
         // [Constraint] an activation read uses Summary only. A scan neither permits a freeze nor certifies absence;

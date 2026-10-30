@@ -68,7 +68,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             using (var file = new FileStream(damaged, FileMode.Open, FileAccess.Write)) file.SetLength(CatalogEntryFormat.MaxEntryBytes + 1L);
             var history = new ScriptedHistory(new List<string>());
             var catalog = new ActivationCatalog(_root.Root, history, history, store, new ScriptedPause(), _clock,
-                new ExecutionReadPageBudget(1, 64 * 1024), new ExecutionReadWorkBudget(1024 * 1024, 64));
+                new ExecutionReadPageBudget(1, 64 * 1024), new ExecutionReadWorkBudget(1024 * 1024, 64), ActivationSpecimen.CatalogReadLimits(1));
             CatalogContinuation next = null;
             var items = new List<string>();
             var faults = new List<string>();
