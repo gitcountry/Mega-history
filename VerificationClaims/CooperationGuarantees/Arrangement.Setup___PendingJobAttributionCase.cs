@@ -34,6 +34,13 @@ namespace Mega.Tests.CooperationGuarantees
     //   C deadline supplies the terminal and retires capture. No browser action, shipping process or corpus is reused.
     internal sealed class PendingJobAttributionCase
     {
+        // [Constraint] Proposed finite TEST read/encoder profile, shared by this case's actual reconstructions.
+        //   These logical allowances and the opaque native assumption are not shipping or physical adequacy.
+        private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
+            1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
+        private readonly SourceReadAdmissionLimits _inventoryReadLimits = new SourceReadAdmissionLimits(4,
+            16L * 1024 * 1024, 64L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
+        private readonly EncoderMemoryProfile _encoderMemory = new EncoderMemoryProfile(256L * 1024 * 1024, 32L * 1024 * 1024);
         private const int Width = 320, Height = 240;
         private readonly bool _failAfterDurableWitness = false;
         private readonly object _journalGate = new object();
@@ -152,13 +159,18 @@ namespace Mega.Tests.CooperationGuarantees
             _participants.Add(p);
             TimeProvider time = TimeProvider.System;
             p.Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Storage, time));
-            p.Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, time), p.Writer.WriteTail);
+            p.Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, time, _historyReadLimits,
+                8, 2, 2L * 1024 * 1024, 4L * 1024 * 1024, 4L * 1024 * 1024,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 64), 8), p.Writer.WriteTail);
             p.Host = HostMachineBox.Create(new HostMachineOptions(time, HostMachineBox.CreateClockContextSource().Acquire()));
             p.Owned = OwnedProcessesBox.Create(new OwnedProcessesOptions(time, null));
             p.Qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(_scratch, time));
-            p.Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, time), p.Record.Read, p.Writer.WriteTail, p.Qualifier.Qualification);
+            p.Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, time, _inventoryReadLimits), p.Record.Read, p.Writer.WriteTail, p.Qualifier.Qualification);
             p.Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, time), p.Inventory.Read, p.Writer.WriteTail);
-            p.Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(_scratch, _videoExclusion, time), p.Inventory.Jobs, p.Inventory.Read, p.Record.Read, p.Host, p.Owned.Read);
+            p.Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(_scratch, _videoExclusion, time,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 64),
+                new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024),
+                _historyReadLimits, _inventoryReadLimits, _encoderMemory), p.Inventory.Jobs, p.Inventory.Read, p.Record.Read, p.Host, p.Owned.Read);
             var captureOptions = new BrowserFramesAndResourceSamplesOptions(_temporary, time);
             p.Obligations = ExecutionObligationsBox.Create(new ExecutionObligationsOptions(new WorkerLaunchTerms(TimeSpan.FromSeconds(5)), _dispatchExclusion, time), p.Record, p.Writer, p.Inventory, p.Video.Processing, p.Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(captureOptions, p.Writer.WriteTail), p.Owned.Control, p.Owned.Independent, p.Host);
             if (live)
@@ -394,7 +406,7 @@ namespace Mega.Tests.CooperationGuarantees
         {
             lock (_journalGate) if (_replyDecisionTaken) { Stamp("job.retry-forwarded; no repeated fault or reply loss"); return false; }
             if (answer == null || (answer.Status != AcceptStatus.Accepted && answer.Status != AcceptStatus.Existing) || answer.Job == null) { Note("job.actual-nonaccept " + (answer == null ? "null" : answer.Status.ToString())); return false; }
-            EvidenceInventoryOffer fresh = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, TimeProvider.System), _live.Record.Read, _live.Writer.WriteTail, _live.Qualifier.Qualification);
+            EvidenceInventoryOffer fresh = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, TimeProvider.System, _inventoryReadLimits), _live.Record.Read, _live.Writer.WriteTail, _live.Qualifier.Qualification);
             EvidenceAnswer observed = fresh.Read.ReadEvidence(new ReadEvidenceRequest(request.Grant.Binding, new EvidenceExpectation(0, ImmutableArray.Create(answer.Job), ImmutableArray<EvidenceReference>.Empty), request.Cut), CancellationToken.None);
             if (observed == null || observed.Status != EvidenceReadStatus.Found || observed.Snapshot == null || observed.Snapshot.Jobs.Length != 1 || Meaning(request) != Meaning(observed.Snapshot.Jobs[0]) || Reference(answer.Job) != Reference(observed.Snapshot.Jobs[0].Job))
             {
