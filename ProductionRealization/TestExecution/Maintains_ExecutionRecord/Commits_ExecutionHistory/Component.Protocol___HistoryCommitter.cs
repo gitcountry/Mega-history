@@ -127,10 +127,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             finally { Leave(binding); }
         }
 
-        //◆ FreshIssued only for a committed issuance of this attempt; an existing result is ExistingResult,
-        //◆  an issuance committed earlier (or an uncertainty) is UncertainIssued, never a second permission. The
-        //◆  read-back of this process's own unestablished issuance of exactly this attempt, still without result or
-        //◆  uncertainty, answers FreshIssued: no FreshIssued was answered for it before.
+        //◆ FreshIssued only for a committed issuance of this attempt. On the rule's NoChange, an existing result is
+        //◆  ExistingResult and an issuance committed earlier (or an uncertainty) is UncertainIssued, never a second
+        //◆  permission. The read-back of this process's own unestablished issuance of exactly this attempt, still
+        //◆  without result or uncertainty, answers FreshIssued: no FreshIssued was answered for it before.
         public IssueResult AuthorizeEffect(IssueRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Command == null) return new IssueResult(IssueStatus.Refused, null, null, RefusalExplanation.Invalid);
@@ -176,10 +176,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             finally { Leave(binding); }
         }
 
-        //◆ the command change and its ending are one revision: Complete keeps the existing continuation and
-        //◆  soft-failure count, and the committed fact takes both from IOutcomeRules.OnResult (applied, not decided
-        //◆  here); an appended fact or elected terminal from that decision commits with it. A Refused ending writes
-        //◆  nothing.
+        //◆ the command change and its ending are one revision: the committed fact takes its continuation and
+        //◆  soft-failure count from IOutcomeRules.OnResult (applied, not decided here); an appended fact or elected
+        //◆  terminal from that decision commits with it. A Refused ending writes nothing.
         public ResultAnswer RecordCommandResult(ResultRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Command == null || request.Result == null) return new ResultAnswer(ResultStatus.Refused, null, RefusalExplanation.Invalid);

@@ -17,6 +17,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         //◆  the end of its listings without a fault; an invocation activated meanwhile may be absent, and no count is
         //◆  evidence. Every committed activation is indexed before its freeze; an entry with no frozen activation is
         //◆  listed too, its absent history unresolved.
+        //◆  A catalog definitely observed absent (IndexAbsent: the root observed to be a directory, the catalog folder
+        //◆  reported missing) pages as an empty Page with no continuation; a first page so answered is a complete empty
+        //◆  traversal of that catalog. It does not prove that no history or artifact exists, that evidence is complete
+        //◆  or that no work is owed. A permission fault, an unreachable root or a damaged listing is never this case.
+        //◆  Manual removal is external (REQ-PERSIST-005): this answer infers neither a fresh root nor a deletion event.
+        //◇ Identified defect, its body repair owed: a root that is a dangling directory link reads as this case,
+        //◇  because the store reads the link's own attributes and only producing modes refuse a reparse root; a catalog
+        //◇  folder that is one does too, because the store reads no attribute of it, only the listing's missing report.
         EnumerateResult EnumerateExecutions(EnumerateRequest request, CancellationToken cancellation);
     }
 }
