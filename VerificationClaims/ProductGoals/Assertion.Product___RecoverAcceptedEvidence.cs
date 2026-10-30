@@ -1,10 +1,13 @@
-// ◆ Product cases for RecoverAcceptedEvidence: the named runtime killed before encoding and completed by exact
-//   recovery, the shipping shared-worker start, and the recovery kick's native worker launch, all through the EXE.
+//◆ Product cases for RecoverAcceptedEvidence: the named runtime killed before encoding and completed by exact
+//◆  recovery, the shipping shared-worker start, and the recovery kick's native worker launch, all through the EXE.
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
@@ -13,35 +16,35 @@ namespace Mega.Tests.ProductGoals
     {
         private const string WorkerMode = "--mega-shared-worker";
         private const int RefusalBoundMs = 30000;
-        // [Constraint] An absent kicked binding selects the 60000-ms operational linger, so a healthy worker runs at
-        //   least that long before its final census and exit.
+        //◇ An absent kicked binding selects the 60000-ms operational linger, so a healthy worker runs at
+        //◇  least that long before its final census and exit.
         private const int WorkerBoundMs = 240000;
 
-        // [Constraint] The recovery watch's bound: the worker reconciles, encodes, seals and publishes one short job.
+        //◇ The recovery watch's bound: the worker reconciles, encodes, seals and publishes one short job.
         private const int RecoveryBoundMs = 300000;
         private const int ReadBoundMs = 180000;
 
-        // [Constraint] C14 over the shipping path: the stock FitSharp runner drives the pinned fixture, whose private
-        //   host (the named runtime) runs an owned Chrome session under evidence terms that request FailureVideo for
-        //   the failure classes. One verification fails, so the host accepts its failure window as retained-video work.
-        //   The case then kills that exact host (its pid and creation time, observed in the Job) before any encode, and
-        //   the host's owned Job ends its Chrome with it.
-        // [Constraint] Validated pre-encoding boundary: after the kill and before recovery, the shipping rows read is
-        //   not final and holds exactly one job, of the failed verification's ContinuedFailure trigger, Pending with
-        //   no output. The work was accepted and nothing encoded it.
-        // [Constraint] Replacement runtime: the operator's exact recovery (the shipping EXE in recovery mode under the
-        //   recovery-watch Job root) kicks the shared worker, which reconciles as the later writer, encodes the job,
-        //   seals and publishes.
-        // [Constraint] Oracle:
-        //   - the final wait reads Published. That needs the bound handoff, and the later writer binds it only after
-        //     it recorded its recovered Cleanup Observed (an Unknown one stops its attempt owed). So the participants
-        //     that ended with the killed host were established absent, never left Unknown;
-        //   - the sealed rows hold that job Completed with a verified output and exactly the three authored commands;
-        //   - the spine carries a terminal;
-        //   - the recovery Job ran the worker to exit 0 and never a Chrome process: recovery replays no browser
-        //     effect;
-        //   - a repeated exact recovery is admitted, its worker exits 0 without a Chrome process, and the sealed
-        //     rows and final overview read back byte for byte unchanged: nothing is replayed or appended.
+        //◆ Over the shipping path: the stock FitSharp runner drives the pinned fixture, whose private
+        //◆  host (the named runtime) runs an owned Chrome session under evidence terms that request FailureVideo for
+        //◆  the failure classes. One verification fails, so the host accepts its failure window as retained-video work.
+        //◆  The case then kills that exact host (its pid and creation time, observed in the Job) before any encode, and
+        //◆  the host's owned Job ends its Chrome with it.
+        //◆ Validated pre-encoding boundary: after the kill and before recovery, the shipping rows read is
+        //◆  not final and holds exactly one job, of the failed verification's ContinuedFailure trigger, Pending with
+        //◆  no output. The work was accepted and nothing encoded it.
+        //◆ Replacement runtime: the operator's exact recovery (the shipping EXE in recovery mode under the
+        //◆  recovery-watch Job root) kicks the shared worker, which reconciles as the later writer, encodes the job,
+        //◆  seals and publishes.
+        //◆ Oracle:
+        //◆  - the final wait reads Published. That needs the bound handoff, and the later writer binds it only after
+        //◆    it recorded its recovered Cleanup Observed (an Unknown one stops its attempt owed). So the participants
+        //◆    that ended with the killed host were established absent, never left Unknown;
+        //◆  - the sealed rows hold that job Completed with a verified output and exactly the three authored commands;
+        //◆  - the spine carries a terminal;
+        //◆  - the recovery Job ran the worker to exit 0 and never a Chrome process: recovery replays no browser
+        //◆    effect;
+        //◆  - a repeated exact recovery is admitted, its worker exits 0 without a Chrome process, and the sealed
+        //◆    rows and final overview read back byte for byte unchanged: nothing is replayed or appended.
         [Fact]
         public void RecoverAcceptedEvidence_CompletesInReplacementRuntime_WhenNamedRuntimeKilledBeforeEncoding()
         {
@@ -80,9 +83,10 @@ namespace Mega.Tests.ProductGoals
             string[] pending = before.Output.Split(new[] { "\r\n" }, StringSplitOptions.None).Where(l => l.StartsWith("job ", StringComparison.Ordinal)).ToArray();
             AssertCompleted(before);
             Assert.True(before.Output.Contains("final: false") && pending.Length == 1 && pending[0].EndsWith(" ContinuedFailure Pending output none", StringComparison.Ordinal), before.Describe());
+            TimelineLifecycle association = HostProcess(before.Output, execution.ExecutionId, host.Pid, host.CreatedTicks, "ProcessIdentityObserved");
 
-            // [Constraint] The recovery and every later read run under one publication root short enough for the
-            //   publication owner's staging paths. The live host published nothing; its root stays the case's own.
+            //◇ The recovery and every later read run under one publication root short enough for the
+            //◇  publication owner's staging paths. The live host published nothing; its root stays the case's own.
             string publication = live.NewRetainedPublicationRoot();
             Dictionary<string, string> recovering = live.CompleteEnvironment();
             recovering["MEGA_PUBLICATION_ROOT"] = publication;
@@ -104,6 +108,11 @@ namespace Mega.Tests.ProductGoals
                 AssertCompleted(rows);
                 string[] lines = rows.Output.Split(new[] { "\r\n" }, StringSplitOptions.None);
                 Assert.Equal(3, lines.Count(l => l.StartsWith("timeline command ", StringComparison.Ordinal)));
+                //◆ All original owners have drained: this is the unpinned nonpresence lane, no exit claim.
+                TimelineLifecycle absent = HostProcess(rows.Output, execution.ExecutionId, host.Pid, host.CreatedTicks, "ProcessNotPresent");
+                Assert.Equal("false", absent.Fact["source"].TimeFields[1]);
+                Assert.Equal("Unavailable", absent.Fact["source"].TimeFields[4]);
+                Assert.Equal(association.Line, TimelineText.Lifecycles(rows.Output).Single(f => f.Identity == association.Identity).Line);
                 Assert.Contains(lines, l => l.StartsWith("job ", StringComparison.Ordinal) && l.Contains(" Completed output ") && !l.EndsWith(" output none", StringComparison.Ordinal));
                 CommandRun overview = reads.Run(recovering, ReadBoundMs, "--mega-review", "overview", "--execution", execution.ExecutionId, execution.ActivationId);
                 AssertCompleted(overview);
@@ -126,9 +135,38 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        // [Constraint] Cumulative Job creation accounting includes even children which ended before the watch's first
-        //   listing. Every creation must be accounted by the watch, the started root, or a fully identified member.
-        //   Unknown/missed members cannot substantiate a no-browser-replay claim; command output never replaces exit.
+        private static TimelineLifecycle HostProcess(string rows, string execution, int pid, long birth, string observation)
+        {
+            TimelineLifecycle[] facts = TimelineText.Lifecycles(rows).ToArray();
+            Assert.DoesNotContain(facts, f => f.Kind == "Participant" && !f.Fact["participant"].IsNone &&
+                f.Fact["participant"]["pid"].Value == pid.ToString(CultureInfo.InvariantCulture) &&
+                long.Parse(f.Fact["participant"]["start-ticks"].Value, CultureInfo.InvariantCulture) -
+                long.Parse(f.Fact["participant"]["start-offset-ticks"].Value, CultureInfo.InvariantCulture) == birth);
+            TimelineLifecycle found = Assert.Single(facts.Where(f => f.Kind == "BoundaryObservation" &&
+                f.Fact["boundary"].Value == "RuntimeHost" && f.Fact["observation"].Value == observation &&
+                !f.Fact["participant"].IsNone && f.Fact["participant"]["pid"].Value == pid.ToString(CultureInfo.InvariantCulture)));
+            TimelineNode process = found.Fact["participant"];
+            Assert.Equal(birth, long.Parse(process["start-ticks"].Value, CultureInfo.InvariantCulture) - long.Parse(process["start-offset-ticks"].Value, CultureInfo.InvariantCulture));
+            Assert.Equal("RuntimeHost", process["role"].Value);
+            Assert.Equal("None", found.Fact["effect"].Value);
+            Assert.Equal("None", found.Fact["delivery"].Value);
+            Assert.Equal("None", found.Fact["closure-scope"].Value);
+            Assert.True(found.Fact["participant-id"].IsNone && found.Fact["command"].IsNone && found.Fact["authority-end"].IsNone);
+            Assert.Equal(ValueDigest.Of(ImmutableArray.Create(execution.ToLowerInvariant(), "process-observation", "RuntimeHost",
+                pid.ToString(CultureInfo.InvariantCulture), birth.ToString(CultureInfo.InvariantCulture), observation)), found.Identity);
+            Assert.Equal(9, found.Fact["observed"].TimeFields.Length);
+            Assert.Equal(9, found.Fact["source"].TimeFields.Length);
+            if (observation != "ProcessIdentityObserved")
+            {
+                Assert.Equal(found.Fact["observed"].TimeFields[0], found.Fact["source"].TimeFields[0]);
+                Assert.Equal(found.Fact["observed"].TimeFields[3], found.Fact["source"].TimeFields[3]);
+            }
+            return found;
+        }
+
+        //◆ Cumulative Job creation accounting includes even children which ended before the watch's first
+        //◆  listing. Every creation must be accounted by the watch, the started root, or a fully identified member.
+        //◆  Unknown/missed members cannot substantiate a no-browser-replay claim; command output never replaces exit.
         private static bool CompleteProcessObservation(WatchedRecovery run)
         {
             return run.Launch.NormalCompletion && !run.Launch.MembershipChanged &&
@@ -142,10 +180,10 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Launch.NormalCompletion && !run.Launch.MembershipChanged && run.Launch.ExitCode == 0, run.Describe());
         }
 
-        // [Constraint] The inner ordinary command must end before its parent ends, hence before RecoveryWatch begins
-        //   listing. The generic Job still counts it. This actual missed-child challenge makes incomplete process
-        //   observation explicit, while the old absence-of-Chrome-in-observed-arguments condition remains true.
-        //   Both command images are explicit; the child's echo establishes its body ran without relying on PATH.
+        //◆ The inner ordinary command must end before its parent ends, hence before RecoveryWatch begins
+        //◆  listing. The generic Job still counts it. This actual missed-child challenge makes incomplete process
+        //◆  observation explicit, while the old absence-of-Chrome-in-observed-arguments condition remains true.
+        //◆  Both command images are explicit; the child's echo establishes its body ran without relying on PATH.
         [Fact]
         public void RecoveryWatch_MissedShortLivedChildCannotProveNoReplay_EvenWhenObservedArgumentsNameNoBrowser()
         {
@@ -163,11 +201,11 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        // [Constraint] shared-worker startup over the actual executable with a literal vector whose root holds a space.
-        //   The vector crosses this Setup's standard argument quoting, not the kick's formatter or the process owner's
-        //   native quoting (carried by RecoverAcceptedEvidenceLaunchObligationsProductTest). The layout/refusal rule is
-        //   WorkerLaunchTerms'. RunDispatchRequest.Kicked is observed through its effects: the configured root's
-        //   dispatch exclusion child appears and the absent kicked binding selects the disclosed operational linger.
+        //◆ shared-worker startup over the actual executable with a literal vector whose root holds a space.
+        //◆  The vector crosses this Setup's standard argument quoting, not the kick's formatter or the process owner's
+        //◆  native quoting (carried by RecoverAcceptedEvidenceLaunchObligationsProductTest). The layout/refusal rule is
+        //◆  WorkerLaunchTerms'. RunDispatchRequest.Kicked is observed through its effects: the configured root's
+        //◆  dispatch exclusion child appears and the absent kicked binding selects the disclosed operational linger.
         [Fact]
         public void RecoverAcceptedEvidence_StartsTheSharedWorker_ForTheExactKickedVector()
         {
@@ -195,16 +233,15 @@ namespace Mega.Tests.ProductGoals
                 AssertRefused(command, environment, "root differs", WorkerMode, root.ToUpperInvariant() == root ? root.ToLowerInvariant() : root.ToUpperInvariant(), "execution-1", "activation-1");
                 AssertRefused(command, environment, "root differs", WorkerMode, root + "\\", "execution-1", "activation-1");
                 AssertRefused(command, environment, "root differs", WorkerMode, Path.Combine(command.Root, "other"), "execution-1", "activation-1");
-                // [Constraint] No fallback dispatch ran: the healthy worker's dispatch exclusion child is absent.
+                //◆ No fallback dispatch ran: the healthy worker's dispatch exclusion child is absent.
                 Assert.False(Directory.Exists(Path.Combine(command.DataRoot, ".dispatch-exclusion")));
             });
         }
 
-        // [Constraint] Observable at the shipping boundary: a missing or non-positive-finite budget refuses startup and
-        //   a configured one starts the worker. That the configured value reaches every reconciliation attempt
-        //   unchanged
-        //   has no shipping observable; it is the dispatch owner's (WorkDispatchBoxTest's two-budget case and
-        //   DispatchLoop's unit case), over the Entry's unchanged forwarding into RunDispatchRequest.
+        //◆ Observable at the shipping boundary: a missing or non-positive-finite budget refuses startup and
+        //◆  a configured one starts the worker. That the configured value reaches every reconciliation attempt
+        //◆  unchanged has no shipping observable; it is the dispatch owner's (WorkDispatchBoxTest's two-budget case
+        //◆  and DispatchLoop's unit case), over the Entry's unchanged forwarding into RunDispatchRequest.
         [Fact]
         public void RecoverAcceptedEvidence_TakesTheReconciliationBudget_FromTheWorkersTypedConfiguration()
         {
@@ -246,29 +283,29 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] The shipping obligation of the kick's worker launch, over the actual executable in recovery mode; a
-    //   direct Setup-launched worker does not prove it.
+    //◆ The shipping obligation of the kick's worker launch, over the actual executable in recovery mode; a
+    //◆  direct Setup-launched worker does not prove it.
     public sealed class RecoverAcceptedEvidenceLaunchObligationsProductTest
     {
         private const string RecoverMode = "--mega-recover";
         private const string WorkerMode = "--mega-shared-worker";
-        // [Constraint] An absent kicked record selects the 60000-ms operational linger, so the kicked worker runs at
-        //   least that long before its final census and exit.
+        //◇ An absent kicked record selects the 60000-ms operational linger, so the kicked worker runs at
+        //◇  least that long before its final census and exit.
         private const int WatchBoundMs = 200000;
 
-        // [Constraint] Shipping and I1 intent over the actual executable and the process owner's native quoting,
-        //   with literal expected vectors, never ones generated by the kick's formatter; the SO kick's substitute Fact
-        //   is not this proof. The layout and refusal rule are WorkerLaunchTerms'.
-        // [Constraint] The literal vector [--mega-shared-worker, <case root>\mega data\root, execution-1,
-        //   activation-1] (a root with a space) is the expectation. Recovery runs as a child of the recovery-watch Job
-        //   root, so the worker its kick launches is a member of the same owned Job and is observed to its end, never
-        //   ended by the case. Observed: recovery's admitted kick and its launched, created attempt; exactly one worker
-        //   started by recovery from the configured image, whose raw command line splits to exactly that vector; its
-        //   exit 0 (a refused vector exits 2) after the absent binding's operational linger; the dispatch exclusion
-        //   child; and the kicked-first reconciliation's acquisition of execution-1, whose directory segment under the
-        //   data root (ExecutionBinding's rule) is the only execution folder there: an absent record is never
-        //   census-selected, so only the kicked binding reaches the authority.
-        //   The activation id has no durable effect for an absent record; its arrival is observed in the vector only.
+        //◆ Shipping and I1 intent over the actual executable and the process owner's native quoting,
+        //◆  with literal expected vectors, never ones generated by the kick's formatter; the SO kick's substitute Fact
+        //◆  is not this proof. The layout and refusal rule are WorkerLaunchTerms'.
+        //◆ The literal vector [--mega-shared-worker, <case root>\mega data\root, execution-1,
+        //◆  activation-1] (a root with a space) is the expectation. Recovery runs as a child of the recovery-watch Job
+        //◆  root, so the worker its kick launches is a member of the same owned Job and is observed to its end, never
+        //◆  ended by the case. Observed: recovery's admitted kick and its launched, created attempt; exactly one worker
+        //◆  started by recovery from the configured image, whose raw command line splits to exactly that vector; its
+        //◆  exit 0 (a refused vector exits 2) after the absent binding's operational linger; the dispatch exclusion
+        //◆  child; and the kicked-first reconciliation's acquisition of execution-1, whose directory segment under the
+        //◆  data root (ExecutionBinding's rule) is the only execution folder there: an absent record is never
+        //◆  census-selected, so only the kicked binding reaches the authority.
+        //◆  The activation id has no durable effect for an absent record; its arrival is observed in the vector only.
         [Fact]
         public void RecoverAcceptedEvidence_RoundTripsTheLiteralKickedVector_ThroughTheNativeKickWorkerLaunch()
         {

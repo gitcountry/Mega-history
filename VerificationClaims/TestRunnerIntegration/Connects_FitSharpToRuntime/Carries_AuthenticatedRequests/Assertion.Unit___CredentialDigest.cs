@@ -1,4 +1,4 @@
-// ◆ CredentialDigest unit claims against literal vectors computed outside Mega.
+//◆ CredentialDigest unit claims against literal vectors computed outside Mega.
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
 using Xunit;
 

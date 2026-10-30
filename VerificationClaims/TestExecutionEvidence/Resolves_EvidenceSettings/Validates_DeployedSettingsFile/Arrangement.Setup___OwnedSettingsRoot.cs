@@ -1,5 +1,5 @@
-// ◆ Owns one unique settings directory beneath this test assembly's isolated build output and removes it on
-//   disposal, reporting a refused deletion instead of leaving it behind.
+//◆ Owns one unique settings directory beneath this test assembly's isolated build output and removes it on
+//◆  disposal, reporting a refused deletion instead of leaving it behind.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -8,9 +8,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
-    // [Constraint] Anything left under the isolated output also fails the acceptance run, which hashes every file
-    //   under out-x\bin before and after; this setup reports it first, against the case that owned the root. Each
-    //   case owns its own root, so parallel cases never share a file.
+    //◆ Each case owns its own root, so parallel cases never share a file.
+    //◇ Anything left under the isolated output also fails the acceptance run, which hashes every file
+    //◇  under out-x\bin before and after; this setup reports it first, against the case that owned the root.
     internal sealed class OwnedSettingsRoot : IDisposable
     {
         private const string Prefix = "settings-";
@@ -37,13 +37,13 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             return file;
         }
 
-        // [Constraint] A successful exclusive open establishes that no earlier file handle remains.
+        //◆ A successful exclusive open establishes that no earlier file handle remains.
         internal void RequireExclusiveOpen(string file)
         {
             using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
         }
 
-        // [Constraint] a sparse file whose declared length is `length` with no allocated data.
+        //◆ a sparse file whose declared length is `length` with no allocated data.
         internal string WriteSparse(string name, long length)
         {
             string file = File(name);
@@ -56,8 +56,8 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             return file;
         }
 
-        // [Workaround] Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //   moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
+        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
         public void Dispose()
         {
             if (_disposed) return;

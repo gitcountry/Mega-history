@@ -1,5 +1,5 @@
-// ◆ Owns one unique temporary-frame root beneath this test assembly's isolated build output and removes it on
-//   disposal, reporting a refused removal instead of leaving it behind.
+//◆ Owns one unique temporary-frame root beneath this test assembly's isolated build output and removes it on
+//◆  disposal, reporting a refused removal instead of leaving it behind.
 using System;
 using System.IO;
 using System.Linq;
@@ -7,8 +7,8 @@ using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Anything left in an owned root also fails the acceptance run, which hashes every file under its
-    //   out-x\bin before and after; Snapshot lists every path beneath the root so a case can prove what changed.
+    //◆ Anything left in an owned root also fails the acceptance run, which hashes every file under its
+    //◆  out-x\bin before and after; Snapshot lists every path beneath the root so a case can prove what changed.
     internal sealed class OwnedFrameRoot : IDisposable
     {
         private const string Prefix = "frames-";
@@ -30,8 +30,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Directory.GetFileSystemEntries(Path, "*", SearchOption.AllDirectories).Select(p => p.Substring(Path.Length)).OrderBy(p => p, StringComparer.Ordinal).ToArray();
         }
 
-        // [Workaround] Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //   moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
+        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
         public void Dispose()
         {
             if (_disposed) return;

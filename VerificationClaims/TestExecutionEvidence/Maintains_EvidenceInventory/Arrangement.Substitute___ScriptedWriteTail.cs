@@ -1,14 +1,15 @@
-// ◆ Scripted native-work admission for the box cases: admits exactly the current grant, counts tails held, and can
-//   move the controlled clock when a chosen tail is given back.
+//◆ Scripted native-work admission for the box cases: admits exactly the current grant, counts tails held, and can
+//◆  move the controlled clock when a chosen tail is given back.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] not the real authority (that join is the M2 Pair): a grant equal to Current in every field is
-    //   admitted, anything else is Stale, and Closed is answered while Closed is set. Giving back a tail happens after
-    //   the store operation's native work returned, so AfterGiveBack moves logical time exactly after that step.
+    //◆ not the real authority (that join is Assertion.Pair___Qualifies_EvidenceBytes): a grant equal to Current in
+    //◆  every field is admitted, anything else is Stale, and Closed is answered while Closed is set. Giving back a
+    //◆  tail happens after the store operation's native work returned, so AfterGiveBack moves logical time exactly
+    //◆  after that step.
     internal sealed class ScriptedWriteTail : IExecutionWriteTail
     {
         private int _begun;
@@ -19,7 +20,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal bool Closed { get; set; }
         internal int Begun { get { return Volatile.Read(ref _begun); } }
         internal int Held { get { return Volatile.Read(ref _held); } }
-        // [Constraint] called with the 1-based count of tails given back so far, after each give-back.
+        //◆ called with the 1-based count of tails given back so far, after each give-back.
         internal Action<int> AfterGiveBack { get; set; }
 
         public BeginTailStatus BeginTail(BeginTailRequest request, out IWriteTail tail)

@@ -1,4 +1,4 @@
-// ◆ A scripted evidence-settings read (IPolicyResolutionRead): one answer per call as the case queues it.
+//◆ A scripted evidence-settings read (IPolicyResolutionRead): one answer per call as the case queues it.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
@@ -6,7 +6,7 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] queued answers first, then NoConfiguredCoverage with no digest or terms; Hold parks the call.
+    //◆ queued answers first, then NoConfiguredCoverage with no digest or terms; Hold parks the call.
     internal sealed class ScriptedPolicy : IPolicyResolutionRead
     {
         private readonly object _gate = new object();

@@ -1,5 +1,5 @@
-// ◆ The settings-file port for protocol cases: answers one scripted snapshot, then runs a stimulus after the read
-//   returned; records the cut and token it was given.
+//◆ The settings-file port for protocol cases: answers one scripted snapshot, then runs a stimulus after the read
+//◆  returned; records the cut and token it was given.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -7,8 +7,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSet
 
 namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
-    // [Constraint] the stimulus only moves logical time or cancels after the read returned; it never chooses the
-    //   read's answer, so a case places a lapse or a withdrawal exactly between the read and the classification.
+    //◆ the stimulus only moves logical time or cancels after the read returned; it never chooses the
+    //◆  read's answer, so a case places a lapse or a withdrawal exactly between the read and the classification.
     internal sealed class ScriptedSettingsFile : ISettingsFile
     {
         private readonly SettingsSnapshot _snapshot;

@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Samples_MachineAndOwnProcessResources (box Collects_BrowserFramesAndResourceSamples):
-//   inert wiring of its own components and Adapters.
+//◆ Builds one execution's steady resource sampling loop; construction is inert.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Observes_HostMachine;
@@ -7,11 +6,10 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submit
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
-    // [Constraint] used only by Collects_BrowserFramesAndResourceSamples's box composition (boundary guard MEGA003);
-    //   each call builds new instances and forwards no operation.
+    //◆ used only by Collects_BrowserFramesAndResourceSamples's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the cadence sampling loop.
         public static ISeriesControl Create(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time)
         {
             return new CadenceSamplingLoop(observation, submission, owned, time);

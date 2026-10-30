@@ -1,4 +1,4 @@
-// ◆ Binds the sink, admits frames to the received queue and retires delivery after joining in-flight callbacks.
+//◆ Binds the sink, admits frames to the received queue and retires delivery after joining in-flight callbacks.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -7,30 +7,31 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    // [Constraint] Protocol: callbacks reserve through BeginSubscription before SDK registration; late setup stays
-    //   reserved until joined EndSubscription. Enqueue brackets the ingress call, checks exact bound execution, merges
-    //   loss reports without a JPEG slot and notifies delivery only for accepted frames; no sink call/blocking work on
-    //   the callback. Start binds once and starts one delivery; another binding or any start after closing is refused.
-    //   RetireFrames latches CaptureCutoff, closes subscription admission and marks retirement requested, retaining
-    //   every already admitted frame for delivery, then returns at once: it never waits for a reservation, callback or
-    //   delivery. Owed(Callbacks) while any provider subscription/setup or ingress callback remains. At actual provider
-    //   quiescence, reached by the last EndSubscription itself (or found by a RetireFrames call), the stream closes the
-    //   queue fully and requests the delivery stop (IFrameDelivery.Stop, nonblocking), so progress needs no further
-    //   call; Owed(Delivery) until that activity has drained and ended; Retired then includes the immutable final loss
-    //   summaries. Repeated retirement keeps that cutoff, summaries and exact binding's final admitted JPEG mark.
-    //   ReadAdmitted retains that immutable mark after retirement and on every retry: only never-bound/foreign binding
-    //   answers0. An earlier mark alone proves neither coverage nor provider quiescence. A sink receives each queued
-    //   Sequence even when its own store refuses.
-    // [Constraint] StartFrames order: Invalid (missing binding/root/execution id/sink, or a non-positive bound or
-    //   cadence), then the cut elapsed-first (Expired, else Cancelled), then Bind: once closing latched
-    //   SessionClosed; the exact bound binding again ActiveSessionExists; another binding Foreign. Then delivery
-    //   Start: only Started activates ingress, so when retirement stopped delivery first (SessionClosed) nothing was
-    //   or will be admitted. Between Bind and activation Read already answers Active and ingress answers NotStarted.
-    // [Constraint] RetireFrames' binding precondition has its home at IFrameStreamControl.RetireFrames; it is
-    //   checked atomically inside FrameIngressQueue.BeginClosing, so a refused request mutates nothing.
-    // [Constraint] Delivered on every answer is the delivery activity's completed sink-offer attempts so far, a
-    //   throwing offer included (ReadDelivered before the seal, Stop after): never decreasing while Owed, final on
-    //   Retired; it is neither storage success nor coverage, and reading it neither requests a stop nor proves a join.
+    //◆ Protocol: callbacks reserve through BeginSubscription before SDK registration; late setup stays
+    //◆  reserved until joined EndSubscription. Enqueue brackets the ingress call, checks exact bound execution, merges
+    //◆  loss reports without a JPEG slot and notifies delivery only for accepted frames; no sink call/blocking work on
+    //◆  the callback. Start binds once and starts one delivery; another binding or any start after closing is refused.
+    //◆  RetireFrames latches CaptureCutoff, closes subscription admission and marks retirement requested, retaining
+    //◆  every already admitted frame for delivery, then returns at once: it never waits for a reservation, callback or
+    //◆  delivery. Owed(Callbacks) while any provider subscription/setup or ingress callback remains. At actual provider
+    //◆  quiescence, reached by the last EndSubscription itself (or found by a RetireFrames call), the stream closes the
+    //◆  queue fully and requests the delivery stop (IFrameDelivery.Stop, nonblocking), so progress needs no further
+    //◆  call; Owed(Delivery) until that activity has drained and ended; Retired then includes the immutable final loss
+    //◆  summaries. Repeated retirement keeps that cutoff, summaries and exact binding's final admitted JPEG mark.
+    //◆  ReadAdmitted retains that immutable mark after retirement and on every retry: only never-bound/foreign binding
+    //◆  answers 0. An earlier mark alone proves neither coverage nor provider quiescence. A sink receives each queued
+    //◆  Sequence even when its own store refuses.
+    //◆ StartFrames order: Invalid (missing binding/root/execution id/sink, or a non-positive bound or
+    //◆  cadence, or JPEG quality outside 1..100), then the cut elapsed-first (Expired, else Cancelled), then Bind:
+    //◆  once closing latched SessionClosed; the exact bound binding again ActiveSessionExists; another binding
+    //◆  Foreign. Then delivery Start: only Started activates ingress, so when retirement stopped delivery first
+    //◆  (SessionClosed) nothing was or will be admitted. Between Bind and activation Read already answers Active and
+    //◆  ingress answers NotStarted.
+    //◆ RetireFrames' binding precondition has its home at IFrameStreamControl.RetireFrames; it is
+    //◆  checked atomically inside FrameIngressQueue.BeginClosing, so a refused request mutates nothing.
+    //◆ Delivered on every answer is the delivery activity's completed sink-offer attempts so far, a
+    //◆  throwing offer included (ReadDelivered before the seal, Stop after): never decreasing while Owed, final on
+    //◆  Retired; it is neither storage success nor coverage, and reading it neither requests a stop nor proves a join.
     internal sealed class ScreencastFrameStream : IFrameStreamControl, IFrameIngress, IFrameSubscription
     {
         private readonly FrameIngressQueue _queue;
@@ -116,7 +117,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             return _queue.Reading(executionId);
         }
 
-        // [Constraint] the call that seals the queue at provider quiescence requests the delivery stop itself.
+        //◆ the call that seals the queue at provider quiescence requests the delivery stop itself.
         private void Settle()
         {
             if (_queue.Close()) _delivery.Stop();
@@ -134,7 +135,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
         private static bool Valid(FrameBounds bounds)
         {
-            return bounds != null && bounds.MaxBytes > 0 && bounds.MaxWidth > 0 && bounds.MaxHeight > 0 && bounds.Cadence > TimeSpan.Zero;
+            return bounds != null && bounds.MaxBytes > 0 && bounds.MaxWidth > 0 && bounds.MaxHeight > 0 && bounds.Cadence > TimeSpan.Zero &&
+                bounds.JpegQuality >= 1 && bounds.JpegQuality <= 100;
         }
     }
 }

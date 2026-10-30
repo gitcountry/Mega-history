@@ -1,4 +1,4 @@
-// ◆ Retirement of qualification's native decode tail, offered only to the process root that composed this box.
+//◆ Retirement of qualification's native decode tail, offered only to the process root that composed this box.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
@@ -6,13 +6,13 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
     public interface IQualificationRetirement
     {
-        // [Constraint] from the first call no new decode starts (QualifyRepresentation then answers Unavailable, never
-        //   Qualified and never a representation defect). Retired only after any held decode returned and its native
-        //   context was torn down on its own thread; Owed while one still acts (the caller already had its bounded
-        //   Unfinished or Busy); Expired when the cut lapsed before either could be established. A later call answers
-        //   Retired once the held decode has returned and its context was torn down (Owed then Retired is the healthy
-        //   progression); an Owed answer is never upgraded without that; repeated calls are safe. Whether a platform
-        //   decode can stay stuck permanently is an owed real-provider observation, not a promise.
+        //◆ from the first call no new decode starts (QualifyRepresentation then answers Unavailable, never
+        //◆  Qualified and never a representation defect). Retired only after any held decode returned and its native
+        //◆  context was torn down on its own thread; Owed while one still acts (the caller already had its bounded
+        //◆  Unfinished or Busy); Expired when the cut lapsed before either could be established. A later call answers
+        //◆  Retired once the held decode has returned and its context was torn down (Owed then Retired is the healthy
+        //◆  progression); an Owed answer is never upgraded without that; repeated calls are safe.
+        //◆ Whether a platform decode can stay stuck permanently is an owed real-provider observation, not a promise.
         QualificationRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

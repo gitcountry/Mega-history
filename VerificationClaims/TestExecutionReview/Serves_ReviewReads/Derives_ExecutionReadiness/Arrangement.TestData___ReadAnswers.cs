@@ -1,6 +1,6 @@
-// ◆ Closed, contract-valid read answers of the three owners for one execution (history, evidence inventory,
-//   publication) as Derives_ExecutionReadiness consumes them. Values are asymmetric on purpose (distinct ids,
-//   revisions and digests per owner) so a swapped or mis-sourced field cannot pass by coincidence.
+//◆ Closed, contract-valid read answers of the three owners for one execution (history, evidence inventory,
+//◆  publication) as Derives_ExecutionReadiness consumes them. Values are asymmetric on purpose (distinct ids,
+//◆  revisions and digests per owner) so a swapped or mis-sourced field cannot pass by coincidence.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,6 +10,7 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
+using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
 {
@@ -67,29 +68,43 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 new DeadlineCoordinates(1200, "clock-readiness", TimeSpan.FromMinutes(7)), At(100), 2, Hex('d'), 5);
         }
 
+        internal sealed class InventoryRead
+        {
+            internal InventoryRead(EvidenceAnswer answer, ImmutableArray<PendingJob> pendingJobs)
+            { Answer = answer; PendingJobs = pendingJobs; }
+            internal EvidenceAnswer Answer { get; }
+            internal ImmutableArray<PendingJob> PendingJobs { get; }
+        }
+
         internal static ReadExecutionResult HistoryRunning(FrozenPolicyKind policy = FrozenPolicyKind.Resolved)
         {
-            return new ReadExecutionResult(ReadExecutionStatus.Found, new ExecutionSnapshot(Activation(policy), 11, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, null, null), ReadUnavailableReason.None, RefusalExplanation.None);
+            var summary = new ExecutionSummary(Activation(policy), null, null, 0, 0, 0, null, false);
+            return new ReadExecutionResult(new ExecutionReadPage(
+                new ExecutionHistoryPin(Activation(policy).Binding, 11, 700, Hex('8')),
+                ExecutionReadSelection.ForSummary(), summary));
         }
 
-        internal static ReadExecutionResult HistoryTerminal(TerminalOutcome outcome = TerminalOutcome.Failed, FrozenPolicyKind policy = FrozenPolicyKind.Resolved)
+        internal static ReadExecutionResult HistoryTerminal(TerminalOutcome outcome = TerminalOutcome.Failed,
+            FrozenPolicyKind policy = FrozenPolicyKind.Resolved)
         {
             var terminal = new TerminalSnapshot(TerminalIdentity, outcome, 6, 41, At(900), new TerminalBasis(BasisKind.Lifecycle, "life-12"));
-            var snapshot = new ExecutionSnapshot(Activation(policy), 41, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, terminal, new CommandRecordingClosure(40, At(880)));
-            return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+            var summary = new ExecutionSummary(Activation(policy), terminal, new CommandRecordingClosure(40, At(880)),
+                6, 6, 3, null, false);
+            return new ReadExecutionResult(new ExecutionReadPage(
+                new ExecutionHistoryPin(Activation(policy).Binding, 41, 1100, Hex('9')),
+                ExecutionReadSelection.ForSummary(), summary));
         }
 
-        internal static ReadExecutionResult HistoryRead(ReadExecutionStatus status, ReadUnavailableReason unavailable = ReadUnavailableReason.None, RefusalExplanation refusal = RefusalExplanation.None)
+        internal static ReadExecutionResult HistoryRead(ReadExecutionStatus status,
+            ReadUnavailableReason unavailable = ReadUnavailableReason.None, RefusalExplanation refusal = RefusalExplanation.None)
         {
-            return new ReadExecutionResult(status, null, unavailable, refusal);
+            return new ReadExecutionResult(status, unavailable, refusal);
         }
 
-
-        internal static EvidenceAnswer EvidenceRead(EvidenceReadStatus status, EvidenceRefusal refusal = EvidenceRefusal.None)
+        internal static InventoryRead EvidenceRead(EvidenceReadStatus status, SourceReadIssue issue = SourceReadIssue.None)
         {
-            return new EvidenceAnswer(status, null, refusal);
+            return new InventoryRead(new EvidenceAnswer(status, null, null, null, issue), ImmutableArray<PendingJob>.Empty);
         }
-
         private static EvidenceReference Reference(string itemId, long revision, char digit)
         {
             return new EvidenceReference(ExecutionId, itemId, revision, "gen-" + itemId, 2048 + revision, Hex(digit));
@@ -107,60 +122,41 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             return new JobSummary(job, producer, TriggerClass.BlockingFailure, disposition, pending, output, failure, ImmutableArray.Create(window), Specification(), new AttemptSummary(0, 0, 0, null, null));
         }
 
-        internal static EvidenceAnswer EvidenceFound(EvidenceStage stage, params JobSummary[] jobs)
+        internal static InventoryRead EvidenceFound(EvidenceStage stage, params JobSummary[] jobs)
         {
-            var producer = new ProducerRef(ExecutionId, "producer-frames", EvidenceSourceKind.BrowserFrames, 1);
-            var producers = ImmutableArray.Create(new ProducerSummary(producer, stage == EvidenceStage.Open ? ProducerStanding.Registered : ProducerStanding.Retired, stage == EvidenceStage.Open ? (GrantPurpose?)null : GrantPurpose.Live));
-
-            var items = new List<ItemSummary>();
+            var pending = new List<PendingJob>();
             foreach (JobSummary job in jobs)
-            {
-                foreach (JobWindow window in job.Windows)
-                    foreach (JobFrame frame in window.Frames)
-                        items.Add(new ItemSummary(frame.Item, producer, frame.Occurrence, ImmutableArray.Create(new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Required, new CommandReference(ExecutionId, "adm-" + job.Job.JobId, 3), window.WindowId, TriggerClass.BlockingFailure)), false, false));
-                if (job.VerifiedOutput != null)
-                    items.Add(new ItemSummary(job.VerifiedOutput, producer, new SourceOccurrence("occ-out-" + job.Job.JobId, null, At(600), false, new ContentBinding(job.VerifiedOutput.Length, job.VerifiedOutput.Sha256)), ImmutableArray.Create(new ItemUse(ItemRole.VideoOutput, EvidenceRequirement.Required, null, string.Empty, null)), false, false));
-            }
-
-            Handoff handoff = null;
-            if (stage != EvidenceStage.Open)
-            {
-                var work = new List<OwedWork>();
-                foreach (JobSummary job in jobs)
-                    if (job.Disposition == JobDisposition.Pending || job.Disposition == JobDisposition.Processing)
-                        work.Add(new OwedWork(OwedWorkKind.Job, job.Job, ImmutableArray<EvidenceReference>.Empty));
-                work.Add(new OwedWork(OwedWorkKind.Seal, null, ImmutableArray<EvidenceReference>.Empty));
-                work.Add(new OwedWork(OwedWorkKind.Publish, null, ImmutableArray<EvidenceReference>.Empty));
-                handoff = new Handoff(TerminalIdentity, jobs.Length, work.ToImmutableArray(), 23, 5);
-            }
-
-            var snapshot = new EvidenceSnapshot(27 + (int)stage, stage, producers, items.ToImmutableArray(), ImmutableArray<EvidenceGap>.Empty,
-                new SampleSeriesReference(12, Hex('1'), 19), jobs.ToImmutableArray(), handoff,
-                stage == EvidenceStage.Sealed ? Hex('2') : null, stage == EvidenceStage.Sealed ? Completeness.Complete : Completeness.Unknown,
-                ImmutableArray<string>.Empty, ImmutableArray<CleanupDuty>.Empty);
-            return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
+                if (job.Disposition == JobDisposition.Pending || job.Disposition == JobDisposition.Processing)
+                    pending.Add(new PendingJob(job.Job, job.Pending));
+            Handoff handoff = stage == EvidenceStage.Open ? null : new Handoff(TerminalIdentity, jobs.Length, 23, 5);
+            var summary = new EvidenceSummary(stage, new SampleSeriesReference(12, Hex('1'), 19), handoff,
+                stage == EvidenceStage.Sealed ? Hex('2') : null,
+                stage == EvidenceStage.Sealed ? Completeness.Complete : Completeness.Unknown,
+                new EvidenceReadCounts(1, 0, 0, jobs.Length, pending.Count, 0));
+            var pin = new InventoryReadPin(Activation(FrozenPolicyKind.Resolved).Binding, 27 + (int)stage, 900, Hex('7'));
+            return new InventoryRead(new EvidenceAnswer(EvidenceReadStatus.Ready,
+                new EvidenceReadPage(pin, EvidenceReadSelection.ForSummary(), summary), null, null, SourceReadIssue.None),
+                ImmutableArray.CreateRange(pending));
         }
-
-
         internal static PublicationAnswer PublicationRead(PublicationReadStatus status)
         {
-            return new PublicationAnswer(status, null, null);
+            return new PublicationAnswer(status, null, null, null, PublicationReadIssue.None);
         }
 
         internal static PublicationAnswer PublicationFound()
         {
-            var published = new PublicationRef(ExecutionId, "ns-review-3", Hex('2'), Hex('3'), ImmutableArray.Create(new PublishedFile("foundation.json", 4096, Hex('4'))));
-            return new PublicationAnswer(PublicationReadStatus.Found, published, null);
+            var published = new PublicationRef(ExecutionId, "ns-review-3", Hex('2'), new PublishedFile("foundation.json", 4096, Hex('4')), 1, PublishedReviewEncoding.PagedBundle);
+            return new PublicationAnswer(PublicationReadStatus.Found, published, null, null, PublicationReadIssue.None);
         }
 
         internal static PublicationFailure Failure()
         {
-            return new PublicationFailure(PublicationFailureReason.SourcePayloadMismatch, ImmutableArray.Create(Reference("still-9", 30, '5')), Hex('2'));
+            return new PublicationFailure(PublicationFailureReason.SourcePayloadMismatch, Hex('2'), 1, new PublishedFile("failure.json", 731, Hex('5')), 2);
         }
 
         internal static PublicationAnswer PublicationFailed(PublicationFailure failure)
         {
-            return new PublicationAnswer(PublicationReadStatus.Failed, null, failure);
+            return new PublicationAnswer(PublicationReadStatus.Failed, null, failure, null, PublicationReadIssue.None);
         }
     }
 }

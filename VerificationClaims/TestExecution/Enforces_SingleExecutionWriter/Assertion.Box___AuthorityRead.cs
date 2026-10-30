@@ -1,5 +1,5 @@
-// ◆ Box cases for IAuthorityRead through SingleExecutionWriterBox.Create over a real owned root (G8): standings and
-//   tenure read from the real epoch record and the real exclusion of another composition.
+//◆ Box cases for IAuthorityRead through SingleExecutionWriterBox.Create over a real owned root (G8): standings and
+//◆  tenure read from the real epoch record and the real exclusion of another composition.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

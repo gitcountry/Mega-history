@@ -1,4 +1,4 @@
-// ◆ C23's no-child kick course: Closed is no admitted launch, and the accepted job stays durably owed.
+//◆ C23's no-child kick course: Closed is no admitted launch, and the accepted job stays durably owed.
 using Mega.TestExecution.Settles_ExecutionObligations;
 
 namespace Mega.Tests.CooperationGuarantees

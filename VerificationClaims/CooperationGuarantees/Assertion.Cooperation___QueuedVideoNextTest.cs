@@ -1,6 +1,6 @@
-// ◆ Cooperates real live control, capture, inventory, dispatch, reconciliation and encoding over one root: the next
-//   test runs while predecessor video is queued or processing, then the video completes. QueuedVideoHost and
-//   FailACommand disclose the composition and line stand-ins; shipping launch and line proofs remain separate.
+//◆ Cooperates real live control, capture, inventory, dispatch, reconciliation and encoding over one root: the next
+//◆  test runs while predecessor video is queued or processing, then the video completes. QueuedVideoHost and
+//◆  FailACommand disclose the composition and line stand-ins; shipping launch and line proofs remain separate.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -31,9 +31,9 @@ namespace Mega.Tests.CooperationGuarantees
             _output = output;
         }
 
-        // [Constraint] One exact frozen profile and real accepted JPEG inputs reach actual durable Irrecoverable
-        //   through the public composition. The Unit's actual native pair is separate, linked by producer DLLs;
-        //   no public reason string supplies that pair, and the declared frame/runner/stop/kick stand-ins remain.
+        //◆ One exact frozen profile and real accepted JPEG inputs reach actual durable Irrecoverable
+        //◆  through the public composition. The Unit's actual native pair is separate, linked by producer DLLs;
+        //◆  no public reason string supplies that pair, and the declared frame/runner/stop/kick stand-ins remain.
         [Fact]
         public void InitialConfiguredRepresentationRejection_IsDurablyIrrecoverable_AndRetainsAcceptedInputs()
         {
@@ -60,7 +60,7 @@ namespace Mega.Tests.CooperationGuarantees
                 DispatchSummary dispatched;
                 using (var bound = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
                     dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), bound.Token);
-                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.StillPending == 0,
+                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.LastSweepPending == 0L,
                     "the representation refusal did not settle: " + DispatchState(first, dispatched));
                 JobSummary failed = OnlyJob(first.Host, first.Binding);
                 Assert.Equal(JobDisposition.Irrecoverable, failed.Disposition);
@@ -136,13 +136,13 @@ namespace Mega.Tests.CooperationGuarantees
                 return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
         }
 
-        // [Constraint] The first test fails a command with real frames flowing and then runs to its execution timeout,
-        //   so its window becomes one accepted video job (Pending, not started). Naming it as the unreleased
-        //   predecessor is refused (PredecessorUnsettled) while its release is unconfirmed, which calibrates the gate.
-        //   Once it is released the next test activates, ends and is released while that job is still Pending and
-        //   unencoded, the first test's frames retained; the release kicked the shared worker for the first execution.
-        //   Only then does the worker's real dispatch (reconciliation, the real encoder, the verified output) encode
-        //   the video, settle the first execution and go idle.
+        //◆ The first test fails a command with real frames flowing and then runs to its execution timeout,
+        //◆  so its window becomes one accepted video job (Pending, not started). Naming it as the unreleased
+        //◆  predecessor is refused (PredecessorUnsettled) while its release is unconfirmed, which calibrates the gate.
+        //◆  Once it is released the next test activates, ends and is released while that job is still Pending and
+        //◆  unencoded, the first test's frames retained; the release kicked the shared worker for the first execution.
+        //◆  Only then does the worker's real dispatch (reconciliation, the real encoder, the verified output) encode
+        //◆  the video, settle the first execution and go idle.
         [Fact]
         public void NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsQueued_ThenTheWorkerEncodesIt()
         {
@@ -167,10 +167,11 @@ namespace Mega.Tests.CooperationGuarantees
                 using (var bound = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
                     dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), bound.Token);
                 string state = DispatchState(first, dispatched);
-                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.StillPending == 0, "the worker did not go idle: " + state);
+                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.LastSweepPending == 0L, "the worker did not go idle: " + state);
                 JobSummary completed = OnlyJob(first.Host, first.Binding);
                 Assert.True(completed.Disposition == JobDisposition.Completed, "the queued video was not completed: " + state);
-                PublicationAnswer published = first.Host.Publication.Read.ReadPublication(new ReadPublicationRequest(first.Binding, first.Host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+                PublicationAnswer published = BoundedCooperationReads.Publication(first.Host.Publication.Read,
+                    new ReadPublicationRequest(first.Binding, first.Host.PublicationWork, null, first.Host.Cut(TimeSpan.FromSeconds(30))));
                 Assert.Equal(PublicationReadStatus.Found, published.Status);
                 Assert.NotNull(completed.VerifiedOutput);
                 RecordEncoderOutcome(first.Host, first.Binding, completed.VerifiedOutput);
@@ -179,10 +180,10 @@ namespace Mega.Tests.CooperationGuarantees
             Conclude(primary, participants);
         }
 
-        // [Constraint] The failed-command window with the host's own boundary readings (QJ-1): a command that fails
-        //   after the lead-in's footage is delivered as a window at its ending and becomes one accepted video job under
-        //   the command's BlockingFailure trigger, pinning the frames sampled in its window with none missing, whose
-        //   pending reason is visible; the execution is then ended and released.
+        //◆ The failed-command window with the host's own boundary readings: a command that fails after the lead-in's
+        //◆  footage is delivered as a window at its ending and becomes one accepted video job under the command's
+        //◆  BlockingFailure trigger, pinning the frames sampled in its window with none missing, whose pending reason
+        //◆  is visible; the execution is then ended and released.
         [Fact]
         public void FailedCommandWindow_ReachesAnAcceptedVideoJob_WithTheHostsOwnBoundaryReadings()
         {
@@ -208,10 +209,9 @@ namespace Mega.Tests.CooperationGuarantees
             Conclude(primary, participants);
         }
 
-        // [Constraint] The cutoff window with the host's own readings (QJ-1): a command still running when the
-        //   execution deadline lapses has its window closed at the lapse's cutoff under the timeout trigger and becomes
-        //   one accepted video job (the settings owe footage for an execution timeout), with the frames of its window
-        //   and none missing.
+        //◆ The cutoff window with the host's own readings: a command still running when the execution deadline lapses
+        //◆  has its window closed at the lapse's cutoff under the timeout trigger and becomes one accepted video job
+        //◆  (the settings owe footage for an execution timeout), with the frames of its window and none missing.
         [Fact]
         public void CutoffWindow_ACommandInFlightAtTheTimeout_ReachesAnAcceptedVideoJob_WithTheHostsOwnReadings()
         {
@@ -246,11 +246,12 @@ namespace Mega.Tests.CooperationGuarantees
             Conclude(primary, participants);
         }
 
-        // [Constraint] The arrangement owns its collaborators even when a case fails early: a host whose execution the
-        //   case left activated, neither ended nor released, is ended and released by Cleanup through the public End
-        //   and AwaitRelease course, so the live control retires (Retired, not Owed), every owner reports its
-        //   retirement established and the owned root is removed. Without that step the live control still owns the
-        //   execution (its release is owed) and the root is kept and reported.
+        //◆ The arrangement owns its collaborators even when a case fails early: a host whose execution the case left
+        //◆  activated, neither ended nor released, is ended and released by Cleanup through the public End and
+        //◆  AwaitRelease course, so the live control retires (Retired, not Owed), every owner reports its retirement
+        //◆  established and the owned root is removed.
+        //◇ Without that step the live control still owns the execution (its release is owed) and the root is kept and
+        //◇  reported.
         [Fact]
         public void Cleanup_EndsAndReleasesAnExecutionTheCaseLeftActivated_SoTheLiveControlRetiresRetired()
         {
@@ -269,11 +270,11 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.False(System.IO.Directory.Exists(participants.Root), "the owned root remained");
         }
 
-        // [Constraint] The same first test, but the worker is already encoding its video when the next test starts: the
-        //   encoder's Processing commit is durable (the job is Processing with an open attempt) and the encoder's call
-        //   is held inside the port (HoldingVideoJobs: a slow reply from storage, not a product hook). While it is held
-        //   the next test activates, ends and is released, and the first test's job is still Processing and not
-        //   terminal; only after the hold is released does the encode run to a verified output and the worker go idle.
+        //◆ The same first test, but the worker is already encoding its video when the next test starts: the
+        //◆  encoder's Processing commit is durable (the job is Processing with an open attempt) and the encoder's call
+        //◆  is held inside the port (HoldingVideoJobs: a slow reply from storage, not a product hook). While it is held
+        //◆  the next test activates, ends and is released, and the first test's job is still Processing and not
+        //◆  terminal; only after the hold is released does the encode run to a verified output and the worker go idle.
         [Fact]
         public void NextTestRelease_ReleasesAndRunsTheNextTest_WhilePredecessorVideoIsProcessing_ThenTheEncodeCompletes()
         {
@@ -293,8 +294,8 @@ namespace Mega.Tests.CooperationGuarantees
                 {
                     try
                     {
-                        // [Constraint] A local test watchdog, as in the queued case; the worker's operation budgets
-                        //   remain unchanged. A broken setup/control must return before this thread's owned join.
+                        //◇ A local test watchdog, as in the queued case; the worker's operation budgets
+                        //◇  remain unchanged. A broken setup/control must return before this thread's owned join.
                         using (var bound = new CancellationTokenSource(TimeSpan.FromSeconds(120)))
                             dispatched = worker.Obligations.Dispatch.RunDispatch(DispatchRequest(participants, first.Binding), bound.Token);
                     }
@@ -315,10 +316,11 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(dispatching.Join(TimeSpan.FromSeconds(120)), "the worker's dispatch did not return after the hold was released");
                 Assert.False(holding.Expired, "the hold's own bound, not the case, released the encoder");
                 Assert.Null(dispatchFailure);
-                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.StillPending == 0, "the worker did not go idle: " + DispatchState(first, dispatched));
+                Assert.True(dispatched.Exit == DispatchExit.Idle && dispatched.LastSweepPending == 0L, "the worker did not go idle: " + DispatchState(first, dispatched));
                 JobSummary completed = OnlyJob(first.Host, first.Binding);
                 Assert.True(completed.Disposition == JobDisposition.Completed, "the held video was not completed: " + DispatchState(first, dispatched));
-                PublicationAnswer published = first.Host.Publication.Read.ReadPublication(new ReadPublicationRequest(first.Binding, first.Host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
+                PublicationAnswer published = BoundedCooperationReads.Publication(first.Host.Publication.Read,
+                    new ReadPublicationRequest(first.Binding, first.Host.PublicationWork, null, first.Host.Cut(TimeSpan.FromSeconds(30))));
                 Assert.Equal(PublicationReadStatus.Found, published.Status);
                 Assert.NotNull(completed.VerifiedOutput);
                 RecordEncoderOutcome(first.Host, first.Binding, completed.VerifiedOutput);
@@ -336,13 +338,13 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
 
-        // [Constraint] What the worker left, for a failure message: how its dispatch ended and the first execution's
-        //   job as the inventory holds it (disposition, pending reason, attempts, and the recorded failure of an
-        //   irrecoverable job).
+        //◆ What the worker left, for a failure message: how its dispatch ended and the first execution's
+        //◆  job as the inventory holds it (disposition, pending reason, attempts, and the recorded failure of an
+        //◆  irrecoverable job).
         private static string DispatchState(FirstTest first, DispatchSummary dispatched)
         {
             JobSummary job = OnlyJob(first.Host, first.Binding);
-            return "dispatch " + (dispatched == null ? "unfinished" : dispatched.Exit + ", reconciled " + dispatched.Reconciled + ", still pending " + dispatched.StillPending) + "; job " + job.Disposition + "/" + job.Pending + ", attempts " + job.Attempts.AttemptsOpened + ", latest " + (job.Attempts.Latest == null ? "none" : job.Attempts.Latest.State.ToString()) + ", failure " + (job.Failure == null ? "none" : job.Failure.Reason) + "; window frame receipt intervals (ms) " + string.Join(",", job.Windows.SelectMany(window => { long[] ticks = window.Frames.Select(frame => frame.Occurrence.Captured.ReceiptTick).ToArray(); return ticks.Skip(1).Select((tick, index) => ((tick - ticks[index]) / TimeSpan.TicksPerMillisecond).ToString()); }));
+            return "dispatch " + (dispatched == null ? "unfinished" : dispatched.Exit + ", reconciliation attempts " + (dispatched.Reconciled.HasValue ? dispatched.Reconciled.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "unknown") + ", last sweep pending " + (dispatched.LastSweepPending.HasValue ? dispatched.LastSweepPending.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "unknown")) + "; job " + job.Disposition + "/" + job.Pending + ", attempts " + job.Attempts.AttemptsOpened + ", latest " + (job.Attempts.Latest == null ? "none" : job.Attempts.Latest.State.ToString()) + ", failure " + (job.Failure == null ? "none" : job.Failure.Reason) + "; window frame receipt intervals (ms) " + string.Join(",", job.Windows.SelectMany(window => { long[] ticks = window.Frames.Select(frame => frame.Occurrence.Captured.ReceiptTick).ToArray(); return ticks.Skip(1).Select((tick, index) => ((tick - ticks[index]) / TimeSpan.TicksPerMillisecond).ToString()); }));
         }
 
         private sealed class FirstTest
@@ -352,9 +354,9 @@ namespace Mega.Tests.CooperationGuarantees
             internal RunnerPredecessor Predecessor;
         }
 
-        // [Constraint] The first test, to its release: it activates, fails a command, runs to its timeout, ends and is
-        //   released with the handoff bound and the shared worker kicked for it. With calibrate, a second host naming
-        //   it as the unreleased predecessor before its release must be refused (PredecessorUnsettled).
+        //◆ The first test, to its release: it activates, fails a command, runs to its timeout, ends and is
+        //◆  released with the handoff bound and the shared worker kicked for it. With calibrate, a second host naming
+        //◆  it as the unreleased predecessor before its release must be refused (PredecessorUnsettled).
         private FirstTest RunFirstTest(QueuedVideoParticipants participants, bool calibrate)
         {
             QueuedVideoHost host = participants.NewHost("first-test-host");
@@ -383,16 +385,16 @@ namespace Mega.Tests.CooperationGuarantees
             return new FirstTest { Host = host, Binding = host.Binding, Predecessor = predecessor };
         }
 
-        // [Constraint] How long the next test may take from its activation to its release while its predecessor's video
-        //   is queued or being encoded. The test itself takes about 0.1 s (policy, capture start, end, handoff,
-        //   release) and the encoder holds the machine for tens of seconds, so 5 s keeps a loaded machine from failing
-        //   the case while still failing a gate that waits for the video even briefly (a 20 s wait at the gate, the
-        //   mutant, takes 20 s).
+        //◆ How long the next test may take from its activation to its release while its predecessor's video is queued
+        //◆  or being encoded.
+        //◇ The test itself takes about 0.1 s (policy, capture start, end, handoff, release) and the encoder holds the
+        //◇  machine for tens of seconds, so 5 s keeps a loaded machine from failing the case while still failing a gate
+        //◇  that waits for the video even briefly (a 20 s wait at the gate, the mutant, takes 20 s).
         private static readonly TimeSpan NextTestBound = TimeSpan.FromSeconds(5);
 
-        // [Constraint] The next test naming the first as its unreleased predecessor: it must activate (the gate read
-        //   the predecessor Settled), end normally and be released within NextTestBound, whatever its predecessor's
-        //   video is doing: it is neither conditioned on the video nor does it wait for it.
+        //◆ The next test naming the first as its unreleased predecessor: it must activate (the gate read
+        //◆  the predecessor Settled), end normally and be released within NextTestBound, whatever its predecessor's
+        //◆  video is doing: it is neither conditioned on the video nor does it wait for it.
         private static QueuedVideoHost RunNextTest(QueuedVideoParticipants participants, FirstTest first)
         {
             QueuedVideoHost next = participants.NewHost("next-test-host");
@@ -410,12 +412,12 @@ namespace Mega.Tests.CooperationGuarantees
             return next;
         }
 
-        // [Constraint] The real encoder's outcome as the inventory holds it: the verified output's length and SHA-256
-        //   (the owner-issued reference), and the container facts read from the accepted bytes themselves, returned by
-        //   the inventory's payload read after its digest check: major brand, the sample entry's codec code, the movie
-        //   duration and the video track's sample count. The reference's digest must equal the bytes' digest. These are
-        //   recorded in the test output as the first real encoder evidence; only that the video has a codec, a duration
-        //   and samples is asserted.
+        //◆ The real encoder's outcome as the inventory holds it: the verified output's length and SHA-256
+        //◆  (the owner-issued reference), and the container facts read from the accepted bytes themselves, returned by
+        //◆  the inventory's payload read after its digest check: major brand, the sample entry's codec code, the movie
+        //◆  duration and the video track's sample count. The reference's digest must equal the bytes' digest. These are
+        //◆  recorded in the test output as the first real encoder evidence; only that the video has a codec, a duration
+        //◆  and samples is asserted.
         private void RecordEncoderOutcome(QueuedVideoHost host, ExecutionBinding binding, EvidenceReference output)
         {
             PayloadAnswer payload = host.Inventory.Read.ReadPayload(new PayloadRequest(binding, output, 0, output.Length, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
@@ -436,16 +438,16 @@ namespace Mega.Tests.CooperationGuarantees
             return new RunDispatchRequest(participants.Storage, TimeSpan.FromMilliseconds(1500), TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(60), kicked);
         }
 
-        // [Constraint] No browser runs, so no authored line does: this case stands in for the line owner's calls to
-        //   capture for one command, with the live grant the real authority answers Existing to the live control's own
-        //   holder (the same grant the control holds) and, exactly as the shipping line owner does, the real host's own
-        //   clock readings (receipt-only, SourceKnown false) as the boundary times. The line owner's own use of capture
-        //   and the command's records stay separate proofs. The command starts once the real source has offered the
-        //   whole lead-in's footage. Three differences from the real line owner are stand-in limits: the
-        //   CommandReference is invented, not the record's admitted command, so the record holds no command for the
-        //   job's window; the first test's Failed terminal is elected by the execution deadline, not by the blocking
-        //   failure's own receipt; and the in-flight command of the cutoff case never sends its late ending after the
-        //   deadline, as an intervened line would.
+        //◆ No browser runs, so no authored line does: this case stands in for the line owner's calls to
+        //◆  capture for one command, with the live grant the real authority answers Existing to the live control's own
+        //◆  holder (the same grant the control holds) and, exactly as the shipping line owner does, the real host's own
+        //◆  clock readings (receipt-only, SourceKnown false) as the boundary times. The line owner's own use of capture
+        //◆  and the command's records stay separate proofs. The command starts once the real source has offered the
+        //◆  whole lead-in's footage. Three differences from the real line owner are stand-in limits: the
+        //◆  CommandReference is invented, not the record's admitted command, so the record holds no command for the
+        //◆  job's window; the first test's Failed terminal is elected by the execution deadline, not by the blocking
+        //◆  failure's own receipt; and the in-flight command of the cutoff case never sends its late ending after the
+        //◆  deadline, as an intervened line would.
         private static WriterGrant StartCommand(QueuedVideoHost host, string name)
         {
             AcquireResult acquired = host.Writer.Authority.Acquire(new AcquireRequest(host.Binding, host.Holder, GrantPurpose.Live, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
@@ -456,9 +458,9 @@ namespace Mega.Tests.CooperationGuarantees
             return acquired.Grant;
         }
 
-        // [Constraint] The command fails after a few more admitted frames. One immutable ending/observation/cut
-        //   drives only WindowOwed until Delivered; no new window or budget is issued. One case holds an admitted
-        //   callback before its sink call, positively requiring this permitted pending course before releasing it.
+        //◆ The command fails after a few more admitted frames. One immutable ending/observation/cut
+        //◆  drives only WindowOwed until Delivered; no new window or budget is issued. One case holds an admitted
+        //◆  callback before its sink call, positively requiring this permitted pending course before releasing it.
         private void FailACommand(QueuedVideoHost host, bool holdAdmittedOffer = false)
         {
             WriterGrant grant = StartCommand(host, "queued-video-command-1");
@@ -487,7 +489,7 @@ namespace Mega.Tests.CooperationGuarantees
                 }
                 _output.WriteLine("failed boundary final " + ended.Status + "; re-drives " + redrives + "; original cut " + request.Cut.EntryTimestamp);
                 if (holdAdmittedOffer) Assert.True(redrives > 0, "the held pending boundary was not re-driven");
-                Assert.True(ended.Status == BoundaryStatus.WindowDelivered, "the failed command's window was not delivered: " + ended.Status + "; " + Describe(host, ReadSnapshot(host)));
+                Assert.True(ended.Status == BoundaryStatus.WindowDelivered, "the failed command's window was not delivered: " + ended.Status + "; " + Describe(host));
             }
             finally { host.Frames.ReleaseHeldOffer(); }
         }
@@ -497,7 +499,7 @@ namespace Mega.Tests.CooperationGuarantees
             return new CommandReference(host.Binding.ExecutionId, name, 1);
         }
 
-        // [Constraint] The real host's own clock reading as the shipping line owner passes it: receipt-only.
+        //◆ The real host's own clock reading as the shipping line owner passes it: receipt-only.
         private static ObservationTime Reading(QueuedVideoHost host)
         {
             ClockReading reading = host.Host.ReadClock();
@@ -506,17 +508,10 @@ namespace Mega.Tests.CooperationGuarantees
             return reading.Observed;
         }
 
-        private static EvidenceSnapshot ReadSnapshot(QueuedVideoHost host)
-        {
-            EvidenceAnswer read = ReadEvidenceSettled(host, host.Binding);
-            Assert.Equal(EvidenceReadStatus.Found, read.Status);
-            return read.Snapshot;
-        }
-
         private const int LeadInFrames = 44;
 
-        // [Constraint] AwaitRelease answers Owed with its blockers while the ending is unfinished and is asked again,
-        //   as a runner would, within a bound; the last answer is returned.
+        //◆ AwaitRelease answers Owed with its blockers while the ending is unfinished and is asked again,
+        //◆  as a runner would, within a bound; the last answer is returned.
         private static ReleaseAnswer AwaitReleased(QueuedVideoHost host, string terminalIdentity)
         {
             DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(90);
@@ -530,9 +525,9 @@ namespace Mega.Tests.CooperationGuarantees
             return answer;
         }
 
-        // [Constraint] The window starts a fixed 10 s lead-in before the command, so the command starts only once the
-        //   real source has offered footage for that whole lead-in (44 frames at 4 per second is 10.5 s): otherwise the
-        //   window would honestly record its unfilled start as missing footage, which is a different case.
+        //◇ The window starts a fixed 10 s lead-in before the command, so the command starts only once the
+        //◇  real source has offered footage for that whole lead-in (44 frames at 4 per second is 10.5 s): otherwise the
+        //◇  window would honestly record its unfilled start as missing footage, which is a different case.
         private static void AwaitFrames(QueuedVideoHost host, int count)
         {
             DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);
@@ -540,22 +535,26 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.True(host.Frames.Offered >= count, "the frame source offered only " + host.Frames.Offered + " frames");
         }
 
-        // [Constraint] Bounded polling of the durable record, the actual external condition, until the first test's
-        //   deadline course has elected and saved its terminal; End is called only afterwards, so it can only report
-        //   the deadline course (an End received before the lapse would be the normal end and no timeout).
+        //◇ Bounded polling of the durable record, the actual external condition, until the first test's
+        //◇  deadline course has elected and saved its terminal; End is called only afterwards, so it can only report
+        //◇  the deadline course (an End received before the lapse would be the normal end and no timeout).
         private static TerminalSnapshot AwaitElectedTerminal(QueuedVideoHost host)
         {
             DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);
             do
             {
-                ReadExecutionResult read = host.Record.Read.ReadExecution(new ReadExecutionRequest(host.Binding, 0, "", host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
-                if (read.Status == ReadExecutionStatus.Found && read.Snapshot != null && read.Snapshot.Terminal != null) return read.Snapshot.Terminal;
+                ExecutionSummary summary = null;
+                ReadExecutionResult read = BoundedCooperationReads.History(host.Record.Read,
+                    new ReadExecutionRequest(host.Binding, null, ExecutionReadSelection.ForSummary(),
+                        new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 64), null,
+                        host.Cut(TimeSpan.FromSeconds(30))), page => summary = page.Summary);
+                if (read.Status == ReadExecutionStatus.Ready && summary != null && summary.Terminal != null) return summary.Terminal;
                 Thread.Sleep(250);
             } while (DateTime.UtcNow < end);
             throw new InvalidOperationException("the deadline course saved no terminal within 60 s");
         }
 
-        // [Constraint] Polls End (whose receipt is its first act) within a bound until it reports the terminal.
+        //◆ Polls End (whose receipt is its first act) within a bound until it reports the terminal.
         private static EndAnswer End(QueuedVideoHost host, string requestId)
         {
             DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(60);
@@ -569,37 +568,70 @@ namespace Mega.Tests.CooperationGuarantees
             return answer;
         }
 
-        // [Constraint] The inventory answers Changing while a write moves its record under the read (capture and the
-        //   series keep committing while a test runs), which is an answer to ask again, not a result: the read is
-        //   repeated within a bound until it is anything but Changing, and the last answer is returned.
-        private static EvidenceAnswer ReadEvidenceSettled(QueuedVideoHost host, ExecutionBinding binding)
+        //◆ A fresh current traversal may be retried on Changing; each complete traversal keeps its one
+        //◆  pin/cut and releases every issued cursor. No partial row set is used as a settled observation.
+        private static EvidenceReadPage ReadSummary(QueuedVideoHost host, ExecutionBinding binding)
         {
-            DateTime end = DateTime.UtcNow + TimeSpan.FromSeconds(30);
-            EvidenceAnswer read;
+            var cut = host.Cut(TimeSpan.FromSeconds(30));
             do
             {
-                read = host.Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, host.Cut(TimeSpan.FromSeconds(30))), CancellationToken.None);
-                if (read.Status != EvidenceReadStatus.Changing) return read;
+                EvidenceReadPage summary = null;
+                EvidenceAnswer read = BoundedCooperationReads.Evidence(host.Inventory.Read,
+                    new ReadEvidenceRequest(binding, null, EvidenceReadSelection.ForSummary(), 0,
+                        new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, cut),
+                    page => summary = page);
+                if (read.Status != EvidenceReadStatus.Changing)
+                {
+                    Assert.Equal(EvidenceReadStatus.Ready, read.Status);
+                    Assert.NotNull(summary);
+                    Assert.NotNull(summary.Summary);
+                    return summary;
+                }
                 Thread.Sleep(100);
-            } while (DateTime.UtcNow < end);
-            return read;
+            } while (!cut.Lapsed(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp)));
+            throw new InvalidOperationException("queued-video summary remained Changing within its original read cut");
         }
 
         private static JobSummary OnlyJob(QueuedVideoHost host, ExecutionBinding binding)
         {
-            EvidenceAnswer read = ReadEvidenceSettled(host, binding);
-            Assert.Equal(EvidenceReadStatus.Found, read.Status);
-            Assert.True(read.Snapshot.Jobs.Length == 1, "expected one accepted job, found " + read.Snapshot.Jobs.Length + ": " + Describe(host, read.Snapshot));
-            return read.Snapshot.Jobs[0];
+            var cut = host.Cut(TimeSpan.FromSeconds(30));
+            do
+            {
+                JobSummary only = null;
+                int count = 0;
+                EvidenceAnswer read = BoundedCooperationReads.Evidence(host.Inventory.Read,
+                    new ReadEvidenceRequest(binding, null, EvidenceReadSelection.ForJobs(), 0,
+                        new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, cut), page =>
+                        {
+                            Assert.False(page.Jobs.IsDefault, "job ledger knowledge is missing");
+                            foreach (JobSummary job in page.Jobs)
+                            {
+                                Assert.True(++count <= 2, "the one-job fixture acquired additional accepted jobs");
+                                if (only == null) only = job;
+                            }
+                        });
+                if (read.Status != EvidenceReadStatus.Changing)
+                {
+                    Assert.Equal(EvidenceReadStatus.Ready, read.Status);
+                    Assert.True(count == 1, "expected one accepted job, found " + count + "; frames offered " + host.Frames.Offered);
+                    return only;
+                }
+                Thread.Sleep(100);
+            } while (!cut.Lapsed(TimeProvider.System.GetElapsedTime(cut.EntryTimestamp)));
+            throw new InvalidOperationException("queued-video job traversal remained Changing within its original read cut");
         }
 
-        // [Constraint] What the inventory and the frame source report, for a failure message: a failed expectation
-        //   about accepted work says what was actually recorded and offered.
-        private static string Describe(QueuedVideoHost host, EvidenceSnapshot snapshot)
+        //◆ What the inventory and the frame source report, for a failure message: a failed expectation
+        //◆  about accepted work says what was actually recorded and offered.
+        private static string Describe(QueuedVideoHost host)
         {
-            return "stage " + snapshot.Stage + "; producers " + string.Join(",", snapshot.Producers.Select(p => p.Producer.Source + ":" + p.Standing + ":" + p.RetiredBy))
-                + "; items " + snapshot.Items.Length + "; gaps " + string.Join(",", snapshot.Gaps.Select(g => g.Kind + "/" + g.Obligation.Source + "/" + g.Stage))
-                + "; handoff " + (snapshot.Handoff != null) + "; frames offered " + host.Frames.Offered + ", not accepted " + host.Frames.NotAccepted + ", source failure " + (host.Frames.Failure == null ? "none" : host.Frames.Failure.Message);
+            EvidenceReadPage page = ReadSummary(host, host.Binding);
+            EvidenceSummary summary = page.Summary;
+            return "stage " + summary.Stage + "; items " + (summary.Counts.Items.HasValue ? summary.Counts.Items.Value.ToString() : "unknown")
+                + "; producers " + (summary.Counts.Producers.HasValue ? summary.Counts.Producers.Value.ToString() : "unknown")
+                + "; gaps " + (summary.Counts.Gaps.HasValue ? summary.Counts.Gaps.Value.ToString() : "unknown")
+                + "; pin " + page.Pin.Revision + "; handoff " + (summary.Handoff != null) + "; frames offered " + host.Frames.Offered
+                + ", not accepted " + host.Frames.NotAccepted + ", source failure " + (host.Frames.Failure == null ? "none" : host.Frames.Failure.Message);
         }
 
         private void Conclude(Exception primary, QueuedVideoParticipants participants, bool retainEvidence = false)

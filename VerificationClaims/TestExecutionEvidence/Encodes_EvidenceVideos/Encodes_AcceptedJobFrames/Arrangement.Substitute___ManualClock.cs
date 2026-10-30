@@ -1,11 +1,11 @@
-// ◆ Manually advanced time for the encoder's cut checks: readings move only when a case advances them, from any
-//   thread.
+//◆ Manually advanced time for the encoder's cut checks: readings move only when a case advances them, from any
+//◆  thread.
 using System;
 using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Timestamps are 100 ns units from zero; no timer is created here and the encoder creates none.
+    //◆ Timestamps are 100 ns units from zero; no timer is created here and the encoder creates none.
     internal sealed class ManualClock : TimeProvider
     {
         private long _ticks;

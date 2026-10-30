@@ -1,13 +1,13 @@
-// ◆ A scripted single-writer authority (IExecutionAuthority): Acquire and Release answers as the case queues them.
+//◆ A scripted single-writer authority (IExecutionAuthority): Acquire and Release answers as the case queues them.
 using System.Collections.Generic;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] Acquired or Existing carries one grant per binding (epoch GrantEpoch); queued statuses answer
-    //   first, then Acquired and Released. AcquireHold parks Acquire after its request is recorded, so a case can
-    //   act while the acquisition is in flight.
+    //◆ Acquired or Existing carries one grant per binding (epoch GrantEpoch); queued statuses answer
+    //◆  first, then Acquired and Released. AcquireHold parks Acquire after its request is recorded, so a case can
+    //◆  act while the acquisition is in flight.
     internal sealed class ScriptedAuthority : IExecutionAuthority
     {
         internal const long GrantEpoch = 7;
@@ -20,7 +20,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         internal ScriptedAuthority(CallJournal journal) { _journal = journal; }
 
-        // [Constraint] runs inside each Release call before it answers, so a case observes what preceded it.
+        //◆ runs inside each Release call before it answers, so a case observes what preceded it.
         internal System.Action OnRelease { get; set; }
 
         internal Hold AcquireHold { get; set; }

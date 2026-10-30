@@ -1,4 +1,4 @@
-// ◆ Observes inherited and explicitly requested TEMP/TMP in the unmodified stock Runner's own fixture process.
+//◆ Observes inherited and explicitly requested TEMP/TMP in the unmodified stock Runner's own fixture process.
 using System;
 using Xunit;
 using Xunit.Abstractions;

@@ -1,5 +1,5 @@
-// ◆ RetryPause unit claims on a FakeTimeProvider: one bounded wait that ends only with the clock, never past the cut,
-//   and at once for a lapsed cut or a withdrawn caller.
+//◆ RetryPause unit claims on a FakeTimeProvider: one bounded wait that ends only with the clock, never past the cut,
+//◆  and at once for a lapsed cut or a withdrawn caller.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

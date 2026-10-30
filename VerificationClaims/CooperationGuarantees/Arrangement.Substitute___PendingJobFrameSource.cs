@@ -1,4 +1,4 @@
-// ◆ C23's synchronous, case-owned JPEG source; no browser/provider activity is claimed.
+//◆ C23's synchronous, case-owned JPEG source; no browser/provider activity is claimed.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -8,9 +8,9 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] The case offers one freshly generated JPEG at actual host-clock readings. Each Offer returns
-    //   before the case offers another. Retirement closes admission without waiting for an acting sink call; its
-    //   immutable final mark remains readable. This substitutes source delivery, never capture or inventory.
+    //◆ The case offers one freshly generated JPEG at actual host-clock readings. Each Offer returns
+    //◆  before the case offers another. Retirement closes admission without waiting for an acting sink call; its
+    //◆  immutable final mark remains readable. This substitutes source delivery, never capture or inventory.
     internal sealed class PendingJobFrameSource : IFrameStreamControl
     {
         private readonly object _gate = new object();

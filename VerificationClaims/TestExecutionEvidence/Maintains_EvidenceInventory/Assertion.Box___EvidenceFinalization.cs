@@ -1,6 +1,6 @@
-// ◆ Box cases for EvidenceFinalization and OpenSource through the public box factory: the handoff binding and its
-//   durability, the zero-video seal, readiness, unavailable payloads, the leftover sweep, lost replies, lapses and
-//   cleanup.
+//◆ Box cases for EvidenceFinalization and OpenSource through the public box factory: the handoff binding and its
+//◆  durability, the zero-video seal, readiness, unavailable payloads, the leftover sweep, lost replies, lapses and
+//◆  cleanup.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -17,11 +17,11 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] Expectations come from the IEvidenceFinalization and IEvidenceRead Constraints, the committer's
-    //   SealEvidenceSource and BindHandoff protocol Constraints and IObligationRules. The execution read is the
-    //   scripted current snapshot (controlled evidence, not the M2 Pair); the store, rules and committer are real. The
-    //   box's terms request Required footage for BlockingFailure and Required per-run stills; no sample can be stored
-    //   yet, so every seal here names the O75 baseline never started.
+    //◆ the execution read is the scripted pinned source (controlled evidence, not a Pair); the store, rules and
+    //◆  committer are real.
+    //◇ The box's terms request Required footage for BlockingFailure and Required per-run stills; no case arranges
+    //◇  resource samples, so every seal here names the baseline never started.
+    //◇ oracles also come from the committer's SealEvidenceSource and BindHandoff protocol and IObligationRules.
     public sealed class EvidenceFinalizationBoxTest : IDisposable
     {
         private const string Terminal = "terminal-1";
@@ -38,7 +38,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             _box.History.Revision = 8;
         }
 
-        // [Constraint] a producer that accepted one frame and retired, so the record is ready for the handoff.
+        //◆ a producer that accepted one frame and retired, so the record is ready for the handoff.
         private EvidenceInventoryOffer Captured()
         {
             EvidenceInventoryOffer offer = _box.Compose();
@@ -58,12 +58,26 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return offer.Finalization.SealEvidenceSource(new SealRequest(grant ?? _box.Grant, cut ?? _box.Cut()), CancellationToken.None);
         }
 
-        private EvidenceSnapshot Read(EvidenceInventoryOffer offer)
-        {
-            EvidenceAnswer read = offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None);
-            Assert.Equal(EvidenceReadStatus.Found, read.Status);
-            return read.Snapshot;
-        }
+        private EvidenceReadPage Point(EvidenceInventoryOffer offer)
+        { return EvidenceSelections.Point(offer.Read, _box.Binding, _box.Cut()); }
+
+        private ImmutableArray<ItemSummary> Items(EvidenceInventoryOffer offer)
+        { return EvidenceSelections.Items(offer.Read, _box.Binding, _box.Cut()); }
+
+        private ImmutableArray<CleanupDuty> Cleanup(EvidenceInventoryOffer offer, InventoryReadPin pin = null)
+        { return EvidenceSelections.Cleanup(offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        private SourceAnswer Open(EvidenceInventoryOffer offer, string digest)
+        { return MaintainsEvidenceInventorySetup.Open(offer.Read, _box.Binding, digest, _box.Cut()); }
+
+        private ImmutableArray<ManifestEntry> Entries(EvidenceInventoryOffer offer, SourceManifest source)
+        { return EvidenceSelections.SourceRows(offer.Read, source, SealedSourceList.Entries, page => page.Entries, _box.Cut()); }
+
+        private ImmutableArray<EvidenceGap> Gaps(EvidenceInventoryOffer offer, SourceManifest source)
+        { return EvidenceSelections.SourceRows(offer.Read, source, SealedSourceList.Gaps, page => page.Gaps, _box.Cut()); }
+
+        private ImmutableArray<TriggerFact> Triggers(EvidenceInventoryOffer offer, SourceManifest source)
+        { return EvidenceSelections.SourceRows(offer.Read, source, SealedSourceList.Triggers, page => page.Triggers, _box.Cut()); }
 
         private static string Digest(params string[] values) { return Mega.SharedPrimitives.Computes_ValueDigests.ValueDigest.Of(ImmutableArray.Create(values)); }
 
@@ -81,24 +95,34 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             HandoffAnswer bound = Bind(offer);
             HandoffAnswer retry = _box.Compose().Finalization.BindHandoff(new HandoffRequest(_box.Grant, Terminal, true, _box.Cut()), CancellationToken.None);
             HandoffAnswer other = Bind(offer, terminal: "terminal-2");
-            EvidenceSnapshot snapshot = Read(offer);
+            EvidenceReadPage point = Point(offer);
 
             Assert.Equal(HandoffStatus.Owed, owed.Status);
             Assert.Equal(HandoffOwedReason.ProducersNotRetired, owed.Owed);
             Assert.Equal(log, logAfterOwed);
             Assert.Equal(HandoffStatus.Bound, bound.Status);
-            Assert.Equal(new[] { OwedWorkKind.Seal, OwedWorkKind.Publish, OwedWorkKind.Cleanup }, bound.Handoff.Work.Select(w => w.Kind));
             Assert.Equal(Terminal, bound.Handoff.TerminalIdentity);
             Assert.Equal(0, bound.Handoff.FrozenJobCount);
-            Assert.Equal(snapshot.Revision, bound.Handoff.Revision);
+            Assert.Equal(point.Pin.Revision, bound.Handoff.Revision);
             Assert.Equal(_box.Grant.Epoch, bound.Handoff.BoundEpoch);
             Assert.Equal(HandoffStatus.Existing, retry.Status);
             Assert.Equal(bound.Handoff.Revision, retry.Handoff.Revision);
-            Assert.Equal(bound.Handoff.Work.Select(w => w.Kind), retry.Handoff.Work.Select(w => w.Kind));
+            Assert.Equal(bound.Handoff.TerminalIdentity, retry.Handoff.TerminalIdentity);
+            Assert.Equal(bound.Handoff.FrozenJobCount, retry.Handoff.FrozenJobCount);
+            Assert.Equal(bound.Handoff.BoundEpoch, retry.Handoff.BoundEpoch);
             Assert.Equal(HandoffStatus.Refused, other.Status);
             Assert.Equal(EvidenceRefusal.Conflict, other.Refusal);
-            Assert.Equal(EvidenceStage.HandoffBound, snapshot.Stage);
-            Assert.Equal(Digest(MaintainsEvidenceInventorySetup.ExecutionId, "cleanup", "TemporaryFrames"), snapshot.OpenCleanup.Single().DutyId);
+            Assert.Equal(EvidenceStage.HandoffBound, point.Summary.Stage);
+            Assert.Null(point.Summary.SealedManifestDigest);
+            Assert.Equal(0, point.Summary.Counts.Jobs);
+            Assert.Equal(0, point.Summary.Counts.PendingJobs);
+            Assert.Equal(1, point.Summary.Counts.OpenCleanup);
+            CleanupDuty duty = Assert.Single(Cleanup(offer, point.Pin));
+            Assert.Equal(Digest(MaintainsEvidenceInventorySetup.ExecutionId, "cleanup", "TemporaryFrames"), duty.DutyId);
+            Assert.Equal(CleanupKind.TemporaryFrames, duty.Kind);
+            Assert.Null(duty.Job);
+            Assert.Null(duty.Locator);
+            Assert.False(duty.Done);
         }
 
         [Fact]
@@ -108,9 +132,16 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             EvidenceInventoryOffer offer = Captured();
 
             HandoffAnswer bound = Bind(offer, removed: true);
+            EvidenceReadPage point = Point(offer);
 
-            Assert.Equal(new[] { OwedWorkKind.Seal, OwedWorkKind.Publish }, bound.Handoff.Work.Select(w => w.Kind));
-            Assert.Empty(Read(offer).OpenCleanup);
+            Assert.Equal(HandoffStatus.Bound, bound.Status);
+            Assert.Equal(Terminal, bound.Handoff.TerminalIdentity);
+            Assert.Equal(0, bound.Handoff.FrozenJobCount);
+            Assert.Equal(bound.Handoff.Revision, point.Pin.Revision);
+            Assert.Equal(EvidenceStage.HandoffBound, point.Summary.Stage);
+            Assert.Null(point.Summary.SealedManifestDigest);
+            Assert.Equal(0, point.Summary.Counts.OpenCleanup);
+            Assert.Empty(Cleanup(offer, point.Pin));
         }
 
         [Fact]
@@ -122,11 +153,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             HandoffAnswer noTerminal = Bind(offer);
             _box.History.Status = ReadExecutionStatus.Changing;
             HandoffAnswer changing = Bind(offer);
-            _box.History.Status = ReadExecutionStatus.Absent;
+            _box.History.Status = ReadExecutionStatus.ExecutionAbsent;
             HandoffAnswer absent = Bind(offer);
             _box.History.Status = ReadExecutionStatus.Unavailable;
             HandoffAnswer unavailable = Bind(offer);
-            _box.History.Status = ReadExecutionStatus.Found;
+            _box.History.Status = ReadExecutionStatus.Ready;
             Terminated(identity: "terminal-2");
             HandoffAnswer otherTerminal = Bind(offer);
             Terminated();
@@ -176,35 +207,39 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             SealAnswer sealedAnswer = Seal(offer);
             EvidenceInventoryOffer fresh = _box.Compose();
             SealAnswer retry = Seal(fresh);
-            SourceAnswer opened = fresh.Read.OpenSource(new OpenSourceRequest(_box.Binding, sealedAnswer.Manifest.ManifestDigest, _box.Cut()), CancellationToken.None);
-            SourceAnswer otherDigest = fresh.Read.OpenSource(new OpenSourceRequest(_box.Binding, new string('0', 64), _box.Cut()), CancellationToken.None);
-            EvidenceSnapshot snapshot = Read(fresh);
+            SourceAnswer opened = Open(fresh, sealedAnswer.Manifest.Reference.ManifestDigest);
+            SourceAnswer otherDigest = Open(fresh, new string('0', 64));
+            EvidenceReadPage point = Point(fresh);
 
             SourceManifest m = sealedAnswer.Manifest;
             string trigger = Digest(MaintainsEvidenceInventorySetup.ExecutionId, "trigger", "Command", "adm-1");
             Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
-            Assert.Matches("^[0-9a-f]{64}$", m.ManifestDigest);
-            Assert.Equal(snapshot.Revision, m.InventoryRevision);
-            Assert.Equal(8, m.Execution.HistoryRevision);
-            Assert.Equal(Terminal, m.Execution.Terminal.Identity);
-            Assert.Equal("run-1", m.Execution.ExternalReferences.Run);
+            Assert.Matches("^[0-9a-f]{64}$", m.Reference.ManifestDigest);
+            Assert.Equal(point.Pin.Revision, m.Reference.InventoryRevision);
+            Assert.Equal(SealedExecutionStorage.PinnedHistory, m.Execution.Storage);
+            Assert.Equal(8, m.Execution.Pin.Revision);
+            Assert.Equal(Terminal, m.Execution.Summary.Terminal.Identity);
+            Assert.Equal("run-1", m.Execution.Summary.Activation.ExternalReferences.Run);
             Assert.Same(_box.History.Policy, m.Policy);
-            Assert.Equal(SealedPayload.Present, m.Entries.Single().Payload);
-            Assert.True(m.Entries.Single().ReviewCopy);
-            Assert.Empty(m.Jobs);
-            Assert.Equal(trigger, m.Triggers.Single().TriggerId);
-            Assert.Equal(Digest(trigger, "footage"), m.Triggers.Single().FootageGapId);
-            Assert.Contains(m.Gaps, g => g.GapId == Digest(trigger, "footage") && g.Requirement == EvidenceRequirement.Required);
-            Assert.Contains(m.Gaps, g => g.GapId == Digest(MaintainsEvidenceInventorySetup.ExecutionId, "source-never-started", "ResourceSeries"));
+            ManifestEntry entry = Entries(fresh, m).Single();
+            Assert.Equal(SealedPayload.Present, entry.Payload);
+            Assert.True(entry.ReviewCopy);
+            Assert.Empty(EvidenceSelections.SourceRows(fresh.Read, m, SealedSourceList.Jobs, page => page.Jobs, _box.Cut()));
+            TriggerFact triggerFact = Triggers(fresh, m).Single();
+            Assert.Equal(trigger, triggerFact.TriggerId);
+            Assert.Equal(Digest(trigger, "footage"), triggerFact.FootageGapId);
+            ImmutableArray<EvidenceGap> gaps = Gaps(fresh, m);
+            Assert.Contains(gaps, g => g.GapId == Digest(trigger, "footage") && g.Requirement == EvidenceRequirement.Required);
+            Assert.Contains(gaps, g => g.GapId == Digest(MaintainsEvidenceInventorySetup.ExecutionId, "source-never-started", "ResourceSeries"));
             Assert.Equal(Completeness.Incomplete, m.Completeness);
             Assert.Equal(SealStatus.Existing, retry.Status);
-            Assert.Equal(m.ManifestDigest, retry.Manifest.ManifestDigest);
+            Assert.Equal(m.Reference.ManifestDigest, retry.Manifest.Reference.ManifestDigest);
             Assert.Equal(SourceStatus.Opened, opened.Status);
-            Assert.Equal(m.ManifestDigest, opened.Manifest.ManifestDigest);
+            Assert.Equal(m.Reference.ManifestDigest, opened.Manifest.Reference.ManifestDigest);
             Assert.Equal(SourceStatus.Refused, otherDigest.Status);
-            Assert.Equal(EvidenceStage.Sealed, snapshot.Stage);
-            Assert.Equal(m.ManifestDigest, snapshot.SealedManifestDigest);
-            Assert.Equal(Completeness.Incomplete, snapshot.Completeness);
+            Assert.Equal(EvidenceStage.Sealed, point.Summary.Stage);
+            Assert.Equal(m.Reference.ManifestDigest, point.Summary.SealedManifestDigest);
+            Assert.Equal(Completeness.Incomplete, point.Summary.Completeness);
         }
 
         private static CommandFact BlockingFailure()
@@ -232,7 +267,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Terminated();
             _box.History.Status = ReadExecutionStatus.Changing;
             SealAnswer changing = Seal(offer);
-            _box.History.Status = ReadExecutionStatus.Found;
+            _box.History.Status = ReadExecutionStatus.Ready;
             long logBeforeSeal = _box.LogLength;
             SealAnswer sealedAnswer = Seal(offer);
 
@@ -272,7 +307,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Terminated();
             EvidenceInventoryOffer offer = Captured();
             Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
-            string generation = Read(offer).Items.Single().Item.Generation;
+            string generation = Items(offer).Single().Item.Generation;
             long log = _box.LogLength;
 
             SealAnswer unreadable;
@@ -287,24 +322,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(new[] { SealNotReadyReason.PayloadUnverified }, unreadable.NotReady);
             Assert.Equal(log, logAfterUnreadable);
             Assert.Equal(SealStatus.Sealed, absent.Status);
-            ManifestEntry entry = absent.Manifest.Entries.Single();
+            ManifestEntry entry = Entries(offer, absent.Manifest).Single();
             Assert.Equal(SealedPayload.Unavailable, entry.Payload);
-            EvidenceGap gap = absent.Manifest.Gaps.Single(g => g.GapId == Digest(MaintainsEvidenceInventorySetup.ExecutionId, "expected-record-missing", entry.Item.ItemId));
+            EvidenceGap gap = Gaps(offer, absent.Manifest).Single(g => g.GapId == Digest(MaintainsEvidenceInventorySetup.ExecutionId, "expected-record-missing", entry.Item.ItemId));
             Assert.Equal(GapKind.ExpectedRecordMissing, gap.Kind);
             Assert.Equal(EvidenceRequirement.Required, gap.Requirement);
             Assert.Equal(Completeness.Incomplete, absent.Manifest.Completeness);
         }
 
-        // [Constraint] InventoryCommitter Lifetime and SealEvidenceSource step 4: a proposed seal removes the payload
-        //   files no committed item names (a crashed write's payload or temporary) and keeps every named one; a seal
-        //   that is not proposed removes nothing.
         [Fact]
         public void SealEvidenceSource_RemovesTheLeftoversNoCommittedItemNames_OnlyWhenItSeals_AndKeepsEveryNamedPayload()
         {
             Terminated();
             EvidenceInventoryOffer offer = Captured();
             Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
-            string generation = Read(offer).Items.Single().Item.Generation;
+            string generation = Items(offer).Single().Item.Generation;
             File.WriteAllBytes(_box.PayloadPath("item-9-r9"), new byte[] { 9 });
             File.WriteAllBytes(_box.PayloadPath("item-9-r9.tmp"), new byte[] { 9, 9 });
             File.WriteAllBytes(_box.PayloadPath(generation + ".tmp"), new byte[] { 7 });
@@ -326,18 +358,16 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.True(File.Exists(_box.PayloadPath(generation)), "the named payload was removed");
             Assert.Equal(Frame, File.ReadAllBytes(_box.PayloadPath(generation)));
             Assert.Equal(1, _box.PayloadCount);
-            Assert.Equal(SealedPayload.Present, sealedAnswer.Manifest.Entries.Single().Payload);
+            Assert.Equal(SealedPayload.Present, Entries(offer, sealedAnswer.Manifest).Single().Payload);
         }
 
-        // [Constraint] the sweep never blocks the seal: a leftover that cannot be removed stays, named by no item, and
-        //   the leftovers after it are still removed.
         [Fact]
         public void SealEvidenceSource_StillSeals_WhenALeftoverCannotBeRemoved_AndRemovesTheOthers()
         {
             Terminated();
             EvidenceInventoryOffer offer = Captured();
             Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
-            string generation = Read(offer).Items.Single().Item.Generation;
+            string generation = Items(offer).Single().Item.Generation;
             File.WriteAllBytes(_box.PayloadPath("item-10-r10"), new byte[] { 10 });
             File.WriteAllBytes(_box.PayloadPath("item-8-r8"), new byte[] { 8 });
 
@@ -350,7 +380,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
             Assert.True(File.Exists(_box.PayloadPath("item-10-r10")));
             Assert.False(File.Exists(_box.PayloadPath("item-8-r8")));
-            Assert.DoesNotContain(sealedAnswer.Manifest.Entries, e => e.Item.Generation == "item-10-r10");
+            Assert.DoesNotContain(Entries(offer, sealedAnswer.Manifest), e => e.Item.Generation == "item-10-r10");
             Assert.True(File.Exists(_box.PayloadPath(generation)), "the named payload was removed");
             Assert.Equal(Frame, File.ReadAllBytes(_box.PayloadPath(generation)));
         }
@@ -367,13 +397,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             SealAnswer late = Seal(offer);
             _box.Tail.AfterGiveBack = null;
             SealAnswer retry = Seal(offer);
-            string duty = Read(offer).OpenCleanup.Single().DutyId;
+            string duty = Cleanup(offer).Single().DutyId;
             CleanupAnswer remaining = offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Remaining, _box.Cut()), CancellationToken.None);
             CleanupAnswer removed = offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Removed, _box.Cut()), CancellationToken.None);
             CleanupAnswer again = offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.AlreadyAbsent, _box.Cut()), CancellationToken.None);
             CleanupAnswer unknown = offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, "no-such-duty", CleanupOutcome.Removed, _box.Cut()), CancellationToken.None);
-            SourceAnswer opened = offer.Read.OpenSource(new OpenSourceRequest(_box.Binding, retry.Manifest.ManifestDigest, _box.Cut()), CancellationToken.None);
-            EvidenceSnapshot snapshot = Read(offer);
+            SourceAnswer opened = Open(offer, retry.Manifest.Reference.ManifestDigest);
+            EvidenceReadPage point = Point(offer);
 
             Assert.Equal(SealStatus.Uncertain, late.Status);
             Assert.Equal(SealStatus.Existing, retry.Status);
@@ -382,10 +412,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(CleanupStatus.Existing, again.Status);
             Assert.Equal(CleanupStatus.Refused, unknown.Status);
             Assert.Equal(SourceStatus.Opened, opened.Status);
-            Assert.Equal(retry.Manifest.ManifestDigest, opened.Manifest.ManifestDigest);
-            Assert.True(snapshot.Revision > opened.Manifest.InventoryRevision);
-            Assert.Empty(snapshot.OpenCleanup);
-            Assert.Equal(retry.Manifest.ManifestDigest, snapshot.SealedManifestDigest);
+            Assert.Equal(retry.Manifest.Reference.ManifestDigest, opened.Manifest.Reference.ManifestDigest);
+            Assert.True(point.Pin.Revision > opened.Manifest.Reference.InventoryRevision);
+            Assert.Empty(Cleanup(offer, point.Pin));
+            Assert.Equal(retry.Manifest.Reference.ManifestDigest, point.Summary.SealedManifestDigest);
         }
 
         [Fact]
@@ -434,7 +464,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         {
             EvidenceInventoryOffer offer = Captured();
 
-            SourceAnswer answer = offer.Read.OpenSource(new OpenSourceRequest(_box.Binding, new string('a', 64), _box.Cut()), CancellationToken.None);
+            SourceAnswer answer = Open(offer, new string('a', 64));
 
             Assert.Equal(SourceStatus.NotSealed, answer.Status);
             Assert.Null(answer.Manifest);
@@ -452,7 +482,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             _box.History.AfterRead = () =>
             {
                 _box.History.AfterRead = null;
-                _box.History.Status = ReadExecutionStatus.Found;
+                _box.History.Status = ReadExecutionStatus.Ready;
                 rivalSeal = Seal(rival);
             };
 
@@ -460,7 +490,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             Assert.Equal(SealStatus.Sealed, rivalSeal.Status);
             Assert.Equal(SealStatus.Existing, meanwhile.Status);
-            Assert.Equal(rivalSeal.Manifest.ManifestDigest, meanwhile.Manifest.ManifestDigest);
+            Assert.Equal(rivalSeal.Manifest.Reference.ManifestDigest, meanwhile.Manifest.Reference.ManifestDigest);
         }
 
         private static CommandFact SoftFailure(int n, ContinuationKind continuation, int count)
@@ -491,8 +521,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             SealAnswer sealedAnswer = Seal(offer);
 
             Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
-            Assert.Equal(new[] { TriggerClass.ContinuedFailure, TriggerClass.ContinuationThreshold }, sealedAnswer.Manifest.Triggers.Select(t => t.TriggerClass));
-            Assert.Equal(new ContinuationKind?[] { ContinuationKind.Continue, ContinuationKind.Stop }, sealedAnswer.Manifest.Triggers.Select(t => t.Continuation));
+            ImmutableArray<TriggerFact> triggers = Triggers(offer, sealedAnswer.Manifest);
+            Assert.Equal(new[] { TriggerClass.ContinuedFailure, TriggerClass.ContinuationThreshold }, triggers.Select(t => t.TriggerClass));
+            Assert.Equal(new ContinuationKind?[] { ContinuationKind.Continue, ContinuationKind.Stop }, triggers.Select(t => t.Continuation));
         }
 
         [Fact]
@@ -511,7 +542,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(log, _box.LogLength);
         }
 
-        // [Constraint] true when the seal opened `path` while an oplock was held on it.
+        //◆ true when the seal opened `path` while an oplock was held on it.
         private bool SealOpened(EvidenceInventoryOffer offer, string path, out SealAnswer answer)
         {
             FileOpenOplock oplock = FileOpenOplock.Open(path);
@@ -535,7 +566,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Terminated();
             EvidenceInventoryOffer offer = Captured();
             Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
-            string payload = _box.PayloadPath(Read(offer).Items.Single().Item.Generation);
+            string payload = _box.PayloadPath(Items(offer).Single().Item.Generation);
             SealAnswer missing;
             SealAnswer present;
 
@@ -561,19 +592,20 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
 
             SealAnswer sealedAnswer = Seal(offer);
-            SourceAnswer opened = _box.Compose().Read.OpenSource(new OpenSourceRequest(_box.Binding, sealedAnswer.Manifest.ManifestDigest, _box.Cut()), CancellationToken.None);
+            EvidenceInventoryOffer fresh = _box.Compose();
+            SourceAnswer opened = Open(fresh, sealedAnswer.Manifest.Reference.ManifestDigest);
 
             Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
             Assert.Equal(SourceStatus.Opened, opened.Status);
-            ObservedSession kept = opened.Manifest.Execution.Events.Single().Session;
+            ObservedSession kept = EvidenceSelections.SourceRows(fresh.Read, opened.Manifest,
+                SealedSourceList.Lifecycle, page => page.Lifecycle, _box.Cut()).Single().Session;
             Assert.Equal("browser-session-7", kept.SessionId);
             Assert.Equal(2, kept.Occurrence);
-            Assert.Equal(sealedAnswer.Manifest.ManifestDigest, opened.Manifest.ManifestDigest);
+            Assert.Equal(sealedAnswer.Manifest.Reference.ManifestDigest, opened.Manifest.Reference.ManifestDigest);
         }
 
-        // [Constraint] decision 5 through the sealed copy: an Uncertain command's own observations (a missing array, an
-        //   observed empty one, a false poll) are sealed with the execution and read back unchanged by OpenSource from
-        //   a fresh composition; the record's facts are copied, never recomputed.
+        //◇ the observations hold a missing Details array, an observed empty Diagnostics array and a false poll, so a
+        //◇  codec that fills, drops or recomputes one fails after OpenSource from a fresh composition.
         [Fact]
         public void TheSeal_KeepsAnUncertainCommandsObservations_ThroughOpenSource_FromAFreshComposition()
         {
@@ -587,11 +619,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
 
             SealAnswer sealedAnswer = Seal(offer);
-            SourceAnswer opened = _box.Compose().Read.OpenSource(new OpenSourceRequest(_box.Binding, sealedAnswer.Manifest.ManifestDigest, _box.Cut()), CancellationToken.None);
+            EvidenceInventoryOffer fresh = _box.Compose();
+            SourceAnswer opened = Open(fresh, sealedAnswer.Manifest.Reference.ManifestDigest);
 
             Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
             Assert.Equal(SourceStatus.Opened, opened.Status);
-            CommandObservations kept = opened.Manifest.Execution.Commands.Single().Observations;
+            CommandFact command = EvidenceSelections.SourceRows(fresh.Read, opened.Manifest,
+                SealedSourceList.Commands, page => page.Commands, _box.Cut()).Single();
+            CommandObservations kept = command.Observations;
             Assert.NotNull(kept);
             Assert.Equal("lost-reply", kept.ProviderCode);
             Assert.True(kept.Details.IsDefault);
@@ -606,8 +641,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.False(kept.CompletionObserved);
             Assert.Equal(TimeSpan.FromSeconds(2), kept.Elapsed);
             Assert.Equal(MaintainsEvidenceInventorySetup.Time(24).ReceiptTick, kept.Observed.ReceiptTick);
-            Assert.Null(opened.Manifest.Execution.Commands.Single().Result);
-            Assert.Equal(sealedAnswer.Manifest.ManifestDigest, opened.Manifest.ManifestDigest);
+            Assert.Null(command.Result);
+            Assert.Equal(sealedAnswer.Manifest.Reference.ManifestDigest, opened.Manifest.Reference.ManifestDigest);
         }
 
         [Fact]
@@ -639,7 +674,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             _box.History.Status = ReadExecutionStatus.Cancelled;
             HandoffAnswer bindCancelled = Bind(offer);
             long logUnbound = _box.LogLength;
-            _box.History.Status = ReadExecutionStatus.Found;
+            _box.History.Status = ReadExecutionStatus.Ready;
             Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
             long logBound = _box.LogLength;
             _box.History.Status = ReadExecutionStatus.Expired;
@@ -699,7 +734,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             HandoffAnswer bound = Bind(offer);
             Assert.Equal(HandoffStatus.Bound, bound.Status);
 
-            foreach (ReadExecutionStatus status in new[] { ReadExecutionStatus.Changing, ReadExecutionStatus.Absent, ReadExecutionStatus.Unavailable, ReadExecutionStatus.Refused })
+            foreach (ReadExecutionStatus status in new[] { ReadExecutionStatus.Changing, ReadExecutionStatus.ExecutionAbsent, ReadExecutionStatus.Unavailable, ReadExecutionStatus.Refused })
             {
                 _box.History.Status = status;
                 HandoffAnswer retry = Bind(_box.Compose());
@@ -721,7 +756,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             SealAnswer sealedAnswer = Seal(offer);
 
             Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
-            Assert.Equal("lost", sealedAnswer.Manifest.Gaps.Single(g => g.GapId == "gap-1").Diagnostics);
+            Assert.Equal("lost", Gaps(offer, sealedAnswer.Manifest).Single(g => g.GapId == "gap-1").Diagnostics);
         }
 
         [Fact]
@@ -739,16 +774,19 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
                     Assert.Equal(AcceptStatus.Accepted, offer.Intake.AcceptCandidate(box.Candidate(Frame), CancellationToken.None).Status);
                     Assert.Equal(ProducerStatus.Retired, offer.Intake.RetireProducer(new RetireProducerRequest(box.Grant, box.Producer(), ImmutableArray<EvidenceGap>.Empty, box.Cut()), CancellationToken.None).Status);
                     Assert.Equal(HandoffStatus.Bound, offer.Finalization.BindHandoff(new HandoffRequest(box.Grant, Terminal, true, box.Cut()), CancellationToken.None).Status);
-                    EvidenceAnswer read = offer.Read.ReadEvidence(new ReadEvidenceRequest(box.Binding, null, box.Cut()), CancellationToken.None);
+                    ItemSummary item = EvidenceSelections.Items(offer.Read, box.Binding, box.Cut()).Single();
                     byte[] changed = longer ? Frame.Concat(new byte[] { 1, 2, 3 }).ToArray() : (byte[])Frame.Clone();
                     if (!longer) changed[4] = 99;
-                    File.WriteAllBytes(box.PayloadPath(read.Snapshot.Items.Single().Item.Generation), changed);
+                    File.WriteAllBytes(box.PayloadPath(item.Item.Generation), changed);
 
                     SealAnswer sealedAnswer = offer.Finalization.SealEvidenceSource(new SealRequest(box.Grant, box.Cut()), CancellationToken.None);
 
                     Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
-                    Assert.Equal(SealedPayload.Unavailable, sealedAnswer.Manifest.Entries.Single().Payload);
-                    Assert.Contains(sealedAnswer.Manifest.Gaps, g => g.Kind == GapKind.ExpectedRecordMissing && g.Stage == "ConfirmedMismatch");
+                    Assert.Equal(SealedPayload.Unavailable, EvidenceSelections.SourceRows(offer.Read, sealedAnswer.Manifest,
+                        SealedSourceList.Entries, page => page.Entries, box.Cut()).Single().Payload);
+                    Assert.Contains(EvidenceSelections.SourceRows(offer.Read, sealedAnswer.Manifest,
+                        SealedSourceList.Gaps, page => page.Gaps, box.Cut()),
+                        g => g.Kind == GapKind.ExpectedRecordMissing && g.Stage == "ConfirmedMismatch");
                 }
             }
         }
@@ -761,19 +799,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(HandoffStatus.Bound, Bind(offer).Status);
             SealAnswer sealedAnswer = Seal(offer);
             Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
-            string duty = Read(offer).OpenCleanup.Single().DutyId;
+            string duty = Cleanup(offer).Single().DutyId;
             long log = _box.LogLength;
             MonotonicCut cut = _box.Cut(5);
             _box.Clock.Advance(TimeSpan.FromSeconds(10));
 
-            SourceAnswer sourceLapsed = offer.Read.OpenSource(new OpenSourceRequest(_box.Binding, sealedAnswer.Manifest.ManifestDigest, cut), CancellationToken.None);
+            SourceAnswer sourceLapsed = EvidenceSelections.OpenOnce(offer.Read, _box.Binding,
+                sealedAnswer.Manifest.Reference.ManifestDigest, cut, CancellationToken.None);
             CleanupAnswer cleanupLapsed = offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Removed, cut), CancellationToken.None);
             SourceAnswer sourceWithdrawn;
             CleanupAnswer cleanupWithdrawn;
             using (var withdrawn = new CancellationTokenSource())
             {
                 withdrawn.Cancel();
-                sourceWithdrawn = offer.Read.OpenSource(new OpenSourceRequest(_box.Binding, sealedAnswer.Manifest.ManifestDigest, _box.Cut()), withdrawn.Token);
+                sourceWithdrawn = EvidenceSelections.OpenOnce(offer.Read, _box.Binding,
+                    sealedAnswer.Manifest.Reference.ManifestDigest, _box.Cut(), withdrawn.Token);
                 cleanupWithdrawn = offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Removed, _box.Cut()), withdrawn.Token);
             }
 
@@ -798,17 +838,16 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             Assert.Equal(SealStatus.Sealed, rivalSeal.Status);
             Assert.Equal(SealStatus.Existing, meanwhile.Status);
-            Assert.Equal(rivalSeal.Manifest.ManifestDigest, meanwhile.Manifest.ManifestDigest);
+            Assert.Equal(rivalSeal.Manifest.Reference.ManifestDigest, meanwhile.Manifest.Reference.ManifestDigest);
         }
 
-        // [Constraint] RecordCleanup's EncoderScratch Constraint: a duty whose job may still create scratch stays open.
         [Fact]
         public void RecordCleanup_KeepsAnEncoderScratchDutyOpen_WhileItsJobIsNonTerminal_AndClosesItOnceTerminal()
         {
             var work = new VideoWorkSetup(_box);
             JobRef job = work.Accepted(work.Job("job-1", VideoWorkSetup.Window("w-1", VideoWorkSetup.NoMissing(), work.Frame(Frame, "frame-1", "w-1"))));
             Assert.Equal(AcceptStatus.Accepted, work.Offer.Jobs.RecordWorkProgress(work.Processing(job), CancellationToken.None).Status);
-            string duty = Read(work.Offer).OpenCleanup.Single().DutyId;
+            string duty = Cleanup(work.Offer).Single().DutyId;
             long log = _box.LogLength;
 
             CleanupAnswer whileProcessing = work.Offer.Finalization.RecordCleanup(new CleanupRequest(_box.Grant, duty, CleanupOutcome.Removed, _box.Cut()), CancellationToken.None);
@@ -822,7 +861,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(CleanupStatus.Refused, absentWhileProcessing.Status);
             Assert.Equal(log, logWhileProcessing);
             Assert.Equal(CleanupStatus.Done, onceTerminal.Status);
-            Assert.Empty(Read(work.Offer).OpenCleanup);
+            Assert.Empty(Cleanup(work.Offer));
         }
     }
 }

@@ -1,5 +1,5 @@
-// ◆ Logical clock for the lost-reply case: readings move only when the case moves them, except that once armed it jumps
-//   at the first reading taken after a written temporary head file has gone (renamed over the head), then disarms.
+//◆ Logical clock for the lost-reply case: readings move only when the case moves them, except that once armed it jumps
+//◆  at the first reading taken after a written temporary head file has gone (renamed over the head), then disarms.
 using System;
 using System.IO;
 using System.Threading;
@@ -7,9 +7,9 @@ using Mega.Tests.TestFacilities.Controls_TestTime;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 {
-    // [Constraint] it decides no outcome: it places one jump of logical time at the first elapsed reading after the
-    //   publication's rename has landed, observed only as the written temporary head no longer being present. It
-    //   knows the box's temporary-head file name only. Timers are never delivered (UndeliveredTimerClock).
+    //◆ it decides no outcome: it places one jump of logical time at the first elapsed reading after the
+    //◆  publication's rename has landed, observed only as the written temporary head no longer being present. It
+    //◆  knows the box's temporary-head file name only. Timers are never delivered (UndeliveredTimerClock).
     internal sealed class PublicationLapseClock : TimeProvider
     {
         private readonly UndeliveredTimerClock _timers = new UndeliveredTimerClock();
@@ -23,7 +23,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal void Advance(TimeSpan by) { lock (_sync) _now += (long)(by.TotalSeconds * TimestampFrequency); }
 
-        // [Constraint] arms one jump of `jump` for the publication that writes and then renames `temporaryHead`.
+        //◆ arms one jump of `jump` for the publication that writes and then renames `temporaryHead`.
         internal void ArmLapseAfterPublication(string temporaryHead, TimeSpan jump)
         {
             lock (_sync) { _temporaryHead = temporaryHead; _jump = jump; _written = false; }

@@ -1,12 +1,12 @@
-// ◆ One actual admitted ER history-commit tail is held before its reply reaches the real store.
+//◆ One actual admitted ER history-commit tail is held before its reply reaches the real store.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] The actual grant/status/tail are forwarded. Only the armed, isolated RecordLifecycle call is
-    //   held; activation/catalog calls run disarmed. No native work can begin in ER while this reply is withheld.
+    //◆ The actual grant/status/tail are forwarded. Only the armed, isolated RecordLifecycle call is
+    //◆  held; activation/catalog calls run disarmed. No native work can begin in ER while this reply is withheld.
     internal sealed class HeldHistoryWriteTail : IExecutionWriteTail, IDisposable
     {
         private readonly IExecutionWriteTail _inner;
@@ -61,8 +61,8 @@ namespace Mega.Tests.CooperationGuarantees
             }
             finally
             {
-                // [Constraint] An exceptional unreturned reply never let ER enter native continuation. Once handed
-                //   off, only ER's native-completion finally may dispose the tail; timeout never revokes it here.
+                //◆ An exceptional unreturned reply never let ER enter native continuation. Once handed
+                //◆  off, only ER's native-completion finally may dispose the tail; timeout never revokes it here.
                 if (!transferred && actual != null) actual.Dispose();
                 lock (_gate) _ended = true;
             }

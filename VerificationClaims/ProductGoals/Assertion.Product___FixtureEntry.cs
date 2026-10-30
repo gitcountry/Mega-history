@@ -1,5 +1,5 @@
-// ◆ The pinned FitSharp fixture entry: startup configuration, the cached refusal, member answers before activation and
-//   pinned-parameter refusals in fresh child processes, then its crossings through the stock runner and a live host.
+//◆ The pinned FitSharp fixture entry: startup configuration, the cached refusal, member answers before activation and
+//◆  pinned-parameter refusals in fresh child processes, then its crossings through the stock runner and a live host.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -7,11 +7,11 @@ using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Composition: the public Mega type in a fresh process per run (FixtureEntryChild) over the shipped
-    //   runner composition, fixture execution, private-host launch and owned processes. In those cases no runtime host
-    //   serves: the image is absent, or this executable, which exits at once on a launch vector. The two
-    //   ThroughTheLiveHost cases instead run the stock FitSharp 2022.11.13 runner over stdio Slim (StockRunnerCase)
-    //   with the shipping runtime EXE as the private host; only they prove a crossing.
+    //◆ Composition: the public Mega type in a fresh process per run (FixtureEntryChild) over the shipped
+    //◆  runner composition, fixture execution, private-host launch and owned processes. In those cases no runtime host
+    //◆  serves: the image is absent, or this executable, which exits at once on a launch vector. The two
+    //◆  ThroughTheLiveHost cases instead run the stock FitSharp 2022.11.13 runner over stdio Slim (StockRunnerCase)
+    //◆  with the shipping runtime EXE as the private host; only they prove a crossing.
     public sealed class FixtureEntryProductTest
     {
         private const string Refusal = "System.ArgumentException";
@@ -332,23 +332,23 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] Oracle, observed only through Slim answers, the owned Job and the shipping reads, three fixtures
-        //   in one stock FitSharp runner process over the real live host: Begin and BeginExecutionWithDuration return
-        //   this fixture ("Mega <located execution id>") and Acknowledged is true; ExecutionIdentity is the located id;
-        //   the located references are Run runnerIdentity, Test scriptIdentity, Attempt requestIdentity, an empty
-        //   label shown as none; a Passed row returns its Message; End returns Released with the outcome only after
-        //   the host released, and Dispose then returns; the duration's whole seconds act as the execution deadline (a
-        //   20 s override ends Failed where the default ends Succeeded after the same idle), and its malformed text is
-        //   refused visibly ("Mega activation Failed: malformed DurationOverride") with nothing located; every private
-        //   host's launch arguments name the runner's exact pid and creation ticks; each outcome is published and final
-        //   in the shipping overview; the runner loads the fixture's closure once, from its own folder.
-        // [Constraint] Bound: the recorded fields no shipping read exposes are proved at their owners:
-        //   InvocationId, Runner and DurationOverridden in the sent request by Serves_FitSharpFixture FixtureEndpoint
-        //   Activate_SendsTheLaunchRunnerAndAnOpenGateAsNoPredecessor_AndLatchesTheAcknowledgementOnActivated, and
-        //   on the wire by Carries_AuthenticatedRequests PayloadCodec
-        //   Activate_RoundsEveryPopulatedField_IncludingNestedProcessScopeAndBinding. The Entry's own mapping of
-        //   scriptInvocationIdentity to InvocationId has source proof only, and a Dispose whose release is owed (a
-        //   host that cannot release within the budget) is not exercised.
+        //◆ Oracle, observed only through Slim answers, the owned Job and the shipping reads, three fixtures
+        //◆  in one stock FitSharp runner process over the real live host: Begin and BeginExecutionWithDuration return
+        //◆  this fixture ("Mega <located execution id>") and Acknowledged is true; ExecutionIdentity is the located id;
+        //◆  the located references are Run runnerIdentity, Test scriptIdentity, Attempt requestIdentity, an empty
+        //◆  label shown as none; a Passed row returns its Message; End returns Released with the outcome only after
+        //◆  the host released, and Dispose then returns; the duration's whole seconds act as the execution deadline (a
+        //◆  20 s override ends Failed where the default ends Succeeded after the same idle), and its malformed text is
+        //◆  refused visibly ("Mega activation Failed: malformed DurationOverride") with nothing located; every private
+        //◆  host's launch arguments name the runner's exact pid and creation ticks; each outcome is published and final
+        //◆  in the shipping overview; the runner loads the fixture's closure once, from its own folder.
+        //◆ Bound: the recorded fields no shipping read exposes are proved at their owners:
+        //◆  InvocationId, Runner and DurationOverridden in the sent request by Serves_FitSharpFixture FixtureEndpoint
+        //◆  Activate_SendsTheLaunchRunnerAndAnOpenGateAsNoPredecessor_AndLatchesTheAcknowledgementOnActivated, and
+        //◆  on the wire by Carries_AuthenticatedRequests PayloadCodec
+        //◆  Activate_RoundsEveryPopulatedField_IncludingNestedProcessScopeAndBinding. The Entry's own mapping of
+        //◆  scriptInvocationIdentity to InvocationId has source proof only, and a Dispose whose release is owed (a
+        //◆  host that cannot release within the budget) is not exercised.
         [Fact]
         public void FixtureEntryBegin_CarriesInvocationLabelsDurationAndTheExactRunner_ThroughTheLiveHost()
         {
@@ -413,18 +413,18 @@ namespace Mega.Tests.ProductGoals
             AssertClosureLoadedOnce(run.Observations[0], live.Deployment);
         }
 
-        // [Constraint] Oracle, observed through Slim answers, the owned Chrome page and the shipping timeline, one
-        //   fixture in the stock FitSharp runner over the real live host: a leading TAB gives the empty Target before
-        //   a setting; an untrimmed value with a supplementary character typed into #field reads back code unit for
-        //   code unit (Passed), and the same value one code unit shorter fails and the script continues; a trailing
-        //   TAB's empty last cell is the Expected "" that #empty satisfies (without it the row is refused for a
-        //   missing field); empty fields give EndSession its one empty Target; a row the entry refuses sends nothing,
-        //   so the timeline holds exactly the forwarded rows' commands; End returns Released with outcome Failed.
-        // [Constraint] Bound: Row, Command, Group, Page and OriginalFields as recorded are read back through the
-        //   shipping rows view by ReviewTimelineProductTest, and proved at their owners by Serves_FitSharpFixture
-        //   FitSharpVocabulary (the typed line), Executes_AuthoredLines CommandSemantics (the recorded meaning) and
-        //   Carries_AuthenticatedRequests PayloadCodec
-        //   Execute_CarriesTheTypedLine_WithOperationTimeoutPresentOrNull_AndTheFramesRequestId (on the wire).
+        //◆ Oracle, observed through Slim answers, the owned Chrome page and the shipping timeline, one
+        //◆  fixture in the stock FitSharp runner over the real live host: a leading TAB gives the empty Target before
+        //◆  a setting; an untrimmed value with a supplementary character typed into #field reads back code unit for
+        //◆  code unit (Passed), and the same value one code unit shorter fails and the script continues; a trailing
+        //◆  TAB's empty last cell is the Expected "" that #empty satisfies (without it the row is refused for a
+        //◆  missing field); empty fields give EndSession its one empty Target; a row the entry refuses sends nothing,
+        //◆  so the timeline holds exactly the forwarded rows' commands; End returns Released with outcome Failed.
+        //◆ Bound: Row, Command, Group, Page and OriginalFields as recorded are read back through the
+        //◆  shipping rows view by ReviewTimelineProductTest, and proved at their owners by Serves_FitSharpFixture
+        //◆  FitSharpVocabulary (the typed line), Executes_AuthoredLines CommandSemantics (the recorded meaning) and
+        //◆  Carries_AuthenticatedRequests PayloadCodec
+        //◆  Execute_CarriesTheTypedLine_WithOperationTimeoutPresentOrNull_AndTheFramesRequestId (on the wire).
         [Fact]
         public void FixtureEntryRow_CarriesCommandAndTabSeparatedFieldsExactly_ThroughTheLiveHost()
         {
@@ -470,16 +470,16 @@ namespace Mega.Tests.ProductGoals
         private const string SlimException = "__EXCEPTION__:";
         private const string IdleMs = "22000";
 
-        // [Constraint] The row answer's leading LineStatus name: a returned Message, or the one an exception carries
-        //   ("<status>: " follows the exception's type text).
+        //◆ The row answer's leading LineStatus name: a returned Message, or the one an exception carries
+        //◆  ("<status>: " follows the exception's type text).
         private static string Status(string answer)
         {
             string text = answer.StartsWith(SlimException, StringComparison.Ordinal) ? answer.Substring(answer.IndexOf("ArgumentException: ", StringComparison.Ordinal) + "ArgumentException: ".Length) : answer;
             return text.Substring(0, text.IndexOf(':'));
         }
 
-        // [Constraint] The whole message of the ArgumentException a Slim exception answer carries (FitSharp prints
-        //   "<type>: <message>" then the stack on the next line); null for any other answer.
+        //◆ The whole message of the ArgumentException a Slim exception answer carries (FitSharp prints
+        //◆  "<type>: <message>" then the stack on the next line); null for any other answer.
         private static string Thrown(string answer)
         {
             const string Marker = "System.ArgumentException: ";
@@ -490,9 +490,9 @@ namespace Mega.Tests.ProductGoals
             return end < 0 ? text : text.Substring(0, end);
         }
 
-        // [Constraint] The stock run completed normally: the Slim child's owned Job ended with no live member, the
-        //   child exited Completed, the handshake was Slim V0.5, no transport fault, the runner exited 0 after bye, the
-        //   Job drained to the child alone, and there is exactly one answer per make or call step.
+        //◆ The stock run completed normally: the Slim child's owned Job ended with no live member, the
+        //◆  child exited Completed, the handshake was Slim V0.5, no transport fault, the runner exited 0 after bye, the
+        //◆  Job drained to the child alone, and there is exactly one answer per make or call step.
         private static void AssertSlimRan(SlimRun run, int answers)
         {
             Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
@@ -500,8 +500,8 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Answers.Length == answers, run.Describe());
         }
 
-        // [Constraint] The shipping final wait reports the execution Published (exit 0), and the shipping overview
-        //   then shows its final spine with these references and this terminal outcome.
+        //◆ The shipping final wait reports the execution Published (exit 0), and the shipping overview
+        //◆  then shows its final spine with these references and this terminal outcome.
         private static void AssertPublishedOutcome(StockRunnerCase live, LocatedExecution execution, string outcome)
         {
             string report = live.NewFile("final-wait-" + execution.ExecutionId + ".txt");
@@ -521,18 +521,18 @@ namespace Mega.Tests.ProductGoals
             return value.ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        // [Constraint] The four launch arguments after the image (endpoint, runner PID, runner creation ticks,
-        //   digest); the image is quoted when it holds a space.
+        //◆ The four launch arguments after the image (endpoint, runner PID, runner creation ticks,
+        //◆  digest); the image is quoted when it holds a space.
         private static string[] HostArguments(string commandLine)
         {
             string tail = commandLine.StartsWith("\"") ? commandLine.Substring(commandLine.IndexOf('"', 1) + 1) : commandLine.Substring(commandLine.IndexOf(' ') + 1);
             return tail.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         }
 
-        // [Constraint] Every file the runner mapped whose name is a file of the deployed closure was mapped from the
-        //   deployment folder and from one path only, the fixture assembly among them, so no second or conflicting copy
-        //   (System.Runtime.CompilerServices.Unsafe 4.0.4.1 here, against the host's own 6.0.0.0) is in the runner
-        //   process. Mapped paths are device paths, so the folder is matched without its drive.
+        //◆ Every file the runner mapped whose name is a file of the deployed closure was mapped from the
+        //◆  deployment folder and from one path only, the fixture assembly among them, so no second or conflicting copy
+        //◆  (System.Runtime.CompilerServices.Unsafe 4.0.4.1 here, against the host's own 6.0.0.0) is in the runner
+        //◆  process. Mapped paths are device paths, so the folder is matched without its drive.
         private static void AssertClosureLoadedOnce(SlimObservation observed, string deployment)
         {
             Assert.DoesNotContain(null, observed.Mapped);
@@ -545,8 +545,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(loaded.Count, loaded.Select(m => System.IO.Path.GetFileName(m).ToUpperInvariant()).Distinct().Count());
         }
 
-        // [Constraint] The child ran every step to completion: its owned Job completed normally, it exited Completed,
-        //   and it reported exactly one outcome per step.
+        //◆ The child ran every step to completion: its owned Job completed normally, it exited Completed,
+        //◆  and it reported exactly one outcome per step.
         private static void AssertRan(FixtureRun run, int steps)
         {
             Assert.True(run.Launch.NormalCompletion, run.Describe());

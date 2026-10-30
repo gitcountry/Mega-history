@@ -1,6 +1,6 @@
-// ◆ Box cases for LiveHandoff through ExecutionObligationsBox.Create over consumer-local neighbours: the handoff the
-//   live host binds is what the runner gate later reads, settlement waits for the binding tenure but never for the
-//   off-path seal or publication, and a never-activated execution settles only from history read after its host exited.
+//◆ Box cases for LiveHandoff through ExecutionObligationsBox.Create over consumer-local neighbours: the handoff the
+//◆  live host binds is what the runner gate later reads, settlement waits for the binding tenure but never for the
+//◆  off-path seal or publication, and a never-activated execution settles only from history read after its host exited.
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -17,11 +17,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
     {
         private static MonotonicCut Cut(SettlesExecutionObligationsSetup setup) { return new MonotonicCut(setup.Clock.GetTimestamp(), System.TimeSpan.FromSeconds(10)); }
 
-        // [Constraint] a released zero-video execution binds its handoff under the live epoch (no frozen job; Seal and
-        //   Publish owed). The runner gate reads that same handoff: Owed(BindingTenureActive) while the live grant is
-        //   held, Settled(Discharged) once the live host released it, with the seal and publication still owed: the
-        //   next test may start while accepted evidence is pending. Nothing in this course acquires, seals or
-        //   publishes.
         [Fact]
         public void OfferLiveHandoff_BindsAZeroVideoHandoff_ThatTheRunnerGateSettlesOnceTheLiveTenureEnds()
         {
@@ -34,7 +29,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 Assert.Equal(LiveHandoffStatus.HandoffBound, bound.Status);
                 Assert.Empty(bound.Blockers);
                 Assert.Equal(0, bound.Handoff.FrozenJobCount);
-                Assert.Equal(new[] { OwedWorkKind.Seal, OwedWorkKind.Publish }, bound.Handoff.Work.Select(w => w.Kind).ToArray());
+                Assert.Equal("terminal-execution-1", bound.Handoff.TerminalIdentity);
                 Assert.Equal(ObligationsWorld.LiveEpoch, bound.Handoff.BoundEpoch);
                 Assert.Equal(new[] { "ReadExecution execution-1", "BindHandoff execution-1 epoch 5" }, setup.World.Journal);
 
@@ -49,17 +44,18 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 SettlementAnswer settled = box.Handoff.ReadSettlement(settle, CancellationToken.None);
                 Assert.True(settled.Status == SettlementStatus.Settled && settled.Basis == SettlementBasis.Discharged, settled.Status + "/" + settled.Basis + ": " + string.Join(",", settled.Blockers));
 
-                EvidenceSnapshot inventory = setup.Inventory.ReadEvidence(new ReadEvidenceRequest(live.Binding, null, Cut(setup)), CancellationToken.None).Snapshot;
+                ExecutionObligationsOptions profile = SettlesExecutionObligationsSetup.Options(setup.DispatchDirectory, setup.Clock);
+                EvidenceAnswer read = setup.Inventory.ReadEvidence(new ReadEvidenceRequest(live.Binding, null, EvidenceReadSelection.ForSummary(), 0,
+                    profile.InventoryPageBudget, profile.InventoryWorkBudget, null, Cut(setup)), CancellationToken.None);
+                Assert.Equal(EvidenceReadStatus.Ready, read.Status);
+                EvidenceSummary inventory = read.Page.Summary;
                 Assert.Same(bound.Handoff, inventory.Handoff);
                 Assert.Null(inventory.SealedManifestDigest);
+                Assert.Null(setup.World.Find(live.Binding).Published);
                 Assert.DoesNotContain(setup.World.Journal, e => e.StartsWith("Acquire") || e.StartsWith("Seal") || e.StartsWith("Publish"));
             }
         }
 
-        // [Constraint] what the live path cannot establish is never bound, and the runner gate then never settles: an
-        //   unobserved Cleanup is reported by the box itself before any binding; a producer still registered is the
-        //   inventory's Owed(ProducersNotRetired), carried through. Either way no handoff exists, so ReadSettlement
-        //   answers Owed with HandoffNotBound among its blockers even after the live tenure ended.
         [Fact]
         public void OfferLiveHandoff_BindsNothing_AndTheRunnerGateStaysOwed_WhenAReleaseFactIsMissing()
         {
@@ -91,12 +87,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] an execution with no record and no expected activation: while its exact host is Alive it is
-        //   Owed(OriginalHostMayStillWrite) after one history read; an acknowledged activation that is missing is
-        //   Unavailable without observing the host. Once the host is observed Exited, the history read made after that
-        //   observation decides: an activation the host wrote just before it was observed is found and judged (Owed:
-        //   no terminal, recording open, no Cleanup), never settled from the earlier absence; a record still absent is
-        //   Settled(NeverActivated).
+        //◇ The host writes an activation just before it is observed Exited, so only the history read made after that
+        //◇  observation finds it; a record still absent is the Settled(NeverActivated) twin.
         [Fact]
         public void ReadSettlement_SettlesANeverActivatedExecution_OnlyFromHistoryReadAfterItsHostExited()
         {

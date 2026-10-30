@@ -1,5 +1,5 @@
-// ◆ Box cases for ILocateExecutions through the composed box: each located execution carries the readiness the box's
-//   own rules derive from its owners' answers.
+//◆ Box cases for ILocateExecutions through the composed box: each located execution carries the readiness the box's
+//◆  own rules derive from its owners' answers.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

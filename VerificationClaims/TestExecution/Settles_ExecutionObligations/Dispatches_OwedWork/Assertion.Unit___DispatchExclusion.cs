@@ -1,5 +1,5 @@
-// ◆ Unit cases for the dispatch exclusion over real lock files: each lock held exclusively until its holder closes it
-//   or exits, independent locks, and nothing taken once the cut lapsed or the caller withdrew.
+//◆ Unit cases for the dispatch exclusion over real lock files: each lock held exclusively until its holder closes it
+//◆  or exits, independent locks, and nothing taken once the cut lapsed or the caller withdrew.
 using System;
 using System.IO;
 using System.Threading;
@@ -20,9 +20,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         private static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
-        // [Constraint] one holder at a time per lock across instances: a second instance is Busy until the first
-        //   closes, the holder itself is Busy on a second take, and Run and Waiter are independent locks; closing a
-        //   hold that is not Held, or closing twice, changes nothing.
         [Fact]
         public void TryTake_HoldsEachLockExclusively_UntilItsHolderCloses()
         {
@@ -51,8 +48,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             finally { first.Close(run); }
         }
 
-        // [Constraint] another process's hold makes the lock Busy here, and the hold ends with that process's exit:
-        //   the child exits without closing its handle, and once its owned Job confirms the exit the lock is Held.
+        //◇ The child exits without closing its handle, and its owned Job confirms the exit before the lock is taken
+        //◇  here.
         [Fact]
         public void TryTake_IsBusyWhileAnotherProcessHolds_AndHeldOnceThatProcessExited()
         {
@@ -71,9 +68,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        // [Constraint] nothing is submitted once the cut lapsed (Expired) or the caller withdrew (Unavailable): the
-        //   configured directory is not even created; an unusable directory (relative, or beneath a file) is
-        //   Unavailable; a healthy take in a missing directory creates it.
         [Fact]
         public void TryTake_SubmitsNothing_OnceTheCutLapsedOrTheCallerWithdrew()
         {
@@ -99,8 +93,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             created.Close(held);
         }
 
-        // [Constraint] Close releases only the exact hold it issued: after take A, close A, take B, a stale close of A
-        //   (and a Held hold another instance issued) leaves B held, so a second instance stays Busy until B closes.
         [Fact]
         public void Close_ReleasesOnlyTheExactHoldItIssued()
         {
@@ -129,8 +121,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             second.Close(after);
         }
 
-        // [Constraint] the Waiter side of exact-hold Close: after take A, close A, take B, a stale close of A leaves B
-        //   held, so a second instance stays Busy on Waiter until B closes.
         [Fact]
         public void Close_ReleasesOnlyTheExactWaiterHoldItIssued()
         {
@@ -151,8 +141,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             second.Close(after);
         }
 
-        // [Constraint] elapsed first: a lapsed cut answers Expired for a lock this instance already holds (not Busy),
-        //   and with a withdrawn token too (not Unavailable); the held lock stays held.
         [Fact]
         public void TryTake_AnswersExpiredFirst_ForAnOwnHeldLock_AndForAWithdrawnCaller()
         {
@@ -173,8 +161,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             finally { exclusion.Close(run); }
         }
 
-        // [Constraint] the cut is read again after a sharing violation: when it lapsed during an open that met another
-        //   holder, the answer is Expired (the third reading), not Busy; with the cut still running it is Busy.
+        //◇ The cut lapses during an open that met another holder (the third reading); with the cut still running it is
+        //◇  Busy.
         [Fact]
         public void TryTake_AnswersExpired_WhenTheCutLapsedDuringAnOpenThatMetAnotherHolder()
         {
@@ -193,9 +181,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             finally { holder.Close(held); }
         }
 
-        // [Constraint] the cut is checked between the native steps and after the open: a lapse after the directory step
-        //   answers Expired with the directory present and no lock file opened; a lapse during the open answers Expired
-        //   and closes the handle again, so another instance takes the lock.
         [Fact]
         public void TryTake_AnswersExpired_WhenTheCutLapsesBetweenOrAfterItsNativeSteps()
         {
@@ -214,8 +199,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             other.Close(taken);
         }
 
-        // [Constraint] only another holder's handle is Busy: a directory standing at the lock path fails the open for
-        //   another reason and answers Unavailable, while the independent lock still takes.
+        //◇ A directory standing at the lock path fails the open for a reason other than another holder's handle.
         [Fact]
         public void TryTake_IsUnavailable_WhenTheOpenFailsForAnotherReason()
         {

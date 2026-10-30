@@ -1,4 +1,4 @@
-// ◆ A controlled clock for the box: readings move only when the case advances them or a timer is armed.
+//◆ A controlled clock for the box: readings move only when the case advances them or a timer is armed.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -6,8 +6,8 @@ using System.Threading.Tasks;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
-    // [Constraint] an armed timer moves the reading by its due time and fires once, at once, so a Delay completes in
-    //   logical time with no real sleep; with HoldTimers set it is armed and never fires, so only a withdrawal ends it.
+    //◆ an armed timer moves the reading by its due time and fires once, at once, so a Delay completes in
+    //◆  logical time with no real sleep; with HoldTimers set it is armed and never fires, so only a withdrawal ends it.
     internal sealed class SteppingClock : TimeProvider
     {
         private static readonly DateTimeOffset Origin = new DateTimeOffset(2026, 10, 26, 12, 0, 0, TimeSpan.Zero);

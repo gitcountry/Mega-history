@@ -1,4 +1,4 @@
-// ◆ Index entry files; holds a tail across one append operation.
+//◆ Index entry files; holds a tail across one append operation.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,13 +10,13 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
-    // [Constraint] one file per accepted binding under the root's catalog folder, named by its key. An append writes
-    //   and flushes a sibling temporary file and renames it into place without replacing, so an entry once present is
-    //   never rewritten: an equal entry is Existing, a valid different one Conflict, an unreadable or invalid one
-    //   Unavailable. Listing considers only entry names, so a crash-left temporary file is neither listed nor damage;
-    //   it is overwritten by the next append of that key.
-    // [Constraint] Append answers Closed for a refused write tail, Stale or Closed alike: either way this grant may not
-    //   write. A binding unlike the grant's, outside this root or with an unsafe key submits nothing (Unavailable).
+    //◆ one file per accepted binding under the root's catalog folder, named by its key. An append writes
+    //◆  and flushes a sibling temporary file and renames it into place without replacing, so an entry once present is
+    //◆  never rewritten: an equal entry is Existing, a valid different one Conflict, an unreadable or invalid one
+    //◆  Unavailable. Listing considers only entry names, so a crash-left temporary file is neither listed nor damage;
+    //◆  it is overwritten by the next append of that key.
+    //◆ Append answers Closed for a refused write tail, Stale or Closed alike: either way this grant may not
+    //◆  write. A binding unlike the grant's, outside this root or with an unsafe key submits nothing (Unavailable).
     internal sealed class CatalogStore : ICatalogStore
     {
         private const string EntrySuffix = ".entry";
@@ -27,37 +27,62 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private readonly StorageRoot _root;
         private readonly IExecutionWriteTail _writeTail;
         private readonly TimeProvider _time;
+        private readonly int _windowItems;
 
-        internal CatalogStore(StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time) { _root = root; _writeTail = writeTail; _time = time; }
+        internal CatalogStore(StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time, int catalogWindowItems)
+        {
+            if (catalogWindowItems <= 0) throw new ArgumentOutOfRangeException(nameof(catalogWindowItems));
+            _root = root; _writeTail = writeTail; _time = time; _windowItems = catalogWindowItems;
+        }
 
-        // [Constraint] never infers absence from an error: IndexAbsent only when the root is observed to be a directory
-        //   and listing the catalog folder reports that folder missing; a missing or unreachable root, or any other
-        //   fault, is Unavailable. Entries stop the page when the next one would exceed the remaining byte budget, so a
-        //   listing reads at most maxBytes of entry bytes; an entry over MaxEntryBytes is reported Oversize unread.
-        //   Every outcome is classified after the native work returned: a lapsed cut answers Expired, faults included.
-        public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
+        //◆ never infers absence from an error: IndexAbsent only when the root is observed to be a directory
+        //◆  and listing the catalog folder reports that folder missing; a missing or unreachable root, or any other
+        //◆  fault, is Unavailable. Entries stop the page when the next one would exceed the remaining byte budget, so a
+        //◆  listing reads at most maxBytes of entry bytes; an entry over MaxEntryBytes is reported Oversize unread.
+        //◆  Every outcome is classified after the native work returned: a lapsed cut answers Expired, faults included.
+        //◆ retain only the K+1 smallest eligible keys, K=min(requested items, configured owner window).
+        //◆  Finish the name scan before reporting its ordinal window; the extra key prevents a false ReachedEnd.
+        //◆  This bounds retained names, not total directory membership or the time a complete name scan needs.
+        //◆ K includes the original-user-path Current strings under the qualified Windows basename260 representation,
+        //◆  never a 260-character full path.
+        //◆ BCL-private normalized/expanded managed paths, StringBuffer native storage and shared caches are explicit
+        //◆  platform/process premises outside K; the admitted owned graph is not a CLR/OS heap certificate.
+        public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, long maxOwnedBytes, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = End(cut, cancellation);
             if (before == CutEnd.Expired) return Listing(CatalogListingStatus.Expired);
             if (before == CutEnd.Withdrawn) return Listing(CatalogListingStatus.Unavailable);
+            int windowItems = Math.Min(maxItems, _windowItems);
+            long? required = root == null || root.Identity == null ? (long?)null : CatalogReadMemory.Store(root.Identity.Length, windowItems, maxBytes);
+            if (!required.HasValue || required.Value > maxOwnedBytes) return After(cut, cancellation, Listing(CatalogListingStatus.Unavailable));
             string rootPath = RootPath(root);
             if (rootPath == null || maxItems <= 0 || maxBytes <= 0) return Listing(CatalogListingStatus.Unavailable);
             string folder = Path.Combine(rootPath, CatalogFolder);
-            string[] keys;
+            var keys = new List<string>(windowItems + 1);
             try
             {
-                string[] files = Directory.GetFiles(folder, "*" + EntrySuffix);
-                var names = new List<string>();
-                foreach (string file in files)
+                using (IEnumerator<string> files = Directory.EnumerateFiles(folder, "*" + EntrySuffix).GetEnumerator())
                 {
-                    string name = Path.GetFileName(file);
-                    if (!name.EndsWith(EntrySuffix, StringComparison.Ordinal)) continue;
-                    string key = name.Substring(0, name.Length - EntrySuffix.Length);
-                    if (afterKey != null && string.CompareOrdinal(key, afterKey) <= 0) continue;
-                    names.Add(key);
+                    while (true)
+                    {
+                        CutEnd end = End(cut, cancellation);
+                        if (end != CutEnd.None) return Listing(end == CutEnd.Expired ? CatalogListingStatus.Expired : CatalogListingStatus.Unavailable);
+                        bool present = files.MoveNext();
+                        end = End(cut, cancellation);
+                        if (end != CutEnd.None) return Listing(end == CutEnd.Expired ? CatalogListingStatus.Expired : CatalogListingStatus.Unavailable);
+                        if (!present) break;
+                        string name = Path.GetFileName(files.Current);
+                        if (!name.EndsWith(EntrySuffix, StringComparison.Ordinal)) continue;
+                        string key = name.Substring(0, name.Length - EntrySuffix.Length);
+                        if (afterKey != null && string.CompareOrdinal(key, afterKey) <= 0) continue;
+                        int position = keys.BinarySearch(key, StringComparer.Ordinal);
+                        if (position >= 0) continue;
+                        position = ~position;
+                        if (position >= keys.Count && keys.Count > windowItems) continue;
+                        if (keys.Count > windowItems) keys.RemoveAt(keys.Count - 1);
+                        keys.Insert(position, key);
+                    }
                 }
-                names.Sort(StringComparer.Ordinal);
-                keys = names.ToArray();
             }
             catch (DirectoryNotFoundException)
             {
@@ -65,27 +90,34 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             }
             catch (IOException) { return After(cut, cancellation, Listing(CatalogListingStatus.Unavailable)); }
             catch (UnauthorizedAccessException) { return After(cut, cancellation, Listing(CatalogListingStatus.Unavailable)); }
-            var observed = new List<CatalogEntryObservation>();
+            var observed = new List<CatalogEntryObservation>(windowItems);
             long budget = maxBytes;
             int index = 0;
-            for (; index < keys.Length && observed.Count < maxItems; index++)
+            for (; index < keys.Count && observed.Count < windowItems; index++)
             {
+                CutEnd end = End(cut, cancellation);
+                if (end != CutEnd.None) return Listing(end == CutEnd.Expired ? CatalogListingStatus.Expired : CatalogListingStatus.Unavailable);
                 string path = Path.Combine(folder, keys[index] + EntrySuffix);
                 long length;
                 try { length = new FileInfo(path).Length; }
                 catch (IOException) { observed.Add(new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Unreadable, null)); continue; }
                 catch (UnauthorizedAccessException) { observed.Add(new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Unreadable, null)); continue; }
+                end = End(cut, cancellation);
+                if (end != CutEnd.None) return Listing(end == CutEnd.Expired ? CatalogListingStatus.Expired : CatalogListingStatus.Unavailable);
                 if (length > CatalogEntryFormat.MaxEntryBytes) { observed.Add(new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Oversize, null)); continue; }
                 if (length > budget) break;
-                byte[] bytes = ReadEntry(path);
+                bool exceedsBudget;
+                long admittedBytes;
+                byte[] bytes = ReadEntry(path, budget, out exceedsBudget, out admittedBytes);
+                if (exceedsBudget) break;
                 observed.Add(bytes == null ? new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Unreadable, null) : new CatalogEntryObservation(keys[index], CatalogEntryOutcome.Read, bytes));
-                budget -= length;
+                budget -= Math.Max(length, admittedBytes);
             }
-            return After(cut, cancellation, new CatalogRead(CatalogListingStatus.Listed, ImmutableArray.Create(observed.ToArray()), index >= keys.Length));
+            return After(cut, cancellation, new CatalogRead(CatalogListingStatus.Listed, ImmutableArray.Create(observed.ToArray()), index >= keys.Count));
         }
 
-        // [Constraint] an entry is written only below a root observed to be a directory (a missing root is never
-        //   created) and only within MaxEntryBytes, so a stored entry above that bound is corrupt.
+        //◆ an entry is written only below a root observed to be a directory (a missing root is never
+        //◆  created) and only within MaxEntryBytes, so a stored entry above that bound is corrupt.
         public CatalogWrite Append(WriterGrant grant, CatalogItem item, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = End(cut, cancellation);
@@ -105,7 +137,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             }
             finally
             {
-                // [Constraint] AppendFile returns only after its native calls returned.
+                //◇ AppendFile returns only after its native calls returned.
                 tail.Dispose();
             }
         }
@@ -135,17 +167,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             if (File.Exists(temporary))
             {
                 TryDelete(temporary);
-                // [Constraint] a rename refused because an entry appeared meanwhile is judged by that entry.
+                //◆ a rename refused because an entry appeared meanwhile is judged by that entry.
                 CatalogWriteStatus raced = Compare(path, root, key, content);
                 return raced == CatalogWriteStatus.Committed ? CatalogWriteStatus.Unavailable : raced;
             }
             return CatalogWriteStatus.EndedUnestablished;
         }
 
-        // [Constraint] Committed here means the entry file is observed absent (its open reports file not found);
-        //   Existing equal bytes or the same fact under another spelling of the id; Conflict a valid entry of this key
-        //   with different content; an entry that cannot be read, or does not decode as a valid entry of this root and
-        //   key, is Unavailable: never repaired, rewritten or reported as conflicting reuse.
+        //◆ Committed here means the entry file is observed absent (its open reports file not found);
+        //◆  Existing equal bytes or the same fact under another spelling of the id; Conflict a valid entry of this key
+        //◆  with different content; an entry that cannot be read, or does not decode as a valid entry of this root and
+        //◆  key, is Unavailable: never repaired, rewritten or reported as conflicting reuse.
         private static CatalogWriteStatus Compare(string path, StorageRoot root, string key, byte[] content)
         {
             byte[] existing;
@@ -153,8 +185,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             {
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
                 {
-                    if (stream.Length > CatalogEntryFormat.MaxEntryBytes) return CatalogWriteStatus.Unavailable;
-                    existing = new byte[stream.Length];
+                    long length = stream.Length;
+                    if (length > CatalogEntryFormat.MaxEntryBytes) return CatalogWriteStatus.Unavailable;
+                    existing = new byte[length];
                     int filled = 0;
                     while (filled < existing.Length)
                     {
@@ -175,7 +208,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             return CatalogEntryFormat.SameFact(stored, CatalogEntryFormat.Decode(content, root, key)) ? CatalogWriteStatus.Existing : CatalogWriteStatus.Conflict;
         }
 
-        // [Constraint] true only when the root's attributes are read and name a directory; a read fault is not absence.
+        //◆ true only when the root's attributes are read and name a directory; a read fault is not absence.
         private static bool RootIsDirectory(string rootPath)
         {
             try { return (File.GetAttributes(rootPath) & FileAttributes.Directory) == FileAttributes.Directory; }
@@ -183,14 +216,19 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             catch (UnauthorizedAccessException) { return false; }
         }
 
-        private static byte[] ReadEntry(string path)
+        private static byte[] ReadEntry(string path, long remainingBytes, out bool exceedsBudget, out long admittedBytes)
         {
+            exceedsBudget = false;
+            admittedBytes = 0;
             try
             {
                 using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
                 {
-                    if (stream.Length > CatalogEntryFormat.MaxEntryBytes) return null;
-                    byte[] bytes = new byte[stream.Length];
+                    long length = stream.Length;
+                    if (length > CatalogEntryFormat.MaxEntryBytes) return null;
+                    if (length > remainingBytes) { exceedsBudget = true; return null; }
+                    admittedBytes = length;
+                    byte[] bytes = new byte[length];
                     int filled = 0;
                     while (filled < bytes.Length)
                     {
@@ -230,9 +268,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        // [Constraint] the root directory path, or null unless the root is this store's; a drive-relative root "D:" is
-        //   that volume's root. The catalog folder name starts with '.', which the canonical execution-id grammar
-        //   refuses, so no execution owns it.
+        //◆ the root directory path, or null unless the root is this store's; a drive-relative root "D:" is
+        //◆  that volume's root. The catalog folder name starts with '.', which the canonical execution-id grammar
+        //◆  refuses, so no execution owns it.
         private string RootPath(StorageRoot root)
         {
             if (root == null || _root == null || !string.Equals(root.Identity, _root.Identity)) return null;
@@ -245,10 +283,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             return path;
         }
 
-        // [Constraint] the key is the ASCII-lower ExecutionId (KeyOf), so it must be the canonical name the
-        //   single-writer authority also accepts: 1-96 of [a-z0-9._-], no leading or trailing '.', and no reserved
-        //   device name before its first '.'. Any other key is refused, so every owner resolves one name; Bind's 64
-        //   lowercase hex characters fit it.
+        //◆ the key is the ASCII-lower ExecutionId (KeyOf), so it must satisfy the ExecutionBinding id
+        //◆  grammar (its home) that the single-writer authority also accepts. Any other key is refused, so every owner
+        //◆  resolves one name; Bind's 64 lowercase hex characters fit it.
         private static bool PlainSegment(string key)
         {
             if (string.IsNullOrEmpty(key) || key.Length > MaxKeyLength || key[0] == '.' || key[key.Length - 1] == '.') return false;

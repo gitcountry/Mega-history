@@ -1,4 +1,4 @@
-// ◆ HistoryCommitter's private durable representation; rule views are built from it, never exposed.
+//◆ HistoryCommitter's private durable representation; rule views are built from it, never exposed.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

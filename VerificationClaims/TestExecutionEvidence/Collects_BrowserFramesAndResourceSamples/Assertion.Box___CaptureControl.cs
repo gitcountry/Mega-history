@@ -1,6 +1,6 @@
-// ◆ Box cases for CaptureControl through the public offer over the real units: composition, the early stop,
-//   retirement with and without a terminal, displacement, still and window outcomes, the owed-record bound and the
-//   join of an admitted boundary call.
+//◆ Box cases for CaptureControl through the public offer over the real units: composition, the early stop,
+//◆  retirement with and without a terminal, displacement, still and window outcomes, the owed-record bound and the
+//◆  join of an admitted boundary call.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -18,11 +18,37 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    // [Constraint] The frame stream and inventory are controlled; these media cases deliberately close resource
-    //   admission with a lapsed cut and assert series-closed degradation. Real ticking Capture/EI and browser-stream
-    //   joins have their own proofs; no running resource-series join is claimed by these frame cases.
+    //◆ The frame stream and inventory are controlled; these media cases deliberately close resource
+    //◆  admission with a lapsed cut and assert series-closed degradation. Real ticking Capture/EI and browser-stream
+    //◆  joins have their own proofs; no running resource-series join is claimed by these frame cases.
     public sealed class CaptureControlBoxTest
     {
+        [Fact]
+        public void StartCapture_ForwardsEachFrozenJpegQualityToTheFrameStream()
+        {
+            foreach (int quality in new[] { 17, 93 })
+            {
+                PolicyTerms defaults = Terms();
+                CaptureTerms c = defaults.Capture;
+                var capture = new CaptureTerms(c.FrameCadence, c.FrameWidth, c.FrameHeight, quality, c.MaxJpegBytes,
+                    c.LeadIn, c.ActiveProtectionMaximum, c.MaxFramesPerWindow, c.MaxWindows, c.MaxExecutionFrames,
+                    c.EvidenceByteBound, c.RequiredReserveBytes, c.SampleCadence, c.MaxOwedRecords);
+                var frozen = new PolicyTerms(defaults.SchemaVersion, defaults.Obligations, capture, defaults.Video, defaults.Admission);
+                new CaptureRig(frozen).Run(rig =>
+                {
+                    AssertMediaStartup(rig);
+                    Assert.Equal(1, rig.Stream.Starts);
+                    Assert.NotNull(rig.Stream.LastStart);
+                    FrameBounds bounds = rig.Stream.LastStart.Bounds;
+                    Assert.Equal(quality, bounds.JpegQuality);
+                    Assert.Equal(c.FrameWidth, bounds.MaxWidth);
+                    Assert.Equal(c.FrameHeight, bounds.MaxHeight);
+                    Assert.Equal(c.MaxJpegBytes, bounds.MaxBytes);
+                    Assert.Equal(c.FrameCadence, bounds.Cadence);
+                });
+            }
+        }
+
         private static void AssertMediaStartup(CaptureRig rig)
         {
             CaptureAnswer answer = rig.Start();
@@ -30,12 +56,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal("series-closed", answer.DegradedStage);
         }
 
-        // [Constraint] the early stop latches the 14 s cutoff; frames stop and the never-started series is quiescent.
-        //   A new Start
-        //   after it is Released with no protection, while the late EndFailed (observed 16 s) of the protection opened
-        //   before it is still admitted with its endpoint clamped to the cutoff, so its window ends at 14 s and holds
-        //   no frame sampled after it. The later RetireCapture with a 20 s cutoff keeps the first cutoff for its own
-        //   source stop and retires.
         [Fact]
         public void StopCaptureSources_HoldsItsCutoffThroughRetirement_AndClampsALateAdmittedEnding()
         {
@@ -63,8 +83,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] media twin without the early stop: the same late EndFailed is not clamped (its window ends at
-        //   16 s and holds the 15 s frame), and RetireCapture latches its own 20 s cutoff for the one source stop.
+        //◇ Twin of the early-stop case: the same late EndFailed is not clamped, so its window holds the 15 s frame.
         [Fact]
         public void RetireCapture_LatchesItsOwnCutoff_WhenNoEarlyStopPreceded()
         {
@@ -84,9 +103,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] the frames of OpenLine, with the line's Start (12 s) and EndFailed (16 s) given as receipt-only
-        //   host readings in the frames' clock domain, as the real line path passes them: the failed line's window is
-        //   narrowed and delivered as one job from 2 s through 16 s holding the frames sampled inside it, with no gap.
+        //◇ Start and EndFailed are receipt-only host readings in the frames' clock domain, as the real line
+        //◇  path passes them.
         [Fact]
         public void RecordCommandBoundary_DeliversTheFailedWindow_WhenItsBoundariesAreReceiptOnlyHostReadings()
         {
@@ -111,10 +129,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] the same open line with the Start and the retirement's source cutoff (14 s) as receipt-only host
-        //   readings: an established failure terminal windows the open protection at the cutoff into one job from 2 s
-        //   through 14 s under the terminal's trigger, while the frame source still receives the original cutoff
-        //   reading unchanged (receipt-only).
         [Fact]
         public void RetireCapture_WindowsTheOpenProtectionAtTheCutoff_WhenTheStartAndCutoffAreReceiptOnlyHostReadings()
         {
@@ -144,9 +158,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] the unknown-domain control: the same failed line with receipt-only readings that carry no clock
-        //   domain gets no invented coordinate: its window stays unestablished, recorded as the footage use's Degraded
-        //   window-unestablished gap, with no job.
+        //◇ Control for the domain-carrying cases: readings with no clock domain must get no invented coordinate.
         [Fact]
         public void RecordCommandBoundary_RecordsAnUnestablishedWindow_WhenItsReceiptOnlyReadingsHaveNoClockDomain()
         {
@@ -170,9 +182,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] a verification line whose Start (12 s) and EndSucceeded (13.5 s) are receipt-only host readings
-        //   reads its still at the represented ending: the nearest earlier frame (13 s) is submitted as its admitted
-        //   still and the protection is released, with no job.
         [Fact]
         public void RecordCommandBoundary_SubmitsTheNearestEarlierStill_WhenAVerificationLinesBoundariesAreReceiptOnlyHostReadings()
         {
@@ -196,9 +205,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] the different-domain neighbour: a failed line whose receipt-only readings belong to another
-        //   known clock domain than the frames' gets no frame of the test clock attributed to its window (the domains
-        //   are never related), whatever its window then answers.
+        //◇ Neighbour in another known clock domain: the domains are never related, so only frame attribution is
+        //◇  asserted, whatever its window then answers.
         [Fact]
         public void RecordCommandBoundary_AttributesNoFrameOfAnotherDomain_WhenItsReceiptOnlyReadingsAreInAnotherClockDomain()
         {
@@ -219,9 +227,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] composition is inert: every unit's construction (buffer, submission, sampling loop, capture
-        //   lifecycle) stores what it receives and calls none of it, so the box composes with no neighbour reachable
-        //   and the temporary root is not created.
         [Fact]
         public void Create_ComposesTheCaptureControl_WithoutTouchingAnyNeighbourOrTheTemporaryRoot()
         {
@@ -234,8 +239,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.False(System.IO.Directory.Exists(root));
         }
 
-        // [Constraint] footage for BlockingFailure is Optional and the per-run verification still Required, so a plain
-        //   line is protected Optional and a verification line Required, in a 16-byte pool (four 4-byte frames).
+        //◇ footage for BlockingFailure is Optional and the per-run verification still Required, so a plain
+        //◇  line is protected Optional and a verification line Required, in a 16-byte pool (four 4-byte frames).
         private static PolicyTerms DisplacementTerms()
         {
             var optionalVideo = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
@@ -243,10 +248,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Terms(16, 16, optionalVideo, requiredStill, Series);
         }
 
-        // [Constraint] the plain line (protected from 2 s) holds the frames at 3, 5 and 6 s alone; the verification
-        //   line starts after them (protected from 8 s); the 9 s frame fills the pool and the 10 s frame, which the
-        //   Required protection covers, is admitted only by the buffer displacing the plain line's Open Optional
-        //   protection at that arrival, after both Starts.
+        //◇ the plain line (protected from 2 s) holds the frames at 3, 5 and 6 s alone; the verification
+        //◇  line starts after them (protected from 8 s); the 9 s frame fills the pool and the 10 s frame, which the
+        //◇  Required protection covers, is admitted only by the buffer displacing the plain line's Open Optional
+        //◇  protection at that arrival, after both Starts.
         private static void DisplaceAtArrival(CaptureRig rig, CommandReference plain, CommandReference verified)
         {
             AssertMediaStartup(rig);
@@ -259,9 +264,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SinkAnswer.Accepted, rig.Stream.Offer(At(10)));
         }
 
-        // [Constraint] a protection the buffer displaced after its Start is taken at the line's ending boundary: the
-        //   failed line records its footage use as CaptureMissing (stage displaced) and answers Degraded, with no
-        //   window, job or abandoned-window count.
         [Fact]
         public void RecordCommandBoundary_RecordsTheDisplacedUseAsCaptureMissing_WhenItsProtectionWasDisplacedAfterStart()
         {
@@ -282,9 +284,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] retirement takes the displaced handle before deciding open protections: with no terminal only
-        //   the still-open verification protection ends Unresolved; the displaced one, already ended by the buffer, is
-        //   neither ended again nor counted, and no use of it was established, so no gap is recorded.
         [Fact]
         public void RetireCapture_NeitherCountsNorDecidesADisplacedProtection_WhenNoTerminalIsEstablished()
         {
@@ -301,7 +300,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] one protection window (MaxWindows 1) and the same Optional footage and Required still uses.
         private static PolicyTerms OneWindowTerms()
         {
             var optionalVideo = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Optional, TriggerClass.BlockingFailure);
@@ -309,10 +307,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Terms(1000000, 16, 4, 1, optionalVideo, requiredStill, Series);
         }
 
-        // [Constraint] the plain line's Optional protection opens and holds the only window; the verification line's
-        //   Required Start is admitted only by the buffer displacing it, handed back in that Protect's own answer
-        //   (never repeated by TakeDisplaced). Both Starts run in sequence, so the plain protection was published
-        //   before its displacement; a displacement before publication is the unit case.
+        //◇ the plain line's Optional protection opens and holds the only window; the verification line's
+        //◇  Required Start is admitted only by the buffer displacing it, handed back in that Protect's own answer
+        //◇  (never repeated by TakeDisplaced). Both Starts run in sequence, so the plain protection was published
+        //◇  before its displacement; a displacement before publication is the unit case.
         private static void DisplaceAtProtect(CaptureRig rig, CommandReference plain, CommandReference verified)
         {
             AssertMediaStartup(rig);
@@ -320,8 +318,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(BoundaryStatus.Protected, rig.Boundary(verified, BoundaryPhase.Start, null, 18, true).Status);
         }
 
-        // [Constraint] with no terminal only the Required protection still open ends Unresolved; the plain protection
-        //   the Required Start displaced is neither decided, counted nor given a gap.
         [Fact]
         public void RetireCapture_CountsOnlyTheRequiredProtectionUnresolved_WhenItsStartDisplacedTheOnlyWindow()
         {
@@ -341,9 +337,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] the plain line's failed ending records its footage use as CaptureMissing (stage displaced) and
-        //   answers Degraded, with no window, job or abandoned-window count; retirement then counts only the Required
-        //   protection Unresolved.
         [Fact]
         public void RecordCommandBoundary_RecordsTheDisplacedUseAsCaptureMissing_WhenARequiredStartDisplacedItsOnlyWindow()
         {
@@ -369,10 +362,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] owed stills share MaxOwedRecords (2 here) while FrameProducer's registration stays unknown: the
-        //   Required still of the third line evicts the oldest Optional one (never-attempted), and retirement carries
-        //   the two kept stills as their final StillNotSubmitted gaps (Required first) and the drop as one Optional
-        //   OwedRecordsDropped disclosure of the per-run still obligation; the evicted still has no gap of its own.
+        //◇ FrameProducer's registration stays unknown, so the stills stay owed and share MaxOwedRecords (2 here); the
+        //◇  evicted still has no gap of its own.
         [Fact]
         public void RetireCapture_DisclosesTheEvictedOptionalStill_WhenARequiredStillNeedsItsOwedRecord()
         {
@@ -410,8 +401,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] a still the inventory definitively refuses is not retained: capture records its stable
-        //   CandidateRefused use gap and the succeeded line still releases its protection.
         [Fact]
         public void RecordCommandBoundary_RecordsCandidateRefused_WhenTheStillIsRefused()
         {
@@ -435,9 +424,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] a window whose stored frames can no longer be read as stored (their bytes changed on disk)
-        //   reaches no intake: the window is NotSubmitted, abandoned with its Degraded window-not-submitted footage gap
-        //   (not a CandidateRefused one), with no candidate or job sent, and counted as an abandoned window.
         [Fact]
         public void RecordCommandBoundary_AbandonsTheWindowWithDegraded_WhenItsStoredFramesAreUnreadable()
         {
@@ -461,8 +447,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] a window whose job the inventory definitively refuses is abandoned with its CandidateRefused
-        //   footage gap, counted as an abandoned window, never left unresolved.
         [Fact]
         public void RecordCommandBoundary_AbandonsTheWindowWithCandidateRefused_WhenItsJobIsRefused()
         {
@@ -485,9 +469,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] a StaleAuthority answer to the window's job is the authority exit: the boundary answers
-        //   Degraded(authority) with no gap, and retirement, re-driving that course, answers StaleAuthority without
-        //   fencing any producer.
         [Fact]
         public void RetireCapture_AnswersStaleAuthorityWithoutAFence_WhenTheWindowJobIsStale()
         {
@@ -509,9 +490,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] a still whose first send threw stays owned by submission with its identity: retirement's last
-        //   drive selects the same frame, its admission converges on that owed record (an exact retry, not a second
-        //   record), the send is accepted and nothing remains for a final gap.
         [Fact]
         public void RetireCapture_ConvergesOnTheOwedStill_WhenItsFirstSendThrew()
         {
@@ -535,8 +513,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] frames sampled at 1, 3, 5, 8 and 13 s, then a line started at 12 s (protected from 2 s, its
-        //   lead-in) and one more frame at 15 s, after the 14 s cutoff.
+        //◇ frames sampled at 1, 3, 5, 8 and 13 s, then a line started at 12 s (protected from 2 s, its
+        //◇  lead-in) and one more frame at 15 s, after the 14 s cutoff.
         private static void OpenLine(CaptureRig rig, CommandReference command)
         {
             AssertMediaStartup(rig);
@@ -546,9 +524,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             rig.Stream.Offer(At(15));
         }
 
-        // [Constraint] an established terminal (the deadline, class ExecutionTimeout, basis its lifecycle fact) closes
-        //   the still-open protection at the cutoff: one job under the basis's trigger with exactly the frames sampled
-        //   from the protection's start through the cutoff, both producers fenced and the temporary root emptied.
         [Fact]
         public void RetireCapture_WindowsAnOpenProtectionUnderTheTerminalBasis_WhenATerminalIsEstablished()
         {
@@ -580,9 +555,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] after a definitive Refused no terminal is established: retirement still stops the sources,
-        //   fences both producers and finishes the buffer, while the open protection ends Unresolved with no window,
-        //   job, candidate, trigger or gap.
         [Fact]
         public void RetireCapture_EndsAnOpenProtectionUnresolved_WhenNoTerminalIsEstablished()
         {
@@ -606,9 +578,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] a null Terminal is not success: the Succeeded twin releases the open protection under its
-        //   established terminal (nothing unresolved), while the null retirement leaves the same protection
-        //   Unresolved; neither invents a job.
+        //◇ A null Terminal is not success; the Succeeded twin, which releases the same open protection,
+        //◇  discriminates it.
         [Fact]
         public void RetireCapture_KeepsTheProtectionUnresolved_WhenTheTerminalIsNullUnlikeSucceeded()
         {
@@ -630,10 +601,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        // [Constraint] a failed line's window whose delivery stayed unknown (the job reply lost) before a no-terminal
-        //   retirement keeps its obligation: retirement gives it one last exact attempt (same job id and trigger), and
-        //   once the media fence is established ends it Unresolved, never abandoned, refused or released, with no gap
-        //   claiming its absence.
         [Fact]
         public void RetireCapture_KeepsAnOwedWindowUnresolved_WhenNoTerminalIsEstablished()
         {
@@ -660,9 +627,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] a verification line that succeeds submits the one frame sampled at or nearest before its end as
-        //   its per-run still (the frame at 13 s for an end at 13.5 s, never the later 15 s one) and then releases its
-        //   protection; no window or job follows a success.
+        //◇ The 13 s frame is nearest before the 13.5 s end; the later 15 s frame must never be chosen.
         [Fact]
         public void RecordCommandBoundary_SubmitsTheNearestEarlierStillThenReleases_WhenAVerificationLineSucceeds()
         {
@@ -687,10 +652,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] a selected still whose delivery stays unknown is owned by submission, not dropped: Flush gives
-        //   it one more exact attempt and, still unknown at FrameProducer's retirement, it travels as that producer's
-        //   final DeliveryUnconfirmed gap (StillReplyUnknown) of its own obligation, at the frame's time, while the
-        //   no-terminal retirement completes.
         [Fact]
         public void RetireCapture_CarriesAnUnconfirmedStillAsAFinalGap_WhenNoTerminalIsEstablished()
         {
@@ -720,9 +681,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] while an admitted ending boundary is still inside its window delivery, retirement latches the
-        //   cutoff, closes admission (a later Start is Released with no effect) and answers Owed(CaptureCalls) without
-        //   fencing any producer; once that call actually returns, the next attempt retires with its delivered window.
         [Fact]
         public void RetireCapture_AnswersOwedCaptureCallsWithoutAFence_WhileAnAdmittedBoundaryActs()
         {

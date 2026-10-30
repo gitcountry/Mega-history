@@ -1,4 +1,4 @@
-// ◆ One class-G transition gate per execution, waited on within the operation's cut.
+//◆ One class-G transition gate per execution, waited on within the operation's cut.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -7,19 +7,19 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] Class G: held across InventoryCommitter's own pure rules and its own store Adapter operation,
-    //   including the brief Enforces_SingleExecutionWriter admission inside it. Never held across a call into another
-    //   box (except that admission), a callback or a wait on another gate. Cross-box order: this gate, then the
-    //   Enforces_SingleExecutionWriter ledger, never the reverse. Qualifies_EvidenceBytes happens before entering.
-    // [Constraint] the holder is a thread: Exit runs on the thread whose Enter answered true. Executions never share a
-    //   gate, so one execution's stalled store call never delays another's entry. The gate is keyed by the whole
-    //   binding (root, execution and activation) while the inventory on disk is shared by every activation of the
-    //   execution, so two activations do not share a gate: their exclusion rests on the authority's single writer
-    //   and on the store's head Conflict.
+    //◆ Class G: held across InventoryCommitter's own pure rules and its own store operation,
+    //◆  including the brief Enforces_SingleExecutionWriter admission inside it. Never held across a call into another
+    //◆  box (except that admission), a callback or a wait on another gate. Cross-box order: this gate, then the
+    //◆  Enforces_SingleExecutionWriter ledger, never the reverse. Qualifies_EvidenceBytes happens before entering.
+    //◆ the holder is a thread: Exit runs on the thread whose Enter answered true. Executions never share a
+    //◆  gate, so one execution's stalled store call never delays another's entry. The gate is keyed by the whole
+    //◆  binding (root, execution and activation) while the inventory on disk is shared by every activation of the
+    //◆  execution, so two activations do not share a gate: their exclusion rests on the authority's single writer
+    //◆  and on the store's head Conflict.
     internal sealed class InventoryGate
     {
-        // [Constraint] the longest single real wait between rechecks of the logical cut and the caller's withdrawal;
-        //   a lapse or withdrawal is noticed within it.
+        //◆ the longest single real wait between rechecks of the logical cut and the caller's withdrawal;
+        //◆  a lapse or withdrawal is noticed within it.
         private const int RecheckMilliseconds = 15;
 
         private readonly object _sync = new object();
@@ -28,8 +28,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         internal InventoryGate(TimeProvider time) { _time = time; }
 
-        // [Constraint] true only when the caller now holds the binding's gate; false when the cut lapsed or the caller
-        //   withdrew first, and then nothing is held.
+        //◆ true only when the caller now holds the binding's gate; false when the cut lapsed or the caller
+        //◆  withdrew first, and then nothing is held.
         internal bool Enter(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             string key = Key(binding);
@@ -66,8 +66,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             Leave(key, slot);
         }
 
-        // [Constraint] set by the holder around a store commit only, so a reader answers Changing exactly while a
-        //   write of that execution in this process still acts.
+        //◆ set by the holder around a store commit only, so a reader answers Changing exactly while a
+        //◆  write of that execution in this process still acts.
         internal void MarkActing(ExecutionBinding binding, bool acting)
         {
             lock (_sync)

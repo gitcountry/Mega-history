@@ -1,6 +1,6 @@
-// ◆ Owns one actual ticking capture/submission/inventory arrangement, real machine and own-process readers, its
-//   one system-clock context, original execution cut and cleanup. History/authority and the unused frame source are
-//   disclosed stand-ins; owned resources retire and the bounded evidence root is retained for review.
+//◆ Owns one actual ticking capture/submission/inventory arrangement, real machine and own-process readers, its
+//◆  one system-clock context, original execution cut and cleanup. History/authority and the unused frame source are
+//◆  disclosed stand-ins; owned resources retire and the bounded evidence root is retained for review.
 using System;
 using System.Collections.Immutable;
 using System.Collections.Generic;
@@ -27,6 +27,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private readonly ScriptedFrameStream _frames = new ScriptedFrameStream();
         private readonly LiveWriterAuthority _authority = new LiveWriterAuthority();
         private readonly PolicyTerms _terms = CaptureValues.Terms(1000000, 16, CaptureValues.Series);
+        //◆ finite fixture admission, not a shipping profile.
+        private readonly SourceReadAdmissionLimits _readLimits = new SourceReadAdmissionLimits(4,
+            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
         private readonly string _root;
         private readonly ExecutionBinding _binding;
         private readonly WriterGrant _grant;
@@ -72,7 +75,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private MonotonicCut Cut() { return new MonotonicCut(_time.GetTimestamp(), TimeSpan.FromSeconds(30)); }
         private EvidenceInventoryOffer ComposeInventory()
         {
-            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_binding.Root, _time), new FrozenExecutionHistory(_binding, _terms), _authority, _qualifier.Qualification);
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_binding.Root, _time, _readLimits), new FrozenExecutionHistory(_binding, _terms), _authority, _qualifier.Qualification);
         }
 
         internal CaptureAnswer Start()
@@ -80,8 +83,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return _control.StartCapture(new StartCaptureRequest(_grant, _scope, _executionCut, Cut()), CancellationToken.None);
         }
 
-        // [Constraint] polling observes actual storage progress under the original execution cut; it never extends
-        //   that cut to manufacture more samples. The independent watchdog contains a broken test arrangement.
+        //◆ polling observes actual storage progress under the original execution cut; it never extends
+        //◆  that cut to manufacture more samples. The independent watchdog contains a broken test arrangement.
         internal bool AwaitRecordedSamples(int count)
         {
             var watchdog = Stopwatch.StartNew();
@@ -94,8 +97,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return false;
         }
 
-        // [Constraint] first stop fixes the actual host-clock cutoff. All retirement re-asks share one cleanup cut,
-        //   separate from but never replacing the original execution cut. No source can be reopened by cleanup.
+        //◆ first stop fixes the actual host-clock cutoff. All retirement re-asks share one cleanup cut,
+        //◆  separate from but never replacing the original execution cut. No source can be reopened by cleanup.
         internal RetireCaptureAnswer Retire()
         {
             if (!_stopped)
@@ -117,11 +120,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return answer;
         }
 
-        internal EvidenceSnapshot ReadFresh()
+        internal InventoryRecordRead ReadFresh()
         {
-            EvidenceAnswer answer = ComposeInventory().Read.ReadEvidence(new ReadEvidenceRequest(_binding, null, Cut()), CancellationToken.None);
-            if (answer == null || answer.Status != EvidenceReadStatus.Found) throw new InvalidOperationException("the fresh inventory did not read its record");
-            return answer.Snapshot;
+            return InventoryRecordRead.Of(ComposeInventory().Read, _binding, Cut());
         }
         internal ImmutableArray<MachineSample> ReadFreshSeries(SampleSeriesReference expected)
         {
@@ -156,8 +157,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     failures.Add(new InvalidOperationException("capture retirement unestablished"));
             }
             catch (Exception failure) { failures.Add(new InvalidOperationException("capture retirement threw", failure)); }
-            // [Constraint] this no-media arrangement never admits qualification or process acquisition. Their
-            //   independent retirements are safe even while a sampler read is owed; attempt both after any failure.
+            //◆ this no-media arrangement never admits qualification or process acquisition. Their
+            //◆  independent retirements are safe even while a sampler read is owed; attempt both after any failure.
             try
             {
                 if (_owned != null && _owned.Retirement.Retire(Cut(), CancellationToken.None) != AcquisitionRetirementStatus.Retired)

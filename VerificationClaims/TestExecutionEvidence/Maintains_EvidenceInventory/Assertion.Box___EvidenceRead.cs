@@ -1,5 +1,5 @@
-// ◆ Box cases for EvidenceRead through the public box factory: absence versus expected records, expected-but-
-//   unavailable items, newer expectations, foreign and damaged inventories, bounded payload reads checked by digest.
+//◆ Box cases for EvidenceRead through the public box factory: absence versus expected records, expected-but-
+//◆  unavailable items, newer expectations, foreign and damaged inventories, bounded payload reads checked by digest.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -11,9 +11,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] Expectations come from the IEvidenceRead Constraints and the read meanings on EvidenceReadStatus,
-    //   PayloadStatus and RetainedDataUnavailableReason (O88: absence is never proof of nonacceptance). Damage is
-    //   placed by the setup's file names only.
+    //◇ damage is placed by the setup's file names only. Read-meaning oracles: EvidenceReadStatus, PayloadStatus and
+    //◇  RetainedDataUnavailableReason.
     public sealed class EvidenceReadBoxTest : IDisposable
     {
         private static readonly byte[] Frame = { 0xFF, 0xD8, 10, 20, 30, 40, 50, 60, 0xFF, 0xD9 };
@@ -29,9 +28,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return accepted.Item;
         }
 
-        private EvidenceAnswer Read(EvidenceInventoryOffer offer, EvidenceExpectation expected = null, ExecutionBinding binding = null)
+        private EvidenceAnswer Read(EvidenceInventoryOffer offer, InventoryReadExpectation expected = null,
+            ExecutionBinding binding = null, EvidenceReadSelection selection = null)
         {
-            return offer.Read.ReadEvidence(new ReadEvidenceRequest(binding ?? _box.Binding, expected, _box.Cut()), CancellationToken.None);
+            return MaintainsEvidenceInventorySetup.ReadSelection(offer.Read, binding ?? _box.Binding,
+                selection ?? EvidenceReadSelection.ForSummary(), 1, _box.Cut(), expected);
         }
 
         private PayloadAnswer Payload(EvidenceInventoryOffer offer, EvidenceReference item, long offset, long max)
@@ -39,20 +40,22 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return offer.Read.ReadPayload(new PayloadRequest(_box.Binding, item, offset, max, _box.Cut()), CancellationToken.None);
         }
 
-        private static EvidenceExpectation Expect(long revision, params EvidenceReference[] items)
+        private static InventoryReadExpectation Expect(long revision)
         {
-            return new EvidenceExpectation(revision, ImmutableArray<JobRef>.Empty, ImmutableArray.Create(items));
+            return new InventoryReadExpectation(null, revision);
         }
 
         [Fact]
         public void ReadEvidence_AnswersAbsentForAnUncreatedInventory_ButUnavailableWhenRecordsAreExpected()
         {
             EvidenceInventoryOffer offer = _box.Compose();
-            var someone = new EvidenceReference(MaintainsEvidenceInventorySetup.ExecutionId, "item-1", 2, "item-1-r2", 10, "ab");
+            var someone = new EvidenceReference(MaintainsEvidenceInventorySetup.ExecutionId, "item-1", 2, "item-1-r2", 10, new string('a', 64));
 
             Assert.Equal(EvidenceReadStatus.Absent, Read(offer).Status);
             Assert.Equal(EvidenceReadStatus.Absent, Read(offer, Expect(0)).Status);
-            Assert.Equal(EvidenceReadStatus.Unavailable, Read(offer, Expect(0, someone)).Status);
+            EvidenceAnswer expected = Read(offer, selection: EvidenceReadSelection.ForItem(someone));
+            Assert.Equal(EvidenceReadStatus.Unavailable, expected.Status);
+            Assert.Equal(SourceReadIssue.ExpectedDataMissing, expected.Issue);
             Assert.Equal(EvidenceReadStatus.Unavailable, Read(offer, Expect(3)).Status);
         }
 
@@ -62,15 +65,22 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             EvidenceInventoryOffer offer = _box.Compose();
             EvidenceReference item = Accepted(offer);
             var changed = new EvidenceReference(item.ExecutionId, item.ItemId, item.InventoryRevision, item.Generation, item.Length, new string('0', 64));
-            var unknown = new EvidenceReference(item.ExecutionId, "item-9", 9, "item-9-r9", 1, "cd");
+            var unknown = new EvidenceReference(item.ExecutionId, "item-9", 9, "item-9-r9", 1, new string('c', 64));
 
-            EvidenceAnswer exact = Read(offer, Expect(item.InventoryRevision, item));
-            EvidenceAnswer missing = Read(offer, Expect(item.InventoryRevision, changed, unknown));
+            EvidenceAnswer exact = Read(offer, Expect(item.InventoryRevision), selection: EvidenceReadSelection.ForItem(item));
+            EvidenceAnswer changedAnswer = Read(offer, Expect(item.InventoryRevision), selection: EvidenceReadSelection.ForItem(changed));
+            EvidenceAnswer missing = Read(offer, Expect(item.InventoryRevision), selection: EvidenceReadSelection.ForItem(unknown));
 
-            Assert.Equal(EvidenceReadStatus.Found, exact.Status);
-            Assert.Empty(exact.Snapshot.ExpectedButUnavailable);
-            Assert.Equal(EvidenceReadStatus.Found, missing.Status);
-            Assert.Equal(new[] { item.ItemId, "item-9" }, missing.Snapshot.ExpectedButUnavailable.ToArray());
+            Assert.Equal(EvidenceReadStatus.Ready, exact.Status);
+            Assert.Equal(item.ItemId, Assert.Single(exact.Page.Items).Item.ItemId);
+            Assert.Equal(item.Sha256, exact.Page.Items[0].Item.Sha256);
+            Assert.Equal(SourcePageEnd.Complete, exact.Page.End);
+            Assert.Equal(EvidenceReadStatus.Unavailable, changedAnswer.Status);
+            Assert.Equal(SourceReadIssue.ExpectedDataMissing, changedAnswer.Issue);
+            Assert.Null(changedAnswer.Page);
+            Assert.Equal(EvidenceReadStatus.Unavailable, missing.Status);
+            Assert.Equal(SourceReadIssue.ExpectedDataMissing, missing.Issue);
+            Assert.Null(missing.Page);
         }
 
         [Fact]
@@ -80,9 +90,41 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             EvidenceReference item = Accepted(offer);
             EvidenceAnswer current = Read(offer);
 
-            Assert.Equal(EvidenceReadStatus.Found, Read(offer, Expect(current.Snapshot.Revision)).Status);
-            Assert.Equal(EvidenceReadStatus.Unavailable, Read(offer, Expect(current.Snapshot.Revision + 1)).Status);
-            Assert.Equal(item.InventoryRevision, current.Snapshot.Revision);
+            Assert.Equal(EvidenceReadStatus.Ready, current.Status);
+            Assert.Equal(EvidenceReadStatus.Ready, Read(offer, Expect(current.Page.Pin.Revision)).Status);
+            Assert.Equal(EvidenceReadStatus.Unavailable, Read(offer, Expect(current.Page.Pin.Revision + 1)).Status);
+            Assert.Equal(item.InventoryRevision, current.Page.Pin.Revision);
+        }
+
+        [Fact]
+        public void ReadEvidence_KeepsTheExactEarlierItemsPrefix_WhileANewCurrentSelectionStartsAtTheSecondItem()
+        {
+            EvidenceInventoryOffer offer = _box.Compose();
+            EvidenceReference first = Accepted(offer);
+            EvidenceAnswer before = Read(offer, selection: EvidenceReadSelection.ForItems());
+            Assert.Equal(EvidenceReadStatus.Ready, before.Status);
+            InventoryReadPin pin = before.Page.Pin;
+            Assert.Equal(first.ItemId, Assert.Single(before.Page.Items).Item.ItemId);
+            Assert.Equal(SourcePageEnd.Complete, before.Page.End);
+
+            AcceptAnswer appended = offer.Intake.AcceptCandidate(_box.Candidate(Frame, "frame-2"), CancellationToken.None);
+            Assert.Equal(AcceptStatus.Accepted, appended.Status);
+            Assert.NotEqual(first.ItemId, appended.Item.ItemId);
+            EvidenceAnswer old = Read(offer, new InventoryReadExpectation(pin, 0), selection: EvidenceReadSelection.ForItems());
+            EvidenceAnswer current = MaintainsEvidenceInventorySetup.ReadSelection(offer.Read, _box.Binding,
+                EvidenceReadSelection.ForItems(), 1, _box.Cut(), from: 1);
+
+            Assert.Equal(EvidenceReadStatus.Ready, old.Status);
+            Assert.Equal(pin.Revision, old.Page.Pin.Revision);
+            Assert.Equal(pin.CommittedEndOffset, old.Page.Pin.CommittedEndOffset);
+            Assert.Equal(pin.TailDigest, old.Page.Pin.TailDigest);
+            Assert.Equal(first.ItemId, Assert.Single(old.Page.Items).Item.ItemId);
+            Assert.Equal(SourcePageEnd.Complete, old.Page.End);
+            Assert.Equal(EvidenceReadStatus.Ready, current.Status);
+            Assert.Equal(1, current.Page.FromIndex);
+            Assert.Equal(appended.Item.ItemId, Assert.Single(current.Page.Items).Item.ItemId);
+            Assert.Equal(SourcePageEnd.Complete, current.Page.End);
+            Assert.True(current.Page.Pin.Revision > pin.Revision);
         }
 
         [Fact]
@@ -100,7 +142,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             EvidenceAnswer damaged = Read(_box.Compose());
 
             Assert.Equal(EvidenceReadStatus.Refused, other.Status);
-            Assert.Equal(EvidenceRefusal.Foreign, other.Refusal);
+            Assert.Equal(SourceReadIssue.Foreign, other.Issue);
             Assert.Equal(EvidenceReadStatus.Unavailable, damaged.Status);
         }
 
@@ -128,7 +170,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         {
             EvidenceInventoryOffer offer = _box.Compose();
             EvidenceReference item = Accepted(offer);
-            var unknown = new EvidenceReference(item.ExecutionId, "item-9", 9, "item-9-r9", 1, "cd");
+            var unknown = new EvidenceReference(item.ExecutionId, "item-9", 9, "item-9-r9", 1, new string('c', 64));
             string payload = _box.PayloadPath(item.Generation);
 
             PayloadAnswer missing = Payload(offer, unknown, 0, 10);
@@ -157,9 +199,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             {
                 withdrawn.Cancel();
 
-                Assert.Equal(EvidenceReadStatus.Expired, offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, lapsed), CancellationToken.None).Status);
+                Assert.Equal(EvidenceReadStatus.Expired, MaintainsEvidenceInventorySetup.ReadSelection(offer.Read,
+                    _box.Binding, EvidenceReadSelection.ForSummary(), 1, lapsed).Status);
                 Assert.Equal(PayloadStatus.Expired, offer.Read.ReadPayload(new PayloadRequest(_box.Binding, item, 0, 10, lapsed), CancellationToken.None).Status);
-                Assert.Equal(EvidenceReadStatus.Cancelled, offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), withdrawn.Token).Status);
+                Assert.Equal(EvidenceReadStatus.Cancelled, MaintainsEvidenceInventorySetup.ReadSelection(offer.Read,
+                    _box.Binding, EvidenceReadSelection.ForSummary(), 1, _box.Cut(), cancellation: withdrawn.Token).Status);
                 Assert.Equal(PayloadStatus.Cancelled, offer.Read.ReadPayload(new PayloadRequest(_box.Binding, item, 0, 10, _box.Cut()), withdrawn.Token).Status);
             }
         }

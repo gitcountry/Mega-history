@@ -1,5 +1,5 @@
-// ◆ Unit cases for the delivery Lifetime on a real thread over its real queue State and a recording sink: one
-//   activity, each admitted Sequence offered once outside the queue gate, a nonblocking Stop and the joined drain.
+//◆ Unit cases for the delivery Lifetime on a real thread over its real queue State and a recording sink: one
+//◆  activity, each admitted Sequence offered once outside the queue gate, a nonblocking Stop and the joined drain.
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -25,8 +25,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _queue.Activate();
         }
 
-        // [Constraint] cleanup whatever the case did: release any held sink call, seal the queue and stop the
-        //   delivery thread, then confirm its join within the bound; an unjoined thread fails the case visibly.
+        //◆ cleanup whatever the case did: release any held sink call, seal the queue and stop the
+        //◆  delivery thread, then confirm its join within the bound; an unjoined thread fails the case visibly.
         public void Dispose()
         {
             _sink.Dispose();
@@ -48,7 +48,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(_queue.Close());
         }
 
-        // [Constraint] bounded polling of the activity's own end: Stop is a nonblocking status read.
+        //◆ bounded polling of the activity's own end: Stop is a nonblocking status read.
         private FrameDeliveryStop StopUntilJoined()
         {
             var elapsed = Stopwatch.StartNew();
@@ -60,10 +60,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        // [Constraint] each admitted frame reaches the sink once, in Sequence, as the same JPEG/session/source tuple
-        //   (Held kept), even when the sink's own store answers OverBound, which adds no ingress loss; an admitted
-        //   provider report is never offered; a second Start is AlreadyStarted and its sink is never offered; after the
-        //   joined drain Start answers Stopped.
         [Fact]
         public void Start_OffersEachAdmittedFrameOnceInSequence_EvenWhenTheSinkRefuses()
         {
@@ -96,9 +92,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameDeliveryStart.Stopped, _loop.Start(_sink, FrameSamples.Bounds()));
         }
 
-        // [Constraint] with a sink call held, Stop returns at once, not joined, and ReadDelivered counts nothing yet;
-        //   the activity then drains the frame admitted behind it and only afterwards reports Joined with both
-        //   counted, never overlapping offers.
         [Fact]
         public void Stop_ReturnsAtOnceWhileASinkCallIsHeld_AndJoinsOnlyAfterTheDrain()
         {
@@ -127,8 +120,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(1, _sink.MostActing);
         }
 
-        // [Constraint] while the sink is inside an offer, another thread completes a queue operation within the bound:
-        //   the activity holds no queue gate across the sink call.
         [Fact]
         public void Start_CallsTheSinkOutsideTheQueueGate()
         {
@@ -150,8 +141,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(joined.Joined && joined.Delivered == 2, "joined " + joined.Joined + " delivered " + joined.Delivered);
         }
 
-        // [Constraint] a Stop before any Start ends the activity at once (Joined, nothing offered) and a later Start
-        //   answers Stopped without calling the sink.
         [Fact]
         public void Stop_JoinsAtOnceWhenIdle_AndALaterStartIsStopped()
         {
@@ -162,8 +151,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Empty(_sink.Offers);
         }
 
-        // [Constraint] a sink call that throws counts as offered and the drain continues to the next Sequence, so
-        //   the activity still joins.
         [Fact]
         public void Start_ContinuesTheDrain_WhenASinkCallThrows()
         {
@@ -178,8 +165,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(new long[] { 1, 2 }, _sink.Offers.Select(o => o.Sequence).ToArray());
         }
 
-        // [Constraint] a sink answering Unavailable (retention failed or unestablished, recorded by the consumer) still
-        //   receives each queued Sequence once, both count as delivered, and the queue records no ingress loss.
         [Fact]
         public void Start_RecordsNoIngressLoss_WhenTheSinkAnswersUnavailable()
         {

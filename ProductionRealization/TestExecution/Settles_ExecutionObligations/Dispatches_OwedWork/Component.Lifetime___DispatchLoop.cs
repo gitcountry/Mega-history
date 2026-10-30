@@ -1,8 +1,9 @@
-// ◆ The shared worker's whole run: Waiter and Run exclusions, kicked-first reconciliation, census and idle exit.
+//◆ The shared worker's whole run: Waiter and Run exclusions, kicked-first reconciliation, census and idle exit.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -10,59 +11,29 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    // [Constraint] Owns: the worker-side protocol over the Run and Waiter locks, run on the entry's thread within
-    //   RunDispatch. Start: take Waiter or exit (WaiterAlreadyPresent: the present holder owns this kick's discovery;
-    //   this run does not process its kicked execution). Holding Waiter, take Run in WaiterBound slices. When a slice
-    //   elapses: close Waiter first, then complete a fresh census; if it lists owed product work or is Partial, start
-    //   again from taking Waiter, otherwise exit WaiterBoundElapsed. So the Waiter holder never leaves without
-    //   discovering every handoff that coalesced on it. Holding Run: close Waiter; reconcile the kicked execution
-    //   (RunDispatchRequest.Kicked) once first, whether or not a handoff names it; then census (an execution whose
-    //   handoff names owed product work (Publish is no longer owed once ReadPublication reads Found or Failed), or
-    //   whose EvidenceSnapshot.OpenCleanup is not empty, also after seal and publication); reconcile each; repeat after
-    //   a bounded backoff while product work is pending or CPU-paused; after a complete clean census with none, wait
-    //   the idle bound and census again; with still none, close Run and exit Idle. Each ReconcileRequest carries only
-    //   the binding and a cut stamped for it; the reconciliation owns its own Holder. Cleanup still owed after its
-    //   attempt in this run does not hold the worker: the next trigger's census selects it again. Every exit, normal,
-    //   cancelled or exceptional, closes whatever lock is held, exactly once. A ReconciliationBudget or WaiterBound
-    //   that is not positive and finite, or a negative IdleBound, is refused (Unavailable) before any lock is taken;
-    //   this loop does not rely on its Entry alone. Single caller: the run and census State are used on the caller's
-    //   thread only, so RunDispatch is not reentrant; the census State is begun per pass, the run State per call
-    //   (keeping its retained routes).
-    // [Constraint] Excludes: decide what work is owed (Maintains_EvidenceInventory), reconcile itself (IRecovery),
-    //   launch anything or kill a process.
-    // [Constraint] Bound: private mechanical budgets: census pages of 256 items and 1 MiB, each read (a catalog page,
-    //   ReadEvidence, ReadPublication) and each lock attempt under its own cut of 30 s stamped when it starts, a 5 s
-    //   backoff, and a 250 ms Run poll inside a WaiterBound slice. Every wait ends early at cancellation, and the poll
-    //   is clamped to what remains of the slice; every timer arming is clamped to the platform range and re-armed
-    //   after an early wake. Each reconciliation attempt gets one cut stamped from ReconciliationBudget at its start.
-    //   Pagination follows the catalog continuation to the end; a census with any Partial page, failed, expired or
-    //   unread read is never clean and never starts the idle exit.
-    // [Constraint] Protocol: answers that keep the worker: Pending with a reason other than CleanupOwed or ReleaseOwed,
-    //   and Busy, Unavailable, Expired or Cancelled; they bring the backoff. A binding whose answer carried ReleaseOwed
-    //   (owned grant or scope still retained in this process) keeps a retained route: it is reconciled again on every
-    //   pass while the worker is alive for other reasons, even when the census no longer selects it, also after its
-    //   product work was refused or an attempt threw; the route is cleared only by an answer without ReleaseOwed
-    //   (ownership established gone), never by a throw, and it survives into a later RunDispatch call of this
-    //   process. Like cleanup, that retained duty alone never holds the worker: the run takes its ordinary idle
-    //   course and counts it in StillPending. A binding answered Refused, or whose attempt threw (that binding's
-    //   failure, counted in StillPending; it never unwinds the run), has its product work not attempted again in this
-    //   call, so it cannot spin the loop; its durable work stays for a later run.
-    // [Constraint] Protocol: what an exit means. Idle (or WaiterBoundElapsed) means only that this loop may stop; it
-    //   is not process exit and confirms no release: after RunDispatch returns, the shared-worker Entry drives the
-    //   Processes, Video and Qualification retirement and stays alive while a native owner answers Owed
-    //   (RuntimeHostComposition). StillPending counts bindings whose latest answer kept the worker, whose ReleaseOwed
-    //   route is retained (also from an earlier call), or whose attempt threw. Refused without a retained route and
-    //   cleanup owed alone are not counted. It is never Settled and never Cleanup Observed. The retained route is
-    //   this process's alone and is no crash-resumable record. The later
-    //   route for such an execution is an exact-binding kick (the kicked execution is reconciled first, and the
-    //   reconciliation re-adopts the participants its durable history records, by exact PID and start time, into a
-    //   new scope of its own epoch); the census selects an execution only for owed product work or an open
-    //   EvidenceSnapshot.OpenCleanup duty, never for the history's Cleanup Unknown alone.
-    // [Constraint] Bindings are keyed by their ASCII-lower ExecutionId with the exact root and activation ids
-    //   (ExecutionIds differing only in ASCII case name one execution).
+    //◆ Owns the caller-thread Run/Waiter activity, finite catalog windows and observed sweep counts.
+    //◆  Kicked work is attempted first; initial held routes come from the recovery owner and retain finite service
+    //◆  markers through this sweep even after clearing. Full root/activation identity is exact; execution ASCII case
+    //◆  is equivalent. Catalog order instead uses only the producer's folded ExecutionId, with strictly advancing
+    //◆  physical continuations; damaged windows may advance beyond their last returned good item.
+    //◆  The one original kick can ride later already-required sweeps after an unsettled or failed attempt; routing
+    //◆  never supplies Keep. Its actual answer or complete owner snapshot decides clearance, and matching owner
+    //◆  service can return it to call-owned routing if no held route remains. No other binding enters that slot.
+    //◆ Run is polled in 250 ms intervals under WaiterBound. A slice closes Waiter before fresh whole discovery;
+    //◆  Partial/unread discovery or product work retakes Waiter, preserving every coalesced kick's duty. Holding Run, a
+    //◆  positive Pending/Busy/pressure result or incomplete discovery brings a 5 s backoff. No refusal history, pending
+    //◆  membership, expiry, eviction or permanent service.
+    //◆ Idle requires a complete no-product sweep, IdleBound, then another whole fresh no-product sweep.
+    //◆  Cleanup alone and genuinely held routes alone do not keep the worker alive. The final observation still
+    //◆  services held routes, but does not repeat ordinary auxiliary cleanup. Every lock closes in finally, and each
+    //◆  inventory/publication cursor is released after its original read cut, including cancellation and faults.
+    //◆ Window items are mandatory positive composition input; page bytes remain 1 MiB. Each catalog,
+    //◆  inventory/publication read and exclusion attempt has its own 30 s cut; each reconciliation gets exactly its
+    //◆  requested positive finite budget. No new effect starts after phase cancellation. Native retirement remains
+    //◆  the Entry's obligation after this loop returns; neither a count nor Idle confirms native release.
     internal sealed class DispatchLoop : IWorkDispatch
     {
-        private const int CensusPageItems = 256;
+        private readonly int _windowItems;
         private const long CensusPageBytes = 1L << 20;
         private static readonly TimeSpan ReadBudget = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan PendingBackoff = TimeSpan.FromSeconds(5);
@@ -76,9 +47,13 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
         private readonly TimeProvider _time;
         private readonly DispatchRun _run;
         private readonly CensusTally _census;
+        private readonly SourceReadPageBudget _inventoryPageBudget;
+        private readonly SourceReadWorkBudget _inventoryWorkBudget;
+        private readonly PublicationReadWorkBudget _publicationWorkBudget;
 
-        internal DispatchLoop(IRecovery recovery, IInvocationRead invocations, IEvidenceRead evidence, IPublicationRead publication, IDispatchExclusion exclusion, DispatchRun run, CensusTally census, TimeProvider time)
+        internal DispatchLoop(IRecovery recovery, IInvocationRead invocations, IEvidenceRead evidence, IPublicationRead publication, IDispatchExclusion exclusion, DispatchRun run, CensusTally census, TimeProvider time, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget, int dispatchWindowItems)
         {
+            _windowItems = dispatchWindowItems;
             _run = run;
             _census = census;
             _recovery = recovery;
@@ -87,12 +62,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             _publication = publication;
             _exclusion = exclusion;
             _time = time;
+            _inventoryPageBudget = inventoryPageBudget;
+            _inventoryWorkBudget = inventoryWorkBudget;
+            _publicationWorkBudget = publicationWorkBudget;
         }
 
         public DispatchSummary RunDispatch(RunDispatchRequest request, CancellationToken cancellation)
         {
-            if (request == null || request.Root == null || !PositiveFinite(request.ReconciliationBudget) || !PositiveFinite(request.WaiterBound) || request.IdleBound < TimeSpan.Zero)
-                return new DispatchSummary(DispatchExit.Unavailable, 0, 0);
+            if (request == null || request.Root == null || _windowItems <= 0 || !PositiveFinite(request.ReconciliationBudget) || !PositiveFinite(request.WaiterBound) || request.IdleBound < TimeSpan.Zero)
+                return new DispatchSummary(DispatchExit.Unavailable, 0, null);
             DispatchRun run = _run;
             run.Begin();
             DispatchHold waiter = null, held = null;
@@ -112,7 +90,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                     if (cancelled) return Summary(DispatchExit.Cancelled, run);
                     if (held == null)
                     {
-                        CensusTally census = Survey(request.Root, run, cancellation);
+                        ExecutionBinding ignored;
+                        CensusTally census = Survey(request, run, false, false, null, out ignored, cancellation);
                         if (census.Cancelled) return Summary(DispatchExit.Cancelled, run);
                         if (census.ProductOwed || !census.Complete) continue;
                         return Summary(DispatchExit.WaiterBoundElapsed, run);
@@ -130,7 +109,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             }
         }
 
-        // [Constraint] closes the hold once, if one is held, and forgets it.
+        //◆ closes the hold once, if one is held, and forgets it.
         private void Close(ref DispatchHold hold)
         {
             if (hold == null) return;
@@ -141,66 +120,72 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 
         private DispatchExit Work(RunDispatchRequest request, DispatchRun run, CancellationToken cancellation)
         {
-            if (request.Kicked != null) Reconcile(request.Kicked, request.ReconciliationBudget, run, false, cancellation);
+            bool final = false;
+            ExecutionBinding kicked = request.Kicked;
             while (true)
             {
                 if (cancellation.IsCancellationRequested) return DispatchExit.Cancelled;
-                CensusTally census = Survey(request.Root, run, cancellation);
+                ExecutionBinding nextKicked;
+                CensusTally census = Survey(request, run, true, final, kicked, out nextKicked, cancellation);
+                kicked = nextKicked;
                 if (census.Cancelled) return DispatchExit.Cancelled;
-                bool keep = false;
-                ImmutableArray<ExecutionBinding> selected = census.Selected();
-                for (int i = 0; i < selected.Length; i++)
+                if (!census.Complete || census.Keep)
                 {
-                    if (cancellation.IsCancellationRequested) return DispatchExit.Cancelled;
-                    if (Reconcile(selected[i], request.ReconciliationBudget, run, false, cancellation)) keep = true;
-                }
-                ImmutableArray<ExecutionBinding> retained = run.Retained();
-                for (int i = 0; i < retained.Length; i++)
-                {
-                    if (census.Contains(Key(retained[i]))) continue;
-                    if (cancellation.IsCancellationRequested) return DispatchExit.Cancelled;
-                    if (Reconcile(retained[i], request.ReconciliationBudget, run, true, cancellation)) keep = true;
-                }
-                if (keep || !census.Complete || census.ProductOwed)
-                {
+                    final = false;
                     if (!Sleep(PendingBackoff, cancellation)) return DispatchExit.Cancelled;
                     continue;
                 }
+                if (census.Failed) return DispatchExit.Unavailable;
+                if (census.ProductOwed)
+                {
+                    if (!final && !Sleep(PendingBackoff, cancellation)) return DispatchExit.Cancelled;
+                    final = false;
+                    continue;
+                }
+                if (final) return DispatchExit.Idle;
                 if (!Sleep(request.IdleBound, cancellation)) return DispatchExit.Cancelled;
-                CensusTally again = Survey(request.Root, run, cancellation);
-                if (again.Cancelled) return DispatchExit.Cancelled;
-                if (again.Complete && !again.ProductOwed) return DispatchExit.Idle;
+                final = true;
             }
         }
 
-        // [Constraint] true when the answer keeps the worker (see Protocol). A returned answer is recorded as such
-        //   (retained set or cleared by ReleaseOwed, refused, pending). An attempt that throws, or returns no answer,
-        //   is that binding's failure: pending, its product work not retried in this call, never holding the worker or
-        //   unwinding the run, and a known retained route kept. Servicing a retained route is not suppressed by an
-        //   earlier refusal or failure of that binding's product work.
-        private bool Reconcile(ExecutionBinding binding, TimeSpan budget, DispatchRun run, bool servicing, CancellationToken cancellation)
+        private bool Reconcile(ExecutionBinding binding, TimeSpan budget, DispatchRun run, CensusTally census, bool product, CancellationToken cancellation)
         {
-            string key = Key(binding);
-            if (!servicing && run.IsRefused(key)) return false;
-            ReconcileAnswer answer;
+            run.RecordAttempt();
+            ReconcileAnswer answer = null;
+            bool failed = false;
             try { answer = _recovery.ReconcileExecution(new ReconcileRequest(binding, Cut(budget)), cancellation); }
-            catch (Exception)
-            {
-                run.RecordFailure(key);
-                return false;
-            }
-            if (answer == null)
-            {
-                run.RecordFailure(key);
-                return false;
-            }
-            bool keeps = Keeps(answer);
-            run.RecordAnswer(key, binding, answer.Status == ReconcileStatus.Refused, Contains(answer.Pending, ReconcilePending.ReleaseOwed), keeps);
-            return keeps;
+            catch (Exception) { failed = true; }
+            if (answer == null) failed = true;
+            bool refused = !failed && answer.Status == ReconcileStatus.Refused;
+            bool keeps = !failed && Keeps(answer);
+            bool releaseDuty = !failed && answer.Status == ReconcileStatus.Pending && Contains(answer.Pending, ReconcilePending.ReleaseOwed);
+            if (failed || refused) census.Fail();
+            if (keeps) census.Retry();
+            ImmutableArray<ExecutionBinding> routes = ReadRoutes(census);
+            string key = Key(binding);
+            bool retained = false;
+            for (int i = 0; !routes.IsDefault && i < routes.Length; i++) if (Key(routes[i]) == key) retained = true;
+            if (routes.IsDefault) census.UnknownPending();
+            if (keeps || retained || releaseDuty || (failed || refused) && product) census.CountPending(key);
+            else if (failed || refused) census.UnknownPending();
+            return !retained && (keeps || failed || refused);
         }
 
-        // [Constraint] an answer whose only pending reasons are auxiliary (CleanupOwed, ReleaseOwed) never holds the
-        //   worker.
+        private ImmutableArray<ExecutionBinding> ReadRoutes(CensusTally census)
+        {
+            ImmutableArray<ExecutionBinding> routes;
+            try { routes = _recovery.ReadRetainedBindings(); }
+            catch (Exception) { census.Unclean(); return default(ImmutableArray<ExecutionBinding>); }
+            if (routes.IsDefault) { census.Unclean(); return routes; }
+            census.BeginRouteObservation();
+            for (int i = 0; i < routes.Length; i++)
+            {
+                if (routes[i] == null) { census.Unclean(); return default(ImmutableArray<ExecutionBinding>); }
+                if (!census.ObserveRoute(Key(routes[i]))) { census.Unclean(); return default(ImmutableArray<ExecutionBinding>); }
+            }
+            return routes;
+        }
+
         private static bool Keeps(ReconcileAnswer answer)
         {
             switch (answer.Status)
@@ -209,6 +194,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
                 case ReconcileStatus.Refused:
                     return false;
                 case ReconcileStatus.Pending:
+                    if (answer.Pending.IsDefault) return true;
                     for (int i = 0; i < answer.Pending.Length; i++)
                     {
                         if (answer.Pending[i] != ReconcilePending.CleanupOwed && answer.Pending[i] != ReconcilePending.ReleaseOwed) return true;
@@ -219,87 +205,190 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             }
         }
 
-        private CensusTally Survey(StorageRoot root, DispatchRun run, CancellationToken cancellation)
+        private CensusTally Survey(RunDispatchRequest request, DispatchRun run, bool acting, bool final, ExecutionBinding kicked, out ExecutionBinding retryKicked, CancellationToken cancellation)
         {
+            retryKicked = kicked;
             CensusTally census = _census;
             census.Begin();
-            CatalogContinuation continuation = null;
-            while (true)
+            run.BeginSweep();
+            ImmutableArray<ExecutionBinding> held = acting ? ReadRoutes(census) : ImmutableArray<ExecutionBinding>.Empty;
+            if (!acting || held.IsDefault) census.UnknownPending();
+            if (acting)
             {
-                EnumerateResult page = _invocations.EnumerateExecutions(new EnumerateRequest(root, null, CensusPageItems, CensusPageBytes, continuation, Cut(ReadBudget)), cancellation);
-                if (page == null) { census.Unclean(); return census; }
-                if (page.Status == EnumerateStatus.Cancelled) { census.Cancel(); return census; }
-                if (page.Status != EnumerateStatus.Page && page.Status != EnumerateStatus.Partial) { census.Unclean(); return census; }
+                for (int i = 0; !held.IsDefault && i < held.Length; i++) census.RememberService(Key(held[i]));
+                if (kicked != null)
+                {
+                    census.RememberService(Key(kicked));
+                    if (cancellation.IsCancellationRequested) census.Cancel();
+                    else retryKicked = Reconcile(kicked, request.ReconciliationBudget, run, census, false, cancellation) ? kicked : null;
+                }
+                for (int i = 0; !held.IsDefault && i < held.Length && !census.Cancelled; i++)
+                {
+                    if (kicked != null && Key(kicked) == Key(held[i])) continue;
+                    if (cancellation.IsCancellationRequested) census.Cancel();
+                    else
+                    {
+                        bool retry = Reconcile(held[i], request.ReconciliationBudget, run, census, false, cancellation);
+                        if (request.Kicked != null && Key(held[i]) == Key(request.Kicked)) retryKicked = retry ? request.Kicked : null;
+                    }
+                }
+            }
+            CatalogContinuation continuation = null;
+            string boundary = null, lastGood = null;
+            while (!census.Cancelled)
+            {
+                if (cancellation.IsCancellationRequested) { census.Cancel(); break; }
+                EnumerateResult page = _invocations.EnumerateExecutions(new EnumerateRequest(request.Root, null, _windowItems, CensusPageBytes, continuation, Cut(ReadBudget)), cancellation);
+                if (cancellation.IsCancellationRequested || page != null && page.Status == EnumerateStatus.Cancelled) { census.Cancel(); break; }
+                if (page == null || page.Status != EnumerateStatus.Page && page.Status != EnumerateStatus.Partial) { census.Unclean(); break; }
                 if (page.Status == EnumerateStatus.Partial) census.Unclean();
+                if (page.Continuation != null && !page.Continuation.CleanSoFar) census.Unclean();
                 ImmutableArray<CatalogItem> items = page.Items;
+                if (items.IsDefault || items.Length > _windowItems) { census.Unclean(); break; }
                 for (int i = 0; i < items.Length; i++)
                 {
-                    if (items[i] == null || items[i].Binding == null) continue;
-                    Classify(items[i].Binding, run, census, cancellation);
-                    if (census.Cancelled) return census;
+                    if (cancellation.IsCancellationRequested) { census.Cancel(); break; }
+                    ExecutionBinding binding = items[i] == null ? null : items[i].Binding;
+                    string catalogKey = binding == null ? null : FoldExecutionId(binding.ExecutionId);
+                    if (string.IsNullOrEmpty(catalogKey) || boundary != null && CompareKeys(catalogKey, boundary) <= 0
+                        || lastGood != null && CompareKeys(catalogKey, lastGood) <= 0) { census.Unclean(); continue; }
+                    lastGood = catalogKey;
+                    bool product;
+                    bool selected = Classify(binding, census, cancellation, out product);
+                    if (census.Cancelled) break;
+                    string key = Key(binding);
+                    if (census.WasServiced(key))
+                    {
+                        if (product) census.CountPending(key);
+                    }
+                    else if (selected && acting && !final)
+                    {
+                        bool retry = Reconcile(binding, request.ReconciliationBudget, run, census, product, cancellation);
+                        if (request.Kicked != null && key == Key(request.Kicked)) retryKicked = retry ? request.Kicked : null;
+                    }
+                    else if (product) census.CountPending(key);
                 }
-                if (page.Continuation == null)
+                if (census.Cancelled) break;
+                CatalogContinuation next = page.Continuation;
+                if (next == null)
                 {
                     if (!page.TraversalComplete) census.Unclean();
-                    return census;
+                    break;
                 }
-                continuation = page.Continuation;
+                if (string.IsNullOrEmpty(next.AfterKey) || boundary != null && CompareKeys(next.AfterKey, boundary) <= 0
+                    || lastGood != null && CompareKeys(next.AfterKey, lastGood) < 0
+                    || next.Root == null || !string.Equals(next.Root.Identity, request.Root.Identity) || next.Selector != null
+                    || next.MaxItems != _windowItems || next.MaxBytes != CensusPageBytes || !next.FromStart)
+                { census.Unclean(); break; }
+                boundary = next.AfterKey;
+                continuation = next;
             }
+            run.FinishSweep(census.Complete ? census.Pending : null);
+            return census;
         }
 
-        private void Classify(ExecutionBinding binding, DispatchRun run, CensusTally census, CancellationToken cancellation)
+        private bool Classify(ExecutionBinding binding, CensusTally census, CancellationToken cancellation, out bool product)
         {
-            EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(binding, null, Cut(ReadBudget)), cancellation);
-            if (read == null) { census.Unclean(); return; }
-            if (read.Status == EvidenceReadStatus.Cancelled) { census.Cancel(); return; }
-            if (read.Status == EvidenceReadStatus.Absent) return;
-            if (read.Status != EvidenceReadStatus.Found || read.Snapshot == null) { census.Unclean(); return; }
-            EvidenceSnapshot snapshot = read.Snapshot;
-            bool cleanup = false;
-            ImmutableArray<CleanupDuty> duties = snapshot.OpenCleanup;
-            for (int i = 0; i < duties.Length; i++) if (duties[i] != null && !duties[i].Done) cleanup = true;
-            bool product = ProductOwed(binding, snapshot, census, cancellation);
-            if (census.Cancelled) return;
-            string key = Key(binding);
-            if (run.IsRefused(key)) return;
+            product = false;
+            EvidenceAnswer read = ReadInventorySummary(binding, cancellation);
+            if (read == null) { census.Unclean(); return false; }
+            if (read.Status == EvidenceReadStatus.Cancelled) { census.Cancel(); return false; }
+            if (read.Status == EvidenceReadStatus.Absent) return false;
+            if (read.Status != EvidenceReadStatus.Ready || read.Page == null || read.Page.Summary == null) { census.Unclean(); return false; }
+            EvidenceSummary snapshot = read.Page.Summary;
+            if (snapshot.Counts == null || !snapshot.Counts.OpenCleanup.HasValue || snapshot.Counts.OpenCleanup < 0) census.Unclean();
+            bool cleanup = snapshot.Counts != null && snapshot.Counts.OpenCleanup > 0;
+            product = ProductOwed(binding, snapshot, census, cancellation);
             if (product) census.Owe();
-            if (product || cleanup) census.Select(key, binding);
+            return product || cleanup;
         }
-
-        private bool ProductOwed(ExecutionBinding binding, EvidenceSnapshot snapshot, CensusTally census, CancellationToken cancellation)
+        private bool ProductOwed(ExecutionBinding binding, EvidenceSummary snapshot, CensusTally census, CancellationToken cancellation)
         {
             Handoff handoff = snapshot.Handoff;
             if (handoff == null) return false;
-            bool owed = false;
-            ImmutableArray<OwedWork> work = handoff.Work;
-            for (int i = 0; i < work.Length; i++)
-            {
-                OwedWork item = work[i];
-                if (item == null) continue;
-                if (item.Kind == OwedWorkKind.Job && JobOpen(snapshot.Jobs, item.Job)) owed = true;
-                if (item.Kind == OwedWorkKind.Seal && string.IsNullOrEmpty(snapshot.SealedManifestDigest)) owed = true;
-                if (item.Kind == OwedWorkKind.Publish)
-                {
-                    if (string.IsNullOrEmpty(snapshot.SealedManifestDigest)) { owed = true; continue; }
-                    PublicationAnswer published = _publication.ReadPublication(new ReadPublicationRequest(binding, Cut(ReadBudget)), cancellation);
-                    if (published == null) { census.Unclean(); continue; }
-                    if (published.Status == PublicationReadStatus.Cancelled) { census.Cancel(); return false; }
-                    if (published.Status == PublicationReadStatus.Absent || published.Status == PublicationReadStatus.Incomplete) owed = true;
-                    else if (published.Status != PublicationReadStatus.Found && published.Status != PublicationReadStatus.Failed) census.Unclean();
-                }
-            }
+            bool owed = snapshot.Counts != null && snapshot.Counts.PendingJobs > 0;
+            if (snapshot.Counts == null || !snapshot.Counts.PendingJobs.HasValue || snapshot.Counts.PendingJobs < 0) census.Unclean();
+            if (string.IsNullOrEmpty(snapshot.SealedManifestDigest)) return true;
+            PublicationAnswer published = ReadPublication(binding, cancellation);
+            if (published == null) { census.Unclean(); return owed; }
+            if (published.Status == PublicationReadStatus.Cancelled) { census.Cancel(); return false; }
+            if (published.Status == PublicationReadStatus.Absent || published.Status == PublicationReadStatus.Incomplete) return true;
+            bool established = published.Status == PublicationReadStatus.Found && published.Publication != null
+                && string.Equals(published.Publication.ManifestDigest, snapshot.SealedManifestDigest)
+                || published.Status == PublicationReadStatus.Failed && published.Failure != null
+                && string.Equals(published.Failure.ManifestDigest, snapshot.SealedManifestDigest);
+            if (!established) census.Unclean();
             return owed;
         }
 
-        private static bool JobOpen(ImmutableArray<JobSummary> jobs, JobRef job)
+        private EvidenceAnswer ReadInventorySummary(ExecutionBinding binding, CancellationToken cancellation)
         {
-            if (job == null) return false;
-            for (int i = 0; i < jobs.Length; i++)
+            MonotonicCut cut = Cut(ReadBudget);
+            EvidenceReadCursor cursor = null;
+            long passes = -1, offset = -1;
+            try
             {
-                JobSummary summary = jobs[i];
-                if (summary == null || summary.Job == null || !string.Equals(summary.Job.JobId, job.JobId)) continue;
-                return summary.Disposition == JobDisposition.Pending || summary.Disposition == JobDisposition.Processing;
+                while (true)
+                {
+                    CutEnd end = EndRead(cut, cancellation);
+                    if (end != CutEnd.None) return new EvidenceAnswer(end == CutEnd.Withdrawn ? EvidenceReadStatus.Cancelled : EvidenceReadStatus.Expired, null, null, null, SourceReadIssue.None);
+                    EvidenceAnswer read = _evidence.ReadEvidence(new ReadEvidenceRequest(binding, null, EvidenceReadSelection.ForSummary(), 0,
+                        _inventoryPageBudget, _inventoryWorkBudget, cursor, cut), cancellation);
+                    EvidenceReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    if (read != null && read.Page != null && read.Page.Continuation != null) cursor = read.Page.Continuation;
+                    end = EndRead(cut, cancellation);
+                    if (end != CutEnd.None) return new EvidenceAnswer(end == CutEnd.Withdrawn ? EvidenceReadStatus.Cancelled : EvidenceReadStatus.Expired, null, null, null, SourceReadIssue.None);
+                    if (read == null) return null;
+                    if (read.Status == EvidenceReadStatus.Scanning)
+                    {
+                        if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token)
+                            || !Progresses(progress.CompletedPasses, progress.NextInputOffset, ref passes, ref offset)) return null;
+                        continue;
+                    }
+                    if (read.Status != EvidenceReadStatus.Ready) return read;
+                    EvidenceReadPage page = read.Page;
+                    InventoryReadPin pin = page == null ? null : page.Pin;
+                    return page != null && page.Summary != null && page.Selection != null && page.Selection.Kind == EvidenceReadKind.Summary
+                        && page.End == SourcePageEnd.Complete && page.Continuation == null && pin != null && pin.Binding != null
+                        && Key(pin.Binding) == Key(binding) && pin.Revision >= 0 && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest) ? read : null;
+                }
             }
+            finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
+        }
+
+        private PublicationAnswer ReadPublication(ExecutionBinding binding, CancellationToken cancellation)
+        {
+            MonotonicCut cut = Cut(ReadBudget);
+            PublicationReadCursor cursor = null;
+            long passes = -1, offset = -1;
+            try
+            {
+                while (true)
+                {
+                    CutEnd end = EndRead(cut, cancellation);
+                    if (end != CutEnd.None) return new PublicationAnswer(end == CutEnd.Withdrawn ? PublicationReadStatus.Cancelled : PublicationReadStatus.Expired, null, null, null, PublicationReadIssue.None);
+                    PublicationAnswer read = _publication.ReadPublication(new ReadPublicationRequest(binding, _publicationWorkBudget, cursor, cut), cancellation);
+                    PublicationReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    end = EndRead(cut, cancellation);
+                    if (end != CutEnd.None) return new PublicationAnswer(end == CutEnd.Withdrawn ? PublicationReadStatus.Cancelled : PublicationReadStatus.Expired, null, null, null, PublicationReadIssue.None);
+                    if (read == null || read.Status != PublicationReadStatus.Scanning) return read;
+                    if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token)
+                        || !Progresses(progress.CompletedPasses, progress.NextInputOffset, ref passes, ref offset)) return null;
+                }
+            }
+            finally { if (cursor != null) _publication.ReleasePublicationRead(cursor); }
+        }
+
+        private CutEnd EndRead(MonotonicCut cut, CancellationToken cancellation)
+        { return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested); }
+
+        private static bool Progresses(long nextPasses, long nextOffset, ref long passes, ref long offset)
+        {
+            if (nextPasses < 0 || nextOffset < 0 || nextPasses < passes || nextPasses == passes && nextOffset <= offset) return false;
+            passes = nextPasses;
+            offset = nextOffset;
             return true;
         }
 
@@ -319,9 +408,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             }
         }
 
-        // [Constraint] a wait on this owner's clock that ends at the delay or at cancellation (false); never a busy
-        //   loop. Each arming is clamped to the platform timer range (MonotonicCut.ArmInterval) and re-armed after an
-        //   early wake, so no delay, however long, makes the timer creation throw.
+        //◆ a wait on this owner's clock that ends at the delay or at cancellation (false); never a busy
+        //◆  loop. Each arming is clamped to the platform timer range (MonotonicCut.ArmInterval) and re-armed after an
+        //◆  early wake, so no delay, however long, makes the timer creation throw.
         private bool Sleep(TimeSpan delay, CancellationToken cancellation)
         {
             if (cancellation.IsCancellationRequested) return false;
@@ -351,27 +440,38 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 
         private static bool Contains(ImmutableArray<ReconcilePending> pending, ReconcilePending reason)
         {
+            if (pending.IsDefault) return false;
             for (int i = 0; i < pending.Length; i++) if (pending[i] == reason) return true;
             return false;
         }
 
-        // [Constraint] the binding's key: its ExecutionId folded to ASCII lower case, its root and activation ids
-        //   exact.
         private static string Key(ExecutionBinding binding)
         {
-            string executionId = binding.ExecutionId ?? "";
+            return ValueDigest.Of(ImmutableArray.Create(binding.Root == null ? null : binding.Root.Identity,
+                FoldExecutionId(binding.ExecutionId), binding.ActivationId));
+        }
+
+        private static int CompareKeys(string first, string second)
+        {
+            int common = first.Length < second.Length ? first.Length : second.Length;
+            for (int i = 0; i < common; i++)
+                if (first[i] != second[i]) return first[i] < second[i] ? -1 : 1;
+            return first.Length == second.Length ? 0 : first.Length < second.Length ? -1 : 1;
+        }
+        private static string FoldExecutionId(string executionId)
+        {
+            if (executionId == null) return null;
             char[] folded = new char[executionId.Length];
             for (int i = 0; i < executionId.Length; i++)
             {
                 char c = executionId[i];
                 folded[i] = c >= 'A' && c <= 'Z' ? (char)(c + 32) : c;
             }
-            return (binding.Root == null ? "" : binding.Root.Identity) + "\n" + new string(folded) + "\n" + (binding.ActivationId ?? "");
+            return new string(folded);
         }
-
         private static DispatchSummary Summary(DispatchExit exit, DispatchRun run)
         {
-            return new DispatchSummary(exit, run.Reconciled, run.PendingCount);
+            return new DispatchSummary(exit, run.Reconciled, run.LastSweepPending);
         }
     }
 }

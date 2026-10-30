@@ -1,4 +1,4 @@
-// ◆ A scripted browser box: one answer per session or operation call, every request and token kept in order.
+//◆ A scripted browser box: one answer per session or operation call, every request and token kept in order.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -7,11 +7,11 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] Contract-valid by default: an operation Concludes Succeeded (FreshIssued for a state-changing one,
-    //   no issuance for a read-only one) with a closing reading at tick 6000; a session is Established as session-1
-    //   with no members, an end Ended. A case replaces any answer. OperationHold, when set, is entered inside each
-    //   operation or session call before it answers. Boundary reading, retirement and intervention belong to the
-    //   lifecycle, never to a line, so they fail the case.
+    //◆ Contract-valid by default: an operation Concludes Succeeded (FreshIssued for a state-changing one,
+    //◆  no issuance for a read-only one) with a closing reading at tick 6000; a session is Established as session-1
+    //◆  with no members, an end Ended. A case replaces any answer. OperationHold, when set, is entered inside each
+    //◆  operation or session call before it answers. Boundary reading, retirement and intervention belong to the
+    //◆  lifecycle, never to a line, so they fail the case.
     internal sealed class ScriptedBrowser : IBrowserSessions, IBrowserEffects
     {
         private readonly object _gate = new object();

@@ -1,5 +1,5 @@
-// ◆ The decoder port for protocol cases: answers scripted facts and scripted retirements in order, runs a stimulus
-//   after a decode returned, and records what it was given.
+//◆ The decoder port for protocol cases: answers scripted facts and scripted retirements in order, runs a stimulus
+//◆  after a decode returned, and records what it was given.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -35,7 +35,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return _facts;
         }
 
-        // [Constraint] answers the scripted retirements in order and repeats the last one.
+        //◆ answers the scripted retirements in order and repeats the last one.
         public DecodeRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Retirements++;

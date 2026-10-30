@@ -1,6 +1,6 @@
-// ◆ Controlled encoding, publication, temporary-frame and owned-process neighbours for the reconciliation unit: each
-//   operation answers from its scripted function and records its call; operations outside the protocol are never
-//   reached.
+//◆ Controlled encoding, publication, temporary-frame and owned-process neighbours for the reconciliation unit: each
+//◆  operation answers from its scripted function and records its call; operations outside the protocol are never
+//◆  reached.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

@@ -1,5 +1,5 @@
-// ◆ One submission scope's owed records: pending samples, the formed batch, owed gap and still records, each producer's
-//   standing and final gaps, and the bounded disclosures of what will not be stored.
+//◆ One submission scope's owed records: pending samples, the formed batch, owed gap and still records, each producer's
+//◆  standing and final gaps, and the bounded disclosures of what will not be stored.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,18 +10,18 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence
 {
-    // [Constraint] Owns: one scope's owed records in process memory, under one lock: pending samples, the one formed
-    //   batch, owed gaps of both producers, FrameProducer's owed stills, each producer's registration and retirement
-    //   standing, its fixed final gaps and the coalesced disclosures. Every decision below is one atomic step; no
-    //   collaborator is called here.
-    // [Constraint] Bound: pending samples, the formed batch's samples, owed gaps of both producers and owed stills
-    //   together never exceed MaxOwedRecords: each retained sample counts once, pending or frozen in the one batch,
-    //   each owed gap record once (a coalesced sampling fact is one record) and each owed still once. To admit a record
-    //   when full, the victim is the oldest eligible record of the lowest class present, when that class is not above
-    //   the new record's (Required before Optional); otherwise the new record is the one dropped. Eligible are pending
-    //   samples and never-attempted owed gaps and stills: a formed batch and a gap or still whose attempt began are
-    //   never victims (any may be stored already). Every drop is counted and disclosed at retirement: samples in the
-    //   producer's Degraded interval, gaps and stills per obligation and requirement.
+    //◆ Owns: one scope's owed records in process memory, under one lock: pending samples, the one formed
+    //◆  batch, owed gaps of both producers, FrameProducer's owed stills, each producer's registration and retirement
+    //◆  standing, its fixed final gaps and the coalesced disclosures. Every decision below is one atomic step; no
+    //◆  collaborator is called here.
+    //◆ Bound: pending samples, the formed batch's samples, owed gaps of both producers and owed stills
+    //◆  together never exceed MaxOwedRecords: each retained sample counts once, pending or frozen in the one batch,
+    //◆  each owed gap record once (a coalesced sampling fact is one record) and each owed still once. To admit a record
+    //◆  when full, the victim is the oldest eligible record of the lowest class present, when that class is not above
+    //◆  the new record's (Required before Optional); otherwise the new record is the one dropped. Eligible are pending
+    //◆  samples and never-attempted owed gaps and stills: a formed batch and a gap or still whose attempt began are
+    //◆  never victims (any may be stored already). Every drop is counted and disclosed at retirement: samples in the
+    //◆  producer's Degraded interval, gaps and stills per obligation and requirement.
     internal sealed class PendingSubmissions
     {
         private readonly object _sync = new object();
@@ -43,9 +43,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         private int _dropped;
 
 
-        // [Constraint] binds the scope: an equal scope (both producers) is no change; a scope naming other producers
-        //   starts fresh state (BatchSequence 0, nothing owed) only when no scope is bound or every applicable producer
-        //   of the bound one is retired; otherwise false and nothing changes.
+        //◆ binds the scope: an equal scope (both producers) is no change; a scope naming other producers
+        //◆  starts fresh state (BatchSequence 0, nothing owed) only when no scope is bound or every applicable producer
+        //◆  of the bound one is retired; otherwise false and nothing changes.
         internal bool Begin(SubmissionScope scope)
         {
             lock (_sync)
@@ -76,8 +76,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 
         internal SubmissionScope Scope() { lock (_sync) return _scope; }
 
-        // [Constraint] which Begin-bound producer `producer` exactly is (every ProducerRef field equal); None
-        //   otherwise.
+        //◆ which Begin-bound producer `producer` exactly is (every ProducerRef field equal); None
+        //◆  otherwise.
         internal ScopeProducer Which(ProducerRef producer)
         {
             lock (_sync)
@@ -105,8 +105,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
         internal void MarkRegistered(ScopeProducer which) { lock (_sync) Standing(which).Registered = true; }
         internal bool Retired(ScopeProducer which) { lock (_sync) return Standing(which).Retired; }
 
-        // [Constraint] the producer is fenced: its owed gaps and stills travelled in its final gaps, so they leave the
-        //   shared bound.
+        //◆ the producer is fenced: its owed gaps and stills travelled in its final gaps, so they leave the
+        //◆  shared bound.
         internal void MarkRetired(ScopeProducer which)
         {
             lock (_sync)
@@ -120,8 +120,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] admits each tick's samples for the resource producer within the bound (oldest first dropped);
-        //   ignored with no scope or once that producer is closed for retirement.
+        //◆ admits each tick's samples for the resource producer within the bound (oldest first dropped);
+        //◆  ignored with no scope or once that producer is closed for retirement.
         internal void QueueSamples(ImmutableArray<MachineSample> samples)
         {
             lock (_sync)
@@ -143,11 +143,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] forms one sample batch from the pending samples: the next BatchSequence of the scope's
-        //   ResourceProducer (0 first, one per formed batch, never wrapped or reused; exhausting it is a defect, never
-        //   batch 0 again), with the samples frozen as they are now. The batch is retained, identity and samples
-        //   together, until it is established or ends as a gap; it is never derived from time, content, grant or cut.
-        //   An already formed batch is returned unchanged; null when none is formed and no sample is pending.
+        //◆ forms one sample batch from the pending samples: the next BatchSequence of the scope's
+        //◆  ResourceProducer (0 first, one per formed batch, never wrapped or reused; exhausting it is a defect, never
+        //◆  batch 0 again), with the samples frozen as they are now. The batch is retained, identity and samples
+        //◆  together, until it is established or ends as a gap; it is never derived from time, content, grant or cut.
+        //◆  An already formed batch is returned unchanged; null when none is formed and no sample is pending.
         internal PendingBatch AdmitBatch()
         {
             lock (_sync)
@@ -166,14 +166,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the formed batch still owed a delivery attempt, unchanged since AdmitBatch; null when none.
+        //◆ the formed batch still owed a delivery attempt, unchanged since AdmitBatch; null when none.
         internal PendingBatch OwedBatch() { lock (_sync) return _batch; }
 
-        // [Constraint] claims the one attempt in flight for QueueSamples: the owed batch first, else one formed now
-        //   from the pending samples; null while the resource producer is unregistered, closed, its authority was lost,
-        //   an attempt is in flight, or nothing is owed.
-        //   The claim answers the scope it was taken under, in the same step, so the attempt's grant, cadence and
-        //   producer (PendingBatch.Producer) never come from a later scope.
+        //◆ claims the one attempt in flight for QueueSamples: the owed batch first, else one formed now
+        //◆  from the pending samples; null while the resource producer is unregistered, closed, its authority was lost,
+        //◆  an attempt is in flight, or nothing is owed. The claim answers the scope it was taken under, in the same
+        //◆  step, so the attempt's grant, cadence and producer (PendingBatch.Producer) never come from a later scope.
         internal PendingBatch ClaimBatch(out SubmissionScope scope)
         {
             lock (_sync)
@@ -187,7 +186,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] claims Flush's last attempt: only an already formed batch, never one formed now.
+        //◆ claims Flush's last attempt: only an already formed batch, never one formed now.
         internal PendingBatch ClaimOwedBatch()
         {
             lock (_sync)
@@ -198,8 +197,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] ends the claim on exactly the batch claimed: a settlement for any other claim (a batch of an
-        //   earlier scope) changes nothing, and a claimed batch already closed for retirement keeps its disclosure.
+        //◆ ends the claim on exactly the batch claimed: a settlement for any other claim (a batch of an
+        //◆  earlier scope) changes nothing, and a claimed batch already closed for retirement keeps its disclosure.
         internal void SettleBatch(PendingBatch claimed, BatchSettlement settlement)
         {
             lock (_sync)
@@ -226,7 +225,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the formed batch of `batchSequence` is established; a claim on it ends.
+        //◆ the formed batch of `batchSequence` is established; a claim on it ends.
         internal void EstablishBatch(long batchSequence)
         {
             lock (_sync)
@@ -237,23 +236,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] `which` is closed for retirement: its final gaps are being or have been fixed.
+        //◆ `which` is closed for retirement: its final gaps are being or have been fixed.
         internal bool Closed(ScopeProducer which) { lock (_sync) return Standing(which).Closed; }
 
-        // [Constraint] admits one gap record of `which` by its GapId within the shared bound. A recorded gap is not
-        //   remembered here (no growing record of GapIds): an exact repeat after recording is sent again and the
-        //   intake answers it Existing.
+        //◆ admits one gap record of `which` by its GapId within the shared bound. A recorded gap is not
+        //◆  remembered here (no growing record of GapIds): an exact repeat after recording is sent again and the
+        //◆  intake answers it Existing.
         internal GapAdmission AdmitGap(ScopeProducer which, EvidenceGap gap)
         {
             lock (_sync) return Admit(which, gap, null);
         }
 
-        // [Constraint] admits one sampling fact of ResourceProducer, coalescing it into the owed fact it continues:
-        //   that fact never attempted, of the same cause, whose due interval ends exactly where this one begins (so no
-        //   handled due time lies between them). The merged fact keeps the first FirstDue (so the same GapId) and From,
-        //   adds the DueCount and takes the new fact's Finding; it uses no further record of the bound. Any other fact
-        //   is admitted as its own record. Once any attempt for a fact began it is frozen: identity and content never
-        //   change again, and a continuing interval is a new fact.
+        //◆ admits one sampling fact of ResourceProducer, coalescing it into the owed fact it continues:
+        //◆  that fact never attempted, of the same cause, whose due interval ends exactly where this one begins (so no
+        //◆  handled due time lies between them). The merged fact keeps the first FirstDue (so the same GapId) and From,
+        //◆  adds the DueCount and takes the new fact's Finding; it uses no further record of the bound. Any other fact
+        //◆  is admitted as its own record. Once any attempt for a fact began it is frozen: identity and content never
+        //◆  change again, and a continuing interval is a new fact.
         internal GapAdmission AdmitSamplingGap(ResourceSamplingGap fact)
         {
             lock (_sync)
@@ -274,8 +273,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] an attempt for `which`'s owed `gapId` begins: it is frozen from now on (never merged into) and
-        //   its current content is answered, the exact bytes this and every later attempt send; null when not owed.
+        //◆ an attempt for `which`'s owed `gapId` begins: it is frozen from now on (never merged into) and
+        //◆  its current content is answered, the exact bytes this and every later attempt send; null when not owed.
         internal EvidenceGap ClaimGapAttempt(ScopeProducer which, string gapId)
         {
             lock (_sync)
@@ -287,8 +286,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the producer whose owed records hold `gapId`; None when neither does. An owed record's
-        //   producer is fixed when first admitted.
+        //◆ the producer whose owed records hold `gapId`; None when neither does. An owed record's
+        //◆  producer is fixed when first admitted.
         internal ScopeProducer OwnerOf(string gapId)
         {
             lock (_sync)
@@ -299,8 +298,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] one in-run course step: `which`'s owed gaps (Required first) when `scope` is still the bound
-        //   scope, that producer's registration is established and its retirement has not closed it; else empty.
+        //◆ one in-run course step: `which`'s owed gaps (Required first) when `scope` is still the bound
+        //◆  scope, that producer's registration is established and its retirement has not closed it; else empty.
         internal ImmutableArray<EvidenceGap> CourseGaps(SubmissionScope scope, ScopeProducer which)
         {
             lock (_sync)
@@ -312,9 +311,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] whether an in-run course owes `which` a registration attempt: `scope` is still the bound scope,
-        //   the producer applies, is neither registered nor closed nor retired, and no attempt was definitively
-        //   refused.
+        //◆ whether an in-run course owes `which` a registration attempt: `scope` is still the bound scope,
+        //◆  the producer applies, is neither registered nor closed nor retired, and no attempt was definitively
+        //◆  refused.
         internal bool RegistrationOwed(SubmissionScope scope, ScopeProducer which)
         {
             lock (_sync)
@@ -325,11 +324,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] a registration attempt for `which` was definitively refused: in-run courses stop attempting it
-        //   (an explicit Register or Flush still may).
+        //◆ a registration attempt for `which` was definitively refused: in-run courses stop attempting it
+        //◆  (an explicit Register or Flush still may).
         internal void MarkRegistrationRefused(ScopeProducer which) { lock (_sync) Standing(which).RegistrationRefused = true; }
 
-        // [Constraint] the owed gaps of `which`, Required before Optional, each class in admission order.
+        //◆ the owed gaps of `which`, Required before Optional, each class in admission order.
         internal ImmutableArray<EvidenceGap> OwedGaps(ScopeProducer which)
         {
             lock (_sync) return OrderedGaps(which);
@@ -344,7 +343,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the gap ended without a record (a definitive refusal or a lost authority); it is not retained.
+        //◆ the gap ended without a record (a definitive refusal or a lost authority); it is not retained.
         internal void GapEnded(ScopeProducer which, string gapId)
         {
             lock (_sync)
@@ -354,10 +353,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] admits one selected still of FrameProducer by its identity, before any send: an owed still of
-        //   the same identity answers AlreadyOwed and keeps the first admitted bytes (an exact retry precedes the
-        //   bound); otherwise it takes one record of the shared bound, priority its obligation's requirement. Once
-        //   FrameProducer is closed for retirement nothing new is admitted.
+        //◆ admits one selected still of FrameProducer by its identity, before any send: an owed still of
+        //◆  the same identity answers AlreadyOwed and keeps the first admitted bytes (an exact retry precedes the
+        //◆  bound); otherwise it takes one record of the shared bound, priority its obligation's requirement. Once
+        //◆  FrameProducer is closed for retirement nothing new is admitted.
         internal StillAdmission AdmitStill(PendingStill still)
         {
             lock (_sync)
@@ -374,9 +373,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] an attempt for the owed still of `still`'s identity begins: it is never a victim from now on,
-        //   and its first admitted record is answered, the exact bytes this and every later attempt send; null when not
-        //   owed.
+        //◆ an attempt for the owed still of `still`'s identity begins: it is never a victim from now on,
+        //◆  and its first admitted record is answered, the exact bytes this and every later attempt send; null when not
+        //◆  owed.
         internal PendingStill ClaimStillAttempt(PendingStill still)
         {
             lock (_sync)
@@ -388,8 +387,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the owed still of `still`'s identity is settled (recorded, definitively refused or its authority
-        //   lost) and is not retained.
+        //◆ the owed still of `still`'s identity is settled (recorded, definitively refused or its authority
+        //◆  lost) and is not retained.
         internal void StillEnded(PendingStill still)
         {
             lock (_sync)
@@ -399,7 +398,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the owed stills of `wanted` requirement, in admission order.
+        //◆ the owed stills of `wanted` requirement, in admission order.
         internal ImmutableArray<PendingStill> OwedStills(EvidenceRequirement wanted)
         {
             lock (_sync)
@@ -413,10 +412,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] closes `which` for retirement (idempotent): nothing new is admitted for it. For the resource
-        //   producer the formed batch, sent and still unknown or in flight, becomes DeliveryUnconfirmed, and samples
-        //   that never formed a sent batch become Degraded; for FrameProducer its owed stills are answered, Required
-        //   first, each with whether an attempt began. Answers its facts for the final gaps.
+        //◆ closes `which` for retirement (idempotent): nothing new is admitted for it. For the resource
+        //◆  producer the formed batch, sent and still unknown or in flight, becomes DeliveryUnconfirmed, and samples
+        //◆  that never formed a sent batch become Degraded; for FrameProducer its owed stills are answered, Required
+        //◆  first, each with whether an attempt began. Answers its facts for the final gaps.
         internal RetirementFacts Close(ScopeProducer which)
         {
             lock (_sync)
@@ -458,7 +457,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] fixes `which`'s final gaps once: the first fixed set is kept and answered for every retry.
+        //◆ fixes `which`'s final gaps once: the first fixed set is kept and answered for every retry.
         internal ImmutableArray<EvidenceGap> FixFinal(ScopeProducer which, ImmutableArray<EvidenceGap> finalGaps)
         {
             lock (_sync)
@@ -469,14 +468,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the fixed final gaps of `which`; default (missing) until fixed.
+        //◆ the fixed final gaps of `which`; default (missing) until fixed.
         internal ImmutableArray<EvidenceGap> Final(ScopeProducer which) { lock (_sync) return Standing(which).Final; }
 
-        // [Constraint] records owed now across both producers: pending samples, the formed batch's samples, owed gaps
-        //   and owed stills.
+        //◆ records owed now across both producers: pending samples, the formed batch's samples, owed gaps
+        //◆  and owed stills.
         internal int Pending() { lock (_sync) return OwedCount(); }
 
-        // [Constraint] records dropped for MaxOwedRecords since Begin, each disclosed at its producer's retirement.
+        //◆ records dropped for MaxOwedRecords since Begin, each disclosed at its producer's retirement.
         internal int Dropped() { lock (_sync) return _dropped; }
 
         private ProducerStanding Standing(ScopeProducer which)
@@ -495,7 +494,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             _batch = null;
         }
 
-        // [Constraint] evicts one record so a record of class `incoming` fits; false when no record may be evicted.
+        //◆ evicts one record so a record of class `incoming` fits; false when no record may be evicted.
         private bool MakeRoom(EvidenceRequirement incoming)
         {
             int sampleRank = Rank(_scope.Samples);
@@ -579,8 +578,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             _droppedGaps.Add(new DroppedGroup(which, o, requirement));
         }
 
-        // [Constraint] an owed still of the same identity: FrameId, command (execution ignoring ASCII letter case,
-        //   AdmissionId and Sequence), obligation source and trigger class.
+        //◆ an owed still of the same identity: FrameId, command (execution ignoring ASCII letter case,
+        //◆  AdmissionId and Sequence), obligation source and trigger class.
         private int FindStill(PendingStill still)
         {
             for (int i = 0; i < _stills.Count; i++)
@@ -676,8 +675,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             internal readonly MachineSample Sample;
         }
 
-        // [Constraint] one owed gap record; Fact is the sampling fact it was converted from (null for a caller's gap),
-        //   and Attempted freezes it once any delivery attempt began.
+        //◆ one owed gap record; Fact is the sampling fact it was converted from (null for a caller's gap),
+        //◆  and Attempted freezes it once any delivery attempt began.
         private sealed class OwedGap
         {
             internal OwedGap(ScopeProducer which, EvidenceGap gap, ResourceSamplingGap fact, long arrival) { Which = which; Gap = gap; Fact = fact; Arrival = arrival; }
@@ -688,7 +687,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             internal bool Attempted;
         }
 
-        // [Constraint] one owed still; Attempted keeps it from being a victim once any delivery attempt began.
+        //◆ one owed still; Attempted keeps it from being a victim once any delivery attempt began.
         private sealed class OwedStill
         {
             internal OwedStill(PendingStill still, long arrival) { Still = still; Arrival = arrival; }
@@ -706,7 +705,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             internal int Count;
         }
 
-        // [Constraint] the earliest and latest arrival seen, with their Observed, and how many.
+        //◆ the earliest and latest arrival seen, with their Observed, and how many.
         private sealed class SpanBuilder
         {
             private int _count;

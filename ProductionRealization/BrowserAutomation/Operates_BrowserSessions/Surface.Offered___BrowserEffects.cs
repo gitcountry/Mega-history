@@ -1,43 +1,40 @@
-// ◆ Supported operations performed once, reported as objective facts.
+//◆ Supported operations performed once, reported as objective facts.
 using System.Threading;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
     public interface IBrowserEffects
     {
-        // [Constraint] PerformOperation [REQ-036, REQ-021, REQ-022]: Perform one supported operation within its single
-        //   budget (the request's original Cut), once, against the exact session, reporting its conclusion, start,
-        //   delivery and completion observations, unknown and failure facts and polls; never decide continuation or
-        //   outcome. Every operation, including read-only verification and wait, validates its bounded inputs once
-        //   (ExpectedValues included; its collections are immutable values, so no copy is taken), registers itself as
-        //   the execution's outstanding operation and rechecks cancellation and the original cut, elapsed first, before
-        //   provider work. A state-changing operation builds the OperationBinding from that snapshot (ValueDigest of
-        //   the values in canonical order) and asks IEffectAuthorization.AuthorizeEffect; only FreshIssued permits the
-        //   provider mutation, after another elapsed-first cancellation and original-cut check; otherwise it performs
-        //   nothing and answers by EffectStatus precedence (its own lapse Concluded Failed, a withdrawal Cancelled,
-        //   else NotStarted with the issuance status). It never repeats a state-changing effect silently. A read-only
-        //   verification or wait has a null Attempt, asks for no issuance, and reports DeliveryObserved false with null
-        //   Issuance and Issued. Each decision point (registration, pre-dispatch, each poll decision, provider return)
-        //   reads the original cut elapsed first, and the answer's one closing reading decides it (EffectFacts.Ended):
-        //   the operation's own lapse concludes it there, with zero samples allowed and none fabricated.
-        //   Verification observes and compares until early satisfaction or one soft failure at the original budget's
-        //   expiry; a standalone wait records condition-met or expired without electing the execution outcome. A loss
-        //   that makes the operation's completion unknown (a control disconnect or member exit) is published to
-        //   ReadBoundary before this operation answers, so it is never received after that answer. EndedByLoss names
-        //   the published loss that ended one of its own provider calls (its control connection lost or its page
-        //   closed, from that call's own provider answer), never a loss merely observed while it was outstanding.
+        //◆ PerformOperation [REQ-036, REQ-021, REQ-022]: perform one supported operation once, against the exact
+        //◆ session, within the request's original Cut; report objective facts only; never decide continuation or
+        //◆ outcome; never repeat a state-changing effect silently.
+        //◆ Protocol before provider work: validate the bounded inputs once; register as the execution's outstanding
+        //◆ operation and check cancellation and the original cut, elapsed first; for a state-changing operation, ask
+        //◆ IEffectAuthorization.AuthorizeEffect with its OperationBinding, where only FreshIssued permits the
+        //◆ provider call, after one more elapsed-first cancellation and cut check. A read-only verification or wait
+        //◆ asks for no issuance; its Issued is null.
+        //◆ Each decision point (registration, pre-dispatch, each poll decision, provider return) reads the original
+        //◆ cut elapsed first, and the answer's one closing reading decides it (EffectFacts.Ended).
+        //◆ A loss leaving completion unknown (control disconnect or member exit) is published to ReadBoundary before
+        //◆ this answers.
+        //◆ Outcomes:
+        //◆ - nothing performed (not FreshIssued, or a lapse or withdrawal before provider work), by EffectStatus
+        //◆   precedence: own lapse Concluded (Failed; WaitExpired for a standalone wait), else withdrawal
+        //◆   Cancelled, else NotStarted with the issuance status;
+        //◆ - verification: satisfied early, or one soft failure when the cut lapses; standalone wait: met or
+        //◆   expired, electing no execution outcome;
+        //◆ - samples are never fabricated.
         EffectFacts Perform(PerformRequest request, CancellationToken cancellation);
 
-        // [Constraint] InterveneOperation [REQ-021]: By the validated exact current-host execution binding, close
-        //   future operation/provider-start admission, including when registration has not published. This covers
-        //   state-changing and read-only work; an absent issuance proves no start fact. A start admitted before closure
-        //   may race a preempted caller before its physical provider call: preserve Unknown until actually observed.
-        //   Request bounded best-effort cancellation/stop without waiting for provider cancellation callbacks; late
-        //   FreshIssued never reopens admission. Report observed, failed or unknown from actual provider/integration
-        //   facts, never from queueing cancellation alone. No storage read or write. Its owned cancellation tail
-        //   remains due through RetireBrowser. The closure and the stop request are made first, whatever the cut or
-        //   token (a lapsed or withdrawn caller never skips them); it then returns with the observation in hand,
-        //   never waiting for a provider callback or join, also while an operation's provider call is still acting.
+        //◆ InterveneOperation [REQ-021]: for the validated exact current-host execution binding, close admission of
+        //◆ every future operation and provider start (a late FreshIssued never reopens it), read-only included and even
+        //◆ before a registration is published, and request a bounded best-effort stop. No storage read or write.
+        //◆ Protocol: the closure and the stop request come first, even for a lapsed or withdrawn caller; then it
+        //◆ answers with the observation in hand, never waiting for a provider callback or join.
+        //◆ Outcomes: observed, failed or unknown from actual provider or integration facts, never from queued
+        //◆ cancellation alone. A start admitted before closure stays Unknown until observed; an absent issuance proves
+        //◆ no start.
+        //◆ Lifetime: its owned cancellation tail remains due through RetireBrowser.
         BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation);
     }
 }

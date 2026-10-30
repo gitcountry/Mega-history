@@ -1,6 +1,7 @@
-// ◆ Controlled evidence submission: gap attempts and producer retirements are recorded, a scripted number of gap
-//   hand-offs fail before custody transfers. Registration/gap/Flush answer Done; the producer fence is deliberately
-//   Uncertain, keeping this Unit claim before the foreign buffer's Finish. No media, window or still is requested.
+//◆ Controlled evidence submission: gap attempts and producer retirements are recorded, a scripted number of gap
+//◆  hand-offs fail before custody transfers. Registration/gap/Flush answer Done; the producer fence is deliberately
+//◆  Uncertain, keeping this Unit claim before the foreign buffer's Finish. Startup cases can make a named
+//◆  registration stale or all registrations owed; no frame, window or still payload is produced.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -20,6 +21,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     {
         private readonly object _gate = new object();
         private readonly List<KeyValuePair<ProducerRef, EvidenceGap>> _gaps = new List<KeyValuePair<ProducerRef, EvidenceGap>>();
+        private readonly List<ProducerRef> _registrations = new List<ProducerRef>();
         private int _throwsLeft;
         private int _flushes;
         private int _retirements;
@@ -27,11 +29,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal int ThrowOnRecordGap { set { lock (_gate) _throwsLeft = value; } }
         internal int Flushes { get { lock (_gate) return _flushes; } }
         internal int Retirements { get { lock (_gate) return _retirements; } }
+        internal EvidenceSourceKind? StaleRegistration { get; set; }
+        internal SubmissionStatus RegistrationStatus { get; set; } = SubmissionStatus.Done;
+        internal ImmutableArray<ProducerRef> Registrations { get { lock (_gate) return ImmutableArray.CreateRange(_registrations); } }
 
-        // [Constraint] every RecordGap call in order, those that threw included.
+        //◆ every RecordGap call in order, those that threw included.
         internal ImmutableArray<KeyValuePair<ProducerRef, EvidenceGap>> Gaps { get { lock (_gate) return ImmutableArray.CreateRange(_gaps); } }
 
-        public SubmissionAnswer Register(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation) { return new SubmissionAnswer(SubmissionStatus.Done, null, 0, 0); }
+        public SubmissionAnswer Register(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation)
+        {
+            lock (_gate) _registrations.Add(producer);
+            return new SubmissionAnswer(StaleRegistration == producer.Source ? SubmissionStatus.StaleAuthority : RegistrationStatus, null, 0, 0);
+        }
 
         public void Begin(SubmissionScope scope) { }
 

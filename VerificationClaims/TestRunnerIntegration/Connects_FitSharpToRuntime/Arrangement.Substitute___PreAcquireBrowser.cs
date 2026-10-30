@@ -1,4 +1,4 @@
-// ◆ Empty local browser ownership in the pre-acquisition Pair; no provider operation is permitted.
+//◆ Empty local browser ownership in the pre-acquisition Pair; no provider operation is permitted.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -21,6 +21,6 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         public BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation)
         { return new BrowserInterveneAnswer(BrowserInterveneStatus.NothingOutstanding, null); }
         public BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation)
-        { return new BrowserRetireAnswer(BrowserRetireStatus.Retired, ImmutableArray<ProcessRef>.Empty, 0, 0); }
+        { return new BrowserRetireAnswer(BrowserRetireStatus.Retired, ImmutableArray<ProcessRef>.Empty, 0, 0, null, null); }
     }
 }

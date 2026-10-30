@@ -1,9 +1,9 @@
-// ◆ Owed setup arrangement for Controls_LiveExecution: nothing is built yet; nameof subjects are compile-bound intent,
-//   not coverage.
+//◆ Owed setup arrangement for Controls_LiveExecution: nothing is built yet; nameof subjects are compile-bound intent,
+//◆  not coverage.
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution
 {
-    // [Constraint] Composes this box through its public factory (owed).
+    //◆ Composes this box through its public factory (owed).
     internal static class ControlsLiveExecutionSetup
     {
         internal static void Compose()

@@ -1,5 +1,5 @@
-// ◆ Controlled clock for the dispatch exclusion: its timestamp stays at the cut's entry for a chosen number of
-//   readings and then jumps an hour on, placing a lapse exactly between two of the owner's cut checks.
+//◆ Controlled clock for the dispatch exclusion: its timestamp stays at the cut's entry for a chosen number of
+//◆  readings and then jumps an hour on, placing a lapse exactly between two of the owner's cut checks.
 using System;
 using System.Diagnostics;
 using System.Threading;

@@ -1,5 +1,5 @@
-// ◆ Consumer-local host observation: reports each asked process in the world's HostState, after running the world's
-//   Observing step (a write the host makes before it is observed); journaled.
+//◆ Consumer-local host observation: reports each asked process in the world's HostState, after running the world's
+//◆  Observing step (a write the host makes before it is observed); journaled.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

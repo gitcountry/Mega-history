@@ -1,5 +1,5 @@
-// ◆ Unit cases for classification, soft-failure continuation and terminal election over closed values: results,
-//   normal end, deadline, boundary loss, lost live authority, closure and the one-terminal rule.
+//◆ Unit cases for classification, soft-failure continuation and terminal election over closed values: results,
+//◆  normal end, deadline, boundary loss, lost live authority, closure and the one-terminal rule.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,43 +11,103 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
-    // [Constraint] Decision expectations come from the IOutcomeRules and IClassification Constraints and PRODUCT
-    //   REQ-019/020/021/023/042/047; a refusal word is asserted only where those Constraints state it.
-    //   AdmittedThroughSequence follows the TerminalSnapshot declaration. SourceKnown false, an empty ClockDomain and
-    //   UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded Guarantee. The terminal and fact
-    //   identity forms, the proposed revisions and the zero ticks and one-tick Precision of the Unavailable time pin
-    //   implemented TerminalElection behaviour that is not contractual. No store, gate, clock or ambient service.
-    // [Constraint] Owed (necessary versus expected loss; PRODUCT REQ-015/019/042; the IOutcomeRules, CommandOutcome and
-    //   LifecycleFact Constraints), over closed CommandOutcomeView values and facts carrying Session and Command. The
-    //   producer records a command's own facts before any loss that names it, so each fact's Command resolves to a
-    //   committed command:
-    //   1. An established required-boundary loss whose Command is an Uncertain, Admitted or Issued command (any
-    //      classification, a Neutral wait included, which stays unfinished with no result) or a non-Neutral Completed
-    //      Unobservable one elects Interrupted with the loss as basis, for each required boundary and observation.
-    //      Twins, each Appended with the fact unchanged and no election: the same loss with Command null; with a
-    //      Command that resolves to no committed command; with a Command naming a Succeeded command or a Completed
-    //      Neutral WaitExpired or Unobservable one; an Unknown or Ambiguous observation naming an unfinished command.
-    //   2. A known failed result (also a Neutral Failed, a non-Neutral WaitExpired, a recorded Deadline) plus a loss
-    //      elects Failed with the loss as basis, whatever else is unfinished or named; a terminal already elected is
-    //      kept and the loss is appended after it. A fact under one Identity whose Session or Command differs
-    //      (missing, other id, other occurrence, other Sequence) is Refused(Conflict); an equal one is NoChange.
-    //   3. Sequential sessions: a stop whose Session is exactly the EndedSession of a Succeeded EndSession line is
-    //      Appended with the fact unchanged, even when its Command names an unfinished line of another session; the
-    //      other occurrence, a null Session, a RuntimeHost one and a stop of the current session elect only through a
-    //      resolved Command. Closure twins: ClosureScope and ClosureTarget naming that session, and OwnClosureBegan
-    //      before, after or absent, change nothing. A stop recorded while an EndSession line is unfinished elects only
-    //      if it names that line as its Command.
-    //   4. NormalEnd after a recorded unattributed or expected loss follows only the command rules, so it can be
-    //      Succeeded; the fact is not an input.
-    //   5. OnLiveAuthorityEnded elects Failed with a supported failure and otherwise Interrupted for every command
-    //      view, including a clean one, a closed recording and a recorded unattributed loss; Succeeded only with a
-    //      committed NormalEnd fact in the events.
-    //   R1 (Root, 261): a command's own Uncertain (ProviderLost) fact prevents it at NormalEnd without any coincident
-    //   earlier loss; a loss with nothing outstanding stays unattributed and elects nothing.
+    //◆ Decision expectations come from the IOutcomeRules and IClassification specification and PRODUCT
+    //◆  REQ-019/020/021/023/042/047; a refusal word is asserted only where the IOutcomeRules and IClassification
+    //◆  specification states it. AdmittedThroughSequence follows the TerminalSnapshot declaration. SourceKnown false,
+    //◆  an empty ClockDomain and UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded Guarantee.
+    //◆  The terminal and fact identity forms, the proposed revisions and the zero ticks and one-tick Precision of the
+    //◆  Unavailable time pin implemented TerminalElection behaviour that is not contractual. No store, gate, clock or
+    //◆  ambient service.
+    //◆ Owed (necessary versus expected loss; PRODUCT REQ-015/019/042; the IOutcomeRules, CommandOutcome and
+    //◆  LifecycleFact specification), over closed OutcomeCommandInputs values and facts carrying Session and Command.
+    //◆  The producer records a command's own facts before any loss that names it, so each fact's Command resolves to a
+    //◆  committed command:
+    //◆  1. An established required-boundary loss whose Command is an Uncertain, Admitted or Issued command (any
+    //◆     classification, a Neutral wait included, which stays unfinished with no result) or a non-Neutral Completed
+    //◆     Unobservable one elects Interrupted with the loss as basis, for each required boundary and observation.
+    //◆     Twins, each Appended with the fact unchanged and no election: the same loss with Command null; with a
+    //◆     Command that resolves to no committed command; with a Command naming a Succeeded command or a Completed
+    //◆     Neutral WaitExpired or Unobservable one; an Unknown or Ambiguous observation naming an unfinished command.
+    //◆  2. A known failed result (also a Neutral Failed, a non-Neutral WaitExpired, a recorded Deadline) plus a loss
+    //◆     elects Failed with the loss as basis, whatever else is unfinished or named; a terminal already elected is
+    //◆     kept and the loss is appended after it. A fact under one Identity whose Session or Command differs
+    //◆     (missing, other id, other occurrence, other Sequence) is Refused(Conflict); an equal one is NoChange.
+    //◆  3. Sequential sessions: a stop whose Session is exactly the EndedSession of a Succeeded EndSession line is
+    //◆     Appended with the fact unchanged, even when its Command names an unfinished line of another session; the
+    //◆     other occurrence, a null Session, a RuntimeHost one and a stop of the current session elect only through a
+    //◆     resolved Command. Closure twins: ClosureScope and ClosureTarget naming that session, and OwnClosureBegan
+    //◆     before, after or absent, change nothing. A stop recorded while an EndSession line is unfinished elects only
+    //◆     if it names that line as its Command.
+    //◆  4. NormalEnd after a recorded unattributed or expected loss follows only the command rules, so it can be
+    //◆     Succeeded; the fact is not an input.
+    //◆  5. OnLiveAuthorityEnded elects Failed with a supported failure and otherwise Interrupted for every command
+    //◆     view, including a clean one, a closed recording and a recorded unattributed loss; Succeeded only with a
+    //◆     committed NormalEnd fact in the events.
+    //◆  R1: a command's own Uncertain (ProviderLost) fact prevents it at NormalEnd without any coincident
+    //◆  earlier loss; a loss with nothing outstanding stays unattributed and elects nothing.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
         private readonly IClassification classification = new Classification();
-        private readonly IOutcomeRules outcomes = new TerminalElection();
+        private readonly OutcomeCase outcomes = new OutcomeCase(new TerminalElection());
+
+        [Fact]
+        public void ParticipantMembership_RefusesAMismatchedProbe_AndKeepsExactAndNullProbeRetriesIdempotent()
+        {
+            IOutcomeRules rules = new TerminalElection();
+            var process = new ParticipantIdentity(7301, new DateTimeOffset(639285076800000000L, TimeSpan.Zero), "Runner");
+            LifecycleFact proposed = OutcomeValues.Fact("retry-new-identity", LifecycleFactKind.Participant, participant: process);
+            var commands = new CommandOutcomeView(true, null, 0, false, false, false, false, null, null);
+            foreach (ParticipantIdentity probe in new[] { null, new ParticipantIdentity(process.Pid, process.StartTime.AddTicks(1), process.Role) })
+            foreach (bool recorded in new[] { false, true })
+            {
+                var wrong = new EndingView("exec-1", 10, 4, true, null, null, false, probe, recorded, null, null);
+                EndingDecision answer = rules.OnLifecycle(wrong, commands, proposed, GrantPurpose.Live);
+                Assert.Equal(EndingDecisionKind.Refused, answer.Kind);
+                Assert.Equal(RefusalExplanation.Invalid, answer.Refusal);
+                Assert.Null(answer.Proposal);
+            }
+            var exact = new EndingView("exec-1", 10, 4, true, null, null, false, process, true, null, null);
+            Assert.Equal(EndingDecisionKind.NoChange, rules.OnLifecycle(exact, commands, proposed, GrantPurpose.Live).Kind);
+            var missing = new EndingView("exec-1", 10, 4, true, null, null, false, null, true, null, null);
+            Assert.Equal(EndingDecisionKind.NoChange, rules.OnLifecycle(missing, commands,
+                OutcomeValues.Fact("null-participant", LifecycleFactKind.Participant), GrantPurpose.Live).Kind);
+        }
+
+        [Fact]
+        public void CompactDispositionFold_UsesActualStagesAndTheExcludedSequence_AndDoesNotEstablishItsOwnCompleteness()
+        {
+            IOutcomeRules rules = new TerminalElection();
+            CommandOutcomeView view = new CommandOutcomeView(false, 9001, 0, false, false, false, false, null, null);
+            view = rules.ObserveCommand(view, new CommandDisposition(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 777, UncertaintyKind.None));
+            view = rules.ObserveCommand(view, new CommandDisposition(9001, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.WaitExpired, 888, UncertaintyKind.None));
+            view = rules.ObserveCommand(view, new CommandDisposition(42, EffectiveClassification.Neutral, CommandStage.Uncertain, ObjectiveResultKind.Failed, 999, UncertaintyKind.ProviderLost));
+            Assert.False(view.Established);
+            Assert.Equal(1, view.PriorSoftFailureCount);
+            Assert.True(view.SelectedCompleted);
+            Assert.True(view.SupportedFailure);
+            Assert.False(view.UnresolvedWithoutProviderLoss);
+            Assert.True(view.Prevented);
+            EndingView ending = new EndingView("exec-1", 10, 9001, true, null, null, false, null, false, null, null);
+            Assert.Equal(RefusalExplanation.Invalid, rules.OnResult(ending, view, OutcomeValues.Admission(9001, EffectiveClassification.Blocking), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4)).Refusal);
+            CommandOutcomeView complete = new CommandOutcomeView(true, 42, view.PriorSoftFailureCount, view.SelectedCompleted, view.SupportedFailure, view.UnresolvedWithoutProviderLoss, view.Prevented, null, null);
+            Assert.Equal(RefusalExplanation.Invalid, rules.OnResult(ending, complete, OutcomeValues.Admission(9001, EffectiveClassification.Blocking), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4)).Refusal);
+        }
+
+        //◇ neutral process facts are never an established control loss or a new terminal basis; the
+        //◇  existing actual control-loss cases remain positive comparators.
+        [Fact]
+        public void NeutralProcessObservations_AppendWithoutElectingAnOutcome()
+        {
+            foreach (BoundaryKind boundary in new[] { BoundaryKind.Runner, BoundaryKind.RuntimeHost, BoundaryKind.Encoder })
+            foreach (BoundaryObservationKind observation in new[] { BoundaryObservationKind.ProcessIdentityObserved, BoundaryObservationKind.ProcessExitObserved, BoundaryObservationKind.ProcessNotPresent })
+            {
+                LifecycleFact fact = OutcomeValues.Fact("neutral", LifecycleFactKind.BoundaryObservation, boundary, observation);
+                EndingDecision decision = outcomes.OnLifecycle(OutcomeValues.Ending(), OutcomeValues.Commands(), fact, GrantPurpose.Live);
+                Assert.Equal(EndingDecisionKind.Proposed, decision.Kind);
+                Assert.Null(decision.Proposal.Elected);
+                Assert.Same(fact, decision.Proposal.Appended);
+            }
+        }
 
         private static void AssertElected(EndingDecision decision, TerminalOutcome outcome, LifecycleFact basis)
         {
@@ -107,14 +167,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_ElectsFailedNeverInterrupted_ForTheExecutionDeadline()
         {
             LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
-            CommandOutcomeView[] histories =
+            OutcomeCommandInputs[] histories =
             {
                 OutcomeValues.Commands(),
                 OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed)),
                 OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable)),
                 OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued)),
             };
-            foreach (CommandOutcomeView history in histories)
+            foreach (OutcomeCommandInputs history in histories)
             {
                 EndingDecision decision = outcomes.OnLifecycle(OutcomeValues.Ending(), history, deadline, GrantPurpose.Live);
 
@@ -126,7 +186,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_ElectsSucceeded_WhenNormalEndFindsEveryCommandSucceeded()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
-            CommandOutcomeView history = OutcomeValues.Commands(
+            OutcomeCommandInputs history = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
                 OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Completed));
 
@@ -138,23 +198,23 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_ElectsFailed_WhenNormalEndFindsAContinuedSoftFailure()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
-            CommandOutcomeView history = OutcomeValues.Commands(
+            OutcomeCommandInputs history = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1),
                 OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Completed));
 
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
         }
 
-        // [Constraint] IOutcomeRules counts a recorded Deadline as a supported failure at NormalEnd; no EndingView
-        //   precondition excludes that event when there is no terminal yet.
+        //◇ IOutcomeRules counts a recorded Deadline as a supported failure at NormalEnd; no
+        //◇  OutcomeEndingInputs precondition excludes that event when there is no terminal yet.
         [Fact]
         public void OnLifecycle_ElectsFailedAtNormalEnd_WhenARecordedDeadlineIsTheOnlySupportedFailure()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
             LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
-            CommandOutcomeView succeeded = OutcomeValues.Commands(
+            OutcomeCommandInputs succeeded = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed));
-            CommandOutcomeView prevented = OutcomeValues.Commands(
+            OutcomeCommandInputs prevented = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Uncertain,
                     uncertainty: UncertaintyKind.ProviderLost));
 
@@ -172,10 +232,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_ElectsFailed_WhenNormalEndFindsAnIssuedCommandWithoutAnEstablishedResult()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
-            CommandOutcomeView issued = OutcomeValues.Commands(
+            OutcomeCommandInputs issued = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
                 OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Issued));
-            CommandOutcomeView uncertain = OutcomeValues.Commands(
+            OutcomeCommandInputs uncertain = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Uncertain));
 
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), issued, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
@@ -186,7 +246,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_ElectsInterrupted_WhenNormalEndFindsOnlyALostRequiredObservation()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
-            CommandOutcomeView history = OutcomeValues.Commands(
+            OutcomeCommandInputs history = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
                 OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable));
 
@@ -197,7 +257,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_KeepsFailedPrecedence_WhenALostObservationAccompaniesAnObservedMismatch()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
-            CommandOutcomeView history = OutcomeValues.Commands(
+            OutcomeCommandInputs history = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable),
                 OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1));
 
@@ -208,9 +268,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_CountsAWaitExpiryAsFailure_ExceptForANeutralStandaloneWait()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
-            CommandOutcomeView neutral = OutcomeValues.Commands(
+            OutcomeCommandInputs neutral = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.WaitExpired));
-            CommandOutcomeView verification = OutcomeValues.Commands(
+            OutcomeCommandInputs verification = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.WaitExpired, 1));
 
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), neutral, end, GrantPurpose.Live), TerminalOutcome.Succeeded, end);
@@ -223,7 +283,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
             LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
             TerminalSnapshot existing = OutcomeValues.Terminal(TerminalOutcome.Interrupted);
-            CommandOutcomeView history = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed));
+            OutcomeCommandInputs history = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed));
 
             EndingDecision afterEnd = outcomes.OnLifecycle(OutcomeValues.Ending(existing), history, end, GrantPurpose.Live);
             EndingDecision afterDeadline = outcomes.OnLifecycle(OutcomeValues.Ending(existing), history, deadline, GrantPurpose.Live);
@@ -269,7 +329,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             LifecycleFact recorded = OutcomeValues.Fact("participant-1", LifecycleFactKind.Participant, participant: new ParticipantIdentity(100, started, "Chrome"));
             LifecycleFact again = OutcomeValues.Fact("participant-2", LifecycleFactKind.Participant, participant: new ParticipantIdentity(100, started, "Chrome"));
             LifecycleFact reusedPid = OutcomeValues.Fact("participant-3", LifecycleFactKind.Participant, participant: new ParticipantIdentity(100, started.AddSeconds(5), "Chrome"));
-            EndingView ending = OutcomeValues.Ending(null, recorded);
+            OutcomeEndingInputs ending = OutcomeValues.Ending(null, recorded);
 
             EndingDecision duplicate = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), again, GrantPurpose.Live);
             EndingDecision other = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), reusedPid, GrantPurpose.Live);
@@ -286,7 +346,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             LifecycleFact failed = OutcomeValues.Fact("cleanup-2", LifecycleFactKind.Cleanup, effect: ObservedEffect.Failed);
             LifecycleFact observedAgain = OutcomeValues.Fact("cleanup-3", LifecycleFactKind.Cleanup, effect: ObservedEffect.Observed);
             LifecycleFact failedAgain = OutcomeValues.Fact("cleanup-4", LifecycleFactKind.Cleanup, effect: ObservedEffect.Failed);
-            EndingView ending = OutcomeValues.Ending(null, observedOnce, failed);
+            OutcomeEndingInputs ending = OutcomeValues.Ending(null, observedOnce, failed);
 
             EndingDecision repeatOfLast = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), failedAgain, GrantPurpose.Live);
             EndingDecision repeatOfEarlier = outcomes.OnLifecycle(ending, OutcomeValues.Commands(), observedAgain, GrantPurpose.Live);
@@ -302,7 +362,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             ObservedSession first = new ObservedSession("session-1", 1);
             ObservationTime began = OutcomeValues.Time(40);
             LifecycleFact recorded = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Session, target: first, closureBegan: began);
-            EndingView ending = OutcomeValues.Ending(null, recorded);
+            OutcomeEndingInputs ending = OutcomeValues.Ending(null, recorded);
             LifecycleFact equal = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Session, target: new ObservedSession("session-1", 1), closureBegan: OutcomeValues.Time(40));
             LifecycleFact otherScope = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Execution, target: null, closureBegan: began);
             LifecycleFact otherOccurrence = OutcomeValues.Fact("close-1", LifecycleFactKind.Intervention, scope: OwnClosureScope.Session, target: new ObservedSession("session-1", 2), closureBegan: began);
@@ -326,7 +386,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLiveAuthorityEnded_ElectsInterrupted_NotSucceeded_WhenNothingEstablishesAFailure()
         {
             LiveTenureView tenure = OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery);
-            CommandOutcomeView[] histories =
+            OutcomeCommandInputs[] histories =
             {
                 OutcomeValues.Commands(),
                 OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Issued)),
@@ -335,7 +395,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.WaitExpired)),
                 OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable)),
             };
-            foreach (CommandOutcomeView history in histories)
+            foreach (OutcomeCommandInputs history in histories)
             {
                 EndingDecision decision = outcomes.OnLiveAuthorityEnded(OutcomeValues.Ending(), history, tenure);
 
@@ -425,9 +485,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Null(decision.Proposal);
         }
 
-        // [Constraint] Builds the committed history before a command: priorSoftFailures failed verifications (each
-        //   preceded by a success when interleaved) and then this command, still Admitted, at sequence 100.
-        private static CommandOutcomeView History(int priorSoftFailures, bool interleaveSuccess = false)
+        //◆ Builds the committed history before a command: priorSoftFailures failed verifications (each
+        //◆  preceded by a success when interleaved) and then this command, still Admitted, at sequence 100.
+        private static OutcomeCommandInputs History(int priorSoftFailures, bool interleaveSuccess = false)
         {
             CommandOutcome[] outcomes = new CommandOutcome[(interleaveSuccess ? 2 * priorSoftFailures : priorSoftFailures) + 1];
             int at = 0;
@@ -445,7 +505,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             return OutcomeValues.Commands(outcomes);
         }
 
-        private EndingDecision Result(CommandOutcomeView history, EffectiveClassification classification, ObjectiveResultKind kind, int softMaximum, TerminalSnapshot terminal = null)
+        private EndingDecision Result(OutcomeCommandInputs history, EffectiveClassification classification, ObjectiveResultKind kind, int softMaximum, TerminalSnapshot terminal = null)
         {
             return outcomes.OnResult(OutcomeValues.Ending(terminal), history, OutcomeValues.Admission(100, classification), OutcomeValues.Result(kind), OutcomeValues.Settings(softMaximum));
         }
@@ -514,7 +574,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             CommandOutcome[] expired = new CommandOutcome[6];
             for (int i = 0; i < 5; i++) expired[i] = OutcomeValues.Command(i + 1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.WaitExpired);
             expired[5] = OutcomeValues.Command(100, EffectiveClassification.Neutral, CommandStage.Admitted);
-            CommandOutcomeView history = OutcomeValues.Commands(expired);
+            OutcomeCommandInputs history = OutcomeValues.Commands(expired);
 
             EndingDecision neutralExpiry = Result(history, EffectiveClassification.Neutral, ObjectiveResultKind.WaitExpired, 0);
             EndingDecision metCondition = Result(history, EffectiveClassification.Neutral, ObjectiveResultKind.Succeeded, 0);
@@ -577,9 +637,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_ElectsSucceeded_WhenOnlyANeutralStandaloneWaitLostItsObservation()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
-            CommandOutcomeView alone = OutcomeValues.Commands(
+            OutcomeCommandInputs alone = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable));
-            CommandOutcomeView withSuccess = OutcomeValues.Commands(
+            OutcomeCommandInputs withSuccess = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
                 OutcomeValues.Command(2, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable));
 
@@ -591,9 +651,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_ElectsInterrupted_WhenAVerificationWaitLostItsObservation_ButNotItsNeutralCounterpart()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
-            CommandOutcomeView verification = OutcomeValues.Commands(
+            OutcomeCommandInputs verification = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable));
-            CommandOutcomeView both = OutcomeValues.Commands(
+            OutcomeCommandInputs both = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Unobservable),
                 OutcomeValues.Command(2, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Unobservable));
 
@@ -644,7 +704,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_ElectsFailed_WhenNormalEndFindsAnAdmittedLineThatNeverFinished()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
-            CommandOutcomeView history = OutcomeValues.Commands(
+            OutcomeCommandInputs history = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed),
                 OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Admitted));
 
@@ -664,10 +724,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             return OutcomeValues.Fact(identity, LifecycleFactKind.BoundaryObservation, boundary, observation, ObservedEffect.Unknown, session: session, command: command);
         }
 
-        // [Constraint] the necessary loss: an established loss of each required boundary elects Interrupted, with the
-        //   loss as basis, when its Command resolves by the whole reference to a committed command that is Admitted,
-        //   Issued or Uncertain (a Neutral wait and any uncertainty kind included, because the owning box
-        //   attributed the loss to it) or a non-Neutral command Completed Unobservable.
         [Fact]
         public void OnLifecycle_ElectsInterrupted_ForAnEstablishedLossNamingAPreventedCommand()
         {
@@ -696,14 +752,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             }
         }
 
-        // [Constraint] the negative twins, each appended with the fact unchanged and no election: no Command, a Command
-        //   that names a foreign execution or a wrong admission with the same sequence or an unknown sequence, a
-        //   command that is Succeeded or Completed Neutral (WaitExpired or Unobservable), and an Unknown or Ambiguous
-        //   observation naming an unfinished command. Nothing borrows the one local unfinished command.
         [Fact]
         public void OnLifecycle_AppendsWithoutElecting_ALossThatDoesNotResolveToAPreventedCommand()
         {
-            CommandOutcomeView unfinished = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued));
+            OutcomeCommandInputs unfinished = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued));
             foreach (BoundaryKind boundary in RequiredBoundaries)
             {
                 foreach (BoundaryObservationKind observation in EstablishedLosses)
@@ -737,12 +789,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             }
         }
 
-        // [Constraint] the execution id of the reference is compared by the ASCII-case rule only: the same command
-        //   under an alias spelling resolves, while the admission id and sequence stay exact.
         [Fact]
         public void OnLifecycle_ResolvesTheCommandReference_ByTheExecutionCaseRule_AndExactAdmissionAndSequence()
         {
-            CommandOutcomeView unfinished = OutcomeValues.Commands(OutcomeValues.Command(3, EffectiveClassification.Blocking, CommandStage.Issued));
+            OutcomeCommandInputs unfinished = OutcomeValues.Commands(OutcomeValues.Command(3, EffectiveClassification.Blocking, CommandStage.Issued));
             LifecycleFact alias = LossNaming("loss-alias", BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, Reference(3, "EXEC-1"));
             LifecycleFact upperAdmission = LossNaming("loss-admission", BoundaryKind.Chrome, BoundaryObservationKind.Disconnected, Reference(3, admissionId: "ADM-3"));
 
@@ -750,9 +800,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), unfinished, upperAdmission, GrantPurpose.Live), upperAdmission);
         }
 
-        // [Constraint] precedence: a supported failure (a Completed Failed result or a recorded Deadline) elects Failed
-        //   even when the loss names a prevented command; an existing terminal is kept, the loss appended and the
-        //   outcome unchanged.
         [Fact]
         public void OnLifecycle_KeepsKnownFailureThenDeadlineThenExistingTerminal_AheadOfANamedPreventedCommand()
         {
@@ -769,14 +816,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(ContinuationKind.Stop, kept.Continuation);
         }
 
-        // [Constraint] an expected stop: the fact's Session is exactly the EndedSession of a Succeeded EndSession. It
-        //   is appended even when its Command names an unfinished line; another occurrence, no Session, or the runtime
-        //   host elect through the named command, and closure context changes nothing.
         [Fact]
         public void OnLifecycle_AppendsAnExpectedStop_AndElectsForEveryOtherSession()
         {
             var main2 = new ObservedSession("main", 2);
-            CommandOutcomeView view = OutcomeValues.Commands(
+            OutcomeCommandInputs view = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Completed, ObjectiveResultKind.Succeeded, endedSession: main2),
                 OutcomeValues.Command(2, EffectiveClassification.Blocking, CommandStage.Issued));
             LifecycleFact expected = LossNaming("loss-expected", BoundaryKind.PageLifecycle, BoundaryObservationKind.StopObserved, Reference(2), main2);
@@ -792,8 +836,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             }
         }
 
-        // [Constraint] a supported failure or recorded Deadline outranks an expected stop of the exact ended session;
-        //   the same loss without either failure is appended and permits continuation.
         [Fact]
         public void OnLifecycle_ElectsFailedForASupportedFailureOrDeadline_AheadOfAnExpectedStop()
         {
@@ -806,7 +848,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             LifecycleFact loss = LossNaming("loss-expected", BoundaryKind.PageLifecycle,
                 BoundaryObservationKind.StopObserved, Reference(2), ended);
             LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
-            CommandOutcomeView healthy = OutcomeValues.Commands(stopped, unfinished);
+            OutcomeCommandInputs healthy = OutcomeValues.Commands(stopped, unfinished);
 
             EndingDecision appended = outcomes.OnLifecycle(OutcomeValues.Ending(), healthy, loss, GrantPurpose.Live);
 
@@ -818,9 +860,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 TerminalOutcome.Failed, loss);
         }
 
-        // [Constraint] a recorded loss, unattributed or naming a Succeeded command, is not an input at NormalEnd.
-        //   Succeeded and Completed Neutral lines stay Succeeded; adding ProviderLost gives Interrupted with or without
-        //   that earlier loss, based on the command's own stored fact.
         [Fact]
         public void OnLifecycle_AtNormalEnd_IgnoresAnEarlierLoss_WhenOnlyCompletedCleanCommandsRemain()
         {
@@ -833,8 +872,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 ObjectiveResultKind.Unobservable);
             CommandOutcome lost = OutcomeValues.Command(4, EffectiveClassification.ContinuationPermitted,
                 CommandStage.Uncertain, uncertainty: UncertaintyKind.ProviderLost);
-            CommandOutcomeView clean = OutcomeValues.Commands(succeeded, expired, unobservable);
-            CommandOutcomeView prevented = OutcomeValues.Commands(succeeded, expired, unobservable, lost);
+            OutcomeCommandInputs clean = OutcomeValues.Commands(succeeded, expired, unobservable);
+            OutcomeCommandInputs prevented = OutcomeValues.Commands(succeeded, expired, unobservable, lost);
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
             LifecycleFact[] earlierLosses =
             {
@@ -857,11 +896,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             }
         }
 
-        // [Constraint] NormalEnd, R1: a command whose own stored fact is Uncertain(ProviderLost) elects Interrupted
-        //   whether or not any loss was recorded before it (the result is the same with an unattributed earlier loss
-        //   and with none, and none is searched for). Ordinary unknown delivery (another kind, Issued, Admitted) stays
-        //   Failed, as does ProviderLost beside another ordinary unfinished command or a supported failure; Completed
-        //   Neutral expiry or Unobservable stays Succeeded.
         [Fact]
         public void OnLifecycle_AtNormalEnd_ElectsInterruptedForProviderLostAlone_AndFailedForOrdinaryUnknownDelivery()
         {
@@ -936,7 +970,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void OnLifecycle_RefusesConflict_WhenARecordedIdentityCarriesAnyChangedContent()
         {
             LifecycleFact recorded = OutcomeValues.Fact("fact-1", LifecycleFactKind.Cleanup, effect: ObservedEffect.Observed);
-            EndingView ending = OutcomeValues.Ending(null, recorded);
+            OutcomeEndingInputs ending = OutcomeValues.Ending(null, recorded);
             LifecycleFact equal = OutcomeValues.Fact("fact-1", LifecycleFactKind.Cleanup, effect: ObservedEffect.Observed);
             LifecycleFact otherKind = OutcomeValues.Fact("fact-1", LifecycleFactKind.Intervention, effect: ObservedEffect.Observed);
             LifecycleFact otherEffect = OutcomeValues.Fact("fact-1", LifecycleFactKind.Cleanup, effect: ObservedEffect.Failed);
@@ -978,7 +1012,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         [Fact]
         public void OnResult_CountsAnExactRetryOnce_WhenTheCommandIsAlreadyCompletedInTheView()
         {
-            CommandOutcomeView counted = OutcomeValues.Commands(
+            OutcomeCommandInputs counted = OutcomeValues.Commands(
                 OutcomeValues.Command(1, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1),
                 OutcomeValues.Command(100, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 2));
 
@@ -993,8 +1027,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         [Fact]
         public void OnResult_RefusesRecordingClosed_ForANewResult_ButNotForAnExactRetry()
         {
-            CommandOutcomeView fresh = History(0);
-            CommandOutcomeView retried = OutcomeValues.Commands(OutcomeValues.Command(100, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1));
+            OutcomeCommandInputs fresh = History(0);
+            OutcomeCommandInputs retried = OutcomeValues.Commands(OutcomeValues.Command(100, EffectiveClassification.ContinuationPermitted, CommandStage.Completed, ObjectiveResultKind.Failed, 1));
 
             EndingDecision refused = outcomes.OnResult(OutcomeValues.EndingClosed(null), fresh, OutcomeValues.Admission(100, EffectiveClassification.ContinuationPermitted), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4));
             EndingDecision retry = outcomes.OnResult(OutcomeValues.EndingClosed(null), retried, OutcomeValues.Admission(100, EffectiveClassification.ContinuationPermitted), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4));
@@ -1050,10 +1084,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         }
 
         [Fact]
-        public void Operations_RefuseInvalid_WhenAnInputArrayIsMissing()
+        public void Operations_RefuseInvalid_WhenTheCompleteInputsAreUnestablished()
         {
-            EndingView missingEvents = new EndingView("exec-1", 10, 4, default(ImmutableArray<LifecycleFact>), null, null);
-            CommandOutcomeView missingCommands = new CommandOutcomeView(default(ImmutableArray<CommandOutcome>));
+            OutcomeEndingInputs missingEvents = new OutcomeEndingInputs("exec-1", 10, 4, default(ImmutableArray<LifecycleFact>), null, null);
+            OutcomeCommandInputs missingCommands = new OutcomeCommandInputs(default(ImmutableArray<CommandOutcome>));
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
             LiveTenureView tenure = OutcomeValues.Tenure(3, 4, GrantPurpose.Recovery);
 
@@ -1073,7 +1107,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             }
         }
 
-        private static CommandOutcomeView HistoryOf(params ObjectiveResultKind[] priors)
+        private static OutcomeCommandInputs HistoryOf(params ObjectiveResultKind[] priors)
         {
             CommandOutcome[] outcomes = new CommandOutcome[priors.Length + 1];
             for (int i = 0; i < priors.Length; i++)
@@ -1087,8 +1121,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         [Fact]
         public void OnResult_CountsPriorVerificationWaitExpiriesInTheCumulativeCounter_WithFailuresAndSuccessesInterleaved()
         {
-            CommandOutcomeView mixed = HistoryOf(ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Succeeded, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Failed);
-            CommandOutcomeView expiriesOnly = HistoryOf(ObjectiveResultKind.WaitExpired, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.WaitExpired);
+            OutcomeCommandInputs mixed = HistoryOf(ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Succeeded, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Failed);
+            OutcomeCommandInputs expiriesOnly = HistoryOf(ObjectiveResultKind.WaitExpired, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.WaitExpired);
 
             EndingDecision fifthFailed = Result(mixed, EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.Failed, 4);
             EndingDecision fifthExpiry = Result(expiriesOnly, EffectiveClassification.ContinuationPermitted, ObjectiveResultKind.WaitExpired, 4);
@@ -1106,7 +1140,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         [Fact]
         public void OnResult_DoesNotAddANeutralWaitExpiryToFourEarlierMixedSoftFailures()
         {
-            CommandOutcomeView four = HistoryOf(ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired);
+            OutcomeCommandInputs four = HistoryOf(ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired, ObjectiveResultKind.Failed, ObjectiveResultKind.WaitExpired);
 
             EndingDecision decision = Result(four, EffectiveClassification.Neutral, ObjectiveResultKind.WaitExpired, 4);
 
@@ -1167,7 +1201,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 { "AuthorityEnd original epoch", s => s.OriginalEpoch = 4 },
                 { "AuthorityEnd superseding epoch", s => s.SupersedingEpoch = 6 },
             };
-            EndingView ending = OutcomeValues.Ending(null, new FactSpec().Build());
+            OutcomeEndingInputs ending = OutcomeValues.Ending(null, new FactSpec().Build());
 
             FactSpec stamped = new FactSpec();
             stamped.Revision = 99;
@@ -1199,7 +1233,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
             LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
-            EndingView ending = OutcomeValues.Ending(OutcomeValues.Terminal(TerminalOutcome.Failed), end, deadline);
+            OutcomeEndingInputs ending = OutcomeValues.Ending(OutcomeValues.Terminal(TerminalOutcome.Failed), end, deadline);
 
             Assert.Equal(EndingDecisionKind.NoChange, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd), GrantPurpose.Recovery).Kind);
             Assert.Equal(EndingDecisionKind.NoChange, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline), GrantPurpose.Recovery).Kind);
@@ -1208,7 +1242,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         [Fact]
         public void NeutralFailedCommand_CountsAsAnObservedFailure_AtNormalEndAndAtRecovery()
         {
-            CommandOutcomeView history = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Failed));
+            OutcomeCommandInputs history = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Neutral, CommandStage.Completed, ObjectiveResultKind.Failed));
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
 
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
@@ -1221,11 +1255,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             long[] marks = { 0, 1, 4, 10000 };
             foreach (long mark in marks)
             {
-                EndingView ending = new EndingView("exec-1", 10, mark, ImmutableArray<LifecycleFact>.Empty, null, null);
+                OutcomeEndingInputs ending = new OutcomeEndingInputs("exec-1", 10, mark, ImmutableArray<LifecycleFact>.Empty, null, null);
                 LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
                 LifecycleFact deadline = OutcomeValues.Fact("deadline-1", LifecycleFactKind.Deadline);
                 LifecycleFact loss = OutcomeValues.Fact("loss-1", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.Disconnected, ObservedEffect.Unknown, command: new CommandReference("exec-1", "adm-1", 1));
-                CommandOutcomeView lossHistory = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued));
+                OutcomeCommandInputs lossHistory = OutcomeValues.Commands(OutcomeValues.Command(1, EffectiveClassification.Blocking, CommandStage.Issued));
                 EndingDecision[] elections =
                 {
                     outcomes.OnLifecycle(ending, OutcomeValues.Commands(), end, GrantPurpose.Live),
@@ -1245,7 +1279,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public void Election_LeavesAFrozenTerminalUnmoved_WhenLaterCompletionsAndFactsArrive()
         {
             TerminalSnapshot frozen = OutcomeValues.Terminal(TerminalOutcome.Failed);
-            EndingView ending = OutcomeValues.Ending(frozen);
+            OutcomeEndingInputs ending = OutcomeValues.Ending(frozen);
             LifecycleFact later = OutcomeValues.Fact("end-2", LifecycleFactKind.NormalEnd);
 
             EndingDecision completion = Result(History(0), EffectiveClassification.Blocking, ObjectiveResultKind.Failed, 4, frozen);
@@ -1258,16 +1292,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(4, frozen.AdmittedThroughSequence);
         }
 
-        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution, so the
-        //   terminal identity derived from it is the lower spelling and a fact naming the command under an alias id is
-        //   the same fact; the admission id stays exact.
         [Fact]
         public void Election_NamesTheTerminalByTheLowerExecutionId_WhateverSpellingTheEndingCarries()
         {
             LifecycleFact end = OutcomeValues.Fact("end-1", LifecycleFactKind.NormalEnd);
             foreach (string spelling in new[] { "exec-1", "EXEC-1", "Exec-1" })
             {
-                EndingView ending = new EndingView(spelling, 10, 4, ImmutableArray<LifecycleFact>.Empty, null, null);
+                OutcomeEndingInputs ending = new OutcomeEndingInputs(spelling, 10, 4, ImmutableArray<LifecycleFact>.Empty, null, null);
 
                 Assert.Equal("terminal-exec-1", outcomes.OnLifecycle(ending, OutcomeValues.Commands(), end, GrantPurpose.Live).Proposal.Elected.Identity);
                 Assert.Equal("terminal-exec-1", outcomes.OnResult(ending, History(0), OutcomeValues.Admission(100, EffectiveClassification.Blocking), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4)).Proposal.Elected.Identity);
@@ -1277,7 +1308,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         [Fact]
         public void OnLifecycle_TreatsAFactNamingTheSameCommandUnderAnAliasExecutionIdAsEqual_AndOthersAsChanged()
         {
-            EndingView ending = OutcomeValues.Ending(null, new FactSpec().Build());
+            OutcomeEndingInputs ending = OutcomeValues.Ending(null, new FactSpec().Build());
             FactSpec alias = new FactSpec();
             alias.CommandExecution = "EXEC-1";
             FactSpec otherExecution = new FactSpec();
@@ -1290,8 +1321,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(RefusalExplanation.Conflict, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), otherAdmission.Build(), GrantPurpose.Live).Refusal);
         }
 
-        // [Constraint] the terminal identity folds exactly the ASCII capitals: the edge letters A and Z fold, and a
-        //   non-ASCII letter such as the Kelvin sign or dotted capital I is left as it is.
+        //◇ the terminal identity folds exactly the ASCII capitals: the edge letters A and Z fold, and a
+        //◇  non-ASCII letter such as the Kelvin sign or dotted capital I is left as it is.
         [Fact]
         public void Election_FoldsTheEdgeLettersAAndZ_AndLeavesOtherCharactersAlone()
         {
@@ -1299,7 +1330,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             string[][] cases = { new[] { "AZ-1", "terminal-az-1" }, new[] { "aZ-Zz", "terminal-az-zz" }, new[] { "ZA.A_Z", "terminal-za.a_z" }, new[] { "x-\u212A", "terminal-x-\u212A" }, new[] { "x-\u0130", "terminal-x-\u0130" } };
             foreach (string[] c in cases)
             {
-                EndingView ending = new EndingView(c[0], 10, 4, ImmutableArray<LifecycleFact>.Empty, null, null);
+                OutcomeEndingInputs ending = new OutcomeEndingInputs(c[0], 10, 4, ImmutableArray<LifecycleFact>.Empty, null, null);
                 Assert.Equal(c[1], outcomes.OnLifecycle(ending, OutcomeValues.Commands(), end, GrantPurpose.Live).Proposal.Elected.Identity);
             }
         }

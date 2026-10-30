@@ -1,5 +1,5 @@
-// ◆ Observes the real host reader's successful sample values without changing its requests, answers or timing, so
-//   the Pair can compare actual producer data with durable inventory read-back.
+//◆ Observes the real host reader's successful sample values without changing its requests, answers or timing, so
+//◆  the Pair can compare actual producer data with durable inventory read-back.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;

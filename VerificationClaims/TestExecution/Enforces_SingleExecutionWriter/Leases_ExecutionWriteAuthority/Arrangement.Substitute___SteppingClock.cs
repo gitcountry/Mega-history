@@ -1,14 +1,14 @@
-// ◆ A controlled clock whose every timestamp read returns the current reading and then moves it on by one step, with
-//   scripted stimuli at chosen reads, for schedules that place a lapse or a withdrawal on a named admission check.
+//◆ A controlled clock whose every timestamp read returns the current reading and then moves it on by one step, with
+//◆  scripted stimuli at chosen reads, for schedules that place a lapse or a withdrawal on a named admission check.
 using System;
 using System.Collections.Generic;
 using System.Threading;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    // [Constraint] Read n (from 0) returns n steps plus every jump so far; a stimulus registered for read n runs
-    //   before that read's value is formed, so the check taking read n already sees it. Elapsed-time questions are
-    //   one read each. No timer is supported.
+    //◆ Read n (from 0) returns n steps plus every jump so far; a stimulus registered for read n runs
+    //◆  before that read's value is formed, so the check taking read n already sees it. Elapsed-time questions are
+    //◆  one read each. No timer is supported.
     internal sealed class SteppingClock : TimeProvider
     {
         private readonly long _step;
@@ -28,7 +28,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             lock (_stimuli) _stimuli[read] = stimulus;
         }
 
-        // [Constraint] Lapses any cut of at most a day from read `read` on.
+        //◆ Lapses any cut of at most a day from read `read` on.
         internal void LapseAt(long read)
         {
             At(read, () => Interlocked.Add(ref _jumped, TimeSpan.FromDays(1).Ticks));

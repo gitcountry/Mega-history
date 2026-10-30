@@ -1,4 +1,4 @@
-// ◆ One authored line's admission, protection, provider call and durable facts.
+//◆ One authored line's admission, protection, provider call and durable facts.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -6,94 +6,91 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] take the start time on arrival, admit once and protect from that start; the browser obtains fresh
-    //   issuance itself with this line's EffectAttempt. Record the result under its issued attempt and close
-    //   protection once opened on every exit with a frozen answer: at once, or, while that result is owed, through
-    //   SettleOwed after it. Local settings and read-only verifications or waits complete without issuance. A refused
-    //   admission opens no protection.
-    // [Constraint] Protocol: exceptional exit. Once admitted, and before its protection or provider call is asked, the
-    //   line is held in LineCustody as its provisional owed line: exact CommandReference, original attempt and frozen
-    //   terms, Unasked until its provider call is asked, then Unanswered. An exception reaches the caller unchanged.
-    //   - after the answer is frozen (a record or capture call while settling): the frozen facts stay owed and
-    //     SettleOwed resends exactly the values not yet established;
-    //   - before any provider call (the Start boundary): nothing was issued, so nothing is recorded and SettleOwed
-    //     closes its protection NotPerformed;
-    //   - after the provider call was asked (Unanswered: it threw, or returned no answer, null, when Run answers
-    //     Unestablished instead of throwing): issuance may or may not have happened, so nothing is
-    //     inferred from the missing answer (it is not non-delivery, NotPerformed, provider loss or success). SettleOwed
-    //     settles it by the one exact read-back of the committed command (never AuthorizeEffect, never a browser
-    //     call): this attempt issued records Uncertain(DeliveryUnconfirmed) under the original attempt with no
-    //     observations, then closes EndFailed with no class and no endpoint; a settled revision holding the command
-    //     Admitted with no issuance records nothing and closes NotPerformed; another attempt or no such command is
-    //     kept refused (EndFailed, no class); a Changing or unreadable read stays owed and is read again. A line that
-    //     asked no issuance (a read-only verification or wait) and returned no response is not NotPerformed: its
-    //     command stays as committed (Admitted, unfinished), nothing is recorded or fabricated for it (no result,
-    //     observations, CompletionUnobserved or ProviderLost), and its protection closes EndFailed with no class and
-    //     no endpoint (Unresolved).
-    //   After an exit before a frozen answer (Unasked or Unanswered) no further line begins in this unit (Run
-    //   answers Refused), even once it is settled, so nothing replays or follows it, and AttributedCommand names no
-    //   loss for it; after a frozen answer the line is held only until its facts are established. ExecutionLifecycle
-    //   drives the settlement through SettleOwed at Execute entry, its late facts and its ending, and closes its own
-    //   admission on the caught exception; no other line or runner End is needed. An exception from AdmitCommand
-    //   itself holds nothing: no admitted identity is known, and the record alone decides whether that admission
-    //   landed.
-    // [Constraint] Protocol: clock. The line reads no arrival clock: it runs only on the raw arrival timestamp and
-    //   observation of one returned ClockReading. When ReadClock answered null, no reading exists and
-    //   ExecutionLifecycle has no LineContext to give: this unit then stamps no cut, admits nothing, asks no effect
-    //   and manufactures no 0, endpoint, domain or budget, and that line's known facts stay on the lifecycle's
-    //   unestablished or owed course.
-    //   A returned reading whose Observed domain is null or empty is used as given: its raw timestamp stamps the cut,
-    //   its Observed is the admission's Started unchanged, and no Elapsed is derived from it.
-    // [Constraint] Owns: one authored line's protocol, the line settings (LineStanding) and the custody of its lines
-    //   and owed facts (LineCustody). Does not: own the run's standing or ending.
-    // [Constraint] Protocol: LineOutcomeRules maps the one returned answer into its observations and outcome (the
-    //   only place browser facts become record facts); this protocol orders the calls around it. The admission's
-    //   Started is the context's Arrival. An establish-session line admits with an empty session id (no session
-    //   exists before creation). Only an Established answer with a reference makes its session current; Failed,
-    //   Refused or Unknown leave no current session. Only Ended clears the current session an end line named. Each
-    //   Participant fact is recorded before the result. The full CommandReference as its admission answered it and
-    //   that answer's EndedByLoss are kept as the one attribution pair (AttributedCommand). The timeline and the
-    //   sealed execution facts show the same facts.
-    // [Constraint] Protocol: a Refused(Foreign) answer to the pre-issuance route is no issuance certificate. Its one
-    //   read-back is IExecutionRead.ReadExecution of the exact binding, matching the full committed CommandReference
-    //   and then the original attempt; that read grants no effect permission, and AuthorizeEffect is never called for
-    //   it (its settlement of this process's own landed issuance would answer FreshIssued, a new permission). The line
-    //   records under its original attempt only when that read shows this attempt issued; a Changing, unreadable,
-    //   stale or foreign read, another attempt or a still-unsettled write keeps its real refusal or owed standing.
-    //   Cuts: the line's arrival cut (MonotonicCut(ArrivalTimestamp, the line's budget), never restarted or
-    //   enlarged) covers admission, the Start boundary, the session lookup and all browser work, and is passed
-    //   unchanged to each of those seams. Once the operation has answered, Run stamps one settlement cut
-    //   (SettlementBound from that moment) for recording the already-obtained answer: Participant facts, the result or
-    //   uncertainty and the closing boundary. That cut authorizes no browser operation, issuance, replay or fresh
-    //   lookup and changes no frozen fact (elapsed time, result, original attempt, ending phase, endpoint), so a
-    //   delay in recording adds no footage and changes no verdict; every stage and retry within it consumes its same
-    //   remaining budget. A value the record could not make durable within it (expired, unavailable or refused) stays
-    //   owed in LineCustody for SettleOwed under that later call's own cut: no effect budget restarts and no new
-    //   attempt is made, and the line answers Unestablished, never FailedContinue over an owed result. The caller's
-    //   withdrawal and the execution deadline keep their authority: the caller's token reaches every record and
-    //   capture call.
-    // [Constraint] Protocol: before admission a malformed line, a line arriving while another line's owed facts are
-    //   still held (owed or refused), or a line whose cut already ended (elapsed first; withdrawal second) is answered
-    //   Refused, Expired or Cancelled and nothing is called. An admission not Accepted or Existing creates nothing
-    //   here and answers Expired, Cancelled, Unestablished (Uncertain: the admission may have landed) or Refused; an
-    //   Existing one is a retried line (Retried). After an Accepted admission the line asks exactly one operation and
-    //   never repeats it; its facts are frozen from that one answer
-    //   and settled in order (LineOutcomeRules.Answer decides the line's answer from what was established). The
-    //   sender of an owed line is whoever holds LineCustody's claim: Run for its own line, then at most one
-    //   SettleOwed at a time; a concurrent SettleOwed answers Owed and sends nothing.
+    //◆ take the start time on arrival, admit once and protect from that start; the browser obtains fresh
+    //◆  issuance itself with this line's EffectAttempt. Record the result under its issued attempt and close
+    //◆  protection once opened on every exit with a frozen answer: at once, or, while that result is owed, through
+    //◆  SettleOwed after it. Local settings and read-only verifications or waits complete without issuance. A refused
+    //◆  admission opens no protection.
+    //◆ Protocol: exceptional exit. Once admitted, and before its protection or provider call is asked, the
+    //◆  line is held in LineCustody as its provisional owed line: exact CommandReference, original attempt and frozen
+    //◆  terms, Unasked until its provider call is asked, then Unanswered. An exception reaches the caller unchanged.
+    //◆  - after the answer is frozen (a record or capture call while settling): the frozen facts stay owed and
+    //◆    SettleOwed resends exactly the values not yet established;
+    //◆  - before any provider call (the Start boundary): nothing was issued, so nothing is recorded and SettleOwed
+    //◆    closes its protection NotPerformed;
+    //◆  - after the provider call was asked (Unanswered: it threw, or returned no answer, null, when Run answers
+    //◆    Unestablished instead of throwing): issuance may or may not have happened, so nothing is inferred from the
+    //◆    missing answer (it is not non-delivery, NotPerformed, provider loss or success). SettleOwed settles it by the
+    //◆    one exact read-back of the committed command (never AuthorizeEffect, never a browser call): this attempt
+    //◆    issued records Uncertain(DeliveryUnconfirmed) under the original attempt with no observations, then closes
+    //◆    EndFailed with no class and no endpoint; a settled revision holding the command Admitted with no issuance
+    //◆    records nothing and closes NotPerformed; another attempt or no such command is kept refused (EndFailed, no
+    //◆    class); a Changing or unreadable read stays owed and is read again. A line that asked no issuance (a
+    //◆    read-only verification or wait) and returned no response is not NotPerformed: its command stays as committed
+    //◆    (Admitted, unfinished), nothing is recorded or fabricated for it (no result, observations,
+    //◆    CompletionUnobserved or ProviderLost), and its protection closes EndFailed with no class and no endpoint
+    //◆    (Unresolved).
+    //◆  After an exit before a frozen answer (Unasked or Unanswered) no further line begins in this unit (Run answers
+    //◆    Refused), even once it is settled, so nothing replays or follows it, and AttributedCommand names no loss for
+    //◆    it; after a frozen answer the line is held only until its facts are established. ExecutionLifecycle drives
+    //◆    the settlement through SettleOwed at Execute entry, its late facts and its ending, and closes its own
+    //◆    admission on the caught exception; no other line or runner End is needed. An exception from AdmitCommand
+    //◆    itself holds nothing: no admitted identity is known, and the record alone decides whether that admission
+    //◆    landed.
+    //◆ Protocol: clock. The line reads no arrival clock: it runs only on the raw arrival timestamp and
+    //◆  observation of one returned ClockReading. When ReadClock answered null, no reading exists and
+    //◆  ExecutionLifecycle has no LineContext to give: this unit then stamps no cut, admits nothing, asks no effect and
+    //◆  manufactures no 0, endpoint, domain or budget, and that line's known facts stay on the lifecycle's
+    //◆  unestablished or owed course. A returned reading whose Observed domain is null or empty is used as given: its
+    //◆  raw timestamp stamps the cut, its Observed is the admission's Started unchanged, and no Elapsed is derived from
+    //◆  it.
+    //◆ Owns: one authored line's protocol, the line settings (LineStanding) and the custody of its lines
+    //◆  and owed facts (LineCustody). Does not: own the run's standing or ending.
+    //◆ Protocol: LineOutcomeRules maps the one returned answer into its observations and outcome (the
+    //◆  only place browser facts become record facts); this protocol orders the calls around it. The admission's
+    //◆  Started is the context's Arrival. An establish-session line admits with an empty session id (no session
+    //◆  exists before creation). Only an Established answer with a reference makes its session current; Failed,
+    //◆  Refused or Unknown leave no current session. Only Ended clears the current session an end line named. Each
+    //◆  Participant fact is recorded before the result. The full CommandReference as its admission answered it and
+    //◆  that answer's EndedByLoss are kept as the one attribution pair (AttributedCommand). The timeline and the
+    //◆  sealed execution facts show the same facts.
+    //◆ Protocol: a Refused(Foreign) answer to the pre-issuance route is no issuance certificate. Its one
+    //◆  read-back is IExecutionRead.ReadExecution of the exact binding, matching the full committed CommandReference
+    //◆  and then the original attempt; that read grants no effect permission, and AuthorizeEffect is never called for
+    //◆  it (its settlement of this process's own landed issuance would answer FreshIssued, a new permission). The line
+    //◆  records under its original attempt only when that read shows this attempt issued; a Changing, unreadable,
+    //◆  stale or foreign read, another attempt or a still-unsettled write keeps its real refusal or owed standing.
+    //◆  Cuts: the line's arrival cut (MonotonicCut(ArrivalTimestamp, the line's budget), never restarted or
+    //◆  enlarged) covers admission, the Start boundary, the session lookup and all browser work, and is passed
+    //◆  unchanged to each of those seams. Once the operation has answered, Run stamps one settlement cut
+    //◆  (SettlementBound from that moment) for recording the already-obtained answer: Participant facts, the result or
+    //◆  uncertainty and the closing boundary. That cut authorizes no browser operation, issuance, replay or fresh
+    //◆  lookup and changes no frozen fact (elapsed time, result, original attempt, ending phase, endpoint), so a
+    //◆  delay in recording adds no footage and changes no verdict; every stage and retry within it consumes its same
+    //◆  remaining budget. A value the record could not make durable within it (expired, unavailable or refused) stays
+    //◆  owed in LineCustody for SettleOwed under that later call's own cut: no effect budget restarts and no new
+    //◆  attempt is made, and the line answers Unestablished, never FailedContinue over an owed result. The caller's
+    //◆  withdrawal and the execution deadline keep their authority: the caller's token reaches every record and
+    //◆  capture call.
+    //◆ Protocol: before admission a malformed line, a line arriving while another line's owed facts are
+    //◆  still held (owed or refused), or a line whose cut already ended (elapsed first; withdrawal second) is answered
+    //◆  Refused, Expired or Cancelled and nothing is called. An admission not Accepted or Existing creates nothing here
+    //◆  and answers Expired, Cancelled, Unestablished (Uncertain: the admission may have landed) or Refused; an
+    //◆  Existing one is a retried line (Retried). After an Accepted admission the line asks exactly one operation and
+    //◆  never repeats it; its facts are frozen from that one answer and settled in order (LineOutcomeRules.Answer
+    //◆  decides the line's answer from what was established). The sender of an owed line is whoever holds LineCustody's
+    //◆  claim: Run for its own line, then at most one SettleOwed at a time; a concurrent SettleOwed answers Owed and
+    //◆  sends nothing.
     internal sealed class AuthoredLineProtocol : ILineExecution
     {
-        // [Constraint] REQ-021's existing bounded polling interval, private to this owner and passed unchanged in every
-        //   PerformRequest; it never repeats an action.
+        //◆ REQ-021's existing bounded polling interval, private to this owner and passed unchanged in every
+        //◆  PerformRequest; it never repeats an action.
         private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(20);
-        // [Constraint] the one bounded attempt to record an operation's already-obtained answer (Participant facts,
-        //   then the result or uncertainty, then the closing boundary): ten seconds, private to this owner and stamped
-        //   once from the moment the operation returned. It is not an operation budget, never restarts or extends the
-        //   line's cut, and authorizes no browser call.
         private static readonly TimeSpan SettlementBound = TimeSpan.FromSeconds(10);
         private readonly IExecutionHistoryRecord _history;
         private readonly IExecutionRead _read;
@@ -101,10 +98,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         private readonly IBrowserEffects _effects;
         private readonly ICaptureControl _capture;
         private readonly TimeProvider _time;
+        private readonly ExecutionReadPageBudget _readPageBudget;
+        private readonly ExecutionReadWorkBudget _readWorkBudget;
         private readonly LineStanding _standing = new LineStanding();
         private readonly LineCustody _custody = new LineCustody();
 
-        internal AuthoredLineProtocol(IExecutionHistoryRecord history, IExecutionRead read, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time)
+        internal AuthoredLineProtocol(IExecutionHistoryRecord history, IExecutionRead read, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget)
         {
             _history = history;
             _read = read;
@@ -112,6 +111,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             _effects = effects;
             _capture = capture;
             _time = time;
+            _readPageBudget = readPageBudget;
+            _readWorkBudget = readWorkBudget;
         }
 
         public LineAnswer Run(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CancellationToken cancellation)
@@ -165,9 +166,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
-        // [Constraint] Protocol: claims the held frozen facts and resends each one not yet durable, in order, with the
-        //   exact frozen values under this call's cut; a read-back still owed (Foreign or Unanswered) is read again
-        //   here. None when nothing is held, Owed while another caller holds them; otherwise OwedFactRules.Standing.
+        //◆ Protocol: claims the held frozen facts and resends each one not yet durable, in order, with the
+        //◆  exact frozen values under this call's cut; a read-back still owed (Foreign or Unanswered) is read again
+        //◆  here. None when nothing is held, Owed while another caller holds them; otherwise OwedFactRules.Standing.
         public OwedLineFacts SettleOwed(MonotonicCut cut, CancellationToken cancellation)
         {
             OwedLine owed;
@@ -191,14 +192,14 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return _custody.Attributed(lossSequence);
         }
 
-        // [Constraint] the one operation of an admitted line under the attempt Run already holds in custody (null
-        //   for a line that asks no issuance), and its frozen facts. A setting applies to later lines only when it is
-        //   applied (a set within range, or a reset); the current session changes only on an Established answer with
-        //   a reference, or on Ended for the exact session the end line named. An absent (null) provider answer is no
-        //   answer: nothing is frozen (null), so the line stays held Unanswered exactly as if the call had thrown.
-        //   A session line gives the browser its exact authored target, never normalized: EstablishSession's
-        //   StartLocation and EndSession's AuthoredTarget; for an end line the current SessionRef alone selects the
-        //   session closed.
+        //◆ the one operation of an admitted line under the attempt Run already holds in custody (null
+        //◆  for a line that asks no issuance), and its frozen facts. A setting applies to later lines only when it is
+        //◆  applied (a set within range, or a reset); the current session changes only on an Established answer with
+        //◆  a reference, or on Ended for the exact session the end line named. An absent (null) provider answer is no
+        //◆  answer: nothing is frozen (null), so the line stays held Unanswered exactly as if the call had thrown.
+        //◆  A session line gives the browser its exact authored target, never normalized: EstablishSession's
+        //◆  StartLocation and EndSession's AuthoredTarget; for an end line the current SessionRef alone selects the
+        //◆  session closed.
         private OwedLine Operate(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CommandAdmission admission, SessionRef current, OwedLine unasked, bool verification, TimeSpan budget, MonotonicCut cut, CancellationToken cancellation, out long endedByLoss)
         {
             endedByLoss = 0;
@@ -254,10 +255,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new OwedLine(context.Grant, command, admission.Revision, admission.Classification, verification, budget, participants, ImmutableArray.Create(standings), conclusion, attempt, conclusion.AttemptId, false, FactStanding.Owed, null, end, FactStanding.Owed);
         }
 
-        // [Constraint] Participants, then the result or uncertainty, then the closing boundary; a value still owed
-        //   stops the later ones, a refused one does not. The closing boundary is settled once capture answered it
-        //   (capture owns its windows from there). Each established value is kept in line at once, so an exception
-        //   leaves exactly the values not yet established owed.
+        //◆ Participants, then the result or uncertainty, then the closing boundary; a value still owed
+        //◆  stops the later ones, a refused one does not. The closing boundary is settled once capture answered it
+        //◆  (capture owns its windows from there). Each established value is kept in line at once, so an exception
+        //◆  leaves exactly the values not yet established owed.
         private void Settle(ref OwedLine line, MonotonicCut cut, CancellationToken cancellation)
         {
             var standings = new FactStanding[line.ParticipantStandings.Length];
@@ -282,11 +283,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
-        // [Constraint] an uncertainty under its frozen attempt; a result under its recorded attempt, where a
-        //   Refused(Foreign) answer to the null-attempt pre-issuance route of a line that asked issuance leads to the
-        //   one exact read-back (IExecutionRead, the binding, pinned at the admission's revision, this call's cut) and,
-        //   only on Issued, to the same result under the original attempt. Owed and Foreign verdicts keep the
-        //   read-back owed; no other attempt, no issuance request and no browser call follows.
+        //◆ an uncertainty under its frozen attempt; a result under its recorded attempt, where a
+        //◆  Refused(Foreign) answer to the null-attempt pre-issuance route of a line that asked issuance leads to the
+        //◆  one exact read-back (IExecutionRead, the binding, pinned at the admission's revision, this call's cut) and,
+        //◆  only on Issued, to the same result under the original attempt. Owed and Foreign verdicts keep the
+        //◆  read-back owed; no other attempt, no issuance request and no browser call follows.
         private OwedLine RecordConclusion(OwedLine line, MonotonicCut cut, CancellationToken cancellation)
         {
             if (line.Conclusion.Recording == LineRecording.Unanswered)
@@ -308,7 +309,7 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 bool foreign = status == ResultStatus.Refused && first.Refusal == RefusalExplanation.Foreign && attempt == null && line.OriginalAttempt != null;
                 if (!foreign) return WithResult(line, attempt, false, Recorded(status), Recorded(status) == FactStanding.Durable ? first.Receipt : null);
             }
-            ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(line.Grant.Binding, line.AdmissionRevision, "", cut), cancellation);
+            ReadExecutionResult read = ReadSelected(line.Grant.Binding, line.AdmissionRevision, null, ExecutionReadSelection.ForCommandReference(line.Command), cut, cancellation);
             ReadBackVerdict verdict = OwedFactRules.ReadBack(read, line.Command, line.OriginalAttempt);
             if (verdict == ReadBackVerdict.Owed || verdict == ReadBackVerdict.NotIssued) return WithResult(line, attempt, true, FactStanding.Owed, null);
             if (verdict == ReadBackVerdict.Foreign) return WithResult(line, attempt, true, FactStanding.Refused, null);
@@ -317,17 +318,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return WithResult(line, line.OriginalAttempt, false, Recorded(issuedStatus), Recorded(issuedStatus) == FactStanding.Durable ? issued.Receipt : null);
         }
 
-        // [Constraint] an Unanswered line's settlement, by the one exact read-back (IExecutionRead, the binding, pinned
-        //   at the admission's revision, this call's cut); never AuthorizeEffect, never a browser call. A line that
-        //   asked no issuance (a read-only verification or wait) has nothing the record can hold for a missing
-        //   response: Unresolved, with no read. Issued under the original attempt: Uncertain(DeliveryUnconfirmed), no
-        //   observations, under that attempt. NotIssued: nothing is recorded and its protection closes NotPerformed.
-        //   Foreign: kept refused.
-        //   Owed: kept owed and read again by the next SettleOwed.
+        //◆ an Unanswered line's settlement (Protocol: exceptional exit) by its one exact read-back: IExecutionRead, the
+        //◆  binding, pinned at the admission's revision, this call's cut.
         private OwedLine SettleUnanswered(OwedLine line, MonotonicCut cut, CancellationToken cancellation)
         {
             if (line.OriginalAttempt == null) return WithConclusion(line, LineOutcomeRules.Unresolved());
-            ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(line.Grant.Binding, line.AdmissionRevision, "", cut), cancellation);
+            ReadExecutionResult read = ReadSelected(line.Grant.Binding, line.AdmissionRevision, null, ExecutionReadSelection.ForCommandReference(line.Command), cut, cancellation);
             ReadBackVerdict verdict = OwedFactRules.ReadBack(read, line.Command, line.OriginalAttempt);
             if (verdict == ReadBackVerdict.Owed) return WithResult(line, null, false, FactStanding.Owed, null);
             if (verdict == ReadBackVerdict.Foreign) return WithResult(line, null, false, FactStanding.Refused, null);
@@ -336,19 +332,107 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return WithResult(issued, line.OriginalAttempt, false, FactStanding.Owed, null);
         }
 
-        // [Constraint] Protocol: a retried line (admission Existing: the record already holds this exact command) asks
-        //   no operation and opens no protection, so nothing is observed or effected twice and no earlier issuance is
-        //   adopted. It answers from the committed command, read back exactly under its own cut
-        //   (LineOutcomeRules.Retried), and holds or attributes nothing.
+        //◆ Protocol: a retried line (admission Existing: the record already holds this exact command) asks
+        //◆  no operation and opens no protection, so nothing is observed or effected twice and no earlier issuance is
+        //◆  adopted. It answers from the committed command, read back exactly under its own cut
+        //◆  (LineOutcomeRules.Retried), and holds or attributes nothing.
         private LineAnswer Retried(LineContext context, CommandAdmission admission, MonotonicCut cut, CancellationToken cancellation)
         {
-            ReadExecutionResult read = _read.ReadExecution(new ReadExecutionRequest(context.Binding, admission.Revision, "", cut), cancellation);
+            ReadExecutionResult read = ReadSelected(context.Binding, admission.Revision, null, ExecutionReadSelection.ForCommandReference(admission.Reference), cut, cancellation);
             CommandFact fact = OwedFactRules.Committed(read, admission.Reference);
-            return LineOutcomeRules.Retried(fact, fact == null ? null : read.Snapshot.Terminal);
+            if (fact == null) return LineOutcomeRules.Retried(null, null);
+            if (fact.Stage != CommandStage.Completed || fact.Result == null) return LineOutcomeRules.Retried(fact, null);
+            ReadExecutionResult summary = ReadSelected(context.Binding, admission.Revision, read.Page.Pin, ExecutionReadSelection.ForSummary(), cut, cancellation);
+            if (summary == null || summary.Status != ReadExecutionStatus.Ready || summary.Page == null || summary.Page.Summary == null)
+                return LineOutcomeRules.Retried(null, null);
+            return LineOutcomeRules.Retried(fact, summary.Page.Summary.Terminal);
         }
 
-        // [Constraint] an admitted line's provisional owed line before its answer: its frozen terms and original
-        //   attempt, no Participants, nothing recorded yet and no closing endpoint (none was read).
+        //◆ this line's exact read-back and same-pin terminal summary share the original call cut. Only
+        //◆  trusted advancing scan state is continued; all issued state is released even on withdrawal or failure.
+        private ReadExecutionResult ReadSelected(ExecutionBinding binding, long minimumRevision, ExecutionHistoryPin exactPin,
+            ExecutionReadSelection selection, MonotonicCut cut, CancellationToken cancellation)
+        {
+            ExecutionReadCursor cursor = null;
+            ExecutionHistoryPin captured = exactPin;
+            long passes = -1;
+            long offset = -1;
+            try
+            {
+                while (true)
+                {
+                    CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                    if (end != CutEnd.None) return ReadStopped(end == CutEnd.Expired ? ReadExecutionStatus.Expired : ReadExecutionStatus.Cancelled);
+                    var request = new ReadExecutionRequest(binding, new ExecutionReadExpectation(exactPin, minimumRevision, null),
+                        selection, _readPageBudget, _readWorkBudget, cursor, cut);
+                    ReadExecutionResult read = _read.ReadExecution(request, cancellation);
+                    ExecutionReadProgress progress = read == null ? null : read.Progress;
+                    if (progress != null && progress.Continuation != null) cursor = progress.Continuation;
+                    if (read != null && read.Page != null && read.Page.Commands != null && read.Page.Commands.Continuation != null)
+                        cursor = read.Page.Commands.Continuation;
+                    end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+                    if (end != CutEnd.None) return ReadStopped(end == CutEnd.Expired ? ReadExecutionStatus.Expired : ReadExecutionStatus.Cancelled);
+                    if (read == null) return ReadStopped(ReadExecutionStatus.Unavailable);
+                    if (read.Status == ReadExecutionStatus.Scanning)
+                    {
+                        if (progress == null || cursor == null || string.IsNullOrEmpty(cursor.Token) || !PinFor(progress.CapturedPin, binding, 0)
+                            || captured != null && !SamePin(captured, progress.CapturedPin)
+                            || progress.CompletedPasses < 0 || progress.NextOffset < 0 || progress.NextOffset > progress.CapturedPin.CommittedEndOffset
+                            || progress.CompletedPasses < passes || progress.CompletedPasses == passes && progress.NextOffset <= offset)
+                            return ReadStopped(ReadExecutionStatus.Unavailable);
+                        captured = progress.CapturedPin;
+                        passes = progress.CompletedPasses;
+                        offset = progress.NextOffset;
+                        continue;
+                    }
+                    if (read.Status == ReadExecutionStatus.Ready)
+                    {
+                        ExecutionReadPage page = read.Page;
+                        if (page == null || !PinFor(page.Pin, binding, minimumRevision) || captured != null && !SamePin(captured, page.Pin)
+                            || !SameSelection(selection, page.Selection)) return ReadStopped(ReadExecutionStatus.Unavailable);
+                        if (selection.Kind == ExecutionReadKind.Summary && page.Summary == null) return ReadStopped(ReadExecutionStatus.Unavailable);
+                        if (selection.Kind == ExecutionReadKind.CommandReference && (page.Commands == null || page.Commands.Items.IsDefault
+                            || page.Commands.Items.Length != 1 || page.Commands.End != ExecutionPageEnd.Complete || page.Commands.Continuation != null))
+                            return ReadStopped(ReadExecutionStatus.Unavailable);
+                    }
+                    if (read.Status == ReadExecutionStatus.SelectionAbsent || read.Status == ReadExecutionStatus.SelectionUnknown)
+                    {
+                        ExecutionSelectionConclusion conclusion = read.Conclusion;
+                        if (conclusion == null || !PinFor(conclusion.Pin, binding, minimumRevision) || captured != null && !SamePin(captured, conclusion.Pin)
+                            || !SameSelection(selection, conclusion.Selection)) return ReadStopped(ReadExecutionStatus.Unavailable);
+                    }
+                    return read;
+                }
+            }
+            finally { if (cursor != null) _read.ReleaseRead(cursor); }
+        }
+
+        private static ReadExecutionResult ReadStopped(ReadExecutionStatus status)
+        { return new ReadExecutionResult(status, status == ReadExecutionStatus.Unavailable ? ReadUnavailableReason.Storage : ReadUnavailableReason.None, RefusalExplanation.None); }
+
+        private static bool PinFor(ExecutionHistoryPin pin, ExecutionBinding binding, long minimumRevision)
+        {
+            return pin != null && pin.Revision >= minimumRevision && pin.CommittedEndOffset >= 0 && !string.IsNullOrEmpty(pin.TailDigest)
+                && pin.Binding != null && binding != null && pin.Binding.Root != null && binding.Root != null
+                && string.Equals(pin.Binding.Root.Identity, binding.Root.Identity) && string.Equals(pin.Binding.ActivationId, binding.ActivationId)
+                && OwedFactRules.SameExecutionId(pin.Binding.ExecutionId, binding.ExecutionId);
+        }
+
+        private static bool SamePin(ExecutionHistoryPin a, ExecutionHistoryPin b)
+        { return PinFor(a, b == null ? null : b.Binding, 0) && a.Revision == b.Revision && a.CommittedEndOffset == b.CommittedEndOffset && string.Equals(a.TailDigest, b.TailDigest); }
+
+        private static bool SameSelection(ExecutionReadSelection a, ExecutionReadSelection b)
+        {
+            if (a == null || b == null || a.Kind != b.Kind) return false;
+            if (a.Kind == ExecutionReadKind.Summary) return true;
+            CommandReference x = a.Reference;
+            CommandReference y = b.Reference;
+            return a.Kind == ExecutionReadKind.CommandReference && x != null && y != null && x.Sequence == y.Sequence
+                && string.Equals(x.AdmissionId, y.AdmissionId) && OwedFactRules.SameExecutionId(x.ExecutionId, y.ExecutionId);
+        }
+
+        //◆ an admitted line's provisional owed line before its answer: its frozen terms and original
+        //◆  attempt, no Participants, nothing recorded yet and no closing endpoint (none was read).
         private static OwedLine Provisional(LineContext context, CommandAdmission admission, string attempt, bool verification, TimeSpan budget, LineRecording recording)
         {
             var conclusion = new LineConclusion(recording, null, UncertaintyKind.None, null, null, false);

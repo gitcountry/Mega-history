@@ -1,12 +1,12 @@
-// ◆ One protocol call run on its own thread, joined within the rendezvous bound.
+//◆ One protocol call run on its own thread, joined within the rendezvous bound.
 using System;
 using System.Threading;
 using Mega.TestExecution.Controls_LiveExecution;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] runs one call on its own thread; Join waits within Rendezvous.Bound and rethrows its failure.
-    //   Dispose joins it, so no case leaves the thread running.
+    //◆ runs one call on its own thread; Join waits within Rendezvous.Bound and rethrows its failure.
+    //◆  Dispose joins it, so no case leaves the thread running.
     internal sealed class BackgroundLine : IDisposable
     {
         private readonly Thread _thread;

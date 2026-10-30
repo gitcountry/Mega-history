@@ -1,127 +1,110 @@
-// ◆ Expected evidence from frozen policy and history, completeness, handoff work and seal readiness.
-using System.Collections.Generic;
+//◆ Bounded pure evidence obligations, trigger relations, coverage, handoff and seal decisions.
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness
 {
+    //◆ Inventory/History pins describe caller-qualified immutable prefixes, never permission to read,
+    //◆  write or repair. Binding root/activation and qualified key fields are exact; only ExecutionId has ASCII
+    //◆  case equivalence. A failed/incomplete traversal is unestablished, not absent/empty/false. Positive same-pin
+    //◆  witnesses can establish presence, never completeness of an unfinished whole seal. Raw UTF16/null/default
+    //◆  fields and semantic uncertainty in qualified records remain original. No input/output contains a whole
+    //◆  history, inventory, manifest or cause ledger. The caller admits returned row graphs before materialization.
     public interface IObligationRules
     {
-        // [Constraint] always the O75 baseline, ResourceSeries Required per run, whatever `policy`'s kind; for a
-        //   Resolved freeze, also its terms' obligations, one per exact (Source, TriggerClass) key (a configured
-        //   per-run ResourceSeries entry is the baseline itself, which stays Required). A classed obligation applies to
-        //   the triggers of its class, assessed in Assess, so a class with no trigger contributes no instance. No media
-        //   obligation is invented for any other kind.
-        ImmutableArray<EvidenceObligation> Expected(FrozenPolicyResolution policy, ObligationHistoryView history);
-        // [Constraint] the trigger ledger, a pure derivation; empty unless `policy` is Resolved (classes are
-        //   policy-bounded). A source qualifies for a class the terms name in any obligation: - Command, a failed
-        //   supported result: a ContinuationPermitted one is ContinuationThreshold when its committed soft-failure
-        //   count exceeds history.Settings.SoftFailureMaximum and ContinuedFailure otherwise (even when its returned
-        //   continuation is Stop because an earlier terminal won), a Blocking or Neutral one is BlockingFailure, and
-        //   the recorded continuation and terminal association are unchanged; - Lifecycle: Deadline is
-        //   ExecutionTimeout; a BoundaryObservation of Runner, RuntimeHost, PageLifecycle or Chrome observed
-        //   Disconnected, StopObserved or LiveAuthorityEnded, are InterruptionOrBoundaryLoss; an Encoder
-        //   BoundaryObservation is EvidenceDegradation; Unknown or Ambiguous observations and Cleanup never qualify; -
-        //   EvidenceGap: a gap in `view` recorded through intake (by a producer or a later writer) of kind
-        //   SourceNeverStarted, Degraded, ProducerLost, DeliveryUnconfirmed or CandidateRefused is EvidenceDegradation;
-        //   CaptureMissing and Omitted are limits of their own trigger, and gaps these rules derive (Assess,
-        //   ExpectedRecordMissing, footage) are never sources, so no derived gap yields another trigger; - VideoJob: an
-        //   Irrecoverable job in `view` is EvidenceDegradation. Each trigger carries the TriggerFact fields and
-        //   footage/coverage witnesses from those facts and `view`'s jobs, using the same adequacy rule as Assess.
-        //   Evidence acceptance never adds, removes or changes a trigger, and no trigger changes the automation
-        //   outcome.
-        ImmutableArray<TriggerFact> Triggers(FrozenPolicyResolution policy, ObligationHistoryView history, ObligationView view);
-        // [Constraint] Complete when every Required obligation in `expected` is present; Incomplete when one is
-        //   missing, with its named gap. The series obligation is present once its producer registered and stored a
-        //   sample; each missed, refused or unconfirmed interval is a named Optional gap that discloses the hole but
-        //   alone never lowers completeness (O75). Presence is read from retained facts in `history` and `view`, never
-        //   from a producer registration alone: BrowserDiagnostics from each command's retained CommandObservations
-        //   (its result's when Completed, its own when Uncertain) whose DiagnosticsCollection is Observed (an empty
-        //   list is then observed empty), with a named gap of the obligation's requirement for a command that retained
-        //   none (stage NoResult: unknown, an older format's absence included, never a healthy default) or whose
-        //   collection is Interrupted (from the loss) or NotCollected (NotApplicable local settings do not count);
-        //   never automation outcome or election; LifecycleObservations from the sealed execution's lifecycle facts (an
-        //   Unknown observation is itself disclosed in its fact); VerificationStills and FailureVideo from accepted
-        //   items and verified outputs.
-        //   Applicability follows typed intent and exact association: per run, BrowserDiagnostics applies to every
-        //   admitted command except one whose committed collection is NotApplicable, VerificationStills only to
-        //   verification lines (VerifyProperty, VerifyCollection, WaitCondition with WaitIntent.Verification), and
-        //   LifecycleObservations once to the run (present when a lifecycle fact is sealed); classed, each applies to
-        //   the commands that are the command context of its class's triggers, and LifecycleObservations to each such
-        //   trigger (a lifecycle-source trigger is covered by its own fact, another by a fact whose command context is
-        //   the trigger's command). A still is present when an accepted item carries an AdmittedStill use naming that
-        //   exact command and the obligation's class (null per run). A classed trigger without an established command
-        //   association discloses that: one CaptureMissing gap of the obligation's own requirement per such trigger
-        //   ("command-unestablished", class name and TriggerId in its identity), never an invented command. Gap
-        //   identities are the derived conventions declared on ObligationRules. Completeness is Incomplete when any
-        //   recorded or derived gap is Required.
-        //   Without terms (NoConfiguredCoverage, Invalid, Incompatible, Unavailable) the series cannot start (no
-        //   cadence or bound is invented), so the baseline's producer never registered: its Required SourceNeverStarted
-        //   gap is named and completeness is Incomplete, never Complete; no media gap is invented. The resolution
-        //   itself stays in the source.
-        // [Constraint] owed: the BrowserFrames per-run obligation, which no presence rule here assesses (v1 settings
-        //   support BrowserFrames in no scope, so Expected never yields it from a Resolved freeze).
-        // [Constraint] independent Required gaps remain Incomplete even with a verified MP4 or an adequate alternative.
-        //   For each footage-requesting trigger T, use its actual TriggerFact.Jobs relation, never merely every video
-        //   in the execution. No verified eligible job => FootageGapId. A verified job is adequate only when all
-        //   requested windows have established empty Missing, its original producer is Retired by Live with final
-        //   reports, and no final BrowserFrames summary is relevant. Recovery/unknown retirement leaves coverage
-        //   unestablished, even with no report. Triggers and Assess locate the four final groups ONLY by recomputing
-        //   EvidenceGap's canonical frame-loss ids from JobSummary.Producer. Another producer/id/source/generation's
-        //   report neither hides nor adds this job's loss. After that exact producer's Live finalization, an absent
-        //   group means observed none; never match on Stage, obligation or diagnostic text, and never treat an
-        //   unfinished array as Empty. Complete comparable loss extent wholly outside a window is irrelevant; wholly
-        //   inside is a reported envelope, never an exact hole; crossing/incomplete/unordered extent is unestablished
-        //   unless the window is established strictly after the report's final receipt. Known window Missing also
-        //   defeats adequacy. No cadence-derived loss; a valid held still remains valid, and Clamped is the disclosed
-        //   policy shortening, not invented missing footage. Some adequate eligible verified job => no derived coverage
-        //   gap for T. Otherwise CoverageGapId names one gap of T's OWN frozen FailureVideo requirement and class, even
-        //   if its shared footage originated from Optional policy. A diagnostics-only T derives neither gap. Never
-        //   maximize one clip's class over all related uses or erase an independent Required gap because another job is
-        //   adequate. No re-opening capture or duplication of footage. Representative content is deterministic from
-        //   this final immutable view: favour unestablished over reported-loss over recorded-missing, ties by ordinal
-        //   JobId then WindowId and stable cause identity. Requested bounds label only unestablished coverage, never
-        //   exact missing time; reported envelopes remain labelled envelopes. Diagnostics retain fixed per-state
-        //   counts. Required coverage gap => Incomplete; Optional => disclosure. Derived gaps never trigger. Fixed
-        //   aggregation can conservatively leave coverage unestablished even when actual losses were outside; disclose
-        //   that precision limit. No requested footage => no coverage gap; other accepted/head/write gaps remain
-        //   unchanged.
-        CompletenessAssessment Assess(ImmutableArray<EvidenceObligation> expected, ObligationView view, ObligationHistoryView history, FrozenPolicyResolution policy);
-        // [Constraint] the handoff with its owed work: one Job entry per nonterminal accepted job with its pins, then
-        //   Seal and Publish always, then a TemporaryFrames CleanupDuty (and OwedWork Cleanup) unless
-        //   `temporaryFramesRemoved`, so an unremoved temporary directory stays a durable, selectable obligation. An
-        //   unretired producer is Owed(ProducersNotRetired). The proposal's Revision and BoundEpoch are 0: the
-        //   committer stamps its commit revision and grant epoch. The bound handoff is a description, never edited as
-        //   work progresses.
-        HandoffDecision HandoffWork(ObligationView view, string terminalIdentity, bool temporaryFramesRemoved);
-        // [Constraint] Precondition: `payloads` are the store's observations of every accepted payload, made for this
-        //   decision; `execution` is the execution facts read once at one history revision for this seal, and
-        //   `settings` the frozen activation's lifecycle settings from that same snapshot; without them the answer is
-        //   NotReady(SourceUnread), never a guessed allowance.
-        // [Constraint] absent bound handoff: NotReady(HandoffNotBound); a nonterminal accepted job:
-        //   NotReady(JobsNotTerminal); an unretired producer: NotReady(ProducersNotRetired). These are this decision's
-        //   own prerequisites, not just the committer's promise. Then any Unreadable: NotReady(PayloadUnverified),
-        //   nothing sealed. SourceUnread belongs to the committer's failure to read this view, not an invented readable
-        //   view. Otherwise the proposal is the whole immutable SourceManifest: Present entries sealed Present, Retired
-        //   entries Retired, ConfirmedAbsent or ConfirmedMismatch entries sealed Unavailable with one named
-        //   ExpectedRecordMissing gap each (its requirement from the item's uses), completeness Incomplete when any
-        //   such use is Required; ReviewCopy per entry; jobs with windows and triggers; the trigger ledger (Triggers
-        //   over `policy`, the sealed execution facts and `view`, with a named CaptureMissing gap of the served
-        //   obligation's requirement for each FootageGapId or CoverageGapId, preserving unestablished versus recorded
-        //   absence; a Required one making completeness Incomplete); completeness from Assess under `policy` with the
-        //   history view built from `execution`; `policy` itself; the execution facts. A non-Resolved `policy` is
-        //   final, so the seal proceeds with it and never waits for terms.
-        // [Constraint] an accepted payload with no check in `payloads` counts as Unreadable. An item marked for
-        //   retirement whose payload is ConfirmedAbsent is sealed Retired (its deletion is confirmed by the same seal
-        //   commit). The ExpectedRecordMissing gap names the item's producer source and requirement, per run. The
-        //   proposal's ManifestDigest is null and its InventoryRevision 0: placeholders the committer replaces with its
-        //   commit revision and the digest over the final fields; a proposal is never a sealed manifest.
-        // [Constraint] `series` is used only when view.Series is pinned: Unreadable is NotReady(SourceUnread);
-        //   ConfirmedAbsent or ConfirmedMismatch adds one Required ExpectedRecordMissing gap of the ResourceSeries
-        //   baseline, id (execution id, "series-unavailable", "ResourceSeries"), its stage the assessment's name,
-        //   making completeness Incomplete; the manifest still pins view.Series. With no pinned series the existing
-        //   source-never-started gap applies and no other.
-        SealDecision SealReadiness(ObligationView view, ImmutableArray<PayloadCheck> payloads, SeriesAssessment series, SealedExecution execution, LifecycleSettings settings, FrozenPolicyResolution policy);
+        //◆ Baseline ResourceSeries Required/run first for every frozen policy kind; then the FIRST
+        //◆  configured obligation per exact(Source,TriggerClass), in term order, only for Resolved terms. The baseline
+        //◆  cannot be downgraded. No current resolution, cadence, media or allowance is invented.
+        ImmutableArray<EvidenceObligation> Expected(FrozenPolicyResolution policy);
+
+        //◆ One original source, at most one policy-named class. Commands: supported Failed or non-Neutral
+        //◆  WaitExpired; ContinuationPermitted uses committed SoftFailureCount > frozen SoftFailureMaximum for
+        //◆  ContinuationThreshold, otherwise ContinuedFailure, regardless of an earlier terminal's actual Stop.
+        //◆  Blocking/Neutral failures are BlockingFailure. Lifecycle: Deadline=>ExecutionTimeout; established
+        //◆  Disconnected/StopObserved/LiveAuthorityEnded of Runner/RuntimeHost/PageLifecycle/Chrome=>boundary loss,
+        //◆  Encoder=>EvidenceDegradation. Unknown/Ambiguous/Cleanup and neutral process observations add no trigger.
+        //◆  Original intake SourceNeverStarted/Degraded/ProducerLost/DeliveryUnconfirmed/CandidateRefused gaps and
+        //◆  Irrecoverable jobs=>EvidenceDegradation. CaptureMissing/Omitted/ExpectedRecordMissing/derived gaps never
+        //◆  feed this pass. The caller emits Commands, Lifecycle, intake Gaps, Jobs, each in original order.
+        //◆  Preserve raw source identity/time/continuation and exact terminal Basis association; degradation is never
+        //◆  terminal. No acceptance changes an automation fact. Trigger.Jobs is the entire original-order relation.
+        //◆  FootageGap exists only for a footage-requesting class without an eligible verified job. CoverageGap only
+        //◆  with a verified job but no adequate alternative; both use THIS trigger's own frozen requirement/class,
+        //◆  never the optional origin of shared footage. Diagnostics-only classes derive neither gap.
+        TriggerDecision Trigger(TriggerSourceView source, TriggerRelations relations, FrozenPolicyResolution policy);
+
+        //◆ One verified job's causes, reduced without a Causes array. Every requested window needs an
+        //◆  established empty Missing, its exact producer Retired first by Live, and no relevant canonical final
+        //◆  report. Recovery/unknown/absent producer knowledge is Unestablished. Exact full-producer four keys only;
+        //◆  arbitrary diagnostic text/stage/another generation is never a report. After Live retirement, absent
+        //◆  canonical reports mean observed none. Null/default windows/Missing stay Unestablished, not empty.
+        //◆  A complete comparable extent wholly outside a window is irrelevant, strictly inside is ReportedLoss
+        //◆  envelope, crossing/unordered is Unestablished. Incomplete extent is irrelevant only when the window is
+        //◆  strictly after its final receipt. Known Missing is RecordedMissing when both sources are known, otherwise
+        //◆  Unestablished. Clamped and valid held stills are not invented loss; no cadence-derived holes.
+        CoverageJobAssessment AssessJobCoverage(JobCoverageView view);
+
+        //◆ Owns all checked tally combination and representative ordering: Unestablished, ReportedLoss,
+        //◆  RecordedMissing; then ordinal JobId, WindowId, stable cause identity; first equal representative stays.
+        //◆  A qualified adequate alternative suppresses this trigger's derived coverage only, never an independent
+        //◆  Required gap. Unknown/overflow never becomes exact0 or adequate. null current begins a finite fold.
+        CoverageFold CombineCoverage(CoverageFold current, CoverageJobAssessment next);
+
+        //◆ A single relation candidate: own trigger; Lifecycle with command also that command's trigger;
+        //◆  Command also EVERY lifecycle fact's trigger with the exact command context, qualifying-or-not. null
+        //◆  context tests the direct relation. The caller emits each original job once/in job order after mechanical
+        //◆  OR of candidates; only complete candidate traversal establishes absence, never a default prefix.
+        bool? RelatesJob(TriggerSourceView source, JobSummary candidate, LifecycleFact candidateContext);
+
+        //◆ Per-run diagnostics apply to admitted commands except retained NotApplicable; stills only
+        //◆  VerifyProperty/VerifyCollection/WaitCondition+Verification. Classed applies to exact command contexts of
+        //◆  that class's triggers. Use frozen settings from candidateTrigger; no second settings/default source.
+        //◆  The caller preserves per-run command order; classed order is FIRST qualifying trigger-context order,
+        //◆  dedup by full command/class, never command-record order. Unassociated-trigger disclosures precede those
+        //◆  associated-command instances. Bounded rescans are permitted; no whole command registry is required.
+        bool? AppliesToInstance(EvidenceObligation obligation, CommandFact candidate,
+            TriggerSourceView candidateTrigger, FrozenPolicyResolution policy);
+
+        //◆ One applicable instance, zero/one original named gap. Diagnostics select observations from
+        //◆  Completed.Result or Uncertain.Observations only: Observed empty is present; retained none=>NoResult,
+        //◆  Interrupted/NotCollected disclose their own requirement; NotApplicable is not a duty. Stills require an
+        //◆  accepted AdmittedStill use with exact command/class (null per run). A classed trigger without established
+        //◆  command gets its OWN command-unestablished gap; never a fabricated command. Lifecycle/run needs an actual
+        //◆  sealed fact (Unknown is itself a fact); classed is per trigger, its own lifecycle source covers it, others
+        //◆  require a same-command lifecycle witness. Resource baseline needs actual registered ResourceSeries plus
+        //◆  accepted sample, even under non-Resolved policy; known absence names SourceNeverStarted, no cadence is
+        //◆  invented. Footage/coverage uses the corresponding owner TriggerDecision. Derived gaps never trigger.
+        //◆  Established+null means no missing duty; !Established never means known empty. Requirement and original
+        //◆  identity/time/stage/null meanings remain. Any recorded/derived Required gap keeps overall Incomplete.
+        ObligationInstanceDecision Assess(ObligationInstanceView view, FrozenPolicyResolution policy);
+
+        //◆ Known all-producers-retired census and ALL accepted JobCount at this PRE-handoff pin, fitting
+        //◆  FrozenJobCount without saturation. Original nonterminal job/window/frame subset stays at that exact
+        //◆  internal basis, never reconstructed from later progress. Seal/Publish always owed, and TemporaryFrames
+        //◆  duty unless removal was established. Known open producer=>ProducersNotRetired; unqualified census yields
+        //◆  !Established, no proposal (outer existing Unavailable). Commit owner alone stamps revision/epoch.
+        HandoffDecision HandoffWork(HandoffCensus view, string terminalIdentity, bool temporaryFramesRemoved);
+
+        //◆ One accepted item/full-reference payload check. Unreadable/missing check=>PayloadUnverified;
+        //◆  Present=>Present, established deletion=>Retired, retirement-marked+confirmed absent=>Retired, otherwise
+        //◆  confirmed absent/mismatch=>Unavailable plus exact ExpectedRecordMissing gap from actual uses' requirement.
+        //◆  ReviewCopy false only for known nonempty all-VideoInput uses, no nonterminal pin and completed containing
+        //◆  verified output; Required is NOT a keep predicate. Other/unknown use or pin facts preserve custody or
+        //◆  remain unestablished. Original ItemUseSummary is forwarded unchanged, never null-count=>0.
+        SealEntryDecision SealEntry(SealEntryView view);
+
+        //◆ Pure readiness and completeness only, never a SourceManifest/digest/revision placeholder.
+        //◆  Qualified frozen source/settings first; then ordered HandoffNotBound, JobsNotTerminal,
+        //◆  ProducersNotRetired; pinned-series Unreadable=>SourceUnread; payload unreadness=>PayloadUnverified.
+        //◆  Unknown/incomplete census/instances is NotReady, not known clean. Confirmed pinned-series absence or
+        //◆  mismatch emits exactly one Required series-unavailable ExpectedRecordMissing gap and keeps that series
+        //◆  pin; no pin means only the ordinary baseline assessment. Positive retained series is not erased by a
+        //◆  non-Resolved policy, whose original resolution remains unchanged. Ready completeness is Incomplete for
+        //◆  any actual retained/entry/instance/series Required gap. Stored summary unknown counts remain unchanged;
+        //◆  separate complete row census may establish its own count. Native owner builds the authenticated final
+        //◆  descriptor only at actual commit. Final row order/first-id winner: retained gaps, series, entries,
+        //◆  assessed instances. No generic effect, storage authority or whole ledger is returned.
+        SealDecision SealReadiness(SealCensus view, SealedExecution execution);
     }
 }

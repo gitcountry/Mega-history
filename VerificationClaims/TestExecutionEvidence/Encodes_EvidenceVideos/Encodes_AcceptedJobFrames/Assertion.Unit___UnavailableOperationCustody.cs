@@ -1,4 +1,4 @@
-// ◆ Nonterminal operation faults and omitted answers preserve the same owned attempt and candidate until joined.
+//◆ Nonterminal operation faults and omitted answers preserve the same owned attempt and candidate until joined.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -14,7 +14,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
     {
         private static readonly CancellationToken None = CancellationToken.None;
 
-        // [Constraint] Substitute responses prove caller custody and progress, not actual memory depletion.
+        //◆ Substitute responses prove caller custody and progress, not actual memory depletion.
         [Fact]
         public void SliceAndFinalizeUnavailable_JoinAbandonBeforeKeyedDeferral_ThenFreshHealthyWorkCompletes()
         {
@@ -132,8 +132,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.DoesNotContain(parts.Jobs.Requests(), p => p.Kind == ProgressKind.Irrecoverable);
         }
 
-        // [Constraint] A supplied conclusive failure is not a cleanup acknowledgement. The scripted cleanup tail
-        //   must join before that failure can enter the existing terminal recorder; no native failure is injected.
+        //◇ A supplied conclusive failure is not a cleanup acknowledgement.
+        //◆ No native failure is injected.
         [Fact]
         public void ConclusiveFault_WithUnfinishedCleanup_CannotTerminalizeOrAdmitForeignWorkUntilJoined()
         {
@@ -158,8 +158,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         private static AttemptParts Primed()
         {
             var parts = new AttemptParts();
-            // Actual InventoryCommitter rejects an already lapsed progress request before work. These cases use
-            // CancellationToken.None; keep the open-cut default and model that elapsed-first producer boundary.
+            //◇ Actual InventoryCommitter rejects an already lapsed progress request before work. These
+            //◇  cases use CancellationToken.None; keep the open-cut default and model that elapsed-first producer
+            //◇  boundary.
             parts.Jobs.OnRecord = request =>
             {
                 if (request.Cut.Lapsed(parts.Clock.GetElapsedTime(request.Cut.EntryTimestamp)))
@@ -181,8 +182,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(original.Cut.Lapsed(parts.Clock.GetElapsedTime(original.Cut.EntryTimestamp)));
         }
 
-        // [Constraint] Only logical time changes: an Unfinished substitute response must follow the ORIGINAL
-        //   caller's cut lapse. Clear the hook before the next independently admitted request.
+        //◇ Only logical time changes: an Unfinished substitute response must follow the ORIGINAL
+        //◇  caller's cut lapse. Clear the hook before the next independently admitted request.
         private static void LapseOnNextAbandon(AttemptParts parts, ProcessVideoRequest request)
         {
             parts.Encoder.OnAbandon = () =>

@@ -1,5 +1,5 @@
-// ◆ Real-effects arrangement: an idle child of this assembly's own entry that inherits every inheritable handle of
-//   this process, beside a deliberately inheritable control handle; the setup owns the child's kill-on-close Job.
+//◆ Real-effects arrangement: an idle child of this assembly's own entry that inherits every inheritable handle of
+//◆  this process, beside a deliberately inheritable control handle; the setup owns the child's kill-on-close Job.
 using System;
 using System.ComponentModel;
 using System.IO;
@@ -9,10 +9,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    // [Constraint] The Controls_TestProcesses launcher passes an explicit handle list, which would hide inheritance;
-    //   this launch passes bInheritHandles with no list, so the child receives every inheritable handle. The child is
-    //   created suspended and assigned to this setup's Job before it runs any code. The control file is opened with
-    //   no sharing and an inheritable handle: while any copy of that handle is open, the file cannot be opened.
+    //◇ The Controls_TestProcesses launcher passes an explicit handle list, which would hide inheritance;
+    //◇  this launch passes bInheritHandles with no list, so the child receives every inheritable handle. The child is
+    //◇  created suspended and assigned to this setup's Job before it runs any code. The control file is opened with
+    //◇  no sharing and an inheritable handle: while any copy of that handle is open, the file cannot be opened.
     internal sealed class InheritingChildSetup : IDisposable
     {
         private const uint GenericRead = 0x80000000;
@@ -91,8 +91,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             _parentControl.Dispose();
         }
 
-        // [Constraint] True while some handle to the control file is still open; only the child's inherited copy can be
-        //   once the parent closed its own.
+        //◆ True while some handle to the control file is still open; only the child's inherited copy can be
+        //◆  once the parent closed its own.
         internal bool ControlHeld()
         {
             try
@@ -115,8 +115,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return unchecked((int)code);
         }
 
-        // [Constraint] Orders an exit if the case did not, kills the Job if the child does not end, and fails unless
-        //   the child's end is observed.
+        //◆ Orders an exit if the case did not, kills the Job if the child does not end, and fails unless
+        //◆  the child's end is observed.
         public void Dispose()
         {
             bool confirmed = true;

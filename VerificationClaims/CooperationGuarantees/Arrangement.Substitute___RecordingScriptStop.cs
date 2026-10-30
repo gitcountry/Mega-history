@@ -1,12 +1,12 @@
-// ◆ A consumer-owned script stop for the live control in a cooperation without a runner channel: it records the timeout
-//   notices the deadline course answers the runner with.
+//◆ A consumer-owned script stop for the live control in a cooperation without a runner channel: it records the timeout
+//◆  notices the deadline course answers the runner with.
 using System.Collections.Generic;
 using Mega.TestExecution.Controls_LiveExecution;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Not the runner channel: no request is outstanding, so a notice is answered NoOutstanding and kept.
-    //   The channel's own delivery stays the fixture's separate proof.
+    //◆ Not the runner channel: no request is outstanding, so a notice is answered NoOutstanding and kept.
+    //◆  The channel's own delivery stays the fixture's separate proof.
     internal sealed class RecordingScriptStop : IScriptStop
     {
         private readonly object _gate = new object();

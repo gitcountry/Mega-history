@@ -1,4 +1,4 @@
-// ◆ Tests the shipping-command arrangement's failure preservation, cleanup and exclusive directory ownership.
+//◆ Tests the shipping-command arrangement's failure preservation, cleanup and exclusive directory ownership.
 using System;
 using System.IO;
 using Xunit;

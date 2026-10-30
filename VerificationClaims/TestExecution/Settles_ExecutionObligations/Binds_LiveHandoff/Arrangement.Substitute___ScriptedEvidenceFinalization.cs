@@ -1,5 +1,5 @@
-// ◆ Controlled inventory finalization for the live-handoff unit: answers one scripted BindHandoff result, records each
-//   request with its token, and counts any seal or cleanup call, which the handoff must never make.
+//◆ Controlled inventory finalization for the live-handoff unit: answers one scripted BindHandoff result, records each
+//◆  request with its token, and counts any seal or cleanup call, which the handoff must never make.
 using System;
 using System.Collections.Generic;
 using System.Threading;

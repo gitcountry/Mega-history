@@ -1,6 +1,6 @@
-// ◆ Box Maintains_EvidenceInventory. Owns the execution's evidence inventory: producers, accepted items and payloads,
-//   gaps, samples, jobs, retention, handoff and seal. Hides inventory layout and commit and the intake, job, retention
-//   and completeness rules. Changes for each separately.
+//◆ The execution's evidence inventory. Owns: producers, accepted items and payloads, gaps, samples, jobs, retention,
+//◆  handoff and seal. Hides inventory layout and commit and the intake, job, retention and completeness rules.
+//◆  Changes for each separately.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -8,12 +8,14 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] Does not own capture timing, encoding or qualification algorithms. Construction is inert.
+    //◆ Does not own capture timing, encoding or qualification algorithms. Construction is inert.
     public sealed class EvidenceInventoryOptions
     {
-        public EvidenceInventoryOptions(StorageRoot root, TimeProvider time) { Root = root; Time = time; }
+        public EvidenceInventoryOptions(StorageRoot root, TimeProvider time, SourceReadAdmissionLimits readLimits)
+        { Root = root; Time = time; ReadLimits = readLimits; }
         public StorageRoot Root { get; }
         public TimeProvider Time { get; }
+        public SourceReadAdmissionLimits ReadLimits { get; }
     }
 
     public sealed class EvidenceInventoryOffer
@@ -32,7 +34,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
             Commits_InventoryRecord.UnitFactory.Create(
                 history, qualification,
                 Decides_EvidenceIntake.UnitFactory.Create(), Decides_VideoJobTransitions.UnitFactory.Create(), Decides_InputRetention.UnitFactory.Create(), Assesses_EvidenceCompleteness.UnitFactory.Create(),
-                options.Root, writeTail, options.Time, out IEvidenceIntake intake, out IVideoJobs jobs, out IEvidenceFinalization finalization, out IEvidenceRead read);
+                options.Root, writeTail, options.Time, options.ReadLimits, out IEvidenceIntake intake, out IVideoJobs jobs, out IEvidenceFinalization finalization, out IEvidenceRead read);
             return new EvidenceInventoryOffer(intake, jobs, finalization, read);
         }
     }

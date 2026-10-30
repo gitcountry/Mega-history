@@ -1,4 +1,4 @@
-// ◆ Creates one new report or verified extraction file and owns its physical native write/close exit.
+//◆ Creates one new report or verified extraction file and owns its physical native write/close exit.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -9,21 +9,21 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Native course of the one admitted write, each step preceded by the elapsed-first check of the
-    //   original cut and by closure: destination queries (drive kind, drive substitution, every ancestor's attributes),
-    //   a CreateNew open with write-through, writes in steps of at most StepBytes, a durable flush, then close. A file
-    //   this call created but did not finish writing/closing has cleanup attempted before the answer; failed close or
-    //   deletion stays owned and Retire retries it before reporting Retired. A finished, closed file is kept even when
-    //   the answer is not Written. An existing name is AlreadyExists and is never opened for writing.
-    // [Workaround] Final-name creation is not atomic publication: abrupt process/power loss may leave a truncated
-    //   file under that name; a later CreateNew still refuses it as AlreadyExists.
+    //◆ Native course of the one admitted write, each step preceded by the elapsed-first check of the
+    //◆  original cut and by closure: destination queries (drive kind, drive substitution, every ancestor's attributes),
+    //◆  a CreateNew open with write-through, writes in steps of at most StepBytes, a durable flush, then close. A file
+    //◆  this call created but did not finish writing/closing has cleanup attempted before the answer; failed close or
+    //◆  deletion stays owned and Retire retries it before reporting Retired. A finished, closed file is kept even when
+    //◆  the answer is not Written. An existing name is AlreadyExists and is never opened for writing.
+    //◆ Final-name creation is not atomic publication: abrupt process/power loss may leave a truncated
+    //◆  file under that name; a later CreateNew still refuses it as AlreadyExists.
     internal sealed class FileSystemOperatorOutput : IOperatorOutputFile
     {
         private const int StepBytes = 64 * 1024;
         private const int FileExists = unchecked((int)0x80070050);
         private const int AlreadyExists = unchecked((int)0x800700B7);
-        // [Constraint] Private wake pace of Retire's bounded wait, so a withdrawn caller is observed; not a product
-        //   setting.
+        //◆ Private wake pace of Retire's bounded wait, so a withdrawn caller is observed; not a product
+        //◆  setting.
         private static readonly TimeSpan RetireWake = TimeSpan.FromMilliseconds(50);
         private readonly TimeProvider _time;
         private readonly object _gate = new object();
@@ -108,8 +108,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Final(cut, cancellation, outcome);
         }
 
-        // [Constraint] Called by the acting write or, after it joined, under Retire's gate. A failed close or deletion
-        //   retains its actual resource/duty for the next retirement attempt; no exception can discard that owner.
+        //◆ Called by the acting write or, after it joined, under Retire's gate. A failed close or deletion
+        //◆  retains its actual resource/duty for the next retirement attempt; no exception can discard that owner.
         private bool CleanupPartial()
         {
             try
@@ -129,7 +129,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             catch (Exception) { return false; }
         }
 
-        // [Constraint] null when the destination directory is admitted; otherwise the refusal or stop.
+        //◆ null when the destination directory is admitted; otherwise the refusal or stop.
         private OperatorOutputWrite? Destination(string directory, MonotonicCut cut, CancellationToken cancellation)
         {
             try
@@ -176,7 +176,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) != CutEnd.None;
         }
 
-        // [Constraint] The one final answer, elapsed first and then withdrawal, after this call's own cleanup.
+        //◆ The one final answer, elapsed first and then withdrawal, after this call's own cleanup.
         private OperatorOutputWrite Final(MonotonicCut cut, CancellationToken cancellation, OperatorOutputWrite outcome)
         {
             return Ended(cut, cancellation) ? OperatorOutputWrite.Expired : outcome;

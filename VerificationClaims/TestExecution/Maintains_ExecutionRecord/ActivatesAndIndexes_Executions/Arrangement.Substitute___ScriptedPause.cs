@@ -1,4 +1,4 @@
-// ◆ Scripted Changing pause for the catalog's own tests: counts each pause and runs the case's action in its place.
+//◆ Scripted Changing pause for the catalog's own tests: counts each pause and runs the case's action in its place.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -9,7 +9,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
     internal sealed class ScriptedPause : IChangingPause
     {
         internal int Pauses { get; private set; }
-        // [Constraint] stands in for the elapsed interval, typically by moving the controlled clock.
+        //◆ stands in for the elapsed interval, typically by moving the controlled clock.
         internal Action OnPause { get; set; }
 
         public void Pause(MonotonicCut cut, CancellationToken cancellation)

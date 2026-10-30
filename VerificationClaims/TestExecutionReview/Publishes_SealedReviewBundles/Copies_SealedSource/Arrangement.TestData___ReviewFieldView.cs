@@ -1,5 +1,5 @@
-// ◆ Closed field views of published foundations, payload identities and samples, independent of their byte codec.
-//   Assertions compare these views locally; null, missing arrays, empty arrays, offsets and double bits stay distinct.
+//◆ Closed field views of published foundations, payload identities and samples, independent of their byte codec.
+//◆  Assertions compare these views locally; null, missing arrays, empty arrays, offsets and double bits stay distinct.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -15,15 +15,21 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
-    // [Constraint] Every field enumerated here is observation data, never a codec-derived digest or expected verdict.
-    //   New published fields must join this view and its field-fidelity cases before round trips can claim them.
+    //◆ Every field enumerated here is observation data, never a codec-derived digest or expected verdict.
+    //◆  New published fields must join this view and its field-fidelity cases before round trips can claim them.
     internal static class ReviewFieldView
     {
-        internal static ImmutableArray<string> Of(ReviewFoundation value) { var view = new Snapshot(); Foundation(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(ReviewRows value) { var view = new Snapshot(); Foundation(view, value); return view.Finish(); }
         internal static ImmutableArray<string> Of(MachineSample value) { var view = new Snapshot(); Sample(view, value); return view.Finish(); }
         internal static ImmutableArray<string> Of(EvidenceReference value) { var view = new Snapshot(); Reference(view, value); return view.Finish(); }
 
-        private static void Foundation(Snapshot view, ReviewFoundation e)
+        internal static ImmutableArray<string> Of(TimelineEntry value) { var view = new Snapshot(); Timeline(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(IndexEntry value) { var view = new Snapshot(); Index(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(SealedJob value) { var view = new Snapshot(); Job(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(TriggerFact value) { var view = new Snapshot(); Trigger(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(EvidenceGap value) { var view = new Snapshot(); Gap(view, value); return view.Finish(); }
+        internal static ImmutableArray<string> Of(ItemUse value) { var view = new Snapshot(); ItemUse(view, value); return view.Finish(); }
+        private static void Foundation(Snapshot view, ReviewRows e)
         {
             view.Add("Foundation");
             if (view.Missing(e)) return;
@@ -69,7 +75,6 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             }
             Policy(view, e.Policy);
             view.Add(e.Completeness);
-            Each(view, e.CoverageLimits, x => view.Add(x));
         }
 
         private static void Policy(Snapshot view, FrozenPolicyResolution e)
@@ -224,16 +229,19 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Reference(view, e.Item);
             Producer(view, e.Producer);
             Occurrence(view, e.Occurrence);
-            Each(view, e.Uses, x =>
+            if (!view.Missing(e.UseSummary))
             {
-                if (view.Missing(x)) return;
-                view.Add(x.Role, x.Requirement, x.WindowId, x.TriggerClass);
-                CommandRef(view, x.Command);
-            });
-            view.Add(e.Payload);
-            view.Add(e.ReviewCopy);
+                Reference(view, e.UseSummary.Item); view.Add(e.UseSummary.Standing); view.Add(e.UseSummary.Count);
+                view.Add(e.UseSummary.HasAdmittedStill); view.Add(e.UseSummary.AllVideoInput);
+            }
+            view.Add(e.Payload); view.Add(e.ReviewCopy);
         }
 
+        private static void ItemUse(Snapshot view, ItemUse value)
+        {
+            if (view.Missing(value)) return;
+            view.Add(value.Role, value.Requirement, value.WindowId, value.TriggerClass); CommandRef(view, value.Command);
+        }
         private static void Job(Snapshot view, SealedJob e)
         {
             view.Add("Job");
@@ -267,8 +275,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Attempts(view, e.Attempts);
         }
 
-        // [Constraint] a null summary and a present one stay distinct, and each attempt's counts, identity, opening
-        //   process pid and birth, state and both instants are recorded independently.
+        //◆ a null summary and a present one stay distinct, and each attempt's counts, identity, opening
+        //◆  process pid and birth, state and both instants are recorded independently.
         private static void Attempts(Snapshot view, AttemptSummary e)
         {
             view.Add("Attempts");

@@ -1,6 +1,6 @@
-// ◆ Rewrites a box's owned inventory files so the last frame's stored qualification RuleId is another identity of the
-//   same length, with that frame's digest and the head's digests recomputed, as a record qualified under an older rule
-//   would read.
+//◆ Rewrites a box's owned inventory files so the last frame's stored qualification RuleId is another identity of the
+//◆  same length, with that frame's digest and the head's digests recomputed, as a record qualified under an older rule
+//◆  would read.
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -10,12 +10,12 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] names the Version 1 layout, as the codec's own cases do: a frame is a 56-byte header whose last four
-    //   bytes are the body length, the body, then the SHA-256 of all preceding frame bytes; the head ends with the tail
-    //   digest then its own digest over everything before it. It changes with that layout.
+    //◇ names the Version 1 layout, as the codec's own cases do: a frame is a 56-byte header whose last four
+    //◇  bytes are the body length, the body, then the SHA-256 of all preceding frame bytes; the head ends with the tail
+    //◇  digest then its own digest over everything before it. It changes with that layout.
     internal static class RecordPatch
     {
-        // [Constraint] the RuleId with its last character changed: a same-length identity that is not JPEG v1.
+        //◆ the RuleId with its last character changed: a same-length identity that is not JPEG v1.
         internal static string OtherRuleId()
         {
             string id = RepresentationRules.JpegV1RuleId;

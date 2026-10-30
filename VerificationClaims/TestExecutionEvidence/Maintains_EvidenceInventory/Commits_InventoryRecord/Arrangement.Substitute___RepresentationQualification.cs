@@ -1,4 +1,4 @@
-// ◆ Consumer-owned public-neighbor qualification protocol, still owed; it cannot prove the real qualifier.
+//◆ Consumer-owned public-neighbor qualification protocol, still owed; it cannot prove the real qualifier.
 using System.Threading;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 

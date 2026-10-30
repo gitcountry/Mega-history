@@ -1,5 +1,5 @@
-// ◆ TemporaryFrames real-effects cases under a real oplock-held open: a stalled native call answers Unfinished at
-//   its cut and keeps its write tail until Windows returns it. The watchdog bounds the fixture, never the product cut.
+//◆ TemporaryFrames real-effects cases under a real oplock-held open: a stalled native call answers Unfinished at
+//◆  its cut and keeps its write tail until Windows returns it. The watchdog bounds the fixture, never the product cut.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -16,10 +16,10 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] A stall is established positively: the oplock's break notification shows the call's open arrived,
-    //   the call answered while that open is still held, and its tail is still registered. The product cut is a real
-    //   one-second cut on the system clock; Watchdog only bounds the fixture. Disposal closes every oplock first, so
-    //   every stalled native call returns before the root is removed.
+    //◇ A stall is established positively: the oplock's break notification shows the call's open arrived,
+    //◇  the call answered while that open is still held, and its tail is still registered.
+    //◆ The product cut is a real one-second cut on the system clock; Watchdog only bounds the fixture.
+    //◇ Disposal closes every oplock first, so every stalled native call returns before the root is removed.
     public sealed class TemporaryFramesStallUnitTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(15);
@@ -58,8 +58,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(_tails.WaitQuiet(Watchdog), "the read's tail was not disposed after its open returned");
         }
 
-        // [Constraint] the cut is long; the caller withdraws while the open is held. The answer is prompt, and the tail
-        //   stays registered until Windows returns the open.
+        //◇ The cut is long; the caller withdraws while the open is held.
         [Fact]
         public void Read_WithdrawnWhileItsOpenIsHeld_AnswersUnfinishedPromptly_AndKeepsItsTailUntilTheOpenReturns()
         {
@@ -80,7 +79,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        // [Constraint] the late open returns after the cut, so the write is not submitted and its own file is deleted.
         [Fact]
         public void Write_StalledOpen_AnswersUnfinished_ThenSubmitsNothingFurther_AndDeletesItsOwnFile()
         {
@@ -145,9 +143,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(_tails.WaitQuiet(Watchdog), "the removal's tail was not disposed after it returned");
         }
 
-        // [Constraint] eventual progress: the buffer's own pool and the real store, with no later caller. The write
-        //   answered Unfinished keeps its reservation; once Windows returns the held open, the worker deletes the
-        //   write's own file under its still-admitted tail and the reservation is released.
+        //◇ Eventual progress over the buffer's own pool and the real store, with no later caller.
         [Fact]
         public void Write_UnfinishedThenReturned_DeletesItsOwnFile_AndReleasesItsReservation_WithNoLaterCaller()
         {
@@ -203,9 +199,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.False(File.Exists(FramePath(evict.Victim)));
         }
 
-        // [Constraint] the buffer over the real store on the system clock: a still read answered Unfinished keeps its
-        //   frame pinned (the read answers elapsed first: Expired, as its cut lapsed while the call acted); once
-        //   Windows returns the read, the frame becomes evictable with no later caller.
+        //◇ The buffer over the real store on the system clock; the read answers elapsed first (Expired), as its cut
+        //◇  lapsed while the call acted.
         [Fact]
         public void Read_UnfinishedThenReturned_ReleasesItsPin_SoTheFrameIsEvictedNext()
         {

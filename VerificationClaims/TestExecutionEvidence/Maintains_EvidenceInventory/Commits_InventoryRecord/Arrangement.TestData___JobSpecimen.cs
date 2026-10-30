@@ -1,5 +1,5 @@
-// ◆ Closed job values for the codec cases: one accepted job with a window, its Missing extent, a frozen specification
-//   and bounded attempt facts, in the state a given attempt outcome leaves.
+//◆ Closed job values for the codec cases: one accepted job with a window, its Missing extent, a frozen specification
+//◆  and bounded attempt facts, in the state a given attempt outcome leaves.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -17,8 +17,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 foundAt.HasValue ? InventorySpecimen.Time(foundAt.Value) : null);
         }
 
-        // [Constraint] two attempts opened: a-1 found unclosed by a-2's opening at tick 800, a-2 latest in `latest`;
-        //   one deferral before the first attempt.
+        //◆ two attempts opened: a-1 found unclosed by a-2's opening at tick 800, a-2 latest in `latest`;
+        //◆  one deferral before the first attempt.
         internal static JobSummary Job(AttemptState latest, JobDisposition disposition = JobDisposition.Processing, PendingReason pending = PendingReason.None)
         {
             var occurrence = new SourceOccurrence("frame-1", new ObservedSession("s-1", 1), InventorySpecimen.Time(10), false, new ContentBinding(100, "aa11"));

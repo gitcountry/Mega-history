@@ -1,5 +1,5 @@
-// ◆ Five concurrent stock-runner executions on one deliberately shared data root: own identity, record, browser and
-//   process membership through the shipping entry, and a named peer's own-host loss beside healthy peers and next test.
+//◆ Five concurrent stock-runner executions on one deliberately shared data root: own identity, record, browser and
+//◆  process membership through the shipping entry, and a named peer's own-host loss beside healthy peers and next test.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,33 +9,33 @@ using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Composition: five stock FitSharp 2022.11.13 runners, each over stdio Slim in its own owned Job,
-    //   each loading the pinned fixture from its own deployed closure, each launching the shipping runtime EXE as its
-    //   private host and the pinned Chrome image in that host's owned Job. One MEGA_DATA_ROOT is shared by all of
-    //   them on purpose, so they share that root's .catalog, .browser-profiles, .video-scratch and its dispatch and
-    //   video exclusions; every other root (case, TEMP, publication, settings, page) stays each runner's own.
-    // [Constraint] The five carry the same test reference and the same settings bytes, and differ only in their
-    //   invocation identity and their run and attempt references. ActivationIdentity derives the execution and the
-    //   activation id as distinct tagged digests of the invocation id alone, so five distinct answered identities
-    //   follow from five distinct supplied invocation ids and decide nothing about adoption. They are kept as
-    //   end-to-end wiring invariants: each runner's own supplied invocation identity reached a real activation and came
-    //   back as that runner's own identity through its fixture answer, the shared catalog and the shipping locate.
-    //   What carries the isolation weight is each execution listed, after following any returned continuation to a
-    //   completed traversal, under its own references, its own folded-name folder under the shared root, the
-    //   absent catalog in each runner's own root, and the disjoint
-    //   pids and browser profiles. An actual adoption-refusal oracle would have to vary something the exact-retry rule
-    //   decides on, and is not claimed here.
-    // [Constraint] One owned native group runs exactly one of these Facts: each builds its own full campaign of five
-    //   or six live deployments and its own shared root, so an -Assemblies-only selection would raise eleven
-    //   deployments and two shared roots in one invocation. Select one exact -Cases identity per run and do not overlap
-    //   the two.
-    // [Constraint] The declared terms are StockRunnerCase.EvidenceSettings, which request no FailureVideo and no
-    //   VerificationStills. So no recording is accepted, no encoding job exists, and neither the machine-wide
-    //   admission exclusion scope these terms name nor the CPU admission thresholds are acquired or consulted on this
-    //   course: both belong to encoding admission only. This campaign therefore owns no whole-machine lock.
-    // [Constraint] Observed only through each runner's own Slim answers, its own owned Job and the shipping reads of
-    //   the shared root. No assertion reads a peer's result for a runner's own claim, and no claim rests on the
-    //   absence of a crash.
+    //◆ Composition: five stock FitSharp 2022.11.13 runners, each over stdio Slim in its own owned Job,
+    //◆  each loading the pinned fixture from its own deployed closure, each launching the shipping runtime EXE as its
+    //◆  private host and the pinned Chrome image in that host's owned Job. One MEGA_DATA_ROOT is shared by all of
+    //◆  them on purpose, so they share that root's .catalog, .browser-profiles, .video-scratch and its dispatch and
+    //◆  video exclusions; every other root (case, TEMP, publication, settings, page) stays each runner's own.
+    //◆ The five carry the same test reference and the same settings bytes, and differ only in their
+    //◆  invocation identity and their run and attempt references. The five distinct answered identities are kept as
+    //◆  end-to-end wiring invariants: each runner's own supplied invocation identity reached a real activation and came
+    //◆  back as that runner's own identity through its fixture answer, the shared catalog and the shipping locate.
+    //◆  What carries the isolation weight is each execution listed, after following any returned continuation to a
+    //◆  completed traversal, under its own references, its own folded-name folder under the shared root, the
+    //◆  absent catalog in each runner's own root, and the disjoint pids and browser profiles. An actual
+    //◆  adoption-refusal oracle would have to vary something the exact-retry rule decides on, and is not claimed here.
+    //◇ ActivationIdentity derives the execution and activation ids as distinct tagged digests of the invocation id
+    //◇  alone, so distinct identities follow from distinct invocation ids and decide nothing about adoption.
+    //◆ One owned native group runs exactly one of these Facts: each builds its own full campaign of five
+    //◆  or six live deployments and its own shared root, so an -Assemblies-only selection would raise eleven
+    //◆  deployments and two shared roots in one invocation. Select one exact -Cases identity per run and do not overlap
+    //◆  the two.
+    //◇ The declared terms are StockRunnerCase.EvidenceSettings, which request no FailureVideo and no
+    //◇  VerificationStills. So no recording is accepted, no encoding job exists, and neither the machine-wide
+    //◇  admission exclusion scope these terms name nor the CPU admission thresholds are acquired or consulted on this
+    //◇  course: both belong to encoding admission only.
+    //◆ This campaign therefore owns no whole-machine lock.
+    //◆ Observed only through each runner's own Slim answers, its own owned Job and the shipping reads of
+    //◆  the shared root. No assertion reads a peer's result for a runner's own claim, and no claim rests on the
+    //◆  absence of a crash.
     public sealed class ConcurrentRunnerIsolationProductTest
     {
         private const int Concurrent = 5;
@@ -47,41 +47,38 @@ namespace Mega.Tests.ProductGoals
         private const int Commands = 5;
         private const int Victim = 2;
 
-        // [Constraint] Oracle, for each of the five from its own result only: its Slim child completed normally and
-        //   drained to itself, its runner exited 0 and no transport faulted; its nine answers are the fixture's, with
-        //   all five authored rows Passed, End returning Released with outcome Succeeded and Dispose returning.
-        // [Constraint] Oracle, identity and record: each execution locates on the shared root, after following any
-        //   returned continuation to a completed traversal, as the one item under its own run/test/attempt
-        //   references with its own activation identity, and owns its own folder under
-        //   the shared root by ExecutionBinding's folded-name rule. Each runner's own unshared data root holds no
-        //   catalog at all, so the shared root was genuinely the one in force. The pairwise distinctness of the five
-        //   execution and activation identities is the wiring invariant above, not an adoption decision.
-        // [Constraint] Oracle, browser and process membership: each runner's own observation names its own private
-        //   host and exactly one Chrome root, whose profile is its own child of the one shared .browser-profiles root;
-        //   the five profiles and the five publication roots are pairwise distinct, and no two runners' observed Job
-        //   members share a process identity.
-        // [Constraint] Oracle, overlapping useful progress: every execution's own sealed rows print its five commands
-        //   Completed, each with a valid Observed started bracket, and the latest of the five "had certainly started"
-        //   instants is strictly before the earliest of the five "had certainly not reached its last command"
-        //   instants. That one instant lies inside all five executions' own command sequences, so the five were
-        //   productively inside their own sequences at the same time. This is an actual overlap of five productive
-        //   execution sequences; it is no capacity claim, no universal-clock claim, and no claim that five CPU-bound
-        //   operations ran at once — a script's deliberate idle is opportunity, never simultaneous work.
-        // [Constraint] The comparison is exactly the relation SharedPrimitives ObservedOrder uses for valid UTC
-        //   intervals (first.UtcAfter < second.UtcBefore means Before), applied pairwise to the five, and
-        //   ObservedOrder's own Constraint says shape plays no part: nothing here depends on the brackets being
-        //   degenerate Points, and because the comparison is strict, touching brackets fail here just as they are
-        //   Unordered there. Only recorded UTC brackets are compared. ObservedOrder's tick branch cannot apply to
-        //   these observations at all: they carry SourceKnown false under a per-host clock domain, so no raw
-        //   cross-domain tick is ever read as an occurrence time.
-        // [Constraint] Oracle, settlement under the shared dispatch exclusion: each execution is carried to Published
-        //   by the operator's own exact recovery, taken uniformly for all five, and every execution's sealed rows read
-        //   back byte for byte unchanged after every other execution's recovery and publication. The readiness each
-        //   execution had reached before any recovery is recorded as measured evidence of how far the in-run coalescing
-        //   worker got; it is not an oracle here, because which runner's Job-contained worker holds the one shared
-        //   dispatch exclusion at which moment is not established by any current contract. The uniform recovery is
-        //   what makes that promise reachable, not evidence that it was kept: automatic in-run shared-worker progress
-        //   on a shared root stays owed, and so do concurrent capture, frames and video under these no-recording terms.
+        //◆ Oracle, for each of the five from its own result only: its Slim child completed normally and
+        //◆  drained to itself, its runner exited 0 and no transport faulted; its nine answers are the fixture's, with
+        //◆  all five authored rows Passed, End returning Released with outcome Succeeded and Dispose returning.
+        //◆ Oracle, identity and record: each execution locates on the shared root, after following any
+        //◆  returned continuation to a completed traversal, as the one item under its own run/test/attempt
+        //◆  references with its own activation identity, and owns its own folder under
+        //◆  the shared root by ExecutionBinding's folded-name rule. Each runner's own unshared data root holds no
+        //◆  catalog at all, so the shared root was genuinely the one in force. The pairwise distinctness of the five
+        //◆  execution and activation identities is the wiring invariant above, not an adoption decision.
+        //◆ Oracle, browser and process membership: each runner's own observation names its own private
+        //◆  host and exactly one Chrome root, whose profile is its own child of the one shared .browser-profiles root;
+        //◆  the five profiles and the five publication roots are pairwise distinct, and no two runners' observed Job
+        //◆  members share a process identity.
+        //◆ Oracle, overlapping useful progress: every execution's own sealed rows print its five commands
+        //◆  Completed, each with a valid Observed started bracket, and the latest of the five "had certainly started"
+        //◆  instants is strictly before the earliest of the five "had certainly not reached its last command"
+        //◆  instants. That one instant lies inside all five executions' own command sequences, so the five were
+        //◆  productively inside their own sequences at the same time. This is an actual overlap of five productive
+        //◆  execution sequences; it is no capacity claim, no universal-clock claim, and no claim that five CPU-bound
+        //◆  operations ran at once — a script's deliberate idle is opportunity, never simultaneous work.
+        //◆ The comparison is exactly the relation SharedPrimitives ObservedOrder uses for valid UTC
+        //◆  intervals (first.UtcAfter < second.UtcBefore means Before), applied pairwise to the five; because the
+        //◆  comparison is strict, touching brackets fail here just as they are Unordered there. Only recorded UTC
+        //◆  brackets are compared (ProgressWindow holds why).
+        //◆ Oracle, settlement under the shared dispatch exclusion: each execution is carried to Published
+        //◆  by the operator's own exact recovery, taken uniformly for all five, and every execution's sealed rows read
+        //◆  back byte for byte unchanged after every other execution's recovery and publication. The readiness each
+        //◆  execution had reached before any recovery is recorded as measured evidence of how far the in-run coalescing
+        //◆  worker got; it is not an oracle here, because which runner's Job-contained worker holds the one shared
+        //◆  dispatch exclusion at which moment is not established by any current contract. The uniform recovery is
+        //◆  what makes that promise reachable, not evidence that it was kept: automatic in-run shared-worker progress
+        //◆  on a shared root stays owed, and so do concurrent capture, frames and video under these no-recording terms.
         [Fact]
         public void ConcurrentStockRunners_ReachFiveOwnIsolatedExecutionsPublishedByUniformOperatorRecovery_WhenOneDataRootIsShared()
         {
@@ -130,29 +127,29 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] The same shared root and the same five runners, except that runner c3 alone, from inside its own
-        //   Slim child, terminates the one private host of its own Job whose parent is its own runner, by that exact
-        //   pid and creation time read again through the handle that terminates it. Nothing is selected by image name
-        //   alone, nothing outside that child's own Job is touched, and no peer is stimulated.
-        // [Constraint] Oracle, the named victim from its own result: its Slim child still completed normally, drained
-        //   and its runner exited 0; the kill names exactly the host its own observation named, with exit code 9; its
-        //   rows up to the kill Passed; the first authored row after the kill fails visibly; and from that answer on it
-        //   never reports a passed row or a Succeeded release. Its own execution is listed on the shared root under its
-        //   own references and owns its own folder there. Its own overview must first be an established read of its own
-        //   record — a normally completed command, exit 0 (which is OpenReview's Found), and its own execution named in
-        //   whichever of the two shapes OpenReview offers — before the negative that it never reads Succeeded is
-        //   allowed to mean anything; a refused or empty read is a failure here, never a silent pass.
-        // [Constraint] Oracle, the surviving peers, each from its own result only: four healthy runners exactly as the
-        //   shared healthy course requires, with their own execution and activation identities, their own Chrome
-        //   profiles under the shared .browser-profiles root, process identities disjoint from every peer and from the
-        //   victim, and their own sealed Succeeded spines carried to Published. None of them answered the victim's
-        //   execution identity or references. What the peers' own Job-contained workers did or did not discover of the
-        //   victim's owed cleanup in the shared catalog is not observed here and is not claimed.
-        // [Constraint] Oracle, the next test: a sixth runner started on the same shared root after the five returned
-        //   reaches Released with outcome Succeeded and its own published execution, so one peer's own-host loss left
-        //   the shared root admitting the next test's own start.
-        // [Constraint] Oracle, no contamination by the victim's recovery: the victim's own exact recovery runs last,
-        //   and every peer's and the next test's sealed rows read back byte for byte unchanged afterwards.
+        //◆ The same shared root and the same five runners, except that runner c3 alone, from inside its own
+        //◆  Slim child, terminates the one private host of its own Job whose parent is its own runner, by that exact
+        //◆  pid and creation time read again through the handle that terminates it. Nothing is selected by image name
+        //◆  alone, nothing outside that child's own Job is touched, and no peer is stimulated.
+        //◆ Oracle, the named victim from its own result: its Slim child still completed normally, drained
+        //◆  and its runner exited 0; the kill names exactly the host its own observation named, with exit code 9; its
+        //◆  rows up to the kill Passed; the first authored row after the kill fails visibly; and from that answer on it
+        //◆  never reports a passed row or a Succeeded release. Its own execution is listed on the shared root under its
+        //◆  own references and owns its own folder there. Its own overview must first be an established read of its own
+        //◆  record — a normally completed command, exit 0 (which is OpenReview's Found), and its own execution named in
+        //◆  whichever of the two shapes OpenReview offers — before the negative that it never reads Succeeded is
+        //◆  allowed to mean anything; a refused or empty read is a failure here, never a silent pass.
+        //◆ Oracle, the surviving peers, each from its own result only: four healthy runners exactly as the
+        //◆  shared healthy course requires, with their own execution and activation identities, their own Chrome
+        //◆  profiles under the shared .browser-profiles root, process identities disjoint from every peer and from the
+        //◆  victim, and their own sealed Succeeded spines carried to Published. None of them answered the victim's
+        //◆  execution identity or references. What the peers' own Job-contained workers did or did not discover of the
+        //◆  victim's owed cleanup in the shared catalog is not observed here and is not claimed.
+        //◆ Oracle, the next test: a sixth runner started on the same shared root after the five returned
+        //◆  reaches Released with outcome Succeeded and its own published execution, so one peer's own-host loss left
+        //◆  the shared root admitting the next test's own start.
+        //◆ Oracle, no contamination by the victim's recovery: the victim's own exact recovery runs last,
+        //◆  and every peer's and the next test's sealed rows read back byte for byte unchanged afterwards.
         [Fact]
         public void ConcurrentStockRunners_KeepSurvivingPeersAndTheNextTestHealthy_WhenOnePeerLosesItsOwnHost()
         {
@@ -226,11 +223,11 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(sealedRows[i].Output, Rows(campaign, healthy[i].Index, executions[i], activations[i]).Output);
         }
 
-        // [Constraint] One runner's authored script: the shared-root journey of five rows on its own page, with one
-        //   observation while its session is open and a deliberate multi-second idle that widens the real window in
-        //   which all the sessions are open. The window is not the evidence; the recorded command brackets are. The
-        //   victim variant inserts exactly one own-host kill after the third row's idle, so every runner answers the
-        //   same nine Slim results and the scripts stay comparable.
+        //◆ One runner's authored script: the shared-root journey of five rows on its own page, with one
+        //◆  observation while its session is open and a deliberate multi-second idle that widens the real window in
+        //◆  which all the sessions are open. The window is not the evidence; the recorded command brackets are. The
+        //◆  victim variant inserts exactly one own-host kill after the third row's idle, so every runner answers the
+        //◆  same nine Slim results and the scripts stay comparable.
         private static string[] Script(ConcurrentRunnerIsolationCase campaign, int index, bool victim)
         {
             string tag = Tag(index);
@@ -265,9 +262,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, slim.Answers[8]);
         }
 
-        // [Constraint] Each runner's own observation names its own private host and exactly one Chrome root (the
-        //   member of its own Job with the pinned browser image and no --type= child role). The profile is read from
-        //   that root's own raw command line.
+        //◆ Each runner's own observation names its own private host and exactly one Chrome root (the
+        //◆  member of its own Job with the pinned browser image and no --type= child role). The profile is read from
+        //◆  that root's own raw command line.
         private static void AssertOwnBrowserAndProcesses(ConcurrentRunnerIsolationCase campaign, ConcurrentRun[] runs)
         {
             var profiles = new string[runs.Length];
@@ -297,10 +294,10 @@ namespace Mega.Tests.ProductGoals
             Assert.True(wait.Launch.NormalCompletion && wait.Launch.ExitCode == 0 && waited.Contains("readiness: Published"), wait.Describe() + " report: " + waited);
         }
 
-        // [Constraint] An established overview read of this execution's own record, in either shape OpenReview offers:
-        //   the published spine under its own references, or, before one exists, the live summary labelled not final.
-        //   Both name this execution identity, so neither a refused nor an empty read can satisfy this, and both print
-        //   "<terminal>, completeness " so a later negative over the terminal covers either shape.
+        //◆ An established overview read of this execution's own record, in either shape OpenReview offers:
+        //◆  the published spine under its own references, or, before one exists, the live summary labelled not final.
+        //◆  Both name this execution identity, so neither a refused nor an empty read can satisfy this, and both print
+        //◆  "<terminal>, completeness " so a later negative over the terminal covers either shape.
         private static bool NamesItsOwnExecution(string overview, string execution, string references)
         {
             return overview.Contains("spine: execution " + execution + ", references " + references + ", terminal ")
@@ -323,7 +320,7 @@ namespace Mega.Tests.ProductGoals
             return rows;
         }
 
-        // [Constraint] The execution identity this runner's own fixture answered at its own Begin.
+        //◆ The execution identity this runner's own fixture answered at its own Begin.
         private static string Execution(ConcurrentRun run)
         {
             string answer = run.Run.Answers[1];
@@ -341,9 +338,9 @@ namespace Mega.Tests.ProductGoals
             return "c" + (index + 1).ToString(CultureInfo.InvariantCulture);
         }
 
-        // [Constraint] The profile a Chrome root was launched with, read from its raw command line: the value of
-        //   --user-data-dir, quoted when the owned launcher's standard quoting quoted it. A truncated or absent value
-        //   fails the shared-profile-root assertion rather than passing silently.
+        //◆ The profile a Chrome root was launched with, read from its raw command line: the value of
+        //◆  --user-data-dir, quoted when the owned launcher's standard quoting quoted it. A truncated or absent value
+        //◆  fails the shared-profile-root assertion rather than passing silently.
         private static string Profile(string commandLine)
         {
             int at = commandLine.IndexOf(ProfileFlag, StringComparison.Ordinal);

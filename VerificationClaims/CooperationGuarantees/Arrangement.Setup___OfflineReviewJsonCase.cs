@@ -1,4 +1,4 @@
-// ◆ Public record/inventory/publication producers and a bounded shipping offline-review process over owned storage.
+//◆ Public record/inventory/publication producers and a bounded shipping offline-review process over owned storage.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,6 +10,7 @@ using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -26,20 +27,51 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Every instance owns fresh roots, exact acquisition contexts and child Jobs. A failed assertion or
-    //   setup retains its inputs/output, while cleanup still reconciles and releases every attempted writer tenure.
-    //   The Entry is a sibling runtime asset from the same two-root verified build, never a compile dependency.
+    //◆ Every instance owns fresh roots, exact acquisition contexts and child Jobs. A failed assertion or
+    //◆  setup retains its inputs/output, while cleanup still reconciles and releases every attempted writer tenure.
+    //◆  The Entry is a sibling runtime asset from the same two-root verified build, never a compile dependency.
     internal sealed class OfflineReviewJsonCase
     {
         private readonly TimeProvider _time = TimeProvider.System;
         private readonly string _parent;
         private readonly List<Acquisition> _acquisitions = new List<Acquisition>();
+        //◆ Finite TEST corpus limits, shared by every actual producer in this fixture. Eleven live
+        //◆  bindings are not eleven uncertain store commits. The longest command's four text copies fit M64KiB.
+        private readonly ExecutionReadAdmissionLimits _historyReadLimits;
+        private readonly SourceReadAdmissionLimits _inventoryReadLimits;
+        private readonly PublicationReadAdmissionLimits _publicationReadLimits;
+        private readonly Dictionary<string, string> _profile = new Dictionary<string, string>(StringComparer.Ordinal);
+        private readonly string _profileName;
+        private readonly string _profileHash;
+        private readonly long _outputFixedBytes;
+        private readonly Action<string> _trace;
         private int _runs;
         private int _commands;
         internal const long BaseTick = 9007199254740993;
 
-        private OfflineReviewJsonCase()
+        private OfflineReviewJsonCase(Action<string> trace)
         {
+            _trace = trace;
+            //◆ One source-held launch DATA asset, declared by this whole test project. Runtime still
+            //◆  receives its existing explicit environment; it never reads/parses this test/launch profile file.
+            byte[] profile = File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "managed-review-small-v1.json"));
+            _profileHash = Hash(profile);
+            using (JsonDocument document = JsonDocument.Parse(profile))
+            {
+                _profileName = document.RootElement.GetProperty("name").GetString();
+                foreach (JsonProperty setting in document.RootElement.GetProperty("environment").EnumerateObject())
+                    _profile.Add(setting.Name, setting.Value.GetString());
+                _outputFixedBytes = document.RootElement.GetProperty("boundaries").GetProperty("fixed_output_bytes").GetInt64();
+            }
+            _historyReadLimits = new ExecutionReadAdmissionLimits(ProfileCount("MEGA_ER_MAX_SCANS"),
+                ProfileBytes("MEGA_ER_RETAINED_BYTES_PER_SCAN"), ProfileBytes("MEGA_ER_RETAINED_BYTES_TOTAL"),
+                ProfileBytes("MEGA_ER_ENCODED_REVISION_BYTES"), ProfileBytes("MEGA_ER_DECODED_REVISION_BYTES"), ProfileLifetime("MEGA_ER_SCAN_LIFETIME_MS"));
+            _inventoryReadLimits = new SourceReadAdmissionLimits(ProfileCount("MEGA_EI_MAX_READS"),
+                ProfileBytes("MEGA_EI_STATE_BYTES_PER_READ"), ProfileBytes("MEGA_EI_STATE_BYTES_TOTAL"),
+                ProfileBytes("MEGA_EI_DECODED_ROW_BYTES"), ProfileLifetime("MEGA_EI_READ_LIFETIME_MS"));
+            _publicationReadLimits = new PublicationReadAdmissionLimits(ProfileCount("MEGA_SRB_MAX_READS"),
+                ProfileBytes("MEGA_SRB_STATE_BYTES_PER_READ"), ProfileBytes("MEGA_SRB_STATE_BYTES_TOTAL"),
+                ProfileBytes("MEGA_SRB_DECODED_ROW_BYTES"), ProfileLifetime("MEGA_SRB_READ_LIFETIME_MS"));
             _parent = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
             string key = Guid.NewGuid().ToString("N").Substring(0, 10);
             Root = Path.Combine(_parent, "xjc-" + key);
@@ -49,10 +81,18 @@ namespace Mega.Tests.CooperationGuarantees
             Image = Path.Combine(bin, "Runs_RuntimeCommands.Entry", "Mega.TestExecution.Runs_RuntimeCommands.Entry.exe");
             Storage = new StorageRoot(DataRoot);
             Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Storage, _time));
-            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, _time), Writer.WriteTail);
+            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(Storage, _time, _historyReadLimits,
+                ProfileCount("MEGA_ER_COMPACT_COMMAND_CAPACITY"), ProfileCount("MEGA_ER_MAX_UNSETTLED_BINDINGS"),
+                ProfileBytes("MEGA_ER_MAX_UNSETTLED_BYTES"), ProfileBytes("MEGA_ER_READ_SCRATCH_BYTES"), ProfileBytes("MEGA_ER_WRITER_SCRATCH_BYTES"),
+                new ExecutionReadPageBudget(ProfileCount("MEGA_ER_PAGE_ITEMS"), ProfileBytes("MEGA_ER_PAGE_BYTES")),
+                new ExecutionReadWorkBudget(ProfileBytes("MEGA_ER_WORK_BYTES"), ProfileCount("MEGA_ER_WORK_REVISIONS")), ProfileCount("MEGA_ER_CATALOG_WINDOW_ITEMS")), Writer.WriteTail);
             Qualification = EvidenceBytesBox.Create(new EvidenceBytesOptions(Path.Combine(Root, "scratch"), _time));
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, _time), Record.Read, Writer.WriteTail, Qualification.Qualification);
-            Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time), Inventory.Read, Writer.WriteTail);
+            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Storage, _time, _inventoryReadLimits), Record.Read, Writer.WriteTail, Qualification.Qualification);
+            Publication = SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time,
+                _publicationReadLimits, new SourceReadPageBudget(ProfileCount("MEGA_EI_PAGE_ITEMS"), ProfileBytes("MEGA_EI_PAGE_BYTES")),
+                new SourceReadWorkBudget(ProfileBytes("MEGA_EI_WORK_BYTES")), _inventoryReadLimits.MaxStateBytesPerRead,
+                ProfileCount("MEGA_SRB_MAX_ACTIVE_PUBLICATIONS"), ProfileBytes("MEGA_SRB_PUBLICATION_RESIDENT_BYTES"),
+                ProfileBytes("MEGA_SRB_TOTAL_PUBLICATION_RESIDENT_BYTES"), ProfileCount("MEGA_SRB_MAX_TIMELINE_RUN_ROWS")), Inventory.Read, Writer.WriteTail);
         }
 
         internal string Root { get; }
@@ -68,9 +108,9 @@ namespace Mega.Tests.CooperationGuarantees
         internal FrozenPolicyResolution Policy { get; private set; }
         internal ProcessRef RecordedProcess { get; private set; }
 
-        internal static void WithCase(Action<OfflineReviewJsonCase> body)
+        internal static void WithCase(Action<OfflineReviewJsonCase> body, Action<string> trace)
         {
-            var owner = new OfflineReviewJsonCase();
+            var owner = new OfflineReviewJsonCase(trace);
             Exception failure = null;
             try { owner.Prepare(); body(owner); }
             catch (Exception primary) { failure = primary; }
@@ -143,20 +183,23 @@ namespace Mega.Tests.CooperationGuarantees
                 resolvedPolicy ? Policy : new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
                 new DeadlineCoordinates(BaseTick, "export-corpus-clock", duration), At(BaseTick), Cut()), CancellationToken.None);
             if (activated.Status != ActivateStatus.Accepted) throw new InvalidOperationException("public activation failed: " + activated.Status);
-            // [Constraint] A live review needs an actual inventory record as well as activated history. This public
-            //   zero-observation producer is already retired; absent inventory is never relabelled empty success.
+            //◆ A live review needs an actual inventory record as well as activated history. This public
+            //◆  zero-observation producer is already retired; absent inventory is never relabelled empty success.
             ProducerRef empty = Producer(acquired.Grant, "zero-lifecycle", EvidenceSourceKind.LifecycleObservations);
             ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(acquired.Grant, empty,
                 ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
             if (retired.Status != ProducerStatus.Retired) throw new InvalidOperationException("public empty producer retirement failed: " + retired.Status);
-            EvidenceAnswer inventory = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, Cut()), CancellationToken.None);
-            if (inventory.Status != EvidenceReadStatus.Found || inventory.Snapshot == null)
+            EvidenceReadPage summary = null;
+            EvidenceAnswer inventory = BoundedCooperationReads.Evidence(Inventory.Read,
+                new ReadEvidenceRequest(binding, null, EvidenceReadSelection.ForSummary(), 0,
+                    new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, Cut()), page => summary = page);
+            if (inventory.Status != EvidenceReadStatus.Ready || summary == null || summary.Summary == null)
                 throw new InvalidOperationException("public inventory setup did not establish a readable record: " + inventory.Status);
             return acquired.Grant;
         }
 
-        // [Constraint] These are explicit public producer input vectors. They establish record/read/format fidelity,
-        //   not a claim that a browser or encoder performed the supplied observations.
+        //◆ These are explicit public producer input vectors. They establish record/read/format fidelity,
+        //◆  not a claim that a browser or encoder performed the supplied observations.
         internal CommandReceipt Command(WriterGrant grant, string text, bool failed = false, bool missing = false, bool uncertain = false, bool notCollected = false)
         {
             var fields = missing ? ImmutableArray<string>.Empty : ImmutableArray.Create("", text, (string)null);
@@ -284,8 +327,8 @@ namespace Mega.Tests.CooperationGuarantees
             ProgressAnswer deferred = Inventory.Jobs.RecordWorkProgress(new ProgressRequest(grant, accepted.Job, ProgressKind.Pending,
                 PendingReason.CpuBusy, null, null, null, null, Cut()), CancellationToken.None);
             if (deferred.Status != AcceptStatus.Accepted) throw new InvalidOperationException("public pre-attempt deferral failed: " + deferred.Status);
-            // [Constraint] The corpus deliberately ends its owned work before any encoder submit; it reports that
-            //   control as irrecoverable. It never invents an attempt opening, worker identity, stop time or output.
+            //◆ The corpus deliberately ends its owned work before any encoder submit; it reports that
+            //◆  control as irrecoverable. It never invents an attempt opening, worker identity, stop time or output.
             ProgressAnswer failed = Inventory.Jobs.RecordWorkProgress(new ProgressRequest(grant, accepted.Job, ProgressKind.Irrecoverable,
                 PendingReason.None, new JobFailure("deliberate corpus pre-submit failure", 23, At(BaseTick + 7100000)),
                 null, null, null, Cut()), CancellationToken.None);
@@ -303,20 +346,35 @@ namespace Mega.Tests.CooperationGuarantees
                 throw new InvalidOperationException("public normal end did not retain terminal");
             CloseRecordingAnswer closed = Record.History.CloseCommandRecording(new CloseRecordingRequest(grant, At(BaseTick + 40000001), Cut()), CancellationToken.None);
             if (closed.Status != CloseRecordingStatus.Closed) throw new InvalidOperationException("public command closure failed: " + closed.Status);
-            EvidenceAnswer snapshot = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(grant.Binding, null, Cut()), CancellationToken.None);
-            foreach (ProducerSummary producer in snapshot.Snapshot.Producers)
+            //◆ Collect only the at-most-five actual producer references at one pin, then release the
+            //◆  read course before retiring anything. Missing/incomplete producers never become an empty ledger.
+            var producers = new List<ProducerRef>();
+            EvidenceAnswer producerRead = BoundedCooperationReads.Evidence(Inventory.Read,
+                new ReadEvidenceRequest(grant.Binding, null, EvidenceReadSelection.ForProducers(), 0,
+                    new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, Cut()), page =>
+                {
+                    if (page.Producers.IsDefault) throw new InvalidOperationException("public producer ledger is unestablished");
+                    foreach (ProducerSummary producer in page.Producers)
+                    {
+                        if (producer == null || producer.Producer == null) throw new InvalidOperationException("public producer row is missing");
+                        if (producer.Standing == ProducerStanding.Retired) continue;
+                        if (producers.Count == 5) throw new InvalidOperationException("closed corpus acquired extra producers");
+                        producers.Add(producer.Producer);
+                    }
+                });
+            if (producerRead.Status != EvidenceReadStatus.Ready) throw new InvalidOperationException("public producer traversal failed: " + producerRead.Status);
+            foreach (ProducerRef producer in producers)
             {
-                if (producer.Standing == ProducerStanding.Retired) continue;
-                ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(grant, producer.Producer, ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
+                ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(grant, producer, ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
                 if (retired.Status != ProducerStatus.Retired) throw new InvalidOperationException("public producer retirement failed: " + retired.Status);
             }
-            // [Constraint] No capture-removal owner ran in this public producer fixture. Keep the auxiliary duty;
-            //   never claim Finish/RemoveExecutionFrames established removal merely because no capture was started.
+            //◆ No capture-removal owner ran in this public producer fixture. Keep the auxiliary duty;
+            //◆  never claim Finish/RemoveExecutionFrames established removal merely because no capture was started.
             HandoffAnswer handoff = Inventory.Finalization.BindHandoff(new HandoffRequest(grant, ended.Terminal.Identity, false, Cut()), CancellationToken.None);
             if (handoff.Status != HandoffStatus.Bound) throw new InvalidOperationException("public handoff failed: " + handoff.Status);
             SealAnswer sealedSource = Inventory.Finalization.SealEvidenceSource(new SealRequest(grant, Cut()), CancellationToken.None);
             if (sealedSource.Status != SealStatus.Sealed) throw new InvalidOperationException("public seal failed: " + sealedSource.Status);
-            PublicationResult publication = Publication.Publish.PublishReview(new PublishRequest(grant, sealedSource.Manifest.ManifestDigest, Cut()), CancellationToken.None);
+            PublicationResult publication = Publication.Publish.PublishReview(new PublishRequest(grant, sealedSource.Manifest.Reference.ManifestDigest, Cut()), CancellationToken.None);
             if (publication.Status != PublicationStatus.Completed) throw new InvalidOperationException("public publication failed: " + publication.Status);
             return sealedSource.Manifest;
         }
@@ -326,7 +384,41 @@ namespace Mega.Tests.CooperationGuarantees
             using (var sha = new SHA256Managed()) return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
         }
 
+        internal long ProfileBytes(string name) { return long.Parse(_profile[name], NumberStyles.None, CultureInfo.InvariantCulture); }
+        private int ProfileCount(string name) { return checked((int)ProfileBytes(name)); }
+        private TimeSpan ProfileLifetime(string name) { return new TimeSpan(checked(ProfileBytes(name) * TimeSpan.TicksPerMillisecond)); }
+
+        //◆ Independent boundary oracle for this controlled N1024/B4096 fixture and its selected Windows
+        //◆  temp directory. Fixed bytes are versioned profile DATA; prospective caller ceilings follow the declared
+        //◆  route. The known path-copy law includes the child GetTempPath trailing separator, not guessed native bytes.
+        internal long MinimumOutputBytes(string view)
+        {
+            long directory = Root.Length + 1;
+            long path = TextCharge(directory) + TextCharge(32) + TextCharge(49) + TextCharge(directory + 50) + 32 + 3 * 8;
+            return checked(CallerOutputFloor(view) + path);
+        }
+        internal long CallerOutputFloor(string view)
+        {
+            long slices = ProfileBytes("MEGA_REVIEW_SLICE_BYTES");
+            long caller = view == "locate" ? checked(ProfileBytes("MEGA_REVIEW_LOCATE_BYTES") + 3 * slices)
+                : view == "overview" ? checked(4 * slices) : view == "rows" ? checked(3 * slices)
+                : view == "evidence" ? checked(2 * slices) : slices;
+            return checked(_outputFixedBytes + caller);
+        }
+        private static long TextCharge(long characters) { return 32 + (2 * characters + 7) / 8 * 8; }
+
         internal ReviewCommand Read(params string[] arguments)
+        {
+            return ReadWithTemporaryRoot(Root, arguments);
+        }
+
+        internal ReviewCommand ReadWithTemporaryRoot(string temporaryRoot, params string[] arguments)
+        { return ReadWithSettings(temporaryRoot, null, arguments); }
+
+        internal ReviewCommand ReadWithSettings(Dictionary<string, string> overrides, params string[] arguments)
+        { return ReadWithSettings(Root, overrides, arguments); }
+
+        private ReviewCommand ReadWithSettings(string temporaryRoot, Dictionary<string, string> overrides, params string[] arguments)
         {
             string stem = Path.Combine(Root, "read-" + (++_runs).ToString("D3", CultureInfo.InvariantCulture));
             var command = new StringBuilder(Quote(Image)).Append(" --mega-review");
@@ -334,16 +426,28 @@ namespace Mega.Tests.CooperationGuarantees
             var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             {
                 { "SystemRoot", Environment.GetEnvironmentVariable("SystemRoot") },
-                { "TEMP", Root }, { "TMP", Root },
+                { "TEMP", temporaryRoot }, { "TMP", temporaryRoot },
                 { "MEGA_DATA_ROOT", DataRoot }, { "MEGA_PUBLICATION_ROOT", PublicationRoot },
-                { "MEGA_OPERATOR_READ_TIMEOUT_MS", "10000" },
-                { "MEGA_REPORT_WRITE_TIMEOUT_MS", "10000" },
-                { "MEGA_RETIRE_ATTEMPT_TIMEOUT_MS", "5000" },
             };
+            foreach (KeyValuePair<string, string> setting in _profile) environment.Add(setting.Key, setting.Value);
+            var changes = new StringBuilder();
+            if (overrides != null) foreach (KeyValuePair<string, string> setting in overrides)
+            {
+                if (setting.Value == null) environment.Remove(setting.Key); else environment[setting.Key] = setting.Value;
+                changes.Append(setting.Key).Append('=').Append(setting.Value ?? "<absent>").Append(';');
+            }
+            string profileDescription = _profileName + " sha256=" + _profileHash +
+                (overrides == null ? " (unchanged)" : " overrides=" + changes);
+            //◆ Standard per-test output, not global console capture. Record the actual selected environment
+            //◆  and explicit overrides before launch; this exact DATA profile/hash is common to the whole course.
+            var keys = new List<string>(environment.Keys); keys.Sort(StringComparer.Ordinal);
+            var resolved = new StringBuilder(profileDescription);
+            foreach (string key in keys) resolved.Append('\n').Append(key).Append('=').Append(environment[key]);
+            _trace(resolved.ToString());
             JobLaunchResult launch = JobLaunch.RunWithEnvironment(command.ToString(), Root, environment,
                 stem + ".stdout.txt", stem + ".stderr.txt", 30000);
             return new ReviewCommand(launch, File.ReadAllText(stem + ".stdout.txt"), File.ReadAllText(stem + ".stderr.txt"),
-                File.ReadAllBytes(stem + ".stdout.txt"));
+                File.ReadAllBytes(stem + ".stdout.txt"), profileDescription);
         }
 
         private void ReleaseWriters()
@@ -411,12 +515,13 @@ namespace Mega.Tests.CooperationGuarantees
 
     internal sealed class ReviewCommand
     {
-        internal ReviewCommand(JobLaunchResult launch, string output, string error, byte[] rawOutput)
-        { Launch = launch; Output = output; Error = error; RawOutput = rawOutput; }
+        internal ReviewCommand(JobLaunchResult launch, string output, string error, byte[] rawOutput, string profile)
+        { Launch = launch; Output = output; Error = error; RawOutput = rawOutput; Profile = profile; }
         internal JobLaunchResult Launch { get; }
         internal string Output { get; }
         internal string Error { get; }
         internal byte[] RawOutput { get; }
-        internal string Describe() { return Launch.Describe() + Environment.NewLine + Output + Environment.NewLine + Error; }
+        internal string Profile { get; }
+        internal string Describe() { return Launch.Describe() + Environment.NewLine + Profile + Environment.NewLine + Output + Environment.NewLine + Error; }
     }
 }

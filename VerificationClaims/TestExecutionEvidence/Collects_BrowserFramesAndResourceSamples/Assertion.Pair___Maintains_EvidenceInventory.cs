@@ -1,5 +1,5 @@
-// ◆ Pair: actual capture submits frames, windows, stills and ticking resource samples to the actual inventory/store;
-//   media cases use real JPEG qualification, and all cases assert their durable evidence and producer retirement.
+//◆ Pair: actual capture submits frames, windows, stills and ticking resource samples to the actual inventory/store;
+//◆  media cases use real JPEG qualification, and all cases assert their durable evidence and producer retirement.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -16,15 +16,12 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    // [Constraint] what capture sends is judged by the inventory's own rules and read back from its own record; no
-    //   stand-in answers on this edge. Media arrangements disclose their neighbours on CaptureInventoryPair; the
-    //   resource-series arrangement uses ResourceSeriesInventoryPair's real host/owned readers and one clock fault.
-    //   The real browser-stream, execution-record and authority joins remain separate proofs.
+    //◆ what capture sends is judged by the inventory's own rules and read back from its own record; no
+    //◆  stand-in answers on this edge. Media arrangements disclose their neighbours on CaptureInventoryPair; the
+    //◆  resource-series arrangement uses ResourceSeriesInventoryPair's real host/owned readers and one clock fault.
+    //◆  The real browser-stream, execution-record and authority joins remain separate proofs.
     public sealed class Maintains_EvidenceInventoryPairTest
     {
-        // [Constraint] the real sampler, submission and inventory cooperate after an induced first-start clock
-        //   failure. Actual host samples, including the first unavailable CPU interval, survive inventory read-back;
-        //   retirement retains the one late-start gap and joins the source under its original execution cut.
         [Fact]
         public void RetireCapture_PreservesActualTickingSamplesAndOneLateStartGap_WhenTheSeriesStartsOnItsRetry()
         {
@@ -37,7 +34,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.True(pair.AwaitRecordedSamples(2), "two actual sampler ticks did not reach the inventory within the original execution cut");
 
                 Assert.Equal(RetireCaptureStatus.Retired, pair.Retire().Status);
-                EvidenceSnapshot record = pair.ReadFresh();
+                InventoryRecordRead record = pair.ReadFresh();
                 var stored = pair.ReadFreshSeries(record.Series);
                 var produced = pair.ProducedSamples;
                 Assert.True(produced.Length >= 2);
@@ -101,8 +98,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        // [Constraint] frames sampled at 1, 3, 5 and 8 s, the line started at 12 s (protected from 2 s), then frames
-        //   at 13 and 15 s.
         private static void OpenLine(CaptureInventoryPair pair, CommandReference command, bool verification)
         {
             CaptureAnswer startup = pair.Start();
@@ -114,10 +109,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             pair.Offer(15);
         }
 
-        // [Constraint] a failed line's window reaches the inventory as one accepted job under the command's trigger,
-        //   pinning exactly the frames sampled in the window, each an accepted item with a VideoInput use of that
-        //   window; retirement under the established terminal then leaves both producers retired by the live grant in
-        //   the inventory's record and the temporary frames removed.
         [Fact]
         public void RetireCapture_LeavesTheAcceptedWindowJobAndBothRetiredProducers_UnderAnEstablishedTerminal()
         {
@@ -132,7 +123,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(BoundaryStatus.WindowDelivered, ended.Status);
                 Assert.Equal(RetireCaptureStatus.Retired, retired.Status);
                 Assert.Equal(1, retired.WindowsTransferred);
-                EvidenceSnapshot record = pair.Read();
+                InventoryRecordRead record = pair.Read();
                 JobSummary job = Assert.Single(record.Jobs);
                 Assert.Equal(ended.Job.JobId, job.Job.JobId);
                 Assert.Equal(TriggerId("Command", "cmd-a"), job.Job.TriggerId);
@@ -140,7 +131,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 JobWindow window = Assert.Single(job.Windows);
                 Assert.Equal(new[] { At(3).SourceTick, At(5).SourceTick, At(8).SourceTick, At(13).SourceTick }, window.Frames.Select(f => f.Occurrence.Captured.SourceTick).ToArray());
                 Assert.Equal(4, record.Items.Length);
-                Assert.All(record.Items, i => Assert.Contains(i.Uses, u => u.Role == ItemRole.VideoInput && u.WindowId == window.WindowId));
+                Assert.All(record.Items, i => Assert.Contains(record.UsesOf(i), u => u.Role == ItemRole.VideoInput && u.WindowId == window.WindowId));
                 Assert.Equal(2, record.Producers.Length);
                 Assert.All(record.Producers, p => Assert.Equal(ProducerStanding.Retired, p.Standing));
                 Assert.All(record.Producers, p => Assert.Equal(GrantPurpose.Live, p.RetiredBy));
@@ -148,9 +139,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] with no established terminal, capture's physical retirement still retires both producers in the
-        //   inventory's record by the live grant, while the open line leaves no job, item or gap there: nothing
-        //   terminal-derived and no success is recorded, and the protection ends Unresolved on capture's side.
         [Fact]
         public void RetireCapture_RetiresBothProducersWithNoJobItemOrGap_WhenNoTerminalIsEstablished()
         {
@@ -162,7 +150,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 Assert.Equal(RetireCaptureStatus.Retired, retired.Status);
                 Assert.Equal(1, retired.WindowsUnresolved);
-                EvidenceSnapshot record = pair.Read();
+                InventoryRecordRead record = pair.Read();
                 Assert.Empty(record.Jobs);
                 Assert.Empty(record.Items);
                 Assert.Empty(record.Gaps);
@@ -173,9 +161,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] a succeeded verification line's still reaches the inventory as one accepted item of the
-        //   BrowserFrames producer with an AdmittedStill use of its command, the per-run obligation's requirement as
-        //   the inventory assigns it, no window and no job.
         [Fact]
         public void RecordCommandBoundary_LeavesTheAcceptedStill_WhenAVerificationLineSucceeds()
         {
@@ -186,11 +171,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
                 Assert.Equal(BoundaryStatus.Released, pair.Boundary(verified, BoundaryPhase.EndSucceeded, null, 13.5, true).Status);
 
-                EvidenceSnapshot record = pair.Read();
+                InventoryRecordRead record = pair.Read();
                 ItemSummary still = Assert.Single(record.Items);
                 Assert.Equal(EvidenceSourceKind.BrowserFrames, still.Producer.Source);
                 Assert.Equal(At(13).SourceTick, still.Occurrence.Captured.SourceTick);
-                ItemUse use = Assert.Single(still.Uses);
+                ItemUse use = Assert.Single(record.UsesOf(still));
                 Assert.Equal(ItemRole.AdmittedStill, use.Role);
                 Assert.Equal("cmd-s", use.Command.AdmissionId);
                 Assert.Equal(EvidenceRequirement.Optional, use.Requirement);
@@ -199,10 +184,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             });
         }
 
-        // [Constraint] the inventory's own bound refuses a second job (MaxVideoJobs 1): capture abandons that window
-        //   and records its CandidateRefused footage gap, which the inventory accepts under the BrowserFrames producer
-        //   with capture's stable use-gap id and the FailureVideo obligation; the first window's job stands, and its
-        //   JobWindow.Missing gaps, committed with that job, are the record's only other gaps.
         [Fact]
         public void RecordCommandBoundary_RecordsCandidateRefusedInTheInventory_WhenItRefusesTheWindowJob()
         {
@@ -215,7 +196,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 Assert.Equal(BoundaryStatus.WindowDelivered, pair.Boundary(first, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 13.5, false).Status);
                 Assert.Equal(BoundaryStatus.WindowAbandoned, pair.Boundary(second, BoundaryPhase.EndFailed, TriggerClass.BlockingFailure, 14, false).Status);
 
-                EvidenceSnapshot record = pair.Read();
+                InventoryRecordRead record = pair.Read();
                 JobSummary accepted = Assert.Single(record.Jobs);
                 string expected = ValueDigest.Of(ImmutableArray.Create(ExecutionId.ToLowerInvariant(), "capture-use", "FailureVideo", "cmd-b", "BlockingFailure"));
                 JobWindow acceptedWindow = Assert.Single(accepted.Windows);

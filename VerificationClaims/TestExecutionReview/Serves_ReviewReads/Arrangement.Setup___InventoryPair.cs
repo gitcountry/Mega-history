@@ -1,5 +1,5 @@
-// ◆ Owns one real EvidenceInventoryBox on a test-owned storage root, drives it through its public offers to a bound
-//   handoff (with or without accepted video work), and composes the review reads box over its real read.
+//◆ Owns one real EvidenceInventoryBox on a test-owned storage root, drives it through its public offers to a bound
+//◆  handoff (with or without accepted video work), and composes the review reads box over its real read.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -14,9 +14,9 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
-    // [Constraint] the Pair's real participants are this box and the inventory box; every other neighbour is a
-    //   consumer-local substitute (PairNeighbours). Setup validates its own preconditions (an answer that is not the
-    //   expected one throws); the assertions keep the oracle. Dispose removes the owned root or reports it left.
+    //◆ the Pair's real participants are this box and the inventory box; every other neighbour is a
+    //◆  consumer-local substitute (PairNeighbours). Setup validates its own preconditions (an answer that is not the
+    //◆  expected one throws); the assertions keep the oracle. Dispose removes the owned root or reports it left.
     internal sealed class InventoryPairSetup : IDisposable
     {
         internal const string ExecutionId = "exec-pair";
@@ -32,7 +32,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             Grant = new WriterGrant(Binding, "live-holder", 3, "fence-3", GrantPurpose.Live);
             Tail = new AdmittingWriteTail(Grant);
             History = new PairHistory(Binding, new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-pair", Terms(), InvalidSettingsReason.None));
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock), History, Tail, Qualification);
+            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock, ReadLimits), History, Tail, Qualification);
         }
 
         internal string RootPath { get; }
@@ -40,6 +40,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal ExecutionBinding Binding { get; }
         internal WriterGrant Grant { get; }
         internal SteppingClock Clock { get; } = new SteppingClock();
+        //◆ finite fixture admission, not a shipping profile.
+        internal SourceReadAdmissionLimits ReadLimits { get; } = new SourceReadAdmissionLimits(4,
+            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
         internal AdmittingWriteTail Tail { get; }
         internal PairHistory History { get; }
         internal SwitchedQualification Qualification { get; } = new SwitchedQualification();
@@ -51,6 +54,44 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
 
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
+
+        internal JobSummary ReadJob(JobRef job)
+        {
+            MonotonicCut cut = Cut();
+            EvidenceAnswer summary = Read(EvidenceReadSelection.ForSummary(), null, cut);
+            if (summary.Page.Summary == null) throw new InvalidOperationException("inventory summary missing");
+            var expected = new InventoryReadExpectation(summary.Page.Pin, 0);
+            EvidenceAnswer selected = Read(EvidenceReadSelection.ForJob(job), expected, cut);
+            if (selected.Page.Jobs.IsDefault || selected.Page.Jobs.Length != 1 ||
+                selected.Page.Jobs[0] == null || selected.Page.Jobs[0].Job.JobId != job.JobId)
+                throw new InvalidOperationException("accepted job not read");
+            return selected.Page.Jobs[0];
+        }
+
+        private EvidenceAnswer Read(EvidenceReadSelection selection, InventoryReadExpectation expected, MonotonicCut cut)
+        {
+            EvidenceReadCursor cursor = null;
+            long pass = -1, offset = -1;
+            try
+            {
+                while (!cut.Lapsed(Clock.GetElapsedTime(cut.EntryTimestamp)))
+                {
+                    EvidenceAnswer answer = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(Binding, expected, selection, 0,
+                        new SourceReadPageBudget(1, 1048576), new SourceReadWorkBudget(8388608), cursor, cut), CancellationToken.None);
+                    if (answer != null && answer.Progress != null && answer.Progress.Continuation != null)
+                        cursor = answer.Progress.Continuation;
+                    if (answer != null && answer.Page != null && answer.Page.Continuation != null)
+                        cursor = answer.Page.Continuation;
+                    if (answer != null && answer.Status == EvidenceReadStatus.Ready) return answer;
+                    if (answer == null || answer.Status != EvidenceReadStatus.Scanning || answer.Progress == null || cursor == null ||
+                        answer.Progress.CompletedPasses < pass || answer.Progress.CompletedPasses == pass && answer.Progress.NextInputOffset <= offset)
+                        throw new InvalidOperationException("inventory selection failed or did not advance");
+                    pass = answer.Progress.CompletedPasses; offset = answer.Progress.NextInputOffset;
+                }
+                throw new InvalidOperationException("inventory selection outlasted its cut");
+            }
+            finally { if (cursor != null) Inventory.Read.ReleaseEvidenceRead(cursor); }
+        }
 
         internal static ObservationTime Time(long tick)
         {
@@ -74,8 +115,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             get { string log = Path.Combine(RootPath, ExecutionId, "inventory", "log"); return File.Exists(log) ? new FileInfo(log).Length : -1; }
         }
 
-        // [Constraint] a producer that registered and retired with nothing accepted, then the handoff bound for the
-        //   terminal: no job, the seal and the publication owed.
+        //◆ a producer that registered and retired with nothing accepted, then the handoff bound for the
+        //◆  terminal: no job, the seal and the publication owed.
         internal void BindWithoutJobs()
         {
             Register();
@@ -83,8 +124,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             Bind();
         }
 
-        // [Constraint] one accepted frame, one accepted video job over it (Pending), the producer retired and the
-        //   handoff bound: the job, the seal and the publication owed. Qualification is allowed only for the frame.
+        //◆ one accepted frame, one accepted video job over it (Pending), the producer retired and the
+        //◆  handoff bound: the job, the seal and the publication owed. Qualification is allowed only for the frame.
         internal JobRef BindWithPendingVideo()
         {
             Register();

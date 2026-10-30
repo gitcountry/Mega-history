@@ -1,6 +1,7 @@
-// ◆ Cases for ExecutionLifecycle's startup: S1 to S4, the startup fence, the predecessor gate, retries under held
-//   inputs, clock absence and abandonment, over scripted collaborators.
+//◆ Cases for ExecutionLifecycle's startup: S1 to S4, the startup fence, the predecessor gate, retries under held
+//◆  inputs, clock absence and abandonment, over scripted collaborators.
 using System;
+using System.Collections.Immutable;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -19,11 +20,144 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] Unit scope: the real ExecutionLifecycle, RunStanding and both wake Lifetimes over the WakeClock;
-    //   every collaborator is a contract-valid scripted substitute, so no case proves the record, browser, capture
-    //   or authority behind it. Interleavings are rendezvous holds on one substitute call, never sleeps.
+    //◆ Unit scope: the real ExecutionLifecycle, RunStanding and both wake Lifetimes over the WakeClock; every
+    //◆  collaborator is a contract-valid scripted substitute, so no case proves the record, browser, capture or
+    //◆  authority behind it. Interleavings are rendezvous holds on one substitute call, never sleeps.
     public sealed class ExecutionLifecycleStartupUnitTest
     {
+        [Fact]
+        public void Activate_AssociatesOnlyTheReceivedActualSelf_NeutrallyBeforeCaptureWithoutCleanupOwnership()
+        {
+            using (var rig = new LifecycleRig())
+            {
+                var self = new ProcessRef(777, new DateTimeOffset(2026, 10, 28, 1, 2, 3, TimeSpan.FromHours(-4)),
+                    new OwnedScope(rig.Binding.ExecutionId, OwnedScopeKind.Execution));
+                var unrelated = new ProcessRef(999, self.StartTime, self.Scope);
+                rig.Processes.OnReadMembers = scope => new OwnedMembers(self, ImmutableArray.Create(unrelated));
+
+                RunActivationAnswer activated = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                LifecycleFact association = Assert.Single(Array.FindAll(rig.Record.Facts,
+                    fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved));
+                Assert.Equal(LifecycleFactKind.BoundaryObservation, association.Kind);
+                Assert.Equal(BoundaryKind.RuntimeHost, association.Boundary);
+                Assert.Equal(self.Pid, association.Participant.Pid);
+                Assert.Equal(self.StartTime, association.Participant.StartTime);
+                Assert.Equal("RuntimeHost", association.Participant.Role);
+                Assert.Null(association.ParticipantId);
+                Assert.Null(association.Command);
+                Assert.Null(association.Session);
+                Assert.Null(association.OwnClosureBegan);
+                Assert.Equal(OwnClosureScope.None, association.ClosureScope);
+                Assert.Equal(ObservedEffect.None, association.Effect);
+                Assert.Equal(TerminalDeliveryStanding.None, association.Delivery);
+                Assert.False(association.Source.SourceKnown);
+                Assert.Equal(Disposition.Unavailable, association.Source.UtcDisposition);
+                Assert.Same(rig.Host.Readings[1].Observed, association.Observed);
+                Assert.Equal(rig.Binding.ExecutionId, Assert.Single(rig.Processes.Reads).ScopeId);
+                Assert.DoesNotContain(rig.Record.Facts, fact => fact.Kind == LifecycleFactKind.Participant);
+                AssertOrder(rig.Journal.Calls(), "Activate", "ReadMembers", "RecordLifecycle:" + association.Identity, "StartCapture");
+                EndAnswer end = rig.End();
+                Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(end.Terminal.Identity).Status);
+                Assert.Single(Array.FindAll(rig.Record.Facts, fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved));
+            }
+        }
+
+        [Fact]
+        public void Activate_OptionalAssociationFailuresDoNotBlockStartupOrRelease_AndUnconfirmedFactsStayFrozen()
+        {
+            foreach (string variant in new[] { "missing-self", "read-throws", "clock-unread", "clock-throws", "write-unavailable", "write-throws" })
+            using (var rig = new LifecycleRig())
+            {
+                var self = new ProcessRef(778, new DateTimeOffset(2026, 10, 28, 1, 2, 3, TimeSpan.Zero),
+                    new OwnedScope(rig.Binding.ExecutionId, OwnedScopeKind.Execution));
+                if (variant != "missing-self") rig.Processes.Self = self;
+                if (variant == "read-throws") rig.Processes.OnReadMembers = scope => { throw new InvalidOperationException("Self unread"); };
+                if (variant == "clock-unread")
+                {
+                    int readings = 0;
+                    rig.Host.AfterRead = () => { if (++readings == 1) rig.Host.FailReadings(1); };
+                }
+                if (variant == "clock-throws")
+                {
+                    int readings = 0;
+                    rig.Host.AfterRead = () => { if (++readings == 2) throw new InvalidOperationException("optional finding unread"); };
+                }
+                bool injected = false;
+                rig.Record.BeforeLifecycle = request =>
+                {
+                    if (request.Fact.Observation != BoundaryObservationKind.ProcessIdentityObserved || injected) return;
+                    injected = true;
+                    if (variant == "write-unavailable") rig.Record.Fail(request.Fact.Identity, LifecycleStatus.Unavailable);
+                    if (variant == "write-throws") rig.Record.ThrowOnce(request.Fact.Identity);
+                };
+
+                RunActivationAnswer activated = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                Assert.Equal(RunActivationStatus.Activated, activated.Status);
+                Assert.Single(rig.Capture.StartRequests);
+                if (variant == "clock-unread" || variant == "clock-throws")
+                {
+                    LifecycleFact known = Assert.Single(Array.FindAll(rig.Record.Facts,
+                        fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved));
+                    Assert.Equal(self.Pid, known.Participant.Pid);
+                    Assert.False(known.Observed.SourceKnown);
+                    Assert.Equal("", known.Observed.ClockDomain);
+                    Assert.Equal(Disposition.Unavailable, known.Observed.UtcDisposition);
+                    Assert.Equal(0, known.Observed.ReceiptTick);
+                }
+                else Assert.DoesNotContain(rig.Record.Facts, fact => fact.Observation == BoundaryObservationKind.ProcessIdentityObserved);
+                rig.Processes.Self = new ProcessRef(779, self.StartTime.AddTicks(1), self.Scope);
+                EndAnswer end = rig.End();
+                Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(end.Terminal.Identity).Status);
+                if (variant == "write-unavailable" || variant == "write-throws")
+                {
+                    LifecycleRequest[] attempts = Array.FindAll(rig.Record.LifecycleRequests,
+                        request => request.Fact.Observation == BoundaryObservationKind.ProcessIdentityObserved);
+                    Assert.Equal(2, attempts.Length);
+                    Assert.Same(attempts[0].Fact, attempts[1].Fact);
+                    Assert.Equal(self.Pid, attempts[1].Fact.Participant.Pid);
+                    Assert.Equal(self.StartTime, attempts[1].Fact.Participant.StartTime);
+                    Assert.Single(rig.Processes.Reads);
+                }
+            }
+        }
+
+        [Fact]
+        public void Activate_StaleAuthorityFromAssociationPreservesTheExistingFence_WhileUnavailableAddsNoBlocker()
+        {
+            foreach (LifecycleStatus status in new[] { LifecycleStatus.StaleAuthority, LifecycleStatus.Unavailable })
+            using (var rig = new LifecycleRig())
+            {
+                rig.Processes.Self = new ProcessRef(780, new DateTimeOffset(2026, 10, 28, 1, 2, 3, TimeSpan.Zero),
+                    new OwnedScope(rig.Binding.ExecutionId, OwnedScopeKind.Execution));
+                bool injected = false;
+                rig.Record.BeforeLifecycle = request =>
+                {
+                    if (request.Fact.Observation != BoundaryObservationKind.ProcessIdentityObserved || injected) return;
+                    injected = true;
+                    rig.Record.Fail(request.Fact.Identity, status);
+                };
+
+                RunActivationAnswer answer = rig.Run.Activate(rig.Activation(), rig.Stop, CancellationToken.None);
+
+                Assert.True(injected);
+                if (status == LifecycleStatus.StaleAuthority)
+                {
+                    Assert.NotEqual(RunActivationStatus.Activated, answer.Status);
+                    Assert.Empty(rig.Capture.StartRequests);
+                    Assert.Equal(ReleaseStatus.Refused, rig.AwaitRelease("terminal-1").Status);
+                }
+                else
+                {
+                    Assert.Equal(RunActivationStatus.Activated, answer.Status);
+                    EndAnswer end = rig.End();
+                    Assert.Equal(ReleaseStatus.Released, rig.AwaitRelease(end.Terminal.Identity).Status);
+                }
+            }
+        }
+
         [Fact]
         public void Activate_CompletesS1ToS4InOrder_WithOneStampedCutAndTheExactHeldInputs()
         {
@@ -67,9 +201,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] RunActivationAnswer.Policy is null before an actual frozen resolution is held (an unsettled
-        //   predecessor, no S2 reading) and the held Kind once it is, a resolver's genuinely returned Unavailable
-        //   included, on every later answer of that startup (an Uncertain S3 too).
         [Fact]
         public void Activate_PolicyIsNullBeforeAResolutionIsHeld_AndTheExactHeldKindAfter_AReturnedUnavailableIncluded()
         {
@@ -101,9 +232,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] A retry after an unknown activation reply resends a new envelope of the same held meaning
-        //   under the retry's own cut: one acquisition, one policy resolution, one arrival reading for S2 and one
-        //   armed timer whose due never changed; the startup completes as Existing.
         [Fact]
         public void Activate_RetryAfterAnUncertainReply_ResendsTheHeldMeaningUnderTheRetryCut_WithoutReResolvingOrRestamping()
         {
@@ -140,8 +268,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Startup fence: an Activate that finds the slot held performs nothing and answers Uncertain;
-        //   the holder completes, and only then can a retry answer Existing.
         [Fact]
         public void Activate_WhileAnotherAttemptHoldsTheSlot_PerformsNothing_AndAnswersUncertain()
         {
@@ -168,9 +294,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] An unreleased predecessor is read before anything is acquired, by BindInvocation of its id
-        //   when no binding was learned, with its reported terminal, acknowledgement and host unchanged; only Settled
-        //   passes, and a completed startup's retry never reads the gate again.
         [Fact]
         public void Activate_WithAnUnsettledPredecessor_AnswersPredecessorUnsettled_BeforeAcquiring_AndSettledPasses()
         {
@@ -200,8 +323,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] A retry whose external references differ from the held inputs is a conflicting reuse:
-        //   Refused(Conflict), and nothing is sent again.
         [Fact]
         public void Activate_RetryWithOtherExternalReferences_IsRefusedAsAConflict()
         {
@@ -218,10 +339,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] A startup step returning after the deadline course began answers Failed and never makes the
-        //   run admitting: no inputs, no Activate, no capture. D1 to D3 ran from the timer while the slot was held,
-        //   the holder scheduled D4, and D4's read-back of no activation abandons with nothing durable: Released
-        //   after the release step, End Refused, and the closed host serves no further Activate.
         [Fact]
         public void Activate_StepReturningAfterTheDeadlineCourseBegan_AnswersFailed_AndD4AbandonsWithNothingDurable()
         {
@@ -260,9 +377,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Refused(Invalid) freezes nothing: Abandon(NothingDurable) retires the timer before Release, the
-        //   host closes and AwaitRelease answers Released. Twin: Refused(Conflict) may hide a durable activation of
-        //   another tenure: Abandon(OtherTenure) still releases, but AwaitRelease and End answer Refused.
         [Fact]
         public void Activate_RefusedInvalid_AbandonsNothingDurable_RetiringTheTimerBeforeRelease_AndConflictKeepsTheGateClosed()
         {
@@ -294,9 +408,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] A stale grant at StartCapture is authority, not evidence: Abandon(Fenced) with no record
-        //   write, the later writer kicked, Failed with the binding, and AwaitRelease Refused. Twin: a Degraded
-        //   capture still completes startup.
         [Fact]
         public void Activate_StaleGrantAtCapture_AbandonsFenced_KicksAndAnswersFailed_WhileDegradedCaptureCompletes()
         {
@@ -319,10 +430,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] A deadline timer that cannot be armed leaves no held grant without a running deadline: nothing
-        //   was resolved or sent, so the startup abandons with nothing durable, retires the deadline before Release,
-        //   answers Refused and closes the host; AwaitRelease is Released and host retirement completes with no caller
-        //   retry. Twin: an armable deadline completes the startup (the first case).
         [Fact]
         public void Activate_WhenTheDeadlineCannotBeArmed_AbandonsWithNothingDurable_AndReleasesTheGrantWithoutARetry()
         {
@@ -349,8 +456,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Clock absence at S2 performs nothing new: Unavailable before ResolvePolicy, and the retry's
-        //   reading continues from the held grant and cut.
         [Fact]
         public void Activate_WithoutAClockReadingAtS2_AnswersUnavailableBeforeResolvingPolicy_AndTheRetryCompletes()
         {
@@ -370,11 +475,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] The fixture's gate case (Root's binding-before-acquisition ruling): an answer the predecessor
-        //   read gives before anything is acquired names no binding and no Policy, so a gate holding the unsettled
-        //   predecessor is never replaced by an execution that was never acquired: PredecessorUnsettled, the read's
-        //   Expired and Cancelled, and an unreleased predecessor with no identity (Refused(Invalid)). Neighbour: once
-        //   the read answers Settled, the host acquires once and answers Activated with the exact binding.
         [Fact]
         public void Activate_PredecessorReadAnswers_NameNoBindingBeforeAnyAcquisition_AndTheSettledNeighbourActivates()
         {
@@ -412,12 +512,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] The acquisition-attempt fact is published before Acquire is crossed: a no-slot Activate of the
-        //   same invocation while the predecessor read runs answers Uncertain with no binding (nothing can have been
-        //   acquired yet), and while Acquire is in flight Uncertain naming the binding (its effect may already have
-        //   happened) with no Policy yet. A conflicting invocation answers with no binding at either point, and is
-        //   Refused(Conflict) once this invocation's acquisition began; its runner-loss report is then Ignored and the
-        //   holder still completes Activated.
         [Fact]
         public void Activate_NoSlotReply_NamesTheBindingOnlyOnceAcquireMayHaveBegun_NeverForAConflictingInvocation()
         {
@@ -458,11 +552,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Reply fields come from one matching-invocation view: while S3 is held after a Resolved policy
-        //   was frozen, a no-slot Activate of the same invocation answers Uncertain with the binding and that Policy,
-        //   and a conflicting invocation Refused(Conflict) with neither; after completion the same invocation's retry
-        //   is Existing with both, and a conflicting invocation that takes the free slot is still Refused(Conflict)
-        //   with neither and acquires nothing.
         [Fact]
         public void Activate_ConflictingInvocation_NeverReceivesThisHostsBindingOrPolicy_WhileTheMatchingOneKeepsBoth()
         {
@@ -497,11 +586,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Once Acquire was crossed, its unknown or refused answers keep the binding with no Policy (the
-        //   acquisition may have taken effect; a Busy writer may hold this execution): Expired, Cancelled, Unavailable,
-        //   and Busy as Refused. The earlier acquisition is not undone by a later answer of the same invocation:
-        //   retries whose predecessor read answers Expired, then Unavailable (PredecessorUnsettled), still name it and
-        //   acquire nothing. An Uncertain S3 keeps the binding and the held Policy.
         [Fact]
         public void Activate_AnswersAfterAcquireWasCrossed_KeepTheBinding_AnUnknownAcquireAndALaterPredecessorReadIncluded()
         {
@@ -542,12 +626,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] D-RP-2: a request that overrides nothing, in the shape the fixture sends (Duration zero, soft
-        //   maximum 0, both not overridden), gets REQ-021's 20-minute default and REQ-020's default 4: the stamped
-        //   and armed deadline, the capture's execution cut and the frozen settings all carry them, and a retry of the
-        //   same shape agrees with the held inputs (Existing, not Conflict). A false flag's placeholder never wins and
-        //   is never range-checked: non-default placeholders in range (30 s, 2) and out of range (5 s, 9) still
-        //   activate with 20 minutes and 4.
+        //◇ Duration zero and soft maximum 0, both not overridden, is the shape the fixture sends; the placeholders in
+        //◇  range (30 s, 2) and out of range (5 s, 9) show that a false flag's value never wins and is never
+        //◇  range-checked.
         [Fact]
         public void Activate_WithoutOverrides_AppliesTheTwentyMinuteAndSoftMaximumFourDefaults_IgnoringTheCarriedValues()
         {
@@ -587,8 +668,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Overrides at both ends of their ranges are taken exactly and recorded as overridden: 20
-        //   seconds with soft maximum 0, and 20 minutes with soft maximum 4.
+        //◇ The inclusive ends of both override ranges: 20 seconds with soft maximum 0, and 20 minutes with soft maximum
+        //◇  4.
         [Fact]
         public void Activate_WithOverridesAtTheirRangeBounds_TakesThemExactly()
         {
@@ -614,9 +695,6 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] An override outside its range is a visible refusal, never clamped: Refused(Invalid) with no
-        //   binding or Policy, before the predecessor read, Acquire or any timer; the refusal is the request's alone,
-        //   so the same host then activates a valid request.
         [Fact]
         public void Activate_WithAnOverrideOutOfRange_IsRefusedInvalid_BeforeAnythingIsAcquired()
         {
@@ -649,21 +727,18 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] an Activate of the rig's invocation with exactly these override flags and values.
         private static RunActivationRequest Overrides(LifecycleRig rig, bool durationOverridden, TimeSpan duration, bool softOverridden, int soft, RunnerPredecessor predecessor = null)
         {
             return new RunActivationRequest(LifecycleRig.Invocation, new ExternalReferences("run-1", "test-1", "attempt-1"), durationOverridden, duration, softOverridden, soft, LifecycleRig.Runner(),
                 predecessor ?? new RunnerPredecessor(PredecessorStanding.None, null, null, null, false, null), rig.Cut());
         }
 
-        // [Constraint] an unreleased predecessor named by its own binding, as the fixture's gate holds it.
         private static RunnerPredecessor NamedPredecessor()
         {
             var earlier = new ExecutionBinding(ScriptedRecord.Root, "exec-invocation-0", "act-invocation-0");
             return new RunnerPredecessor(PredecessorStanding.Unreleased, "invocation-0", earlier, "terminal-0", true, null);
         }
 
-        // [Constraint] an Activate for another invocation than the rig's, on the same host.
         private static RunActivationRequest OtherInvocation(LifecycleRig rig)
         {
             return new RunActivationRequest("invocation-2", new ExternalReferences("run-1", "test-2", "attempt-1"), false, LifecycleRig.Duration, false, 4, LifecycleRig.Runner(),

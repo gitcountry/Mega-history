@@ -1,4 +1,4 @@
-// ◆ Exclusively opened lock file; released by handle close or process exit.
+//◆ Exclusively opened lock file; released by handle close or process exit.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,18 +9,18 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    // [Constraint] One scope is one lock file, "encoder-<lower-case hex SHA-256 of the scope's UTF-8>.lock", in the
-    //   configured directory, which must be fully qualified (a drive-relative or rooted-only path is Unavailable). Any
-    //   nonempty settings text is a scope; equal text is the same file in every process. The file is opened for read
-    //   with no sharing and is never inheritable, so Windows ends the hold when this handle closes or this process
-    //   exits, and no child keeps it alive. The file itself is never deleted.
-    // [Constraint] Native admission: the cut and token are checked before creating the directory and before the open;
-    //   once either has ended nothing further is submitted. The final answer reads elapsed time once, after the open:
-    //   only when that reading is still inside the cut is the handle kept and Held answered; otherwise the handle is
-    //   closed first and Expired (or Unavailable, withdrawn) answered, so no Held answer is lost and no hold is kept
-    //   without one.
-    // [Constraint] One monitor guards only this memory and is never held across a native call. A scope this process
-    //   holds answers Busy, and one it is opening or closing answers Unavailable, at once without a native call.
+    //◆ One scope is one lock file, "encoder-<lower-case hex SHA-256 of the scope's UTF-8>.lock", in the
+    //◆  configured directory, which must be fully qualified (a drive-relative or rooted-only path is Unavailable). Any
+    //◆  nonempty settings text is a scope; equal text is the same file in every process. The file is opened for read
+    //◆  with no sharing and is never inheritable, so Windows ends the hold when this handle closes or this process
+    //◆  exits, and no child keeps it alive. The file itself is never deleted.
+    //◆ Native admission: the cut and token are checked before creating the directory and before the open;
+    //◆  once either has ended nothing further is submitted. The final answer reads elapsed time once, after the open:
+    //◆  only when that reading is still inside the cut is the handle kept and Held answered; otherwise the handle is
+    //◆  closed first and Expired (or Unavailable, withdrawn) answered, so no Held answer is lost and no hold is kept
+    //◆  without one.
+    //◆ One monitor guards only this memory and is never held across a native call. A scope this process
+    //◆  holds answers Busy, and one it is opening or closing answers Unavailable, at once without a native call.
     internal sealed class EncoderExclusion : IEncoderExclusion
     {
         private const int SharingViolation = unchecked((int)0x80070020);
@@ -150,8 +150,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
             return name.Append(".lock").ToString();
         }
 
-        // [Constraint] Answer null: the open is in flight; Closing: Release is closing it. Either way the scope is not
-        //   free for another call in this process yet.
+        //◆ Answer null: the open is in flight; Closing: Release is closing it. Either way the scope is not
+        //◆  free for another call in this process yet.
         private sealed class Hold
         {
             internal FileStream Stream;

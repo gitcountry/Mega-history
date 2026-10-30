@@ -1,4 +1,5 @@
-// ◆ The real fixture/codec/gate consumes a real lifecycle's numeric-invalid pre-acquisition refusal without adopting it.
+//◆ The real fixture/codec/gate consumes a real lifecycle's numeric-invalid pre-acquisition refusal without adopting
+//◆  it.
 using System.Linq;
 using System.Threading;
 using Mega.TestExecution.Controls_LiveExecution;
@@ -8,8 +9,8 @@ using Xunit;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    // [Constraint] Pair only: both public boxes and the authenticated pipe are real; record, authority, handoff,
-    //   browser/capture/process neighbours are local. No stock runner, durable storage or native host exit is claimed.
+    //◆ Pair only: both public boxes and the authenticated pipe are real; record, authority, handoff,
+    //◆  browser/capture/process neighbours are local. No stock runner, durable storage or native host exit is claimed.
     public sealed class Controls_LiveExecutionPairTest
     {
         [Fact]

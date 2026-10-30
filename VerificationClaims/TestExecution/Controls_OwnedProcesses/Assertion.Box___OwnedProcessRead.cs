@@ -1,5 +1,5 @@
-// ◆ Box cases for IOwnedProcessRead through the public factory: this host's exact identity at each read, and members
-//   that follow launch and retirement.
+//◆ Box cases for IOwnedProcessRead through the public factory: this host's exact identity at each read, and members
+//◆  that follow launch and retirement.
 using System;
 using System.Diagnostics;
 using System.Linq;

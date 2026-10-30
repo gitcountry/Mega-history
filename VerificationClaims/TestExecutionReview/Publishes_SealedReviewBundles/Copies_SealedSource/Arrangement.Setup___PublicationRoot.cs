@@ -1,4 +1,4 @@
-// ◆ One case's own publication root: a fresh directory under the run's temporary path, removed when the case ends.
+//◆ One case's own publication root: a fresh directory under the run's temporary path, removed when the case ends.
 using System;
 using System.IO;
 
@@ -7,15 +7,23 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
     internal sealed class PublicationRoot : IDisposable
     {
         private bool _preserved;
-        internal PublicationRoot()
+        internal PublicationRoot(int? exactLength = null)
         {
-            Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "ssc-" + Guid.NewGuid().ToString("N"));
+            string parent = System.IO.Path.GetTempPath();
+            string name = "ssc-" + Guid.NewGuid().ToString("N");
+            if (exactLength.HasValue)
+            {
+                int count = exactLength.Value - parent.Length;
+                if (count < 16 || count > name.Length) throw new ArgumentException("The isolated path length cannot be arranged.");
+                name = name.Substring(0, count);
+            }
+            Path = System.IO.Path.Combine(parent, name);
             Directory.CreateDirectory(Path);
         }
 
         internal string Path { get; }
 
-        // [Constraint] A failed new case retains its complete owned root for the run's evidence binding.
+        //◆ A failed new case retains its complete owned root for the run's evidence binding.
         internal void Preserve()
         {
             _preserved = true;
@@ -26,7 +34,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             return System.IO.Path.Combine(Path, key);
         }
 
-        // [Constraint] every entry beneath the root, as root-relative paths with '/' separators, sorted ordinally.
+        //◆ every entry beneath the root, as root-relative paths with '/' separators, sorted ordinally.
         internal string[] Entries()
         {
             string[] all = Directory.GetFileSystemEntries(Path, "*", SearchOption.AllDirectories);

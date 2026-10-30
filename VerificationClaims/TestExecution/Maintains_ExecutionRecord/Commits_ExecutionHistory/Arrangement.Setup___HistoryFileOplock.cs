@@ -1,5 +1,5 @@
-// ◆ Real Windows fixture: holds a batch oplock on one existing file and leaves its break unacknowledged, so another
-//   open of that file stays inside its native open until Release; no Mega behavior or outcome is scripted here.
+//◆ Real Windows fixture: holds a batch oplock on one existing file and leaves its break unacknowledged, so another
+//◆  open of that file stays inside its native open until Release; no Mega behavior or outcome is scripted here.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -8,9 +8,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] BreakStarted is the positive observation that another open reached the file and is now held in the
-    //   kernel's oplock break; Release closes the handle, which ends the break and lets that open return. The
-    //   overlapped block stays allocated until its request has completed.
+    //◆ BreakStarted is the positive observation that another open reached the file and is now held in the
+    //◆  kernel's oplock break; Release closes the handle, which ends the break and lets that open return. The
+    //◆  overlapped block stays allocated until its request has completed.
     internal sealed class HistoryFileOplock : IDisposable
     {
         private const uint GenericRead = 0x80000000;
@@ -54,8 +54,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         {
             if (!_completed.WaitOne(0)) CancelIoEx(_handle, _overlapped);
             _handle.Dispose();
-            // [Constraint] the kernel may write the overlapped block until the request completes; if completion is
-            //   not observed within the bound the block is deliberately leaked rather than freed under it.
+            //◇ the kernel may write the overlapped block until the request completes; if completion is
+            //◇  not observed within the bound the block is deliberately leaked rather than freed under it.
             if (_completed.WaitOne(TimeSpan.FromSeconds(10))) Marshal.FreeHGlobal(_overlapped);
         }
 

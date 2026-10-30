@@ -1,5 +1,5 @@
-// ◆ Reads the shipping rows view's command and lifecycle timeline lines into their printed fields, by the grammars the
-//   rows projection declares; the assertions decide what the fields must be.
+//◆ Reads the shipping rows view's command and lifecycle timeline lines into their printed fields, by the grammars the
+//◆  rows projection declares; the assertions decide what the fields must be.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -7,21 +7,21 @@ using System.Text;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] The grammar is CommandFactText's (Runs_RuntimeCommands): after the display prefix "timeline command
-    //   <sequence> <admission> stage <stage> continuation <continuation> revision <n>" come key/value tokens; a
-    //   token outside double quotes ends at a space; a quoted string decodes \" \\ \t \n \r and \u{HEX} (one code
-    //   point, or the lone unit of an unpaired surrogate); none is an absent value; ( ) is a group of key/value
-    //   pairs; [ ] a list; the values of started, effect-started and observed are none or nine time tokens. Anything
-    //   else throws FormatException naming the position, so a malformed line never reads as a value. Meaning version
-    //   2 includes read-selection (UNESTABLISHED or the complete typed descriptor); raw grammar is never inferred.
+    //◆ The grammar is CommandFactText's (Runs_RuntimeCommands): after the display prefix "timeline command
+    //◆  <sequence> <admission> stage <stage> continuation <continuation> revision <n>" come key/value tokens; a
+    //◆  token outside double quotes ends at a space; a quoted string decodes \" \\ \t \n \r and \u{HEX} (one code
+    //◆  point, or the lone unit of an unpaired surrogate); none is an absent value; ( ) is a group of key/value
+    //◆  pairs; [ ] a list; the values of started, effect-started and observed are none or nine time tokens. Anything
+    //◆  else throws FormatException naming the position, so a malformed line never reads as a value. Meaning version
+    //◆  2 includes read-selection (UNESTABLISHED or the complete typed descriptor); raw grammar is never inferred.
     internal static class TimelineText
     {
         private static readonly HashSet<string> TimeKeys = new HashSet<string> { "started", "effect-started", "observed", "source", "own-closure-began" };
 
-        // [Constraint] Lifecycle lines: the display prefix "timeline lifecycle <identity> <kind> revision <n>
-        //   observed <nine time fields>" and then LifecycleFactText's key/value tokens, anchored on the first
-        //   unquoted identity key after the prefix (as that grammar asks), whose time keys are source and
-        //   own-closure-began.
+        //◆ Lifecycle lines: the display prefix "timeline lifecycle <identity> <kind> revision <n>
+        //◆  observed <nine time fields>" and then LifecycleFactText's key/value tokens, anchored on the first
+        //◆  unquoted identity key after the prefix (as that grammar asks), whose time keys are source and
+        //◆  own-closure-began.
         internal static List<TimelineLifecycle> Lifecycles(string rowsOutput)
         {
             var entries = new List<TimelineLifecycle>();
@@ -165,7 +165,7 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One command line: its display prefix and the printed fact.
+    //◆ One command line: its display prefix and the printed fact.
     internal sealed class TimelineCommand
     {
         internal TimelineCommand(long sequence, string admission, string stage, string continuation, TimelineNode fact, string line) { Sequence = sequence; Admission = admission; Stage = stage; Continuation = continuation; Fact = fact; Line = line; }
@@ -177,7 +177,7 @@ namespace Mega.Tests.ProductGoals
         internal string Line { get; }
     }
 
-    // [Constraint] One lifecycle line: the prefix's identity and kind, and the printed fact.
+    //◆ One lifecycle line: the prefix's identity and kind, and the printed fact.
     internal sealed class TimelineLifecycle
     {
         internal TimelineLifecycle(string identity, string kind, TimelineNode fact, string line) { Identity = identity; Kind = kind; Fact = fact; Line = line; }
@@ -187,7 +187,7 @@ namespace Mega.Tests.ProductGoals
         internal string Line { get; }
     }
 
-    // [Constraint] One printed value: absent (none), quoted text, a bare token, a group, a list or a nine-token time.
+    //◆ One printed value: absent (none), quoted text, a bare token, a group, a list or a nine-token time.
     internal sealed class TimelineNode
     {
         internal static readonly TimelineNode None = new TimelineNode("none", null, null, null, null);
@@ -205,7 +205,7 @@ namespace Mega.Tests.ProductGoals
         internal static TimelineNode List(List<TimelineNode> items) { return new TimelineNode("list", null, null, items, null); }
         internal static TimelineNode Time(string[] fields) { return new TimelineNode("time", null, null, null, fields); }
 
-        // [Constraint] The member of a group by key; throws when this is not a group or the key is not printed.
+        //◆ The member of a group by key; throws when this is not a group or the key is not printed.
         internal TimelineNode this[string key]
         {
             get

@@ -1,6 +1,5 @@
-// ◆ Root-only wiring for RuntimeCommandEntry: inert routines that assemble the box
-//   offers each entry needs and return only the contracts that entry may call. No product behaviour; no Worker starts
-//   here.
+//◆ Root-only wiring for RuntimeCommandEntry: inert routines that assemble the box offers each entry needs and return
+//◆  only the contracts that entry may call. No product behaviour; no Worker starts here.
 using System;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecution.Controls_LiveExecution;
@@ -20,9 +19,9 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] The record owners every entry reads or writes, and the write authority they all write under. The
-    //   entry adapter builds each box's typed options from one configured data root; environment and command-line reads
-    //   belong to that adapter, not here.
+    //◆ The record owners every entry reads or writes, and the write authority they all write under. The
+    //◆  Entry builds each box's typed options from one configured data root; environment and command-line reads
+    //◆  belong to that Entry, not here.
     public sealed class RecordOptions
     {
         public RecordOptions(SingleExecutionWriterOptions writer, ExecutionRecordOptions execution, EvidenceBytesOptions qualification, EvidenceInventoryOptions evidence, SealedReviewBundlesOptions publication)
@@ -50,12 +49,12 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public ServerOptions Server { get; }
     }
 
-    // [Constraint] Recovery and the shared worker: records, evidence videos and obligations; no browser, collection or
-    //   live control.
+    //◆ Recovery and the shared worker: records, evidence videos and obligations; no browser, collection or
+    //◆  live control.
     public sealed class ObligationsEntryOptions
     {
-        // [Constraint] The capture options carry the same temporary root the live host used, for removing an ended
-        //   execution's frames only.
+        //◆ The capture options carry the same temporary root the live host used, for removing an ended
+        //◆  execution's frames only.
         public ObligationsEntryOptions(OwnedProcessesOptions processes, HostMachineOptions host, RecordOptions records, EvidenceVideosOptions video, ExecutionObligationsOptions obligations, BrowserFramesAndResourceSamplesOptions capture)
         { Processes = processes; Host = host; Records = records; Video = video; Obligations = obligations; Capture = capture; }
         public OwnedProcessesOptions Processes { get; }
@@ -66,17 +65,18 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public BrowserFramesAndResourceSamplesOptions Capture { get; }
     }
 
-    // [Constraint] Offline review and final wait: read contracts only; no process, intervention, encoding or recovery
-    //   capability.
+    //◆ Offline review and final wait: read contracts only; no process, intervention, encoding or recovery
+    //◆  capability.
     public sealed class ReadEntryOptions
     {
-        public ReadEntryOptions(RecordOptions records, TimeProvider time) { Records = records; Time = time; }
+        public ReadEntryOptions(RecordOptions records, TimeProvider time, ReviewReadsBoxOptions review) { Records = records; Time = time; Review = review; }
         public RecordOptions Records { get; }
         public TimeProvider Time { get; }
+        public ReviewReadsBoxOptions Review { get; }
     }
 
-    // [Constraint] what each entry may call, and the native-tail retirements of the boxes its root constructed. Only
-    //   the entry that called the root holds them; no box or participant receives another's retirement.
+    //◆ what each entry may call, and the native-tail retirements of the boxes its root constructed. Only
+    //◆  the entry that called the root holds them; no box or participant receives another's retirement.
     public sealed class LiveHostOffer
     {
         public LiveHostOffer(IScriptServer server, IBrowserRetirement browser, IKickRetirement kick, IOwnedProcessesRetirement processes, IVideoRetirement video, IQualificationRetirement qualification) { Server = server; Browser = browser; Kick = kick; Processes = processes; Video = video; Qualification = qualification; }
@@ -89,8 +89,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
     }
 
 
-    // [Constraint] the operator's exact recovery: the kick, its own launch tail and that launch's acquisition tail in
-    //   the owned-process box, nothing else.
+    //◆ the operator's exact recovery: the kick, its own launch tail and that launch's acquisition tail in
+    //◆  the owned-process box, nothing else.
     public sealed class RecoveryOffer
     {
         public RecoveryOffer(IWorkKick kick, IKickRetirement kickRetirement, IOwnedProcessesRetirement processes) { Kick = kick; KickRetirement = kickRetirement; Processes = processes; }
@@ -106,50 +106,49 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         public IOwnedProcessesRetirement Processes { get; }
         public IVideoRetirement Video { get; }
         public IQualificationRetirement Qualification { get; }
-        // [Constraint] The already-constructed record reader, for the entry's one exact-kick frozen-linger selection;
-        //   construction performs no read and this capability is never passed into another product box.
+        //◆ The already-constructed record reader, for the entry's one exact-kick frozen-linger selection;
+        //◆  construction performs no read and this capability is never passed into another product box.
         public IExecutionRead ExecutionRead { get; }
     }
 
-    // [Constraint] the read entries' offer. It holds no native owner: reads verify returned bytes by digest and never
-    //   requalify (REQ-011 O74), so nothing on this path reaches IRepresentationQualification and no decode starts.
+    //◆ the read entries' offer. It holds no native owner: reads verify returned bytes by digest and never
+    //◆  requalify (REQ-011 O74), so nothing on this path reaches IRepresentationQualification and no decode starts.
     public sealed class OfflineReviewOffer
     {
-        public OfflineReviewOffer(ILocateExecutions locate, IReviewRead review) { Locate = locate; Review = review; }
+        public OfflineReviewOffer(ILocateExecutions locate, IReviewRead review, ReviewReadLimits readLimits) { Locate = locate; Review = review; ReadLimits = readLimits; }
         public ILocateExecutions Locate { get; }
         public IReviewRead Review { get; }
+        public ReviewReadLimits ReadLimits { get; }
     }
 
-    // [Constraint] Protocol: Process exit, for the roots that hold native tails (live host, shared worker, recovery).
-    //   Construction is inert: no native context or acquisition activity exists until a decode, encode, launch or
-    //   adoption runs. The entry first retires the work its root offered (the live host: Server.Retire until Retired,
-    //   then Browser.Retire, joining all admitted setup/provider/profile duties even if no prior browser request
-    //   succeeded, then Kick.Retire, which waits only for its own launch attempt; the shared worker: its dispatch
-    //   has returned),
-    //   then Processes.Retire, then Video.Retire and then Qualification.Retire, each again while it answers Owed
-    //   within the entry's bounded retirement budget; Owed turns into Retired once the held call returned and its
-    //   context was torn down or its activity joined. Processes.Retire closes the owned-process box's acquisitions and
-    //   joins the tail a bounded launch, adoption or independent launch answer left there (a held Create or Pin, the
-    //   settlement of its late result); it never waits for a launched or adopted process. It lets the process exit
-    //   only when every retirement it holds answered Retired. Settled retained browser leaf/reason is reported once
-    //   before exit; this operational report is not durable per-leaf history. At the budget an Owed answer is
-    //   reported (with Video's
-    //   acting job) and the process stays alive: a held native call keeps the host, and in the live host that codec
-    //   answers Busy to the next test's work, so that acceptance stays Pending or Uncertain. The caller's Unfinished
-    //   or Busy, the native tail (Owed), the actual Retired and the scratch cleanup duty remain separate facts; no
-    //   finite native completion is promised. The read roots (offline review, final wait) and the operator recovery
-    //   root reach no qualifying or encoding operation: their QB and EV are constructed inertly and never create a
-    //   native context. The read roots hold no native box retirement; operator-output I/O has its separate owned exit.
-    //   The operator recovery entry holds only its kick's
-    //   launch attempt and that launch's acquisition tail: it retires KickRetirement and then Processes within its
-    //   own bound and reports Owed at that bound like any native tail. Each owner invocation is a separate attempt:
-    //   Server receives the configured duration unchanged; cut-taking ports receive their own original attempt cut.
-    //   There is no aggregate remaining-budget restamp or finite total physical-exit deadline.
+    //◆ Protocol: Process exit, for the roots that hold native tails (live host, shared worker, recovery).
+    //◆  Construction is inert: no native context or acquisition activity exists until a decode, encode, launch or
+    //◆  adoption runs. The entry first retires the work its root offered (the live host: Server.Retire until Retired,
+    //◆  then Browser.Retire, joining all admitted setup/provider/profile duties even if no prior browser request
+    //◆  succeeded, then Kick.Retire, which waits only for its own launch attempt; the shared worker: its dispatch
+    //◆  has returned), then Processes.Retire, then Video.Retire and then Qualification.Retire, each again while it
+    //◆  answers Owed within the entry's bounded retirement budget; Owed turns into Retired once the held call returned
+    //◆  and its context was torn down or its activity joined. Processes.Retire closes the owned-process box's
+    //◆  acquisitions and joins the tail a bounded launch, adoption or independent launch answer left there (a held
+    //◆  Create or Pin, the settlement of its late result); it never waits for a launched or adopted process. It lets
+    //◆  the process exit only when every retirement it holds answered Retired. Settled retained browser leaf/reason is
+    //◆  reported once before exit; this operational report is not durable per-leaf history. At the budget an Owed
+    //◆  answer is reported (with Video's acting job) and the process stays alive: a held native call keeps the host,
+    //◆  and in the live host that codec answers Busy to the next test's work, so that acceptance stays Pending or
+    //◆  Uncertain. The caller's Unfinished or Busy, the native tail (Owed), the actual Retired and the scratch cleanup
+    //◆  duty remain separate facts; no finite native completion is promised. The read roots (offline review, final
+    //◆  wait) and the operator recovery root reach no qualifying or encoding operation: their QB and EV are
+    //◆  constructed inertly and never create a native context. The read roots hold no native box retirement;
+    //◆  operator-output I/O has its separate owned exit. The operator recovery entry holds only its kick's launch
+    //◆  attempt and that launch's acquisition tail: it retires KickRetirement and then Processes within its own bound
+    //◆  and reports Owed at that bound like any native tail. Each owner invocation is a separate attempt:
+    //◆  Server receives the configured duration unchanged; cut-taking ports receive their own original attempt cut.
+    //◆  There is no aggregate remaining-budget restamp or finite total physical-exit deadline.
     public static class RuntimeHostComposition
     {
-        // [Constraint] Live host: the entry calls StartServing on Server, and at shutdown follows the process-exit
-        //   protocol above. The owed-work Kick after release reaches the shared worker through the independent launch,
-        //   offered to obligations only.
+        //◆ Live host: the entry calls StartServing on Server, and at shutdown follows the process-exit
+        //◆  protocol above. The owed-work Kick after release reaches the shared worker through the independent launch,
+        //◆  offered to obligations only.
         public static LiveHostOffer CreateLiveHost(LiveHostOptions options)
         {
             RequireOneClock("LiveHostOptions", Clocks(options.Records), options.Processes.Time, options.Host.Time, options.Policy.Time, options.Browser.Time, options.Capture.Time, options.Video.Time, options.Obligations.Time, options.Run.Time, options.Server.Time);
@@ -162,45 +161,94 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             ICaptureControl capture = BrowserFramesAndResourceSamplesBox.Create(options.Capture, records.Evidence.Intake, records.Evidence.Jobs, browser.Frames, host, owned.Read, records.Execution.Invocations, records.Writer.Read, records.Writer.WriteTail);
             EvidenceVideosOffer video = EvidenceVideosBox.Create(options.Video, records.Evidence.Jobs, records.Evidence.Read, records.Execution.Read, host, owned.Read);
             ExecutionObligationsOffer obligations = ExecutionObligationsBox.Create(options.Obligations, records.Execution, records.Writer, records.Evidence, video.Processing, records.Publication, BrowserFramesAndResourceSamplesBox.CreateCleanup(options.Capture, records.Writer.WriteTail), processes, owned.Independent, host);
-            IRunControl run = LiveExecutionBox.Create(options.Run, records.Execution, records.Writer.Authority, policy, browser.Sessions, browser.Effects, capture, obligations, processes, host);
+            IRunControl run = LiveExecutionBox.Create(options.Run, records.Execution, records.Writer.Authority, policy, browser.Sessions, browser.Effects, capture, obligations.Handoff, obligations.Kick, processes, owned.Read, host);
             return new LiveHostOffer(FitSharpToRuntimeBox.CreateServer(options.Server, run, host), browser.Retirement, obligations.KickRetirement, owned.Retirement, video.Retirement, records.Qualification.Retirement);
         }
 
-        // [Constraint] Exact recovery for an operator: the entry kicks the shared worker for the exact execution and
-        //   reports the KickAnswer and, after KickRetirement, the attempt's effect and disposition (Enqueued is an
-        //   admitted attempt, never settlement; Busy or Closed means not admitted; the last attempt's disposition and
-        //   observed creation never say whether the execution was reconciled). The operator reads readiness and final
-        //   wait and requests again while unsettled. Nothing on this path reconciles, encodes or qualifies in the
-        //   operator's process: it holds only the kick's bounded independent launch, retired through KickRetirement
-        //   within the entry's own bound (hard rule 7); the shared worker owns reconciliation and native work.
+        //◆ Exact recovery for an operator: the entry kicks the shared worker for the exact execution and
+        //◆  reports the KickAnswer and, after KickRetirement, the attempt's effect and disposition (Enqueued is an
+        //◆  admitted attempt, never settlement; Busy or Closed means not admitted; the last attempt's disposition and
+        //◆  observed creation never say whether the execution was reconciled). The operator reads readiness and final
+        //◆  wait and requests again while unsettled. Nothing on this path reconciles, encodes or qualifies in the
+        //◆  operator's process: it holds only the kick's bounded independent launch, retired through KickRetirement
+        //◆  within the entry's own bound (hard rule 7); the shared worker owns reconciliation and native work.
         public static RecoveryOffer CreateRecovery(ObligationsEntryOptions options)
         {
             ObligationsRoot root = CreateObligations(options);
             return new RecoveryOffer(root.Obligations.Kick, root.Obligations.KickRetirement, root.Processes);
         }
 
-        // [Constraint] Shared worker: the entry calls RunDispatch, which owns the census, attempts and idle exit, then
-        //   follows the process-exit protocol.
+        //◆ Shared worker: the entry calls RunDispatch, which owns the census, attempts and idle exit, then
+        //◆  follows the process-exit protocol.
         public static SharedWorkerOffer CreateSharedWorker(ObligationsEntryOptions options)
         {
             ObligationsRoot root = CreateObligations(options);
             return new SharedWorkerOffer(root.Obligations.Dispatch, root.Processes, root.Video.Retirement, root.Qualification.Retirement, root.ExecutionRead);
         }
 
+        internal static RecordOptions CreateRecordOptions(RuntimeDeployment deployment, StorageRoot root, string videoScratchRoot, TimeProvider time)
+        {
+            RuntimeResourceProfile resources = deployment.Resources;
+            return new RecordOptions(new SingleExecutionWriterOptions(root, time),
+                new ExecutionRecordOptions(root, time, resources.Execution, resources.CommandCapacity,
+                    resources.MaxUnsettledBindings, resources.MaxUnsettledBytes, resources.ReadScratchBytes,
+                    resources.WriterScratchBytes, resources.ExecutionPages, resources.ExecutionWork, resources.CatalogWindowItems),
+                new EvidenceBytesOptions(videoScratchRoot, time),
+                new EvidenceInventoryOptions(root, time, resources.Inventory),
+                new SealedReviewBundlesOptions(deployment.PublicationRoot, time, resources.Publication,
+                    resources.InventoryPages, resources.InventoryWork, resources.InventoryTransferBytes,
+                    resources.MaxActivePublications, resources.MaxPublicationResidentBytes,
+                    resources.MaxTotalPublicationResidentBytes, resources.MaxTimelineRunRows));
+        }
+
+        internal static EvidenceVideosOptions CreateVideoOptions(RuntimeDeployment deployment, RecordOptions records, string exclusionDirectory, TimeProvider time)
+        {
+            RuntimeResourceProfile resources = deployment.Resources;
+            return new EvidenceVideosOptions(records.Qualification.AllowedCandidateRoot, exclusionDirectory, time,
+                resources.ExecutionPages, resources.ExecutionWork, resources.InventoryPages, resources.InventoryWork,
+                records.Execution.ReadLimits, records.Evidence.ReadLimits, resources.Encoder);
+        }
+
+        internal static ExecutionObligationsOptions CreateSettlementOptions(RuntimeDeployment deployment, string exclusionDirectory, TimeProvider time)
+        {
+            RuntimeResourceProfile resources = deployment.Resources;
+            return new ExecutionObligationsOptions(new WorkerLaunchTerms(deployment.WorkerLaunchBudget), exclusionDirectory, time,
+                resources.ExecutionPages, resources.ExecutionWork, resources.InventoryPages, resources.InventoryWork,
+                resources.PublicationWork, resources.DispatchWindowItems, resources.ActiveBindingCapacity);
+        }
+
+        //◆ Only Review/FinalWait call this method. Catalog's independent pool reuses ER's configured
+        //◆  R/Nc; SRB receives the actual EI S. These are matching logical input ceilings, not physical/shipping proof.
+        //◆  Remaining all-selector/carrier and receiving adequacy is a proof obligation, not an invented byte default.
+        internal static ReadEntryOptions CreateReadOptions(RecordOptions records, RuntimeResourceProfile resources, TimeProvider time)
+        {
+            var review = new ReviewReadsBoxOptions(resources.HistoryTransferBytes,
+                resources.InventoryTransferBytes, resources.PublicationTransferBytes,
+                resources.HistoryTransferBytes, resources.ReviewMaxPageItems,
+                resources.ReviewMaxPagePayloadBytes, resources.ReviewSourceQuantumBytes, resources.ReviewSourceQuantumRevisions,
+                resources.ReviewMaxConcurrentPerUnit, resources.ReviewReadinessBytes, resources.ReviewLocateBytes,
+                resources.ReviewSliceBytes, resources.ReviewFinalWaitBytes);
+            return new ReadEntryOptions(records, time, review);
+        }
+
+        internal static IWorkerLingerSelection CreateWorkerLingerSelection(IExecutionRead execution, TimeProvider time)
+        { return new WorkerLingerSelectionProtocol(execution, time); }
+
         public static OfflineReviewOffer CreateOfflineReview(ReadEntryOptions options)
         {
             ReviewReadsOffer reads = CreateReads(options);
-            return new OfflineReviewOffer(reads.Locate, reads.Review);
+            return new OfflineReviewOffer(reads.Locate, reads.Review, options.Review.Slices);
         }
 
-        // [Constraint] Inert, method-local JSON technology only. No filesystem, activity or retained resource owner.
-        internal static IReviewJson CreateReviewJson()
+        //◆ Inert construction of the selected text or JSON stage owner. The entry abandons its stage
+        //◆  before exit, including after a rendering or output failure.
+        internal static IReviewOutput CreateReviewOutput(bool json, RuntimeResourceProfile resources)
         {
-            return new ReviewJson();
+            return new ReviewOutput(json, resources.OutputSegmentCharacters, resources.OutputCopyBufferBytes, resources.OutputTransientBytes);
         }
 
-        // [Constraint] The one create-new operator output instance, constructed inertly. Its native tail remains
-        //   separately retired even though the read root holds no native box retirement.
+        //◆ The one create-new operator output instance, constructed inertly; its native tail is retired separately
+        //◆ (the read roots above).
         internal static IOperatorOutputFile CreateOperatorOutput(ReadEntryOptions options)
         {
             RequireOneClock("ReadEntryOptions", Clocks(options.Records), options.Time);
@@ -241,15 +289,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 time, attemptBudget, report);
         }
 
-        // [Constraint] the bounded final-wait observer; it holds no native owner (see the read roots above).
+        //◆ the bounded final-wait observer; it holds no native owner (see the read roots above).
         public static IFinalWait CreateFinalWait(ReadEntryOptions options)
         {
             return CreateReads(options).FinalWait;
         }
 
-        // [Constraint] Shared inert construction of the record owners and their write authority; no entry exposes more
-        //   of it than its routine returns. Qualification is kept for its retirement, which the root's offer carries to
-        //   the entry.
+        //◆ Shared inert construction of the record owners and their write authority; no entry exposes more
+        //◆  of it than its routine returns. Qualification is kept for its retirement, which the root's offer carries to
+        //◆  the entry.
         private static RecordOffers CreateRecords(RecordOptions options)
         {
             SingleExecutionWriterOffer writer = SingleExecutionWriterBox.Create(options.Writer);
@@ -272,20 +320,20 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new ObligationsRoot(obligations, owned.Retirement, video, records.Qualification, records.Execution.Read);
         }
 
-        // [Constraint] reads only; the qualification CreateRecords composes for the inventory is never reached from
-        //   here.
+        //◆ reads only; the qualification CreateRecords composes for the inventory is never reached from
+        //◆  here.
         private static ReviewReadsOffer CreateReads(ReadEntryOptions options)
         {
             RequireOneClock("ReadEntryOptions", Clocks(options.Records), options.Time);
             RecordOffers records = CreateRecords(options.Records);
-            return ReviewReadsBox.Create(records.Execution.Invocations, records.Execution.Read, records.Evidence.Read, records.Publication.Read, options.Time);
+            return ReviewReadsBox.Create(records.Execution.Invocations, records.Execution.Read, records.Evidence.Read, records.Publication.Read, options.Time, options.Review);
         }
 
         private static void RequireOneClock(string options, TimeProvider[] records, params TimeProvider[] additional)
         {
             TimeProvider first = null;
-            // [Constraint] Closed arrays make this construction check inert: no caller iterator or deferred Concat
-            //   executes here.
+            //◇ Closed arrays make this construction check inert: no caller iterator or deferred Concat
+            //◇ executes here.
             for (int group = 0; group < 2; group++)
             {
                 TimeProvider[] carried = group == 0 ? records : additional;

@@ -1,5 +1,5 @@
-// ◆ A scripted encoder for EncodingAttempt: Begin, slice, finalize, abandon, decode-back, scratch-removal and
-//   retirement answers chosen by the case, with an ordered log of every call.
+//◆ A scripted encoder for EncodingAttempt: Begin, slice, finalize, abandon, decode-back, scratch-removal and
+//◆  retirement answers chosen by the case, with an ordered log of every call.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,14 +10,14 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Every call appends one entry to Calls: "Begin:<JobId>", "EncodeFor", "Finalize", "Abandon",
-    //   "DecodeBack", "RemoveScratch:<locator>" or "Retire". A queued answer is used first; otherwise Begin answers
-    //   Started, each EncodeFor writes IntervalsPerSlice more intervals and answers Started, Finalize Finalized once
-    //   every interval is written (Failed before), Abandon Abandoned, DecodeBack Decoded with one sample per
-    //   represented interval at a 10^7 timescale carrying that interval's exact presentation and duration (so
-    //   EncodeTimeline.Compare answers Matches) unless Decoded is set, RemoveScratch AlreadyAbsent, Retire Retired.
-    //   A session that ended answers its end to every later call, as the Mechanism's does; an Unfinished Finalize or
-    //   Abandon still ends it (the native call runs on), so the resuming call sees that end.
+    //◆ Every call appends one entry to Calls: "Begin:<JobId>", "EncodeFor", "Finalize", "Abandon",
+    //◆  "DecodeBack", "RemoveScratch:<locator>" or "Retire". A queued answer is used first; otherwise Begin answers
+    //◆  Started, each EncodeFor writes IntervalsPerSlice more intervals and answers Started, Finalize Finalized once
+    //◆  every interval is written (Failed before), Abandon Abandoned, DecodeBack Decoded with one sample per
+    //◆  represented interval at a 10^7 timescale carrying that interval's exact presentation and duration (so
+    //◆  EncodeTimeline.Compare answers Matches) unless Decoded is set, RemoveScratch AlreadyAbsent, Retire Retired.
+    //◆  A session that ended answers its end to every later call, as the Mechanism's does; an Unfinished Finalize or
+    //◆  Abandon still ends it (the native call runs on), so the resuming call sees that end.
     internal sealed class ScriptedEncoder : IEncoder
     {
         private readonly object _gate = new object();
@@ -31,38 +31,38 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal Queue<EncodeStatus> FinalizeAnswers { get; } = new Queue<EncodeStatus>();
         internal Queue<EncodeStatus> AbandonAnswers { get; } = new Queue<EncodeStatus>();
         internal Queue<CleanupOutcome> RemoveAnswers { get; } = new Queue<CleanupOutcome>();
-        // [Constraint] One omitted answer, with the exact returned session when requested; no real native fault.
+        //◆ One omitted answer, with the exact returned session when requested; no real native fault.
         internal bool NullBeginWithSession { get; set; }
         internal bool NullBeginWithoutSession { get; set; }
         internal bool NullSlice { get; set; }
         internal bool NullFinalize { get; set; }
         internal bool NullAbandon { get; set; }
-        // [Constraint] A scripted cleanup tail blocks even an already observed conclusive ending.
+        //◆ A scripted cleanup tail blocks even an already observed conclusive ending.
         internal int AbandonWaits { get; set; }
         internal int IntervalsPerSlice { get; set; } = 1;
         internal string Failure { get; set; } = "scripted failure";
         internal DecodeBackOutcome Decoded { get; set; }
         internal EncoderRetirement Retirement { get; set; } = new EncoderRetirement(EncoderRetirementStatus.Retired, null);
 
-        // [Constraint] Runs inside Begin before its answer, so a case can see what was recorded by then.
+        //◆ Runs inside Begin before its answer, so a case can see what was recorded by then.
         internal Action OnBegin { get; set; }
 
-        // [Constraint] Runs inside Abandon before its answer.
+        //◆ Runs inside Abandon before its answer.
         internal Action OnAbandon { get; set; }
 
-        // [Constraint] Runs inside DecodeBack before its answer.
+        //◆ Runs inside DecodeBack before its answer.
         internal Action OnDecode { get; set; }
 
-        // [Constraint] Runs inside RemoveScratch before its answer.
+        //◆ Runs inside RemoveScratch before its answer.
         internal Action OnRemove { get; set; }
 
-        // [Constraint] Thrown once by the next EncodeFor (then cleared), as a fault escaping the encoder port.
+        //◆ Thrown once by the next EncodeFor (then cleared), as a fault escaping the encoder port.
         internal Exception SliceFault { get; set; }
 
-        // [Constraint] Answered by DecodeBack before Decoded or the matching default, one per call.
+        //◆ Answered by DecodeBack before Decoded or the matching default, one per call.
         internal Queue<DecodeBackOutcome> DecodeAnswers { get; } = new Queue<DecodeBackOutcome>();
 
-        // [Constraint] The byte length the default decode binds (its digest stays fixed).
+        //◆ The byte length the default decode binds (its digest stays fixed).
         internal long DecodedLength { get; set; } = 4096;
 
         internal string[] Calls()
@@ -142,8 +142,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return RemoveAnswers.Count > 0 ? RemoveAnswers.Dequeue() : CleanupOutcome.AlreadyAbsent;
         }
 
-        // [Constraint] Not logged in Calls and touches nothing: these parts' scratch root is a name only and their
-        //   machine is scripted, so no case here observes it; the real encoder's cases do.
+        //◆ Not logged in Calls and touches nothing: these parts' scratch root is a name only and their
+        //◆  machine is scripted, so no case here observes it; the real encoder's cases do.
         public void PrepareScratchRoot(MonotonicCut cut, CancellationToken cancellation)
         {
         }

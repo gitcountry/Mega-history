@@ -1,5 +1,5 @@
-// ◆ Unit cases for OutstandingOperations: registration, start admission, owned cancellation delivery and its join, on
-//   the controlled clock with test-owned held callbacks.
+//◆ Unit cases for OutstandingOperations: registration, start admission, owned cancellation delivery and its join, on
+//◆  the controlled clock with test-owned held callbacks.
 using System;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -130,8 +130,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
         }
 
-        // [Constraint] discriminates a linked source or inline Cancel: the caller's Cancel must return while the
-        //   provider's token callback is still held, and that callback runs on another thread.
+        //◇ discriminates a linked source or inline Cancel: the caller's Cancel must return while the
+        //◇ provider's token callback is still held, and that callback runs on another thread.
         [Fact]
         public void OutstandingOperations_DeliversCancelOffTheCallersThread_WhenTheCallerWithdraws()
         {
@@ -158,8 +158,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
         }
 
-        // [Constraint] discriminates disposal-as-join: Finish under a lapsed cut answers Expired and the slot stays
-        //   owed while the delivery is held; the delivery's own end then frees it with no further Finish or Retire.
+        //◇ discriminates disposal-as-join: Finish under a lapsed cut answers Expired and the slot stays
+        //◇ owed while the delivery is held; the delivery's own end then frees it with no further Finish or Retire.
         [Fact]
         public void OutstandingOperations_KeepsTheSlotOwedUntilTheHeldDeliveryEnds_ThenItsEndFreesIt()
         {
@@ -211,8 +211,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(waiting.Result());
         }
 
-        // [Constraint] F1 regression: a wake that fires early on the received clock is followed by a re-arm for the
-        //   rest of the interval (observed as that arming), and the wait still ends at the interval, not before.
         [Fact]
         public void OutstandingOperations_ReArmsAPollWait_WhenItsWakeFiresEarly()
         {
@@ -228,8 +226,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.True(waiting.Result());
         }
 
-        // [Constraint] F1 regression for Retire: an early wake re-arms for the cut's remainder, and Retire answers
-        //   Expired with the acting use at the cut instead of waiting with nothing left to wake it.
+        //◇ Without the re-arm Retire would wait with nothing left to wake it, instead of answering Expired with the
+        //◇ acting use at the cut.
         [Fact]
         public void OutstandingOperations_ReArmsARetireWait_WhenItsWakeFiresEarly()
         {
@@ -248,8 +246,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(1, outstanding);
         }
 
-        // [Constraint] F1 regression for Finish: while its delivery is held, an early wake re-arms and Finish answers
-        //   Expired at its cut, keeping the tail owed.
         [Fact]
         public void OutstandingOperations_ReArmsAFinishWait_WhenItsWakeFiresEarly()
         {
@@ -272,8 +268,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.Equal(OperationFinishStatus.Finished, new Background<OperationFinishStatus>(() => operation.Finish(Cut(clock, Budget), CancellationToken.None)).Result());
         }
 
-        // [Constraint] a stop arriving while the caller's delivery is held inside a provider callback returns at
-        //   once without a second delivery, and the held tail stays owed until it ends.
         [Fact]
         public void OutstandingOperations_ReturnsAStopAtOnce_WhileTheDeliveryIsHeld()
         {

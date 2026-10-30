@@ -1,9 +1,9 @@
-// ◆ The text grammar of operator command values: signed Int64 decimals and the declared ExecutionId spelling.
+//◆ The text grammar of operator command values: signed Int64 decimals and the declared ExecutionId spelling.
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static class OperatorArgumentText
     {
-        // [Constraint] An optional '-' then ASCII digits; a value beyond Int64 is null, never wrapped.
+        //◆ An optional '-' then ASCII digits; a value beyond Int64 is null, never wrapped.
         internal static long? Signed(string text)
         {
             if (string.IsNullOrEmpty(text)) return null;
@@ -22,8 +22,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return value;
         }
 
-        // [Constraint] ExecutionBinding's declared ExecutionId: 1 to 96 ASCII letters, digits, '-', '_' or '.', not
-        //   starting or ending with '.', and no reserved Windows device name (LocalPathText) before its first '.'.
+        //◆ ExecutionBinding's declared ExecutionId: 1 to 96 ASCII letters, digits, '-', '_' or '.', not
+        //◆  starting or ending with '.', and no reserved Windows device name (LocalPathText) before its first '.'.
         internal static bool ExecutionId(string text)
         {
             if (string.IsNullOrEmpty(text) || text.Length > 96 || text[0] == '.' || text[text.Length - 1] == '.') return false;

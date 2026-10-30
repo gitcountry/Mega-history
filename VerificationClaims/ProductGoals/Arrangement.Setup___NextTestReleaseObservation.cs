@@ -1,5 +1,5 @@
-// ◆ Captures this stock next-test case's shipping reads, exact worker exits and untargeted own-Job observations;
-//   observation failures are retained for the final assertion while scripted fixture cleanup continues.
+//◆ Captures this stock next-test case's shipping reads, exact worker exits and untargeted own-Job observations;
+//◆  observation failures are retained for the final assertion while scripted fixture cleanup continues.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -13,13 +13,13 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] One inert instance per Slim run. Only explicit next-release actions acquire anything. All command
-    //   Jobs share the original remaining step budget; recorded mismatches never short-circuit End/Dispose. No
-    //   product effect, policy change, principal substitute or worker-stop endpoint is supplied here.
-    // [Constraint] Before/during checkpoints read public durable evidence only. The first worker census is after
-    //   the stock runner exit. Required fixture/browser origins must close; unclassified contained roles receive no
-    //   target authority. Uncertain observations and malformed/foreign runtime vectors fail. Final whole-Job closure
-    //   is the separate existing child drain and outer normal-completion observation, never an inferred member exit.
+    //◆ One inert instance per Slim run. Only explicit next-release actions acquire anything. All command
+    //◆  Jobs share the original remaining step budget; recorded mismatches never short-circuit End/Dispose. No
+    //◆  product effect, policy change, principal substitute or worker-stop endpoint is supplied here.
+    //◆ Before/during checkpoints read public durable evidence only. The first worker census is after
+    //◆  the stock runner exit. Required fixture/browser origins must close; unclassified contained roles receive no
+    //◆  target authority. Uncertain observations and malformed/foreign runtime vectors fail. Final whole-Job closure
+    //◆  is the separate existing child drain and outer normal-completion observation, never an inferred member exit.
     internal sealed class NextTestReleaseObservation : IDisposable
     {
         private readonly Func<int> _remaining;
@@ -141,9 +141,9 @@ namespace Mega.Tests.ProductGoals
             return new CommandRun(launch, Read(output), Read(error));
         }
 
-        // [Constraint] Priming NotStarted is not admission. Observe an actual CpuBusy decision for this exact job
-        //   under the frozen zero threshold, retaining every public read. The local observation limit and each read
-        //   are clamped to the original remaining Slim budget; no product cut or policy is renewed.
+        //◆ Priming NotStarted is not admission. Observe an actual CpuBusy decision for this exact job
+        //◆  under the frozen zero threshold, retaining every public read. The local observation limit and each read
+        //◆  are clamped to the original remaining Slim budget; no product cut or policy is renewed.
         private void WaitForCpuBusy(Dictionary<string, string> fields, string root, string path, LocatedExecution execution, string job)
         {
             string reason = PendingReason(fields["overview"], job);
@@ -257,9 +257,9 @@ namespace Mega.Tests.ProductGoals
             _dataRoot = root;
         }
 
-        // [Constraint] Membership comes only from this child's actual Job. Only complete matching worker vectors
-        //   acquire an intervention pin, retained through its exit. Other contained roles are read-only observations,
-        //   not targets or an assertion of individual exit; final Job closure is observed separately.
+        //◆ Membership comes only from this child's actual Job. Only complete matching worker vectors
+        //◆  acquire an intervention pin, retained through its exit. Other contained roles are read-only observations,
+        //◆  not targets or an assertion of individual exit; final Job closure is observed separately.
         private List<Exception> PinWorkers(bool requireProductOriginClosure)
         {
             var failures = new List<Exception>();
@@ -384,9 +384,9 @@ namespace Mega.Tests.ProductGoals
                 }
             }
             catch (Exception failure) { failures.Add(failure); }
-            // [Constraint] One failed identity/intervention/exit observation never skips another safely validated
-            //   owned worker. A late safe discovery is still ended, but it disproves the required-product-origin
-            //   premise and remains failed. Unclassified contained observations never enter the worker collection.
+            //◆ One failed identity/intervention/exit observation never skips another safely validated
+            //◆  owned worker. A late safe discovery is still ended, but it disproves the required-product-origin
+            //◆  premise and remains failed. Unclassified contained observations never enter the worker collection.
             while (true)
             {
                 foreach (NextWorkerPin worker in _workers.Where(candidate => !candidate.Attempted).ToArray())

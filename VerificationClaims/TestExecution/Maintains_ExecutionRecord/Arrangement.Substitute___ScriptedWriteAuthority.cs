@@ -1,13 +1,13 @@
-// ◆ Scripted single-writer admission for this box's controlled cases: admits only the grant the case made current, as
-//   the real authority promises, and counts tails still held. Not the real authority; the M1 join replaces it.
+//◆ Scripted single-writer admission for this box's controlled cases: admits only the grant the case made current, as
+//◆  the real authority promises, and counts tails still held. Not the real authority; the M1 join replaces it.
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 {
-    // [Constraint] controlled box evidence only: BeginTail admits a grant equal in binding, holder, epoch, fence and
-    //   purpose to Current (else Stale), answers Closed once Closed is set, and never models the lock file, the
-    //   durable epoch or release.
+    //◆ controlled box evidence only: BeginTail admits a grant equal in binding, holder, epoch, fence and
+    //◆  purpose to Current (else Stale), answers Closed once Closed is set, and never models the lock file, the
+    //◆  durable epoch or release.
     internal sealed class ScriptedWriteAuthority : IExecutionWriteTail
     {
         private int _held;

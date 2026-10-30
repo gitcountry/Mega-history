@@ -1,18 +1,18 @@
-// ◆ The real Media Foundation sink's observed sample durations for the discriminating real-sink series, recorded once
-//   from this host and asserted literally; inputs and outputs only, no rule.
+//◆ The real Media Foundation sink's observed sample durations for the discriminating real-sink series, recorded once
+//◆  from this host and asserted literally; inputs and outputs only, no rule.
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Recorded from the actual sink (probe run enc-dev16, kept as C4 evidence sink-observation/
-    //   probe-dev16.txt): each array is the container durations, in timescale units, that this host's software H.264
-    //   encoder and MPEG-4 sink wrote for the matching input durations (100 ns). Tiny separates per-sample rounding
-    //   from cumulative flooring; Quarter reaches a drift of exactly -1 and beyond; Jitter is 300 product-like
-    //   durations whose rounding error accumulates past one unit.
+    //◇ Recorded from the actual sink (probe run enc-dev16, kept as C4 evidence sink-observation/
+    //◇  probe-dev16.txt): each array is the container durations, in timescale units, that this host's software H.264
+    //◇  encoder and MPEG-4 sink wrote for the matching input durations (100 ns). Tiny separates per-sample rounding
+    //◇  from cumulative flooring; Quarter reaches a drift of exactly -1 and beyond; Jitter is 300 product-like
+    //◇  durations whose rounding error accumulates past one unit.
     internal static class SinkObservationsTestData
     {
         internal static readonly long[] Tiny = { 2500000, 3750, 3750, 3750, 2500000, 6250, 6250, 6250, 2500000 };
         internal static readonly long[] Quarter = { 2500000, 625, 625, 625, 625, 2500000, 625, 625, 625, 625, 625, 2500000 };
 
-        // [Constraint] 300 durations of 0.25 s +/- 0.1 ms (100 ns units): 2500000 + (i * 7919 mod 2001) - 1000.
+        //◆ 300 durations of 0.25 s +/- 0.1 ms (100 ns units): 2500000 + (i * 7919 mod 2001) - 1000.
         internal static long[] Jitter()
         {
             var durations = new long[300];
@@ -92,11 +92,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             250, 250, 250, 250, 250, 250
         };
 
-        // [Constraint] Recorded from the actual sink at 960x600 4 fps (timescale 4000; encoding-attempt/qj2-sink/
-        //   probe-1-out.txt series k=15 and probe-2-out.txt series k=115, each re-encoded three more times with
-        //   identical output): two product-shaped timelines, a lead-in gap then 44 frame intervals, whose last sample
-        //   ends with a drift beyond one unit that the sink leaves uncorrected: ShapedLag lags 1.27 units (written
-        //   1063 for an exact 1063.44), ShapedAhead runs 1.16 units ahead (written 751 for an exact 750.55).
+        //◇ Recorded from the actual sink at 960x600 4 fps (timescale 4000; encoding-attempt/qj2-sink/
+        //◇  probe-1-out.txt series k=15 and probe-2-out.txt series k=115, each re-encoded three more times with
+        //◇  identical output): two product-shaped timelines, a lead-in gap then 44 frame intervals, whose last sample
+        //◇  ends with a drift beyond one unit that the sink leaves uncorrected: ShapedLag lags 1.27 units (written
+        //◇  1063 for an exact 1063.44), ShapedAhead runs 1.16 units ahead (written 751 for an exact 750.55).
         internal static readonly long[] ShapedLag =
         {
             1171353, 2825434, 2547769, 2746240, 2615492, 2746712, 2545261, 2541932, 2593589, 2686400, 2802814, 2700653,

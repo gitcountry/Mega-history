@@ -1,4 +1,4 @@
-// ◆ Private-host launch unit claims over controlled public owned-process contracts and an arrangement-owned clock.
+//◆ Private-host launch unit claims over controlled public owned-process contracts and an arrangement-owned clock.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;

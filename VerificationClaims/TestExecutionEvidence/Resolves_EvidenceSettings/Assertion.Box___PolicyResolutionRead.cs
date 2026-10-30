@@ -1,5 +1,5 @@
-// ◆ Box cases for ResolvePolicy through EvidenceSettingsBox with the real reader and grammar over a real deployed
-//   file: every typed outcome kept distinct, exact digests, frozen answers across redeployment, old format and schema.
+//◆ Box cases for ResolvePolicy through EvidenceSettingsBox with the real reader and grammar over a real deployed
+//◆  file: every typed outcome kept distinct, exact digests, frozen answers across redeployment, old format and schema.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -30,8 +30,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
             "end",
         };
 
-        // [Constraint] REQ-035/045: malformed terms are Invalid(Malformed) with the digest of the exact deployed bytes
-        //   and never a default or partial terms.
         [Fact]
         public void ResolvePolicy_AnswersInvalid_WhenTermsMalformed()
         {
@@ -47,9 +45,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
             }
         }
 
-        // [Constraint] each outcome keeps its own type: a valid file is Resolved with terms and digest; no deployed
-        //   file is NoConfiguredCoverage; another schema is Incompatible with the digest; a missing directory, a held
-        //   writer and an over-ceiling file are Unavailable with no digest; none carries terms but Resolved.
         [Fact]
         public void ResolvePolicy_KeepsInvalidIncompatibleUnavailableAndNoCoverageDistinct()
         {
@@ -79,8 +74,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
             }
         }
 
-        // [Constraint] no retroactive policy: an answer keeps its digest and terms after a later deployment, and the
-        //   next resolution reads the new file; a deployment of identical bytes gives the identical digest.
+        //◇ Twin: a deployment of identical bytes gives the identical digest.
         [Fact]
         public void ResolvePolicy_FreezesDigestAndTerms_SoLaterDeploymentChangesNothing()
         {
@@ -101,7 +95,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
             }
         }
 
-        // [Constraint] O74/O25: the retired layout is Invalid(OldFormat) with its digest; it is not converted.
         [Fact]
         public void ResolvePolicy_AnswersInvalidOldFormat_ForRetiredSettingsLayout()
         {
@@ -117,7 +110,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
             }
         }
 
-        // [Constraint] a null request or a missing RequiredSchema is a caller defect, refused by exception.
         [Fact]
         public void ResolvePolicy_RefusesCallerDefects()
         {

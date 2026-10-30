@@ -1,5 +1,5 @@
-// ◆ Box cases for RetireInputs through the public box factory on a real store: inputs kept while any accepted job or
-//   other use needs them, deletion only once established, owed deletions, retries, authority, lapses and the seal.
+//◆ Box cases for RetireInputs through the public box factory on a real store: inputs kept while any accepted job or
+//◆  other use needs them, deletion only once established, owed deletions, retries, authority, lapses and the seal.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -13,10 +13,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] Expectations come from the IVideoJobs.RetireInputs and IRetentionRules Constraints, REQ-028 (source
-    //   JPEGs remain until verified success permits removal; admitted stills may remain), the committer's RetireInputs
-    //   protocol and ManifestEntry.ReviewCopy. The execution read, write tail and qualification are scripted; the
-    //   store, rules and committer are real, and every deletion is observed on the real payload file.
+    //◆ the execution read, write tail and qualification are scripted; the store, rules and committer are real, and
+    //◆  every deletion is observed on the real payload file.
+    //◇ the sealed-copy oracle is ManifestEntry.ReviewCopy.
     public sealed class RetireInputsBoxTest : IDisposable
     {
         private static readonly byte[] FrameA = { 0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9 };
@@ -31,7 +30,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return (offer ?? work.Offer).Jobs.RetireInputs(new RetireInputsRequest(_box.Grant, job, output, inputs, cut ?? _box.Cut()), CancellationToken.None);
         }
 
-        private static ItemSummary Recorded(EvidenceSnapshot snapshot, EvidenceReference item) { return snapshot.Items.Single(i => i.Item.ItemId == item.ItemId); }
+        private static ItemSummary Recorded(ImmutableArray<ItemSummary> items, EvidenceReference item)
+        { return items.Single(i => i.Item.ItemId == item.ItemId); }
 
         [Fact]
         public void RetireInputs_NeverRemovesAnInput_WhenAnotherAcceptedJobStillNeedsIt()
@@ -56,7 +56,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             PayloadAnswer payload = work.Payload(shared.Item);
             Assert.Equal(PayloadStatus.Bytes, payload.Status);
             Assert.Equal(FrameA, payload.Bytes.ToArray());
-            Assert.False(Recorded(work.Read(), shared.Item).RetirementMarked);
+            Assert.False(Recorded(work.Items(), shared.Item).RetirementMarked);
             Assert.Equal(log, _box.LogLength);
             Assert.Equal(begun, _box.Tail.Begun);
         }
@@ -70,10 +70,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             JobRef job = work.Accepted(work.Job("job-1", VideoWorkSetup.Window("w-1", VideoWorkSetup.NoMissing(), a, b)));
             EvidenceReference output = work.Complete(job, Video);
             work.RetireProducer();
-            long revision = work.Read().Revision;
+            long revision = work.Point().Pin.Revision;
 
             RetireInputsAnswer answer = Retire(work, job, output, ImmutableArray.Create(a.Item, b.Item));
-            EvidenceSnapshot snapshot = work.Read();
+            EvidenceReadPage point = work.Point();
+            ImmutableArray<ItemSummary> items = work.Items(point.Pin);
             long log = _box.LogLength;
             int begun = _box.Tail.Begun;
             RetireInputsAnswer retry = Retire(work, job, output, ImmutableArray.Create(a.Item, b.Item), _box.Compose());
@@ -84,10 +85,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Empty(answer.Kept);
             Assert.False(File.Exists(_box.PayloadPath(a.Item.Generation)));
             Assert.False(File.Exists(_box.PayloadPath(b.Item.Generation)));
-            Assert.Equal(revision + 2, snapshot.Revision);
-            Assert.True(Recorded(snapshot, a.Item).RetirementMarked);
-            Assert.True(Recorded(snapshot, a.Item).DeletionEstablished);
-            Assert.True(Recorded(snapshot, b.Item).DeletionEstablished);
+            Assert.Equal(revision + 2, point.Pin.Revision);
+            Assert.True(Recorded(items, a.Item).RetirementMarked);
+            Assert.True(Recorded(items, a.Item).DeletionEstablished);
+            Assert.True(Recorded(items, b.Item).DeletionEstablished);
             Assert.Equal(PayloadStatus.Retired, work.Payload(a.Item).Status);
             Assert.Equal(Video, work.Payload(output).Bytes.ToArray());
             Assert.Equal(RetireInputsStatus.Retired, retry.Status);
@@ -123,7 +124,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(KeepReason.AdmittedStill, retired.Kept.Single().Reason);
             Assert.True(File.Exists(_box.PayloadPath(still.Item.Generation)));
             Assert.False(File.Exists(_box.PayloadPath(a.Item.Generation)));
-            Assert.False(Recorded(work.Read(), still.Item).RetirementMarked);
+            Assert.False(Recorded(work.Items(), still.Item).RetirementMarked);
         }
 
         [Fact]
@@ -141,7 +142,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             {
                 owed = Retire(work, job, output, ImmutableArray.Create(a.Item));
             }
-            EvidenceSnapshot marked = work.Read();
+            ImmutableArray<ItemSummary> marked = work.Items();
             AcceptAnswer newUse = work.Offer.Intake.AcceptCandidate(_box.Candidate(FrameA, "frame-1", "w-9"), CancellationToken.None);
             RetireInputsAnswer converged = Retire(work, job, output, ImmutableArray.Create(a.Item));
 
@@ -155,7 +156,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(EvidenceRefusal.InputRetired, newUse.Refusal);
             Assert.Equal(RetireInputsStatus.Retired, converged.Status);
             Assert.False(File.Exists(payload));
-            Assert.True(Recorded(work.Read(), a.Item).DeletionEstablished);
+            Assert.True(Recorded(work.Items(), a.Item).DeletionEstablished);
         }
 
         [Fact]
@@ -180,8 +181,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.True(File.Exists(_box.PayloadPath(a.Item.Generation)));
         }
 
-        // [Constraint] the operation's write tails in order: the mark commit, the delete, the confirmation commit. Time
-        //   moved after the n-th is given back lapses the cut exactly after that step.
+        //◇ the operation's write tails in order: the mark commit, the delete, the confirmation commit. Time
+        //◇  moved after the n-th is given back lapses the cut exactly after that step.
         private RetireInputsAnswer RetireLapsingAfter(VideoWorkSetup work, JobRef job, EvidenceReference output, EvidenceReference input, int tail)
         {
             int givenBack = 0;
@@ -215,7 +216,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.True(gone);
             Assert.Equal(RetireInputsStatus.Retired, retry.Status);
             Assert.Equal(log, _box.LogLength);
-            Assert.True(Recorded(work.Read(), a.Item).DeletionEstablished);
+            Assert.True(Recorded(work.Items(), a.Item).DeletionEstablished);
         }
 
         [Fact]
@@ -229,9 +230,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             work.RetireProducer();
 
             RetireInputsAnswer afterDelete = RetireLapsingAfter(work, job, output, a.Item, 2);
-            EvidenceSnapshot owed = work.Read();
+            ImmutableArray<ItemSummary> owed = work.Items();
             RetireInputsAnswer afterMark = RetireLapsingAfter(work, job, output, b.Item, 1);
-            EvidenceSnapshot marked = work.Read();
+            ImmutableArray<ItemSummary> marked = work.Items();
             bool keptAfterMark = File.Exists(_box.PayloadPath(b.Item.Generation));
             RetireInputsAnswer converged = Retire(work, job, output, ImmutableArray.Create(a.Item, b.Item));
 
@@ -264,7 +265,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(RetireInputsStatus.StaleAuthority, answer.Status);
             Assert.Equal(log, _box.LogLength);
             Assert.True(File.Exists(_box.PayloadPath(a.Item.Generation)));
-            Assert.False(Recorded(work.Read(), a.Item).RetirementMarked);
+            Assert.False(Recorded(work.Items(), a.Item).RetirementMarked);
         }
 
         [Fact]
@@ -307,13 +308,16 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             SealAnswer sealedSource = work.Offer.Finalization.SealEvidenceSource(new SealRequest(_box.Grant, _box.Cut()), CancellationToken.None);
 
             Assert.Equal(SealStatus.Sealed, sealedSource.Status);
-            ManifestEntry input = sealedSource.Manifest.Entries.Single(e => e.Item.ItemId == a.Item.ItemId);
-            ManifestEntry video = sealedSource.Manifest.Entries.Single(e => e.Item.ItemId == output.ItemId);
+            ImmutableArray<ManifestEntry> entries = EvidenceSelections.SourceRows(work.Offer.Read, sealedSource.Manifest,
+                SealedSourceList.Entries, page => page.Entries, _box.Cut());
+            ManifestEntry input = entries.Single(e => e.Item.ItemId == a.Item.ItemId);
+            ManifestEntry video = entries.Single(e => e.Item.ItemId == output.ItemId);
             Assert.Equal(SealedPayload.Retired, input.Payload);
             Assert.False(input.ReviewCopy);
             Assert.Equal(SealedPayload.Present, video.Payload);
             Assert.True(video.ReviewCopy);
-            Assert.Equal(output.ItemId, sealedSource.Manifest.Jobs.Single().VerifiedOutput.ItemId);
+            Assert.Equal(output.ItemId, EvidenceSelections.SourceRows(work.Offer.Read, sealedSource.Manifest,
+                SealedSourceList.Jobs, page => page.Jobs, _box.Cut()).Single().VerifiedOutput.ItemId);
         }
     }
 }

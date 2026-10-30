@@ -1,5 +1,5 @@
-// ◆ Controlled live-scope termination of one exactly observed owned Chrome member survives into shipping rows.
-//   The typed observation and process identity are the claim; causal attribution and recovery are separate.
+//◆ Controlled live-scope termination of one exactly observed owned Chrome member survives into shipping rows.
+//◆  The typed observation and process identity are the claim; causal attribution and recovery are separate.
 using System;
 using System.Globalization;
 using System.IO;

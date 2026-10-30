@@ -1,6 +1,6 @@
-// ◆ Real JPEG bytes for the queued-video cooperation, written at test time by the platform's standard encoder
-//   (System.Drawing) from a synthetic gradient of the frozen frame size; byte arrays only, every drawing resource
-//   disposed before returning.
+//◆ Real JPEG bytes for the queued-video cooperation, written at test time by the platform's standard encoder
+//◆  (System.Drawing) from a synthetic gradient of the frozen frame size; byte arrays only, every drawing resource
+//◆  disposed before returning.
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -14,7 +14,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal const int Width = 160;
         internal const int Height = 120;
 
-        // [Constraint] a Width x Height JPEG whose content differs by `shade`, so each frame has its own bytes.
+        //◆ a Width x Height JPEG whose content differs by `shade`, so each frame has its own bytes.
         internal static byte[] Jpeg(int shade)
         {
             using (var bitmap = new Bitmap(Width, Height, PixelFormat.Format24bppRgb))

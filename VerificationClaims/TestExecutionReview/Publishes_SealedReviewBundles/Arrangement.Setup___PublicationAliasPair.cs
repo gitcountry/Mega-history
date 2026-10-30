@@ -1,4 +1,4 @@
-// ◆ Real publication, inventory and writer authority on one case-owned root; empty frozen history is a neighbour.
+//◆ Real publication, inventory and writer authority on one case-owned root; empty frozen history is a neighbour.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -16,18 +16,22 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 {
-    // [Constraint] Fresh actual E1/B7/A1 public compositions; no foreign unit fixture or serialization knowledge.
-    //   The frozen history is explicitly a neighbour stand-in; no payload is submitted, so qualification must not run.
-    //   Every acquisition identity is tracked before the call: elapsed-first may hide an installed grant. Finally
-    //   reconciles an unknown result through the same-holder protocol on a fresh cleanup cut, then independently
-    //   releases the actual returned grant. A primary failure and cleanup failures remain visible; cleanup never
-    //   turns the original failed acquisition into successful progress.
-    //   Failed cases retain the entire owned data/publication root. Success removes it after authority release.
+    //◆ Fresh actual inventory, publication and writer-authority public compositions; no foreign unit fixture or
+    //◆  serialization knowledge.
+    //◆  The frozen history is explicitly a neighbour stand-in; no payload is submitted, so qualification must not run.
+    //◆  Every acquisition identity is tracked before the call: elapsed-first may hide an installed grant. Finally
+    //◆  reconciles an unknown result through the same-holder protocol on a fresh cleanup cut, then independently
+    //◆  releases the actual returned grant. A primary failure and cleanup failures remain visible; cleanup never
+    //◆  turns the original failed acquisition into successful progress.
+    //◆  Failed cases retain the entire owned data/publication root. Success removes it after authority release.
     internal sealed class PublicationAliasPairSetup
     {
         private readonly List<Acquisition> _acquisitions = new List<Acquisition>();
         private readonly List<AcquireResult> _reconciliations = new List<AcquireResult>();
         private readonly TimeProvider _time;
+        //◆ finite fixture admission, not a shipping profile.
+        private readonly SourceReadAdmissionLimits _readLimits = new SourceReadAdmissionLimits(4,
+            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
         private bool _ownsRoot;
 
         private PublicationAliasPairSetup(TimeProvider time)
@@ -92,8 +96,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             AcquireResult result = Writer.Authority.Acquire(new AcquireRequest(binding, holder, purpose, Cut()), CancellationToken.None);
             LastAcquisition = result;
             acquisition.Grant = result == null ? null : result.Grant;
-            // [Constraint] These definitive refusals install no tenure. Expired/Cancelled/Unavailable or a thrown
-            //   call remain tracked: a missing grant is not proof that no exclusion was acquired.
+            //◆ These definitive refusals install no tenure. Expired/Cancelled/Unavailable or a thrown
+            //◆  call remain tracked: a missing grant is not proof that no exclusion was acquired.
             if (result != null && result.Grant == null && (result.Status == AcquireStatus.Refused || result.Status == AcquireStatus.Busy))
                 _acquisitions.Remove(acquisition);
             if (result == null) throw new InvalidOperationException("Actual authority acquire answered null");
@@ -107,8 +111,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             if (!_acquisitions.Contains(acquisition)) return;
             if (acquisition.Grant == null)
             {
-                // [Constraint] One bounded idempotent reconciliation for this exact attempted identity. A fresh
-                //   cleanup cut owns closing the resource; it neither extends nor retries the original effect.
+                //◆ One bounded idempotent reconciliation for this exact attempted identity. A fresh
+                //◆  cleanup cut owns closing the resource; it neither extends nor retries the original effect.
                 AcquireResult retrieved = Writer.Authority.Acquire(new AcquireRequest(acquisition.Binding, acquisition.Holder, acquisition.Purpose, Cut()), CancellationToken.None);
                 _reconciliations.Add(retrieved);
                 if (retrieved == null || (retrieved.Status != AcquireStatus.Existing && retrieved.Status != AcquireStatus.Acquired) || retrieved.Grant == null)
@@ -137,18 +141,76 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 
         internal EvidenceInventoryOffer Inventory(ExecutionBinding original, long liveEpoch)
         {
-            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, _time),
+            return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, _time, _readLimits),
                 new FrozenEmptyHistory(original, liveEpoch), Writer.WriteTail, new NoPayloadQualification());
         }
 
         internal SealedReviewBundlesOffer Publication(IEvidenceRead evidence)
         {
-            return SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time), evidence, Writer.WriteTail);
+            long publicationBytes = checked(5 * _readLimits.MaxStateBytesPerRead + 2L * 1024 * 1024
+                + 2048 * 16 + 5 * 81920 + 65536 + 16L * PublicationRoot.Length);
+            return SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time,
+                new PublicationReadAdmissionLimits(2, 8L * 1024 * 1024, 16L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2)),
+                new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024),
+                _readLimits.MaxStateBytesPerRead, 1, publicationBytes, publicationBytes, 16), evidence, Writer.WriteTail);
         }
 
-        // [Constraint] Whole actual source-root files, with no knowledge of inventory framing or private filenames.
-        //   Positively zero-length files have known empty bytes without opening the held exclusion file. No read
-        //   failure becomes empty; every nonempty file must actually be read. This case has no concurrent writer.
+        //◆ One bounded conversation per read under its one original cut: Scanning continues, every other answer
+        //◆  returns as itself, and the issued cursor is released.
+        internal SourceAnswer OpenSource(IEvidenceRead read, ExecutionBinding binding, string manifestDigest)
+        {
+            SourceReadCursor cursor = null; MonotonicCut cut = Cut();
+            try
+            {
+                for (int call = 0; call < 128; call++)
+                {
+                    SourceAnswer answer = read.OpenSource(new OpenSourceRequest(binding, manifestDigest,
+                        new SourceReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer == null || answer.Status != SourceStatus.Scanning) return answer;
+                }
+                throw new InvalidOperationException("Source opening failed to finish.");
+            }
+            finally { read.ReleaseSourceRead(cursor); }
+        }
+
+        internal PublicationAnswer ReadPublication(IPublicationRead read, ExecutionBinding binding)
+        {
+            PublicationReadCursor cursor = null; MonotonicCut cut = Cut();
+            try
+            {
+                for (int call = 0; call < 128; call++)
+                {
+                    PublicationAnswer answer = read.ReadPublication(new ReadPublicationRequest(binding,
+                        new PublicationReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer == null || answer.Status != PublicationReadStatus.Scanning) return answer;
+                }
+                throw new InvalidOperationException("Publication qualification failed to finish.");
+            }
+            finally { read.ReleasePublicationRead(cursor); }
+        }
+
+        internal FoundationAnswer ReadFoundation(IPublicationRead read, ExecutionBinding binding)
+        {
+            PublicationReadCursor cursor = null; MonotonicCut cut = Cut();
+            try
+            {
+                for (int call = 0; call < 128; call++)
+                {
+                    FoundationAnswer answer = read.ReadFoundation(new ReadPublicationRequest(binding,
+                        new PublicationReadWorkBudget(8 * 1024 * 1024), cursor, cut), CancellationToken.None);
+                    cursor = answer?.Progress?.Continuation ?? cursor;
+                    if (answer == null || answer.Status != PublicationReadStatus.Scanning) return answer;
+                }
+                throw new InvalidOperationException("Foundation qualification failed to finish.");
+            }
+            finally { read.ReleasePublicationRead(cursor); }
+        }
+
+        //◆ Whole actual source-root files, with no knowledge of inventory framing or private filenames.
+        //◆  Positively zero-length files have known empty bytes without opening the held exclusion file. No read
+        //◆  failure becomes empty; every nonempty file must actually be read. This case has no concurrent writer.
         internal SortedDictionary<string, byte[]> SourceFiles()
         {
             var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
@@ -165,11 +227,12 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             }
         }
 
-        // [Constraint] Supplies only this named closed empty history. It is not the execution-record implementation
-        //   and proves no ER/qualification join; the actual inventory owns and persists its seal unchanged.
+        //◆ Supplies only this named closed empty history. It is not the execution-record implementation
+        //◆  and proves no ER/qualification join; the actual inventory owns and persists its seal unchanged.
         private sealed class FrozenEmptyHistory : IExecutionRead
         {
-            private readonly ExecutionSnapshot _snapshot;
+            private readonly ExecutionHistoryPin _pin;
+            private readonly ExecutionSummary _summary;
             internal FrozenEmptyHistory(ExecutionBinding binding, long liveEpoch)
             {
                 var observed = new ObservationTime("alias-history-clock", false, 0, 1, Disposition.Unavailable,
@@ -179,13 +242,24 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                     new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
                     null, observed, 1, "meaning-alias", liveEpoch);
                 var terminal = new TerminalSnapshot("normal-end", TerminalOutcome.Succeeded, 0, 2, observed, null);
-                _snapshot = new ExecutionSnapshot(activation, 3, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty,
-                    terminal, new CommandRecordingClosure(3, observed));
+                _pin = new ExecutionHistoryPin(binding, 3, 384, new string('a', 64));
+                _summary = new ExecutionSummary(activation, terminal, new CommandRecordingClosure(3, observed), 0, 0, 0, null, false);
             }
             public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
             {
-                return new ReadExecutionResult(ReadExecutionStatus.Found, _snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+                if (request.Selection.Kind == ExecutionReadKind.Summary)
+                    return new ReadExecutionResult(new ExecutionReadPage(_pin, request.Selection, _summary));
+                if (request.Selection.Kind == ExecutionReadKind.CommandsPage)
+                    return new ReadExecutionResult(new ExecutionReadPage(_pin, request.Selection,
+                        new CommandReadPage(ImmutableArray<CommandFact>.Empty, ExecutionPageEnd.Complete, null)));
+                if (request.Selection.Kind == ExecutionReadKind.LifecyclePage)
+                    return new ReadExecutionResult(new ExecutionReadPage(_pin, request.Selection,
+                        new LifecycleReadPage(ImmutableArray<LifecycleFact>.Empty, ExecutionPageEnd.Complete, null)));
+                throw new InvalidOperationException("empty history selection not scripted");
             }
+
+            //◆ this substitute admits no cursor or retained read state.
+            public void ReleaseRead(ExecutionReadCursor cursor) { }
         }
     }
 }

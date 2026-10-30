@@ -1,16 +1,16 @@
-// ◆ The request checks made before anything is read or allocated: admitted rule identity, byte ceiling, image bounds
-//   and binding form.
+//◆ The request checks made before anything is read or allocated: admitted rule identity, byte ceiling, image bounds
+//◆  and binding form.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
     internal static class RequestShape
     {
-        // [Constraint] null when the request may reach a read for `kind`; otherwise its refusal, in this order:
-        //   - not `kind`, or not that kind's RepresentationRules (Version, RuleId): UnsupportedRule;
-        //   - no Bounds or a negative MaxBytes; for Jpeg and Mp4 a MaxWidth or MaxHeight below 1: OverBound;
-        //   - no Binding, a negative length, or a digest that is not 64 lowercase hex characters: BindingMismatch;
-        //   - a bound length above MaxBytes: OverBound (the exact bytes could not be within the ceiling).
+        //◆ null when the request may reach a read for `kind`; otherwise its refusal, in this order:
+        //◆  - not `kind`, or not that kind's RepresentationRules (Version, RuleId): UnsupportedRule;
+        //◆  - no Bounds or a negative MaxBytes; for Jpeg and Mp4 a MaxWidth or MaxHeight below 1: OverBound;
+        //◆  - no Binding, a negative length, or a digest that is not 64 lowercase hex characters: BindingMismatch;
+        //◆  - a bound length above MaxBytes: OverBound (the exact bytes could not be within the ceiling).
         internal static QualificationResult Check(QualificationRequest request, RepresentationKind kind)
         {
             if (!Admits(request, kind)) return QualificationAnswer.Refused(QualificationRefusal.UnsupportedRule);

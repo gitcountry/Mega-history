@@ -1,5 +1,5 @@
-// ◆ M2 Pair: the inventory's use of the qualification it receives, with the actual Qualifies_EvidenceBytes box, the
-//   actual SingleExecutionWriter authority and the actual inventory store on one owned root, over real JPEG bytes.
+//◆ The inventory's use of the qualification it receives, with the actual Qualifies_EvidenceBytes box, the actual
+//◆  SingleExecutionWriter authority and the actual inventory store on one owned root, over real JPEG bytes.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -19,12 +19,12 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] REQ-011/029/034: a real JPEG produced by the platform encoder is qualified by the real qualifier and
-    //   committed under a real grant; refusals come from the real qualifier's reading of real bytes; settlement and
-    //   staleness come from the real authority. No stand-in answers on this edge; the execution read that supplies the
-    //   frozen terms is the one disclosed neighbour stand-in, so the real execution-record join for the terms stays
-    //   owed. The zero-video handoff and seal are bound and sealed through the real authority here (the stand-in
-    //   supplies the terminal and closure); full M2 still needs that real join, the resource series and real kills.
+    //◆ REQ-011/029/034: a real JPEG produced by the platform encoder is qualified by the real qualifier and
+    //◆  committed under a real grant; refusals come from the real qualifier's reading of real bytes; settlement and
+    //◆  staleness come from the real authority. No stand-in answers on this edge; the execution read that supplies the
+    //◆  frozen terms is the one disclosed neighbour stand-in. The zero-video handoff and seal are bound and sealed
+    //◆  through the real authority here (the stand-in supplies the terminal and closure).
+    //◆ Owed: the real execution-record join for the terms, the resource series and real kills.
     public sealed class Qualifies_EvidenceBytesPairTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -54,16 +54,12 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(ProducerStatus.Registered, inventory.Intake.RegisterProducer(new RegisterProducerRequest(grant, Producer(grant.Binding), _setup.Cut()), CancellationToken.None).Status);
         }
 
-        private EvidenceSnapshot Read(EvidenceInventoryOffer inventory, ExecutionBinding binding)
-        {
-            EvidenceAnswer read = inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, _setup.Cut()), CancellationToken.None);
-            Assert.Equal(EvidenceReadStatus.Found, read.Status);
-            return read.Snapshot;
-        }
+        private ImmutableArray<ItemSummary> Items(EvidenceInventoryOffer inventory, ExecutionBinding binding)
+        { return EvidenceSelections.Items(inventory.Read, binding, _setup.Cut()); }
 
-        // [Constraint] the inventory persists the qualification's RuleId in its committed log as a framed text: a
-        //   presence byte, the UTF-16 length as a little-endian int32 and the code units. The framed match holds only
-        //   for that exact text, so a longer or prefixed text does not pass.
+        //◇ the inventory persists the qualification's RuleId in its committed log as a framed text: a
+        //◇  presence byte, the UTF-16 length as a little-endian int32 and the code units. The framed match holds only
+        //◇  for that exact text, so a longer or prefixed text does not pass.
         private bool LogHoldsExactly(ExecutionBinding binding, string text)
         {
             byte[] log = File.ReadAllBytes(Path.Combine(_setup.Folder(binding), "log"));
@@ -102,10 +98,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             SingleExecutionWriterOffer restartedWriter = _setup.ComposeWriter();
             EvidenceInventoryOffer restarted = _setup.ComposeInventory(binding, restartedWriter.WriteTail);
-            EvidenceSnapshot snapshot = Read(restarted, binding);
+            ImmutableArray<ItemSummary> items = Items(restarted, binding);
             PayloadAnswer payload = restarted.Read.ReadPayload(new PayloadRequest(binding, accepted.Item, 0, jpeg.Length, _setup.Cut()), CancellationToken.None);
-            Assert.Single(snapshot.Items);
-            Assert.Equal(accepted.Item.ItemId, snapshot.Items[0].Item.ItemId);
+            Assert.Single(items);
+            Assert.Equal(accepted.Item.ItemId, items[0].Item.ItemId);
             Assert.Equal(PayloadStatus.Bytes, payload.Status);
             Assert.Equal(jpeg, payload.Bytes.ToArray());
             long log = new FileInfo(Path.Combine(_setup.Folder(binding), "log")).Length;
@@ -152,7 +148,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             AcceptAnswer cut = inventory.Intake.AcceptCandidate(Candidate(live, truncated, "frame-1"), CancellationToken.None);
             AcceptAnswer foreign = inventory.Intake.AcceptCandidate(Candidate(live, png, "frame-2"), CancellationToken.None);
             int afterRefusals = _setup.PayloadCount(binding);
-            EvidenceSnapshot refusedState = Read(inventory, binding);
+            ImmutableArray<ItemSummary> refusedItems = Items(inventory, binding);
             AcceptAnswer intact = inventory.Intake.AcceptCandidate(Candidate(live, jpeg, "frame-3"), CancellationToken.None);
 
             Assert.Equal(AcceptStatus.Refused, cut.Status);
@@ -162,7 +158,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(EvidenceRefusal.QualificationRefused, foreign.Refusal);
             Assert.Equal(CandidateRejection.Malformed, foreign.Rejection);
             Assert.Equal(0, afterRefusals);
-            Assert.Empty(refusedState.Items);
+            Assert.Empty(refusedItems);
             Assert.Equal(AcceptStatus.Accepted, intact.Status);
             Assert.Equal(1, _setup.PayloadCount(binding));
         }
@@ -193,13 +189,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Expired, notLanded.Status);
             Assert.Equal(AcceptStatus.Existing, settledLate.Status);
             Assert.Equal(AcceptStatus.Accepted, settledNotLanded.Status);
-            Assert.Equal(2, Read(inventory, binding).Items.Length);
+            Assert.Equal(2, Items(inventory, binding).Length);
             Assert.Equal(2, _setup.PayloadCount(binding));
 
             Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, live));
             AcceptAnswer ended = inventory.Intake.AcceptCandidate(Candidate(live, CapturedImages.Jpeg(320, 200, 200), "frame-3"), CancellationToken.None);
             Assert.Equal(AcceptStatus.StaleAuthority, ended.Status);
-            Assert.Equal(2, Read(inventory, binding).Items.Length);
+            Assert.Equal(2, Items(inventory, binding).Length);
             Assert.Equal(2, _setup.PayloadCount(binding));
         }
 
@@ -231,8 +227,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             catch (Exception e) { primary = e; throw; }
             finally { HeldRelease.End(oplock, Watchdog, primary, held); }
             Assert.Equal(AcceptStatus.Accepted, held.Result.Status);
-            Assert.Single(Read(stalledInventory, stalled).Items);
-            Assert.Single(Read(otherInventory, other).Items);
+            Assert.Single(Items(stalledInventory, stalled));
+            Assert.Single(Items(otherInventory, other));
         }
 
         [Fact]
@@ -267,7 +263,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             history.Revision = 8;
         }
 
-        // [Constraint] a real JPEG accepted under `grant`, then its producer retired, so the record is ready to bind.
+        //◆ a real JPEG accepted under `grant`, then its producer retired, so the record is ready to bind.
         private EvidenceReference CapturedAndRetired(EvidenceInventoryOffer inventory, WriterGrant grant, byte[] jpeg)
         {
             Register(inventory, grant);
@@ -295,8 +291,12 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             SingleExecutionWriterOffer restartedWriter = _setup.ComposeWriter();
             EvidenceInventoryOffer restarted = _setup.ComposeInventory(binding, restartedWriter.WriteTail, Terminated);
-            SourceAnswer opened = restarted.Read.OpenSource(new OpenSourceRequest(binding, sealedAnswer.Manifest.ManifestDigest, _setup.Cut()), CancellationToken.None);
-            PayloadAnswer payload = restarted.Read.ReadPayload(new PayloadRequest(binding, opened.Manifest.Entries.Single().Item, 0, jpeg.Length, _setup.Cut()), CancellationToken.None);
+            SourceAnswer opened = MaintainsEvidenceInventorySetup.Open(restarted.Read, binding,
+                sealedAnswer.Manifest.Reference.ManifestDigest, _setup.Cut());
+            Assert.Equal(SourceStatus.Opened, opened.Status);
+            ManifestEntry entry = EvidenceSelections.SourceRows(restarted.Read, opened.Manifest,
+                SealedSourceList.Entries, page => page.Entries, _setup.Cut()).Single();
+            PayloadAnswer payload = restarted.Read.ReadPayload(new PayloadRequest(binding, entry.Item, 0, jpeg.Length, _setup.Cut()), CancellationToken.None);
             long log = LogLength(binding);
             SealAnswer endedRetry = restarted.Finalization.SealEvidenceSource(new SealRequest(live, _setup.Cut()), CancellationToken.None);
 
@@ -304,13 +304,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(live.Epoch, bound.Handoff.BoundEpoch);
             Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
             Assert.Equal(SourceStatus.Opened, opened.Status);
-            Assert.Equal(sealedAnswer.Manifest.ManifestDigest, opened.Manifest.ManifestDigest);
-            Assert.Equal(item.ItemId, opened.Manifest.Entries.Single().Item.ItemId);
-            Assert.Equal(Sha(jpeg), opened.Manifest.Entries.Single().Item.Sha256);
-            Assert.Equal(SealedPayload.Present, opened.Manifest.Entries.Single().Payload);
+            Assert.Equal(sealedAnswer.Manifest.Reference.ManifestDigest, opened.Manifest.Reference.ManifestDigest);
+            Assert.Equal(item.ItemId, entry.Item.ItemId);
+            Assert.Equal(Sha(jpeg), entry.Item.Sha256);
+            Assert.Equal(SealedPayload.Present, entry.Payload);
             Assert.Equal(jpeg, payload.Bytes.ToArray());
             Assert.Equal(SealStatus.Existing, endedRetry.Status);
-            Assert.Equal(sealedAnswer.Manifest.ManifestDigest, endedRetry.Manifest.ManifestDigest);
+            Assert.Equal(sealedAnswer.Manifest.Reference.ManifestDigest, endedRetry.Manifest.Reference.ManifestDigest);
             Assert.Equal(log, LogLength(binding));
         }
 
@@ -334,7 +334,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             EvidenceInventoryOffer fresh = _setup.ComposeInventory(binding, writer2.WriteTail, Terminated);
             HandoffAnswer bindingRetry = fresh.Finalization.BindHandoff(new HandoffRequest(live, "terminal-1", false, _setup.Cut()), CancellationToken.None);
             SealAnswer sealRetry = fresh.Finalization.SealEvidenceSource(new SealRequest(live, _setup.Cut()), CancellationToken.None);
-            SourceAnswer opened = fresh.Read.OpenSource(new OpenSourceRequest(binding, sealRetry.Manifest.ManifestDigest, _setup.Cut()), CancellationToken.None);
+            SourceAnswer opened = MaintainsEvidenceInventorySetup.Open(fresh.Read, binding,
+                sealRetry.Manifest.Reference.ManifestDigest, _setup.Cut());
 
             Assert.Equal(HandoffStatus.Uncertain, lostBinding.Status);
             Assert.Equal(SealStatus.Uncertain, lostSeal.Status);
@@ -359,7 +360,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             HandoffAnswer staleBinding = inventory.Finalization.BindHandoff(new HandoffRequest(first, "terminal-1", false, _setup.Cut()), CancellationToken.None);
             long logAfterStaleBinding = LogLength(binding);
             HandoffAnswer bound = inventory.Finalization.BindHandoff(new HandoffRequest(successor, "terminal-1", false, _setup.Cut()), CancellationToken.None);
-            string duty = inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, _setup.Cut()), CancellationToken.None).Snapshot.OpenCleanup.Single().DutyId;
+            string duty = EvidenceSelections.Cleanup(inventory.Read, binding, _setup.Cut()).Single().DutyId;
             long logBound = LogLength(binding);
             SealAnswer staleSeal = inventory.Finalization.SealEvidenceSource(new SealRequest(first, _setup.Cut()), CancellationToken.None);
             CleanupAnswer staleCleanup = inventory.Finalization.RecordCleanup(new CleanupRequest(first, duty, CleanupOutcome.Removed, _setup.Cut()), CancellationToken.None);

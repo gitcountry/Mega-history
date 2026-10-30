@@ -1,4 +1,4 @@
-// ◆ OutstandingRequests unit claims: one open request, its first answer, the two-place send queue and closure.
+//◆ OutstandingRequests unit claims: one open request, its first answer, the two-place send queue and closure.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

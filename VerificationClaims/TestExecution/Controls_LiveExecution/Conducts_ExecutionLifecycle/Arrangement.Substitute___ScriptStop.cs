@@ -1,4 +1,4 @@
-// ◆ A recording stop contract (IScriptStop): every timeout notice the lifecycle sends, answered Enqueued.
+//◆ A recording stop contract (IScriptStop): every timeout notice the lifecycle sends, answered Enqueued.
 using System.Collections.Generic;
 using Mega.TestExecution.Controls_LiveExecution;
 
@@ -14,7 +14,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         internal ScriptStopRequest[] Requests { get { lock (_gate) return _requests.ToArray(); } }
 
-        // [Constraint] parks the next AnswerTimeout call only (the deadline callback inside its D3), then clears.
+        //◆ parks the next AnswerTimeout call only (the deadline callback inside its D3), then clears.
         internal Hold AnswerHold { get; set; }
 
         public ScriptStopAnswer AnswerTimeout(ScriptStopRequest request)

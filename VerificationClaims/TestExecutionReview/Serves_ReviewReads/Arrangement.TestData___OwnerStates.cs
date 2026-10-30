@@ -1,5 +1,5 @@
-// ◆ Closed owner answers for one binding in the states the box cases need: running, pending work, published (with a
-//   foundation), finalization failed and never activated.
+//◆ Closed owner answers for one binding in the states the box cases need: running, pending work, published (with a
+//◆  foundation), finalization failed and never activated.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -33,28 +33,29 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         private static ReadExecutionResult History(ExecutionBinding binding, bool terminal)
         {
-            var command = new CommandFact(new CommandAdmission(new CommandReference(binding.ExecutionId, "adm-1", 1), null, EffectiveClassification.Neutral, At(10), 3), CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 3);
             TerminalSnapshot end = terminal ? new TerminalSnapshot("terminal-" + binding.ExecutionId, TerminalOutcome.Failed, 1, 9, At(90), new TerminalBasis(BasisKind.Lifecycle, "life-1")) : null;
-            var snapshot = new ExecutionSnapshot(null, 9, ImmutableArray.Create(command), ImmutableArray<LifecycleFact>.Empty, end, null);
-            return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+            return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(binding, 9, 900, Hex('1')),
+                ExecutionReadSelection.ForSummary(), new ExecutionSummary(null, end, null, 1, 1, 0, null, false)));
         }
 
         private static EvidenceAnswer Inventory(ExecutionBinding binding, EvidenceStage stage)
         {
-            Handoff handoff = stage == EvidenceStage.Open ? null : new Handoff("terminal-" + binding.ExecutionId, 0, ImmutableArray.Create(new OwedWork(OwedWorkKind.Seal, null, ImmutableArray<EvidenceReference>.Empty), new OwedWork(OwedWorkKind.Publish, null, ImmutableArray<EvidenceReference>.Empty)), 5, 2);
-            var snapshot = new EvidenceSnapshot(6, stage, ImmutableArray<ProducerSummary>.Empty, ImmutableArray<ItemSummary>.Empty, ImmutableArray<EvidenceGap>.Empty, null, ImmutableArray<JobSummary>.Empty, handoff, null, Completeness.Unknown, ImmutableArray<string>.Empty, ImmutableArray<CleanupDuty>.Empty);
-            return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
+            Handoff handoff = stage == EvidenceStage.Open ? null : new Handoff("terminal-" + binding.ExecutionId, 0, 5, 2);
+            return new EvidenceAnswer(EvidenceReadStatus.Ready,
+                new EvidenceReadPage(new InventoryReadPin(binding, 6, 600, Hex('2')), EvidenceReadSelection.ForSummary(),
+                    new EvidenceSummary(stage, null, handoff, null, Completeness.Unknown, new EvidenceReadCounts(0, 0, 0, 0, 0, 0))),
+                null, null, SourceReadIssue.None);
         }
 
-        private static readonly PublicationAnswer NotPublished = new PublicationAnswer(PublicationReadStatus.Absent, null, null);
+        private static readonly PublicationAnswer NotPublished = new PublicationAnswer(PublicationReadStatus.Absent, null, null, null, PublicationReadIssue.None);
 
         internal static OwnerState Running(ExecutionBinding binding)
         {
             return new OwnerState(History(binding, false), Inventory(binding, EvidenceStage.Open), NotPublished, null);
         }
 
-        // [Constraint] a terminal whose handoff is bound with zero jobs: the readiness rules derive
-        //   TerminalPendingWork(SealOwed, PublishOwed).
+        //◆ a terminal whose handoff is bound with zero jobs: the readiness rules derive
+        //◆  TerminalPendingWork(SealOwed, PublishOwed).
         internal static OwnerState PendingWork(ExecutionBinding binding)
         {
             return new OwnerState(History(binding, true), Inventory(binding, EvidenceStage.HandoffBound), NotPublished, null);
@@ -62,25 +63,34 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         internal static OwnerState NeverActivated(ExecutionBinding binding)
         {
-            return new OwnerState(new ReadExecutionResult(ReadExecutionStatus.Absent, null, ReadUnavailableReason.None, RefusalExplanation.None), new EvidenceAnswer(EvidenceReadStatus.Absent, null, EvidenceRefusal.None), NotPublished, null);
+            return new OwnerState(new ReadExecutionResult(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None, RefusalExplanation.None),
+                new EvidenceAnswer(EvidenceReadStatus.Absent, null, null, null, SourceReadIssue.None), NotPublished, null);
         }
 
-        // [Constraint] published, with the history and inventory gone: the bundle outlives its source.
+        //◆ published, with the history and inventory gone: the bundle outlives its source.
         internal static OwnerState Published(ExecutionBinding binding)
         {
             string manifest = "manifest-" + binding.ExecutionId;
-            var publication = new PublicationAnswer(PublicationReadStatus.Found, new PublicationRef(binding.ExecutionId, "ns-" + binding.ExecutionId, manifest, "foundation-" + binding.ExecutionId, ImmutableArray<PublishedFile>.Empty), null);
-            var spine = new ExecutionSpine(binding.ExecutionId, null, null, null, null, Completeness.Complete, ImmutableArray<string>.Empty);
-            var command = History(binding, true).Snapshot.Commands[0];
-            var foundation = new ReviewFoundation(ContentKind.FailureOrInterruption, spine, ImmutableArray.Create(new TimelineEntry(TimelineEntryKind.Command, command, null)), ImmutableArray<IndexEntry>.Empty,
-                ImmutableArray<SealedJob>.Empty, ImmutableArray<TriggerFact>.Empty, ImmutableArray<EvidenceGap>.Empty, manifest);
-            return new OwnerState(new ReadExecutionResult(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None), new EvidenceAnswer(EvidenceReadStatus.Absent, null, EvidenceRefusal.None), publication, new FoundationAnswer(PublicationReadStatus.Found, foundation));
+            var publication = new PublicationAnswer(PublicationReadStatus.Found,
+                new PublicationRef(binding.ExecutionId, "ns-" + binding.ExecutionId, manifest,
+                    new PublishedFile("foundation-" + binding.ExecutionId, 900, Hex('3')), 1, 4), null, null, PublicationReadIssue.None);
+            var spine = new ExecutionSpine(binding.ExecutionId, null, null, null, null, Completeness.Complete);
+            var command = new CommandFact(new CommandAdmission(new CommandReference(binding.ExecutionId, "adm-1", 1), null,
+                EffectiveClassification.Neutral, At(10), 3), CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 3);
+            var header = new ReviewHeader(publication.Publication, ContentKind.FailureOrInterruption, spine,
+                new PublishedReviewCounts(1, 0, 0, 0, 0, 0), null, null);
+            return new OwnerState(new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None),
+                new EvidenceAnswer(EvidenceReadStatus.Absent, null, null, null, SourceReadIssue.None), publication,
+                new FoundationAnswer(PublicationReadStatus.Found, header, null, PublicationReadIssue.None),
+                ImmutableArray.Create(new TimelineEntry(TimelineEntryKind.Command, command, null)));
         }
 
         internal static OwnerState FinalizationFailed(ExecutionBinding binding)
         {
-            var failure = new PublicationFailure(PublicationFailureReason.SourcePayloadLost, ImmutableArray<EvidenceReference>.Empty, Hex('9'));
-            return new OwnerState(History(binding, true), Inventory(binding, EvidenceStage.Sealed), new PublicationAnswer(PublicationReadStatus.Failed, null, failure), null);
+            var failure = new PublicationFailure(PublicationFailureReason.SourcePayloadLost, Hex('9'), 0,
+                new PublishedFile("failure", 100, Hex('8')), 2);
+            return new OwnerState(History(binding, true), Inventory(binding, EvidenceStage.Sealed),
+                new PublicationAnswer(PublicationReadStatus.Failed, null, failure, null, PublicationReadIssue.None), null);
         }
     }
 }

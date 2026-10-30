@@ -1,4 +1,4 @@
-// ◆ Refuses host observations: this Box case controls only frame binding, with no page or native observation.
+//◆ Refuses host observations: this Box case controls only frame binding, with no page or native observation.
 using System;
 using System.Threading;
 using Mega.TestExecution.Observes_HostMachine;

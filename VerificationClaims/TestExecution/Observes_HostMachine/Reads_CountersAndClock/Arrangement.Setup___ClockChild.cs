@@ -1,6 +1,6 @@
-// ◆ Real-OS arrangement: this test assembly's own compiled entry, run as a separate process inside the
-//   Controls_TestProcesses owned Job, acquires a producing clock context through the product's acquisition path and
-//   writes the domain of its WindowsCounters clock to a file.
+//◆ Real-OS arrangement: this test assembly's own compiled entry, run as a separate process inside the
+//◆  Controls_TestProcesses owned Job, acquires a producing clock context through the product's acquisition path and
+//◆  writes the domain of its WindowsCounters clock to a file.
 using System;
 using System.IO;
 using Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock;
@@ -8,9 +8,9 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    // [Constraint] the child is an independently started process running the subject with its own system clock and its
-    //   own acquired context; it writes exactly the domain it read. Run answers null when the child did not complete
-    //   normally or wrote nothing.
+    //◆ the child is an independently started process running the subject with its own system clock and its
+    //◆  own acquired context; it writes exactly the domain it read. Run answers null when the child did not complete
+    //◆  normally or wrote nothing.
     public static class ClockChildSetup
     {
         private const int Usage = 2;
@@ -40,7 +40,7 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] the test assembly's own executable, found through the bound .exe configuration of this run.
+        //◆ the test assembly's own executable, found through the bound .exe configuration of this run.
         private static string BoundEntry()
         {
             string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;

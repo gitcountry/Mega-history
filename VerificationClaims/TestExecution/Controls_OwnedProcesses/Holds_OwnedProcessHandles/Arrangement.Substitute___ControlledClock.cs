@@ -1,19 +1,19 @@
-// ◆ A manual test clock for cases that wait: readings move only by Advance, every timer is recorded and fires only
-//   when the test delivers it, timer creation, arming and disposal can each be refused on demand, and one chosen
-//   thread's next reading can be held until the test resumes it.
+//◆ A manual test clock for cases that wait: readings move only by Advance, every timer is recorded and fires only
+//◆  when the test delivers it, timer creation, arming and disposal can each be refused on demand, and one chosen
+//◆  thread's next reading can be held until the test resumes it.
 using System;
 using System.Collections.Generic;
 using System.Threading;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] A refused step throws InvalidOperationException with this clock's message for it; a refused
-    //   disposal still disarms the timer before it throws. DeliverEarly stands for an early or spurious wake: it
-    //   runs every armed timer's callback whether or not its due reading has been reached.
-    // [Constraint] Delayed timer delivery: Advance moves readings and delivers nothing; Deliver runs, on the test's
-    //   thread, the callback of each armed timer whose due reading has been reached, once. A held reading blocks the
-    //   chosen thread inside GetTimestamp, before it returns, until Resume or this clock's watchdog; other threads
-    //   keep reading meanwhile.
+    //◆ A refused step throws InvalidOperationException with this clock's message for it; a refused
+    //◆  disposal still disarms the timer before it throws. DeliverEarly stands for an early or spurious wake: it
+    //◆  runs every armed timer's callback whether or not its due reading has been reached.
+    //◆ Delayed timer delivery: Advance moves readings and delivers nothing; Deliver runs, on the test's
+    //◆  thread, the callback of each armed timer whose due reading has been reached, once. A held reading blocks the
+    //◆  chosen thread inside GetTimestamp, before it returns, until Resume or this clock's watchdog; other threads
+    //◆  keep reading meanwhile.
     internal sealed class ControlledClock : TimeProvider
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
@@ -31,10 +31,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private bool _holdCreation;
         private int _created;
 
-        // [Constraint] How many timers callers created on this clock, delivered or not.
+        //◆ How many timers callers created on this clock, delivered or not.
         internal int ArmedTimers { get { lock (_gate) return _created; } }
 
-        // [Constraint] How many created timers are armed now: not disposed, not yet delivered, with a finite due time.
+        //◆ How many created timers are armed now: not disposed, not yet delivered, with a finite due time.
         internal int PendingTimers
         {
             get
@@ -66,7 +66,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             lock (_gate) _refuseDisposal = refuse;
         }
 
-        // [Constraint] While held, CreateTimer blocks (up to this clock's watchdog) before it creates or refuses.
+        //◆ While held, CreateTimer blocks (up to this clock's watchdog) before it creates or refuses.
         internal void HoldTimerCreation(bool hold)
         {
             lock (_gate)
@@ -76,7 +76,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        // [Constraint] Runs every armed timer's callback outside this clock's lock, due or not, and answers how many.
+        //◆ Runs every armed timer's callback outside this clock's lock, due or not, and answers how many.
         internal int DeliverEarly()
         {
             var armed = new List<HeldTimer>();
@@ -115,7 +115,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        // [Constraint] True once the chosen thread is blocked in its held reading, false at the watchdog.
+        //◆ True once the chosen thread is blocked in its held reading, false at the watchdog.
         internal bool AwaitHeld()
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;
@@ -140,7 +140,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        // [Constraint] Runs each due armed timer's callback outside this clock's lock and answers how many ran.
+        //◆ Runs each due armed timer's callback outside this clock's lock and answers how many ran.
         internal int Deliver()
         {
             var due = new List<HeldTimer>();

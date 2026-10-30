@@ -1,5 +1,5 @@
-// ◆ Closed values for submission cases: one execution's grants, its two source producers, numbered samples with their
-//   own observation times, gaps of each supported form, and the identities the declared conventions name.
+//◆ Closed values for submission cases: one execution's grants, its two source producers, numbered samples with their
+//◆  own observation times, gaps of each supported form, and the identities the declared conventions name.
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -50,15 +50,15 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new EvidenceGap(id, new EvidenceObligation(source, requirement, triggerClass), requirement, GapKind.CaptureMissing, "Temporary", null, null, null);
         }
 
-        // [Constraint] one of the four final raw frame-loss summaries, with EvidenceGap's frame-loss GapId of
-        //   `producer` computed here from FrameLossStage/FrameLossGroup's declared names.
+        //◆ one of the four final raw frame-loss summaries, with EvidenceGap's frame-loss GapId of
+        //◆  `producer` computed here from FrameLossStage/FrameLossGroup's declared names.
         internal static EvidenceGap FrameLoss(ProducerRef producer, FrameLossStage stage, FrameLossGroup group, EvidenceRequirement requirement)
         {
             string id = ValueDigest.Of(ImmutableArray.Create(producer.ExecutionId, producer.ProducerId, producer.Source.ToString(), producer.Generation.ToString(System.Globalization.CultureInfo.InvariantCulture), "frame-loss", stage.ToString(), group.ToString()));
             return new EvidenceGap(id, new EvidenceObligation(EvidenceSourceKind.BrowserFrames, EvidenceRequirement.Optional, null), requirement, GapKind.Degraded, "FrameLoss", null, null, "losses 2");
         }
 
-        // [Constraint] the GapId the QueueSamplingGap declaration names for a fact of `producer`.
+        //◆ the GapId the QueueSamplingGap declaration names for a fact of `producer`.
         internal static string SamplingGapId(ProducerRef producer, SamplingGapCause cause, long firstDue)
         {
             return ValueDigest.Of(ImmutableArray.Create(producer.ExecutionId, producer.ProducerId, producer.Source.ToString(), producer.Generation.ToString(System.Globalization.CultureInfo.InvariantCulture), "resource-sampling", cause.ToString(), firstDue.ToString(System.Globalization.CultureInfo.InvariantCulture)));

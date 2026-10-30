@@ -1,18 +1,18 @@
-// ◆ Real bytes of a one-frame MP4 written by the installed Media Foundation H.264 MPEG-4 sink writer with the
-//   video profile (960x600, 4 fps, 700000 bit/s, default moov after mdat), from synthetic gradient frames.
+//◆ Real bytes of a one-frame MP4 written by the installed Media Foundation H.264 MPEG-4 sink writer with the
+//◆  video profile (960x600, 4 fps, 700000 bit/s, default moov after mdat), from synthetic gradient frames.
 using System;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
     internal static class MediaFoundationMp4
     {
-        // [Constraint] the writer's observed boxes: ftyp (mp42; mp41, isom), a 39-byte uuid with the writer's
-        //   version text, mdat, then moov holding mvhd, one trak (tkhd 960x600, mdia with hdlr vide, minf with vmhd,
-        //   dinf and stbl: stsd with one avc1/avcC entry, stts, stsc, stsz, stco) and udta. A fresh copy per call.
+        //◆ the writer's observed boxes: ftyp (mp42; mp41, isom), a 39-byte uuid with the writer's
+        //◆  version text, mdat, then moov holding mvhd, one trak (tkhd 960x600, mdia with hdlr vide, minf with vmhd,
+        //◆  dinf and stbl: stsd with one avc1/avcC entry, stts, stsc, stsz, stco) and udta. A fresh copy per call.
         internal static byte[] OneFrame() { return Convert.FromBase64String(OneFrameBase64); }
 
-        // [Constraint] the offset of the first occurrence of a four-character box type, so a case can change one
-        //   field of the real bytes without naming the writer's exact offsets.
+        //◆ the offset of the first occurrence of a four-character box type, so a case can change one
+        //◆  field of the real bytes without naming the writer's exact offsets.
         internal static int TypeAt(byte[] bytes, string type)
         {
             for (int i = 0; i + 4 <= bytes.Length; i++)

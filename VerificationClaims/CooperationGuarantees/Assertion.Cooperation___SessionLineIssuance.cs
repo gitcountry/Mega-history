@@ -1,8 +1,7 @@
-// ◆ Real record/browser gate: refused binding causes no issuance or native effect; matching issuance clicks once,
-//   and replay of that issued, uncompleted attempt cannot click again. No shipping coordinator is claimed.
+//◆ Real record/browser gate: refused binding causes no issuance or native effect; matching issuance clicks once,
+//◆  and replay of that issued, uncompleted attempt cannot click again. No shipping coordinator is claimed.
 using System;
 using System.Collections.Immutable;
-using System.Linq;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -35,7 +34,9 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(session.DeliveryObserved && session.CompletionObserved);
                 Assert.NotNull(session.Session);
                 participants.HoldRoot(Assert.Single(session.Members));
-                CommandFact establishedFact = Read(participants).Commands.Single();
+                ExecutionReadPage establishedState = Read(participants);
+                Assert.Equal<long?>(1, establishedState.Summary.DistinctCommandCount);
+                CommandFact establishedFact = ReadCommand(participants, establishedState.Pin, establishedLine.Admission.Reference);
                 Assert.Equal(CommandStage.Issued, establishedFact.Stage);
                 Assert.Equal("establish-once", establishedFact.Issuance.AttemptId);
                 Assert.Equal(session.Issued.IssuedRevision, establishedFact.Issuance.IssuedRevision);
@@ -46,16 +47,16 @@ namespace Mega.Tests.CooperationGuarantees
                 AdmitResult actionLine = participants.Record.History.AdmitCommand(new AdmitRequest(participants.Grant, action, arrival.Observed, actionCut), CancellationToken.None);
                 Assert.Equal(AdmitStatus.Accepted, actionLine.Status);
                 var attempt = new EffectAttempt(participants.Grant, actionLine.Admission.Reference, "click-once", EffectReason.First, null);
-                ExecutionSnapshot admitted = Read(participants);
+                ExecutionReadPage admitted = Read(participants);
 
                 EffectFacts refused = participants.Browser.Effects.Perform(new PerformRequest(session.Session, CommandIntent.ActivateTarget, "#blocked", null, ImmutableArray<string>.Empty, attempt, TimeSpan.FromMilliseconds(100), actionCut, BrowserReadSelection.None), CancellationToken.None);
                 Assert.Equal(EffectStatus.NotStarted, refused.Status);
                 Assert.Equal(IssueStatus.Refused, refused.Issuance);
                 Assert.Null(refused.Started);
                 Assert.False(refused.DeliveryObserved || refused.CompletionObserved);
-                ExecutionSnapshot afterRefusal = Read(participants);
-                Assert.Equal(admitted.Revision, afterRefusal.Revision);
-                CommandFact stillAdmitted = afterRefusal.Commands.Single(fact => fact.Admission.Reference.AdmissionId == actionLine.Admission.Reference.AdmissionId);
+                ExecutionReadPage afterRefusal = Read(participants);
+                Assert.Equal(admitted.Pin.Revision, afterRefusal.Pin.Revision);
+                CommandFact stillAdmitted = ReadCommand(participants, afterRefusal.Pin, actionLine.Admission.Reference);
                 Assert.Equal(CommandStage.Admitted, stillAdmitted.Stage);
                 Assert.Null(stillAdmitted.Issuance);
                 Assert.Equal(0, participants.EffectCount);
@@ -69,8 +70,8 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.True(performed.DeliveryObserved && performed.CompletionObserved);
                 Assert.True(participants.AwaitEffects(1), "the native click never reached the independent HTTP witness");
                 Assert.Equal(new[] { "/effect?button=act" }, participants.Effects);
-                ExecutionSnapshot issued = Read(participants);
-                CommandFact issuedFact = issued.Commands.Single(fact => fact.Admission.Reference.AdmissionId == actionLine.Admission.Reference.AdmissionId);
+                ExecutionReadPage issued = Read(participants);
+                CommandFact issuedFact = ReadCommand(participants, issued.Pin, actionLine.Admission.Reference);
                 Assert.Equal(CommandStage.Issued, issuedFact.Stage);
                 Assert.Equal("click-once", issuedFact.Issuance.AttemptId);
                 Assert.Equal(performed.Issued.IssuedRevision, issuedFact.Issuance.IssuedRevision);
@@ -80,9 +81,9 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(IssueStatus.UncertainIssued, replay.Issuance);
                 Assert.Null(replay.Started);
                 Assert.False(replay.DeliveryObserved || replay.CompletionObserved);
-                ExecutionSnapshot afterReplay = Read(participants);
-                Assert.Equal(issued.Revision, afterReplay.Revision);
-                Assert.Equal(CommandStage.Issued, afterReplay.Commands.Single(fact => fact.Admission.Reference.AdmissionId == actionLine.Admission.Reference.AdmissionId).Stage);
+                ExecutionReadPage afterReplay = Read(participants);
+                Assert.Equal(issued.Pin.Revision, afterReplay.Pin.Revision);
+                Assert.Equal(CommandStage.Issued, ReadCommand(participants, afterReplay.Pin, actionLine.Admission.Reference).Stage);
                 EffectFacts counter = participants.Browser.Effects.Perform(new PerformRequest(session.Session, CommandIntent.VerifyProperty, "#count", null, ImmutableArray.Create("1"), null, TimeSpan.FromMilliseconds(100), participants.Cut(), new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty)), CancellationToken.None);
                 Assert.Equal(EffectStatus.Concluded, counter.Status);
                 Assert.Equal(ObjectiveResultKind.Succeeded, counter.Conclusion);
@@ -93,11 +94,37 @@ namespace Mega.Tests.CooperationGuarantees
             SessionLineParticipants.Conclude(primary, participants.Cleanup());
         }
 
-        private static ExecutionSnapshot Read(SessionLineParticipants participants)
+        private static ExecutionReadPage Read(SessionLineParticipants participants)
         {
-            ReadExecutionResult read = participants.Record.Read.ReadExecution(new ReadExecutionRequest(participants.Binding, 0, "", participants.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            return read.Snapshot;
+            ExecutionReadPage page = null;
+            ReadExecutionResult read = BoundedCooperationReads.History(participants.Record.Read,
+                new ReadExecutionRequest(participants.Binding, null, ExecutionReadSelection.ForSummary(),
+                    new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16), null, participants.Cut()),
+                current => page = current);
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.NotNull(page);
+            Assert.NotNull(page.Summary);
+            return page;
+        }
+
+        private static CommandFact ReadCommand(SessionLineParticipants participants, ExecutionHistoryPin pin, CommandReference reference)
+        {
+            CommandFact fact = null;
+            ReadExecutionResult read = BoundedCooperationReads.History(participants.Record.Read,
+                new ReadExecutionRequest(participants.Binding, new ExecutionReadExpectation(pin, 0, null),
+                    ExecutionReadSelection.ForCommandReference(reference), new ExecutionReadPageBudget(1, 65536),
+                    new ExecutionReadWorkBudget(65536, 16), null, participants.Cut()), page =>
+                    {
+                        Assert.NotNull(page.Commands);
+                        Assert.False(page.Commands.Items.IsDefault);
+                        fact = Assert.Single(page.Commands.Items);
+                        Assert.Equal(reference.ExecutionId, fact.Admission.Reference.ExecutionId);
+                        Assert.Equal(reference.AdmissionId, fact.Admission.Reference.AdmissionId);
+                        Assert.Equal(reference.Sequence, fact.Admission.Reference.Sequence);
+                    });
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.NotNull(fact);
+            return fact;
         }
     }
 }

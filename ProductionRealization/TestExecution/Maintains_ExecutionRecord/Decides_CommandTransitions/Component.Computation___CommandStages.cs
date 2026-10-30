@@ -1,4 +1,4 @@
-// ◆ Admitted, Issued, Completed or Uncertain; fresh issuance only; first result wins; exact retry by meaning.
+//◆ Admitted, Issued, Completed or Uncertain; fresh issuance only; first result wins; exact retry by meaning.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -10,19 +10,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
     {
         public CommandDecision Admit(CommandsView commands, CutView cut, ProtectedCommandMeaning meaning, EffectiveClassification classification, ObservationTime started)
         {
-            if (commands.Facts.IsDefault || meaning.OriginalFields.IsDefault || commands.Bound <= 0 || !ValidSelection(meaning)) return Refuse(RefusalExplanation.Invalid);
-            int running = 0;
-            for (int i = 0; i < commands.Facts.Length; i++)
+            if (!commands.Established || commands.DistinctCommandCount < 0 || meaning.OriginalFields.IsDefault || commands.Bound <= 0 || !ValidSelection(meaning)) return Refuse(RefusalExplanation.Invalid);
+            int running = Math.Max(0, commands.MaximumSoftFailureCount);
+            CommandFact fact = commands.Candidate;
+            if (fact != null && string.Equals(fact.Admission.Meaning.AuthoredId, meaning.AuthoredId))
             {
-                CommandFact fact = commands.Facts[i];
-                if (fact.SoftFailureCount > running) running = fact.SoftFailureCount;
-                if (!string.Equals(fact.Admission.Meaning.AuthoredId, meaning.AuthoredId)) continue;
                 bool same = SameMeaning(fact.Admission.Meaning, meaning) && fact.Admission.Classification == classification;
                 return same ? Existing(fact) : Refuse(RefusalExplanation.Conflict);
             }
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
             if (cut.TerminalElected) return Refuse(RefusalExplanation.Closed);
-            if (commands.Facts.Length >= commands.Bound) return Refuse(RefusalExplanation.CommandLimitReached);
+            if (commands.DistinctCommandCount >= commands.Bound) return Refuse(RefusalExplanation.CommandLimitReached);
             if (commands.HighWater == long.MaxValue || commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
             long sequence = commands.HighWater + 1;
             CommandReference reference = new CommandReference(commands.ExecutionId, "adm-" + sequence.ToString(CultureInfo.InvariantCulture), sequence);
@@ -33,7 +31,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
 
         public CommandDecision Issue(CommandsView commands, CutView cut, CommandReference command, string attemptId, EffectReason reason, string justification, OperationBinding actual)
         {
-            if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
+            if (!commands.Established || commands.DistinctCommandCount < 0) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
             if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
             ProtectedCommandMeaning meaning = fact.Admission.Meaning;
@@ -60,7 +58,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
 
         public CommandDecision Complete(CommandsView commands, CommandReference command, string attemptId, ObjectiveResult result)
         {
-            if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
+            if (!commands.Established || commands.DistinctCommandCount < 0) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
             if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
             if (result == null || result.Observations == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
@@ -95,7 +93,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
 
         public CommandDecision MarkUncertain(CommandsView commands, CommandReference command, string attemptId, UncertaintyKind kind, CommandObservations observations)
         {
-            if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
+            if (!commands.Established || commands.DistinctCommandCount < 0) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
             if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
             if (kind == UncertaintyKind.None) return Refuse(RefusalExplanation.Invalid);
@@ -126,45 +124,43 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, observations, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
-        // [Constraint] the narrow pre-issuance route's result: Failed, and its observations report no provider start,
-        //   delivery or completion (consistency conditions, not evidence of no effect; the Admitted stage decides).
+        //◆ the narrow pre-issuance route's result conditions, whose home is ICommandRules (Complete of an Admitted
+        //◆  command).
         private static bool FailedBeforeIssuance(ObjectiveResult result)
         {
             CommandObservations observed = result.Observations;
             return result.Kind == ObjectiveResultKind.Failed && observed.EffectStarted == null && !observed.EffectObserved && !observed.CompletionObserved;
         }
 
-        // [Constraint] the read-only browser intents: a verification or wait performs no effect, so it has no attempt
-        //   and no issuance; local configuration (SetOperationTimeout, ResetOperationTimeout) is not a provider
-        //   operation and is not among them.
+        //◆ the read-only browser intents: a verification or wait performs no effect, so it has no attempt
+        //◆  and no issuance; local configuration (SetOperationTimeout, ResetOperationTimeout) is not a provider
+        //◆  operation and is not among them.
         private static bool IsReadOnlyBrowser(CommandIntent intent)
         {
             return intent == CommandIntent.WaitCondition || intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection;
         }
 
-        // [Constraint] execution, sequence and admission must all name the recorded command.
+        //◆ execution, sequence and admission must all name the recorded command.
         private static CommandFact Find(CommandsView commands, CommandReference command)
         {
             if (command == null || !string.Equals(command.ExecutionId, commands.ExecutionId, StringComparison.OrdinalIgnoreCase)) return null;
-            for (int i = 0; i < commands.Facts.Length; i++)
-            {
-                CommandReference recorded = commands.Facts[i].Admission.Reference;
-                if (string.Equals(recorded.AdmissionId, command.AdmissionId) && recorded.Sequence == command.Sequence
-                    && string.Equals(recorded.ExecutionId, command.ExecutionId, StringComparison.OrdinalIgnoreCase)) return commands.Facts[i];
-            }
+            CommandFact fact = commands.Candidate;
+            CommandReference recorded = fact == null || fact.Admission == null ? null : fact.Admission.Reference;
+            if (recorded != null && string.Equals(recorded.AdmissionId, command.AdmissionId) && recorded.Sequence == command.Sequence
+                && string.Equals(recorded.ExecutionId, command.ExecutionId, StringComparison.OrdinalIgnoreCase)) return fact;
             return null;
         }
 
-        // [Constraint] a reference naming another execution or another sequence of a known admission is Foreign; an
-        //   unknown admission or a missing reference is Invalid.
+        //◆ a reference naming another execution or another sequence of a known admission is Foreign; an
+        //◆  unknown admission or a missing reference is Invalid.
         private static RefusalExplanation Unmatched(CommandsView commands, CommandReference command)
         {
             if (command == null) return RefusalExplanation.Invalid;
             if (!string.Equals(command.ExecutionId, commands.ExecutionId, StringComparison.OrdinalIgnoreCase)) return RefusalExplanation.Foreign;
-            for (int i = 0; i < commands.Facts.Length; i++)
-            {
-                if (string.Equals(commands.Facts[i].Admission.Reference.AdmissionId, command.AdmissionId)) return RefusalExplanation.Foreign;
-            }
+            CommandFact candidate = commands.Candidate;
+            if (candidate != null && candidate.Admission != null && candidate.Admission.Reference != null
+                && string.Equals(candidate.Admission.Reference.AdmissionId, command.AdmissionId)) return RefusalExplanation.Foreign;
+            if (commands.AdmissionIdRecorded && string.Equals(commands.AdmissionIdProbe, command.AdmissionId)) return RefusalExplanation.Foreign;
             return RefusalExplanation.Invalid;
         }
 
@@ -254,7 +250,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 && SamePolls(a.Polls, b.Polls);
         }
 
-        // [Constraint] an absent duration equals only an absent one; a known zero is a value, not an absence.
+        //◆ an absent duration equals only an absent one; a known zero is a value, not an absence.
         private static bool SameSpan(TimeSpan? a, TimeSpan? b)
         {
             if (!a.HasValue || !b.HasValue) return a.HasValue == b.HasValue;
@@ -275,8 +271,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 && a.UtcAfter.UtcTicks == b.UtcAfter.UtcTicks && a.Shape == b.Shape && a.Precision.Ticks == b.Precision.Ticks;
         }
 
-        // [Constraint] total over every admitted value: a missing (default) array equals only a missing one, and a null
-        //   element (which the codecs keep) equals only a null element at the same position.
+        //◆ total over every admitted value: a missing (default) array equals only a missing one, and a null
+        //◆  element (which the codecs keep) equals only a null element at the same position.
         private static bool SameDetails(ImmutableArray<CommandDetail> a, ImmutableArray<CommandDetail> b)
         {
             if (a.IsDefault || b.IsDefault) return a.IsDefault && b.IsDefault;

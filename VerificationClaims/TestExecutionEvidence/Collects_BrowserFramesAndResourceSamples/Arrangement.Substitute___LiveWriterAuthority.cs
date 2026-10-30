@@ -1,5 +1,5 @@
-// ◆ The single-writer authority as capture sees it in these cases: the case's grant is Valid and every temporary file
-//   operation is admitted with a tail it can dispose.
+//◆ The single-writer authority as capture sees it in these cases: the case's grant is Valid and every temporary file
+//◆  operation is admitted with a tail it can dispose.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

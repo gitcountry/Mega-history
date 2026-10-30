@@ -1,5 +1,5 @@
-// ◆ Represented sample points and reading precision, window and span membership, fixed loss envelopes and a window's
-//   Missing extents.
+//◆ Represented sample points and reading precision, window and span membership, fixed loss envelopes and a window's
+//◆  Missing extents.
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -7,27 +7,27 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Membership is containment of a represented sample point's tick between two endpoints known in its
-    //   own domain (inclusive); an endpoint unknown or of another domain contains nothing. Wholly Before/After and
-    //   "observed Before" use ObservedOrder, so a precision-unordered relation is never treated as established.
+    //◆ Membership is containment of a represented sample point's tick between two endpoints known in its
+    //◆  own domain (inclusive); an endpoint unknown or of another domain contains nothing. Wholly Before/After and
+    //◆  "observed Before" use ObservedOrder, so a precision-unordered relation is never treated as established.
     internal static class SampleWindows
     {
-        // [Constraint] FrameOffer.Source's represented local sample point: SourceKnown, SourceTick = ReceiptTick, the
-        //   same domain and precision, a point with UTC Unavailable. Null when there is no source or no domain.
+        //◆ FrameOffer.Source's represented local sample point: SourceKnown, SourceTick = ReceiptTick, the
+        //◆  same domain and precision, a point with UTC Unavailable. Null when there is no source or no domain.
         internal static ObservationTime SamplePoint(ObservationTime source)
         {
             if (source == null || string.IsNullOrEmpty(source.ClockDomain)) return null;
             return new ObservationTime(source.ClockDomain, true, source.ReceiptTick, source.ReceiptTick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, source.Precision);
         }
 
-        // [Constraint] this buffer's own reading in persisted units: known, it is a represented point in `domain`;
-        //   otherwise a receipt-only reading with SourceKnown false (an empty domain when none is established).
+        //◆ this buffer's own reading in persisted units: known, it is a represented point in `domain`;
+        //◆  otherwise a receipt-only reading with SourceKnown false (an empty domain when none is established).
         internal static ObservationTime Reading(string domain, long units, long precisionUnits, bool known)
         {
             return new ObservationTime(domain ?? "", known, known ? units : 0, units, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, new TimeSpan(precisionUnits < 1 ? 1 : precisionUnits));
         }
 
-        // [Constraint] ObservedDuration's floor: never finer than max(1 unit, 1 / timestampFrequency), rounded up.
+        //◆ ObservedDuration's floor: never finer than max(1 unit, 1 / timestampFrequency), rounded up.
         internal static long PrecisionUnits(long timestampFrequency)
         {
             if (timestampFrequency <= 0) return 1;
@@ -47,7 +47,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return from.SourceTick <= point.SourceTick && point.SourceTick <= to.SourceTick;
         }
 
-        // [Constraint] an Open protection's span: from its From through From plus Cap.
+        //◆ an Open protection's span: from its From through From plus Cap.
         internal static bool InsideSpan(ObservationTime point, ObservationTime from, TimeSpan cap)
         {
             if (point == null || !Known(from, point.ClockDomain) || cap < TimeSpan.Zero) return false;
@@ -61,8 +61,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new LossEnvelope(0, true, 0, FrameLossReason.None, 0, true, null, null, null, null, 0);
         }
 
-        // [Constraint] folds one contribution: a represented sample point (null when not comparable), the receipt
-        //   reading of its observation, its Sequence and reason.
+        //◆ folds one contribution: a represented sample point (null when not comparable), the receipt
+        //◆  reading of its observation, its Sequence and reason.
         internal static LossEnvelope Fold(LossEnvelope envelope, ObservationTime point, ObservationTime receipt, long sequence, FrameLossReason reason)
         {
             bool saturated = envelope.Count == long.MaxValue;
@@ -89,10 +89,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 envelope.FirstReceipt ?? receipt, receipt ?? envelope.LastReceipt, Math.Max(envelope.GreatestSequence, sequence));
         }
 
-        // [Constraint] JobWindow.Missing's extent for one absence source: none for no contribution, or for a complete
-        //   comparable envelope wholly Before From or wholly After To; the KNOWN envelope only when every contribution
-        //   is established as a member (comparable, inside From..To, Sequence at/below the mark); otherwise the
-        //   unestablished receipt bracket with both ends SourceKnown false.
+        //◆ JobWindow.Missing's extent for one absence source: none for no contribution, or for a complete
+        //◆  comparable envelope wholly Before From or wholly After To; the KNOWN envelope only when every contribution
+        //◆  is established as a member (comparable, inside From..To, Sequence at/below the mark); otherwise the
+        //◆  unestablished receipt bracket with both ends SourceKnown false.
         internal static FrameWindow EnvelopeExtent(LossEnvelope envelope, FrameWindow window, long mark)
         {
             if (envelope == null || envelope.Count == 0) return null;
@@ -107,9 +107,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new FrameWindow(window.WindowId, Unestablished(envelope.FirstReceipt), Unestablished(envelope.LastReceipt), false);
         }
 
-        // [Constraint] the not-yet-begun extent: with Begin's domain established, uncontradicted and equal to From's,
-        //   From..Begin (clipped to To) only when From is observed Before Begin, otherwise none; with the mapping
-        //   unestablished, From..Begin's receipt-only reading, never a time inferred from a sample.
+        //◆ the not-yet-begun extent: with Begin's domain established, uncontradicted and equal to From's,
+        //◆  From..Begin (clipped to To) only when From is observed Before Begin, otherwise none; with the mapping
+        //◆  unestablished, From..Begin's receipt-only reading, never a time inferred from a sample.
         internal static FrameWindow BeginExtent(BeginReading begin, FrameWindow window)
         {
             if (begin == null) return null;
@@ -121,9 +121,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new FrameWindow(window.WindowId, window.From, end, false);
         }
 
-        // [Constraint] JobWindow.Missing for one window's first established read: with no member, exactly the decided
-        //   From..To; otherwise at most (1) not yet begun, (2) evicted before the protection began, (3) members never
-        //   stored, in that order. WindowId is the window's, Clamped false.
+        //◆ JobWindow.Missing for one window's first established read: with no member, exactly the decided
+        //◆  From..To; otherwise at most (1) not yet begun, (2) evicted before the protection began, (3) members never
+        //◆  stored, in that order. WindowId is the window's, Clamped false.
         internal static ImmutableArray<FrameWindow> Missing(FrameWindow window, long mark, bool anyMember, BeginReading begin, LossEnvelope evicted, LossEnvelope unstored)
         {
             if (!anyMember) return ImmutableArray.Create(new FrameWindow(window.WindowId, window.From, window.To, false));
@@ -139,7 +139,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return ImmutableArray.Create(extents);
         }
 
-        // [Constraint] the fixed TemporaryStorage Ordinary summary of an envelope; null when nothing was lost.
+        //◆ the fixed TemporaryStorage Ordinary summary of an envelope; null when nothing was lost.
         internal static FrameLoss Summary(LossEnvelope envelope)
         {
             if (envelope == null || envelope.Count == 0) return null;

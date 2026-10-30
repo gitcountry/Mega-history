@@ -1,5 +1,5 @@
-// ◆ IHostObservation over the real host that answers ObserveProcesses as Unavailable while told to withhold it;
-//   every other reading, and ObserveProcesses otherwise, is the real host's.
+//◆ IHostObservation over the real host that answers ObserveProcesses as Unavailable while told to withhold it;
+//◆  every other reading, and ObserveProcesses otherwise, is the real host's.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.TestExecution.Observes_HostMachine;

@@ -1,5 +1,5 @@
-// ◆ Every field of the job, handoff and sealed-manifest sections as ordered text, nested history facts included, so
-//   two values compare field by field with presence kept.
+//◆ Every field of the job, handoff and sealed-manifest sections as ordered text, nested history facts included, so
+//◆  two values compare field by field with presence kept.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -9,13 +9,42 @@ using static Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commit
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] lists every constructor field of each value in constructor order, with InventoryFieldView's
-    //   conventions: null, empty, default and present stay distinct and text is shown by code unit.
+    //◆ lists every constructor field of each value in constructor order, with InventoryFieldView's
+    //◆  conventions: null, empty, default and present stay distinct and text is shown by code unit.
     internal static class SealFieldView
     {
         internal static List<string> Of(ImmutableArray<JobSummary> jobs) { var f = new List<string>(); Jobs(f, "jobs", jobs); return f; }
         internal static List<string> Of(Handoff handoff) { var f = new List<string>(); Handoff(f, "handoff", handoff); return f; }
         internal static List<string> Of(SourceManifest manifest) { var f = new List<string>(); Manifest(f, "seal", manifest); return f; }
+        internal static List<string> Of(SealedExecution execution) { var f = new List<string>(); Execution(f, "execution", execution); return f; }
+        internal static List<string> Of(FrozenPolicyResolution policy) { var f = new List<string>(); Policy(f, "policy", policy); return f; }
+        internal static List<string> Of(CommandFact command) { var f = new List<string>(); if (command == null) f.Add("command=null"); else CommandFact(f, command); return f; }
+        internal static List<string> Of(LifecycleFact lifecycle) { var f = new List<string>(); if (lifecycle == null) f.Add("lifecycle=null"); else Lifecycle(f, lifecycle); return f; }
+        internal static List<string> Of(TriggerFact trigger) { var f = new List<string>(); if (trigger == null) f.Add("trigger=null"); else Trigger(f, trigger); return f; }
+        internal static List<string> Of(ManifestEntry entry)
+        {
+            var fields = new List<string>();
+            if (entry == null) { fields.Add("entry=null"); return fields; }
+            Reference(fields, entry.Item); ProducerRef(fields, entry.Producer); Occurrence(fields, entry.Occurrence);
+            UseSummary(fields, entry.UseSummary);
+            fields.Add("e.payload=" + entry.Payload); fields.Add("e.reviewCopy=" + entry.ReviewCopy);
+            return fields;
+        }
+        internal static List<string> Of(SealedJob job)
+        {
+            var fields = new List<string>();
+            if (job == null) { fields.Add("job=null"); return fields; }
+            Job(fields, job.Job); ProducerRef(fields, job.Producer);
+            fields.Add("s.class=" + job.TriggerClass); fields.Add("s.disposition=" + job.Disposition);
+            Reference(fields, job.VerifiedOutput); Failure(fields, job.Failure); Windows(fields, job.Windows);
+            if (job.Attempts == null) fields.Add("s.attempts=null");
+            else
+            {
+                fields.Add("s.attempts=" + N(job.Attempts.AttemptsOpened) + "|" + N(job.Attempts.FoundUnclosedCount) + "|" + N(job.Attempts.DeferralsBeforeFirstAttempt));
+                Attempt(fields, "s.latest", job.Attempts.Latest); Attempt(fields, "s.lastFoundUnclosed", job.Attempts.LastFoundUnclosed);
+            }
+            return fields;
+        }
 
         internal static void Jobs(List<string> f, string name, ImmutableArray<JobSummary> jobs)
         {
@@ -75,12 +104,6 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         {
             if (h == null) { f.Add(name + "=null"); return; }
             f.Add(name + "=" + T(h.TerminalIdentity) + "|" + N(h.FrozenJobCount) + "|" + N(h.Revision) + "|" + N(h.BoundEpoch));
-            Each(f, name + ".work", h.Work, (o, x) =>
-            {
-                x.Add("o.kind=" + o.Kind);
-                Job(x, o.Job);
-                References(x, "o.pins", o.Pins);
-            });
         }
 
         private static void References(List<string> f, string name, ImmutableArray<EvidenceReference> values)
@@ -93,37 +116,22 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         internal static void Manifest(List<string> f, string name, SourceManifest m)
         {
             if (m == null) { f.Add(name + "=null"); return; }
-            f.Add(name + "=" + T(m.ExecutionId) + "|" + T(m.ManifestDigest) + "|" + N(m.InventoryRevision) + "|" + m.Completeness);
-            Each(f, name + ".entries", m.Entries, (e, x) =>
+            f.Add(name + ".completeness=" + m.Completeness);
+            if (m.Reference == null) f.Add(name + ".reference=null");
+            else
             {
-                Reference(x, e.Item);
-                ProducerRef(x, e.Producer);
-                Occurrence(x, e.Occurrence);
-                Uses(x, e.Uses);
-                x.Add("e.payload=" + e.Payload);
-                x.Add("e.reviewCopy=" + e.ReviewCopy);
-            });
-            Each(f, name + ".jobs", m.Jobs, (j, x) =>
-            {
-                Job(x, j.Job);
-                ProducerRef(x, j.Producer);
-                x.Add("s.class=" + j.TriggerClass);
-                x.Add("s.disposition=" + j.Disposition);
-                Reference(x, j.VerifiedOutput);
-                Failure(x, j.Failure);
-                Windows(x, j.Windows);
-                if (j.Attempts == null) { x.Add("s.attempts=null"); return; }
-                x.Add("s.attempts=" + N(j.Attempts.AttemptsOpened) + "|" + N(j.Attempts.FoundUnclosedCount) + "|" + N(j.Attempts.DeferralsBeforeFirstAttempt));
-                Attempt(x, "s.latest", j.Attempts.Latest);
-                Attempt(x, "s.lastFoundUnclosed", j.Attempts.LastFoundUnclosed);
-            });
-            Each(f, name + ".triggers", m.Triggers, (t, x) => Trigger(x, t));
+                Binding(f, name + ".binding", m.Reference.Binding);
+                f.Add(name + ".reference=" + T(m.Reference.ManifestDigest) + "|" + N(m.Reference.InventoryRevision) + "|" + N(m.Reference.ManifestEncoding));
+            }
+            SealedSourceCounts c = m.Counts;
+            f.Add(name + ".counts=" + (c == null ? "null" : Optional(c.Commands) + "|" + Optional(c.Lifecycle) + "|" +
+                Optional(c.Entries) + "|" + Optional(c.Jobs) + "|" + Optional(c.Triggers) + "|" + Optional(c.Gaps)));
             Policy(f, name + ".policy", m.Policy);
             f.Add(name + ".series=" + (m.Series == null ? "null" : N(m.Series.Count) + "|" + T(m.Series.Sha256) + "|" + N(m.Series.Revision)));
-            Each(f, name + ".gaps", m.Gaps, (g, x) => Gap(x, g));
             Execution(f, name + ".execution", m.Execution);
         }
 
+        private static string Optional(long? value) { return value.HasValue ? N(value.Value) : "null"; }
         private static void Trigger(List<string> f, TriggerFact t)
         {
             f.Add("t.id=" + T(t.TriggerId));
@@ -159,21 +167,56 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private static void Execution(List<string> f, string name, SealedExecution e)
         {
             if (e == null) { f.Add(name + "=null"); return; }
-            f.Add(name + ".history=" + N(e.HistoryRevision));
-            ExternalReferences r = e.ExternalReferences;
-            f.Add(name + ".external=" + (r == null ? "null" : T(r.Run) + "|" + T(r.Test) + "|" + T(r.Attempt)));
-            TerminalSnapshot t = e.Terminal;
-            if (t == null) f.Add(name + ".terminal=null");
+            f.Add(name + ".storage=" + e.Storage);
+            if (e.Storage == SealedExecutionStorage.LegacyEmbedded)
+            {
+                if (e.Legacy == null) { f.Add(name + ".legacy=null"); return; }
+                f.Add(name + ".history=" + N(e.Legacy.HistoryRevision));
+                External(f, name + ".external", e.Legacy.ExternalReferences);
+                Terminal(f, name, e.Legacy.Terminal);
+                return;
+            }
+            if (e.Pin == null) f.Add(name + ".pin=null");
             else
             {
-                f.Add(name + ".terminal=" + T(t.Identity) + "|" + t.Outcome + "|" + N(t.AdmittedThroughSequence) + "|" + N(t.Revision));
-                Time(f, name + ".terminal.observed", t.Observed);
-                f.Add(name + ".terminal.basis=" + (t.Basis == null ? "null" : t.Basis.Kind + "|" + T(t.Basis.FactId)));
+                Binding(f, name + ".binding", e.Pin.Binding);
+                f.Add(name + ".pin=" + N(e.Pin.Revision) + "|" + N(e.Pin.CommittedEndOffset) + "|" + T(e.Pin.TailDigest));
             }
-            Each(f, name + ".commands", e.Commands, (c, x) => CommandFact(x, c));
-            Each(f, name + ".events", e.Events, (l, x) => Lifecycle(x, l));
+            ExecutionSummary s = e.Summary;
+            if (s == null) { f.Add(name + ".summary=null"); return; }
+            ActivationSnapshot a = s.Activation;
+            if (a == null) f.Add(name + ".activation=null");
+            else
+            {
+                Binding(f, name + ".activation.binding", a.Binding);
+                f.Add(name + ".activation=" + T(a.InvocationId) + "|" + N(a.Revision) + "|" + T(a.MeaningDigest) + "|" + N(a.LiveEpoch));
+                External(f, name + ".external", a.ExternalReferences);
+                Time(f, name + ".activated", a.Activated);
+                LifecycleSettings l = a.Settings;
+                f.Add(name + ".settings=" + (l == null ? "null" : N(l.ExecutionDuration.Ticks) + "|" + l.DurationOverridden + "|" +
+                    N(l.SoftFailureMaximum) + "|" + l.SoftFailureOverridden));
+                Policy(f, name + ".activation.policy", a.Policy);
+                DeadlineCoordinates d = a.Deadline;
+                f.Add(name + ".deadline=" + (d == null ? "null" : N(d.ArmedMonotonicTick) + "|" + T(d.ClockDomain) + "|" + N(d.Duration.Ticks)));
+            }
+            Terminal(f, name, s.Terminal);
+            f.Add(name + ".closure=" + (s.RecordingClosure == null ? "null" : N(s.RecordingClosure.Revision)));
+            if (s.RecordingClosure != null) Time(f, name + ".closure.observed", s.RecordingClosure.Observed);
+            f.Add(name + ".counts=" + Optional(s.DistinctCommandCount) + "|" + N(s.CommandHighWater) + "|" + N(s.LifecycleCount));
+            f.Add(name + ".cleanup=" + (s.LatestCleanupEffect.HasValue ? s.LatestCleanupEffect.Value.ToString() : "null"));
+            f.Add(name + ".terminalDelivery=" + s.TerminalDeliverySettled);
         }
 
+        private static void External(List<string> f, string name, ExternalReferences r)
+        { f.Add(name + "=" + (r == null ? "null" : T(r.Run) + "|" + T(r.Test) + "|" + T(r.Attempt))); }
+
+        private static void Terminal(List<string> f, string name, TerminalSnapshot t)
+        {
+            if (t == null) { f.Add(name + ".terminal=null"); return; }
+            f.Add(name + ".terminal=" + T(t.Identity) + "|" + t.Outcome + "|" + N(t.AdmittedThroughSequence) + "|" + N(t.Revision));
+            Time(f, name + ".terminal.observed", t.Observed);
+            f.Add(name + ".terminal.basis=" + (t.Basis == null ? "null" : t.Basis.Kind + "|" + T(t.Basis.FactId)));
+        }
         private static void CommandFact(List<string> f, CommandFact c)
         {
             CommandAdmission a = c.Admission;

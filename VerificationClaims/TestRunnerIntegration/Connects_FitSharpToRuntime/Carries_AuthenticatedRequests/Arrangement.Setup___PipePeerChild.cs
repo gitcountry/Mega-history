@@ -1,5 +1,5 @@
-// ◆ Real-effects arrangement: this assembly's own compiled entry runs an independent raw named-pipe peer (System.IO
-//   .Pipes, frames written by hand) in a child process inside the Controls_TestProcesses owned Job.
+//◆ Real-effects arrangement: this assembly's own compiled entry runs an independent raw named-pipe peer (System.IO
+//◆  .Pipes, frames written by hand) in a child process inside the Controls_TestProcesses owned Job.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -10,20 +10,20 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] Child protocol over whole files in a control directory the case owns (written beside, then
-    //   renamed). The child first publishes "ready <pid> <creation ticks>", then plays its role: "fixture" opens the
-    //   pipe, presents its credential frame (UTF-16LE) and publishes "ack <byte>" or "ack none"; "host" creates the
-    //   only pipe instance, waits for one client, publishes "credential <text>" or "credential none", answers 1 when
-    //   the text equals its expected credential, otherwise 0. Then its script: echo (each frame back until the pipe
-    //   ends, then "ended"), silent (reads nothing), split (a 10-byte frame as header plus 4 bytes, "half", then the
-    //   rest after the rest order, then echo), oversize (a header announcing 100000 bytes and 16 of them), vanish (the
-    //   fixture closes the pipe before presenting any credential), lazyecho (reads nothing until the read order, then
-    //   echo), lazydrain (reads nothing until the read order, then publishes "got<n>" with each frame's length and
-    //   "ended" when the pipe ends). Malformed handshakes: oddcred (a 3-byte credential frame) and hugecred (a
-    //   credential frame announcing 70000 bytes, written without waiting so the answer is still read) replace the
-    //   fixture's credential; answer2 (answer frame 1 1) and answer0 (an empty answer frame) replace the host's
-    //   answer; each then reads nothing. delayhost creates the host pipe only on the listen order, then echoes. Every
-    //   wait is bounded by a 60 s watchdog; the child exits on the exit order.
+    //◆ Child protocol over whole files in a control directory the case owns (written beside, then
+    //◆  renamed). The child first publishes "ready <pid> <creation ticks>", then plays its role: "fixture" opens the
+    //◆  pipe, presents its credential frame (UTF-16LE) and publishes "ack <byte>" or "ack none"; "host" creates the
+    //◆  only pipe instance, waits for one client, publishes "credential <text>" or "credential none", answers 1 when
+    //◆  the text equals its expected credential, otherwise 0. Then its script: echo (each frame back until the pipe
+    //◆  ends, then "ended"), silent (reads nothing), split (a 10-byte frame as header plus 4 bytes, "half", then the
+    //◆  rest after the rest order, then echo), oversize (a header announcing 100000 bytes and 16 of them), vanish (the
+    //◆  fixture closes the pipe before presenting any credential), lazyecho (reads nothing until the read order, then
+    //◆  echo), lazydrain (reads nothing until the read order, then publishes "got<n>" with each frame's length and
+    //◆  "ended" when the pipe ends). Malformed handshakes: oddcred (a 3-byte credential frame) and hugecred (a
+    //◆  credential frame announcing 70000 bytes, written without waiting so the answer is still read) replace the
+    //◆  fixture's credential; answer2 (answer frame 1 1) and answer0 (an empty answer frame) replace the host's
+    //◆  answer; each then reads nothing. delayhost creates the host pipe only on the listen order, then echoes. Every
+    //◆  wait is bounded by a 60 s watchdog; the child exits on the exit order.
     public static class PipePeerChild
     {
         public const int Completed = 0;
@@ -81,8 +81,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        // [Constraint] delayhost publishes its identity first and creates the pipe only on the listen order, then
-        //   echoes.
+        //◆ delayhost publishes its identity first and creates the pipe only on the listen order, then
+        //◆  echoes.
         private static int Host(string endpoint, string expectedCredential, string script, string control)
         {
             bool delayed = script == "delayhost";
@@ -163,8 +163,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return AwaitOrder(control, "exit") ? Completed : Abandoned;
         }
 
-        // [Constraint] An int32 little-endian length, then the bytes; null when the pipe ends or the length is out of
-        //   range first.
+        //◆ An int32 little-endian length, then the bytes; null when the pipe ends or the length is out of
+        //◆  range first.
         private static byte[] ReadFrame(Stream pipe, int maxBytes)
         {
             byte[] head = ReadExactly(pipe, 4);
@@ -189,8 +189,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return bytes;
         }
 
-        // [Constraint] Starts writing one frame without waiting, so the answer can still be read while the host leaves
-        //   it unread; the pending write ends with the pipe.
+        //◆ Starts writing one frame without waiting, so the answer can still be read while the host leaves
+        //◆  it unread; the pending write ends with the pipe.
         private static void StartFrame(Stream pipe, byte[] frame)
         {
             byte[] bytes = new byte[4 + frame.Length];
@@ -244,7 +244,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Publish(control, "ready", "ready " + Process.GetCurrentProcess().Id + " " + ticks);
         }
 
-        // [Constraint] This process's creation time as UTC ticks, read the way a pipe peer's identity is read.
+        //◆ This process's creation time as UTC ticks, read the way a pipe peer's identity is read.
         internal static bool SelfStart(out long ticks)
         {
             long created, exited, kernel, user;
@@ -284,8 +284,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return false;
         }
 
-        // [Constraint] xUnit supplies this assembly's generated config in its own AppDomain: the bound output entry,
-        //   not a shadow-copy image.
+        //◇ xUnit supplies this assembly's generated config in its own AppDomain: the bound output entry,
+        //◇ not a shadow-copy image.
         internal static string BoundEntry()
         {
             string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;
@@ -302,7 +302,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             return "\"" + argument + "\"";
         }
 
-        // [Constraint] True once an instance of the endpoint's pipe exists and waits for a client; it connects nothing.
+        //◆ True once an instance of the endpoint's pipe exists and waits for a client; it connects nothing.
         internal static bool Listening(string endpoint)
         {
             return WaitNamedPipe(@"\\.\pipe\" + endpoint, 1);
@@ -318,10 +318,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
     }
 
-    // [Constraint] One child launched through JobLaunch on a dedicated thread, so the case acts while the child plays
-    //   its role; JobLaunch's bound and kill-on-close Job contain it whatever the case does. The case's control
-    //   directory is created fresh under the process TEMP and removed after the launcher returned with its cleanup
-    //   confirmed.
+    //◆ One child launched through JobLaunch on a dedicated thread, so the case acts while the child plays
+    //◆  its role; JobLaunch's bound and kill-on-close Job contain it whatever the case does. The case's control
+    //◆  directory is created fresh under the process TEMP and removed after the launcher returned with its cleanup
+    //◆  confirmed.
     internal sealed class PipePeerRun : IDisposable
     {
         private const int ChildBoundMilliseconds = 90000;
@@ -335,8 +335,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         private bool _joined;
         private bool _killed;
 
-        // [Constraint] Run first by Complete and Dispose: the case's own release (its transport's Close), so a failing
-        //   case's peer sees the pipe end instead of waiting for its bound.
+        //◆ Run first by Complete and Dispose: the case's own release (its transport's Close), so a failing
+        //◆  case's peer sees the pipe end instead of waiting for its bound.
         internal Action Release;
         internal readonly string Control;
         internal int Pid;
@@ -362,7 +362,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             StartTicks = long.Parse(ready[2], System.Globalization.CultureInfo.InvariantCulture);
         }
 
-        // [Constraint] The named event's content once the child published it; throws with diagnostics otherwise.
+        //◆ The named event's content once the child published it; throws with diagnostics otherwise.
         internal string Await(string name)
         {
             string path = PipePeerChild.EventFile(Control, name);
@@ -381,7 +381,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         internal void Order(string name) { PipePeerChild.Order(Control, name); }
 
-        // [Constraint] Kills the exact child (pid and creation time, while its launcher still holds it) from outside.
+        //◆ Kills the exact child (pid and creation time, while its launcher still holds it) from outside.
         internal void Kill()
         {
             if (!_launcher.IsAlive) throw new InvalidOperationException("the launcher has returned; the pid may be reused");
@@ -401,8 +401,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        // [Constraint] Orders the exit, joins the launcher and requires one process whose cleanup was confirmed, with
-        //   normal completion unless the case killed it.
+        //◆ Orders the exit, joins the launcher and requires one process whose cleanup was confirmed, with
+        //◆  normal completion unless the case killed it.
         internal JobLaunchResult Complete()
         {
             RunRelease();

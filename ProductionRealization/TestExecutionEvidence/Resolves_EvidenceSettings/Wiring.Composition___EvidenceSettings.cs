@@ -1,6 +1,6 @@
-// ◆ Box Resolves_EvidenceSettings. Owns resolving the one reviewed evidence-settings file into complete terms or a
-//   typed failure. Hides its location, layout and validation. Changes for the settings grammar. Does not freeze or
-//   apply terms. Construction is inert.
+//◆ Owns resolving the one reviewed evidence-settings file into complete terms or a typed failure. Hides its
+//◆  location, layout and validation. Changes for the settings grammar. Does not freeze or apply terms. Construction
+//◆  is inert.
 using System;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings

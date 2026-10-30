@@ -1,5 +1,5 @@
-// ◆ Controlled owned-process read for the sampling loop: Self or none per call, one member, and an action inside a
-//   chosen call standing for preemption between admission and the read.
+//◆ Controlled owned-process read for the sampling loop: Self or none per call, one member, and an action inside a
+//◆  chosen call standing for preemption between admission and the read.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -25,10 +25,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal void ActInside(int call, Action act) { lock (_gate) { _actAt = call; _act = act; } }
 
-        // [Constraint] call `call` throws, as an unreadable owned-process read would surface a fault.
+        //◆ call `call` throws, as an unreadable owned-process read would surface a fault.
         internal void ThrowAt(int call) { lock (_gate) _throwAt = call; }
 
-        // [Constraint] call `call` answers Self but a default (missing) member list.
+        //◆ call `call` answers Self but a default (missing) member list.
         internal void NoMemberListAt(int call) { lock (_gate) _noListAt = call; }
 
         internal int Calls { get { lock (_gate) return _calls; } }

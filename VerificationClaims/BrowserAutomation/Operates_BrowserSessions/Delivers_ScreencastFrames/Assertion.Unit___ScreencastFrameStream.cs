@@ -1,5 +1,5 @@
-// ◆ Unit cases for the screencast stream Protocol over its real queue State, a scripted delivery activity and a
-//   controlled clock: start refusals, one binding, subscription reading, nonblocking retirement and its own progress.
+//◆ Unit cases for the screencast stream Protocol over its real queue State, a scripted delivery activity and a
+//◆  controlled clock: start refusals, one binding, subscription reading, nonblocking retirement and its own progress.
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -44,9 +44,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(answer.Status == FrameControlStatus.Refused && answer.Refusal == refusal, answer.Status + " " + answer.Refusal);
         }
 
-        // [Constraint] malformed requests are Invalid; a lapsed cut is Expired even when the caller also withdrew
-        //   (elapsed first); a withdrawn running cut is Cancelled. None of them binds or starts delivery; a valid
-        //   request then starts it once with the request's bounds.
         [Fact]
         public void StartFrames_RefusesInvalidExpiredOrCancelled_WithoutBinding()
         {
@@ -54,8 +51,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock), null, CancellationToken.None));
             AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, null, bounds), _sink, CancellationToken.None));
             AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(null, FrameSamples.Execution, FrameSamples.Activation), bounds), _sink, CancellationToken.None));
-            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), new FrameBounds(0, 640, 480, TimeSpan.FromMilliseconds(100))), _sink, CancellationToken.None));
-            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), new FrameBounds(64, 640, 480, TimeSpan.Zero)), _sink, CancellationToken.None));
+            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), new FrameBounds(0, 640, 480, TimeSpan.FromMilliseconds(100), 60)), _sink, CancellationToken.None));
+            AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), new FrameBounds(64, 640, 480, TimeSpan.Zero, 60)), _sink, CancellationToken.None));
 
             var lapsing = new StartFramesRequest(FrameSamples.Binding(), bounds, new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(5)));
             _clock.Advance(TimeSpan.FromSeconds(5));
@@ -72,9 +69,45 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Same(_sink, Assert.Single(_delivery.Sinks));
         }
 
-        // [Constraint] one binding: another execution's StartFrames is Foreign, a repeat of the exact binding with
-        //   another sink is ActiveSessionExists, and delivery keeps the first sink. Read reports Active with the
-        //   exact bounds object for the bound execution, OtherExecution for another, Retired after RetireFrames.
+        [Fact]
+        public void StartFrames_RefusesQualityOutsideTheInclusivePolicyRange_BeforeBindingOrDelivery_ThenStarts()
+        {
+            foreach (int quality in new[] { 0, 101 })
+            {
+                var bounds = new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), quality);
+                AssertRefused(BrowserRefusal.Invalid, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), bounds), _sink, CancellationToken.None));
+                Assert.Equal(FrameSubscriptionStatus.NotConfigured, _stream.Read(FrameSamples.Execution).Status);
+                Assert.Empty(_delivery.Sinks);
+            }
+            var accepted = new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), 73);
+            Assert.Equal(FrameControlStatus.Started, _stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), accepted), _sink, CancellationToken.None).Status);
+            Assert.Same(accepted, _stream.Read(FrameSamples.Execution).Bounds);
+            Assert.Equal(73, _stream.Read(FrameSamples.Execution).Bounds.JpegQuality);
+            Assert.Same(_sink, Assert.Single(_delivery.Sinks));
+        }
+
+        [Fact]
+        public void StartFrames_AcceptsBothInclusiveQualityBounds_AndPreservesTheExactBounds()
+        {
+            foreach (int quality in new[] { 1, 100 })
+            {
+                var queue = new FrameIngressQueue();
+                using (var delivery = new ScriptedFrameDelivery(queue))
+                using (var sink = new RecordingFrameSink())
+                {
+                    var stream = new ScreencastFrameStream(queue, delivery, _clock);
+                    var bounds = new FrameBounds(64, 640, 480, TimeSpan.FromMilliseconds(100), quality);
+                    Assert.Equal(FrameControlStatus.Started, stream.StartFrames(FrameSamples.Start(_clock, FrameSamples.Binding(), bounds), sink, CancellationToken.None).Status);
+                    FrameSubscriptionReading active = stream.Read(FrameSamples.Execution);
+                    Assert.Equal(FrameSubscriptionStatus.Active, active.Status);
+                    Assert.Same(bounds, active.Bounds);
+                    Assert.Equal(quality, active.Bounds.JpegQuality);
+                    Assert.Same(sink, Assert.Single(delivery.Sinks));
+                    Assert.Equal(FrameRetireStatus.Retired, stream.RetireFrames(FrameSamples.Retire(1000)).Status);
+                }
+            }
+        }
+
         [Fact]
         public void StartFrames_BindsOnce_AndReadReportsTheBinding()
         {
@@ -100,8 +133,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.True(retired.Status == FrameSubscriptionStatus.Retired && retired.Bounds == null, retired.Status.ToString());
         }
 
-        // [Constraint] RetireFrames before any StartFrames answers Retired at once with observed-empty summaries; a
-        //   later StartFrames never opens the source and no reservation is admitted.
         [Fact]
         public void RetireFrames_AnswersRetiredBeforeStart_AndALaterStartNeverOpens()
         {
@@ -117,11 +148,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding()));
         }
 
-        // [Constraint] while a reservation is held RetireFrames answers Owed(Callbacks) at once with no summaries and
-        //   requests no delivery stop, carrying the delivered count so far; a later latch keeps the first cutoff. Only
-        //   accepted JPEGs wake delivery. The last EndSubscription itself seals the queue and requests the stop, with
-        //   no further call. Then Owed(Delivery) until the activity reports Joined, and Retired with the final
-        //   summaries, identical on retry, and the exact binding's final mark (foreign 0).
         [Fact]
         public void RetireFrames_IsOwedCallbacksWhileAReservationIsHeld_AndTheLastEndSubscriptionStopsDelivery()
         {
@@ -163,9 +189,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(0, _stream.ReadAdmitted(FrameSamples.Binding("root-1", FrameSamples.Execution, "activation-2")));
         }
 
-        // [Constraint] an ingress callback held inside Enqueue (its delivery wake is held) keeps RetireFrames at
-        //   Owed(Callbacks), and RetireFrames returns while it is held; when that callback leaves, it seals the queue
-        //   and requests the delivery stop itself, and RetireFrames then answers Retired.
         [Fact]
         public void RetireFrames_IsOwedCallbacksWhileAnIngressCallbackIsHeld_AndThatCallbackStopsDeliveryWhenItLeaves()
         {
@@ -191,9 +214,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.Equal(FrameRetireStatus.Retired, _stream.RetireFrames(FrameSamples.Retire(1000)).Status);
         }
 
-        // [Constraint] when delivery refuses to start after Bind (Stopped: retirement stopped it first, or
-        //   AlreadyStarted), StartFrames answers SessionClosed or ActiveSessionExists and ingress stays unopened: a
-        //   frame is a NotStarted refusal, the mark stays 0 and retirement reports no admitted frame stranded.
         [Fact]
         public void StartFrames_AdmitsNothing_WhenDeliveryRefusesToStart()
         {
@@ -219,10 +239,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        // [Constraint] once bound, RetireFrames naming another binding (another activation, or a different id) throws
-        //   ArgumentException and latches nothing: Read stays Active and reservations are still admitted. The bound id
-        //   in another letter case is the same execution: StartFrames answers ActiveSessionExists and RetireFrames
-        //   retires.
         [Fact]
         public void RetireFrames_RefusesAnotherBindingWithoutLatching_AndAcceptsTheBoundIdInAnyLetterCase()
         {

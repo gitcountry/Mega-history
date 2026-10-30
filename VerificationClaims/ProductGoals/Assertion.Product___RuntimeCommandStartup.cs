@@ -1,5 +1,5 @@
-// ◆ Product cases for the shipping runtime command EXE: startup refusals, the live host's owned exit without a peer,
-//   final-wait create-new reports and empty-root offline locate; other review positives remain unproved.
+//◆ Product cases for the shipping runtime command EXE: startup refusals, the live host's owned exit without a peer,
+//◆  final-wait create-new reports and empty-root offline locate; other review positives remain unproved.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -91,8 +91,8 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        // [Constraint] A real read-only locate over an empty provisioned data root succeeds, including the largest
-        //   permitted ExecutionId selector and every optional review budget unset; no published-record read is proved.
+        //◆ A real read-only locate over an empty provisioned data root succeeds, including the largest
+        //◆  permitted ExecutionId selector and every optional review budget unset; no published-record read is proved.
         [Fact]
         public void OfflineReview_LocatesNoExecution_InAnEmptyDataRoot()
         {
@@ -159,8 +159,8 @@ namespace Mega.Tests.ProductGoals
             return copy;
         }
 
-        // [Constraint] The exactly-permitted counterparts run the live mode, whose absent peer ends in exit 1 after
-        //   retirement: 1 proves the deployment was accepted, never a test outcome.
+        //◆ The exactly-permitted counterparts run the live mode, whose absent peer ends in exit 1 after
+        //◆  retirement: 1 proves the deployment was accepted, never a test outcome.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenAModeRequiredSettingIsMissingOrNotAPositiveFiniteValue()
         {
@@ -238,14 +238,14 @@ namespace Mega.Tests.ProductGoals
                 Assert.False(Directory.Exists(absentPublication));
                 Assert.Empty(Directory.GetFileSystemEntries(bare));
 
-                // [Constraint] The evidence settings file does not exist: it is a location, not a startup gate.
+                //◆ The evidence settings file does not exist: it is a location, not a startup gate.
                 Assert.False(File.Exists(command.CompleteEnvironment()["MEGA_EVIDENCE_SETTINGS"]));
                 AssertLiveAcceptedWithoutPeer(command, command.CompleteEnvironment(), "endpoint-paths-" + Guid.NewGuid().ToString("N"), "1", "1");
             });
         }
 
-        // [Constraint] Writer admission is mode-specific and uses the box's declared budget, before any
-        //   worker/browser starts. This does not impose a staging budget on DataRoot or the read-only modes.
+        //◆ Writer admission is mode-specific and uses the box's declared budget, before any
+        //◆  worker/browser starts. This does not impose a staging budget on DataRoot or the read-only modes.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenAProducingModesPublicationRootExceedsThePublicationPathBudget()
         {
@@ -281,8 +281,8 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        // [Constraint] The read modes admit a physical publication root above the writer staging budget. A real nested
-        //   file establishes readable storage here; the publication owner's record case proves its bundle format.
+        //◆ The read modes admit a physical publication root above the writer staging budget. A real nested
+        //◆  file establishes readable storage here; the publication owner's record case proves its bundle format.
         [Fact]
         public void ReadOnlyModes_AdmitAHealthyPublicationRoot_AboveThePublicationPathBudget()
         {
@@ -310,9 +310,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        // [Constraint] Real live composition with no FitSharp peer: StartServing's Accept ends at the exchange budget,
-        //   then the process exits only after its ordered retirement. No browser or worker is started, so the Job holds
-        //   the one root. The boundary PID, ticks and digest are the largest the grammar admits.
+        //◆ Real live composition with no FitSharp peer: StartServing's Accept ends at the exchange budget,
+        //◆  then the process exits only after its ordered retirement. No browser or worker is started, so the Job holds
+        //◆  the one root. The boundary PID, ticks and digest are the largest the grammar admits.
         [Fact]
         public void LiveHost_ExitsOneAfterOwnedRetirement_WhenNoAuthenticatedPeerArrivesWithinTheExchangeBudget()
         {
@@ -325,8 +325,8 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        // [Constraint] The shipping final wait applies IFinalWait's empty-selection rule (0), writes a new report,
-        //   and refuses an existing name without changing its bytes.
+        //◆ The shipping final wait applies IFinalWait's empty-selection rule (0), writes a new report,
+        //◆  and refuses an existing name without changing its bytes.
         [Fact]
         public void FinalWait_WritesANewReportAndRefusesToOverwriteIt_WhenTheSelectionIsExplicitlyEmpty()
         {
@@ -344,8 +344,8 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        // [Constraint] The final wait reads no read budget: its request carries only its own overall timeout and poll,
-        //   so an absent MEGA_OPERATOR_READ_TIMEOUT_MS does not stop it, while a review view still refuses (above).
+        //◆ The final wait reads no read budget: its request carries only its own overall timeout and poll,
+        //◆  so an absent MEGA_OPERATOR_READ_TIMEOUT_MS does not stop it, while a review view still refuses (above).
         [Fact]
         public void FinalWait_RunsToItsReport_WhenTheOperatorReadBudgetIsNotConfigured()
         {
@@ -361,8 +361,8 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
-        // [Constraint] IFinalWait: a selected binding a complete clean catalog traversal does not list is NotIndexed,
-        //   exit 2. The report is still a new file that renders that readiness; 2 here is not a refusal.
+        //◆ IFinalWait: a selected binding a complete clean catalog traversal does not list is NotIndexed,
+        //◆  exit 2. The report is still a new file that renders that readiness; 2 here is not a refusal.
         [Fact]
         public void FinalWait_ReportsNotIndexedAndExits2_WhenTheSelectedBindingIsNotInTheCatalog()
         {

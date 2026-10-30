@@ -1,18 +1,18 @@
-// ◆ A manual clock for this unit's wake Lifetimes: readings move only by Advance, and every timer is recorded (its
-//   changes, disposals and their order) and fires only when a case delivers it.
+//◆ A manual clock for this unit's wake Lifetimes: readings move only by Advance, and every timer is recorded (its
+//◆  changes, disposals and their order) and fires only when a case delivers it.
 using System;
 using System.Collections.Generic;
 using System.Threading;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] Deliver runs, on the calling thread, the callback of each armed timer whose due reading was reached;
-    //   DeliverEarly runs every armed timer's callback now (an early or spurious wake). A delivered timer is disarmed
-    //   first, like a one-shot timer. BeforeCreate runs inside CreateTimer before the timer exists, BeforeChange inside
-    //   Change before it applies, BeforeReading inside GetTimestamp before the reading, and BeforeFrequency inside
-    //   TimestampFrequency (every elapsed-time conversion reads it), each on the calling thread and outside this
-    //   clock's lock, so a case can act exactly there. It decides nothing. A Change after disposal is recorded and
-    //   throws ObjectDisposedException, as a disposed runtime timer does.
+    //◆ Deliver runs, on the calling thread, the callback of each armed timer whose due reading was reached;
+    //◆  DeliverEarly runs every armed timer's callback now (an early or spurious wake). A delivered timer is disarmed
+    //◆  first, like a one-shot timer. BeforeCreate runs inside CreateTimer before the timer exists, BeforeChange inside
+    //◆  Change before it applies, BeforeReading inside GetTimestamp before the reading, and BeforeFrequency inside
+    //◆  TimestampFrequency (every elapsed-time conversion reads it), each on the calling thread and outside this
+    //◆  clock's lock, so a case can act exactly there. It decides nothing. A Change after disposal is recorded and
+    //◆  throws ObjectDisposedException, as a disposed runtime timer does.
     internal sealed class WakeClock : TimeProvider
     {
         private readonly object _gate = new object();
@@ -123,8 +123,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             internal IReadOnlyList<string> Events { get { lock (_clock._gate) return _events.ToArray(); } }
             internal IReadOnlyList<TimeSpan> Dues { get { lock (_clock._gate) return _dues.ToArray(); } }
 
-            // [Constraint] Runs the callback as a delivered timer would, also after disposal (a callback already queued
-            //   when the timer was disposed may still begin).
+            //◆ Runs the callback as a delivered timer would, also after disposal (a callback already queued
+            //◆  when the timer was disposed may still begin).
             internal void Fire()
             {
                 _callback(_state);

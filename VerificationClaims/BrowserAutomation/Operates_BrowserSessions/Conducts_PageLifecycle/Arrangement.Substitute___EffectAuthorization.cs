@@ -1,5 +1,5 @@
-// ◆ Scripted IEffectAuthorization for this unit's Protocol cases: records every issuance request and answers the
-//   case's scripted status, or compares the actual binding with a scripted admitted meaning.
+//◆ Scripted IEffectAuthorization for this unit's Protocol cases: records every issuance request and answers the
+//◆  case's scripted status, or compares the actual binding with a scripted admitted meaning.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -7,10 +7,10 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] FreshIssued and UncertainIssued carry the attempt's EffectIssuance; every other status carries none.
-    //   When an admitted meaning is set for an intent, a request of that intent whose actual binding differs from it
-    //   in session id, authored target or digest (ordinal, exact) answers Refused with OperationMismatch, as the
-    //   record does; a Unit stand-in, never the real authorization gate.
+    //◆ FreshIssued and UncertainIssued carry the attempt's EffectIssuance; every other status carries none.
+    //◆  When an admitted meaning is set for an intent, a request of that intent whose actual binding differs from it
+    //◆  in session id, authored target or digest (ordinal, exact) answers Refused with OperationMismatch, as the
+    //◆  record does; a Unit stand-in, never the real authorization gate.
     internal sealed class ScriptedEffectAuthorization : IEffectAuthorization
     {
         private readonly object _gate = new object();

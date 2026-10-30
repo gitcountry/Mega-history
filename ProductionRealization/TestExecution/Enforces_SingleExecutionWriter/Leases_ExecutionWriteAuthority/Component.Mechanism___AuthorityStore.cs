@@ -1,4 +1,4 @@
-// ◆ Real Windows exclusion and epoch-file mechanics only; authority decisions belong to WriteAuthority.
+//◆ Real Windows exclusion and epoch-file mechanics only; authority decisions belong to WriteAuthority.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -12,30 +12,29 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    // [Constraint] The exclusion belongs to the execution across activations. Epoch/fence changes are a separate
-    //   persisted operation. Take/Release/Probe answers are owned by IAuthorityStore.
-    // [Constraint] A lock path is a full path without a trailing separator, except a volume root, which keeps its
-    //   separator: on .NET Framework "D:" is drive-relative, so Path.Combine("D:", ...) would resolve under the
-    //   process's current directory on that drive.
-    // [Constraint] The exclusion is one lock file in the execution's directory, opened for read with no sharing and
-    //   never inheritable: Windows ends it when that handle closes or its process exits, and no child keeps it alive.
-    //   Only a binding of this store's exact root identity, which must be a fully qualified existing directory, and a
-    //   usable ExecutionDirectory name reach a native call; anything else is Unavailable.
-    // [Constraint] One monitor guards only this store's memory and is never held across a native call, so one
-    //   execution's stalled open or close never delays another execution's call. Per execution, a claim marks the one
-    //   native operation in flight; a concurrent call on that execution answers at once instead of waiting.
-    // [Constraint] Native admission: each filesystem submission of a call starts only after the cut is checked again
-    //   (Admitted); once the cut lapses or the caller withdraws, nothing further is submitted and the call ends through
-    //   its single elapsed-first answer. A submission already started may return late (A32). Closing a handle or
-    //   deleting a temporary this store acquired is cleanup and runs whatever the cut. Each call's checks, in order:
-    //   - Take: root query, directory creation, open, then the admission of the opened handle;
-    //   - Probe: open, then (only after "not found") the root query;
-    //   - Release: none (it only closes what it owns);
-    //   - ReadEpoch, and WriteEpoch's read of the current record: open, then each read up to end of file, or (only
-    //     after "not found") the root query;
-    //   - WriteEpoch's replacement: listing stale temporaries, each stale deletion, creating the temporary, the write,
-    //     its flush, the rename, then the flush that commits the rename.
-    // [Constraint] The answers, including absence and local release, are IAuthorityStore's obligations.
+    //◆ The exclusion belongs to the execution across activations. Epoch/fence changes are a separate
+    //◆  persisted operation. Every answer, absence and local release included, is IAuthorityStore's obligation.
+    //◆ A lock path is a full path without a trailing separator, except a volume root, which keeps its separator.
+    //◇ On .NET Framework "D:" is drive-relative, so Path.Combine("D:", ...) would resolve under the process's current
+    //◇  directory on that drive.
+    //◆ The exclusion is one lock file in the execution's directory, opened for read with no sharing and
+    //◆  never inheritable: Windows ends it when that handle closes or its process exits, and no child keeps it alive.
+    //◆  Only a binding of this store's exact root identity, which must be a fully qualified existing directory, and a
+    //◆  usable ExecutionDirectory name reach a native call; anything else is Unavailable.
+    //◆ One monitor guards only this store's memory and is never held across a native call, so one
+    //◆  execution's stalled open or close never delays another execution's call. Per execution, a claim marks the one
+    //◆  native operation in flight; a concurrent call on that execution answers at once instead of waiting.
+    //◆ Native admission: each filesystem submission of a call starts only after the cut is checked again
+    //◆  (Admitted); once the cut lapses or the caller withdraws, nothing further is submitted and the call ends through
+    //◆  its single elapsed-first answer. A submission already started may return late (A32). Closing a handle or
+    //◆  deleting a temporary this store acquired is cleanup and runs whatever the cut. Each call's checks, in order:
+    //◆  - Take: root query, directory creation, open, then the admission of the opened handle;
+    //◆  - Probe: open, then (only after "not found") the root query;
+    //◆  - Release: none (it only closes what it owns);
+    //◆  - ReadEpoch, and WriteEpoch's read of the current record: open, then each read up to end of file, or (only
+    //◆    after "not found") the root query;
+    //◆  - WriteEpoch's replacement: listing stale temporaries, each stale deletion, creating the temporary, the write,
+    //◆    its flush, the rename, then the flush that commits the rename.
     internal sealed class AuthorityStore : IAuthorityStore
     {
         private const string LockFileName = "authority.lock";
@@ -95,8 +94,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
                     Keep(entry, opened, false);
                     established = ExclusionStatus.Held;
                 }
-                // [Constraint] A late open: the handle is closed again before answering; one that will not close stays
-                //   owned for a later Release.
+                //◆ A late open: the handle is closed again before answering; one that will not close stays
+                //◆  owned for a later Release.
                 else if (!CloseLock(opened)) Keep(entry, opened, true);
             }
             finally
@@ -159,8 +158,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Answer(cut, cancellation, established);
         }
 
-        // [Constraint] No claim is needed: Replace only ever swaps whole files, so a read sees the previous or the new
-        //   record, never a mixture.
+        //◇ No claim is needed: Replace only ever swaps whole files, so a read sees the previous or the new
+        //◇  record, never a mixture.
         public EpochRead ReadEpoch(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             string name, directory;
@@ -168,9 +167,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return ReadAnswer(cut, cancellation, ReadRecord(directory, cut, cancellation));
         }
 
-        // [Constraint] The write takes the execution's claim, which is how a concurrent Release answers ReleaseUnknown
-        //   until it returns. Every answer before the rename goes through WriteAnswer; after the rename the established
-        //   Committed or Unknown is answered as it is.
+        //◆ The write takes the execution's claim, which is how a concurrent Release answers ReleaseUnknown
+        //◆  until it returns. Every answer before the rename goes through WriteAnswer; after the rename the established
+        //◆  Committed or Unknown is answered as it is.
         public EpochWrite WriteEpoch(ExecutionBinding binding, long epoch, string fence, long expectedEpoch, MonotonicCut cut, CancellationToken cancellation)
         {
             string name, directory;
@@ -202,8 +201,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
 
         private enum Replacement { Committed, Unknown, Failed, Stopped }
 
-        // [Constraint] Take and Probe claim even an entry whose close failed (the native open settles it); Release
-        //   claims only an entry that owns a handle and reports Nothing otherwise.
+        //◆ Take and Probe claim even an entry whose close failed (the native open settles it); Release
+        //◆  claims only an entry that owns a handle and reports Nothing otherwise.
         private Claim ClaimFor(string name, bool opening, out LockEntry entry)
         {
             lock (_gate)
@@ -245,7 +244,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested) == CutEnd.None;
         }
 
-        // [Constraint] Elapsed-first end-of-call precedence (IAuthorityStore): read after the call's native work.
+        //◆ Elapsed-first end-of-call precedence (IAuthorityStore): read after the call's native work.
         private ExclusionOutcome Answer(MonotonicCut cut, CancellationToken cancellation, ExclusionStatus established)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -275,9 +274,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return !string.IsNullOrEmpty(fence) && fence.Length <= MaximumFenceLength && fence.IndexOf('\n') < 0 && fence.IndexOf('\r') < 0;
         }
 
-        // [Constraint] The record is UTF-8 text: the header line, the epoch in invariant digits, the fence, then the
-        //   lower-case SHA-256 of those three lines, each line ending in '\n'. Anything else, including any torn or
-        //   truncated copy, is Corrupt.
+        //◆ The record is UTF-8 text: the header line, the epoch in invariant digits, the fence, then the
+        //◆  lower-case SHA-256 of those three lines, each line ending in '\n'. Anything else, including any torn or
+        //◆  truncated copy, is Corrupt.
         private static byte[] EncodeRecord(long epoch, string fence)
         {
             string body = EpochHeader + "\n" + epoch.ToString(CultureInfo.InvariantCulture) + "\n" + fence + "\n";
@@ -349,14 +348,14 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return text.ToString();
         }
 
-        // [Constraint] Write-through and flushed beside the record, then renamed over it through the new file's own
-        //   handle with POSIX semantics (Windows 10 1709 or later), and flushed again so the rename is committed
-        //   before Committed is answered. The replace then succeeds while a reader that shares delete still has the
-        //   previous record open, and that reader keeps reading it whole. Where POSIX rename is unsupported,
-        //   MoveFileEx with replace and write-through is used instead; a concurrent reader can refuse that. A crash
-        //   leaves the previous or the new record whole. Temporaries left by an interrupted earlier writer are removed
-        //   first: this store holds the exclusion, so no live writer owns them. This call's own temporary is deleted
-        //   whenever it was not renamed, whatever the cut.
+        //◆ Write-through and flushed beside the record, then renamed over it through the new file's own
+        //◆  handle with POSIX semantics (Windows 10 1709 or later), and flushed again so the rename is committed
+        //◆  before Committed is answered. The replace then succeeds while a reader that shares delete still has the
+        //◆  previous record open, and that reader keeps reading it whole. Where POSIX rename is unsupported,
+        //◆  MoveFileEx with replace and write-through is used instead; a concurrent reader can refuse that. A crash
+        //◆  leaves the previous or the new record whole. Temporaries left by an interrupted earlier writer are removed
+        //◆  first: this store holds the exclusion, so no live writer owns them. This call's own temporary is deleted
+        //◆  whenever it was not renamed, whatever the cut.
         private Replacement Replace(string directory, long epoch, string fence, long expectedEpoch, MonotonicCut cut, CancellationToken cancellation)
         {
             string target = Path.Combine(directory, EpochFileName);
@@ -420,15 +419,15 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             }
             if (MoveFileEx(beside, target, MoveFileReplaceExisting | MoveFileWriteThrough)) return Replacement.Committed;
             TryDelete(beside);
-            // [Constraint] A failed MoveFileEx may still have moved before its write-through failed: a disambiguation
-            //   read, itself admitted, decides between Unknown and Failed; without it the outcome stays Unknown.
+            //◆ A failed MoveFileEx may still have moved before its write-through failed: a disambiguation
+            //◆  read, itself admitted, decides between Unknown and Failed; without it the outcome stays Unknown.
             EpochRead now = ReadRecord(directory, cut, cancellation);
             if (now.Status == EpochReadStatus.Found && now.Epoch == expectedEpoch || now.Status == EpochReadStatus.Absent && expectedEpoch == 0) return Replacement.Failed;
             return Replacement.Unknown;
         }
 
-        // [Constraint] FILE_RENAME_INFO for FileRenameInfoEx: flags, a null root directory, the name's byte length,
-        //   then the full target name; field offsets follow the process's pointer size.
+        //◇ FILE_RENAME_INFO for FileRenameInfoEx: flags, a null root directory, the name's byte length,
+        //◇  then the full target name; field offsets follow the process's pointer size.
         private static bool RenameOver(SafeFileHandle handle, string target, out int error)
         {
             bool wide = IntPtr.Size == 8;
@@ -491,8 +490,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return full.Length > volume.Length ? full.TrimEnd('\\', '/') : full;
         }
 
-        // [Constraint] Take creates the execution directory beneath an existing root only, never the root itself. A
-        //   null handle with error 0 means nothing was opened (not admitted, no root, or the directory step failed).
+        //◆ Take creates the execution directory beneath an existing root only, never the root itself. A
+        //◆  null handle with error 0 means nothing was opened (not admitted, no root, or the directory step failed).
         private LockHandle OpenLock(string directory, bool create, MonotonicCut cut, CancellationToken cancellation, out int error)
         {
             error = 0;
@@ -523,9 +522,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return handle.CloseSucceeded;
         }
 
-        // [Constraint] A missing lock file or execution directory means free only beneath a root that still exists:
-        //   Windows answers "path not found" alike for a missing root and for a drive this logon session has not
-        //   mapped, and neither establishes that no handle holds the lock. The root query is itself admitted.
+        //◆ A missing lock file or execution directory means free only beneath a root that still exists:
+        //◆  Windows answers "path not found" alike for a missing root and for a drive this logon session has not
+        //◆  mapped, and neither establishes that no handle holds the lock. The root query is itself admitted.
         private bool KnownFree(int error, string directory, MonotonicCut cut, CancellationToken cancellation)
         {
             return (error == ErrorFileNotFound || error == ErrorPathNotFound) && Admitted(cut, cancellation) && Directory.Exists(Path.GetDirectoryName(directory));
@@ -550,8 +549,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             internal bool InFlight;
         }
 
-        // [Constraint] Records whether CloseHandle succeeded: SafeHandle marks itself closed either way, and a failed
-        //   close leaves the exclusion unknown.
+        //◆ Records whether CloseHandle succeeded: SafeHandle marks itself closed either way, and a failed
+        //◆  close leaves the exclusion unknown.
         private sealed class LockHandle : SafeHandleZeroOrMinusOneIsInvalid
         {
             private LockHandle() : base(true) { }

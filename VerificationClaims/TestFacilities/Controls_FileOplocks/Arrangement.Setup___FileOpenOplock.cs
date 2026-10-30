@@ -1,5 +1,5 @@
-// ◆ Neutral real Windows fixture. Holds a file-open break until Close; no Mega behavior or outcome is implemented
-//   or scripted here.
+//◆ Neutral real Windows fixture. Holds a file-open break until Close; no Mega behavior or outcome is implemented
+//◆  or scripted here.
 using System;
 using System.ComponentModel;
 using System.IO;
@@ -9,10 +9,11 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestFacilities.Controls_FileOplocks
 {
-    // [Constraint] A read-write-handle oplock (FSCTL_REQUEST_OPLOCK) on an existing file this fixture alone has open.
-    //   Another open of that file breaks it, and Windows holds that open inside CreateFile until the break is
-    //   acknowledged; this fixture never acknowledges, so the open stays held until Close closes the oplock handle.
-    //   WaitBreak observes the break notification, the positive sign that a real open has arrived and is held.
+    //◆ A read-write-handle oplock (FSCTL_REQUEST_OPLOCK) on an existing file this fixture alone has open. This fixture
+    //◆  never acknowledges a break, so another open stays held until Close closes the oplock handle. WaitBreak observes
+    //◆  the break notification, the positive sign that a real open has arrived and is held.
+    //◇ Another open of that file breaks the oplock, and Windows holds that open inside CreateFile until the break is
+    //◇  acknowledged.
     public sealed class FileOpenOplock : IDisposable
     {
         private const uint GenericRead = 0x80000000;
@@ -38,8 +39,8 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             _memory = memory;
         }
 
-        // [Constraint] A grant can be refused while another handle (a scanner, say) briefly has the file open, so
-        //   acquisition is retried for at most 2 s before the subject runs; a refusal that persists fails the setup.
+        //◇ A grant can be refused while another handle (a scanner, say) briefly has the file open.
+        //◆ Acquisition is retried for at most 2 s before the subject runs; a refusal that persists fails the setup.
         public static FileOpenOplock Open(string path)
         {
             Exception last = null;
@@ -52,15 +53,15 @@ namespace Mega.Tests.TestFacilities.Controls_FileOplocks
             throw new InvalidOperationException("no read-write-handle oplock was granted on " + path, last);
         }
 
-        // [Constraint] Before Close only: true once another open has broken the oplock, false when none arrived
-        //   within the timeout.
+        //◆ Before Close only: true once another open has broken the oplock, false when none arrived
+        //◆  within the timeout.
         public bool WaitBreak(TimeSpan timeout)
         {
             return _broken.WaitOne(timeout);
         }
 
-        // [Constraint] Closing the oplock handle completes the break, releasing the held open; the request's memory is
-        //   freed only once Windows has completed it (its event is set), and is otherwise left allocated.
+        //◆ Closing the oplock handle completes the break, releasing the held open; the request's memory is
+        //◆  freed only once Windows has completed it (its event is set), and is otherwise left allocated.
         public void Close()
         {
             if (_closed) return;

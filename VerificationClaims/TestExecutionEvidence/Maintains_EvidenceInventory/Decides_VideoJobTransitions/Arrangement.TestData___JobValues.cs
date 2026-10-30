@@ -1,5 +1,5 @@
-// ◆ Closed job values: frozen terms, a producer, recorded window frames, window Missing extents, job requests, progress
-//   requests and the record view for the job-rule cases.
+//◆ Closed job values: frozen terms, a producer, recorded window frames, window Missing extents, job requests, progress
+//◆  requests and the record view for the job-rule cases.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -20,14 +20,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         internal const long OutputLength = 4096;
         internal const string Locator = @"D:\scratch\exec-1\job-1";
 
-        // [Constraint] a known source point at `tick` (precision one unit) in the one clock domain of these cases.
+        //◆ a known source point at `tick` (precision one unit) in the one clock domain of these cases.
         internal static ObservationTime Time(long tick)
         {
             DateTimeOffset utc = new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero);
             return new ObservationTime("boot-1", true, tick, tick, Disposition.Observed, utc, utc, TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
-        // [Constraint] only the receipt is known: the source coordinate stays unestablished.
+        //◆ only the receipt is known: the source coordinate stays unestablished.
         internal static ObservationTime Unknown(long receipt)
         {
             return new ObservationTime("boot-1", false, 0, receipt, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
@@ -43,8 +43,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             return new VideoSpecification(width, 600, 4, 700000, 100663296, 60, 11796480, maxVideoJobs);
         }
 
-        // [Constraint] BlockingFailure footage Required, ContinuedFailure footage Optional, a per-run Required still
-        //   and no footage obligation for ExecutionTimeout.
+        //◇ BlockingFailure footage Required, ContinuedFailure footage Optional, a per-run Required still
+        //◇  and no footage obligation for ExecutionTimeout.
         internal static PolicyTerms Terms(int maxWindows = 8, int maxFramesPerWindow = 404, int maxVideoJobs = 16)
         {
             ImmutableArray<EvidenceObligation> obligations = ImmutableArray.Create(
@@ -78,14 +78,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             return new ItemUse(ItemRole.AdmittedStill, EvidenceRequirement.Required, new CommandReference(ExecutionId, "adm-3", 3), "", null);
         }
 
-        // [Constraint] a recorded frame of `producer` (the default capture producer) with the given uses.
-        internal static ItemSummary Item(int ordinal, ProducerRef producer = null, bool marked = false, bool deleted = false, params ItemUse[] uses)
+        //◆ a recorded frame of `producer` (the default capture producer) with the given uses.
+        internal static JobItem Item(int ordinal, ProducerRef producer = null, bool marked = false, bool deleted = false, params ItemUse[] uses)
         {
             ImmutableArray<ItemUse> recorded = uses.Length == 0 ? ImmutableArray.Create(WindowUse("w-1")) : ImmutableArray.Create(uses);
-            return new ItemSummary(Reference(ordinal), producer ?? Producer(), Occurrence(ordinal), recorded, marked, deleted);
+            return new JobItem(Reference(ordinal), producer ?? Producer(), Occurrence(ordinal), recorded, marked, deleted);
         }
 
-        internal static JobFrame Frame(ItemSummary item) { return new JobFrame(item.Item, item.Occurrence); }
+        internal static JobFrame Frame(JobItem item) { return new JobFrame(item.Item, item.Occurrence); }
 
         internal static string GapId(string windowId, int ordinal, string execution = ExecutionId)
         {
@@ -98,13 +98,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             return new EvidenceGap(id ?? GapId(windowId, ordinal), new EvidenceObligation(EvidenceSourceKind.FailureVideo, requirement, triggerClass), requirement, kind, "Ingress", from, to, null);
         }
 
-        // [Constraint] a decided window From..To over ticks 0..1000.
+        //◆ a decided window From..To over ticks 0..1000.
         internal static JobWindow Window(string windowId, ImmutableArray<JobFrame> frames, ImmutableArray<EvidenceGap> missing, bool clamped = false)
         {
             return new JobWindow(windowId, Time(0), Time(1000), clamped, frames, missing);
         }
 
-        internal static JobWindow Window(string windowId, params ItemSummary[] items)
+        internal static JobWindow Window(string windowId, params JobItem[] items)
         {
             JobFrame[] frames = new JobFrame[items.Length];
             for (int i = 0; i < items.Length; i++) frames[i] = Frame(items[i]);
@@ -125,15 +125,15 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             return new ProducerSummary(producer ?? Producer(), ProducerStanding.Retired, Mega.TestExecution.Enforces_SingleExecutionWriter.GrantPurpose.Live);
         }
 
-        internal static JobView View(ImmutableArray<ItemSummary> items, ImmutableArray<JobSummary> jobs = default(ImmutableArray<JobSummary>), ImmutableArray<EvidenceGap> gaps = default(ImmutableArray<EvidenceGap>),
+        internal static JobCase View(ImmutableArray<JobItem> items, ImmutableArray<JobSummary> jobs = default(ImmutableArray<JobSummary>), ImmutableArray<EvidenceGap> gaps = default(ImmutableArray<EvidenceGap>),
             bool handoff = false, ImmutableArray<CleanupDuty> cleanup = default(ImmutableArray<CleanupDuty>), long revision = 7, ProducerSummary producer = null, string execution = ExecutionId)
         {
-            return new JobView(execution, revision, items, ImmutableArray.Create(producer ?? Registered()), jobs.IsDefault ? ImmutableArray<JobSummary>.Empty : jobs,
+            return new JobCase(execution, revision, items, ImmutableArray.Create(producer ?? Registered()), jobs.IsDefault ? ImmutableArray<JobSummary>.Empty : jobs,
                 gaps.IsDefault ? ImmutableArray<EvidenceGap>.Empty : gaps, handoff, cleanup.IsDefault ? ImmutableArray<CleanupDuty>.Empty : cleanup);
         }
 
-        // [Constraint] a recorded job with the given disposition and attempt facts over one window "w-1" of `items`.
-        internal static JobSummary Job(string jobId, JobDisposition disposition, AttemptSummary attempts = null, EvidenceReference output = null, JobFailure failure = null, params ItemSummary[] items)
+        //◆ a recorded job with the given disposition and attempt facts over one window "w-1" of `items`.
+        internal static JobSummary Job(string jobId, JobDisposition disposition, AttemptSummary attempts = null, EvidenceReference output = null, JobFailure failure = null, params JobItem[] items)
         {
             return new JobSummary(new JobRef(ExecutionId, jobId, "trigger-1", 5), Producer(), TriggerClass.BlockingFailure, disposition,
                 disposition == JobDisposition.Pending ? PendingReason.NotStarted : PendingReason.None, output, failure, ImmutableArray.Create(Window("w-1", items)), Video(),
@@ -183,6 +183,100 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         internal static QualifiedRepresentation Mp4(long length = OutputLength, string sha = OutputSha, string ruleId = RepresentationRules.Mp4V1RuleId, RepresentationKind kind = RepresentationKind.Mp4)
         {
             return new QualifiedRepresentation(kind, length, sha, 960, 600, ruleId);
+        }
+    }
+
+    internal sealed class JobItem
+    {
+        internal JobItem(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence,
+            ImmutableArray<ItemUse> uses, bool marked, bool deleted)
+        {
+            Uses = uses;
+            bool still = false, video = !uses.IsDefault && uses.Length > 0;
+            if (!uses.IsDefault) for (int i = 0; i < uses.Length; i++)
+            {
+                still |= uses[i] != null && uses[i].Role == ItemRole.AdmittedStill;
+                video &= uses[i] != null && uses[i].Role == ItemRole.VideoInput;
+            }
+            Header = new ItemSummary(item, producer, occurrence, new ItemUseSummary(item,
+                uses.IsDefault ? ItemUseSetStanding.Missing : ItemUseSetStanding.Present,
+                uses.IsDefault ? (long?)null : uses.Length, uses.IsDefault ? (bool?)null : still,
+                uses.IsDefault ? (bool?)null : video), marked, deleted);
+        }
+        internal readonly ItemSummary Header;
+        internal readonly ImmutableArray<ItemUse> Uses;
+        internal EvidenceReference Item { get { return Header.Item; } }
+        internal SourceOccurrence Occurrence { get { return Header.Occurrence; } }
+    }
+
+    internal sealed class JobCase
+    {
+        internal JobCase(string execution, long revision, ImmutableArray<JobItem> items, ImmutableArray<ProducerSummary> producers,
+            ImmutableArray<JobSummary> jobs, ImmutableArray<EvidenceGap> gaps, bool handoff, ImmutableArray<CleanupDuty> cleanup)
+        { Execution = execution; Revision = revision; Items = items; Producers = producers; Jobs = jobs; Gaps = gaps;
+            Handoff = handoff; Cleanup = cleanup; }
+        internal readonly string Execution;
+        internal readonly long Revision;
+        internal readonly ImmutableArray<JobItem> Items;
+        internal readonly ImmutableArray<ProducerSummary> Producers;
+        internal readonly ImmutableArray<JobSummary> Jobs;
+        internal readonly ImmutableArray<EvidenceGap> Gaps;
+        internal readonly bool Handoff;
+        internal readonly ImmutableArray<CleanupDuty> Cleanup;
+
+        internal JobView Input(JobRequest request, JobRef progress)
+        {
+            ItemSummary[] headers = new ItemSummary[Items.Length];
+            bool next = false;
+            string nextId = "item-" + (Items.Length + 1).ToString(CultureInfo.InvariantCulture);
+            for (int i = 0; i < Items.Length; i++)
+            { headers[i] = Items[i].Header; next |= Items[i].Item.ItemId == nextId; }
+            ImmutableArray<JobWindow> windows = request == null ? ImmutableArray<JobWindow>.Empty : request.Windows;
+            if (progress != null) for (int i = 0; i < Jobs.Length; i++)
+                if (Jobs[i] != null && Jobs[i].Job.JobId == progress.JobId) { windows = Jobs[i].Windows; break; }
+            var matches = new System.Collections.Generic.List<JobFrameUseFacts>();
+            if (!windows.IsDefault) for (int w = 0; w < windows.Length; w++)
+            {
+                JobWindow window = windows[w];
+                if (window == null || window.Frames.IsDefault) continue;
+                for (int f = 0; f < window.Frames.Length; f++)
+                {
+                    JobFrame frame = window.Frames[f];
+                    if (frame == null || frame.Item == null) continue;
+                    ItemUse first = null;
+                    for (int i = 0; i < Items.Length; i++)
+                    {
+                        JobItem row = Items[i];
+                        if (row.Item.ItemId != frame.Item.ItemId || row.Item.InventoryRevision != frame.Item.InventoryRevision ||
+                            row.Item.Generation != frame.Item.Generation || row.Item.Length != frame.Item.Length ||
+                            row.Item.Sha256 != frame.Item.Sha256 || !SameExecution(row.Item.ExecutionId, frame.Item.ExecutionId)) continue;
+                        for (int u = 0; u < row.Uses.Length; u++)
+                        {
+                            ItemUse use = row.Uses[u];
+                            if (use != null && use.Role == ItemRole.VideoInput && use.WindowId == window.WindowId)
+                            { first = use; break; }
+                        }
+                        break;
+                    }
+                    matches.Add(new JobFrameUseFacts(frame.Item, window.WindowId, first));
+                }
+            }
+            return new JobView(Execution, Revision, ImmutableArray.Create(headers), Producers, Jobs, Gaps, Handoff, Cleanup,
+                Jobs.Length, Items.Length, next, ImmutableArray.CreateRange(matches));
+        }
+
+        private static bool SameExecution(string a, string b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                char left = a[i], right = b[i];
+                if (left >= 'A' && left <= 'Z') left = (char)(left - 'A' + 'a');
+                if (right >= 'A' && right <= 'Z') right = (char)(right - 'A' + 'a');
+                if (left != right) return false;
+            }
+            return true;
         }
     }
 }

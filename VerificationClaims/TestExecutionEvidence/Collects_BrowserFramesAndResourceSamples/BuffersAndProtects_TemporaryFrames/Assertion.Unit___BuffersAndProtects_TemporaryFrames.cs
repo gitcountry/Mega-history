@@ -1,5 +1,5 @@
-// ◆ ProtectedFrameBuffer over a scripted store on controlled time: sink mapping, represented-sample membership,
-//   admission marks, frozen reads, Begin's own reading, fixed loss envelopes, eviction, priority and Finish.
+//◆ ProtectedFrameBuffer over a scripted store on controlled time: sink mapping, represented-sample membership,
+//◆  admission marks, frozen reads, Begin's own reading, fixed loss envelopes, eviction, priority and Finish.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -16,9 +16,9 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Expected extents and selections come from FrameOffer.Source's sample convention and
-    //   JobWindow.Missing's rules, written as literal ticks relative to Begin's reading (t0), never recomputed by the
-    //   subject's helpers.
+    //◇ Expected extents and selections come from FrameOffer.Source's sample convention and
+    //◇  JobWindow.Missing's rules, written as literal ticks relative to Begin's reading (t0), never recomputed by the
+    //◇  subject's helpers.
     public sealed class BuffersAndProtects_TemporaryFramesUnitTest
     {
         private static readonly TimeSpan Span = TimeSpan.FromSeconds(100);
@@ -82,7 +82,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(FramesReadStatus.Read, _buffer.Read(protection, Cut(), CancellationToken.None).Status);
         }
 
-        // [Constraint] the window is t0+10s..t0+20s; each frame's image provenance differs from its sample point.
+        //◇ Each frame's image provenance differs from its sample point.
         [Fact]
         public void Read_Membership_UsesTheRepresentedSamplePoint_NotTheImageSourceTime()
         {
@@ -183,8 +183,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(still.Frames);
         }
 
-        // [Constraint] Begin precedes the window; the first frame arrives 5 s after Begin, inside the window. Treating
-        //   the first sample as the start would invent t0+1s..t0+5s.
+        //◇ The first frame arrives 5 s after Begin: treating the first sample as the start would invent
+        //◇  t0+1s..t0+5s.
         [Fact]
         public void Read_DelayedFirstFrame_HasNoHeadGap_WhenBeginPrecedesTheWindow()
         {
@@ -348,8 +348,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(_t0 + 15 * Second, lost.To.ReceiptTick);
         }
 
-        // [Constraint] the loss was folded while the protection was Open, after the boundary's mark was read, so it
-        //   may not be a member: never a known extent.
+        //◇ the loss was folded while the protection was Open, after the boundary's mark was read, so it
+        //◇  may not be a member: never a known extent.
         [Fact]
         public void Read_ALossAboveTheMarkFoldedWhileOpen_IsUnestablished()
         {
@@ -369,8 +369,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.False(lost.To.SourceKnown);
         }
 
-        // [Constraint] one window with every absence source: From before Begin, a member evicted before Protect and a
-        //   member never stored. JobWindow.Missing's order is (1) not yet begun, (2) evicted, (3) never stored.
         [Fact]
         public void Read_EveryAbsenceSource_IsOneExtentEach_InJobWindowMissingOrder()
         {
@@ -391,7 +389,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(read.Missing.All(m => m.From.SourceKnown && m.To.SourceKnown && m.WindowId == "window-1" && !m.Clamped));
         }
 
-        // [Constraint] a sample point observed Before Begin's own reading contradicts the one-clock mapping.
         [Fact]
         public void Read_ASampleBeforeBeginsReading_LeavesTheBeginRelationUnestablished()
         {
@@ -673,7 +670,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(FrameLossReason.WriteFailed, Assert.Single(_buffer.Losses()).Reasons);
         }
 
-        // [Constraint] two stored victims whose deletions would both stall: one offer attempts one deletion only.
+        //◇ two stored victims whose deletions would both stall: one offer attempts one deletion only.
         [Fact]
         public void Offer_StopsEvictingAfterItsFirstUnfinishedDeletion_AsAStorageLoss()
         {
@@ -707,8 +704,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(2, _buffer.Occupancy().Frames);
         }
 
-        // [Constraint] Expired, Cancelled and NotAdmitted writes were never submitted (the port's promise): the
-        //   reservation is released at once and the frame is a WriteFailed loss.
         [Fact]
         public void Offer_ANeverSubmittedWrite_ReleasesItsReservation_AsAWriteFailedLoss()
         {
@@ -792,8 +787,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(3, _store.Count("Remove"));
         }
 
-        // [Constraint] a clock of 1000 timestamps per second at timestamp 5000: Begin's reading is 5 s in persisted
-        //   units (ObservedDuration), with a 1 ms precision.
+        //◇ a clock of 1000 timestamps per second at timestamp 5000: Begin's reading is 5 s in persisted
+        //◇  units (ObservedDuration), with a 1 ms precision.
         [Fact]
         public void Begin_ConvertsItsReadingFromTheClocksOwnFrequency()
         {
@@ -826,9 +821,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(_buffer.End(windowed, ProtectionEnd.Transferred).Ended);
         }
 
-        // [Constraint] With this bound policy a Required protection is limited only by MaxWindows: its covered bytes
-        //   and frames never exceed the store's reservations, which never exceed the same bounds. So displacement is
-        //   insufficient exactly when no Open Optional protection exists, the case below.
+        //◇ With this bound policy a Required protection is limited only by MaxWindows: its covered bytes
+        //◇  and frames never exceed the store's reservations, which never exceed the same bounds. So displacement is
+        //◇  insufficient exactly when no Open Optional protection exists, the case below.
         [Fact]
         public void Protect_WhenOnlyWindowedOptionalsHoldTheWindows_RequiredIsOverBound_AndNothingEnds()
         {

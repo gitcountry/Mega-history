@@ -1,4 +1,4 @@
-// ◆ Keeps a process root alive through its ordered physical retirement, including operator-output tails.
+//◆ Keeps a process root alive through its ordered physical retirement, including operator-output tails.
 using System;
 using System.Globalization;
 using System.Threading;
@@ -13,15 +13,16 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Owners retire one at a time in order Server, Browser, Kick, Processes, Video, Qualification,
-    //   Output; an owner this root does not hold (null) is skipped, and a later owner is never asked before an earlier
-    //   one answered Retired. Every attempt runs on the calling thread; between attempts the only held resource is
-    //   one Delay on the supplied clock, waited to completion, so nothing of this activity outlives AwaitRetired.
-    //   Reports are nonsecret standings: the first Owed or failed attempt of an owner, every 60th after it, and the
-    //   Kick's last finished attempt. A report sink that throws is ignored; it never ends retirement early.
+    //◆ Owners retire one at a time in order Server, Browser, Kick, Processes, Video, Qualification,
+    //◆  Output; an owner this root does not hold (null) is skipped, and a later owner is never asked before an earlier
+    //◆  one answered Retired. Every attempt runs on the calling thread; between attempts the only held resource is
+    //◆  one Delay on the supplied clock, waited to completion, so nothing of this activity outlives AwaitRetired.
+    //◆  Reports are nonsecret standings: the first Owed or failed attempt of an owner, every 60th after it, and the
+    //◆  Browser's and Kick's last finished attempts. A report sink that throws is ignored; it never ends retirement
+    //◆  early.
     internal sealed class ProcessExit : IProcessExit
     {
-        // [Constraint] Private mechanical retry pace, not a PRODUCT setting or a native-completion deadline.
+        //◆ Private mechanical retry pace, not a PRODUCT setting or a native-completion deadline.
         private static readonly TimeSpan RetryPace = TimeSpan.FromMilliseconds(1000);
         private const int ReportEvery = 60;
         private readonly ProcessExitKind _kind;
@@ -86,9 +87,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             }
         }
 
-        // [Constraint] One owner invocation, its own attempt: null when it answered Retired, otherwise its standing.
-        //   Server receives the configured duration unchanged and stamps its own cut; every other owner receives one
-        //   cut stamped here, never a remainder of an earlier attempt.
+        //◆ One owner invocation, its own attempt: null when it answered Retired, otherwise its standing.
         private string Attempt(int owner)
         {
             if (owner == 0) return _server.Retire(new ServeRetireRequest(_attemptBudget), CancellationToken.None) == ServeRetireAnswer.Retired ? null : "Owed";
@@ -98,14 +97,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 case 1:
                     BrowserRetireAnswer browser = _browser.Retire(cut, CancellationToken.None);
                     if (browser == null) return "no answer";
-                    if (browser.Status != BrowserRetireStatus.Retired) return "" + browser.Status;
-                    if (browser.Profiles.IsDefault) return "profile facts unavailable";
+                    if (browser.Status != BrowserRetireStatus.Retired) return browser.Status + BrowserDetail(browser);
+                    if (browser.Profiles.IsDefault) return "profile facts unavailable" + BrowserDetail(browser);
                     foreach (BrowserProfileCleanup profile in browser.Profiles)
                     {
-                        if (profile == null || profile.Status == BrowserProfileCleanupStatus.Pending) return "profile attempt unfinished";
+                        if (profile == null || profile.Status == BrowserProfileCleanupStatus.Pending) return "profile attempt unfinished" + BrowserDetail(browser);
                         if (profile.Status == BrowserProfileCleanupStatus.Retained)
                             Report("browser profile retained: " + profile.LeafId + ", reason " + profile.Reason);
                     }
+                    Report("browser retired" + BrowserDetail(browser));
                     return null;
                 case 2:
                     KickRetireAnswer kick = _kick.Retire(cut, CancellationToken.None);
@@ -134,6 +134,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         {
             if (last == null) return "; no attempt finished";
             return "; last attempt disposition " + last.Disposition + ", creation " + last.Creation;
+        }
+
+        private static string BrowserDetail(BrowserRetireAnswer answer)
+        {
+            string current = answer.CurrentPrerequisite == null ? "unknown (no complete current pass)" : FactValueText.BrowserPrerequisite(answer.CurrentPrerequisite.FirstUnmet);
+            string detail = "; current prerequisite " + current;
+            BrowserRetirementFaultObservation fault = answer.LastFault;
+            return fault == null ? detail + "; no fault recorded" : detail + "; last recorded fault " + fault.Category +
+                " at " + fault.Step + "; catch observation " + (fault.Observed == null ? "unavailable" : "available");
         }
 
         private string Name(int owner)

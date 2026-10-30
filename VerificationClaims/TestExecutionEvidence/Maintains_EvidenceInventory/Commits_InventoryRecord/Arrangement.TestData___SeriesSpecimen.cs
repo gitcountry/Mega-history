@@ -1,4 +1,4 @@
-// ◆ Closed resource samples for the series codec and store cases: every field distinctive, with the lossless edges.
+//◆ Closed resource samples for the series codec and store cases: every field distinctive, with the lossless edges.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -12,9 +12,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] samples exercise the lossless promises: a NaN with a payload and a negative zero, every
-    //   Disposition, a null and a default Own, a null own entry, a null process and scope, a null Observed and an
-    //   unpaired surrogate in a scope id.
+    //◇ samples exercise the lossless promises: a NaN with a payload and a negative zero, every
+    //◇  Disposition, a null and a default Own, a null own entry, a null process and scope, a null Observed and an
+    //◇  unpaired surrogate in a scope id.
     internal static class SeriesSpecimen
     {
         internal static ProducerRef Producer(long generation = 1, string execution = "exec-1") { return new ProducerRef(execution, "sampler", EvidenceSourceKind.ResourceSeries, generation); }
@@ -41,7 +41,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return ImmutableArray.Create(samples);
         }
 
-        // [Constraint] every field of a sample as text, doubles by their exact bits, for exact comparison.
+        //◆ every field of a sample as text, doubles by their exact bits, for exact comparison.
         internal static List<string> Of(MachineSample s)
         {
             var f = new List<string>();

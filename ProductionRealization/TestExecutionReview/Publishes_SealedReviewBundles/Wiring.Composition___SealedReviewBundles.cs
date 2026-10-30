@@ -1,6 +1,6 @@
-// ◆ Box Publishes_SealedReviewBundles. Owns the published review namespace: a verified copy of exactly the sealed
-//   source plus one derived foundation, and its reads. Hides staging, verification, rename and the projection rules.
-//   Changes for bundle layout or projection. Adds no fact the sealed source lacks. Construction is inert.
+//◆ Owns the published review namespace: a verified copy of exactly the sealed source plus one derived foundation,
+//◆  and its reads. Hides staging, verification, rename and the projection rules. Changes for bundle layout or
+//◆  projection. Adds no fact the sealed source lacks. Construction is inert.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -9,9 +9,34 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
 {
     public sealed class SealedReviewBundlesOptions
     {
-        public SealedReviewBundlesOptions(string publicationRoot, TimeProvider time) { PublicationRoot = publicationRoot; Time = time; }
+        //◆ The source budgets and decoded ceiling describe the supplied evidence reader; encoded page
+        //◆  size does not establish decoded graph size. Every profile input is explicit, with no inferred default.
+        public SealedReviewBundlesOptions(string publicationRoot, TimeProvider time,
+            PublicationReadAdmissionLimits readAdmissionLimits, SourceReadPageBudget sourcePageBudget,
+            SourceReadWorkBudget sourceWorkBudget, long maxSourceReturnedDecodedBytes, int maxActivePublications,
+            long maxPublicationResidentBytes, long maxTotalPublicationResidentBytes, int maxTimelineRunRows)
+        {
+            PublicationRoot = publicationRoot;
+            Time = time;
+            ReadAdmissionLimits = readAdmissionLimits;
+            SourcePageBudget = sourcePageBudget;
+            SourceWorkBudget = sourceWorkBudget;
+            MaxSourceReturnedDecodedBytes = maxSourceReturnedDecodedBytes;
+            MaxActivePublications = maxActivePublications;
+            MaxPublicationResidentBytes = maxPublicationResidentBytes;
+            MaxTotalPublicationResidentBytes = maxTotalPublicationResidentBytes;
+            MaxTimelineRunRows = maxTimelineRunRows;
+        }
         public string PublicationRoot { get; }
         public TimeProvider Time { get; }
+        public PublicationReadAdmissionLimits ReadAdmissionLimits { get; }
+        public SourceReadPageBudget SourcePageBudget { get; }
+        public SourceReadWorkBudget SourceWorkBudget { get; }
+        public long MaxSourceReturnedDecodedBytes { get; }
+        public int MaxActivePublications { get; }
+        public long MaxPublicationResidentBytes { get; }
+        public long MaxTotalPublicationResidentBytes { get; }
+        public int MaxTimelineRunRows { get; }
     }
 
     public sealed class SealedReviewBundlesOffer
@@ -25,7 +50,12 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles
     {
         public static SealedReviewBundlesOffer Create(SealedReviewBundlesOptions options, IEvidenceRead evidence, IExecutionWriteTail writeTail)
         {
-            Copies_SealedSource.UnitFactory.Create(evidence, Derives_ReviewFoundation.UnitFactory.Create(), options.PublicationRoot, writeTail, options.Time, out IReviewPublication publish, out IPublicationRead read);
+            Copies_SealedSource.UnitFactory.Create(evidence, Derives_ReviewFoundation.UnitFactory.Create(),
+                options.PublicationRoot, writeTail, options.Time, options.ReadAdmissionLimits,
+                options.SourcePageBudget, options.SourceWorkBudget, options.MaxSourceReturnedDecodedBytes,
+                options.MaxActivePublications, options.MaxPublicationResidentBytes,
+                options.MaxTotalPublicationResidentBytes, options.MaxTimelineRunRows,
+                out IReviewPublication publish, out IPublicationRead read);
             return new SealedReviewBundlesOffer(publish, read);
         }
     }

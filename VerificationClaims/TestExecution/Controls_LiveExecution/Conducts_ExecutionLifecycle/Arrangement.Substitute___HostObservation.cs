@@ -1,4 +1,4 @@
-// ◆ A scripted host observation (IHostObservation): clock readings from the WakeClock and the runner's standing.
+//◆ A scripted host observation (IHostObservation): clock readings from the WakeClock and the runner's standing.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,10 +9,10 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] ReadClock answers one reading of the WakeClock (raw timestamp, its persisted tick in Domain, an
-    //   observed UTC bracket), or null while FailReadings is positive (no raw reading established); AfterRead runs on
-    //   the calling thread once a reading is made, just before ReadClock returns it, so a case can act exactly there.
-    //   ObserveProcesses answers RunnerState for every requested process.
+    //◆ ReadClock answers one reading of the WakeClock (raw timestamp, its persisted tick in Domain, an
+    //◆  observed UTC bracket), or null while FailReadings is positive (no raw reading established); AfterRead runs on
+    //◆  the calling thread once a reading is made, just before ReadClock returns it, so a case can act exactly there.
+    //◆  ObserveProcesses answers RunnerState for every requested process.
     internal sealed class ScriptedHost : IHostObservation
     {
         private readonly object _gate = new object();
@@ -33,6 +33,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal string Domain { get; set; }
         internal ProcessState RunnerState { get; set; }
         internal Action AfterRead { get; set; }
+        internal Func<ObserveProcessesRequest, CancellationToken, ObserveProcessesResult> OnObserve { get; set; }
 
         internal ClockReading[] Readings { get { lock (_gate) return _readings.ToArray(); } }
         internal ObserveProcessesRequest[] Observations { get { lock (_gate) return _observations.ToArray(); } }
@@ -66,6 +67,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         {
             _journal.Add("ObserveProcesses");
             lock (_gate) _observations.Add(request);
+            Func<ObserveProcessesRequest, CancellationToken, ObserveProcessesResult> observe = OnObserve;
+            if (observe != null) return observe(request, cancellation);
             long now = _clock.GetTimestamp();
             var finding = new ObservationTime(LifecycleRig.Domain, false, 0, ObservedDuration.ToPersistedUnits(now, _clock.TimestampFrequency), Disposition.Observed, _clock.GetUtcNow(), _clock.GetUtcNow(), TimeShape.Point, TimeSpan.FromTicks(1));
             var standings = new List<ProcessStanding>();

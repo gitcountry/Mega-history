@@ -1,13 +1,13 @@
-// ◆ Owns one unique candidate directory beneath this test assembly's isolated build output and removes it on
-//   disposal, reporting a refused deletion instead of leaving it behind.
+//◆ Owns one unique candidate directory beneath this test assembly's isolated build output and removes it on
+//◆  disposal, reporting a refused deletion instead of leaving it behind.
 using System;
 using System.IO;
 using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
-    // [Constraint] Anything left under the isolated output also fails the acceptance run, which hashes every file
-    //   under out-x\bin before and after; this setup reports it first, against the case that owned the root.
+    //◇ Anything left under the isolated output also fails the acceptance run, which hashes every file
+    //◇  under out-x\bin before and after; this setup reports it first, against the case that owned the root.
     internal sealed class OwnedEvidenceRoot : IDisposable
     {
         private const string Prefix = "evidence-";
@@ -31,8 +31,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             return file;
         }
 
-        // [Workaround] Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //   moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
+        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
         public void Dispose()
         {
             if (_disposed) return;

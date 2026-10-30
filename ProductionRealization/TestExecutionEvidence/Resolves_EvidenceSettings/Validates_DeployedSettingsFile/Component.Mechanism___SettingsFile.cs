@@ -1,4 +1,4 @@
-// ◆ Reads the deployed file as one whole; reports a replacement in progress.
+//◆ Reads the deployed file as one whole; reports a replacement in progress.
 using System;
 using System.IO;
 using System.Threading;
@@ -6,22 +6,23 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
-    // [Constraint] the location must be a fully qualified path, else Unavailable. The file is opened sharing read
-    //   access only, so nothing can change it while it is read and the bytes are one whole version: an operator's
-    //   rename-over, copy-over or delete is refused while a read holds the file, and the read returns the old version
-    //   whole; a replacement made between reads gives the next read the new version whole. A holder whose access
-    //   conflicts makes the open fail (Unavailable: a sharing conflict alone proves no replacement). A missing file
-    //   in an existing directory is Absent; a missing directory or any other failed query is Unavailable, never
-    //   Absent. The length from the open handle is compared with CeilingBytes before any buffer exists: over it is
-    //   Unavailable, nothing read. Bytes that end before or continue past that length are TornReplacement. Every
-    //   native step (the open, each read step, the final end-of-file read) is admitted against the original cut
-    //   and cancellation, elapsed first; once either has ended nothing further is submitted, the handle is closed and
-    //   the answer is Expired, or Unavailable when withdrawn. A storage call already admitted may return late
-    //   (A32); the caller's final answer stays elapsed-first.
+    //◆ the location must be a fully qualified path, else Unavailable. The file is opened sharing read
+    //◆  access only, so nothing can change it while it is read and the bytes are one whole version: an operator's
+    //◆  rename-over, copy-over or delete is refused while a read holds the file, and the read returns the old version
+    //◆  whole; a replacement made between reads gives the next read the new version whole. A holder whose access
+    //◆  conflicts makes the open fail (Unavailable: a sharing conflict alone proves no replacement). A missing file
+    //◆  in an existing directory is Absent; a missing directory or any other failed query is Unavailable, never
+    //◆  Absent. The length from the open handle is compared with CeilingBytes before any buffer exists: over it is
+    //◆  Unavailable, nothing read. Bytes that end before or continue past that length are TornReplacement. Every
+    //◆  native step (the open, each read step, the final end-of-file read) is admitted against the original cut
+    //◆  and cancellation, elapsed first; once either has ended nothing further is submitted, the handle is closed and
+    //◆  the answer is Expired, or Unavailable when withdrawn. A storage call already admitted may return late
+    //◆  (A32); the caller's final answer stays elapsed-first.
     internal sealed class SettingsFile : ISettingsFile
     {
-        // [Constraint] the v1 read support limit for one settings snapshot (64 KiB); a complete file is a few
-        //   kilobytes. It bounds the reader's allocation, not any evidence bound.
+        //◆ the v1 read support limit for one settings snapshot (64 KiB). It bounds the reader's allocation,
+        //◆  not any evidence bound.
+        //◇ A complete file is a few kilobytes.
         internal const int CeilingBytes = 64 * 1024;
         internal const int StepBytes = 16 * 1024;
 

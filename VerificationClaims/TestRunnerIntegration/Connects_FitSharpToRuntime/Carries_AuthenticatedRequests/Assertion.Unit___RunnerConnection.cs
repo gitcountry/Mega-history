@@ -1,5 +1,5 @@
-// ◆ RunnerConnection unit claims: startup admission, the reader/dispatch/writer course, losses, and Stop's join
-//   over the scripted transport, a real OutstandingRequests and a FakeTimeProvider each case moves between events.
+//◆ RunnerConnection unit claims: startup admission, the reader/dispatch/writer course, losses, and Stop's join
+//◆  over the scripted transport, a real OutstandingRequests and a FakeTimeProvider each case moves between events.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -15,7 +15,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 {
     public sealed class RunnerConnectionUnitTest
     {
-        // [Constraint] Answered (0), id "r1", payload 5A: the harness server's own answer, written out by hand.
+        //◆ Answered (0), id "r1", payload 5A: the harness server's own answer, written out by hand.
         private static readonly byte[] AnsweredR1 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
         private static readonly byte[] AnsweredR2 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
         private static readonly byte[] AnsweredR3 = { 0x00, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x33, 0x00, 0x01, 0x00, 0x00, 0x00, 0x5A };
@@ -505,11 +505,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             internal readonly long Receipt;
         }
 
-        // [Constraint] One connection over the scripted transport. Its onRequest plays the server's answer: one reply
-        //   (payload 5A) through OutstandingRequests with a cut stamped from the receipt and ExchangeBudget, after the
-        //   dispatch gate opens, then NotifyReplyQueued when that answer was First, as the server's Constraint says.
-        //   Dispose releases every hold and stops within the watchdog without throwing, so a primary failure is never
-        //   masked; each case asserts its own join.
+        //◆ One connection over the scripted transport. Its onRequest plays the server's answer: one reply
+        //◆  (payload 5A) through OutstandingRequests with a cut stamped from the receipt and ExchangeBudget, after the
+        //◆  dispatch gate opens, then NotifyReplyQueued when that answer was First, as RuntimeChannelServer's Protocol
+        //◆  says. Dispose releases every hold and stops within the watchdog without throwing, so a primary failure is
+        //◆  never masked; each case asserts its own join.
         private sealed class Harness : IDisposable
         {
             internal static readonly TimeSpan ExchangeBudget = TimeSpan.FromSeconds(7);
@@ -547,7 +547,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.Zero);
             }
 
-            // [Constraint] A Stop whose cut never lapses on the unmoved clock, bounded by the watchdog token instead.
+            //◆ A Stop whose cut never lapses on the unmoved clock, bounded by the watchdog token instead.
             internal ConnectionStop StopWithin()
             {
                 using (var watchdog = new CancellationTokenSource(ScriptedTransport.Watchdog))
@@ -556,8 +556,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
                 }
             }
 
-            // [Constraint] Repeats a lapsed-cut Stop until it names acting (activities that are still ending are named
-            //   first), bounded by the watchdog.
+            //◆ Repeats a lapsed-cut Stop until it names acting (activities that are still ending are named
+            //◆  first), bounded by the watchdog.
             internal ConnectionStop StopUntil(ConnectionActivity acting)
             {
                 ConnectionStop stop = Subject.Stop(Lapsed(), CancellationToken.None);

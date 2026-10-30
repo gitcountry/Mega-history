@@ -1,12 +1,12 @@
-// ◆ The requested browser observation, with exact named table selection separate from expected values.
+//◆ The requested browser observation, with exact named table selection separate from expected values.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord
 {
     public enum BrowserReadKind { None, TextContent, ControlValue, Visibility, TableRow }
 
-    // [Constraint] None is explicitly not a browser read. A missing selection is unestablished historical meaning,
-    //   never None. New admissions require a valid explicit selection; constructors preserve even invalid inputs.
+    //◆ None is explicitly not a browser read. A missing selection is unestablished historical meaning,
+    //◆  never None. New admissions require a valid explicit selection; constructors preserve even invalid inputs.
     public sealed class BrowserReadSelection
     {
         public BrowserReadSelection(BrowserReadKind kind, string keyColumn, string rowKey,

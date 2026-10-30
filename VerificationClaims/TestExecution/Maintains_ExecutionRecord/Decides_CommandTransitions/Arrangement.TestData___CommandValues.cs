@@ -1,4 +1,4 @@
-// ◆ Closed command values for the command-stage cases; each builder names the one fact the case turns on.
+//◆ Closed command values for the command-stage cases; each builder names the one fact the case turns on.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -46,15 +46,15 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
                 DiagnosticsCollection.Observed, ImmutableArray.Create(seen), null, Time(5), true, true, TimeSpan.FromSeconds(1), Time(6)));
         }
 
-        // [Constraint] a result as a state-changing line's operation reports it when it concluded before issuance: no
-        //   provider start, delivery or completion unless a case sets one, so a case can break exactly one condition.
+        //◆ a result as a state-changing line's operation reports it when it concluded before issuance: no
+        //◆  provider start, delivery or completion unless a case sets one, so a case can break exactly one condition.
         internal static ObjectiveResult PreIssuance(ObjectiveResultKind kind, bool started = false, bool delivered = false, bool completed = false)
         {
             return new ObjectiveResult(kind, new CommandObservations("lapsed", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
                 DiagnosticsCollection.NotCollected, ImmutableArray<ResultPoll>.Empty, null, started ? Time(5) : null, delivered, completed, TimeSpan.FromSeconds(10), Time(6)));
         }
 
-        // [Constraint] continuation and count are deliberately non-default so a decision that rebuilds them is seen.
+        //◇ continuation and count are deliberately non-default so a decision that rebuilds them is seen.
         internal static CommandFact Fact(CommandIntent intent, CommandStage stage, string attempt = null, ObjectiveResult result = null,
             UncertaintyKind uncertainty = UncertaintyKind.None, EffectReason reason = EffectReason.First, CommandObservations observations = null)
         {
@@ -65,7 +65,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
 
         internal static CommandsView View(CommandFact fact, bool recordingClosed = false, int bound = 100, long highWater = 7, long revision = 9)
         {
-            return new CommandsView(ExecutionId, revision, ImmutableArray.Create(fact), highWater, bound, recordingClosed);
+            return new CommandsView(ExecutionId, revision, true, 1, highWater, bound, recordingClosed,
+                Math.Max(0, fact.SoftFailureCount), fact, fact.Admission.Reference.AdmissionId, true);
         }
 
         internal static CutView OpenCut() { return new CutView(false); }

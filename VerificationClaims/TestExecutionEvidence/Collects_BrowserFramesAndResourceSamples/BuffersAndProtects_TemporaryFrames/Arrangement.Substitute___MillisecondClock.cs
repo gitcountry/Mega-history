@@ -1,5 +1,5 @@
-// ◆ A fixed clock of 1000 timestamps per second, so Begin's ObservedDuration conversion is exercised at a frequency
-//   other than persisted units.
+//◆ A fixed clock of 1000 timestamps per second, so Begin's ObservedDuration conversion is exercised at a frequency
+//◆  other than persisted units.
 using System;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames

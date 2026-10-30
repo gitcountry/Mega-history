@@ -1,4 +1,4 @@
-// ◆ Per-owned-leaf cleanup facts; identifiers and fixed reason codes contain no physical path or profile content.
+//◆ Per-owned-leaf cleanup facts; identifiers and fixed reason codes contain no physical path or profile content.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
     public enum BrowserProfileCleanupStatus { Pending, Removed, AlreadyAbsent, Retained }

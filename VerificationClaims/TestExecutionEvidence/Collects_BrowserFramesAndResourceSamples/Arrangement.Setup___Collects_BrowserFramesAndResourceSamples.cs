@@ -1,5 +1,5 @@
-// ◆ Composes Collects_BrowserFramesAndResourceSamples through its public factory over controlled neighbours and one
-//   owned temporary frame root; retires its controlled work and retains available failure inputs.
+//◆ Composes Collects_BrowserFramesAndResourceSamples through its public factory over controlled neighbours and one
+//◆  owned temporary frame root; retires its controlled work and retains available failure inputs.
 using System;
 using System.IO;
 using System.Collections.Generic;
@@ -12,12 +12,13 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    // [Constraint] one live arrangement per case: the real buffer, failure-window rules, submission, sampling loop and
-    //   capture lifecycle as the box composes them, with the frame stream, inventory, execution record, authority and
-    //   host readers controlled. Start deliberately uses a lapsed execution cut, so resource admission is Closed and
-    //   startup is Degraded(series-closed); no tick or host reading is admitted. The temporary root is owned under TEMP;
-    //   Run retains available case bytes and exact locations on primary/setup/cleanup failure while stopping sources,
-    //   releasing held calls and joining its admitted boundary tasks; a successful case deletes only its own root.
+    //◆ one live arrangement per case: the real buffer, failure-window rules, submission, sampling loop and
+    //◆  capture lifecycle as the box composes them, with the frame stream, inventory, execution record, authority and
+    //◆  host readers controlled. Start deliberately uses a lapsed execution cut, so resource admission is Closed and
+    //◆  startup is Degraded(series-closed); no tick or host reading is admitted. The temporary root is owned under
+    //◆  TEMP; Run retains available case bytes and exact locations on primary/setup/cleanup failure while stopping
+    //◆  sources, releasing held calls and joining its admitted boundary tasks; a successful case deletes only its own
+    //◆  root.
     internal sealed class CaptureRig : IDisposable
     {
         private readonly List<Task> _boundaries = new List<Task>();
@@ -88,8 +89,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Control.RetireCapture(new RetireCaptureRequest(CaptureValues.Grant, cutoff, terminal, terminalClass, CaptureValues.Cut()), CancellationToken.None);
         }
 
-        // [Constraint] changes one byte of every stored frame file under this arrangement's own temporary root, so the
-        //   buffer's checked read of any of them no longer matches its binding; returns how many files were changed.
+        //◆ changes one byte of every stored frame file under this arrangement's own temporary root, so the
+        //◆  buffer's checked read of any of them no longer matches its binding; returns how many files were changed.
         internal int CorruptStoredFrames()
         {
             int changed = 0;
@@ -104,7 +105,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return changed;
         }
 
-        // [Constraint] whether any file or directory remains under the arrangement's temporary root.
+        //◆ whether any file or directory remains under the arrangement's temporary root.
         internal bool TemporaryFilesRemain()
         {
             return Directory.Exists(Root) && Directory.GetFileSystemEntries(Root, "*", SearchOption.AllDirectories).Length > 0;
@@ -137,9 +138,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        // [Constraint] before releasing acting work on a failed case, preserve the bytes presently available. Keep
-        //   both the first snapshot and final original root; never overwrite earlier failure evidence or infer bytes
-        //   that were already unavailable. This is case evidence, not a donor or another product store.
+        //◆ before releasing acting work on a failed case, preserve the bytes presently available. Keep
+        //◆  both the first snapshot and final original root; never overwrite earlier failure evidence or infer bytes
+        //◆  that were already unavailable. This is case evidence, not a donor or another product store.
         private void PreserveAvailableInputs()
         {
             if (!Directory.Exists(Root))

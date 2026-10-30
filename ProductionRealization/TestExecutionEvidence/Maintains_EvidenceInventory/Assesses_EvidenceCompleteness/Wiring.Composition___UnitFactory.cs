@@ -1,14 +1,12 @@
-// ◆ Construction surface of unit Assesses_EvidenceCompleteness (box Maintains_EvidenceInventory): inert wiring of its
-//   own components and Adapters.
+//◆ Inert wiring of the evidence-completeness rules.
 using System;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness
 {
-    // [Constraint] used only by Maintains_EvidenceInventory's box composition (boundary guard MEGA003); each call
-    //   builds new instances and forwards no operation.
+    //◆ used only by Maintains_EvidenceInventory's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the obligation rules.
         public static IObligationRules Create()
         {
             return new ObligationRules();

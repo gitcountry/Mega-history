@@ -1,4 +1,4 @@
-// ◆ Actual process-local clock readings and this executing test process's alive identity; no external death inferred.
+//◆ Actual process-local clock readings and this executing test process's alive identity; no external death inferred.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

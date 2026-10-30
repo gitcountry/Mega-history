@@ -1,6 +1,6 @@
-// ◆ Recording IFrameIngress for the ChromeProvider's real-child cases: keeps each event and the reservation order, and
-//   can hold the first enqueue so a case controls when the provider's callback leaves ingress, and can fail frame
-//   enqueues the way a broken ingress would.
+//◆ Recording IFrameIngress for the ChromeProvider's real-child cases: keeps each event and the reservation order, and
+//◆  can hold the first enqueue so a case controls when the provider's callback leaves ingress, and can fail frame
+//◆  enqueues the way a broken ingress would.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -8,7 +8,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] an Enqueue arriving after EndSubscription is recorded as a violation, never silently accepted.
+    //◆ an Enqueue arriving after EndSubscription is recorded as a violation, never silently accepted.
     internal sealed class RecordingIngress : IFrameIngress
     {
         private readonly object _gate = new object();
@@ -25,16 +25,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         private int _heldEntryIndex = -1;
         private int _heldCompletionIndex = -1;
 
-        // [Constraint] when set, the first Enqueue enters this hold and returns only when it is released.
+        //◆ when set, the first Enqueue enters this hold and returns only when it is released.
         internal Hold HoldFirst { get; set; }
 
-        // [Constraint] the next Enqueue after this call enters the hold (once), whatever arrived before.
+        //◆ the next Enqueue after this call enters the hold (once), whatever arrived before.
         internal void HoldNext(Hold hold)
         {
             lock (_gate) _holdNext = hold;
         }
 
-        // [Constraint] the actual Enqueue that consumed this exact hold; a different hold has no observation.
+        //◆ the actual Enqueue that consumed this exact hold; a different hold has no observation.
         internal FrameEvent HeldEvent(Hold expected)
         {
             lock (_gate) return ReferenceEquals(_observedHold, expected) ? _heldEvent : null;
@@ -83,16 +83,16 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] while set, an Enqueue of a Frame event throws before keeping it, as a failing ingress would; every
-        //   other event (a Degradation report) is kept as usual.
+        //◆ while set, an Enqueue of a Frame event throws before keeping it, as a failing ingress would;
+        //◆  every other event (a Degradation report) is kept as usual.
         internal bool ThrowOnFrames
         {
             get { return Volatile.Read(ref _throwOnFrames) != 0; }
             set { Volatile.Write(ref _throwOnFrames, value ? 1 : 0); }
         }
 
-        // [Constraint] what this ingress has seen, for a failing case's message: counts by kind, reservation counts and
-        //   the tail of the order.
+        //◆ what this ingress has seen, for a failing case's message: counts by kind, reservation counts and
+        //◆  the tail of the order.
         internal string Describe()
         {
             lock (_gate)
@@ -145,7 +145,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return IngressAnswer.Accepted;
         }
 
-        // [Constraint] waits (bounded by the real-time watchdog) until at least one Frame event arrived.
+        //◆ waits (bounded by the real-time watchdog) until at least one Frame event arrived.
         internal FrameEvent AwaitFrame()
         {
             DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;
@@ -163,8 +163,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             throw new TimeoutException("no screencast frame reached ingress");
         }
 
-        // [Constraint] waits (bounded by the real-time watchdog) until a provider Degradation report arrived, and
-        //   names what ingress had seen if none did.
+        //◆ waits (bounded by the real-time watchdog) until a provider Degradation report arrived, and
+        //◆  names what ingress had seen if none did.
         internal FrameEvent AwaitDegradation()
         {
             DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;

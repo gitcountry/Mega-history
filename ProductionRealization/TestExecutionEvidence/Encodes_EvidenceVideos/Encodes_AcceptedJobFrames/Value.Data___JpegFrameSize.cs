@@ -1,4 +1,4 @@
-// ◆ The size a JPEG frame header declares.
+//◆ The size a JPEG frame header declares.
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     internal sealed class JpegSize

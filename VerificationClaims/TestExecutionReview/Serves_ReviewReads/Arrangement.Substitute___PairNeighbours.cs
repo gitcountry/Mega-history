@@ -1,5 +1,5 @@
-// ◆ Consumer-local neighbours for the RR<->EI Pair: the history read, the catalog, an absent publication, an
-//   admitting write tail and a switchable qualification; each counts what the Pair asserts about it.
+//◆ Consumer-local neighbours for the RR<->EI Pair: the history read, the catalog, an absent publication, an
+//◆  admitting write tail and a switchable qualification; each counts what the Pair asserts about it.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -11,8 +11,8 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
-    // [Constraint] not Maintains_ExecutionRecord: one activation with its frozen policy, and the terminal and recording
-    //   closure the case sets; read by both the inventory and the review reads.
+    //◆ not Maintains_ExecutionRecord: one activation with its frozen policy, and the terminal and recording
+    //◆  closure the case sets; read by both the inventory and the review reads.
     internal sealed class PairHistory : IExecutionRead
     {
         private readonly ExecutionBinding _binding;
@@ -28,12 +28,23 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         {
             var activation = new ActivationSnapshot(_binding, "invocation-pair", new ExternalReferences("run-p", "test-p", null), new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false), _policy, null,
                 InventoryPairSetup.Time(1), 1, "meaning-pair", 3);
-            var snapshot = new ExecutionSnapshot(activation, Revision, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, Terminal, Closure);
-            return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+            var pin = new ExecutionHistoryPin(_binding, Revision, Revision * 100,
+                Revision.ToString("x64", System.Globalization.CultureInfo.InvariantCulture));
+            if (request.Selection.Kind == ExecutionReadKind.Summary)
+                return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
+                    new ExecutionSummary(activation, Terminal, Closure, 0, 0, 0, null, false)));
+            if (request.Selection.Kind == ExecutionReadKind.CommandsPage)
+                return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
+                    new CommandReadPage(ImmutableArray<CommandFact>.Empty, ExecutionPageEnd.Complete, null)));
+            if (request.Selection.Kind == ExecutionReadKind.LifecyclePage)
+                return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
+                    new LifecycleReadPage(ImmutableArray<LifecycleFact>.Empty, ExecutionPageEnd.Complete, null)));
+            throw new InvalidOperationException("pair history selection not scripted");
         }
+        public void ReleaseRead(ExecutionReadCursor cursor) { }
     }
 
-    // [Constraint] not the record's catalog: one complete clean page listing the one binding.
+    //◆ not the record's catalog: one complete clean page listing the one binding.
     internal sealed class PairCatalog : IInvocationRead
     {
         private readonly ExecutionBinding _binding;
@@ -48,18 +59,22 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         public ReadActivationResult ReadActivation(ReadActivationRequest request, CancellationToken cancellation) { throw new InvalidOperationException("the final wait never reads an activation"); }
     }
 
-    // [Constraint] the real publication reads are owed in another lane: nothing was published, so ReadPublication
-    //   answers Absent and every other publication read throws.
+    //◆ not Publishes_SealedReviewBundles (its Pair with these reads is owed): nothing was published, so
+    //◆  ReadPublication answers Absent and every other publication read throws.
     internal sealed class AbsentPublication : IPublicationRead
     {
-        public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation) { return new PublicationAnswer(PublicationReadStatus.Absent, null, null); }
+        public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation)
+        { return new PublicationAnswer(PublicationReadStatus.Absent, null, null, null, PublicationReadIssue.None); }
         public FoundationAnswer ReadFoundation(ReadPublicationRequest request, CancellationToken cancellation) { throw new InvalidOperationException("nothing was published"); }
+        public PublicationPageAnswer ReadPublicationPage(ReadPublicationPageRequest request, CancellationToken cancellation)
+        { throw new InvalidOperationException("nothing was published"); }
+        public void ReleasePublicationRead(PublicationReadCursor cursor) { }
         public SeriesAnswer ReadPublishedSeries(ReadSeriesRequest request, CancellationToken cancellation) { throw new InvalidOperationException("nothing was published"); }
         public PayloadAnswer ReadPublishedPayload(PayloadRequest request, CancellationToken cancellation) { throw new InvalidOperationException("nothing was published"); }
     }
 
-    // [Constraint] not the real authority: admits exactly the one grant and counts every tail begun, so a write
-    //   attempted on the observer path is visible.
+    //◆ not the real authority: admits exactly the one grant and counts every tail begun, so a write
+    //◆  attempted on the observer path is visible.
     internal sealed class AdmittingWriteTail : IExecutionWriteTail
     {
         private readonly WriterGrant _grant;
@@ -84,8 +99,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
     }
 
-    // [Constraint] not Qualifies_EvidenceBytes: while Allow is set it echoes the request as qualified (the setup's
-    //   frames); otherwise it fails every call (Unavailable). Every call is counted either way.
+    //◆ not Qualifies_EvidenceBytes: while Allow is set it echoes the request as qualified (the setup's
+    //◆  frames); otherwise it fails every call (Unavailable). Every call is counted either way.
     internal sealed class SwitchedQualification : IRepresentationQualification
     {
         private int _calls;

@@ -1,12 +1,12 @@
-// ◆ A test-owned hold that keeps one scripted call waiting until the case releases it.
+//◆ A test-owned hold that keeps one scripted call waiting until the case releases it.
 using System;
 using System.Threading;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] a test-owned hold: the held call signals that it entered and waits for Release. Every wait is
-    //   bounded by Bound, a watchdog independent of the product's controlled time, and Dispose releases, so a failed
-    //   assertion never leaves a call held.
+    //◆ a test-owned hold: the held call signals that it entered and waits for Release. Every wait is
+    //◆  bounded by Bound, a watchdog independent of the product's controlled time, and Dispose releases, so a failed
+    //◆  assertion never leaves a call held.
     internal sealed class Rendezvous : IDisposable
     {
         internal static readonly TimeSpan Bound = TimeSpan.FromSeconds(20);

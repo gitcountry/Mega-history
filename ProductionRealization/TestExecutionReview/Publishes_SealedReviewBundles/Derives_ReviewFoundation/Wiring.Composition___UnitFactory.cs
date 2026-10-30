@@ -1,14 +1,12 @@
-// ◆ Construction surface of unit Derives_ReviewFoundation (box Publishes_SealedReviewBundles): inert wiring of its own
-//   components and Adapters.
+//◆ Inert wiring of the pure review-foundation projection rules.
 using System;
 
 namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Derives_ReviewFoundation
 {
-    // [Constraint] used only by Publishes_SealedReviewBundles's box composition (boundary guard MEGA003); each call
-    //   builds new instances and forwards no operation.
+    //◆ used only by Publishes_SealedReviewBundles's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the projection rules.
         public static IProjectionRules Create()
         {
             return new ProjectionRules();

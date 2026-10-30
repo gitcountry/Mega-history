@@ -1,4 +1,4 @@
-// ◆ A consumer sink that records every offer and can hold one offer, fault one offer or run a probe inside it.
+//◆ A consumer sink that records every offer and can hold one offer, fault one offer or run a probe inside it.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -7,8 +7,8 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    // [Constraint] A held offer waits at most HoldBound, and Dispose releases it, so a failed case never strands the
-    //   delivery thread. Concurrency is counted to observe that offers never overlap.
+    //◆ A held offer waits at most HoldBound, and Dispose releases it, so a failed case never strands the
+    //◆  delivery thread. Concurrency is counted to observe that offers never overlap.
     internal sealed class RecordingFrameSink : IFrameSink, IDisposable
     {
         internal static readonly TimeSpan HoldBound = TimeSpan.FromSeconds(30);
@@ -23,7 +23,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal SinkAnswer Answer { get; set; } = SinkAnswer.Accepted;
 
-        // [Constraint] runs inside the next offer only, on the delivery thread.
+        //◆ runs inside the next offer only, on the delivery thread.
         internal Action DuringNextOffer { get; set; }
 
         internal int MostActing { get { lock (_gate) return _mostActing; } }
@@ -41,7 +41,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal void Release() { _release.Set(); }
 
-        // [Constraint] the n-th offer (1-based) throws after it was recorded.
+        //◆ the n-th offer (1-based) throws after it was recorded.
         internal void FaultOn(int offer) { lock (_gate) _faultOn = offer; }
 
         public SinkAnswer Offer(FrameOffer offer)
@@ -78,7 +78,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             }
         }
 
-        // [Constraint] true once at least `count` offers have entered the sink, within the wait bound.
+        //◆ true once at least `count` offers have entered the sink, within the wait bound.
         internal bool AwaitOffers(int count)
         {
             var elapsed = Stopwatch.StartNew();

@@ -1,14 +1,14 @@
-// ◆ Strict bounded UTF-8 text admission.
+//◆ Strict bounded UTF-8 text admission.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
     internal static class Utf8Text
     {
-        // [Constraint] after RequestShape and ExactBinding: every byte sequence is well formed per Unicode Table 3-7
-        //   (no overlong form, no surrogate, nothing above U+10FFFF). A sequence cut off by the end of the bytes is
-        //   Truncated; any other ill-formed byte is Malformed. A BOM and empty text are well formed. Text has no
-        //   dimensions: Width and Height are 0 and the image bounds do not apply.
+        //◆ after RequestShape and ExactBinding: every byte sequence is well formed per Unicode Table 3-7
+        //◆  (no overlong form, no surrogate, nothing above U+10FFFF). A sequence cut off by the end of the bytes is
+        //◆  Truncated; any other ill-formed byte is Malformed. A BOM and empty text are well formed. Text has no
+        //◆  dimensions: Width and Height are 0 and the image bounds do not apply.
         internal static QualificationResult Decide(CandidateRead read, QualificationRequest request)
         {
             QualificationResult refused = RequestShape.Check(request, RepresentationKind.Utf8Text);

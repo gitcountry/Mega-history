@@ -1,4 +1,4 @@
-// ◆ Orders observations from their source coordinates; returns Unordered when those coordinates cannot establish order.
+//◆ Orders observations from their source coordinates; returns Unordered when those coordinates cannot establish order.
 using System;
 
 namespace Mega.SharedPrimitives.Derives_ObservationTiming
@@ -7,13 +7,13 @@ namespace Mega.SharedPrimitives.Derives_ObservationTiming
 
     public static class ObservedOrder
     {
-        // [Constraint] Before or After only when first and second both have known source coordinates in one clock
-        //   domain whose difference exceeds their combined precision, or else valid disjoint source UTC intervals;
-        //   otherwise Unordered. Receipt ticks are never used as occurrence time. Order states sequence only, never
-        //   cause or expectedness.
-        // [Constraint] Precondition: each Precision is at least one unit, as ObservationTime states; a smaller one is
-        //   not repaired, so the tick comparison then does not apply. A valid UTC interval has Observed disposition and
-        //   UtcBefore not after UtcAfter; intervals that touch or overlap are Unordered. Shape plays no part.
+        //◆ Before or After only when first and second both have known source coordinates in one clock
+        //◆  domain whose difference exceeds their combined precision, or else valid disjoint source UTC intervals;
+        //◆  otherwise Unordered. Receipt ticks are never used as occurrence time. Order states sequence only, never
+        //◆  cause or expectedness.
+        //◆ Precondition: each Precision is at least one unit, as ObservationTime states; a smaller one is
+        //◆  not repaired, so the tick comparison then does not apply. A valid UTC interval has Observed disposition and
+        //◆  UtcBefore not after UtcAfter; intervals that touch or overlap are Unordered. Shape plays no part.
         public static OccurrenceOrder Compare(ObservationTime first, ObservationTime second)
         {
             if (first.SourceKnown && second.SourceKnown && !string.IsNullOrEmpty(first.ClockDomain)

@@ -1,4 +1,5 @@
-// ◆ Owns the real C1/D2 pipe Pair, its partial starts, explicit public progress and independent joined cleanup.
+//◆ Owns the real pre-acquisition pipe Pair, its partial starts, explicit public progress and independent joined
+//◆  cleanup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -20,8 +21,8 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    // [Constraint] Every shell is registered before composition/Start. Per-case roots and transcripts stay on both
-    //   success and failure. One existing20s cleanup cut covers independent attempts over all registered owners.
+    //◆ Every shell is registered before composition/Start. Per-case roots and transcripts stay on both
+    //◆  success and failure. One existing 20 s cleanup cut covers independent attempts over all registered owners.
     internal sealed class PreAcquireCase
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(20);
@@ -128,10 +129,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             var browser = new PreAcquireBrowser();
             var observation = new PreAcquireObservation(Self, _case.ClockDomain);
             var processes = new OwnProcessHost(Self);
-            Run = LiveExecutionBox.Create(new LiveExecutionOptions("pair-holder-" + _index, TimeProvider.System),
+            Run = LiveExecutionBox.Create(new LiveExecutionOptions("pair-holder-" + _index, TimeProvider.System,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16)),
                 new ExecutionRecordOffer(Record, null, Record, null, null, Record), Authority, Policy,
                 browser, browser, Capture,
-                new ExecutionObligationsOffer(Handoff, null, Handoff, null, null), processes, observation);
+                Handoff, Handoff, processes, processes, observation);
             Journal = new PreAcquireJournal(Run);
             byte[] random = new byte[16];
             using (var source = RandomNumberGenerator.Create()) source.GetBytes(random);

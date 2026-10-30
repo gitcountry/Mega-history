@@ -1,21 +1,20 @@
-// ◆ Owns one unique authority-store directory beneath this test assembly's isolated build output and removes it on
-//   disposal, reporting a refused deletion instead of leaving it behind.
+//◆ Owns one unique authority-store directory beneath this test assembly's isolated build output and removes it on
+//◆  disposal, reporting a refused deletion instead of leaving it behind.
 using System;
 using System.IO;
 using System.Threading;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    // [Constraint] Anything left in an owned root also fails the acceptance run, which hashes every file under its
-    //   out-x\bin before and after; this setup reports it first, against the case that owned the root.
+    //◇ Anything left in an owned root also fails the acceptance run, which hashes every file under its
+    //◇  out-x\bin before and after; this setup reports it first, against the case that owned the root.
     internal sealed class AuthorityRootSetup : IDisposable
     {
         private const string Prefix = "authority-";
         private readonly string _output;
         private bool _disposed;
 
-        // [Constraint] The isolated root is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\ (one folder
-        //   per project, SDK route 97).
+        //◆ The isolated root is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\ (one folder per project).
         internal AuthorityRootSetup()
         {
             _output = IsolatedOutput();
@@ -26,9 +25,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
         internal string Path { get; }
 
-        // [Workaround] Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //   moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored, and a
-        //   later Dispose tries again.
+        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
+        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored, and a
+        //◇  later Dispose tries again.
         public void Dispose()
         {
             if (_disposed) return;

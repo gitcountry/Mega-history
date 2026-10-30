@@ -8,7 +8,7 @@
   <PropertyGroup>
     <MegaDeclarationsRoot>$(MSBuildThisFileDirectory)</MegaDeclarationsRoot>
     <MegaSourceRoot>$(MSBuildThisFileDirectory)ProductionRealization\</MegaSourceRoot>
-    <!-- Test arrangements live beside src, one project per arrangement folder (grammar-v1); the guard derives each identity from it. -->
+    <!-- Test arrangements live beside ProductionRealization, one project per arrangement folder; the guard derives each identity from it. -->
     <MegaTestRoot>$(MSBuildThisFileDirectory)VerificationClaims\</MegaTestRoot>
     <MegaIsTest>$(MSBuildProjectFullPath.StartsWith($(MegaTestRoot)))</MegaIsTest>
     <!-- Every build writes one fresh output folder (build.ps1 passes MegaOut); nothing is cleaned recursively. -->
@@ -101,7 +101,7 @@
       <MegaPinnedSha256>$(MegaAsyncInterfacesSha256)</MegaPinnedSha256>
       <Private>false</Private>
     </Reference>
-    <!-- Collection-bearing values use ImmutableArray<T> (formation-62 DECISIONS.md). A compile reference here: package 1.5.0, the asset
+    <!-- Collection-bearing values use ImmutableArray<T>. A compile reference here: package 1.5.0, the asset
          NuGet selects for .NET Framework 4.5+, pinned by file hash below. Runs_RuntimeCommands.Entry declares the package
          (ExcludeAssets=compile) so its resolved runtime copy ships in that folder, and Exposes_FitSharpFixture.Entry copies the pinned file. -->
     <Reference Include="System.Collections.Immutable">

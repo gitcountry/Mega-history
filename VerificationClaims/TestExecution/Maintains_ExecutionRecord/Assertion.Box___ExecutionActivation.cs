@@ -1,5 +1,5 @@
-// ◆ Box cases for ExecutionActivation through the public box factory over real storage: controlled box evidence with
-//   the scripted write authority, not the M1 join.
+//◆ Box cases for ExecutionActivation through the public box factory over real storage: controlled box evidence with
+//◆  the scripted write authority, not the M1 join.
 using System;
 using System.Linq;
 using System.Threading;
@@ -20,8 +20,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             return offer.Invocations.EnumerateExecutions(new EnumerateRequest(_setup.Root, null, 20, 1 << 20, null, _setup.Cut()), CancellationToken.None);
         }
 
-        // [Constraint] REQ-001/033: Accepted only with frozen, discoverable history; an activation whose writes are not
-        //   admitted is acknowledged as nothing and leaves nothing discoverable.
         [Fact]
         public void Activate_AcknowledgesOnlyDurablyDiscoverableExecution()
         {
@@ -33,9 +31,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(7, accepted.Activation.LiveEpoch);
             Assert.Equal(1, accepted.Activation.Revision);
             Assert.Equal(binding.ExecutionId, Enumerate(offer).Items.Single().Binding.ExecutionId);
-            ReadExecutionResult read = offer.Read.ReadExecution(new ReadExecutionRequest(binding, 1, "", _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Equal(accepted.Activation.MeaningDigest, read.Snapshot.Activation.MeaningDigest);
+            ReadExecutionResult read = _setup.Read(offer.Read, binding, ExecutionReadSelection.ForSummary(), 1, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(accepted.Activation.MeaningDigest, read.Page.Summary.Activation.MeaningDigest);
             Assert.Equal(0, _setup.Authority.Held);
 
             ExecutionBinding other = offer.Activation.BindInvocation("inv-2");
@@ -45,7 +43,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(ActivateStatus.StaleAuthority, stale.Status);
             Assert.Null(stale.Activation);
             Assert.Single(Enumerate(offer).Items);
-            Assert.Equal(ReadExecutionStatus.Absent, offer.Read.ReadExecution(new ReadExecutionRequest(other, 0, "", _setup.Cut()), CancellationToken.None).Status);
+            Assert.Equal(ReadExecutionStatus.ExecutionAbsent, _setup.Read(offer.Read, other, ExecutionReadSelection.ForSummary(), 0, "").Status);
         }
 
         [Fact]
@@ -61,8 +59,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal("attempt-1", page.Items.Single().ExternalReferences.Attempt);
         }
 
-        // [Constraint] reopened by identity: the same binding, the frozen activation authenticated by its digest, a
-        //   foreign digest refused, and an exact retry under the original tenure answered Existing by the fresh box.
         [Fact]
         public void ReadActivation_AnswersFound_WhenAcceptedExecutionReopenedByIdentity()
         {

@@ -1,5 +1,5 @@
-// ◆ Calibrates this arrangement's cleanup claim with a real Windows deletion refusal; does not prove product process
-//   ownership.
+//◆ Calibrates this arrangement's cleanup claim with a real Windows deletion refusal; does not prove product process
+//◆  ownership.
 using System;
 using System.IO;
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
@@ -9,9 +9,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 {
     public sealed class OwnedChildSetupToolTest
     {
-        // [Constraint] A file this test holds open without delete sharing makes the root's removal fail for real; the
-        //   refusal is reported and the root stays. Once the file is closed, the same Dispose completes and the root is
-        //   gone. The child itself ended normally first, alone in its Job.
+        //◇ A file this test holds open without delete sharing makes the root's removal fail for real; the
+        //◇  refusal is reported and the root stays. Once the file is closed, the same Dispose completes and the root is
+        //◇  gone. The child itself ended normally first, alone in its Job.
         [Fact]
         public void Dispose_ReportsDirectoryCleanupFailure_AndCanFinishAfterFileReleased()
         {

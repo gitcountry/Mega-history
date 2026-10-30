@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Waits_ForFinalReadiness (box Serves_ReviewReads): inert wiring of its own components
-//   and Adapters.
+//◆ Inert wiring of the bounded final wait and its poll pause.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -8,14 +7,14 @@ using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
 {
-    // [Constraint] used only by Serves_ReviewReads's box composition (boundary guard MEGA003); each call builds new
-    //   instances and forwards no operation.
+    //◆ used only by Serves_ReviewReads's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the bounded final wait with its poll pause on the same clock.
-        public static IFinalWait Create(IInvocationRead invocations, IExecutionRead history, IEvidenceRead evidence, IPublicationRead publication, IReadinessRules readiness, TimeProvider time)
+        public static IFinalWait Create(IInvocationRead invocations, IReadinessObservation readiness, TimeProvider time,
+            ReviewReadLimits limits)
         {
-            return new BoundedFinalWait(invocations, history, evidence, publication, readiness, new PollPause(time), time);
+            return new BoundedFinalWait(invocations, readiness, new PollPause(time), time, limits);
         }
     }
 }

@@ -1,4 +1,4 @@
-// ◆ One tenure per execution: grant, epoch, fence, admission-closed and acting count, under one lock.
+//◆ One tenure per execution: grant, epoch, fence, admission-closed and acting count, under one lock.
 using System;
 using System.Collections.Generic;
 
@@ -10,12 +10,12 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
     internal enum LedgerTenure { Held, Ended, Unknown }
     internal enum LedgerStanding { Valid, Retained, Released, Stale, Unknown }
 
-    // [Constraint] Keys are ExecutionDirectory names, so one entry governs one lock file. Per execution: at most one
-    //   acquisition in progress, then the last installed tenure, which moves Live -> Closing (admission closed) ->
-    //   Retained (a release not confirmed) or Released, never back; only a Released tenure may be replaced. A grant
-    //   matches only when equal in every field (binding, holder, epoch, fence, purpose).
-    // [Constraint] Each admitted tail has its own identity; ending it decrements its tenure's acting count once, so a
-    //   repeated or foreign disposal can never hide work that still acts.
+    //◆ Keys are ExecutionDirectory names, so one entry governs one lock file. Per execution: at most one
+    //◆  acquisition in progress, then the last installed tenure, which moves Live -> Closing (admission closed) ->
+    //◆  Retained (a release not confirmed) or Released, never back; only a Released tenure may be replaced. A grant
+    //◆  matches only when equal in every field (binding, holder, epoch, fence, purpose).
+    //◆ Each admitted tail has its own identity; ending it decrements its tenure's acting count once, so a
+    //◆  repeated or foreign disposal can never hide work that still acts.
     internal sealed class AuthorityLedger
     {
         private readonly object _gate = new object();
@@ -36,9 +36,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             internal string AcquiringHolder;
         }
 
-        // [Constraint] Existing only for the same binding, holder and purpose while the tenure is Live; Pending when
-        //   the same holder's earlier attempt is still acquiring; Busy for anyone else while any unreleased tenure or
-        //   attempt exists.
+        //◆ Existing only for the same binding, holder and purpose while the tenure is Live; Pending when
+        //◆  the same holder's earlier attempt is still acquiring; Busy for anyone else while any unreleased tenure or
+        //◆  attempt exists.
         internal LedgerAcquire ReserveAcquire(string key, ExecutionBinding binding, string holder, GrantPurpose purpose, out WriterGrant existing)
         {
             existing = null;
@@ -66,8 +66,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             }
         }
 
-        // [Constraint] The highest epoch this process has granted for the execution (0 for none); a new grant must
-        //   exceed it.
+        //◆ The highest epoch this process has granted for the execution (0 for none); a new grant must
+        //◆  exceed it.
         internal long GrantedEpoch(string key)
         {
             lock (_gate)
@@ -139,8 +139,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             }
         }
 
-        // [Constraint] Closes admission and reads the acting count in one step. Ready reserves the single native
-        //   release attempt (Releasing) until Settle; a concurrent release meanwhile is Pending.
+        //◆ Closes admission and reads the acting count in one step. Ready reserves the single native
+        //◆  release attempt (Releasing) until Settle; a concurrent release meanwhile is Pending.
         internal LedgerRelease CloseAdmission(string key, WriterGrant grant, out int acting)
         {
             acting = 0;
@@ -158,8 +158,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             }
         }
 
-        // [Constraint] Ends the reserved release attempt: Released once the native release is confirmed; otherwise
-        //   Retained, since the attempt may have closed the handle without confirming it.
+        //◆ Ends the reserved release attempt: Released once the native release is confirmed; otherwise
+        //◆  Retained, since the attempt may have closed the handle without confirming it.
         internal void Settle(string key, WriterGrant grant, LedgerSettle settle)
         {
             lock (_gate)
@@ -171,10 +171,10 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             }
         }
 
-        // [Constraint] The standing of `grant` (or, when null, of the execution's last tenure) as this process knows
-        //   it; holdsExclusion is true only while that tenure surely keeps the exclusion (Live or Closing), so its
-        //   epoch is still the durable one. Retained is uncertain and Released is free: both leave the epoch to the
-        //   durable record.
+        //◆ The standing of `grant` (or, when null, of the execution's last tenure) as this process knows
+        //◆  it; holdsExclusion is true only while that tenure surely keeps the exclusion (Live or Closing), so its
+        //◆  epoch is still the durable one. Retained is uncertain and Released is free: both leave the epoch to the
+        //◆  durable record.
         internal LedgerStanding Standing(string key, WriterGrant grant, out long epoch, out bool holdsExclusion)
         {
             epoch = 0;
@@ -191,9 +191,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             }
         }
 
-        // [Constraint] Held while this process's tenure of exactly that epoch is unreleased; Ended once it is Released
-        //   or this process has granted a later epoch; Unknown otherwise (the durable record and the exclusion decide).
-        //   holdsExclusion as for Standing: only then is `current` surely the durable epoch.
+        //◆ Held while this process's tenure of exactly that epoch is unreleased; Ended once it is Released
+        //◆  or this process has granted a later epoch; Unknown otherwise (the durable record and the exclusion decide).
+        //◆  holdsExclusion as for Standing: only then is `current` surely the durable epoch.
         internal LedgerTenure Tenure(string key, long epoch, out long current, out bool holdsExclusion)
         {
             current = 0;
@@ -215,8 +215,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return SameBinding(held.Binding, presented.Binding) && held.Holder == presented.Holder && held.Epoch == presented.Epoch && held.Fence == presented.Fence && held.Purpose == presented.Purpose;
         }
 
-        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution, so only
-        //   the ExecutionId ignores case; Root and ActivationId stay exact.
+        //◆ ExecutionBinding declares ids that differ only in ASCII letter case to be one execution, so only
+        //◆  the ExecutionId ignores case; Root and ActivationId stay exact.
         private static bool SameBinding(ExecutionBinding held, ExecutionBinding presented)
         {
             return held.Root.Identity == presented.Root.Identity && string.Equals(held.ExecutionId, presented.ExecutionId, StringComparison.OrdinalIgnoreCase) && held.ActivationId == presented.ActivationId;

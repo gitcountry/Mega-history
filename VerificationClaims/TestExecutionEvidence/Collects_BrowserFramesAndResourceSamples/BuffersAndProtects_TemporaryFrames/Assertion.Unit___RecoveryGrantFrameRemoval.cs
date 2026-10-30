@@ -1,5 +1,5 @@
-// ◆ RecoveryGrantFrameRemoval over a scripted store: foreign, live and stale grants are refused exactly, and removal
-//   outcomes pass through under a valid Recovery grant.
+//◆ RecoveryGrantFrameRemoval over a scripted store: foreign, live and stale grants are refused exactly, and removal
+//◆  outcomes pass through under a valid Recovery grant.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

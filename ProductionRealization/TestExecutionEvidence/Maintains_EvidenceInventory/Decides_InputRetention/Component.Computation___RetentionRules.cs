@@ -1,18 +1,10 @@
-// ◆ Marks verified encoding inputs for removal; keeps stills, other uses, live producers and unfinished pins.
+//◆ Marks verified encoding inputs for removal; keeps stills, other uses, live producers and unfinished pins.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRetention
 {
-    // [Constraint] Decide's proposal: Marked holds the eligible requested inputs whose deletion is not established
-    //   (already marked or to be marked now), Established the requested inputs whose deletion is already established;
-    //   every other requested input is Kept with its reason. Refused: Invalid for a malformed request, an unknown job
-    //   or input, or one input twice; Conflict for a JobRef or input reference that differs from the recorded one;
-    //   OutputMismatch unless `job` is Completed with exactly `verifiedOutput`. Kept reasons, first that applies: an
-    //   AdmittedStill use (AdmittedStill), any other use than VideoInput or no use (NotEncodingOwned), not pinned by
-    //   `job` (NoMatchingVerifiedOutput), a pin of a Pending or Processing job (PinnedByNonTerminalJob), its producer
-    //   not recorded Retired (ProducerNotRetired). Required is never a keep reason once the containing job verified.
     internal sealed class RetentionRules : IRetentionRules
     {
         public RetentionDecision Decide(RetentionView view, JobRef job, EvidenceReference verifiedOutput, ImmutableArray<EvidenceReference> inputs)
@@ -34,17 +26,24 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
                 if (item == null) return Refuse(EvidenceRefusal.Invalid);
                 if (!SameReference(item.Item, input)) return Refuse(EvidenceRefusal.Conflict);
                 if (item.DeletionEstablished) { established = Append(established, item.Item); continue; }
-                KeepReason? reason = Keep(view, recorded, item);
+                KeepReason? reason = KeepBeforeOtherPins(recorded, item);
+                if (!reason.HasValue)
+                {
+                    bool? pinned = NonterminalPin(view, item.Item);
+                    if (!pinned.HasValue) return Refuse(EvidenceRefusal.Invalid);
+                    if (pinned.Value) reason = KeepReason.PinnedByNonTerminalJob;
+                    else
+                    {
+                        ProducerSummary producer = FindProducer(view.Producers, item.Producer);
+                        if (producer == null || producer.Standing != ProducerStanding.Retired) reason = KeepReason.ProducerNotRetired;
+                    }
+                }
                 if (reason.HasValue) kept = Append(kept, new KeptInput(item.Item, reason.Value));
                 else marked = Append(marked, item.Item);
             }
             return new RetentionDecision(new RetirementProposal(ImmutableArray.Create(marked), ImmutableArray.Create(established)), ImmutableArray.Create(kept), EvidenceRefusal.None);
         }
 
-        // [Constraint] Established exactly for Absent (or a deletion already established); StillPresent and Unknown
-        //   keep the input in Marked, its deletion owed. An unmarked input is Refused(Conflict): no removal of an input
-        //   this record never marked is confirmed. An ObservedRevision other than the view's (an observation made under
-        //   another record than the one judged) is Refused(Invalid).
         public RetentionDecision ConfirmDeletion(RetentionView view, RemovalObservation observed)
         {
             if (!ValidView(view) || observed == null || observed.Input == null || string.IsNullOrEmpty(observed.Input.ItemId)) return Refuse(EvidenceRefusal.Invalid);
@@ -60,21 +59,33 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
             return new RetentionDecision(new RetirementProposal(absent ? none : one, absent ? one : none), ImmutableArray<KeptInput>.Empty, EvidenceRefusal.None);
         }
 
-        private static KeepReason? Keep(RetentionView view, JobSummary job, ItemSummary item)
+        private static KeepReason? KeepBeforeOtherPins(JobSummary job, ItemSummary item)
         {
-            if (item.Uses.IsDefault || item.Uses.Length == 0) return KeepReason.NotEncodingOwned;
-            for (int u = 0; u < item.Uses.Length; u++) if (item.Uses[u] != null && item.Uses[u].Role == ItemRole.AdmittedStill) return KeepReason.AdmittedStill;
-            for (int u = 0; u < item.Uses.Length; u++) if (item.Uses[u] == null || item.Uses[u].Role != ItemRole.VideoInput) return KeepReason.NotEncodingOwned;
+            ItemUseSummary uses = item.UseSummary;
+            if (uses == null || uses.Item == null || !SameReference(uses.Item, item.Item) ||
+                uses.Standing != ItemUseSetStanding.Present || !uses.Count.HasValue || uses.Count.Value <= 0) return KeepReason.NotEncodingOwned;
+            if (uses.HasAdmittedStill == true) return KeepReason.AdmittedStill;
+            if (uses.HasAdmittedStill != false || uses.AllVideoInput != true) return KeepReason.NotEncodingOwned;
             if (!Pins(job, item.Item.ItemId)) return KeepReason.NoMatchingVerifiedOutput;
-            for (int j = 0; j < view.Jobs.Length; j++)
-            {
-                JobSummary other = view.Jobs[j];
-                if (other == null || !Pins(other, item.Item.ItemId)) continue;
-                if (other.Disposition != JobDisposition.Completed && other.Disposition != JobDisposition.Irrecoverable) return KeepReason.PinnedByNonTerminalJob;
-            }
-            ProducerSummary producer = FindProducer(view.Producers, item.Producer);
-            if (producer == null || producer.Standing != ProducerStanding.Retired) return KeepReason.ProducerNotRetired;
             return null;
+        }
+
+        private static bool? NonterminalPin(RetentionView view, EvidenceReference input)
+        {
+            if (view.PinFacts.IsDefault) return null;
+            bool found = false;
+            bool? anyNonterminalPin = null;
+            for (int i = 0; i < view.PinFacts.Length; i++)
+            {
+                InputPinFacts facts = view.PinFacts[i];
+                if (facts == null || facts.Input == null) return null;
+                if (!string.Equals(facts.Input.ItemId, input.ItemId)) continue;
+                if (found || !SameReference(facts.Input, input) || !SameExecution(facts.Input.ExecutionId, view.ExecutionId) ||
+                    !facts.AnyNonterminalPin.HasValue) return null;
+                found = true;
+                anyNonterminalPin = facts.AnyNonterminalPin.Value;
+            }
+            return anyNonterminalPin;
         }
 
         private static bool Pins(JobSummary job, string itemId)
@@ -133,10 +144,19 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
                 && a.Length == b.Length && string.Equals(a.Sha256, b.Sha256);
         }
 
-        // [Constraint] execution ids differing only in ASCII case name one execution; item and job ids stay exact.
+        //◆ execution ids differing only in ASCII case name one execution; item and job ids stay exact.
         private static bool SameExecution(string a, string b)
         {
-            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            if (a == null || b == null) return a == null && b == null;
+            if (a.Length != b.Length) return false;
+            for (int i = 0; i < a.Length; i++)
+            {
+                char left = a[i], right = b[i];
+                if (left >= 'A' && left <= 'Z') left = (char)(left - 'A' + 'a');
+                if (right >= 'A' && right <= 'Z') right = (char)(right - 'A' + 'a');
+                if (left != right) return false;
+            }
+            return true;
         }
 
         private static T[] Append<T>(T[] values, T value)

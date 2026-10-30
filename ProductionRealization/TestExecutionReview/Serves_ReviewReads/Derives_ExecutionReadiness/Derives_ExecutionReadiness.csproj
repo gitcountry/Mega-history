@@ -4,6 +4,8 @@
     <AssemblyName>Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
+    <ProjectReference Include="..\..\..\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <Compile Include="*.cs" />
   </ItemGroup>
   <ItemGroup>

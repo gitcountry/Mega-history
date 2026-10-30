@@ -1,4 +1,4 @@
-// ◆ Codec and validation of one catalog index entry: the accepted binding and its external references.
+//◆ Codec and validation of one catalog index entry: the accepted binding and its external references.
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -7,9 +7,9 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
-    // [Constraint] an entry is a whole digest-checked frame private to this unit; text is raw UTF-16 code units, null
-    //   distinct from empty. Decode answers null for anything that is not a valid entry of the expected root and key,
-    //   so a torn, foreign or relabelled file is damage, never an item.
+    //◆ an entry is a whole digest-checked frame private to this unit; text is raw UTF-16 code units, null
+    //◆  distinct from empty. Decode answers null for anything that is not a valid entry of the expected root and key,
+    //◆  so a torn, foreign or relabelled file is damage, never an item.
     internal static class CatalogEntryFormat
     {
         internal const int MaxEntryBytes = 64 * 1024;
@@ -17,9 +17,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private const int Version = 1;
         private const int HeaderBytes = 8 + 4 + 4 + 32;
 
-        // [Constraint] the key and file name of an execution's entry is the ASCII-lower spelling of its ExecutionId, as
-        //   the single-writer authority names it, so every spelling of one execution names one entry. The entry keeps
-        //   the committed spelling.
+        //◆ the key and file name of an execution's entry is the ASCII-lower spelling of its ExecutionId, as
+        //◆  the single-writer authority names it, so every spelling of one execution names one entry. The entry keeps
+        //◆  the committed spelling.
         internal static string KeyOf(ExecutionBinding binding) { return Folded(binding.ExecutionId); }
 
         private static string Folded(string executionId)
@@ -34,8 +34,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             return new string(folded);
         }
 
-        // [Constraint] two entries are one fact when root and activation are exact, the ExecutionId is equal ignoring
-        //   ASCII case and the references are exact, so an alias spelling reads the stored entry.
+        //◆ two entries are one fact when root and activation are exact, the ExecutionId is equal ignoring
+        //◆  ASCII case and the references are exact, so an alias spelling reads the stored entry.
         internal static bool SameFact(CatalogItem first, CatalogItem second)
         {
             if (first == null || second == null || first.Binding == null || second.Binding == null) return false;

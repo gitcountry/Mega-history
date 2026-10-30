@@ -1,26 +1,26 @@
-// ◆ Grants, release and native-work admission over the ledger and the process-held lock file.
+//◆ Grants, release and native-work admission over the ledger and the process-held lock file.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    // [Constraint] Protocol: Acquire: refuse a malformed request (Invalid) or a binding of another storage root
-    //   (Foreign); then the cut; then the ledger: Existing hands back the same live holder's grant with no store call,
-    //   Busy or Pending (Unavailable) touch nothing. Reserved: TakeExclusion (Busy retried, below) -> ReadEpoch (Absent
-    //   is 0) -> the cut again -> WriteEpoch(current + 1, a fresh fence, expected current) -> install the grant.
-    //   Anything short of a committed write grants nothing and abandons the exclusion the store may hold (Abandon).
-    // [Constraint] Every answer is classified elapsed-first at the end of its call (Expired, then Cancelled), whatever
-    //   the store established. A grant installed by a call answered Expired stays live, so the holder's retry answers
-    //   Existing with it, as for any lost reply.
-    // [Constraint] Protocol: Release: the ledger closes admission and reads the acting count in one step; Owed while
-    //   any tail acts; otherwise ReleaseExclusion, and only its Released confirms the release. Any other outcome of
-    //   that native attempt (it may have closed the handle and still lapsed) leaves the tenure Retained until a later
-    //   Release confirms it, while the answer itself stays elapsed-first.
+    //◆ Protocol: Acquire: refuse a malformed request (Invalid) or a binding of another storage root
+    //◆  (Foreign); then the cut; then the ledger: Existing hands back the same live holder's grant with no store call,
+    //◆  Busy or Pending (Unavailable) touch nothing. Reserved: TakeExclusion (Busy retried, below) -> ReadEpoch (Absent
+    //◆  is 0) -> the cut again -> WriteEpoch(current + 1, a fresh fence, expected current) -> install the grant.
+    //◆  Anything short of a committed write grants nothing and abandons the exclusion the store may hold (Abandon).
+    //◆ Every answer is classified elapsed-first at the end of its call (Expired, then Cancelled), whatever
+    //◆  the store established. A grant installed by a call answered Expired stays live, so the holder's retry answers
+    //◆  Existing with it, as for any lost reply.
+    //◆ Protocol: Release: the ledger closes admission and reads the acting count in one step; Owed while
+    //◆  any tail acts; otherwise ReleaseExclusion, and only its Released confirms the release. Any other outcome of
+    //◆  that native attempt (it may have closed the handle and still lapsed) leaves the tenure Retained until a later
+    //◆  Release confirms it, while the answer itself stays elapsed-first.
     internal sealed class WriteAuthority : IExecutionAuthority, IAuthorityRead, IExecutionWriteTail
     {
-        // [Constraint] A store Busy can be a reader's momentary exclusive probe (IAuthorityStore.ProbeExclusion), so a
-        //   take is retried back to back while the cut allows, at most this many attempts, before Busy is answered.
+        //◆ A store Busy can be a reader's momentary exclusive probe (IAuthorityStore.ProbeExclusion), so a
+        //◆  take is retried back to back while the cut allows, at most this many attempts, before Busy is answered.
         private const int TakeAttempts = 4;
 
         private static readonly TimeSpan AbandonmentBudget = TimeSpan.FromSeconds(5);
@@ -96,9 +96,9 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Released(End(cut, cancellation), status, 0);
         }
 
-        // [Constraint] ReadAuthority reads no exclusion: while this process's tenure surely keeps it (Live or Closing)
-        //   its epoch is the durable one; otherwise the durable epoch is read. A grant this process never installed is
-        //   Stale. A failed epoch read answers Unavailable with the standing this process knows, so Retained survives.
+        //◆ ReadAuthority reads no exclusion: while this process's tenure surely keeps it (Live or Closing)
+        //◆  its epoch is the durable one; otherwise the durable epoch is read. A grant this process never installed is
+        //◆  Stale. A failed epoch read answers Unavailable with the standing this process knows, so Retained survives.
         public ReadAuthorityResult ReadAuthority(ReadAuthorityRequest request, CancellationToken cancellation)
         {
             string key = null;
@@ -129,11 +129,11 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return Read(End(cut, cancellation), failed, standing, 0);
         }
 
-        // [Constraint] Protocol: ReadTenure: this process's own tenure answers first (Held while unreleased, Ended once
-        //   Released or superseded by a later grant here); otherwise ReadEpoch: an epoch past the named one is Ended
-        //   without touching the exclusion; else ProbeExclusion decides: free is Ended, held is Held. Nothing waits.
-        //   CurrentEpoch is the durable epoch; an own Ended answer whose exclusion is not surely kept reads it, and
-        //   keeps the own epoch when it cannot.
+        //◆ Protocol: ReadTenure: this process's own tenure answers first (Held while unreleased, Ended once
+        //◆  Released or superseded by a later grant here); otherwise ReadEpoch: an epoch past the named one is Ended
+        //◆  without touching the exclusion; else ProbeExclusion decides: free is Ended, held is Held. Nothing waits.
+        //◆  CurrentEpoch is the durable epoch; an own Ended answer whose exclusion is not surely kept reads it, and
+        //◆  keeps the own epoch when it cannot.
         public TenureAnswer ReadTenure(ReadTenureRequest request, CancellationToken cancellation)
         {
             string key = null;
@@ -193,8 +193,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             EpochRead durable = _store.ReadEpoch(request.Binding, cut, cancellation);
             long current = durable.Status == EpochReadStatus.Found ? durable.Epoch : 0;
             bool readable = durable.Status == EpochReadStatus.Found || durable.Status == EpochReadStatus.Absent;
-            // [Constraint] A durable epoch below one this process already granted, or at the end of the range, means
-            //   the record was replaced or damaged: no epoch is advanced over it.
+            //◆ A durable epoch below one this process already granted, or at the end of the range, means
+            //◆  the record was replaced or damaged: no epoch is advanced over it.
             if (!readable || current < _ledger.GrantedEpoch(key) || current == long.MaxValue)
             {
                 Abandon(request.Binding);
@@ -219,13 +219,13 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return AcquireStatus.Acquired;
         }
 
-        // [Constraint] ExclusionAbandonment: after a failed acquisition the store may still hold the lock file (taken,
-        //   or admitted just before a lapse), and no tenure records it, so it is released at once, without the
-        //   caller's cancellation and never extending or replacing the caller's cut, which still classifies the
-        //   answer. The store's Release is unconditional owned cleanup (IAuthorityStore), so AbandonmentBudget no
-        //   longer governs whether or when the close is admitted and is no completion limit; it only classifies the
-        //   release answer that Abandon discards. If even this release is not confirmed, the store keeps the handle
-        //   and hands it to this execution's next take here.
+        //◆ ExclusionAbandonment: after a failed acquisition the store may still hold the lock file (taken,
+        //◆  or admitted just before a lapse), and no tenure records it, so it is released at once, without the
+        //◆  caller's cancellation and never extending or replacing the caller's cut, which still classifies the
+        //◆  answer. The store's Release is unconditional owned cleanup (IAuthorityStore), so AbandonmentBudget only
+        //◆  classifies the release answer that Abandon discards: it neither governs whether or when the close is
+        //◆  admitted nor limits its completion. If even this release is not confirmed, the store keeps the handle and
+        //◆  hands it to this execution's next take here.
         private void Abandon(ExecutionBinding binding)
         {
             _store.ReleaseExclusion(binding, new MonotonicCut(_time.GetTimestamp(), AbandonmentBudget), CancellationToken.None);
@@ -253,8 +253,8 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return purpose == GrantPurpose.Live || purpose == GrantPurpose.Recovery;
         }
 
-        // [Constraint] only the ExecutionId ignores ASCII case (its declared identity, as the directory name key does);
-        //   Root and ActivationId stay exact.
+        //◆ only the ExecutionId ignores ASCII case (its declared identity, as the directory name key does);
+        //◆  Root and ActivationId stay exact.
         private static bool SameBinding(ExecutionBinding a, ExecutionBinding b)
         {
             return a.Root.Identity == b.Root.Identity && string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && a.ActivationId == b.ActivationId;
@@ -299,7 +299,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWrit
             return expired ? TenureStanding.Expired : cancellation.IsCancellationRequested ? TenureStanding.Cancelled : TenureStanding.Unavailable;
         }
 
-        // [Constraint] One admitted Adapter operation: disposal ends exactly this tail's acting registration, once.
+        //◆ One admitted Mechanism operation: disposal ends exactly this tail's acting registration, once.
         private sealed class WriteTail : IWriteTail
         {
             private readonly AuthorityLedger _ledger;

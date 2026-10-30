@@ -1,5 +1,5 @@
-// ◆ The producer-bound gap records submission derives itself (sampling facts, retirement disclosures) and its
-//   recognition of the four final frame-loss summaries by their canonical full-producer identity.
+//◆ The producer-bound gap records submission derives itself (sampling facts, retirement disclosures) and its
+//◆  recognition of the four final frame-loss summaries by their canonical full-producer identity.
 using System.Collections.Immutable;
 using System.Globalization;
 using Mega.SharedPrimitives.Computes_ValueDigests;
@@ -10,8 +10,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
 {
     internal static class SubmissionGapRecords
     {
-        // [Constraint] the one conversion of a sampling fact, as IEvidenceSubmission.QueueSamplingGap declares it: a
-        //   pure function of the fact and the scope, so the same fact is always the same GapId and content.
+        //◆ the one conversion of a sampling fact, as IEvidenceSubmission.QueueSamplingGap declares it: a
+        //◆  pure function of the fact and the scope, so the same fact is always the same GapId and content.
         internal static EvidenceGap SamplingGap(SubmissionScope scope, ResourceSamplingGap gap)
         {
             string cause = CauseName(gap.Cause);
@@ -21,14 +21,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return new EvidenceGap(id, Series(scope), scope.Samples, GapKind.Degraded, cause, gap.From, gap.Finding, diagnostics);
         }
 
-        // [Constraint] one producer's final gaps: its owed gaps unchanged (their own GapIds and content), then one gap
-        //   per still still owed (DeliveryUnconfirmed, stage StillReplyUnknown, when an attempt began, since its record
-        //   may exist; otherwise Degraded, stage StillNotSubmitted), of its still obligation and requirement, From and
-        //   To its frame's Source time, then the coalesced never-stored samples (Degraded, stage SamplesNotStored) and
-        //   unconfirmed batches (DeliveryUnconfirmed, stage BatchReplyUnknown) when present, then one Degraded
-        //   OwedRecordsDropped gap per dropped obligation and requirement, with no invented endpoints. Disclosure
-        //   GapIds bind the whole `producer`, so a retry and every recomputation give the same identity; a still's
-        //   binds its command's AdmissionId and its obligation's class (or "run").
+        //◆ one producer's final gaps: its owed gaps unchanged (their own GapIds and content), then one gap
+        //◆  per still still owed (DeliveryUnconfirmed, stage StillReplyUnknown, when an attempt began, since its record
+        //◆  may exist; otherwise Degraded, stage StillNotSubmitted), of its still obligation and requirement, From and
+        //◆  To its frame's Source time, then the coalesced never-stored samples (Degraded, stage SamplesNotStored) and
+        //◆  unconfirmed batches (DeliveryUnconfirmed, stage BatchReplyUnknown) when present, then one Degraded
+        //◆  OwedRecordsDropped gap per dropped obligation and requirement, with no invented endpoints. Disclosure
+        //◆  GapIds bind the whole `producer`, so a retry and every recomputation give the same identity; a still's
+        //◆  binds its command's AdmissionId and its obligation's class (or "run").
         internal static ImmutableArray<EvidenceGap> FinalGaps(SubmissionScope scope, ProducerRef producer, RetirementFacts facts)
         {
             EvidenceGap[] gaps = new EvidenceGap[facts.Owed.Length + facts.Stills.Length + 2 + facts.Dropped.Length];
@@ -61,9 +61,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return ImmutableArray.Create(fixedGaps);
         }
 
-        // [Constraint] whether `gap` is one of `frameProducer`'s four final raw frame-loss summaries in their existing
-        //   form (IEvidenceSubmission.RecordGap); the identity is recomputed from the producer, never read from Stage.
-        //   The stage and group names are FrameLossStage's and FrameLossGroup's declared enum names.
+        //◆ whether `gap` is one of `frameProducer`'s four final raw frame-loss summaries in their existing
+        //◆  form (IEvidenceSubmission.RecordGap); the identity is recomputed from the producer, never read from Stage.
+        //◆  The stage and group names are FrameLossStage's and FrameLossGroup's declared enum names.
         internal static bool IsFrameLossSummary(ProducerRef frameProducer, EvidenceGap gap)
         {
             EvidenceObligation o = gap.Obligation;
@@ -81,7 +81,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return new EvidenceGap(id, Series(scope), scope.Samples, kind, stage, span.From, span.To, "samples " + span.Count.ToString(CultureInfo.InvariantCulture));
         }
 
-        // [Constraint] the frozen per-run resource-series obligation of the scope, never a default coverage.
+        //◆ the frozen per-run resource-series obligation of the scope, never a default coverage.
         private static EvidenceObligation Series(SubmissionScope scope)
         {
             return new EvidenceObligation(EvidenceSourceKind.ResourceSeries, scope.Samples, null);

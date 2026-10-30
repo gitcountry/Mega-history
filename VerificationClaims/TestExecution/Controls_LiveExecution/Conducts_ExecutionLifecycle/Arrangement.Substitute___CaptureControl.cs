@@ -1,4 +1,4 @@
-// ◆ A scripted capture control (ICaptureControl): start, the early source stop and retirement answers as queued.
+//◆ A scripted capture control (ICaptureControl): start, the early source stop and retirement answers as queued.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -6,7 +6,7 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] queued answers first, then Started, Stopped and Retired with nothing deferred or acting.
+    //◆ queued answers first, then Started, Stopped and Retired with nothing deferred or acting.
     internal sealed class ScriptedCapture : ICaptureControl
     {
         private readonly object _gate = new object();

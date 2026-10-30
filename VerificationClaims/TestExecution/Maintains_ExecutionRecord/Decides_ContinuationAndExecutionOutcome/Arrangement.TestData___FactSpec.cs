@@ -1,4 +1,4 @@
-// ◆ A LifecycleFact with every field set, so a case can change exactly one field and rebuild it.
+//◆ A LifecycleFact with every field set, so a case can change exactly one field and rebuild it.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;

@@ -1,4 +1,4 @@
-// ◆ One actual accepted retirement-time job outlives its lost reply, remains owed through handoff, then completes.
+//◆ One actual accepted retirement-time job outlives its lost reply, remains owed through handoff, then completes.
 using System.Linq;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -15,9 +15,9 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly ITestOutputHelper _output;
         public PendingJobAttributionCooperationTest(ITestOutputHelper output) { _output = output; }
 
-        // [Constraint] C supplies the real deadline/retirement/terminal and release; capture and inventory are real.
-        //   The frame/line/kick stand-ins are explicit in the owned Setup. Replay here means duplicate window/job or
-        //   false outcome after unknown acceptance, not replaying an authored browser operation.
+        //◆ C supplies the real deadline/retirement/terminal and release; capture and inventory are real.
+        //◆  The frame/line/kick stand-ins are explicit in the owned Setup. Replay here means duplicate window/job or
+        //◆  false outcome after unknown acceptance, not replaying an authored browser operation.
         [Fact]
         public void PendingJobAttribution_NeverRefusesOrReplays_WhenAcceptReplyLostAtCaptureRetirement()
         {
@@ -51,13 +51,15 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(0, c.Retired.TemporaryOperationsActing);
                 Assert.Empty(c.FrameFence.FinalGaps);
 
-                JobSummary pending = Assert.Single(c.Pending.Jobs);
+                JobSummary pending = c.PendingJob;
+                Assert.NotNull(pending);
                 Assert.Equal(PendingJobAttributionCase.Reference(accepted.Job), PendingJobAttributionCase.Reference(pending.Job));
                 Assert.Equal(PendingJobAttributionCase.Meaning(accepted), PendingJobAttributionCase.Meaning(pending));
                 Assert.Equal(JobDisposition.Pending, pending.Disposition);
                 Assert.Equal(PendingReason.NotStarted, pending.Pending);
-                Assert.All(c.Pending.Producers, p => Assert.Equal(ProducerStanding.Retired, p.Standing));
-                Assert.DoesNotContain(c.Pending.Gaps, g => g.Kind == GapKind.CandidateRefused || g.Kind == GapKind.ExpectedRecordMissing || g.Kind == GapKind.DeliveryUnconfirmed);
+                Assert.Equal(2, c.PendingProducerCount);
+                Assert.True(c.PendingProducersRetired);
+                Assert.False(c.PendingForbiddenGap);
                 JobFrame[] inputs = pending.Windows.SelectMany(w => w.Frames).ToArray();
                 Assert.Equal(inputs.Length, c.PendingPayloads.Length);
                 for (int i = 0; i < inputs.Length; i++)
@@ -69,12 +71,41 @@ namespace Mega.Tests.CooperationGuarantees
                     Assert.Equal(c.GeneratedJpeg.ToArray(), bytes.Bytes.ToArray());
                 }
 
-                Assert.NotNull(c.Pending.Handoff);
-                Assert.Equal(c.Terminal.Identity, c.Pending.Handoff.TerminalIdentity);
-                Assert.Equal(1, c.Pending.Handoff.FrozenJobCount);
-                OwedWork duty = Assert.Single(c.Pending.Handoff.Work.Where(w => w.Kind == OwedWorkKind.Job));
-                Assert.Equal(PendingJobAttributionCase.Reference(pending.Job), PendingJobAttributionCase.Reference(duty.Job));
-                Assert.Equal(inputs.Select(f => PendingJobAttributionCase.Reference(f.Item)), duty.Pins.Select(PendingJobAttributionCase.Reference));
+                Handoff handoff = c.HandoffBoundary.Summary.Handoff;
+                Assert.NotNull(handoff);
+                Assert.Equal(c.HandoffBoundary.Pin.Revision, handoff.Revision);
+                Assert.Equal(c.LiveGrant.Epoch, handoff.BoundEpoch);
+                Assert.Equal(c.Terminal.Identity, handoff.TerminalIdentity);
+                Assert.Equal(1, handoff.FrozenJobCount);
+                Assert.Equal<long?>(1, c.HandoffBoundary.Summary.Counts.Jobs);
+                JobFrame[] submitted = c.AcceptedRequest.Windows.SelectMany(window => window.Frames).ToArray();
+                Assert.Equal(submitted.Length, inputs.Length);
+                Assert.Equal(submitted.Length, c.HandoffInputs.Length);
+                //◆ At the actual returned handoff pin the sole submitted job keeps these complete
+                //◆  VideoInput uses; an admitted still or unrelated window must not mask premature retirement of its
+                //◆  accepted inputs.
+                for (int i = 0; i < submitted.Length; i++)
+                {
+                    var observed = c.HandoffInputs[i];
+                    Assert.Equal(PendingJobAttributionCase.Reference(submitted[i].Item), PendingJobAttributionCase.Reference(inputs[i].Item));
+                    Assert.Equal(PendingJobAttributionCase.Reference(submitted[i].Item), PendingJobAttributionCase.Reference(observed.Item.Item));
+                    Assert.False(observed.Item.RetirementMarked || observed.Item.DeletionEstablished);
+                    Assert.Equal(ItemUseSetStanding.Present, observed.Item.UseSummary.Standing);
+                    Assert.Equal<bool?>(false, observed.Item.UseSummary.HasAdmittedStill);
+                    Assert.Equal<bool?>(true, observed.Item.UseSummary.AllVideoInput);
+                    Assert.NotEmpty(observed.Uses);
+                    Assert.Equal<long?>(observed.Uses.Length, observed.Item.UseSummary.Count);
+                    Assert.All(observed.Uses, use =>
+                    {
+                        Assert.Equal(ItemRole.VideoInput, use.Role);
+                        Assert.Equal(EvidenceRequirement.Required, use.Requirement);
+                        Assert.Equal<TriggerClass?>(TriggerClass.ExecutionTimeout, use.TriggerClass);
+                        Assert.Contains(c.AcceptedRequest.Windows, window => window.WindowId == use.WindowId);
+                        Assert.Equal("c23-open-command", use.Command.AdmissionId);
+                        Assert.Equal(c.AcceptedRequest.Producer.ExecutionId, use.Command.ExecutionId);
+                        Assert.Equal(1, use.Command.Sequence);
+                    });
+                }
                 Assert.Equal(TenureStanding.Ended, c.OriginalTenure.Standing);
                 Assert.Equal(1, c.ClosedKicks);
                 int candidateCalls = c.CandidateCalls;
@@ -83,6 +114,9 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(1, c.JobCalls);
                 Assert.Equal(candidateCalls, c.CandidateCalls);
                 Assert.Equal(1, c.Frames.Starts);
+                JobSummary afterRetry = c.ReadAfterRetirementRetry();
+                Assert.Equal(PendingJobAttributionCase.Reference(accepted.Job), PendingJobAttributionCase.Reference(afterRetry.Job));
+                Assert.Equal(PendingJobAttributionCase.Meaning(c.AcceptedRequest), PendingJobAttributionCase.Meaning(afterRetry));
 
                 c.ObservePendingSeal();
                 Assert.NotNull(c.PendingSeal);
@@ -92,8 +126,9 @@ namespace Mega.Tests.CooperationGuarantees
                 c.CompleteSameJob();
                 Assert.NotNull(c.Dispatch);
                 Assert.Equal(DispatchExit.Idle, c.Dispatch.Exit);
-                Assert.Equal(0, c.Dispatch.StillPending);
-                JobSummary completed = Assert.Single(c.Completed.Jobs);
+                Assert.Equal<long?>(0L, c.Dispatch.LastSweepPending);
+                JobSummary completed = c.CompletedJob;
+                Assert.NotNull(completed);
                 Assert.Equal(PendingJobAttributionCase.Reference(pending.Job), PendingJobAttributionCase.Reference(completed.Job));
                 Assert.Equal(PendingJobAttributionCase.Meaning(pending), PendingJobAttributionCase.Meaning(completed));
                 Assert.Equal(JobDisposition.Completed, completed.Disposition);
@@ -105,24 +140,28 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(completed.VerifiedOutput.Sha256, PendingJobAttributionCase.HashBytes(c.VerifiedPayload.Bytes));
                 Assert.NotEmpty(c.VerifiedPayload.Bytes);
                 Assert.Equal(SourceStatus.Opened, c.SealedSource.Status);
-                SealedJob sealedJob = Assert.Single(c.SealedSource.Manifest.Jobs);
+                Assert.Equal<long?>(1, c.SealedSource.Manifest.Counts.Jobs);
+                SealedJob sealedJob = c.SealedJob;
+                Assert.NotNull(sealedJob);
                 Assert.Equal(PendingJobAttributionCase.Reference(completed.Job), PendingJobAttributionCase.Reference(sealedJob.Job));
                 Assert.Equal(PendingJobAttributionCase.Reference(completed.VerifiedOutput), PendingJobAttributionCase.Reference(sealedJob.VerifiedOutput));
                 Assert.Equal(JobDisposition.Completed, sealedJob.Disposition);
-                TriggerFact trigger = Assert.Single(c.SealedSource.Manifest.Triggers.Where(t => t.TriggerId == completed.Job.TriggerId));
+                TriggerFact trigger = c.SealedTrigger;
+                Assert.NotNull(trigger);
+                Assert.Equal(completed.Job.TriggerId, trigger.TriggerId);
                 Assert.Equal(TriggerClass.ExecutionTimeout, trigger.TriggerClass);
                 Assert.True(trigger.Terminal);
                 Assert.Equal(TriggerSourceKind.Lifecycle, trigger.Source.Kind);
                 Assert.Equal("deadline", trigger.Source.SourceId);
                 Assert.Equal(PendingJobAttributionCase.Reference(completed.Job), PendingJobAttributionCase.Reference(Assert.Single(trigger.Jobs)));
-                Assert.DoesNotContain(c.Completed.Gaps, g => g.Kind == GapKind.CandidateRefused || g.Kind == GapKind.ExpectedRecordMissing || g.Kind == GapKind.DeliveryUnconfirmed);
+                Assert.False(c.CompletedForbiddenGap);
                 Assert.Equal(1, c.JobCalls);
 
-                // [Constraint] Pending bytes were proved above. Completed encoding-only inputs may be lawfully
-                //   retired; their immutable references remain and the actual retirement is distinguished.
+                //◇ Pending bytes were proved above. Completed encoding-only inputs may be lawfully
+                //◇  retired; their immutable references remain and the actual retirement is distinguished.
                 foreach (JobFrame input in inputs)
                 {
-                    ItemSummary item = Assert.Single(c.Completed.Items.Where(i => i.Item.ItemId == input.Item.ItemId));
+                    ItemSummary item = c.ReadCompletedInput(input.Item);
                     Assert.Equal(PendingJobAttributionCase.Reference(input.Item), PendingJobAttributionCase.Reference(item.Item));
                     PayloadAnswer after = c.ReadAfterCompletion(input.Item);
                     if (item.DeletionEstablished) { Assert.True(item.RetirementMarked); Assert.Equal(PayloadStatus.Retired, after.Status); }

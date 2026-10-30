@@ -1,5 +1,5 @@
-// ◆ Real JPEG bytes for the capture Pair, written at test time by the platform's standard encoder (System.Drawing) from
-//   a synthetic gradient of the frozen frame size; byte arrays only, every drawing resource disposed before returning.
+//◆ Real JPEG bytes for the capture Pair, written at test time by the platform's standard encoder (System.Drawing) from
+//◆  a synthetic gradient of the frozen frame size; byte arrays only, every drawing resource disposed before returning.
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -10,7 +10,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 {
     internal static class PairImages
     {
-        // [Constraint] a 64x48 JPEG at quality 55 whose content differs by `shade`, so each frame has its own bytes.
+        //◆ a 64x48 JPEG at quality 55 whose content differs by `shade`, so each frame has its own bytes.
         internal static byte[] Jpeg(int shade)
         {
             using (var bitmap = new Bitmap(64, 48, PixelFormat.Format24bppRgb))

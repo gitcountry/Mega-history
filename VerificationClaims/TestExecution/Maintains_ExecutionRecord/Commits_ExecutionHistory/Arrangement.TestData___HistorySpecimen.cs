@@ -1,5 +1,5 @@
-// ◆ Closed history values for the unit's own tests: a record with every field populated by distinct edge values, a
-//   sparse one, and plain activations.
+//◆ Closed history values for the unit's own tests: a record with every field populated by distinct edge values, a
+//◆  sparse one, and plain activations.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,9 +11,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] every distinct field gets a value no other field shares, so a codec that drops, swaps or defaults a
-    //   field changes the flattened view. Text covers null versus empty, embedded NUL and unpaired surrogates; numbers
-    //   cover the 64-bit extremes and negative ticks.
+    //◇ every distinct field gets a value no other field shares, so a codec that drops, swaps or defaults a
+    //◇  field changes the flattened view. Text covers null versus empty, embedded NUL and unpaired surrogates; numbers
+    //◇  cover the 64-bit extremes and negative ticks.
     internal static class HistorySpecimen
     {
         internal const string HighSurrogateAlone = "a\uD800b";
@@ -36,22 +36,22 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return new ObservationTime("boot-" + seed, seed % 2 == 0, long.MaxValue - seed, long.MinValue + seed, (Disposition)(seed % 3), before, before.AddTicks(7919 + seed).ToOffset(TimeSpan.FromHours(-11)), (TimeShape)(seed % 2), TimeSpan.FromTicks(-seed - 1));
         }
 
-        // [Constraint] a plain activation: its meaning digest and live epoch distinguish retries from conflicts.
+        //◆ a plain activation: its meaning digest and live epoch distinguish retries from conflicts.
         internal static ActivationSnapshot Activation(ExecutionBinding binding, string meaningDigest, long liveEpoch)
         {
             return new ActivationSnapshot(binding, "invocation-" + binding.ExecutionId, new ExternalReferences("run-1", null, ""), new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false),
                 new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None), new DeadlineCoordinates(123456789, "boot-a", TimeSpan.FromMinutes(20)), Time(1), 0, meaningDigest, liveEpoch);
         }
 
-        // [Constraint] the revision count of FullDeltas: the activation, three commands, three lifecycle facts and
-        //   the closure.
+        //◆ the revision count of FullDeltas: the activation, three commands, three lifecycle facts and
+        //◆  the closure.
         internal const long FullRevision = 8;
 
-        // [Constraint] a record this writer can encode, each stage carrying only its own payload: a Completed command
-        //   keeps the rich result with its issuance, an Uncertain one keeps its own rich observations and no result,
-        //   and a sparse read-only Completed one keeps a result of null and missing values. The Completed command's
-        //   nonzero Uncertainty is codec field coverage only; the rules complete no command after an uncertainty, so
-        //   a Completed fact they produce has Uncertainty None.
+        //◆ a record this writer can encode, each stage carrying only its own payload: a Completed command keeps the
+        //◆  rich result with its issuance, an Uncertain one keeps its own rich observations and no result, and a sparse
+        //◆  read-only Completed one keeps a result of null and missing values.
+        //◇ The Completed command's nonzero Uncertainty is codec field coverage only; the rules complete no command
+        //◇  after an uncertainty, so a Completed fact they produce has Uncertainty None.
         internal static HistoryRecord Full(ExecutionBinding binding, long revision)
         {
             var completed = new CommandFact(RichAdmission(binding), CommandStage.Completed, RichIssuance(), RichResult(), UncertaintyKind.DeliveryUnconfirmed, null, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);
@@ -63,9 +63,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return Record(binding, revision, ImmutableArray.Create(completed, uncertain, sparse));
         }
 
-        // [Constraint] the record the version 2 writer was given (Version2HistoryLog), the value that log decodes to.
-        //   Its two commands are tuples their stage does not carry (an Uncertain one and an Admitted one, each with a
-        //   result): kept only to compare that old log's decoding, never valid input to this writer.
+        //◆ the record the version 2 writer was given (Version2HistoryLog), the value that log decodes to.
+        //◆  Its two commands are tuples their stage does not carry (an Uncertain one and an Admitted one, each with a
+        //◆  result): kept only to compare that old log's decoding, never valid input to this writer.
         internal static HistoryRecord Version2(ExecutionBinding binding)
         {
             var full = new CommandFact(RichAdmission(binding, true), CommandStage.Uncertain, RichIssuance(), RichResult(), UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, int.MinValue, long.MaxValue - 11);
@@ -73,20 +73,20 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return Record(binding, 7, ImmutableArray.Create(full, sparse));
         }
 
-        // [Constraint] the Uncertain fact's own observations, every value distinct from the rich result's: a missing
-        //   details array beside observed-empty diagnostics, a null poll element, negative ticks and an unpaired
-        //   surrogate.
+        //◆ the Uncertain fact's own observations, every value distinct from the rich result's: a missing
+        //◆  details array beside observed-empty diagnostics, a null poll element, negative ticks and an unpaired
+        //◆  surrogate.
         internal static CommandObservations FactObservations()
         {
             return new CommandObservations("fact-code-" + HighSurrogateAlone, default(ImmutableArray<CommandDetail>), ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.NotCollected,
                 ImmutableArray.Create(new ResultPoll(-3, true, Time(15)), null), new ObservedSession("", -4), Time(16), false, true, TimeSpan.FromTicks(long.MinValue + 17), null);
         }
 
-        // [Constraint] the deltas that build Full(binding, FullRevision) revision by revision: the activation, each
-        //   command, each lifecycle fact (the last with the terminal), then the closure.
+        //◆ the deltas that build Full(binding, FullRevision) revision by revision: the activation, each
+        //◆  command, each lifecycle fact (the last with the terminal), then the closure.
         internal static HistoryDelta[] FullDeltas(ExecutionBinding binding) { return Deltas(Full(binding, FullRevision)); }
 
-        // [Constraint] the deltas the version 2 writer was given for Version2HistoryLog, in the same order.
+        //◆ the deltas the version 2 writer was given for Version2HistoryLog, in the same order.
         internal static HistoryDelta[] Version2Deltas(ExecutionBinding binding) { return Deltas(Version2(binding)); }
 
         private static HistoryDelta[] Deltas(HistoryRecord full)
@@ -127,7 +127,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
         private static EffectIssuance RichIssuance() { return new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified-" + EmbeddedNul, long.MaxValue - 10); }
 
-        // [Constraint] a result whose observations fill every array with a null element beside real ones.
+        //◆ a result whose observations fill every array with a null element beside real ones.
         private static ObjectiveResult RichResult()
         {
             var cells = ImmutableArray.Create(new ComparisonCell(6001, "column", "expected", Disposition.Absent, null, "matcher", true), null);
@@ -139,14 +139,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
         private static CommandAdmission SparseAdmission() { return new CommandAdmission(new CommandReference(null, "", 0), null, EffectiveClassification.Neutral, null, -1); }
 
-        // [Constraint] nulls and missing arrays wherever the shapes allow them, and a measured zero Elapsed.
+        //◆ nulls and missing arrays wherever the shapes allow them, and a measured zero Elapsed.
         private static ObjectiveResult SparseResult()
         {
             return new ObjectiveResult(ObjectiveResultKind.WaitExpired, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, default(ImmutableArray<ResultDiagnostic>), DiagnosticsCollection.NotCollected, default(ImmutableArray<ResultPoll>), null, null, false, true, TimeSpan.Zero, null));
         }
 
-        // [Constraint] the chunk frames of revisions 1..n of the given deltas, chained from genesis, and the head they
-        //   end at.
+        //◆ the chunk frames of revisions 1..n of the given deltas, chained from genesis, and the head they
+        //◆  end at.
         internal static byte[] Chain(ExecutionBinding binding, HistoryDelta[] deltas, out HistoryHead head)
         {
             var log = new System.IO.MemoryStream();
@@ -167,7 +167,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return new HistoryDelta(new ActivationSnapshot(binding, plain.InvocationId, plain.ExternalReferences, plain.Settings, plain.Policy, plain.Deadline, plain.Activated, 1, meaningDigest, 7), null, 0, null, null, null);
         }
 
-        // [Constraint] a lifecycle fact delta whose identity text has the given length, to size a revision exactly.
+        //◆ a lifecycle fact delta whose identity text has the given length, to size a revision exactly.
         internal static HistoryDelta FactDelta(string identity, long revision)
         {
             return new HistoryDelta(null, null, 0, new LifecycleFact(identity, LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, ObservedEffect.Observed, TerminalDeliveryStanding.None, null, null, null, Time(30), null, null, OwnClosureScope.Execution, null, null, null, revision), null, null);

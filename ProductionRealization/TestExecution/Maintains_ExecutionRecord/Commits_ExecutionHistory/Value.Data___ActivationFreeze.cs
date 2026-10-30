@@ -1,4 +1,4 @@
-// ◆ The activation section ActivationCatalog decided, and HistoryCommitter's commit answer.
+//◆ The activation section ActivationCatalog decided, and HistoryCommitter's commit answer.
 using System;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

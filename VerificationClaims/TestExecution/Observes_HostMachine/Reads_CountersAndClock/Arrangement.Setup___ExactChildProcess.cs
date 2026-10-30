@@ -1,5 +1,5 @@
-// ◆ Real-OS arrangement: one Windows PowerShell child inside the Controls_TestProcesses owned Job that reports its own
-//   identity, waits for the case's stop order and exits with a chosen code; the case holds a handle to it.
+//◆ Real-OS arrangement: one Windows PowerShell child inside the Controls_TestProcesses owned Job that reports its own
+//◆  identity, waits for the case's stop order and exits with a chosen code; the case holds a handle to it.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,12 +13,12 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    // [Constraint] child protocol over files in a control directory this case owns. With a workload the child first
-    //   commits 256 MiB it never touches (private bytes, not working set), writes a 64 MiB file and reads 3 MiB of it
-    //   (distinct transfer byte counts in few operations). Then it writes "<pid> <creation filetime utc>" beside the
-    //   ready file and renames it into place, waits (at most 60 s) for the stop file and exits with ExitCode. The
-    //   case's own handle keeps the exited process object, so its exit stays observable; the owned Job retires the
-    //   child if the case fails. Every wait is bounded by a real-time watchdog.
+    //◆ child protocol over files in a control directory this case owns. With a workload the child first
+    //◆  commits 256 MiB it never touches (private bytes, not working set), writes a 64 MiB file and reads 3 MiB of it
+    //◆  (distinct transfer byte counts in few operations). Then it writes "<pid> <creation filetime utc>" beside the
+    //◆  ready file and renames it into place, waits (at most 60 s) for the stop file and exits with ExitCode. The
+    //◆  case's own handle keeps the exited process object, so its exit stays observable; the owned Job retires the
+    //◆  child if the case fails. Every wait is bounded by a real-time watchdog.
     internal sealed class ExactChildProcess : IDisposable
     {
         private const string Script =
@@ -40,12 +40,12 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private Process _held;
         private int _reportedPid;
 
-        // [Constraint] malformedReadiness makes the child report an unparsable creation time, so setup fails after the
-        //   child started. Any setup failure (directory, script, launch or readiness) is rethrown after the arrangement
-        //   released what it acquired, each step tried on its own: the stop order and the launcher join only for a
-        //   started launcher, then the held process and the directory. The failure records the child's PID, whether
-        //   it started and whether the owned Job confirmed cleanup with no live member; cleanup problems are recorded
-        //   on it and never replace it.
+        //◆ malformedReadiness makes the child report an unparsable creation time, so setup fails after the
+        //◆  child started. Any setup failure (directory, script, launch or readiness) is rethrown after the arrangement
+        //◆  released what it acquired, each step tried on its own: the stop order and the launcher join only for a
+        //◆  started launcher, then the held process and the directory. The failure records the child's PID, whether
+        //◆  it started and whether the owned Job confirmed cleanup with no live member; cleanup problems are recorded
+        //◆  on it and never replace it.
         internal ExactChildProcess(int exitCode, bool workload = false, bool malformedReadiness = false)
         {
             _control = Path.Combine(Path.GetTempPath(), "h1-child-" + Guid.NewGuid().ToString("N"));
@@ -74,22 +74,22 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] the child's exact identity as it reported it (PID and creation time), confirmed against the
-        //   process this case opened; null when it never got ready.
+        //◆ the child's exact identity as it reported it (PID and creation time), confirmed against the
+        //◆  process this case opened; null when it never got ready.
         internal ProcessRef Reference { get; }
 
-        // [Constraint] .NET's private-bytes reading of the held child, an independent oracle for the subject's value.
+        //◆ .NET's private-bytes reading of the held child, an independent oracle for the subject's value.
         internal long PrivateBytesOracle { get { _held.Refresh(); return _held.PrivateMemorySize64; } }
 
         internal void Stop() { File.WriteAllText(Path.Combine(_control, "stop"), "stop"); }
 
         internal bool WaitExited() { return _held != null && _held.WaitForExit((int)Watchdog.TotalMilliseconds); }
 
-        // [Constraint] the exit time .NET reads for the held process, an independent oracle for the subject's exit UTC.
+        //◆ the exit time .NET reads for the held process, an independent oracle for the subject's exit UTC.
         internal DateTimeOffset ExitTimeUtc { get { return new DateTimeOffset(_held.ExitTime.ToUniversalTime(), TimeSpan.Zero); } }
 
-        // [Constraint] replaces the child's DACL so the current user is granted exactly `mask`; Restore grants it all
-        //   access again (before the child is stopped, so the owned Job's observation is not refused).
+        //◆ replaces the child's DACL so the current user is granted exactly `mask`; Restore grants it all
+        //◆  access again (before the child is stopped, so the owned Job's observation is not refused).
         internal void GrantOnly(uint mask) { SetDacl("D:(A;;0x" + mask.ToString("X") + ";;;" + WindowsIdentity.GetCurrent().User.Value + ")"); }
 
         internal void Restore() { SetDacl("D:(A;;GA;;;" + WindowsIdentity.GetCurrent().User.Value + ")"); }

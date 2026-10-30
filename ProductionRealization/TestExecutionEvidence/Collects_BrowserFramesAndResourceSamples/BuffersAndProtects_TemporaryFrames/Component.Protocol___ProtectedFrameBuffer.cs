@@ -1,5 +1,5 @@
-// ◆ Orders the buffer's offered operations over its pool and store: the sink Operates_BrowserSessions calls,
-//   protection standing for CaptureLifecycle, read-only window frames for Submits_CapturedEvidence.
+//◆ Orders the buffer's offered operations over its pool and store: the sink Operates_BrowserSessions calls,
+//◆  protection standing for CaptureLifecycle, read-only window frames for Submits_CapturedEvidence.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -10,19 +10,19 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Excludes: decide windows (Calculates_FailureWindows), deliver to Maintains_EvidenceInventory
-    //   (Submits_CapturedEvidence) or decide when a protection ends (CaptureLifecycle).
-    // [Constraint] Protocol: it holds no memory of its own. Each operation takes its next step from the unit's
-    //   TemporaryFramePool, which owns every memory invariant, and performs the storage call that step names outside
-    //   the pool's lock: Offer arrives, deletes each planned victim and reports the outcome, then writes and reports;
-    //   a read pins its frames, reads and checks each, then releases its pins; Finish removes the execution's
-    //   directory only once the pool allows it.
+    //◆ Excludes: decide windows (Calculates_FailureWindows), deliver to Maintains_EvidenceInventory
+    //◆  (Submits_CapturedEvidence) or decide when a protection ends (CaptureLifecycle).
+    //◆ Protocol: it holds no memory of its own. Each operation takes its next step from the unit's
+    //◆  TemporaryFramePool, which owns every memory invariant, and performs the storage call that step names outside
+    //◆  the pool's lock: Offer arrives, deletes each planned victim and reports the outcome, then writes and reports;
+    //◆  a read pins its frames, reads and checks each, then releases its pins; Finish removes the execution's
+    //◆  directory only once the pool allows it.
     internal sealed class ProtectedFrameBuffer : IFrameSink, IFrameProtection, IWindowFrames
     {
-        // [Constraint] Bound: each offer's own finite budgets, stamped where its eviction deletion or its write
-        //   begins; a stalled call answers Unfinished at its budget and keeps its write tail. One offer makes at most
-        //   one unsuccessful deletion (TemporaryFramePool); successful slow deletions and the write each stay within
-        //   their own budget.
+        //◆ Bound: each offer's own finite budgets, stamped where its eviction deletion or its write
+        //◆  begins; a stalled call answers Unfinished at its budget and keeps its write tail. One offer makes at most
+        //◆  one unsuccessful deletion (TemporaryFramePool); successful slow deletions and the write each stay within
+        //◆  their own budget.
         private static readonly TimeSpan DeletionBudget = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan WriteBudget = TimeSpan.FromSeconds(5);
 
@@ -30,7 +30,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private readonly TemporaryFramePool _pool;
         private readonly TimeProvider _time;
 
-        // [Constraint] `pool` is the one TemporaryFramePool the store reports physical completions to.
+        //◆ `pool` is the one TemporaryFramePool the store reports physical completions to.
         internal ProtectedFrameBuffer(ITemporaryFrames storage, TemporaryFramePool pool, TimeProvider time)
         {
             _storage = storage;
@@ -38,10 +38,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             _time = time;
         }
 
-        // [Constraint] IFrameSink's answers, each a TemporaryStorage loss unless Accepted: Accepted once the frame is
-        //   stored; OverBound when the pool's bound refused it (no room without evicting a covered or pinned frame, or
-        //   the arrival's own priority limit); Unavailable when storage failed, was not admitted or did not return;
-        //   Closed for a discard (before Begin, another execution, after Finish).
+        //◆ IFrameSink's answers, each a TemporaryStorage loss unless Accepted: Accepted once the frame is
+        //◆  stored; OverBound when the pool's bound refused it (no room without evicting a covered or pinned frame, or
+        //◆  the arrival's own priority limit); Unavailable when storage failed, was not admitted or did not return;
+        //◆  Closed for a discard (before Begin, another execution, after Finish).
         public SinkAnswer Offer(FrameOffer offer)
         {
             long receipt = Units();
@@ -85,7 +85,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return _pool.Narrow(protection, window, admittedThrough);
         }
 
-        // [Constraint] every end kind ends the protection alike here; which kind applies is CaptureLifecycle's fact.
+        //◆ every end kind ends the protection alike here; which kind applies is CaptureLifecycle's fact.
         public ProtectionEndAnswer End(FrameProtection protection, ProtectionEnd end)
         {
             return _pool.End(protection);
@@ -117,9 +117,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return Load(plan, cut, cancellation);
         }
 
-        // [Constraint] reads the planned frames' bytes, each checked against its ContentBinding (a changed or
-        //   unreadable file is Unavailable, never a fabricated frame), releases their pins whatever happens except an
-        //   Unfinished read's (TemporaryFramePool.ReadEnded), then answers elapsed first.
+        //◆ reads the planned frames' bytes, each checked against its ContentBinding (a changed or
+        //◆  unreadable file is Unavailable, never a fabricated frame), releases their pins whatever happens except an
+        //◆  Unfinished read's (TemporaryFramePool.ReadEnded), then answers elapsed first.
         private FramesRead Load(ReadPlan plan, MonotonicCut cut, CancellationToken cancellation)
         {
             FramesReadStatus stopped;

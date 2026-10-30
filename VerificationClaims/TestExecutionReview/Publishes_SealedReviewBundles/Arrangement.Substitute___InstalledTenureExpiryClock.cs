@@ -1,12 +1,13 @@
-// ◆ One case's arranged clock: expire once only after a real public observation positively finds installed tenure.
+//◆ One case's arranged clock: expire once only after a real public observation positively finds installed tenure.
 using System;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 {
-    // [Constraint] Synchronous, case-owned logical time. The callback observes actual offered A1 standing; it never
-    //   supplies an A1 answer. Nested clock reads return the same raw time without recursively observing anything.
-    //   Once actual installation is found, advancing 31 s expires the original 30 s cut; fresh cleanup cuts remain
-    //   independent. The acceptance watchdog is real time, not this arranged clock.
+    //◆ Synchronous, case-owned logical time. The callback observes the actual offered writer-authority standing;
+    //◆  it never supplies a writer-authority answer. Nested clock reads return the same raw time without recursively
+    //◆  observing anything.
+    //◆  Once actual installation is found, advancing 31 s expires the original 30 s cut; fresh cleanup cuts remain
+    //◆  independent. The acceptance watchdog is real time, not this arranged clock.
     internal sealed class InstalledTenureExpiryClock : TimeProvider
     {
         private bool _observing;

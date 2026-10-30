@@ -1,5 +1,5 @@
-// ◆ Unit cases for ExecutionDiscovery over a scripted catalog page and scripted owner reads: the page passes through
-//   unchanged (status, completeness, continuation) and each listed execution carries its own readiness.
+//◆ Unit cases for ExecutionDiscovery over a scripted catalog page and scripted owner reads: the page passes through
+//◆  unchanged (status, completeness, continuation) and each listed execution carries its own readiness.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -14,6 +14,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
     public sealed class Locates_ExecutionsUnitTest
     {
+        private static readonly ReviewReadLimits Limits = new ReviewReadLimits(2, 16000000, 128, 1048576,
+            8000000, 7, 65536, 65536, 65536, 65536, 262144);
         private static readonly ExecutionBinding A = RecordAnswers.Binding("exec-a1", "act-a");
         private static readonly ExecutionBinding B = RecordAnswers.Binding("exec-b2", "act-b");
         private static readonly ExecutionBinding C = RecordAnswers.Binding("exec-c3", "act-c");
@@ -39,7 +41,24 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 
         private static LocateAnswer Locate(ListedRecordReads reads, LocateRequest request, CancellationToken cancellation)
         {
-            return UnitFactory.Create(reads, reads, reads, reads, reads.Rules).LocateExecutions(request, cancellation);
+            return UnitFactory.Create(reads, reads, Limits).LocateExecutions(request, cancellation);
+        }
+
+        [Fact]
+        public void LocateExecutions_TooSmallDeclaredProfileReadsNothing_AndASufficientProfileKeepsTheSamePage()
+        {
+            var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A));
+            reads.Answer(A, RecordAnswers.Published(A));
+            var small = new ReviewReadLimits(1, 1024, 128, 1048576, 8000000, 7,
+                65536, 65536, 65536, 65536, 262144);
+            AssertEmpty(LocateStatus.Unavailable,
+                UnitFactory.Create(reads, reads, small).LocateExecutions(Request(null), CancellationToken.None));
+            Assert.Empty(reads.Calls);
+            LocateAnswer healthy = Locate(reads, Request(null), CancellationToken.None);
+            Assert.Equal(LocateStatus.Page, healthy.Status);
+            Assert.True(healthy.TraversalComplete);
+            Assert.Same(A, Assert.Single(healthy.Items).Item.Binding);
+            Assert.Equal(ReadinessKind.Published, healthy.Items[0].Readiness.Kind);
         }
 
         private static void AssertEmpty(LocateStatus status, LocateAnswer answer)
@@ -51,10 +70,55 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Null(answer.Continuation);
         }
 
+        [Fact]
+        public void LocateExecutions_AnActiveCallKeepsItsOwnQuota_AndASourceFaultReleasesItForHealthyProgress()
+        {
+            var limits = new ReviewReadLimits(1, 16000000, 128, 1048576, 8000000, 7,
+                65536, 65536, 65536, 65536, 262144);
+            var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A));
+            var peerReads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, B));
+            reads.Answer(A, RecordAnswers.Published(A));
+            peerReads.Answer(B, RecordAnswers.Published(B));
+            ILocateExecutions subject = UnitFactory.Create(reads, reads, limits);
+            ILocateExecutions peer = UnitFactory.Create(peerReads, peerReads, limits);
+            LocateAnswer denied = null, independent = null;
+            var fault = new InvalidOperationException("the active catalog answer failed");
+            using (var caller = new CancellationTokenSource())
+            {
+                reads.BeforeCatalogAnswer = () =>
+                {
+                    denied = subject.LocateExecutions(Request(null), caller.Token);
+                    independent = peer.LocateExecutions(Request(null), caller.Token);
+                    throw fault;
+                };
+                try
+                {
+                    Assert.Same(fault, Assert.Throws<InvalidOperationException>(
+                        () => subject.LocateExecutions(Request(null), caller.Token)));
+                }
+                finally { reads.BeforeCatalogAnswer = null; }
 
-        // [Constraint] the request reaches the catalog unchanged; each listed item, in listing order, carries the
-        //   readiness of its own binding's answers, read under the request's cut and token; the page's status,
-        //   completeness and continuation come back as the catalog gave them.
+                AssertEmpty(LocateStatus.Unavailable, denied);
+                Assert.Equal(LocateStatus.Page, independent.Status);
+                Assert.Same(B, Assert.Single(independent.Items).Item.Binding);
+                Assert.Equal(ReadinessKind.Published, independent.Items[0].Readiness.Kind);
+                LocateAnswer healthy = subject.LocateExecutions(Request(null), caller.Token);
+                Assert.Equal(LocateStatus.Page, healthy.Status);
+                Assert.True(healthy.TraversalComplete);
+                Assert.Same(A, Assert.Single(healthy.Items).Item.Binding);
+                Assert.Equal(ReadinessKind.Published, healthy.Items[0].Readiness.Kind);
+                Assert.Equal(3, reads.Calls.Length);
+                Assert.Equal(2, peerReads.Calls.Length);
+                foreach (OwnerCall call in reads.Calls)
+                {
+                    Assert.Equal(Cut.EntryTimestamp, call.Cut.EntryTimestamp);
+                    Assert.Equal(Cut.Bound, call.Cut.Bound);
+                    Assert.Equal(caller.Token, call.Token);
+                }
+            }
+        }
+
+
         [Fact]
         public void LocateExecutions_AttachesEachListedExecutionsOwnReadiness_AndReturnsThePageUnchanged()
         {
@@ -93,12 +157,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
                     Assert.Equal(caller.Token, call.Token);
                     if (call.Binding != null) Assert.Contains(call.Binding, new[] { A, B, C });
                 }
-                Assert.Equal(10, reads.Calls.Length);
+                Assert.Equal(4, reads.Calls.Length);
             }
         }
 
-        // [Constraint] a Partial page is disclosed as Partial with the readiness of what it did list; it never
-        //   completes a traversal.
         [Fact]
         public void LocateExecutions_DisclosesPartial_WithTheListedExecutionsReadiness()
         {
@@ -113,8 +175,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Same(published.Derived, answer.Items[0].Readiness);
         }
 
-        // [Constraint] an empty page claims absence (TraversalComplete) only when the catalog's complete clean
-        //   traversal does; an empty filtered page in mid-traversal does not, and keeps its continuation.
+        //◇ Twin: an empty filtered page in mid-traversal claims no absence and keeps its continuation.
         [Fact]
         public void LocateExecutions_ClaimsACompleteTraversal_OnlyWhenTheCatalogDoes()
         {
@@ -134,7 +195,6 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Same(next, notYet.Continuation);
         }
 
-        // [Constraint] each failed listing keeps its own status, lists nothing and reads no record.
         [Fact]
         public void LocateExecutions_KeepsTheCatalogsFailure_WithNothingListedOrRead()
         {
@@ -149,8 +209,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             }
         }
 
-        // [Constraint] owner reads that answer Expired (the cut lapsed during the page) leave that item's readiness the
-        //   rules' Unavailable(ReadFailed), while an item read before it keeps its observed readiness.
+        //◇ Twin: an item read before the lapse keeps its observed readiness.
         [Fact]
         public void LocateExecutions_AttachesTheUnreadableReadiness_ForAnItemWhoseReadsExpired()
         {
@@ -185,8 +244,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             AssertEmpty(LocateStatus.Unavailable, Locate(reads, Request(null), CancellationToken.None));
         }
 
-        // [Constraint] a listed item without a binding reads nothing and an owner answering nothing derives nothing:
-        //   both are Unavailable(ReadFailed), while the other items keep their own readiness.
+        //◇ Twin: the other items keep their own readiness.
         [Fact]
         public void LocateExecutions_AttachesUnavailable_ForAnItemWithoutABinding_OrAnOwnerAnsweringNothing()
         {
@@ -204,7 +262,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Equal(ReadinessKind.Unavailable, answer.Items[1].Readiness.Kind);
             Assert.Equal(ReadinessUnavailable.ReadFailed, answer.Items[1].Readiness.Unavailable);
             Assert.Same(published.Derived, answer.Items[2].Readiness);
-            Assert.Equal(7, reads.Calls.Length);
+            Assert.Equal(3, reads.Calls.Length);
         }
 
         [Fact]
@@ -212,8 +270,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         {
             var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A));
             reads.Answer(A, RecordAnswers.Running(A));
-            ILocateExecutions first = UnitFactory.Create(reads, reads, reads, reads, reads.Rules);
-            ILocateExecutions second = UnitFactory.Create(reads, reads, reads, reads, reads.Rules);
+            ILocateExecutions first = UnitFactory.Create(reads, reads, Limits);
+            ILocateExecutions second = UnitFactory.Create(reads, reads, Limits);
 
             Assert.NotSame(first, second);
             Assert.Equal(ReadinessKind.Running, first.LocateExecutions(Request(null), CancellationToken.None).Items[0].Readiness.Kind);

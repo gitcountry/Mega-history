@@ -1,4 +1,4 @@
-// ◆ Codec, digests and bounds of the history log, its chunks and its published head; decides no outcome.
+//◆ Codec, digests and bounds of the history log, its chunks and its published head; decides no outcome.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -10,51 +10,75 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] lifecycle closure scope, exact neutral session target and original source/receipt/closure times
-    //   survive encode/decode unchanged with the fact. No scope or temporal order is inferred during decoding.
-    // [Constraint] lossless: every field is kept exactly, null distinct from empty text and a missing (default) array
-    //   distinct from an empty one; text is raw UTF-16 code units, so unpaired surrogates survive. The layout is
-    //   private to this unit.
-    // [Constraint] one logical revision is its body (binding, revision, high water and the delta's parts) split into
-    //   1..k chunk frames of at most ChunkPayloadMax payload bytes. Each chunk carries its revision, index and count,
-    //   the SHA-256 of the previous chunk frame (zeros before the first) and of its own payload, so the committed
-    //   region is one chain. The head names the last committed revision, the committed region's end and its last
-    //   chunk digest, with its binding and its own digest.
+    //◆ lifecycle closure scope, exact neutral session target and original source/receipt/closure times
+    //◆  survive encode/decode unchanged with the fact. No scope or temporal order is inferred during decoding.
+    //◆ lossless: every field is kept exactly, null distinct from empty text and a missing (default) array
+    //◆  distinct from an empty one; text is raw UTF-16 code units, so unpaired surrogates survive. The layout is
+    //◆  private to this unit.
+    //◆ one logical revision is its body (binding, revision, high water and the delta's parts) split into
+    //◆  1..k chunk frames of at most ChunkPayloadMax payload bytes. Each chunk carries its revision, index and count,
+    //◆  the SHA-256 of the previous chunk frame (zeros before the first) and of its own payload, so the committed
+    //◆  region is one chain. The head names the last committed revision, the committed region's end and its last
+    //◆  chunk digest, with its binding and its own digest.
     internal static class HistoryFormat
     {
-        // [Constraint] the format version this unit writes: chunk frames and heads carry it. Version 2 adds
-        //   LifecycleFact.Session to the lifecycle-fact frame, after the closure target; version 3 adds
-        //   CommandFact.Observations (an Uncertain command's retained observations) to the command frame, after the
-        //   uncertainty, and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
-        //   follow only when present), every other field keeping its order, and lets each command's stage govern its
-        //   payload (Canonical). Versions 1 and 2 are still read: a fact read from a version 1 frame has Session null,
-        //   a command read from a version 1 or 2 frame has Observations null (absent, never inferred from any other
-        //   field), and their scalar Elapsed reads as the value stored.
-        //   Frames and heads already written are never rewritten, and their bytes and chain digests stay as written;
-        //   one log may hold earlier-version revisions followed by later ones.
-        // [Constraint] Version 4 appends requested ReadSelection to command meaning. Earlier meanings read with
-        //   unestablished selection (null), never reconstructed from authored fields or filled as None.
+        //◆ the format version this unit writes: chunk frames and heads carry it. Version 2 adds
+        //◆  LifecycleFact.Session to the lifecycle-fact frame, after the closure target; version 3 adds
+        //◆  CommandFact.Observations (an Uncertain command's retained observations) to the command frame, after the
+        //◆  uncertainty, and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
+        //◆  follow only when present), every other field keeping its order, and lets each command's stage govern its
+        //◆  payload (Canonical). Versions 1 and 2 are still read: a fact read from a version 1 frame has Session null,
+        //◆  a command read from a version 1 or 2 frame has Observations null (absent, never inferred from any other
+        //◆  field), and their scalar Elapsed reads as the value stored.
+        //◆  Frames and heads already written are never rewritten, and their bytes and chain digests stay as written;
+        //◆  one log may hold earlier-version revisions followed by later ones.
+        //◆ Version 4 appends requested ReadSelection to command meaning. Earlier meanings read with
+        //◆  unestablished selection (null), never reconstructed from authored fields or filled as None.
         internal const int Version = 4;
         internal const int FirstVersion = 1;
-        // [Constraint] a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
+        //◇ a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
         internal const int ChunkPayloadMax = 256 * 1024;
         internal const int ChunkHeaderBytes = 8 + 4 + 8 + 4 + 4 + 4 + DigestBytes + DigestBytes;
         internal const int MaxHeadBytes = 4096;
-        // [Constraint] provisional composition value for one revision's admitted body until the producer bounds (P1,
-        //   P3) fix the shipping value; not a product limit and not a whole-history cap.
+        //◆ provisional composition value for one revision's admitted body until the producer bounds fix the shipping
+        //◆  value; not a product limit and not a whole-history cap.
         internal const long ProvisionalCommitBytes = 4 * 1024 * 1024;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
         private const long ChunkMagic = 0x4B4E484354534948;
         private const long HeadMagic = 0x4441454854534948;
         private const int DigestBytes = 32;
 
-        // [Constraint] the exact encoded body size, computed before anything is allocated.
+        //◆ the exact encoded body size, computed before anything is allocated.
         internal static long MeasureRevision(ExecutionBinding binding, HistoryDelta delta)
         {
             return MBinding(binding) + 8 + 8 + MActivation(delta.Activation) + MCommand(delta.Command) + MEvent(delta.Appended) + MTerminal(delta.Terminal) + MClosure(delta.Closure);
         }
 
-        // [Constraint] the chunk frames of one revision, chained to prevDigest; the caller admitted its size first.
+        internal static long MeasureCommand(CommandFact command) { return MCommand(command); }
+        internal static long MeasureLifecycle(LifecycleFact fact) { return MEvent(fact); }
+
+        //◆ optional writer-cache admission over already typed, size-admitted input. This is not the decoder's
+        //◆  preallocation ledger or a process-peak promise.
+        //◇ A reference-array entry consumes at least one encoded byte; text is UTF16; every fixed object is below the
+        //◇  per-arm 512-byte allowance. Sixteen bytes per encoded byte overcharges the nested reference/object layouts
+        //◇  on the supported CLR.
+        internal static HistoryRetainedParts CacheRetainedParts(ExecutionBinding binding, HistoryDelta delta)
+        {
+            return new HistoryRetainedParts(RetainedBindingBytes(binding), delta.Activation == null ? 0 : 16 * MActivation(delta.Activation) + 512,
+                delta.Command == null ? 0 : 16 * MCommand(delta.Command) + 512, delta.Appended == null ? 0 : 16 * MEvent(delta.Appended) + 512,
+                delta.Terminal == null ? 0 : 16 * MTerminal(delta.Terminal) + 512, delta.Closure == null ? 0 : 16 * MClosure(delta.Closure) + 512);
+        }
+
+        internal static long RetainedBindingBytes(ExecutionBinding binding)
+        {
+            if (binding == null) return 0;
+            return 128 + RetainedTextBytes(binding.ExecutionId) + RetainedTextBytes(binding.ActivationId)
+                + (binding.Root == null ? 0 : 64 + RetainedTextBytes(binding.Root.Identity));
+        }
+
+        private static long RetainedTextBytes(string text) { return text == null ? 0 : 32 + 2L * text.Length; }
+
+        //◆ the chunk frames of one revision, chained to prevDigest; the caller admitted its size first.
         internal static byte[] EncodeRevision(ExecutionBinding binding, long revision, HistoryDelta delta, string prevDigest)
         {
             byte[] body;
@@ -88,6 +112,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 writer.Flush();
                 return output.ToArray();
             }
+        }
+
+        //◆ one fully assembled bounded revision uses the same decoder as Fold/Select. Capacity is not
+        //◆  damage. The input buffer has already been admitted by the incremental traversal before allocation.
+        internal static HistoryDecodedRevision DecodeBoundedRevision(byte[] content, long priorRevision, string previous,
+            ExecutionBinding binding, bool hasRecord, bool hasTerminal, bool hasClosure, long maxEncodedBytes, long maxDecodedBytes)
+        {
+            if (content == null) return RevisionBroken(HistoryFrameStatus.Corrupt);
+            if (content.Length > maxEncodedBytes || maxDecodedBytes <= 0) return RevisionBroken(HistoryFrameStatus.Oversize);
+            HistoryDecodedRevision decoded = ReadRevision(content, 0, priorRevision, previous, binding, hasRecord, hasTerminal, hasClosure, maxDecodedBytes);
+            return decoded.Status == HistoryFrameStatus.Valid && decoded.NextOffset != content.Length ? RevisionBroken(HistoryFrameStatus.Corrupt) : decoded;
         }
 
         private static byte[] Chunk(byte[] body, int offset, int length, long revision, int index, int count, string previous)
@@ -129,8 +164,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        // [Constraint] valid only when the bytes are exactly the whole chunk sequence of one revision chained to
-        //   prevDigest, with consistent index, count and payload digests.
+        //◆ valid only when the bytes are exactly the whole chunk sequence of one revision chained to
+        //◆  prevDigest, with consistent index, count and payload digests.
         internal static ChunkScan InspectChunks(byte[] chunks, long revision, string prevDigest)
         {
             if (chunks == null) return new ChunkScan(false, null);
@@ -154,10 +189,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return expectedIndex > 0 && expectedIndex == count ? new ChunkScan(true, previous) : new ChunkScan(false, null);
         }
 
-        // [Constraint] folds the whole revisions in content (whole chunk frames, as the store returns them) onto prior,
-        //   which ends at priorRevision with priorDigest. Corrupt for any broken frame, chain, index, count or revision
-        //   step, a partial trailing revision, an activation anywhere but revision 1, a revision 1 without one, or a
-        //   terminal or closure in a revision when one is already committed: such bytes are damage, never ignored.
+        //◆ folds the whole revisions in content (whole chunk frames, as the store returns them) onto prior,
+        //◆  which ends at priorRevision with priorDigest. Corrupt for any broken frame, chain, index, count or revision
+        //◆  step, a partial trailing revision, an activation anywhere but revision 1, a revision 1 without one, or a
+        //◆  terminal or closure in a revision when one is already committed: such bytes are damage, never ignored.
         internal static HistoryFold Fold(HistoryRecord prior, long priorRevision, string priorDigest, byte[] content, ExecutionBinding binding)
         {
             HistoryRecord record = prior;
@@ -166,70 +201,152 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             int offset = 0;
             while (content != null && offset < content.Length)
             {
-                long next = revision + 1;
-                int start = offset;
-                int count = -1;
-                int index = 0;
-                int version = 0;
-                long bodyLength = 0;
-                string chain = previous;
-                while (count < 0 || index < count)
-                {
-                    byte[] frame = Frame(content, offset);
-                    if (frame == null) return Broken(HistoryFrameStatus.Corrupt);
-                    ChunkHeader header = ReadChunkHeader(frame);
-                    if (!header.Valid || header.Revision != next || header.Index != index || (count >= 0 && header.Count != count) || (version != 0 && header.Version != version) || !Chained(frame, chain)) return Broken(HistoryFrameStatus.Corrupt);
-                    count = header.Count;
-                    version = header.Version;
-                    bodyLength += header.PayloadLength;
-                    chain = Digest(frame);
-                    offset += frame.Length;
-                    index++;
-                }
-                byte[] body = new byte[bodyLength];
-                int filled = 0;
-                for (int at = start; at < offset;)
-                {
-                    ChunkHeader header = ReadChunkHeader(Slice(content, at, ChunkHeaderBytes));
-                    for (int i = 0; i < header.PayloadLength; i++) body[filled + i] = content[at + ChunkHeaderBytes + i];
-                    filled += header.PayloadLength;
-                    at += ChunkHeaderBytes + header.PayloadLength;
-                }
-                HistoryFold applied = ApplyBody(record, next, body, binding, version);
-                if (applied.Status != HistoryFrameStatus.Valid) return applied;
-                record = applied.Record;
-                revision = next;
-                previous = chain;
+                HistoryDecodedRevision decoded = ReadRevision(content, offset, revision, previous, binding,
+                    record != null, record != null && record.Terminal != null, record != null && record.RecordingClosure != null);
+                if (decoded.Status != HistoryFrameStatus.Valid) return Broken(decoded.Status);
+                record = HistoryRevision.Apply(record, decoded.Binding, decoded.Revision, decoded.Delta);
+                revision = decoded.Revision;
+                previous = decoded.TailDigest;
+                offset = decoded.NextOffset;
             }
             return new HistoryFold(HistoryFrameStatus.Valid, record, revision, previous);
         }
 
-        private static HistoryFold ApplyBody(HistoryRecord record, long revision, byte[] body, ExecutionBinding binding, int version)
+        //◆ scans exactly the captured committed prefix, from genesis. A match never ends validation;
+        //◆  only after end-offset, revision and tail digest agree, and the required keys are readable, may a null
+        //◆  selected value establish absence. A codec-admitted keyless command leaves sequence lookup unestablished.
+        //◆  Header retains scalars, CommandSequence the latest replacement, FactIdentity the last exact append.
+        //◆  No record arrays or counts are built. It receives whole bytes and decodes each whole revision.
+        internal static HistorySelected Select(byte[] content, ExecutionBinding binding, HistoryHead head, HistorySelection selection)
+        {
+            if (selection == null || selection.Kind < HistorySelectionKind.Header || selection.Kind > HistorySelectionKind.FactIdentity)
+                throw new ArgumentException("history selection");
+            if (head == null || head.Revision < 0 || head.EndOffset != (content == null ? 0 : content.Length)) return SelectionBroken(HistoryFrameStatus.Corrupt);
+            ActivationSnapshot activation = null;
+            TerminalSnapshot terminal = null;
+            CommandRecordingClosure closure = null;
+            CommandFact command = null;
+            LifecycleFact fact = null;
+            ExecutionBinding stored = null;
+            long highWater = 0;
+            bool selectionEstablished = true;
+            long revision = 0;
+            string previous = GenesisDigest;
+            int offset = 0;
+            while (content != null && offset < content.Length)
+            {
+                HistoryDecodedRevision decoded = ReadRevision(content, offset, revision, previous, binding,
+                    revision != 0, terminal != null, closure != null);
+                if (decoded.Status != HistoryFrameStatus.Valid) return SelectionBroken(decoded.Status);
+                HistoryDelta delta = decoded.Delta;
+                if (revision == 0) activation = delta.Activation;
+                stored = decoded.Binding;
+                highWater = Math.Max(highWater, delta.HighWater);
+                if (delta.Terminal != null) terminal = delta.Terminal;
+                if (delta.Closure != null) closure = delta.Closure;
+                if (selection.Kind == HistorySelectionKind.CommandSequence && delta.Command != null)
+                {
+                    if (delta.Command.Admission == null || delta.Command.Admission.Reference == null) selectionEstablished = false;
+                    else if (delta.Command.Admission.Reference.Sequence == selection.Sequence) command = delta.Command;
+                }
+                if (selection.Kind == HistorySelectionKind.FactIdentity && delta.Appended != null && string.Equals(delta.Appended.Identity, selection.Identity)) fact = delta.Appended;
+                revision = decoded.Revision;
+                previous = decoded.TailDigest;
+                offset = decoded.NextOffset;
+            }
+            if (revision != head.Revision || !string.Equals(previous, head.TailDigest)) return SelectionBroken(HistoryFrameStatus.Corrupt);
+            return new HistorySelected(HistoryFrameStatus.Valid, head, stored, activation, highWater, terminal, closure,
+                selectionEstablished ? command : null, fact, selectionEstablished);
+        }
+
+        //◆ the sole chunk/revision/body decoder shared by Fold and Select. The three seen flags retain
+        //◆  the original fold's cross-revision checks without requiring any command or lifecycle arrays.
+        private static HistoryDecodedRevision ReadRevision(byte[] content, int offset, long revision, string previous,
+            ExecutionBinding binding, bool hasRecord, bool hasTerminal, bool hasClosure, long maxDecodedBytes = long.MaxValue)
+        {
+            long next = revision + 1;
+            int start = offset;
+            int count = -1;
+            int index = 0;
+            int version = 0;
+            long bodyLength = 0;
+            string chain = previous;
+            while (count < 0 || index < count)
+            {
+                byte[] frame = Frame(content, offset);
+                if (frame == null) return RevisionBroken(HistoryFrameStatus.Corrupt);
+                ChunkHeader header = ReadChunkHeader(frame);
+                if (!header.Valid || header.Revision != next || header.Index != index || (count >= 0 && header.Count != count) || (version != 0 && header.Version != version) || !Chained(frame, chain)) return RevisionBroken(HistoryFrameStatus.Corrupt);
+                count = header.Count;
+                version = header.Version;
+                bodyLength += header.PayloadLength;
+                chain = Digest(frame);
+                offset += frame.Length;
+                index++;
+            }
+            byte[] body = new byte[bodyLength];
+            int filled = 0;
+            for (int at = start; at < offset;)
+            {
+                ChunkHeader header = ReadChunkHeader(Slice(content, at, ChunkHeaderBytes));
+                for (int i = 0; i < header.PayloadLength; i++) body[filled + i] = content[at + ChunkHeaderBytes + i];
+                filled += header.PayloadLength;
+                at += ChunkHeaderBytes + header.PayloadLength;
+            }
+            return DecodeBody(next, chain, body, binding, version, hasRecord, hasTerminal, hasClosure, offset, maxDecodedBytes);
+        }
+
+        private static HistoryDecodedRevision DecodeBody(long revision, string tailDigest, byte[] body, ExecutionBinding binding,
+            int version, bool hasRecord, bool hasTerminal, bool hasClosure, int nextOffset, long maxDecodedBytes)
         {
             try
             {
+                var budget = new HistoryDecodeBudget(maxDecodedBytes, 0, 0, false).Charge(2048);
+                if (budget.Exceeded) return RevisionBroken(HistoryFrameStatus.Oversize);
                 using (var stream = new MemoryStream(body, false))
                 using (var reader = new BinaryReader(stream, new UTF8Encoding(false, true), true))
                 {
-                    ExecutionBinding stored = ReadBinding(stream, reader);
-                    if (!SameBinding(stored, binding)) return Broken(HistoryFrameStatus.Foreign);
-                    if (reader.ReadInt64() != revision) return Broken(HistoryFrameStatus.Corrupt);
+                    long beforeBinding = budget.Retained;
+                    HistoryField<ExecutionBinding> stored = ReadBinding(stream, reader, budget); budget = stored.Budget;
+                    long bindingBytes = budget.Retained - beforeBinding;
+                    if (budget.Exceeded) return RevisionBroken(HistoryFrameStatus.Oversize);
+                    if (!SameBinding(stored.Value, binding)) return RevisionBroken(HistoryFrameStatus.Foreign);
+                    if (reader.ReadInt64() != revision) return RevisionBroken(HistoryFrameStatus.Corrupt);
                     long highWater = reader.ReadInt64();
-                    ActivationSnapshot activation = ReadActivation(stream, reader);
-                    CommandFact command = ReadCommand(stream, reader, version);
-                    LifecycleFact appended = ReadEvent(stream, reader, version);
-                    TerminalSnapshot terminal = ReadTerminal(stream, reader);
-                    CommandRecordingClosure closure = ReadClosure(stream, reader);
-                    if (stream.Position != stream.Length) return Broken(HistoryFrameStatus.Corrupt);
-                    if ((record == null) != (activation != null)) return Broken(HistoryFrameStatus.Corrupt);
-                    if (record != null && (record.Terminal != null && terminal != null || record.RecordingClosure != null && closure != null)) return Broken(HistoryFrameStatus.Corrupt);
-                    var delta = new HistoryDelta(activation, command, highWater, appended, terminal, closure);
-                    return new HistoryFold(HistoryFrameStatus.Valid, HistoryRevision.Apply(record, stored, revision, delta), revision, null);
+                    long beforeactivation = budget.Retained;
+                    HistoryField<ActivationSnapshot> activation = ReadActivation(stream, reader, budget); budget = activation.Budget;
+                    long activationBytes = budget.Retained - beforeactivation;
+                    if (budget.Exceeded) return RevisionBroken(HistoryFrameStatus.Oversize);
+                    long beforecommand = budget.Retained;
+                    HistoryField<CommandFact> command = ReadCommand(stream, reader, version, budget); budget = command.Budget;
+                    long commandBytes = budget.Retained - beforecommand;
+                    if (budget.Exceeded) return RevisionBroken(HistoryFrameStatus.Oversize);
+                    long beforeappended = budget.Retained;
+                    HistoryField<LifecycleFact> appended = ReadEvent(stream, reader, version, budget); budget = appended.Budget;
+                    long appendedBytes = budget.Retained - beforeappended;
+                    if (budget.Exceeded) return RevisionBroken(HistoryFrameStatus.Oversize);
+                    long beforeterminal = budget.Retained;
+                    HistoryField<TerminalSnapshot> terminal = ReadTerminal(stream, reader, budget); budget = terminal.Budget;
+                    long terminalBytes = budget.Retained - beforeterminal;
+                    if (budget.Exceeded) return RevisionBroken(HistoryFrameStatus.Oversize);
+                    long beforeclosure = budget.Retained;
+                    HistoryField<CommandRecordingClosure> closure = ReadClosure(stream, reader, budget); budget = closure.Budget;
+                    long closureBytes = budget.Retained - beforeclosure;
+                    if (budget.Exceeded) return RevisionBroken(HistoryFrameStatus.Oversize);
+                    if (stream.Position != stream.Length) return RevisionBroken(HistoryFrameStatus.Corrupt);
+                    if ((!hasRecord) != (activation.Value != null)) return RevisionBroken(HistoryFrameStatus.Corrupt);
+                    if (hasRecord && (hasTerminal && terminal.Value != null || hasClosure && closure.Value != null)) return RevisionBroken(HistoryFrameStatus.Corrupt);
+                    var delta = new HistoryDelta(activation.Value, command.Value, highWater, appended.Value, terminal.Value, closure.Value);
+                    return new HistoryDecodedRevision(HistoryFrameStatus.Valid, stored.Value, revision, tailDigest, delta, nextOffset, budget.Allocated, budget.Retained,
+                        new HistoryRetainedParts(bindingBytes, activationBytes, commandBytes, appendedBytes, terminalBytes, closureBytes));
                 }
             }
-            catch (EndOfStreamException) { return Broken(HistoryFrameStatus.Corrupt); }
-            catch (ArgumentException) { return Broken(HistoryFrameStatus.Corrupt); }
+            catch (EndOfStreamException) { return RevisionBroken(HistoryFrameStatus.Corrupt); }
+            catch (ArgumentException) { return RevisionBroken(HistoryFrameStatus.Corrupt); }
         }
+
+        private static HistoryDecodedRevision RevisionBroken(HistoryFrameStatus status) { return new HistoryDecodedRevision(status, null, 0, null, null, 0); }
+        private static HistorySelected SelectionBroken(HistoryFrameStatus status) { return new HistorySelected(status, null, null, null, 0, null, null, null, null, false); }
 
         internal static byte[] EncodeHead(ExecutionBinding binding, HistoryHead head)
         {
@@ -258,7 +375,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        // [Constraint] the head establishes the binding and the format version before any log byte is trusted.
+        //◆ the head establishes the binding and the format version before any log byte is trusted.
         internal static HeadDecoding DecodeHead(byte[] bytes, ExecutionBinding binding)
         {
             if (bytes == null || bytes.Length < 8 + 4 + DigestBytes || bytes.Length > MaxHeadBytes) return new HeadDecoding(HistoryFrameStatus.Corrupt, null);
@@ -273,7 +390,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     if (reader.ReadInt64() != HeadMagic) return new HeadDecoding(HistoryFrameStatus.Corrupt, null);
                     int headVersion = reader.ReadInt32();
                     if (headVersion < FirstVersion || headVersion > Version) return new HeadDecoding(HistoryFrameStatus.Incompatible, null);
-                    ExecutionBinding stored = ReadBinding(stream, reader);
+                    var budget = new HistoryDecodeBudget(long.MaxValue, 0, 0, false).Charge(2048);
+                    HistoryField<ExecutionBinding> storedField = ReadBinding(stream, reader, budget);
+                    ExecutionBinding stored = storedField.Value;
                     long revision = reader.ReadInt64();
                     long end = reader.ReadInt64();
                     char[] tail = new char[DigestBytes * 2];
@@ -298,7 +417,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return first.Revision == second.Revision && first.EndOffset == second.EndOffset && string.Equals(first.TailDigest, second.TailDigest);
         }
 
-        // [Constraint] SHA-256 of the exact bytes, lowercase hex.
+        //◆ SHA-256 of the exact bytes, lowercase hex.
         internal static string Digest(byte[] bytes)
         {
             byte[] hash;
@@ -328,7 +447,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             throw new ArgumentException("digest");
         }
 
-        // [Constraint] the whole chunk frame starting at offset, or null when it does not fit in the bytes.
+        //◆ the whole chunk frame starting at offset, or null when it does not fit in the bytes.
         private static byte[] Frame(byte[] bytes, int offset)
         {
             if (bytes.Length - offset < ChunkHeaderBytes) return null;
@@ -344,7 +463,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return slice;
         }
 
-        // [Constraint] the frame's recorded predecessor equals previous and its payload digest matches its payload.
+        //◆ the frame's recorded predecessor equals previous and its payload digest matches its payload.
         private static bool Chained(byte[] frame, string previous)
         {
             byte[] expected = Bytes(previous);
@@ -357,16 +476,16 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         private static HistoryFold Broken(HistoryFrameStatus status) { return new HistoryFold(status, null, 0, null); }
 
-        // [Constraint] only the ExecutionId ignores ASCII case (its declared identity); Root, ActivationId and
-        //   the stored bytes stay exact.
+        //◆ only the ExecutionId ignores ASCII case (its declared identity); Root, ActivationId and
+        //◆  the stored bytes stay exact.
         private static bool SameBinding(ExecutionBinding stored, ExecutionBinding expected)
         {
             if (stored == null || expected == null || stored.Root == null || expected.Root == null) return false;
             return string.Equals(stored.Root.Identity, expected.Root.Identity) && string.Equals(stored.ExecutionId, expected.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(stored.ActivationId, expected.ActivationId);
         }
 
-        // [Constraint] the ASCII-lower spelling of an ExecutionId: the name of its history directory, and the
-        //   ExecutionId part of every in-memory key of one execution. Non-ASCII text is left as it is.
+        //◆ the ASCII-lower spelling of an ExecutionId: the name of its history directory, and the
+        //◆  ExecutionId part of every in-memory key of one execution. Non-ASCII text is left as it is.
         internal static string Folded(string executionId)
         {
             if (executionId == null) return null;
@@ -379,14 +498,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new string(folded);
         }
 
-        // [Constraint] the in-memory key of one binding: its root, folded ExecutionId and activation id, each exact
-        //   apart from the ExecutionId folding.
+        //◆ the in-memory key of one binding: its root, folded ExecutionId and activation id, each exact
+        //◆  apart from the ExecutionId folding.
         internal static string Key(ExecutionBinding binding)
         {
             return (binding.Root == null ? "" : binding.Root.Identity) + "\u0000" + Folded(binding.ExecutionId) + "\u0000" + binding.ActivationId;
         }
 
-        // [Constraint] each measure mirrors its writer field by field, so the measured size is the exact encoded size.
+        //◆ each measure mirrors its writer field by field, so the measured size is the exact encoded size.
         private static long MText(string value) { return value == null ? 1 : 1 + 4 + 2L * value.Length; }
         private static long MTime(ObservationTime t) { return t == null ? 1 : 1 + MText(t.ClockDomain) + 1 + 8 + 8 + 4 + 16 + 16 + 4 + 8; }
         private static long MSession(ObservedSession s) { return s == null ? 1 : 1 + MText(s.SessionId) + 4; }
@@ -520,23 +639,27 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             for (int i = 0; i < value.Length; i++) w.Write((ushort)value[i]);
         }
 
-        private static string ReadText(MemoryStream s, BinaryReader r)
+        private static HistoryField<string> ReadText(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<string>.Stop(budget);
             int length = r.ReadInt32();
             if (length < 0 || (long)length * 2 > s.Length - s.Position) throw new ArgumentException("text length");
+            budget = budget.Charge(64L + 4L * length, 32L + 2L * length);
+            if (budget.Exceeded) return HistoryField<string>.Stop(budget);
             char[] text = new char[length];
             for (int i = 0; i < length; i++) text[i] = (char)r.ReadUInt16();
-            return new string(text);
+            return new HistoryField<string>(new string(text), budget);
         }
 
         private static void WriteFlag(BinaryWriter w, bool value) { w.Write(value ? (byte)1 : (byte)0); }
 
-        private static bool ReadFlag(BinaryReader r)
+        private static HistoryField<bool> ReadFlag(BinaryReader r, HistoryDecodeBudget budget)
         {
             byte value = r.ReadByte();
             if (value > 1) throw new ArgumentException("flag");
-            return value == 1;
+            //◇ flags allocate nothing. Each owning reader reserves its actual typed object separately.
+            return new HistoryField<bool>(value == 1, budget);
         }
 
         private static void WriteSpan(BinaryWriter w, TimeSpan value) { w.Write(value.Ticks); }
@@ -551,11 +674,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new DateTimeOffset(ticks, new TimeSpan(offset));
         }
 
-        private static int ReadCount(MemoryStream s, BinaryReader r)
+        private static HistoryField<int> ReadCount(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
             int count = r.ReadInt32();
             if (count < 0 || count > s.Length - s.Position) throw new ArgumentException("count");
-            return count;
+            budget = budget.Charge(64L + 16L * count, 32L + 8L * count);
+            return new HistoryField<int>(count, budget);
         }
 
         private static void WriteTexts(BinaryWriter w, ImmutableArray<string> values)
@@ -566,12 +690,20 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             foreach (string value in values) WriteText(w, value);
         }
 
-        private static ImmutableArray<string> ReadTexts(MemoryStream s, BinaryReader r)
+        private static HistoryField<ImmutableArray<string>> ReadTexts(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return default(ImmutableArray<string>);
-            string[] items = new string[ReadCount(s, r)];
-            for (int i = 0; i < items.Length; i++) items[i] = ReadText(s, r);
-            return ImmutableArray.Create(items);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<ImmutableArray<string>>.Stop(budget);
+            HistoryField<int> count = ReadCount(s, r, budget); budget = count.Budget;
+            if (budget.Exceeded) return HistoryField<ImmutableArray<string>>.Stop(budget);
+            string[] items = new string[count.Value];
+            for (int i = 0; i < items.Length; i++)
+            {
+                HistoryField<string> item = ReadText(s, r, budget); budget = item.Budget;
+                if (budget.Exceeded) return HistoryField<ImmutableArray<string>>.Stop(budget);
+                items[i] = item.Value;
+            }
+            return new HistoryField<ImmutableArray<string>>(ImmutableArray.Create(items), budget);
         }
 
         private static void WriteBinding(BinaryWriter w, ExecutionBinding value)
@@ -584,13 +716,28 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             WriteText(w, value.ActivationId);
         }
 
-        private static ExecutionBinding ReadBinding(MemoryStream s, BinaryReader r)
+        private static HistoryField<ExecutionBinding> ReadBinding(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            StorageRoot root = ReadFlag(r) ? new StorageRoot(ReadText(s, r)) : null;
-            string executionId = ReadText(s, r);
-            string activationId = ReadText(s, r);
-            return new ExecutionBinding(root, executionId, activationId);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<ExecutionBinding>.Stop(budget);
+            budget = budget.Charge(48);
+            if (budget.Exceeded) return HistoryField<ExecutionBinding>.Stop(budget);
+            HistoryField<bool> rootPresent = ReadFlag(r, budget); budget = rootPresent.Budget;
+            if (budget.Exceeded) return HistoryField<ExecutionBinding>.Stop(budget);
+            StorageRoot root = null;
+            if (rootPresent.Value)
+            {
+                budget = budget.Charge(32);
+                if (budget.Exceeded) return HistoryField<ExecutionBinding>.Stop(budget);
+                HistoryField<string> identity = ReadText(s, r, budget); budget = identity.Budget;
+                if (budget.Exceeded) return HistoryField<ExecutionBinding>.Stop(budget);
+                root = new StorageRoot(identity.Value);
+            }
+            HistoryField<string> execution = ReadText(s, r, budget); budget = execution.Budget;
+            if (budget.Exceeded) return HistoryField<ExecutionBinding>.Stop(budget);
+            HistoryField<string> activation = ReadText(s, r, budget); budget = activation.Budget;
+            if (budget.Exceeded) return HistoryField<ExecutionBinding>.Stop(budget);
+            return new HistoryField<ExecutionBinding>(new ExecutionBinding(root, execution.Value, activation.Value), budget);
         }
 
         private static void WriteTime(BinaryWriter w, ObservationTime value)
@@ -608,19 +755,21 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             WriteSpan(w, value.Precision);
         }
 
-        private static ObservationTime ReadTime(MemoryStream s, BinaryReader r)
+        private static HistoryField<ObservationTime> ReadTime(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            string domain = ReadText(s, r);
-            bool sourceKnown = ReadFlag(r);
-            long sourceTick = r.ReadInt64();
-            long receiptTick = r.ReadInt64();
-            Disposition utc = (Disposition)r.ReadInt32();
-            DateTimeOffset before = ReadMoment(r);
-            DateTimeOffset after = ReadMoment(r);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<ObservationTime>.Stop(budget);
+            budget = budget.Charge(128);
+            if (budget.Exceeded) return HistoryField<ObservationTime>.Stop(budget);
+            HistoryField<string> domain = ReadText(s, r, budget); budget = domain.Budget;
+            if (budget.Exceeded) return HistoryField<ObservationTime>.Stop(budget);
+            HistoryField<bool> known = ReadFlag(r, budget); budget = known.Budget;
+            if (budget.Exceeded) return HistoryField<ObservationTime>.Stop(budget);
+            long source = r.ReadInt64(), receipt = r.ReadInt64();
+            Disposition disposition = (Disposition)r.ReadInt32();
+            DateTimeOffset before = ReadMoment(r), after = ReadMoment(r);
             TimeShape shape = (TimeShape)r.ReadInt32();
-            TimeSpan precision = ReadSpan(r);
-            return new ObservationTime(domain, sourceKnown, sourceTick, receiptTick, utc, before, after, shape, precision);
+            return new HistoryField<ObservationTime>(new ObservationTime(domain.Value, known.Value, source, receipt, disposition, before, after, shape, ReadSpan(r)), budget);
         }
 
         private static void WriteActivation(BinaryWriter w, ActivationSnapshot value)
@@ -652,34 +801,54 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write(value.LiveEpoch);
         }
 
-        private static ActivationSnapshot ReadActivation(MemoryStream s, BinaryReader r)
+        private static HistoryField<ActivationSnapshot> ReadActivation(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            ExecutionBinding binding = ReadBinding(s, r);
-            string invocationId = ReadText(s, r);
-            ExternalReferences references = ReadReferences(s, r);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<ActivationSnapshot>.Stop(budget);
+            budget = budget.Charge(96);
+            if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
+            HistoryField<ExecutionBinding> binding = ReadBinding(s, r, budget); budget = binding.Budget;
+            if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
+            HistoryField<string> invocation = ReadText(s, r, budget); budget = invocation.Budget;
+            if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
+            HistoryField<ExternalReferences> references = ReadReferences(s, r, budget); budget = references.Budget;
+            if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
+            HistoryField<bool> settingsPresent = ReadFlag(r, budget); budget = settingsPresent.Budget;
+            if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
             LifecycleSettings settings = null;
-            if (ReadFlag(r))
+            if (settingsPresent.Value)
             {
+                budget = budget.Charge(48);
+                if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
                 TimeSpan duration = ReadSpan(r);
-                bool durationOverridden = ReadFlag(r);
+                HistoryField<bool> durationOverridden = ReadFlag(r, budget); budget = durationOverridden.Budget;
+                if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
                 int softMaximum = r.ReadInt32();
-                bool softOverridden = ReadFlag(r);
-                settings = new LifecycleSettings(duration, durationOverridden, softMaximum, softOverridden);
+                HistoryField<bool> softOverridden = ReadFlag(r, budget); budget = softOverridden.Budget;
+                if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
+                settings = new LifecycleSettings(duration, durationOverridden.Value, softMaximum, softOverridden.Value);
             }
-            FrozenPolicyResolution policy = ReadPolicy(s, r);
+            HistoryField<FrozenPolicyResolution> policy = ReadPolicy(s, r, budget); budget = policy.Budget;
+            if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
+            HistoryField<bool> deadlinePresent = ReadFlag(r, budget); budget = deadlinePresent.Budget;
+            if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
             DeadlineCoordinates deadline = null;
-            if (ReadFlag(r))
+            if (deadlinePresent.Value)
             {
+                budget = budget.Charge(48);
+                if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
                 long tick = r.ReadInt64();
-                string domain = ReadText(s, r);
-                deadline = new DeadlineCoordinates(tick, domain, ReadSpan(r));
+                HistoryField<string> domain = ReadText(s, r, budget); budget = domain.Budget;
+                if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
+                deadline = new DeadlineCoordinates(tick, domain.Value, ReadSpan(r));
             }
-            ObservationTime activated = ReadTime(s, r);
+            HistoryField<ObservationTime> activated = ReadTime(s, r, budget); budget = activated.Budget;
+            if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
             long revision = r.ReadInt64();
-            string meaningDigest = ReadText(s, r);
-            long liveEpoch = r.ReadInt64();
-            return new ActivationSnapshot(binding, invocationId, references, settings, policy, deadline, activated, revision, meaningDigest, liveEpoch);
+            HistoryField<string> meaning = ReadText(s, r, budget); budget = meaning.Budget;
+            if (budget.Exceeded) return HistoryField<ActivationSnapshot>.Stop(budget);
+            return new HistoryField<ActivationSnapshot>(new ActivationSnapshot(binding.Value, invocation.Value, references.Value, settings, policy.Value,
+                deadline, activated.Value, revision, meaning.Value, r.ReadInt64()), budget);
         }
 
         private static void WriteReferences(BinaryWriter w, ExternalReferences value)
@@ -691,12 +860,18 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             WriteText(w, value.Attempt);
         }
 
-        private static ExternalReferences ReadReferences(MemoryStream s, BinaryReader r)
+        private static HistoryField<ExternalReferences> ReadReferences(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            string run = ReadText(s, r);
-            string test = ReadText(s, r);
-            return new ExternalReferences(run, test, ReadText(s, r));
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<ExternalReferences>.Stop(budget);
+            budget = budget.Charge(48);
+            if (budget.Exceeded) return HistoryField<ExternalReferences>.Stop(budget);
+            HistoryField<string> run = ReadText(s, r, budget); budget = run.Budget;
+            if (budget.Exceeded) return HistoryField<ExternalReferences>.Stop(budget);
+            HistoryField<string> test = ReadText(s, r, budget); budget = test.Budget;
+            if (budget.Exceeded) return HistoryField<ExternalReferences>.Stop(budget);
+            HistoryField<string> attempt = ReadText(s, r, budget); budget = attempt.Budget;
+            return budget.Exceeded ? HistoryField<ExternalReferences>.Stop(budget) : new HistoryField<ExternalReferences>(new ExternalReferences(run.Value, test.Value, attempt.Value), budget);
         }
 
         private static void WritePolicy(BinaryWriter w, FrozenPolicyResolution value)
@@ -709,13 +884,18 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write((int)value.InvalidReason);
         }
 
-        private static FrozenPolicyResolution ReadPolicy(MemoryStream s, BinaryReader r)
+        private static HistoryField<FrozenPolicyResolution> ReadPolicy(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<FrozenPolicyResolution>.Stop(budget);
+            budget = budget.Charge(48);
+            if (budget.Exceeded) return HistoryField<FrozenPolicyResolution>.Stop(budget);
             FrozenPolicyKind kind = (FrozenPolicyKind)r.ReadInt32();
-            string digest = ReadText(s, r);
-            PolicyTerms terms = ReadTerms(s, r);
-            return new FrozenPolicyResolution(kind, digest, terms, (InvalidSettingsReason)r.ReadInt32());
+            HistoryField<string> digest = ReadText(s, r, budget); budget = digest.Budget;
+            if (budget.Exceeded) return HistoryField<FrozenPolicyResolution>.Stop(budget);
+            HistoryField<PolicyTerms> terms = ReadTerms(s, r, budget); budget = terms.Budget;
+            if (budget.Exceeded) return HistoryField<FrozenPolicyResolution>.Stop(budget);
+            return new HistoryField<FrozenPolicyResolution>(new FrozenPolicyResolution(kind, digest.Value, terms.Value, (InvalidSettingsReason)r.ReadInt32()), budget);
         }
 
         private static void WriteTerms(BinaryWriter w, PolicyTerms value)
@@ -780,71 +960,87 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        private static PolicyTerms ReadTerms(MemoryStream s, BinaryReader r)
+        private static HistoryField<PolicyTerms> ReadTerms(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            string schema = ReadText(s, r);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<PolicyTerms>.Stop(budget);
+            budget = budget.Charge(64);
+            if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+            HistoryField<string> schema = ReadText(s, r, budget); budget = schema.Budget;
+            if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
             ImmutableArray<EvidenceObligation> obligations = default(ImmutableArray<EvidenceObligation>);
-            if (ReadFlag(r))
+            HistoryField<bool> obligationsPresent = ReadFlag(r, budget); budget = obligationsPresent.Budget;
+            if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+            if (obligationsPresent.Value)
             {
-                EvidenceObligation[] items = new EvidenceObligation[ReadCount(s, r)];
+                HistoryField<int> count = ReadCount(s, r, budget); budget = count.Budget;
+                if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+                EvidenceObligation[] items = new EvidenceObligation[count.Value];
                 for (int i = 0; i < items.Length; i++)
                 {
-                    if (!ReadFlag(r)) continue;
+                    HistoryField<bool> itemPresent = ReadFlag(r, budget); budget = itemPresent.Budget;
+                    if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+                    if (!itemPresent.Value) continue;
+                    budget = budget.Charge(48);
+                    if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
                     EvidenceSourceKind source = (EvidenceSourceKind)r.ReadInt32();
                     EvidenceRequirement requirement = (EvidenceRequirement)r.ReadInt32();
-                    TriggerClass? trigger = ReadFlag(r) ? (TriggerClass)r.ReadInt32() : (TriggerClass?)null;
+                    HistoryField<bool> triggerPresent = ReadFlag(r, budget); budget = triggerPresent.Budget;
+                    if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+                    TriggerClass? trigger = triggerPresent.Value ? (TriggerClass)r.ReadInt32() : (TriggerClass?)null;
                     items[i] = new EvidenceObligation(source, requirement, trigger);
                 }
                 obligations = ImmutableArray.Create(items);
             }
             CaptureTerms capture = null;
-            if (ReadFlag(r))
+            HistoryField<bool> capturePresent = ReadFlag(r, budget); budget = capturePresent.Budget;
+            if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+            if (capturePresent.Value)
             {
+                budget = budget.Charge(128);
+                if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
                 TimeSpan cadence = ReadSpan(r);
-                int width = r.ReadInt32();
-                int height = r.ReadInt32();
-                int quality = r.ReadInt32();
+                int width = r.ReadInt32(), height = r.ReadInt32(), quality = r.ReadInt32();
                 long maxJpeg = r.ReadInt64();
-                TimeSpan leadIn = ReadSpan(r);
-                TimeSpan protection = ReadSpan(r);
-                int perWindow = r.ReadInt32();
-                int windows = r.ReadInt32();
-                int frames = r.ReadInt32();
-                long byteBound = r.ReadInt64();
-                long reserve = r.ReadInt64();
+                TimeSpan leadIn = ReadSpan(r), protection = ReadSpan(r);
+                int perWindow = r.ReadInt32(), windows = r.ReadInt32(), frames = r.ReadInt32();
+                long byteBound = r.ReadInt64(), reserve = r.ReadInt64();
                 TimeSpan sample = ReadSpan(r);
-                int owed = r.ReadInt32();
-                capture = new CaptureTerms(cadence, width, height, quality, maxJpeg, leadIn, protection, perWindow, windows, frames, byteBound, reserve, sample, owed);
+                capture = new CaptureTerms(cadence, width, height, quality, maxJpeg, leadIn, protection, perWindow, windows, frames, byteBound, reserve, sample, r.ReadInt32());
             }
             VideoSpecification video = null;
-            if (ReadFlag(r))
+            HistoryField<bool> videoPresent = ReadFlag(r, budget); budget = videoPresent.Budget;
+            if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+            if (videoPresent.Value)
             {
-                int width = r.ReadInt32();
-                int height = r.ReadInt32();
-                int fps = r.ReadInt32();
-                int bits = r.ReadInt32();
+                budget = budget.Charge(80);
+                if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+                int width = r.ReadInt32(), height = r.ReadInt32(), fps = r.ReadInt32(), bits = r.ReadInt32();
                 long maxBytes = r.ReadInt64();
                 int queueFrames = r.ReadInt32();
                 long queueBytes = r.ReadInt64();
                 video = new VideoSpecification(width, height, fps, bits, maxBytes, queueFrames, queueBytes, r.ReadInt32());
             }
             AdmissionTerms admission = null;
-            if (ReadFlag(r))
+            HistoryField<bool> admissionPresent = ReadFlag(r, budget); budget = admissionPresent.Budget;
+            if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+            if (admissionPresent.Value)
             {
-                int start = r.ReadInt32();
-                int pause = r.ReadInt32();
-                string scope = ReadText(s, r);
-                admission = new AdmissionTerms(start, pause, scope, ReadSpan(r));
+                budget = budget.Charge(48);
+                if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+                int start = r.ReadInt32(), pause = r.ReadInt32();
+                HistoryField<string> scope = ReadText(s, r, budget); budget = scope.Budget;
+                if (budget.Exceeded) return HistoryField<PolicyTerms>.Stop(budget);
+                admission = new AdmissionTerms(start, pause, scope.Value, ReadSpan(r));
             }
-            return new PolicyTerms(schema, obligations, capture, video, admission);
+            return new HistoryField<PolicyTerms>(new PolicyTerms(schema.Value, obligations, capture, video, admission), budget);
         }
 
-        // [Constraint] version 3's command shape: the stage governs the payload. Completed carries its Result and no
-        //   Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted and
-        //   Issued carry neither; any other value names no stage. A contradictory command or an unknown stage is
-        //   invalid input to the writer (ArgumentException) and a Corrupt version 3 frame to the reader; versions 1
-        //   and 2 are read as written, whatever shape they hold.
+        //◆ version 3's command shape: the stage governs the payload. Completed carries its Result and no
+        //◆  Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted and
+        //◆  Issued carry neither; any other value names no stage. A contradictory command or an unknown stage is
+        //◆  invalid input to the writer (ArgumentException) and a Corrupt version 3 frame to the reader; versions 1
+        //◆  and 2 are read as written, whatever shape they hold.
         private static bool Canonical(CommandStage stage, ObjectiveResult result, CommandObservations observations)
         {
             if (stage == CommandStage.Completed) return result != null && observations == null;
@@ -878,29 +1074,51 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write(value.Revision);
         }
 
-        // [Constraint] a command fact is read under its frame's version: version 3 carries the fact's own
-        //   observations (presence flag, then the result's observation sequence) after the uncertainty; versions 1
-        //   and 2 do not, and yield Observations null (absent, never empty-filled).
-        private static CommandFact ReadCommand(MemoryStream s, BinaryReader r, int version)
+        //◆ a command fact is read under its frame's version: version 3 carries the fact's own
+        //◆  observations (presence flag, then the result's observation sequence) after the uncertainty; versions 1
+        //◆  and 2 do not, and yield Observations null (absent, never empty-filled).
+        private static HistoryField<CommandFact> ReadCommand(MemoryStream s, BinaryReader r, int version, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            CommandAdmission admission = ReadAdmission(s, r, version);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<CommandFact>.Stop(budget);
+            budget = budget.Charge(96);
+            if (budget.Exceeded) return HistoryField<CommandFact>.Stop(budget);
+            HistoryField<CommandAdmission> admission = ReadAdmission(s, r, version, budget); budget = admission.Budget;
+            if (budget.Exceeded) return HistoryField<CommandFact>.Stop(budget);
             CommandStage stage = (CommandStage)r.ReadInt32();
             EffectIssuance issuance = null;
-            if (ReadFlag(r))
+            HistoryField<bool> issuancePresent = ReadFlag(r, budget); budget = issuancePresent.Budget;
+            if (budget.Exceeded) return HistoryField<CommandFact>.Stop(budget);
+            if (issuancePresent.Value)
             {
-                string attempt = ReadText(s, r);
+                budget = budget.Charge(48);
+                if (budget.Exceeded) return HistoryField<CommandFact>.Stop(budget);
+                HistoryField<string> attempt = ReadText(s, r, budget); budget = attempt.Budget;
+                if (budget.Exceeded) return HistoryField<CommandFact>.Stop(budget);
                 EffectReason reason = (EffectReason)r.ReadInt32();
-                string justification = ReadText(s, r);
-                issuance = new EffectIssuance(attempt, reason, justification, r.ReadInt64());
+                HistoryField<string> justification = ReadText(s, r, budget); budget = justification.Budget;
+                if (budget.Exceeded) return HistoryField<CommandFact>.Stop(budget);
+                issuance = new EffectIssuance(attempt.Value, reason, justification.Value, r.ReadInt64());
             }
-            ObjectiveResult result = ReadResult(s, r, version);
+            HistoryField<ObjectiveResult> result = ReadResult(s, r, version, budget); budget = result.Budget;
+            if (budget.Exceeded) return HistoryField<CommandFact>.Stop(budget);
             UncertaintyKind uncertainty = (UncertaintyKind)r.ReadInt32();
-            CommandObservations observations = version >= 3 && ReadFlag(r) ? ReadObservations(s, r, version) : null;
-            if (version >= 3 && !Canonical(stage, result, observations)) throw new ArgumentException("command shape");
+            CommandObservations observations = null;
+            if (version >= 3)
+            {
+                HistoryField<bool> observationsPresent = ReadFlag(r, budget); budget = observationsPresent.Budget;
+                if (budget.Exceeded) return HistoryField<CommandFact>.Stop(budget);
+                if (observationsPresent.Value)
+                {
+                    HistoryField<CommandObservations> read = ReadObservations(s, r, version, budget); budget = read.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandFact>.Stop(budget);
+                    observations = read.Value;
+                }
+            }
+            if (version >= 3 && !Canonical(stage, result.Value, observations)) throw new ArgumentException("command shape");
             ContinuationKind continuation = (ContinuationKind)r.ReadInt32();
             int softFailures = r.ReadInt32();
-            return new CommandFact(admission, stage, issuance, result, uncertainty, observations, continuation, softFailures, r.ReadInt64());
+            return new HistoryField<CommandFact>(new CommandFact(admission.Value, stage, issuance, result.Value, uncertainty, observations, continuation, softFailures, r.ReadInt64()), budget);
         }
 
         private static void WriteReference(BinaryWriter w, CommandReference value)
@@ -912,12 +1130,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write(value.Sequence);
         }
 
-        private static CommandReference ReadReference(MemoryStream s, BinaryReader r)
+        private static HistoryField<CommandReference> ReadReference(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            string execution = ReadText(s, r);
-            string admission = ReadText(s, r);
-            return new CommandReference(execution, admission, r.ReadInt64());
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<CommandReference>.Stop(budget);
+            budget = budget.Charge(48);
+            if (budget.Exceeded) return HistoryField<CommandReference>.Stop(budget);
+            HistoryField<string> execution = ReadText(s, r, budget); budget = execution.Budget;
+            if (budget.Exceeded) return HistoryField<CommandReference>.Stop(budget);
+            HistoryField<string> admission = ReadText(s, r, budget); budget = admission.Budget;
+            if (budget.Exceeded) return HistoryField<CommandReference>.Stop(budget);
+            return new HistoryField<CommandReference>(new CommandReference(execution.Value, admission.Value, r.ReadInt64()), budget);
         }
 
         private static void WriteAdmission(BinaryWriter w, CommandAdmission value)
@@ -950,33 +1173,59 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write(value.Revision);
         }
 
-        private static CommandAdmission ReadAdmission(MemoryStream s, BinaryReader r, int version)
+        private static HistoryField<CommandAdmission> ReadAdmission(MemoryStream s, BinaryReader r, int version, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            CommandReference reference = ReadReference(s, r);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<CommandAdmission>.Stop(budget);
+            budget = budget.Charge(64);
+            if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+            HistoryField<CommandReference> reference = ReadReference(s, r, budget); budget = reference.Budget;
+            if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
             ProtectedCommandMeaning meaning = null;
-            if (ReadFlag(r))
+            HistoryField<bool> meaningPresent = ReadFlag(r, budget); budget = meaningPresent.Budget;
+            if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+            if (meaningPresent.Value)
             {
-                string authoredId = ReadText(s, r);
+                budget = budget.Charge(192);
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+                HistoryField<string> authored = ReadText(s, r, budget); budget = authored.Budget;
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
                 int row = r.ReadInt32();
                 CommandIntent intent = (CommandIntent)r.ReadInt32();
-                string command = ReadText(s, r);
-                string target = ReadText(s, r);
-                string group = ReadText(s, r);
-                string session = ReadText(s, r);
-                string inputDigest = ReadText(s, r);
+                HistoryField<string> command = ReadText(s, r, budget); budget = command.Budget;
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+                HistoryField<string> target = ReadText(s, r, budget); budget = target.Budget;
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+                HistoryField<string> group = ReadText(s, r, budget); budget = group.Budget;
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+                HistoryField<string> session = ReadText(s, r, budget); budget = session.Budget;
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+                HistoryField<string> digest = ReadText(s, r, budget); budget = digest.Budget;
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
                 WaitIntent wait = (WaitIntent)r.ReadInt32();
-                string page = ReadText(s, r);
-                ImmutableArray<string> fields = ReadTexts(s, r);
-                string rowKey = ReadText(s, r);
+                HistoryField<string> page = ReadText(s, r, budget); budget = page.Budget;
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+                HistoryField<ImmutableArray<string>> fields = ReadTexts(s, r, budget); budget = fields.Budget;
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+                HistoryField<string> rowKey = ReadText(s, r, budget); budget = rowKey.Budget;
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
                 TimeSpan timeout = ReadSpan(r);
-                string timeoutSource = ReadText(s, r);
-                BrowserReadSelection selection = version >= 4 ? ReadSelection(s, r) : null;
-                meaning = new ProtectedCommandMeaning(authoredId, row, intent, command, target, group, session, inputDigest, wait, page, fields, rowKey, timeout, timeoutSource, selection);
+                HistoryField<string> timeoutSource = ReadText(s, r, budget); budget = timeoutSource.Budget;
+                if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+                BrowserReadSelection selection = null;
+                if (version >= 4)
+                {
+                    HistoryField<BrowserReadSelection> read = ReadSelection(s, r, budget); budget = read.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+                    selection = read.Value;
+                }
+                meaning = new ProtectedCommandMeaning(authored.Value, row, intent, command.Value, target.Value, group.Value, session.Value,
+                    digest.Value, wait, page.Value, fields.Value, rowKey.Value, timeout, timeoutSource.Value, selection);
             }
             EffectiveClassification classification = (EffectiveClassification)r.ReadInt32();
-            ObservationTime started = ReadTime(s, r);
-            return new CommandAdmission(reference, meaning, classification, started, r.ReadInt64());
+            HistoryField<ObservationTime> started = ReadTime(s, r, budget); budget = started.Budget;
+            if (budget.Exceeded) return HistoryField<CommandAdmission>.Stop(budget);
+            return new HistoryField<CommandAdmission>(new CommandAdmission(reference.Value, meaning, classification, started.Value, r.ReadInt64()), budget);
         }
 
         private static long MSelection(BrowserReadSelection value)
@@ -995,14 +1244,21 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             WriteTexts(w, value.Columns);
         }
 
-        private static BrowserReadSelection ReadSelection(MemoryStream s, BinaryReader r)
+        private static HistoryField<BrowserReadSelection> ReadSelection(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            int kind = r.ReadInt32();
-            if (kind < 0 || kind > (int)BrowserReadKind.TableRow) throw new ArgumentException("read selection");
-            string keyColumn = ReadText(s, r);
-            string rowKey = ReadText(s, r);
-            return new BrowserReadSelection((BrowserReadKind)kind, keyColumn, rowKey, ReadTexts(s, r));
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<BrowserReadSelection>.Stop(budget);
+            budget = budget.Charge(48);
+            if (budget.Exceeded) return HistoryField<BrowserReadSelection>.Stop(budget);
+            BrowserReadKind kind = (BrowserReadKind)r.ReadInt32();
+            if (kind < BrowserReadKind.None || kind > BrowserReadKind.TableRow) throw new ArgumentException("read selection");
+            HistoryField<string> key = ReadText(s, r, budget); budget = key.Budget;
+            if (budget.Exceeded) return HistoryField<BrowserReadSelection>.Stop(budget);
+            HistoryField<string> row = ReadText(s, r, budget); budget = row.Budget;
+            if (budget.Exceeded) return HistoryField<BrowserReadSelection>.Stop(budget);
+            HistoryField<ImmutableArray<string>> columns = ReadTexts(s, r, budget); budget = columns.Budget;
+            return budget.Exceeded ? HistoryField<BrowserReadSelection>.Stop(budget)
+                : new HistoryField<BrowserReadSelection>(new BrowserReadSelection(kind, key.Value, row.Value, columns.Value), budget);
         }
 
         private static void WriteSession(BinaryWriter w, ObservedSession value)
@@ -1013,15 +1269,18 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write(value.Occurrence);
         }
 
-        private static ObservedSession ReadSession(MemoryStream s, BinaryReader r)
+        private static HistoryField<ObservedSession> ReadSession(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            string id = ReadText(s, r);
-            return new ObservedSession(id, r.ReadInt32());
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<ObservedSession>.Stop(budget);
+            budget = budget.Charge(32);
+            if (budget.Exceeded) return HistoryField<ObservedSession>.Stop(budget);
+            HistoryField<string> identity = ReadText(s, r, budget); budget = identity.Budget;
+            return budget.Exceeded ? HistoryField<ObservedSession>.Stop(budget) : new HistoryField<ObservedSession>(new ObservedSession(identity.Value, r.ReadInt32()), budget);
         }
 
-        // [Constraint] a result is its presence flag, its kind, then its observations in their field sequence (no
-        //   presence flag of their own: a recorded result always carries them); only Elapsed's encoding is versioned.
+        //◆ a result is its presence flag, its kind, then its observations in their field sequence (no
+        //◆  presence flag of their own: a recorded result always carries them); only Elapsed's encoding is versioned.
         private static void WriteResult(BinaryWriter w, ObjectiveResult result)
         {
             WriteFlag(w, result != null);
@@ -1030,11 +1289,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             WriteObservations(w, result.Observations);
         }
 
-        private static ObjectiveResult ReadResult(MemoryStream s, BinaryReader r, int version)
+        private static HistoryField<ObjectiveResult> ReadResult(MemoryStream s, BinaryReader r, int version, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<ObjectiveResult>.Stop(budget);
+            budget = budget.Charge(32);
+            if (budget.Exceeded) return HistoryField<ObjectiveResult>.Stop(budget);
             ObjectiveResultKind kind = (ObjectiveResultKind)r.ReadInt32();
-            return new ObjectiveResult(kind, ReadObservations(s, r, version));
+            HistoryField<CommandObservations> observations = ReadObservations(s, r, version, budget); budget = observations.Budget;
+            return budget.Exceeded ? HistoryField<ObjectiveResult>.Stop(budget) : new HistoryField<ObjectiveResult>(new ObjectiveResult(kind, observations.Value), budget);
         }
 
         private static void WriteObservations(BinaryWriter w, CommandObservations value)
@@ -1083,51 +1346,99 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             WriteTime(w, value.Observed);
         }
 
-        private static CommandObservations ReadObservations(MemoryStream s, BinaryReader r, int version)
+        private static HistoryField<CommandObservations> ReadObservations(MemoryStream s, BinaryReader r, int version, HistoryDecodeBudget budget)
         {
-            bool effectObserved = ReadFlag(r);
-            bool completionObserved = ReadFlag(r);
-            string providerCode = ReadText(s, r);
+            budget = budget.Charge(112);
+            if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+            HistoryField<bool> effect = ReadFlag(r, budget); budget = effect.Budget;
+            if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+            HistoryField<bool> completion = ReadFlag(r, budget); budget = completion.Budget;
+            if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+            HistoryField<string> provider = ReadText(s, r, budget); budget = provider.Budget;
+            if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
             ImmutableArray<CommandDetail> details = default(ImmutableArray<CommandDetail>);
-            if (ReadFlag(r))
+            HistoryField<bool> detailsPresent = ReadFlag(r, budget); budget = detailsPresent.Budget;
+            if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+            if (detailsPresent.Value)
             {
-                CommandDetail[] items = new CommandDetail[ReadCount(s, r)];
-                for (int i = 0; i < items.Length; i++) items[i] = ReadDetail(s, r);
+                HistoryField<int> count = ReadCount(s, r, budget); budget = count.Budget;
+                if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                CommandDetail[] items = new CommandDetail[count.Value];
+                for (int i = 0; i < items.Length; i++)
+                {
+                    HistoryField<CommandDetail> item = ReadDetail(s, r, budget); budget = item.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                    items[i] = item.Value;
+                }
                 details = ImmutableArray.Create(items);
             }
             ImmutableArray<ResultDiagnostic> diagnostics = default(ImmutableArray<ResultDiagnostic>);
-            if (ReadFlag(r))
+            HistoryField<bool> diagnosticsPresent = ReadFlag(r, budget); budget = diagnosticsPresent.Budget;
+            if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+            if (diagnosticsPresent.Value)
             {
-                ResultDiagnostic[] items = new ResultDiagnostic[ReadCount(s, r)];
+                HistoryField<int> count = ReadCount(s, r, budget); budget = count.Budget;
+                if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                ResultDiagnostic[] items = new ResultDiagnostic[count.Value];
                 for (int i = 0; i < items.Length; i++)
                 {
-                    if (!ReadFlag(r)) continue;
-                    string diagnosticKind = ReadText(s, r);
-                    string message = ReadText(s, r);
+                    HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                    if (!present.Value) continue;
+                    budget = budget.Charge(48);
+                    if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                    HistoryField<string> kind = ReadText(s, r, budget); budget = kind.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                    HistoryField<string> message = ReadText(s, r, budget); budget = message.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
                     int omitted = r.ReadInt32();
-                    items[i] = new ResultDiagnostic(diagnosticKind, message, omitted, ReadTime(s, r));
+                    HistoryField<ObservationTime> observed = ReadTime(s, r, budget); budget = observed.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                    items[i] = new ResultDiagnostic(kind.Value, message.Value, omitted, observed.Value);
                 }
                 diagnostics = ImmutableArray.Create(items);
             }
             DiagnosticsCollection collection = (DiagnosticsCollection)r.ReadInt32();
             ImmutableArray<ResultPoll> polls = default(ImmutableArray<ResultPoll>);
-            if (ReadFlag(r))
+            HistoryField<bool> pollsPresent = ReadFlag(r, budget); budget = pollsPresent.Budget;
+            if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+            if (pollsPresent.Value)
             {
-                ResultPoll[] items = new ResultPoll[ReadCount(s, r)];
+                HistoryField<int> count = ReadCount(s, r, budget); budget = count.Budget;
+                if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                ResultPoll[] items = new ResultPoll[count.Value];
                 for (int i = 0; i < items.Length; i++)
                 {
-                    if (!ReadFlag(r)) continue;
+                    HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                    if (!present.Value) continue;
+                    budget = budget.Charge(48);
+                    if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
                     int index = r.ReadInt32();
-                    bool satisfied = ReadFlag(r);
-                    items[i] = new ResultPoll(index, satisfied, ReadTime(s, r));
+                    HistoryField<bool> satisfied = ReadFlag(r, budget); budget = satisfied.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                    HistoryField<ObservationTime> observed = ReadTime(s, r, budget); budget = observed.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                    items[i] = new ResultPoll(index, satisfied.Value, observed.Value);
                 }
                 polls = ImmutableArray.Create(items);
             }
-            ObservedSession session = ReadSession(s, r);
-            ObservationTime effectStarted = ReadTime(s, r);
-            TimeSpan? elapsed = version < 3 || ReadFlag(r) ? ReadSpan(r) : (TimeSpan?)null;
-            ObservationTime observed = ReadTime(s, r);
-            return new CommandObservations(providerCode, details, diagnostics, collection, polls, session, effectStarted, effectObserved, completionObserved, elapsed, observed);
+            HistoryField<ObservedSession> session = ReadSession(s, r, budget); budget = session.Budget;
+            if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+            HistoryField<ObservationTime> effectStarted = ReadTime(s, r, budget); budget = effectStarted.Budget;
+            if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+            bool elapsedPresent = true;
+            if (version >= 3)
+            {
+                HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+                if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+                elapsedPresent = present.Value;
+            }
+            TimeSpan? elapsed = elapsedPresent ? ReadSpan(r) : (TimeSpan?)null;
+            HistoryField<ObservationTime> final = ReadTime(s, r, budget); budget = final.Budget;
+            if (budget.Exceeded) return HistoryField<CommandObservations>.Stop(budget);
+            return new HistoryField<CommandObservations>(new CommandObservations(provider.Value, details, diagnostics, collection, polls, session.Value,
+                effectStarted.Value, effect.Value, completion.Value, elapsed, final.Value), budget);
         }
 
         private static void WriteDetail(BinaryWriter w, CommandDetail value)
@@ -1156,32 +1467,53 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        private static CommandDetail ReadDetail(MemoryStream s, BinaryReader r)
+        private static HistoryField<CommandDetail> ReadDetail(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            string identity = ReadText(s, r);
-            string parent = ReadText(s, r);
-            string stage = ReadText(s, r);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<CommandDetail>.Stop(budget);
+            budget = budget.Charge(64);
+            if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
+            HistoryField<string> identity = ReadText(s, r, budget); budget = identity.Budget;
+            if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
+            HistoryField<string> parent = ReadText(s, r, budget); budget = parent.Budget;
+            if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
+            HistoryField<string> stage = ReadText(s, r, budget); budget = stage.Budget;
+            if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
             Disposition observation = (Disposition)r.ReadInt32();
-            ObservationTime observed = ReadTime(s, r);
+            HistoryField<ObservationTime> observed = ReadTime(s, r, budget); budget = observed.Budget;
+            if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
             ImmutableArray<ComparisonCell> cells = default(ImmutableArray<ComparisonCell>);
-            if (ReadFlag(r))
+            HistoryField<bool> cellsPresent = ReadFlag(r, budget); budget = cellsPresent.Budget;
+            if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
+            if (cellsPresent.Value)
             {
-                ComparisonCell[] items = new ComparisonCell[ReadCount(s, r)];
+                HistoryField<int> count = ReadCount(s, r, budget); budget = count.Budget;
+                if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
+                ComparisonCell[] items = new ComparisonCell[count.Value];
                 for (int i = 0; i < items.Length; i++)
                 {
-                    if (!ReadFlag(r)) continue;
+                    HistoryField<bool> cellPresent = ReadFlag(r, budget); budget = cellPresent.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
+                    if (!cellPresent.Value) continue;
+                    budget = budget.Charge(80);
+                    if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
                     int row = r.ReadInt32();
-                    string column = ReadText(s, r);
-                    string expected = ReadText(s, r);
+                    HistoryField<string> column = ReadText(s, r, budget); budget = column.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
+                    HistoryField<string> expected = ReadText(s, r, budget); budget = expected.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
                     Disposition cellObservation = (Disposition)r.ReadInt32();
-                    string observedText = ReadText(s, r);
-                    string matcher = ReadText(s, r);
-                    items[i] = new ComparisonCell(row, column, expected, cellObservation, observedText, matcher, ReadFlag(r));
+                    HistoryField<string> observedText = ReadText(s, r, budget); budget = observedText.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
+                    HistoryField<string> matcher = ReadText(s, r, budget); budget = matcher.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
+                    HistoryField<bool> matched = ReadFlag(r, budget); budget = matched.Budget;
+                    if (budget.Exceeded) return HistoryField<CommandDetail>.Stop(budget);
+                    items[i] = new ComparisonCell(row, column.Value, expected.Value, cellObservation, observedText.Value, matcher.Value, matched.Value);
                 }
                 cells = ImmutableArray.Create(items);
             }
-            return new CommandDetail(identity, parent, stage, observation, observed, cells);
+            return new HistoryField<CommandDetail>(new CommandDetail(identity.Value, parent.Value, stage.Value, observation, observed.Value, cells), budget);
         }
 
         private static void WriteEvents(BinaryWriter w, ImmutableArray<LifecycleFact> values)
@@ -1192,12 +1524,20 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             foreach (LifecycleFact value in values) WriteEvent(w, value);
         }
 
-        private static ImmutableArray<LifecycleFact> ReadEvents(MemoryStream s, BinaryReader r, int version)
+        private static HistoryField<ImmutableArray<LifecycleFact>> ReadEvents(MemoryStream s, BinaryReader r, int version, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return default(ImmutableArray<LifecycleFact>);
-            LifecycleFact[] items = new LifecycleFact[ReadCount(s, r)];
-            for (int i = 0; i < items.Length; i++) items[i] = ReadEvent(s, r, version);
-            return ImmutableArray.Create(items);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<ImmutableArray<LifecycleFact>>.Stop(budget);
+            HistoryField<int> count = ReadCount(s, r, budget); budget = count.Budget;
+            if (budget.Exceeded) return HistoryField<ImmutableArray<LifecycleFact>>.Stop(budget);
+            LifecycleFact[] items = new LifecycleFact[count.Value];
+            for (int i = 0; i < items.Length; i++)
+            {
+                HistoryField<LifecycleFact> item = ReadEvent(s, r, version, budget); budget = item.Budget;
+                if (budget.Exceeded) return HistoryField<ImmutableArray<LifecycleFact>>.Stop(budget);
+                items[i] = item.Value;
+            }
+            return new HistoryField<ImmutableArray<LifecycleFact>>(ImmutableArray.Create(items), budget);
         }
 
         private static void WriteEvent(BinaryWriter w, LifecycleFact value)
@@ -1235,41 +1575,67 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write(value.Revision);
         }
 
-        // [Constraint] a lifecycle fact is read under its frame's version: version 2 carries Session after the closure
-        //   target, version 1 does not and yields Session null (unknown), so no stored byte or chain digest of an
-        //   earlier version changes and nothing is guessed from other fields.
-        private static LifecycleFact ReadEvent(MemoryStream s, BinaryReader r, int version)
+        //◆ a lifecycle fact is read under its frame's version: version 2 carries Session after the closure
+        //◆  target, version 1 does not and yields Session null (unknown), so no stored byte or chain digest of an
+        //◆  earlier version changes and nothing is guessed from other fields.
+        private static HistoryField<LifecycleFact> ReadEvent(MemoryStream s, BinaryReader r, int version, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            string identity = ReadText(s, r);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<LifecycleFact>.Stop(budget);
+            budget = budget.Charge(160);
+            if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
+            HistoryField<string> identity = ReadText(s, r, budget); budget = identity.Budget;
+            if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
             LifecycleFactKind kind = (LifecycleFactKind)r.ReadInt32();
             BoundaryKind boundary = (BoundaryKind)r.ReadInt32();
             BoundaryObservationKind observation = (BoundaryObservationKind)r.ReadInt32();
             ObservedEffect effect = (ObservedEffect)r.ReadInt32();
             TerminalDeliveryStanding delivery = (TerminalDeliveryStanding)r.ReadInt32();
-            string participantId = ReadText(s, r);
+            HistoryField<string> participantId = ReadText(s, r, budget); budget = participantId.Budget;
+            if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
             ParticipantIdentity participant = null;
-            if (ReadFlag(r))
+            HistoryField<bool> participantPresent = ReadFlag(r, budget); budget = participantPresent.Budget;
+            if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
+            if (participantPresent.Value)
             {
+                budget = budget.Charge(48);
+                if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
                 int pid = r.ReadInt32();
                 DateTimeOffset start = ReadMoment(r);
-                participant = new ParticipantIdentity(pid, start, ReadText(s, r));
+                HistoryField<string> role = ReadText(s, r, budget); budget = role.Budget;
+                if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
+                participant = new ParticipantIdentity(pid, start, role.Value);
             }
-            CommandReference command = ReadReference(s, r);
-            ObservationTime observed = ReadTime(s, r);
-            ObservationTime source = ReadTime(s, r);
-            ObservationTime closureBegan = ReadTime(s, r);
+            HistoryField<CommandReference> command = ReadReference(s, r, budget); budget = command.Budget;
+            if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
+            HistoryField<ObservationTime> observed = ReadTime(s, r, budget); budget = observed.Budget;
+            if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
+            HistoryField<ObservationTime> source = ReadTime(s, r, budget); budget = source.Budget;
+            if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
+            HistoryField<ObservationTime> closureBegan = ReadTime(s, r, budget); budget = closureBegan.Budget;
+            if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
             OwnClosureScope scope = (OwnClosureScope)r.ReadInt32();
-            ObservedSession target = ReadSession(s, r);
-            ObservedSession session = version >= 2 ? ReadSession(s, r) : null;
-            LiveAuthorityEnd authorityEnd = null;
-            if (ReadFlag(r))
+            HistoryField<ObservedSession> target = ReadSession(s, r, budget); budget = target.Budget;
+            if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
+            ObservedSession session = null;
+            if (version >= 2)
             {
+                HistoryField<ObservedSession> read = ReadSession(s, r, budget); budget = read.Budget;
+                if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
+                session = read.Value;
+            }
+            LiveAuthorityEnd authorityEnd = null;
+            HistoryField<bool> authorityPresent = ReadFlag(r, budget); budget = authorityPresent.Budget;
+            if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
+            if (authorityPresent.Value)
+            {
+                budget = budget.Charge(32);
+                if (budget.Exceeded) return HistoryField<LifecycleFact>.Stop(budget);
                 long original = r.ReadInt64();
                 authorityEnd = new LiveAuthorityEnd(original, r.ReadInt64());
             }
-            long revision = r.ReadInt64();
-            return new LifecycleFact(identity, kind, boundary, observation, effect, delivery, participantId, participant, command, observed, source, closureBegan, scope, target, session, authorityEnd, revision);
+            return new HistoryField<LifecycleFact>(new LifecycleFact(identity.Value, kind, boundary, observation, effect, delivery, participantId.Value,
+                participant, command.Value, observed.Value, source.Value, closureBegan.Value, scope, target.Value, session, authorityEnd, r.ReadInt64()), budget);
         }
 
         private static void WriteTerminal(BinaryWriter w, TerminalSnapshot value)
@@ -1287,21 +1653,31 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             WriteText(w, value.Basis.FactId);
         }
 
-        private static TerminalSnapshot ReadTerminal(MemoryStream s, BinaryReader r)
+        private static HistoryField<TerminalSnapshot> ReadTerminal(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
-            string identity = ReadText(s, r);
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<TerminalSnapshot>.Stop(budget);
+            budget = budget.Charge(64);
+            if (budget.Exceeded) return HistoryField<TerminalSnapshot>.Stop(budget);
+            HistoryField<string> identity = ReadText(s, r, budget); budget = identity.Budget;
+            if (budget.Exceeded) return HistoryField<TerminalSnapshot>.Stop(budget);
             TerminalOutcome outcome = (TerminalOutcome)r.ReadInt32();
-            long admittedThroughSequence = r.ReadInt64();
-            long revision = r.ReadInt64();
-            ObservationTime observed = ReadTime(s, r);
+            long highWater = r.ReadInt64(), revision = r.ReadInt64();
+            HistoryField<ObservationTime> observed = ReadTime(s, r, budget); budget = observed.Budget;
+            if (budget.Exceeded) return HistoryField<TerminalSnapshot>.Stop(budget);
             TerminalBasis basis = null;
-            if (ReadFlag(r))
+            HistoryField<bool> basisPresent = ReadFlag(r, budget); budget = basisPresent.Budget;
+            if (budget.Exceeded) return HistoryField<TerminalSnapshot>.Stop(budget);
+            if (basisPresent.Value)
             {
+                budget = budget.Charge(32);
+                if (budget.Exceeded) return HistoryField<TerminalSnapshot>.Stop(budget);
                 BasisKind kind = (BasisKind)r.ReadInt32();
-                basis = new TerminalBasis(kind, ReadText(s, r));
+                HistoryField<string> fact = ReadText(s, r, budget); budget = fact.Budget;
+                if (budget.Exceeded) return HistoryField<TerminalSnapshot>.Stop(budget);
+                basis = new TerminalBasis(kind, fact.Value);
             }
-            return new TerminalSnapshot(identity, outcome, admittedThroughSequence, revision, observed, basis);
+            return new HistoryField<TerminalSnapshot>(new TerminalSnapshot(identity.Value, outcome, highWater, revision, observed.Value, basis), budget);
         }
 
         private static void WriteClosure(BinaryWriter w, CommandRecordingClosure value)
@@ -1312,11 +1688,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             WriteTime(w, value.Observed);
         }
 
-        private static CommandRecordingClosure ReadClosure(MemoryStream s, BinaryReader r)
+        private static HistoryField<CommandRecordingClosure> ReadClosure(MemoryStream s, BinaryReader r, HistoryDecodeBudget budget)
         {
-            if (!ReadFlag(r)) return null;
+            HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
+            if (budget.Exceeded || !present.Value) return HistoryField<CommandRecordingClosure>.Stop(budget);
+            budget = budget.Charge(32);
+            if (budget.Exceeded) return HistoryField<CommandRecordingClosure>.Stop(budget);
             long revision = r.ReadInt64();
-            return new CommandRecordingClosure(revision, ReadTime(s, r));
+            HistoryField<ObservationTime> observed = ReadTime(s, r, budget); budget = observed.Budget;
+            return budget.Exceeded ? HistoryField<CommandRecordingClosure>.Stop(budget) : new HistoryField<CommandRecordingClosure>(new CommandRecordingClosure(revision, observed.Value), budget);
         }
     }
 }

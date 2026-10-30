@@ -1,9 +1,9 @@
-// ◆ Literal credential and authentication-digest vectors computed outside Mega.
+//◆ Literal credential and authentication-digest vectors computed outside Mega.
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] Windows PowerShell SHA256 over ValueDigest's declared canonical bytes for the one-element list: the
-    //   credential and its uppercase form have distinct digests.
+    //◆ Windows PowerShell SHA256 over ValueDigest's declared canonical bytes for the one-element list: the
+    //◆  credential and its uppercase form have distinct digests.
     internal static class CredentialVectors
     {
         internal const string Credential = "6b1f0e9a4c2d7385f0a1b2c3d4e5f607";

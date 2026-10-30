@@ -1,5 +1,5 @@
-// ◆ A scripted browser box (IBrowserSessions, IBrowserEffects) as the lifecycle uses it: published losses read in
-//   order, Intervene, RetireBrowser; no session or operation is performed here.
+//◆ A scripted browser box (IBrowserSessions, IBrowserEffects) as the lifecycle uses it: published losses read in
+//◆  order, Intervene, RetireBrowser; no session or operation is performed here.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,10 +11,10 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] Contract-valid: ReadBoundary answers each published loss once after the caller's sequence, in
-    //   publication order, retained after retirement; a queued failure answers that status with no losses.
-    //   RetireBrowser answers its queued statuses, then Retired; OnFirstRetire runs inside its first call (the
-    //   exits the ending's own closure causes). Intervene answers InterveneAnswer.
+    //◆ Contract-valid: ReadBoundary answers each published loss once after the caller's sequence, in
+    //◆  publication order, retained after retirement; a queued failure answers that status with no losses.
+    //◆  RetireBrowser answers its queued statuses, then Retired; OnFirstRetire runs inside its first call (the
+    //◆  exits the ending's own closure causes). Intervene answers InterveneAnswer.
     internal sealed class ScriptedBrowser : IBrowserSessions, IBrowserEffects
     {
         private readonly object _gate = new object();
@@ -38,9 +38,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
 
         internal BrowserInterveneStatus InterveneStatus { get; set; }
         internal Action OnFirstRetire { get; set; }
-        // [Constraint] parks the next RetireBrowser call only, then clears itself.
+        //◆ parks the next RetireBrowser call only, then clears itself.
         internal Hold RetireHold { get; set; }
-        // [Constraint] parks the next Intervene call only, then clears itself.
+        //◆ parks the next Intervene call only, then clears itself.
         internal Hold InterveneHold { get; set; }
         internal bool InterveneThrows { get; set; }
         internal ImmutableArray<BrowserProfileCleanup> Profiles { get; set; } = ImmutableArray<BrowserProfileCleanup>.Empty;
@@ -51,7 +51,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal BrowserInterveneRequest[] InterveneRequests { get { lock (_gate) return _interveneRequests.ToArray(); } }
         internal bool[] RetireTokensCancelled { get { lock (_gate) return _retireTokens.ToArray(); } }
 
-        // [Constraint] one observed loss, received now in `domain`, for the exact session given.
+        //◆ one observed loss, received now in `domain`, for the exact session given.
         internal BrowserLoss Publish(BrowserLossKind kind, SessionRef session, string domain = LifecycleRig.Domain, ProcessRef participant = null)
         {
             long now = _clock.GetTimestamp();
@@ -115,7 +115,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             lock (_gate)
             {
                 BrowserRetireStatus status = _retires.Count > 0 ? _retires.Dequeue() : BrowserRetireStatus.Retired;
-                LastRetirement = new BrowserRetireAnswer(status, ImmutableArray<ProcessRef>.Empty, 0, status == BrowserRetireStatus.Retired ? 0 : 1, Profiles);
+                LastRetirement = new BrowserRetireAnswer(status, ImmutableArray<ProcessRef>.Empty, 0, status == BrowserRetireStatus.Retired ? 0 : 1, Profiles, null, null);
                 return LastRetirement;
             }
         }

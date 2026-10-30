@@ -1,6 +1,6 @@
-// ◆ Own-unit recorder around the actual IProcessHost: forwards every call to the real host, records the native-effect
-//   calls in order (ObserveExit with its cut) and each Pin answer, and can run one test step right after a real
-//   Create or a real Release returns. It decides nothing.
+//◆ Own-unit recorder around the actual IProcessHost: forwards every call to the real host, records the native-effect
+//◆  calls in order (ObserveExit with its cut) and each Pin answer, and can run one test step right after a real
+//◆  Create or a real Release returns. It decides nothing.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,10 +11,10 @@ using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] The step after Create stands for time passing or the caller withdrawing while the real creation
-    //   returned, and the step after Release for the same while a delivered pin was released; each moves a test clock
-    //   or cancels a test token and touches no handle. Calls arrive from the slot's activity and from callers, so the
-    //   records are kept under one lock and read as snapshots.
+    //◆ The step after Create stands for time passing or the caller withdrawing while the real creation
+    //◆  returned, and the step after Release for the same while a delivered pin was released; each moves a test clock
+    //◆  or cancels a test token and touches no handle. Calls arrive from the slot's activity and from callers, so the
+    //◆  records are kept under one lock and read as snapshots.
     internal sealed class RecordingProcessHost : IProcessHost
     {
         private readonly object _gate = new object();
@@ -43,9 +43,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal int Terminations { get { lock (_gate) return _terminations; } }
         internal IReadOnlyList<MonotonicCut> ObservedCuts { get { lock (_gate) return _observedCuts.ToArray(); } }
 
-        // [Constraint] The names of the native-effect calls in the order they were made: Create, Terminate,
-        //   ObserveExit, RequestKill, AwaitExit, Release, CreateContained, RequestContainmentStop, TerminateContainment
-        //   and ReleaseContainment (Pin, ObserveMembers, SettleUnissued and ObserveSelf are forwarded but not listed).
+        //◆ The names of the native-effect calls in the order they were made: Create, Terminate,
+        //◆  ObserveExit, RequestKill, AwaitExit, Release, CreateContained, RequestContainmentStop, TerminateContainment
+        //◆  and ReleaseContainment (Pin, ObserveMembers, SettleUnissued and ObserveSelf are forwarded but not listed).
         internal IReadOnlyList<string> Order { get { lock (_gate) return _order.ToArray(); } }
 
         public NativeLaunchOutcome Create(NativeLaunchSpec spec, MonotonicCut cut, CancellationToken cancellation)

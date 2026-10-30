@@ -1,6 +1,6 @@
-// ◆ Scenario-local mechanics for the rescue-free cohort case: a genuine FailureVideo settings profile, the
-//   deliberately-failing and healthy scripts, and strict parsers for the shipping rows/evidence/final-wait text
-//   this scenario reads. No expected application outcome lives here; the Fact owns every oracle.
+//◆ Scenario-local mechanics for the rescue-free cohort case: a genuine FailureVideo settings profile, the
+//◆  deliberately-failing and healthy scripts, and strict parsers for the shipping rows/evidence/final-wait text
+//◆  this scenario reads. No expected application outcome lives here; the Fact owns every oracle.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,11 +10,11 @@ using System.Text;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Builds a case-local copy of StockRunnerCase.EvidenceSettings with exactly one added obligation
-    //   line, inserted before "end" as Arrangement.Setup___SealedEvidenceRecoveryCase.cs's own Produce() already
-    //   does for VerificationStills; the shared default array and its file are never written here. ContinuedFailure
-    //   is PolicyTermsGrammar's own trigger-class spelling for a continuation-permitted authored-row failure
-    //   (REQ-020/023); FailureVideo scoped to it is a valid obligation (PolicyTermsGrammar.Obligation).
+    //◆ Builds a case-local copy of StockRunnerCase.EvidenceSettings with exactly one added obligation
+    //◆  line, inserted before "end" as Arrangement.Setup___SealedEvidenceRecoveryCase.cs's own Produce() already
+    //◆  does for VerificationStills; the shared default array and its file are never written here. ContinuedFailure
+    //◆  is PolicyTermsGrammar's own trigger-class spelling for a continuation-permitted authored-row failure
+    //◆  (REQ-020/023); FailureVideo scoped to it is a valid obligation (PolicyTermsGrammar.Obligation).
     internal static class RescueFreeCohortProgressSettings
     {
         internal const string FailureVideoObligation = "obligation=FailureVideo,Required,ContinuedFailure";
@@ -27,12 +27,12 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] The two authored scripts this scenario needs. Rows in the failing script deliberately mirror
-    //   Arrangement.Setup___SealedEvidenceRecoveryCase.cs's own Produce(): a short 2000 ms operation timeout then a
-    //   WaitCondition the page can never satisfy, which is the same real continuation-permitted failure path that
-    //   case already exercises, substituting FailureVideo for VerificationStills. Each script carries exactly one
-    //   authored row capable of failing, so exactly one accepted job is the scenario's own exact expected set; the
-    //   Fact proves that set exactly rather than taking whichever job a lookup finds first.
+    //◆ The two authored scripts this scenario needs. Rows in the failing script deliberately mirror
+    //◆  Arrangement.Setup___SealedEvidenceRecoveryCase.cs's own Produce(): a short 2000 ms operation timeout then a
+    //◆  WaitCondition the page can never satisfy, which is the same real continuation-permitted failure path that
+    //◆  case already exercises, substituting FailureVideo for VerificationStills. Each script carries exactly one
+    //◆  authored row capable of failing, so exactly one accepted job is the scenario's own exact expected set; the
+    //◆  Fact proves that set exactly rather than taking whichever job a lookup finds first.
     internal static class RescueFreeCohortProgressScripts
     {
         internal const string VideoTest = "script-shared-evidence-video";
@@ -57,10 +57,10 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        // [Constraint] The post-settlement isolation runner's own script: healthy, no induced failure, no video
-        //   obligation. It never runs before every one of the five cohort executions is independently proved
-        //   settled; it is not evidence of next-test progress while evidence is owed (that course belongs to the
-        //   existing NextTestRelease Fact, not duplicated here).
+        //◆ The post-settlement isolation runner's own script: healthy, no induced failure, no video
+        //◆  obligation. It never runs before every one of the five cohort executions is independently proved
+        //◆  settled; it is not evidence of next-test progress while evidence is owed (that course belongs to the
+        //◆  existing NextTestRelease Fact, not duplicated here).
         internal static string[] HealthyNextScript(ConcurrentRunnerIsolationCase campaign, int index)
         {
             string tag = Tag(index);
@@ -89,12 +89,12 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One parsed "job " line of Component.Computation___ReviewText.cs Slice: the owning execution/job,
-    //   its trigger id and class, its disposition and, when present, its verified output's exact EvidenceReference
-    //   fields in --evidence's own flag spelling. Identity is always read qualified by its own ExecutionId: item and
-    //   job names are execution-scoped (JobRules' "item-" + ordinal and the job id), so an equal bare name in a
-    //   different execution is legitimate and never compared across executions here. Reader only; it decides no
-    //   outcome.
+    //◆ One parsed "job " line of Component.Computation___ReviewText.cs Slice: the owning execution/job,
+    //◆  its trigger id and class, its disposition and, when present, its verified output's exact EvidenceReference
+    //◆  fields in --evidence's own flag spelling. Identity is always read qualified by its own ExecutionId: item and
+    //◆  job names are execution-scoped (JobRules' "item-" + ordinal and the job id), so an equal bare name in a
+    //◆  different execution is legitimate and never compared across executions here. Reader only; it decides no
+    //◆  outcome.
     internal sealed class VideoJobRow
     {
         private VideoJobRow(string executionId, string jobId, string triggerId, string triggerClass, string disposition,
@@ -116,14 +116,14 @@ namespace Mega.Tests.ProductGoals
         internal string Length { get; }
         internal string Sha256 { get; }
 
-        // [Constraint] This job's own ExecutionId-qualified job identity: "execution/job", never a bare JobId.
+        //◆ This job's own ExecutionId-qualified job identity: "execution/job", never a bare JobId.
         internal string QualifiedJobId { get { return ExecutionId + "/" + JobId; } }
 
-        // [Constraint] This job's own ExecutionId-qualified output item identity, or null with no output.
+        //◆ This job's own ExecutionId-qualified output item identity, or null with no output.
         internal string QualifiedItemId { get { return HasOutput ? ExecutionId + "/" + ItemId : null; } }
 
-        // [Constraint] Every "job " line of a rows view's Output, in order; a line whose shape does not match the
-        //   exact fixed token layout is skipped rather than guessed. "job none" (a null SealedJob) parses to nothing.
+        //◆ Every "job " line of a rows view's Output, in order; a line whose shape does not match the
+        //◆  exact fixed token layout is skipped rather than guessed. "job none" (a null SealedJob) parses to nothing.
         internal static List<VideoJobRow> Parse(string rowsOutput)
         {
             var jobs = new List<VideoJobRow>();
@@ -158,8 +158,8 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One parsed "trigger " line of ReviewText.Slice: identity and class only (the fixed prefix before
-    //   " observed ", whose own ObservationTime tail is not this scenario's concern and is never tokenized here).
+    //◆ One parsed "trigger " line of ReviewText.Slice: identity and class only (the fixed prefix before
+    //◆  " observed ", whose own ObservationTime tail is not this scenario's concern and is never tokenized here).
     internal sealed class TriggerRow
     {
         private TriggerRow(string triggerId, string triggerClass) { TriggerId = triggerId; TriggerClass = triggerClass; }
@@ -183,13 +183,13 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One parsed "index " line of ReviewText.Slice: the item's own exact EvidenceReference (the same
-    //   fixed --item-id.. token shape as a job's output reference, read up to the first " producer ") and every
-    //   distinct WindowId named by a " window " use token on that same line, deduplicated. The scan for " window "
-    //   tokens runs over the whole remaining line text, including the captured-time segment when Occurrence is
-    //   present; that segment's own ObservationTime fields are never decoded or tokenized, only passed over like
-    //   any other characters, and in practice they contain no " window " substring because they are digits and a
-    //   clock-domain name. A line whose reference prefix does not match the exact shape is skipped, never guessed.
+    //◆ One parsed "index " line of ReviewText.Slice: the item's own exact EvidenceReference (the same
+    //◆  fixed --item-id.. token shape as a job's output reference, read up to the first " producer ") and every
+    //◆  distinct WindowId named by a " window " use token on that same line, deduplicated. The scan for " window "
+    //◆  tokens runs over the whole remaining line text, including the captured-time segment when Occurrence is
+    //◆  present; that segment's own ObservationTime fields are never decoded or tokenized, only passed over like
+    //◆  any other characters, and in practice they contain no " window " substring because they are digits and a
+    //◆  clock-domain name. A line whose reference prefix does not match the exact shape is skipped, never guessed.
     internal sealed class IndexItemRow
     {
         private IndexItemRow(string itemId, string inventoryRevision, string generation, string length, string sha256, bool videoOutput, bool videoInput, List<string> windows)
@@ -204,14 +204,15 @@ namespace Mega.Tests.ProductGoals
         internal string Length { get; }
         internal string Sha256 { get; }
 
-        // [Constraint] true when this item carries a VideoOutput use (JobRules.Completion's own sealed output use).
-        //   That use's own WindowId is always empty by production design (no capture produced the output item
-        //   itself), so this item's own Windows list never carries a real id for that use; it is never joined
-        //   against another item's window on that basis.
+        //◆ true when this item carries a VideoOutput use (JobRules.Completion's own sealed output use).
+        //◆  That use's own WindowId is always empty by production design (no capture produced the output item
+        //◆  itself), so this item's own Windows list never carries a real id for that use; it is never joined
+        //◆  against another item's window on that basis.
         internal bool IsVideoOutputUse { get; }
 
-        // [Constraint] true when this item carries a VideoInput use. IntakeRules refuses an empty WindowId for that
-        //   role, so every such item's own Windows list holds at least one real, nonempty window id.
+        //◆ true when this item carries a VideoInput use.
+        //◇ IntakeRules refuses an empty WindowId for that role, so every such item's own Windows list holds at
+        //◇  least one real, nonempty window id.
         internal bool IsVideoInputUse { get; }
         internal List<string> Windows { get; }
 
@@ -246,14 +247,14 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One parsed Component.Computation___FinalWaitReport.cs report: the overall exit and the exact
-    //   returned (execution, activation) set matched, by identity and not by position or count, against the exact
-    //   requested tuples. A header line (execution/activation) begins a pending tuple that only a following
-    //   readiness line completes; a second header arriving while one is still pending (no readiness yet), a
-    //   readiness line with no pending header (orphan), a duplicate completed header, a malformed header line, a
-    //   trailing pending header at report end, a requested tuple never completed, and a completed tuple outside
-    //   the requested set are each recorded as an explicit problem, never silently absorbed or overwritten. A
-    //   small local parser over this one fixed report shape, not a general parser framework.
+    //◆ One parsed Component.Computation___FinalWaitReport.cs report: the overall exit and the exact
+    //◆  returned (execution, activation) set matched, by identity and not by position or count, against the exact
+    //◆  requested tuples. A header line (execution/activation) begins a pending tuple that only a following
+    //◆  readiness line completes; a second header arriving while one is still pending (no readiness yet), a
+    //◆  readiness line with no pending header (orphan), a duplicate completed header, a malformed header line, a
+    //◆  trailing pending header at report end, a requested tuple never completed, and a completed tuple outside
+    //◆  the requested set are each recorded as an explicit problem, never silently absorbed or overwritten. A
+    //◆  small local parser over this one fixed report shape, not a general parser framework.
     internal sealed class FinalWaitRows
     {
         private FinalWaitRows(string exit, string[] readinessByRequest, List<string> problems)
@@ -271,11 +272,11 @@ namespace Mega.Tests.ProductGoals
             return _readinessByRequest[requestIndex];
         }
 
-        // [Constraint] requestedExecutions/requestedActivations are the exact tuples asked for, in the exact order
-        //   passed to --mega-final-wait; the returned array is indexed the same way for the caller's convenience
-        //   only, never because the report's own line order was trusted. A legitimately reordered but otherwise
-        //   complete report (every requested tuple present exactly once, each immediately followed by its own
-        //   readiness line) parses with no problem regardless of that order.
+        //◆ requestedExecutions/requestedActivations are the exact tuples asked for, in the exact order
+        //◆  passed to --mega-final-wait; the returned array is indexed the same way for the caller's convenience
+        //◆  only, never because the report's own line order was trusted. A legitimately reordered but otherwise
+        //◆  complete report (every requested tuple present exactly once, each immediately followed by its own
+        //◆  readiness line) parses with no problem regardless of that order.
         internal static FinalWaitRows Parse(string report, string[] requestedExecutions, string[] requestedActivations)
         {
             var problems = new List<string>();

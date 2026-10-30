@@ -1,4 +1,4 @@
-// ◆ Spine, complete command timeline and index; success or failure content selected by the outcome; no invented facts.
+//◆ Compact sealed spine, content selection and one original coverage disclosure at a time.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -9,33 +9,103 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Derives_ReviewFoundation
 {
-    // [Constraint] a copy of the sealed facts and nothing else. The content is Success exactly for a Succeeded record
-    //   terminal, otherwise FailureOrInterruption; the terminal, references, series, policy, completeness, jobs,
-    //   triggers, gaps and the source manifest digest are carried unchanged, so no outcome is re-elected, no gap
-    //   rederived, no clock domain retagged and no completeness upgraded. A source that is not a sealed whole is
-    //   refused rather than completed: a missing digest (a proposal's placeholder), execution, terminal, policy or any
-    //   missing (default) ledger is not an empty one. The timeline merges commands (at Admission.Revision) and
-    //   lifecycle facts (at their own Revision) by that one key, each keeping its own Observed time; the key never
-    //   comes from CommandFact.Revision (the delayed result). Equal keys keep the command first. Each input is read
-    //   once in its given order when that order already follows the key (linear), and is stably ordered by the key
-    //   first when it does not.
     internal sealed class ProjectionRules : IProjectionRules
     {
-        public ReviewFoundation Derive(SourceManifest source)
+        public ImmutableArray<int> OrderRun(ImmutableArray<TimelineOrderKey> keys, int maxItems)
+        {
+            if (keys.IsDefault || maxItems < 1 || keys.Length > maxItems)
+                throw new ArgumentException("A present run must fit its admitted row bound.", nameof(keys));
+            for (int at = 0; at < keys.Length; at++) ValidateKey(keys[at]);
+            var order = new int[keys.Length];
+            var scratch = new int[keys.Length];
+            for (int at = 0; at < order.Length; at++) order[at] = at;
+            bool inOrder = true;
+            for (long width = 1; width < order.Length; width *= 2)
+            {
+                for (long start = 0; start < order.Length; start += width * 2)
+                {
+                    int left = (int)start, middle = (int)Math.Min(start + width, order.Length);
+                    int right = middle, end = (int)Math.Min(start + width * 2, order.Length);
+                    for (int into = left; into < end; into++)
+                    {
+                        int first = left < middle ? inOrder ? order[left] : scratch[left] : 0;
+                        int second = right < end ? inOrder ? order[right] : scratch[right] : 0;
+                        bool takeLeft = right == end || left < middle && CompareKnown(keys[first], keys[second]) <= 0;
+                        int selected = takeLeft ? first : second;
+                        if (takeLeft) left++; else right++;
+                        if (inOrder) scratch[into] = selected; else order[into] = selected;
+                    }
+                }
+                inOrder = !inOrder;
+            }
+            return inOrder ? ImmutableArray.Create(order) : ImmutableArray.Create(scratch);
+        }
+
+        public int CompareTimelineOrder(TimelineOrderKey first, TimelineOrderKey second)
+        {
+            ValidateKey(first); ValidateKey(second);
+            return CompareKnown(first, second);
+        }
+        private static int CompareKnown(TimelineOrderKey first, TimelineOrderKey second)
+        {
+            if (first.Revision != second.Revision) return first.Revision < second.Revision ? -1 : 1;
+            if (first.Kind != second.Kind) return first.Kind == TimelineEntryKind.Command ? -1 : 1;
+            if (first.SourceOrdinal != second.SourceOrdinal) return first.SourceOrdinal < second.SourceOrdinal ? -1 : 1;
+            return 0;
+        }
+
+        private static void ValidateKey(TimelineOrderKey key)
+        {
+            if (key == null || key.SourceOrdinal < 0 || key.Kind != TimelineEntryKind.Command && key.Kind != TimelineEntryKind.Lifecycle)
+                throw new ArgumentException("An ordering key needs its actual kind and original ordinal.", nameof(key));
+        }
+
+        public ExecutionSpine ProjectSpine(SourceManifest source)
         {
             if (source == null) throw new ArgumentNullException(nameof(source));
-            if (string.IsNullOrEmpty(source.ManifestDigest)) throw new ArgumentException("A source without its sealed digest is not a sealed manifest.", nameof(source));
+            if (source.Reference == null || source.Reference.Binding == null || string.IsNullOrEmpty(source.Reference.ManifestDigest) || source.Policy == null || source.Execution == null)
+                throw new ArgumentException("A sealed descriptor retains its reference, policy and execution header.", nameof(source));
             SealedExecution execution = source.Execution;
-            if (execution == null || execution.Terminal == null || source.Policy == null) throw new ArgumentException("A sealed manifest holds its execution, terminal and frozen policy.", nameof(source));
-            if (source.Entries.IsDefault || source.Jobs.IsDefault || source.Triggers.IsDefault || source.Gaps.IsDefault || execution.Commands.IsDefault || execution.Events.IsDefault)
-                throw new ArgumentException("A sealed manifest holds each of its ledgers; a missing one is not an empty one.", nameof(source));
+            ExternalReferences references;
+            TerminalSnapshot terminal;
+            if (execution.Storage == SealedExecutionStorage.LegacyEmbedded && execution.Legacy != null)
+            {
+                references = execution.Legacy.ExternalReferences;
+                terminal = execution.Legacy.Terminal;
+            }
+            else if (execution.Storage == SealedExecutionStorage.PinnedHistory && execution.Pin != null && execution.Summary != null && execution.Summary.Activation != null)
+            {
+                references = execution.Summary.Activation.ExternalReferences;
+                terminal = execution.Summary.Terminal;
+            }
+            else throw new ArgumentException("The sealed execution header has no established storage arm.", nameof(source));
+            SelectContent(terminal);
+            return new ExecutionSpine(source.Reference.Binding.ExecutionId, references, terminal, source.Series, source.Policy, source.Completeness);
+        }
 
-            ExecutionSpine spine = new ExecutionSpine(
-                source.ExecutionId, execution.ExternalReferences, execution.Terminal, source.Series, source.Policy, source.Completeness,
-                CoverageLimits(source.Policy, source.Gaps));
-            return new ReviewFoundation(
-                ContentOf(execution.Terminal.Outcome), spine, Timeline(execution.Commands, execution.Events), Index(source.Entries),
-                source.Jobs, source.Triggers, source.Gaps, source.ManifestDigest);
+        public ContentKind SelectContent(TerminalSnapshot terminal)
+        {
+            if (terminal == null) throw new ArgumentNullException(nameof(terminal));
+            return ContentOf(terminal.Outcome);
+        }
+
+        public string PolicyLimit(FrozenPolicyResolution policy)
+        {
+            if (policy == null) throw new ArgumentNullException(nameof(policy));
+            if (policy.Kind == FrozenPolicyKind.Resolved) return null;
+            return policy.Kind == FrozenPolicyKind.Invalid
+                ? "Policy " + Name(policy.Kind) + " reason=" + Name(policy.InvalidReason)
+                : "Policy " + Name(policy.Kind);
+        }
+
+        public string GapLimit(EvidenceGap gap)
+        {
+            if (gap == null) throw new ArgumentNullException(nameof(gap));
+            return "Gap " + Name(gap.Kind)
+                + " source=" + (gap.Obligation == null ? "unavailable" : Name(gap.Obligation.Source))
+                + " requirement=" + Name(gap.Requirement)
+                + " from=" + Moment(gap.From)
+                + " to=" + Moment(gap.To);
         }
 
         private static ContentKind ContentOf(TerminalOutcome outcome)
@@ -43,111 +113,6 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Derives_ReviewF
             if (outcome == TerminalOutcome.Succeeded) return ContentKind.Success;
             if (outcome == TerminalOutcome.Failed || outcome == TerminalOutcome.Interrupted) return ContentKind.FailureOrInterruption;
             throw new ArgumentException("The terminal outcome is not one the record defines.", nameof(outcome));
-        }
-
-        private static ImmutableArray<IndexEntry> Index(ImmutableArray<ManifestEntry> entries)
-        {
-            IndexEntry[] index = new IndexEntry[entries.Length];
-            for (int i = 0; i < index.Length; i++)
-            {
-                ManifestEntry e = entries[i];
-                index[i] = new IndexEntry(e.Item, e.Producer, e.Occurrence, e.Uses, e.Payload, e.ReviewCopy);
-            }
-            return ImmutableArray.Create(index);
-        }
-
-        private static ImmutableArray<TimelineEntry> Timeline(ImmutableArray<CommandFact> commands, ImmutableArray<LifecycleFact> events)
-        {
-            long[] commandKeys = new long[commands.Length];
-            for (int i = 0; i < commandKeys.Length; i++) commandKeys[i] = commands[i].Admission.Revision;
-            long[] eventKeys = new long[events.Length];
-            for (int i = 0; i < eventKeys.Length; i++) eventKeys[i] = events[i].Revision;
-            int[] commandOrder = OrderOf(commandKeys);
-            int[] eventOrder = OrderOf(eventKeys);
-
-            TimelineEntry[] timeline = new TimelineEntry[commandKeys.Length + eventKeys.Length];
-            int c = 0;
-            int e = 0;
-            for (int t = 0; t < timeline.Length; t++)
-            {
-                bool takeCommand = e == eventOrder.Length || (c < commandOrder.Length && commandKeys[commandOrder[c]] <= eventKeys[eventOrder[e]]);
-                if (takeCommand)
-                {
-                    timeline[t] = new TimelineEntry(TimelineEntryKind.Command, commands[commandOrder[c]], null);
-                    c++;
-                }
-                else
-                {
-                    timeline[t] = new TimelineEntry(TimelineEntryKind.Lifecycle, null, events[eventOrder[e]]);
-                    e++;
-                }
-            }
-            return ImmutableArray.Create(timeline);
-        }
-
-        private static int[] OrderOf(long[] keys)
-        {
-            bool ascending = true;
-            for (int i = 1; i < keys.Length; i++)
-                if (keys[i] < keys[i - 1]) ascending = false;
-            if (!ascending) return Sorted(keys, 0, keys.Length);
-            int[] identity = new int[keys.Length];
-            for (int i = 0; i < identity.Length; i++) identity[i] = i;
-            return identity;
-        }
-
-        private static int[] Sorted(long[] keys, int from, int to)
-        {
-            int[] merged = new int[to - from];
-            if (merged.Length == 1)
-            {
-                merged[0] = from;
-                return merged;
-            }
-            int middle = from + merged.Length / 2;
-            int[] left = Sorted(keys, from, middle);
-            int[] right = Sorted(keys, middle, to);
-            int l = 0;
-            int r = 0;
-            for (int m = 0; m < merged.Length; m++)
-            {
-                bool takeLeft = r == right.Length || (l < left.Length && keys[left[l]] <= keys[right[r]]);
-                if (takeLeft)
-                {
-                    merged[m] = left[l];
-                    l++;
-                }
-                else
-                {
-                    merged[m] = right[r];
-                    r++;
-                }
-            }
-            return merged;
-        }
-
-        private static ImmutableArray<string> CoverageLimits(FrozenPolicyResolution policy, ImmutableArray<EvidenceGap> gaps)
-        {
-            bool resolutionLimit = policy.Kind != FrozenPolicyKind.Resolved;
-            string[] limits = new string[gaps.Length + (resolutionLimit ? 1 : 0)];
-            int next = 0;
-            if (resolutionLimit)
-            {
-                limits[0] = policy.Kind == FrozenPolicyKind.Invalid
-                    ? "Policy " + Name(policy.Kind) + " reason=" + Name(policy.InvalidReason)
-                    : "Policy " + Name(policy.Kind);
-                next = 1;
-            }
-            for (int i = 0; i < gaps.Length; i++)
-            {
-                EvidenceGap g = gaps[i];
-                limits[next + i] = "Gap " + Name(g.Kind)
-                    + " source=" + (g.Obligation == null ? "unavailable" : Name(g.Obligation.Source))
-                    + " requirement=" + Name(g.Requirement)
-                    + " from=" + Moment(g.From)
-                    + " to=" + Moment(g.To);
-            }
-            return ImmutableArray.Create(limits);
         }
 
         private static string Moment(ObservationTime time)

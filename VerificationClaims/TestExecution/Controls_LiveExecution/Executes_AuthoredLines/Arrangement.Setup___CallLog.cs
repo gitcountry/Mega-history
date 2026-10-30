@@ -1,9 +1,9 @@
-// ◆ The ordered log of the calls the scripted record, browser and capture received.
+//◆ The ordered log of the calls the scripted record, browser and capture received.
 using System.Collections.Generic;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] the calls every substitute received, in the order they were received.
+    //◆ the calls every substitute received, in the order they were received.
     internal sealed class CallLog
     {
         private readonly object _gate = new object();

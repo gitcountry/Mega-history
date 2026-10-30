@@ -1,5 +1,5 @@
-// ◆ Unit cases for ActivationCatalog.Activate over its own scripted catalog store and a scripted history protocol;
-//   the mapping of real committer answers stays a box claim (M1).
+//◆ Unit cases for ActivationCatalog.Activate over its own scripted catalog store and a scripted history protocol;
+//◆  the mapping of real committer answers stays a box claim (M1).
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -21,18 +21,30 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         private readonly ScriptedHistory _history;
         private readonly ActivationCatalog _subject;
 
+        [Fact]
+        public void Activate_ReaderCapacityCannotIndexOrFreeze_AndHealthyAbsenceCanProceedLater()
+        {
+            WriterGrant grant = Grant("capacity", 3);
+            _history.Reads.Enqueue(new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.ReaderCapacity, RefusalExplanation.None));
+            Assert.Equal(ActivateStatus.Unavailable, _subject.Activate(ActivationSpecimen.Request(grant, "capacity", Cut()), CancellationToken.None).Status);
+            Assert.Equal(new[] { "history.read" }, _calls);
+            _calls.Clear();
+            FreezeReached reached = Assert.Throws<FreezeReached>(() => _subject.Activate(ActivationSpecimen.Request(grant, "capacity", Cut()), CancellationToken.None));
+            Assert.Same(grant, reached.Freeze.Grant);
+            Assert.Equal(new[] { "history.read", "catalog.append", "history.freeze" }, _calls);
+        }
+
         public ActivationCatalogUnitTest()
         {
             _catalog = new ScriptedCatalogStore(_calls);
             _history = new ScriptedHistory(_calls);
-            _subject = new ActivationCatalog(Root, _history, _history, _catalog, new ScriptedPause(), _clock);
+            _subject = new ActivationCatalog(Root, _history, _history, _catalog, new ScriptedPause(), _clock,
+                new ExecutionReadPageBudget(1, 64 * 1024), new ExecutionReadWorkBudget(1024 * 1024, 64), ActivationSpecimen.CatalogReadLimits(1));
         }
 
         private MonotonicCut Cut() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
         private WriterGrant Grant(string invocationId, long epoch) { return ActivationSpecimen.Grant(_subject.BindInvocation(invocationId), epoch); }
 
-        // [Constraint] U04 fresh invocation: the required catalog entry cannot be written, so there is no Accepted or
-        //   Existing acknowledgement and no freeze is attempted; each entry-write failure answers its own status.
         [Fact]
         public void Activate_NeverAcknowledgesNewActivation_WhenRequiredCatalogEntryWriteFails()
         {
@@ -56,8 +68,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             }
         }
 
-        // [Constraint] recovery never activates a new execution: a Recovery grant of the right binding is
-        //   Refused(Invalid) before anything is read or written.
         [Fact]
         public void Activate_RefusesInvalid_AndTouchesNothing_WhenGrantIsRecovery()
         {
@@ -69,8 +79,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Empty(_calls);
         }
 
-        // [Constraint] the entry is written under the request's own grant before the freeze, and the freeze carries the
-        //   original live tenure (the grant's epoch), the invocation's binding and an unstamped revision.
         [Fact]
         public void Activate_IndexesUnderTheGrant_BeforeFreezingWithItsEpoch()
         {
@@ -101,9 +109,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Empty(_calls);
         }
 
-        // [Constraint] a frozen activation is answered from the history alone: an exact retry, even with a fresh cut,
-        //   observation and deadline, is Existing under its live epoch and Refused(OriginalTenureEnded) under another;
-        //   any change of meaning is Refused(Conflict). None of them writes.
         [Fact]
         public void Activate_AnswersFromFrozenActivation_WithoutWriting()
         {
@@ -164,8 +169,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Empty(_calls);
         }
 
-        // [Constraint] a grant naming the invocation's execution under an alias spelling is that execution's grant; the
-        //   activation id and the invocation stay exact.
         [Fact]
         public void Activate_AcceptsAGrantNamingTheExecutionUnderAnAliasSpelling_ButNotAnotherActivationId()
         {

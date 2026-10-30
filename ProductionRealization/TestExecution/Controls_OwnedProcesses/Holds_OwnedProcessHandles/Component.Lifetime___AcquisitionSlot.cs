@@ -1,5 +1,5 @@
-// ◆ Owns this box's one reusable native acquisition activity: the single in-flight Create, Pin, contained Create
-//   or membership round, its caller's bounded handoff, the late settlement when that caller is gone, and its join.
+//◆ Owns this box's one reusable native acquisition activity: the single in-flight Create, Pin, contained Create
+//◆  or membership round, its caller's bounded handoff, the late settlement when that caller is gone, and its join.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -8,22 +8,22 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] Lifetime: one background activity per composed box, started by the first Begin and parked between
-    //   acquisitions; construction starts nothing, and a box never used retires without an activity. At most one
-    //   acquisition acts at a time, from Begin until it is delivered to its caller or, when that caller lost to its
-    //   lapse, its withdrawal or root closure, settled here. The native result stays this owner's until the caller's
-    //   own handoff check passes; only then may the caller admit or publish. The handoff, admission to the slot and
-    //   closure are memory steps under one monitor; no native, cancellation, timer, thread or disposal call runs under
-    //   it. Root retirement closes admission for good, releases waiting callers, keeps a course it reaches before
-    //   submission from being submitted, and the activity ends once idle and is joined. A background thread never
-    //   keeps a host alive by accident: the root decides process exit from Retired or Owed.
+    //◆ Lifetime: one background activity per composed box, started by the first Begin and parked between
+    //◆  acquisitions; construction starts nothing, and a box never used retires without an activity. At most one
+    //◆  acquisition acts at a time, from Begin until it is delivered to its caller or, when that caller lost to its
+    //◆  lapse, its withdrawal or root closure, settled here. The native result stays this owner's until the caller's
+    //◆  own handoff check passes; only then may the caller admit or publish. The handoff, admission to the slot and
+    //◆  closure are memory steps under one monitor; no native, cancellation, timer, thread or disposal call runs under
+    //◆  it. Root retirement closes admission for good, releases waiting callers, keeps a course it reaches before
+    //◆  submission from being submitted, and the activity ends once idle and is joined. A background thread never
+    //◆  keeps a host alive by accident: the root decides process exit from Retired or Owed.
     internal sealed class AcquisitionSlot : IAcquisitionSlot, IOwnedProcessesRetirement
     {
-        // [Constraint] The private bound of one unpublished process's cleanup (Kill, then Release on an observed
-        //   exit), an internal operation of this owner with its own cut, never a caller's; not a configuration knob.
+        //◆ The private bound of one unpublished process's cleanup (Kill, then Release on an observed
+        //◆  exit), an internal operation of this owner with its own cut, never a caller's; not a configuration knob.
         private static readonly TimeSpan UnpublishedCleanupBudget = TimeSpan.FromSeconds(5);
-        // [Constraint] The pause, on the received clock, before the idle activity retries the host's kept creations
-        //   (SettleUnissued(Continue)) while a faulted creation's reservation is still owed; not a configuration knob.
+        //◆ The pause, on the received clock, before the idle activity retries the host's kept creations
+        //◆  (SettleUnissued(Continue)) while a faulted creation's reservation is still owed; not a configuration knob.
         private static readonly TimeSpan UnsettledRetryPause = TimeSpan.FromMilliseconds(100);
         private readonly IProcessHost _host;
         private readonly OwnedProcessRegistry _registry;
@@ -31,11 +31,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly IScopeCleanup _cleanup;
         private readonly object _gate = new object();
         private readonly List<PinnedProcess> _unreleased = new List<PinnedProcess>();
-        // [Constraint] Reservations of faulted owned creations whose created process the host still keeps (its Stop
-        //   answered Owed): owed by this slot, never ended, until its activity's paced retry or its retirement observes
-        //   the host Settled.
+        //◆ Reservations of faulted owned creations whose created process the host still keeps (its Stop
+        //◆  answered Owed): owed by this slot, never ended, until its activity's paced retry or its retirement observes
+        //◆  the host Settled.
         private readonly List<Reservation> _unsettled = new List<Reservation>();
-        // [Constraint] The same for faulted contained creations: settled with no Job, never ended, until then.
+        //◆ The same for faulted contained creations: settled with no Job, never ended, until then.
         private readonly List<Reservation> _unsettledContained = new List<Reservation>();
         private Thread _activity;
         private bool _creating;
@@ -81,14 +81,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return Begin(new Course(CourseKind.Observe, null, null, 0, cut, cancellation) { Scope = scope, Job = job, Held = held });
         }
 
-        // [Constraint] The caller's handoff: each pass notes the wake count, reads the cut's elapsed time, then the
-        //   caller's token, then decides under the monitor; it waits only while no wake arrived since that note, so a
-        //   wake between the reading and the decision is never lost. An ended cut, a withdrawal or closure abandons
-        //   the acquisition to this owner, whatever the result's readiness. A ready result is delivered only after the
-        //   wait's timer and registration were released and a last reading still finds neither ended and the slot
-        //   open, so nothing that can throw follows the delivery. Any exception before it (creating, registering or
-        //   arming the wait, a reading, or that release) abandons a still-waiting acquisition to this owner exactly as
-        //   a loss does, and then reaches the caller.
+        //◆ The caller's handoff, whose outcomes IAcquisitionSlot.Await states: each pass notes the wake count, reads
+        //◆  the cut's elapsed time, then the caller's token, then decides under the monitor; it waits only while no
+        //◆  wake arrived since that note, so a wake between the reading and the decision is never lost.
         public AcquisitionHandoff Await(AcquisitionTicket ticket)
         {
             Course course;
@@ -197,8 +192,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             _registry.EndAcquisition(reservation);
         }
 
-        // [Constraint] An independent creation's temporary pin has no reservation, so a pin whose Release threw stays
-        //   held by this owner, never retried, and retirement answers Owed while one is held.
+        //◆ An independent creation's temporary pin has no reservation, so a pin whose Release threw stays
+        //◆  held by this owner, never retried, and retirement answers Owed while one is held.
         public void ReleaseTemporary(PinnedProcess created)
         {
             bool released = false;
@@ -216,14 +211,14 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        // [Constraint] Retired when no activity ever started (also after its setup failed), or once the activity ended
-        //   and was joined within the cut and then the host answered SettleUnissued(Continue) Settled under this cut
-        //   (each faulted owned creation it kept killed again and observed exited before its handle closed, a contained
-        //   one's Job read empty first), and only while no temporary pin whose Release threw is held; Owed otherwise.
-        //   Only that Settled ends the reservations held for those creations; a later Retire tries again. Then the
-        //   scope-cleanup activity's own root retirement (IScopeCleanup.Retire) must answer Retired under the same
-        //   cut, else Owed. A result delivered before closure is its caller's, and that caller's own retirement
-        //   covers what it then does.
+        //◆ Retired when no activity ever started (also after its setup failed), or once the activity ended
+        //◆  and was joined within the cut and then the host answered SettleUnissued(Continue) Settled under this cut
+        //◆  (each faulted owned creation it kept killed again and observed exited before its handle closed, a contained
+        //◆  one's Job read empty first), and only while no temporary pin whose Release threw is held; Owed otherwise.
+        //◆  Only that Settled ends the reservations held for those creations; a later Retire tries again. Then the
+        //◆  scope-cleanup activity's own root retirement (IScopeCleanup.Retire) must answer Retired under the same
+        //◆  cut, else Owed. A result delivered before closure is its caller's, and that caller's own retirement
+        //◆  covers what it then does.
         public AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Thread activity;
@@ -260,9 +255,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             lock (_gate) return Unreleased();
         }
 
-        // [Constraint] Admission to the slot is decided under the monitor; the first admission creates and starts the
-        //   activity outside it, marked creating meanwhile so retirement waits for that outcome. A failed creation or
-        //   start frees the slot before the failure is thrown, with nothing submitted.
+        //◆ Admission to the slot is decided under the monitor; the first admission creates and starts the
+        //◆  activity outside it, marked creating meanwhile so retirement waits for that outcome. A failed creation or
+        //◆  start frees the slot before the failure is thrown, with nothing submitted.
         private AcquisitionStart Begin(Course course)
         {
             bool create = false;
@@ -309,13 +304,13 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             return new AcquisitionStart(AcquisitionStartStatus.Started, new AcquisitionTicket(course.Number));
         }
 
-        // [Constraint] The activity: take the one started course, run its native call outside the monitor unless the
-        //   last check before submission refuses it, publish the result and keep it until the caller takes delivery
-        //   (which frees the slot in the same monitor step) or abandons it; an abandoned result is settled here before
-        //   the slot is freed, so the slot stays busy while that settlement acts. While idle with a faulted creation's
-        //   reservation still owed, it retries the host's kept creations every UnsettledRetryPause (RetryUnsettled);
-        //   a new course waits for a retry in progress, as for any course. It ends once root retirement closed
-        //   admission and no course is left; the ending activity disposes its pending retry timer.
+        //◆ The activity: take the one started course, run its native call outside the monitor unless the
+        //◆  last check before submission refuses it, publish the result and keep it until the caller takes delivery
+        //◆  (which frees the slot in the same monitor step) or abandons it; an abandoned result is settled here before
+        //◆  the slot is freed, so the slot stays busy while that settlement acts. While idle with a faulted creation's
+        //◆  reservation still owed, it retries the host's kept creations every UnsettledRetryPause (RetryUnsettled);
+        //◆  a new course waits for a retry in progress, as for any course. It ends once root retirement closed
+        //◆  admission and no course is left; the ending activity disposes its pending retry timer.
         private void Run()
         {
             while (true)
@@ -371,9 +366,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        // [Constraint] Arms one retry of the kept creations after UnsettledRetryPause on the received clock, outside
-        //   the monitor. A timer that cannot be created leaves the retry unarmed for good: those reservations stay
-        //   owed until root retirement's own Continue, as before this retry existed.
+        //◆ Arms one retry of the kept creations after UnsettledRetryPause on the received clock, outside
+        //◆  the monitor. A timer that cannot be created leaves the retry unarmed for good: those reservations stay
+        //◆  owed until root retirement's own Continue.
         private void ArmRetry()
         {
             ITimer timer;
@@ -398,10 +393,10 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        // [Constraint] One paced retry on this activity, so SettleUnissued keeps its single caller (this activity,
-        //   then root retirement after the join): Continue under this owner's own budget, and on Settled the owed
-        //   reservations end (a contained one with no Job) exactly as root retirement would end them. Otherwise the
-        //   next pause re-arms it while any stays owed.
+        //◆ One paced retry on this activity, so SettleUnissued keeps its single caller (this activity,
+        //◆  then root retirement after the join): Continue under this owner's own budget, and on Settled the owed
+        //◆  reservations end (a contained one with no Job) exactly as root retirement would end them. Otherwise the
+        //◆  next pause re-arms it while any stays owed.
         private void RetryUnsettled()
         {
             ITimer fired;
@@ -492,29 +487,29 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        // [Constraint] The last check before a native submission: the caller's cut is read outside the monitor,
-        //   elapsed first, then the monitor decides. A course whose caller already lost (cut ended, withdrawn, or the
-        //   handoff abandoned on an exception), or that root closure reached before this point, is not submitted: it
-        //   is published ready with no result and settles by ending its reservation. Only a closure after this check
-        //   finds the call already submitted, then acting at closure.
+        //◆ The last check before a native submission: the caller's cut is read outside the monitor,
+        //◆  elapsed first, then the monitor decides. A course whose caller already lost (cut ended, withdrawn, or the
+        //◆  handoff abandoned on an exception), or that root closure reached before this point, is not submitted: it
+        //◆  is published ready with no result and settles by ending its reservation. Only a closure after this check
+        //◆  finds the call already submitted, then acting at closure.
         private bool Submittable(Course course)
         {
             CutEnd end = Ended(course.Cut, course.Token);
             lock (_gate) return end == CutEnd.None && !_closed && course.Owner == CourseOwner.Waiting;
         }
 
-        // [Constraint] A faulted course, settled before it is published, delivered or abandoned. A Pin's reservation
-        //   ends (the port closed its unissued handle and owns no process). A creation's port may have kept the created
-        //   process it could not issue, so the host is asked once, under this owner's own cleanup budget: an owned
-        //   creation takes Stop (killed, then closed only after its observed exit), and Settled ends the reservation
-        //   while anything else (Owed, or a throw) keeps it owed in _unsettled for the activity's paced retry
-        //   (RetryUnsettled) and this owner's retirement; an independent creation takes Release (its handle closed,
-        //   the process never killed) and has no reservation.
-        //   A contained creation's port may have kept a created root with its Job: it takes Stop exactly as an owned
-        //   creation does, and Settled settles its reservation with no Job while anything else keeps it pending, owed
-        //   in _unsettledContained (no second OwnedJob, observation Unknown, the scope's Retire Owed) until the paced
-        //   retry or this owner's retirement observes the host Settled. An observation's claim returns with no pin.
-        //   The fault itself is published unchanged.
+        //◆ A faulted course, settled before it is published, delivered or abandoned. A Pin's reservation
+        //◆  ends (the port closed its unissued handle and owns no process). A creation's port may have kept the created
+        //◆  process it could not issue, so the host is asked once, under this owner's own cleanup budget: an owned
+        //◆  creation takes Stop (killed, then closed only after its observed exit), and Settled ends the reservation
+        //◆  while anything else (Owed, or a throw) keeps it owed in _unsettled for the activity's paced retry
+        //◆  (RetryUnsettled) and this owner's retirement; an independent creation takes Release (its handle closed,
+        //◆  the process never killed) and has no reservation.
+        //◆  A contained creation's port may have kept a created root with its Job: it takes Stop exactly as an owned
+        //◆  creation does, and Settled settles its reservation with no Job while anything else keeps it pending, owed
+        //◆  in _unsettledContained (no second OwnedJob, observation Unknown, the scope's Retire Owed) until the paced
+        //◆  retry or this owner's retirement observes the host Settled. An observation's claim returns with no pin.
+        //◆  The fault itself is published unchanged.
         private void SettleFault(Course course)
         {
             if (course.Kind == CourseKind.Pin)
@@ -546,8 +541,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        // [Constraint] Whether the host keeps no created process it could not issue, after one SettleUnissued; a
-        //   throwing port counts as not settled.
+        //◆ Whether the host keeps no created process it could not issue, after one SettleUnissued; a
+        //◆  throwing port counts as not settled.
         private bool HostSettled(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
         {
             try
@@ -560,15 +555,15 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        // [Constraint] An abandoned result, settled once by this owner alone: a created owned process takes the
-        //   unpublished cleanup and is never admitted; a pin is released untouched; an independent creation's
-        //   temporary pin is released and the process is never killed; a reservation with nothing created just ends;
-        //   a created contained launch takes the unpublished contained cleanup; a late observation returns its claim,
-        //   keeping each new pin owned and never admitted, and stops nothing; a faulted course was already settled by
-        //   SettleFault.
-        //   A throwing port leaves the resource retained, the reservation owed, or an independent pin held here, and
-        //   is not rethrown, so the activity keeps serving its box; the scope's Retire or this owner's retirement still
-        //   shows what stays owed.
+        //◆ An abandoned result, settled once by this owner alone: a created owned process takes the
+        //◆  unpublished cleanup and is never admitted; a pin is released untouched; an independent creation's
+        //◆  temporary pin is released and the process is never killed; a reservation with nothing created just ends;
+        //◆  a created contained launch takes the unpublished contained cleanup; a late observation returns its claim,
+        //◆  keeping each new pin owned and never admitted, and stops nothing; a faulted course was already settled by
+        //◆  SettleFault.
+        //◆  A throwing port leaves the resource retained, the reservation owed, or an independent pin held here, and
+        //◆  is not rethrown, so the activity keeps serving its box; the scope's Retire or this owner's retirement still
+        //◆  shows what stays owed.
         private void Settle(Course course)
         {
             try
@@ -605,8 +600,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             }
         }
 
-        // [Constraint] Under the monitor: abandons the course and answers its loss when the cut ended, the caller
-        //   withdrew or root closure began, in that order; null while none of these holds.
+        //◆ Under the monitor: abandons the course and answers its loss when the cut ended, the caller
+        //◆  withdrew or root closure began, in that order; null while none of these holds.
         private AcquisitionHandoff AbandonIfLost(Course course, CutEnd end)
         {
             if (end != CutEnd.None)
@@ -631,8 +626,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             Monitor.PulseAll(_gate);
         }
 
-        // [Constraint] Waits, elapsed first, for the activity to end (or for its setup to have failed), until the cut
-        //   lapses or the caller withdraws.
+        //◆ Waits, elapsed first, for the activity to end (or for its setup to have failed), until the cut
+        //◆  lapses or the caller withdraws.
         private bool AwaitActivityEnd(MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer timer = null;

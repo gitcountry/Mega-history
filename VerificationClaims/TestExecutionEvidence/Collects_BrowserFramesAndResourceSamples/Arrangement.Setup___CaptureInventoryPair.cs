@@ -1,5 +1,5 @@
-// ◆ Composes the capture box and the real evidence inventory box (with the real byte qualifier) on one owned root for
-//   the capture-to-inventory Pair, offers real JPEG frames, reads the inventory's record, and cleans up after itself.
+//◆ Composes the capture box and the real evidence inventory box (with the real byte qualifier) on one owned root for
+//◆  the capture-to-inventory Pair, offers real JPEG frames, reads the inventory's record, and cleans up after itself.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -14,18 +14,21 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    // [Constraint] one live arrangement per case. Real: the capture box as composed, the inventory box with its store
-    //   on this root, and the byte qualifier (platform JPEG decoding) that the inventory receives; all share
-    //   TimeProvider.System. Disclosed stand-ins: the frame stream (scripted offers of real JPEG bytes), the
-    //   execution record's reads for both boxes (the frozen activation and terms), the authority (Valid, every write
-    //   tail admitted) and the uncalled host readers (the series admits no tick). The root is this arrangement's own
-    //   directory under the process TEMP. Start's lapsed cut establishes Closed resource admission and explicit
-    //   Degraded(series-closed), never healthy whole-source startup. Run preserves primary/cleanup failures and
-    //   available case bytes; only a successful case with actual qualifier retirement deletes its own root.
+    //◆ one live arrangement per case. Real: the capture box as composed, the inventory box with its store
+    //◆  on this root, and the byte qualifier (platform JPEG decoding) that the inventory receives; all share
+    //◆  TimeProvider.System. Disclosed stand-ins: the frame stream (scripted offers of real JPEG bytes), the
+    //◆  execution record's reads for both boxes (the frozen activation and terms), the authority (Valid, every write
+    //◆  tail admitted) and the uncalled host readers (the series admits no tick). The root is this arrangement's own
+    //◆  directory under the process TEMP. Start's lapsed cut establishes Closed resource admission and explicit
+    //◆  Degraded(series-closed), never healthy whole-source startup. Run preserves primary/cleanup failures and
+    //◆  available case bytes; only a successful case with actual qualifier retirement deletes its own root.
     internal sealed class CaptureInventoryPair : IDisposable
     {
         private readonly EvidenceBytesOffer _qualifier;
         private readonly IQualificationRetirement _retirement;
+        //◆ finite fixture admission, not a shipping profile.
+        private readonly SourceReadAdmissionLimits _readLimits = new SourceReadAdmissionLimits(4,
+            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
         private bool _retainRoot;
 
         internal CaptureInventoryPair(PolicyTerms terms) : this(terms, null)
@@ -45,7 +48,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                 var authority = new LiveWriterAuthority();
                 _qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(RootPath, TimeProvider.System));
                 _retirement = arrangeRetirement == null ? _qualifier.Retirement : arrangeRetirement(_qualifier.Retirement);
-                Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Binding.Root, TimeProvider.System), new FrozenExecutionHistory(Binding, terms), authority, _qualifier.Qualification);
+                Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Binding.Root, TimeProvider.System, _readLimits), new FrozenExecutionHistory(Binding, terms), authority, _qualifier.Qualification);
                 var record = new FrozenExecutionRecord(terms, Binding);
                 var options = new BrowserFramesAndResourceSamplesOptions(TemporaryRoot, TimeProvider.System);
                 Control = BrowserFramesAndResourceSamplesBox.Create(options, Inventory.Intake, Inventory.Jobs, Stream, new UncalledHostObservation(), new UncalledOwnedProcesses(), record, authority, authority);
@@ -71,7 +74,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Control.StartCapture(new StartCaptureRequest(Grant, CaptureValues.Scope, CaptureValues.LapsedExecutionCut(), CaptureValues.Cut()), CancellationToken.None);
         }
 
-        // [Constraint] offers one real JPEG sampled at `seconds`, its content varying with the time.
+        //◆ offers one real JPEG sampled at `seconds`, its content varying with the time.
         internal void Offer(double seconds)
         {
             Stream.Offer(CaptureValues.At(seconds), PairImages.Jpeg((int)(seconds * 10)));
@@ -88,12 +91,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Control.RetireCapture(new RetireCaptureRequest(Grant, CaptureValues.At(cutoffSeconds), terminal, terminalClass, CaptureValues.Cut()), CancellationToken.None);
         }
 
-        // [Constraint] the inventory's own current record of this execution, read through its public read offer.
-        internal EvidenceSnapshot Read()
+        //◆ the inventory's own current record of this execution, read through its public read offer.
+        internal InventoryRecordRead Read()
         {
-            EvidenceAnswer answer = Inventory.Read.ReadEvidence(new ReadEvidenceRequest(Binding, null, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30))), CancellationToken.None);
-            if (answer == null || answer.Status != EvidenceReadStatus.Found) throw new InvalidOperationException("the inventory's record was not read: " + (answer == null ? "no answer" : answer.Status.ToString()));
-            return answer.Snapshot;
+            return InventoryRecordRead.Of(Inventory.Read, Binding, new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)));
         }
 
         internal bool TemporaryFilesRemain()

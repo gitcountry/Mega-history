@@ -1,4 +1,4 @@
-// ◆ Intervention and retirement answers keep observed, failed and unknown apart.
+//◆ Intervention and retirement answers keep observed, failed and unknown apart.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -36,21 +36,21 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
 
     public enum RetireOwnedStatus { Retired, Owed, Expired, Cancelled, Unavailable }
 
-    // [Constraint] Retired: the box's acquisition activity ended and was joined (or never started), every requested
-    //   scope cleanup was joined, every created process the box could not issue was observed ended and released, no
-    //   acquisition acts and no unreleased temporary pin is held. Owed: any of these still acts or is not established.
+    //◆ Retired: the box's acquisition activity ended and was joined (or never started), every requested
+    //◆  scope cleanup was joined, every created process the box could not issue was observed ended and released, no
+    //◆  acquisition acts and no unreleased temporary pin is held. Owed: any of these still acts or is not established.
     public enum AcquisitionRetirementStatus { Retired, Owed }
 
-    // [Constraint] Released establishes this pin's completed return after an observed exit. NoPin establishes no
-    //   matching pin/claim here and says nothing about physical exit. Owed retains the exact pin; no permanent
-    //   released-pin history.
+    //◆ Released establishes this pin's completed return after an observed exit. NoPin establishes no
+    //◆  matching pin/claim here and says nothing about physical exit. Owed retains the exact pin; no permanent
+    //◆  released-pin history.
     public enum ExitPinRelease { Released, NoPin, Owed, Expired, Cancelled }
 
-    // [Constraint] Owed includes a reserved acquisition before its native call returns a ProcessRef, a retained
-    //   created process whose start identity could not be read, the scope's OwnedJob and its pins until each was
-    //   observed ended and released, and a requested cleanup still acting. StillOwned lists the established
-    //   references only; an empty list with Owed never establishes that the scope is settled. Expired and Cancelled
-    //   end only the caller's wait: the cleanup its Retire requested goes on.
+    //◆ Owed includes a reserved acquisition before its native call returns a ProcessRef, a retained
+    //◆  created process whose start identity could not be read, the scope's OwnedJob and its pins until each was
+    //◆  observed ended and released, and a requested cleanup still acting. StillOwned lists the established
+    //◆  references only; an empty list with Owed never establishes that the scope is settled. Expired and Cancelled
+    //◆  end only the caller's wait: the cleanup its Retire requested goes on.
     public sealed class RetireOwnedResult
     {
         public RetireOwnedResult(RetireOwnedStatus status, ImmutableArray<ProcessRef> stillOwned) { Status = status; StillOwned = stillOwned; }

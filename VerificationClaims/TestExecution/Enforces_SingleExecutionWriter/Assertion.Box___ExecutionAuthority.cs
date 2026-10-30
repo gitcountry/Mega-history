@@ -1,5 +1,5 @@
-// ◆ Box cases for IExecutionAuthority through SingleExecutionWriterBox.Create over a real owned root (G8): the real
-//   lock-file exclusion and durable epoch, with no private unit access.
+//◆ Box cases for IExecutionAuthority through SingleExecutionWriterBox.Create over a real owned root (G8): the real
+//◆  lock-file exclusion and durable epoch, with no private unit access.
 using System;
 using System.IO;
 using System.Threading;

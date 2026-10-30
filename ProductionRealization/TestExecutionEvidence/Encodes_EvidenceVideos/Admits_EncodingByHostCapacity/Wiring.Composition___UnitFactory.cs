@@ -1,14 +1,12 @@
-// ◆ Construction surface of unit Admits_EncodingByHostCapacity (box Encodes_EvidenceVideos): inert wiring of its own
-//   components and Adapters.
+//◆ Builds encoding admission over an encoder exclusion in the configured directory; construction is inert.
 using System;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    // [Constraint] used only by Encodes_EvidenceVideos's box composition (boundary guard MEGA003); each call builds new
-    //   instances and forwards no operation.
+    //◆ used only by Encodes_EvidenceVideos's box composition or this unit's own unit test
+    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the encoding admission with its encoder exclusion Adapter.
         public static IEncodingAdmission Create(string exclusionDirectory, TimeProvider time)
         {
             return new EncodingAdmission(new EncoderExclusion(exclusionDirectory, time));

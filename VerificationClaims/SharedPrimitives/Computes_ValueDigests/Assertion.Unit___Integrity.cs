@@ -1,4 +1,4 @@
-// ◆ Unit cases for ValueDigest: literal digests of the canonical byte form, and the distinctions that form promises.
+//◆ Unit cases for ValueDigest: literal digests of the canonical byte form, and the distinctions that form promises.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Mega.Tests.SharedPrimitives.Computes_ValueDigests
 {
-    // [Constraint] Every expected digest is a literal computed outside Mega, never from ValueDigest.
+    //◇ Every expected digest is a literal computed outside Mega, never from ValueDigest.
     public sealed class IntegrityUnitTest
     {
         private static string Of(params string[] values) { return ValueDigest.Of(ImmutableArray.Create(values)); }

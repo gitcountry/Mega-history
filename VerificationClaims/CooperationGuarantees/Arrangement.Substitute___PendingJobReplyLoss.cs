@@ -1,4 +1,4 @@
-// ◆ One C23 reply is lost only after the real job acceptance and the owner's independent durable witness.
+//◆ One C23 reply is lost only after the real job acceptance and the owner's independent durable witness.
 using System.Threading;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 

@@ -1,20 +1,21 @@
-// ◆ A scripted execution record: history writes and the execution read, answering as each case scripts them and
-//   keeping every request it received, in order.
+//◆ A scripted execution record: history writes and the execution read, answering as each case scripts them and
+//◆  keeping every request it received, in order.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] Contract-valid by default: an admission is Accepted with the next sequence (adm-N, revision 10N)
-    //   and a classification by intent (a verification ContinuationPermitted, a Neutral wait Neutral, every other line
-    //   Blocking); a result is Accepted with no terminal, continuing unless Stops says otherwise; an uncertainty
-    //   and a lifecycle fact are Accepted; a read is Unavailable. A case replaces any answer. It never issues, so it
-    //   holds no effect authorization. ResultHold, when set, is entered inside RecordCommandResult before it answers.
-    //   HonorsToken, when set, makes RecordCommandResult answer Cancelled for a token already cancelled (as the real
-    //   committer does) before any scripted answer.
+    //◆ Contract-valid by default: an admission is Accepted with the next sequence (adm-N, revision 10N)
+    //◆  and a classification by intent (a verification ContinuationPermitted, a Neutral wait Neutral, every other line
+    //◆  Blocking); a result is Accepted with no terminal, continuing unless Stops says otherwise; an uncertainty
+    //◆  and a lifecycle fact are Accepted; a read is Unavailable. A case replaces any answer. It never issues, so it
+    //◆  holds no effect authorization. ResultHold, when set, is entered inside RecordCommandResult before it answers.
+    //◆  HonorsToken, when set, makes RecordCommandResult answer Cancelled for a token already cancelled (as the real
+    //◆  committer does) before any scripted answer.
     internal sealed class ScriptedRecord : IExecutionHistoryRecord, IExecutionRead
     {
         private readonly object _gate = new object();
@@ -25,6 +26,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal readonly List<UncertaintyRequest> Uncertainties = new List<UncertaintyRequest>();
         internal readonly List<LifecycleRequest> Lifecycles = new List<LifecycleRequest>();
         internal readonly List<ReadExecutionRequest> Reads = new List<ReadExecutionRequest>();
+        internal readonly List<ExecutionReadCursor> ReleasedReads = new List<ExecutionReadCursor>();
         internal Func<AdmitRequest, AdmitResult> OnAdmit;
         internal Func<ResultRequest, ResultAnswer> OnResult;
         internal Func<UncertaintyRequest, UncertaintyAnswer> OnUncertainty;
@@ -90,11 +92,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         {
             lock (_gate) Reads.Add(request);
             _log.Add("record:read");
-            lock (_gate) return OnRead != null ? OnRead(request) : new ReadExecutionResult(ReadExecutionStatus.Unavailable, null, ReadUnavailableReason.Storage, RefusalExplanation.None);
+            lock (_gate) return OnRead != null ? OnRead(request) : new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.Storage, RefusalExplanation.None);
         }
 
-        // [Constraint] the default continuation: a Blocking failure or WaitExpired, and a Neutral failure, stop; every
-        //   other result continues. No terminal is elected by default.
+        public void ReleaseRead(ExecutionReadCursor cursor) { lock (_gate) ReleasedReads.Add(cursor); }
+
+        //◆ the default continuation: a Blocking failure or WaitExpired, and a Neutral failure, stop; every
+        //◆  other result continues. No terminal is elected by default.
         private bool Stops(ResultRequest request)
         {
             EffectiveClassification classification;
@@ -132,28 +136,49 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new ResultAnswer(status, null, RefusalExplanation.None);
         }
 
-        // [Constraint] a Found revision holding one command with exactly this reference, in the given stage and
-        //   issued under the given attempt (null: no issuance).
-        internal static ReadExecutionResult Holding(CommandAdmission admission, CommandStage stage, string attempt)
+        //◆ one closed selection over the scripted command and terminal; no fallback to an all-history
+        //◆  response. A reference that does not name the stored command is established exact selection absence.
+        internal static ReadExecutionResult Holding(ReadExecutionRequest request, CommandAdmission admission, CommandStage stage, string attempt)
         {
             EffectIssuance issuance = attempt == null ? null : new EffectIssuance(attempt, EffectReason.First, null, admission.Revision + 1);
             var fact = new CommandFact(admission, stage, issuance, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, admission.Revision + 1);
-            var snapshot = new ExecutionSnapshot(null, admission.Revision + 1, ImmutableArray.Create(fact), ImmutableArray<LifecycleFact>.Empty, null, null);
-            return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+            return Selected(request, fact, null);
         }
 
-        // [Constraint] a Found revision holding one committed command with exactly this reference, its stage, result
-        //   and continuation, and the revision's terminal.
-        internal static ReadExecutionResult Committed(CommandAdmission admission, CommandStage stage, ObjectiveResult result, UncertaintyKind uncertainty, ContinuationKind continuation, TerminalSnapshot terminal)
+        internal static ReadExecutionResult Committed(ReadExecutionRequest request, CommandAdmission admission, CommandStage stage, ObjectiveResult result, UncertaintyKind uncertainty, ContinuationKind continuation, TerminalSnapshot terminal)
         {
             var fact = new CommandFact(admission, stage, null, result, uncertainty, null, continuation, 0, admission.Revision + 1);
-            var snapshot = new ExecutionSnapshot(null, admission.Revision + 1, ImmutableArray.Create(fact), ImmutableArray<LifecycleFact>.Empty, terminal, null);
-            return new ReadExecutionResult(ReadExecutionStatus.Found, snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+            return Selected(request, fact, terminal);
+        }
+
+        internal static ExecutionHistoryPin Pin(CommandAdmission admission, TerminalSnapshot terminal)
+        { return new ExecutionHistoryPin(LineInputs.Binding, Math.Max(admission.Revision + 1, terminal == null ? 0 : terminal.Revision), 256, new string('a', 64)); }
+
+        private static ReadExecutionResult Selected(ReadExecutionRequest request, CommandFact fact, TerminalSnapshot terminal)
+        {
+            ExecutionHistoryPin pin = Pin(fact.Admission, terminal);
+            if (request.Selection.Kind == ExecutionReadKind.Summary)
+            {
+                var activation = new ActivationSnapshot(LineInputs.Binding, "invocation", new ExternalReferences("run", "test", "attempt"),
+                    new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false),
+                    new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
+                    new DeadlineCoordinates(0, "fixture-clock", TimeSpan.FromMinutes(20)), LineInputs.At(0), 1, "meaning", 3);
+                return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
+                    new ExecutionSummary(activation, terminal, null, 1, fact.Admission.Reference.Sequence, terminal == null ? 0 : 1, null, false)));
+            }
+            if (request.Selection.Kind != ExecutionReadKind.CommandReference) throw new InvalidOperationException("line requested an unsupported selector");
+            CommandReference expected = request.Selection.Reference;
+            CommandReference stored = fact.Admission.Reference;
+            if (expected == null || expected.Sequence != stored.Sequence || !string.Equals(expected.AdmissionId, stored.AdmissionId)
+                || !string.Equals(expected.ExecutionId, stored.ExecutionId, StringComparison.OrdinalIgnoreCase))
+                return new ReadExecutionResult(new ExecutionSelectionConclusion(pin, request.Selection, ReadSelectionIssue.None));
+            return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection,
+                new CommandReadPage(ImmutableArray.Create(fact), ExecutionPageEnd.Complete, null)));
         }
 
         internal static ReadExecutionResult Read(ReadExecutionStatus status)
         {
-            return new ReadExecutionResult(status, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            return new ReadExecutionResult(status, ReadUnavailableReason.None, RefusalExplanation.None);
         }
     }
 }

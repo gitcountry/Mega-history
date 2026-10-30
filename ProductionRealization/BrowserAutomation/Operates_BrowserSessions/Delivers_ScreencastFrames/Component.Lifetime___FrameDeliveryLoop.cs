@@ -1,19 +1,19 @@
-// ◆ Delivers queued frames to the sink holding no lock; drains admitted frames and joins on retirement.
+//◆ Delivers queued frames to the sink holding no lock; drains admitted frames and joins on retirement.
 using System;
 using System.Threading;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    // [Constraint] Lifetime: one delivery activity per stream: Idle, Running after Start, Stopped once it has ended
-    //   after a stop request (terminal); Stop only requests and reports, and the activity ends by itself after the
-    //   drain. It waits on its own wake (Notify), takes one frame from the received queue State and offers it to
-    //   the sink outside that State, counting each offer and preserves its admitted Sequence. Loss facts remain in the
-    //   queue's fixed summaries and are returned only after the final retirement join; no invented Degradation JPEG,
-    //   reordered loss packet or double-counting. After the queue is fully closed it drains every admitted frame, then
-    //   ends. No sink call remains after a joined Stop.
-    // [Constraint] A Stop on Idle ends it at once with no activity. Joined is read from the activity's own end and a
-    //   nonblocking Thread.Join(0), never from the request flag. A sink call that throws counts as offered and the
-    //   drain continues, so one faulty sink call cannot strand retirement.
+    //◆ Lifetime: one delivery activity per stream: Idle, Running after Start, Stopped once it has ended
+    //◆  after a stop request (terminal); Stop only requests and reports, and the activity ends by itself after the
+    //◆  drain. It waits on its own wake (Notify), takes one frame from the received queue State and offers it to
+    //◆  the sink outside that State, counting each offer and preserves its admitted Sequence. Loss facts remain in the
+    //◆  queue's fixed summaries and are returned only after the final retirement join; no invented Degradation JPEG,
+    //◆  reordered loss packet or double-counting. After the queue is fully closed it drains every admitted frame, then
+    //◆  ends. No sink call remains after a joined Stop.
+    //◆ A Stop on Idle ends it at once with no activity. Joined is read from the activity's own end and a
+    //◆  nonblocking Thread.Join(0), never from the request flag. A sink call that throws counts as offered and the
+    //◆  drain continues, so one faulty sink call cannot strand retirement.
     internal sealed class FrameDeliveryLoop : IFrameDelivery
     {
         private readonly FrameIngressQueue _queue;
@@ -94,14 +94,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
             lock (_gate) return _delivered;
         }
 
-        // [Constraint] under the gate: the activity ended and its thread has exited (or none was started).
+        //◆ under the gate: the activity ended and its thread has exited (or none was started).
         private bool Joined()
         {
             return _ended && (_activity == null || _activity.Join(0));
         }
 
-        // [Constraint] the stop flag is read before each take: the queue is closed before Stop is requested, so an
-        //   empty take after a seen request is final. A wake counted before the take prevents a lost Notify.
+        //◆ the stop flag is read before each take: the queue is closed before Stop is requested, so an
+        //◆  empty take after a seen request is final. A wake counted before the take prevents a lost Notify.
         private void Run(IFrameSink sink)
         {
             try

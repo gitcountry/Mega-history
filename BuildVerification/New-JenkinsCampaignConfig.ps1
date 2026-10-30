@@ -1,0 +1,180 @@
+# Prepare one fresh core-only two-build Jenkins course. Data-only: starts no controller/native participant.
+param(
+ [Parameter(Mandatory=$true)][string]$OutputDirectory,
+ [Parameter(Mandatory=$true)][ValidatePattern('^out-[A-Za-z0-9-]+$')][string]$BuildName,
+ [Parameter(Mandatory=$true)][string]$StageRoot,
+ [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{64}$')][string]$StageManifestSha256,
+ [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
+ [Parameter(Mandatory=$true)][string]$JsonLibraryDirectory,
+ [Parameter(Mandatory=$true)][string]$UnsafeCompatibilityFile,
+ [string]$OwnedRoot='C:\MW\t\j28',
+ [ValidatePattern('^[A-Za-z0-9-]{1,50}$')][string]$JobName='cx28-mega-course',
+ [ValidateRange(30,300)][int]$ServeSeconds=120
+)
+$ErrorActionPreference='Stop';Set-StrictMode -Version Latest
+$out=[IO.Path]::GetFullPath($OutputDirectory);$owned=[IO.Path]::GetFullPath($OwnedRoot).TrimEnd('\')
+if(Test-Path -LiteralPath $out){throw 'prepared output exists; refusing overwrite'}
+if(-not(Test-Path -LiteralPath $owned -PathType Container) -or ((Get-Item -LiteralPath $owned -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'plain existing owned root required'}
+if($owned.Length+1+9+1+16+2+2 -gt 46){throw 'owned root cannot fit the fixed short lane/publication profile'}
+foreach($p in @($out,$owned,$StageRoot,$JsonLibraryDirectory,$UnsafeCompatibilityFile)){if($p -match '["\r\n]'){throw 'unsupported path quoting'}}
+$sourceRoot=Split-Path $PSScriptRoot -Parent
+$commandScript=Join-Path $PSScriptRoot 'Invoke-JenkinsCampaign.ps1'
+$campaign='campaign-'+[Guid]::NewGuid().ToString('N');$controller='controller-'+[Guid]::NewGuid().ToString('N')
+$green='green-'+[Guid]::NewGuid().ToString('N');$red='red-'+[Guid]::NewGuid().ToString('N')
+$controllerHome=Join-Path $owned ('home-'+[Guid]::NewGuid().ToString('N'))
+if(Test-Path -LiteralPath $controllerHome){throw 'controller home collision'}
+$workspaceTemplate=Join-Path (Join-Path $owned 'workspaces') '${CourseRunId}'
+function Xml([string]$t){[Security.SecurityElement]::Escape($t)}
+function Groovy([string]$t){"'"+$t.Replace('\','/').Replace("'","\'")+"'"}
+function Save([string]$leaf,[string]$text){[IO.File]::WriteAllText((Join-Path $out $leaf),$text,[Text.UTF8Encoding]::new($false))}
+function Sha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
+[IO.Directory]::CreateDirectory($out)|Out-Null
+$command='@echo off'+"`r`n"+'"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "'+$commandScript+'" -BuildName '+$BuildName+' -StageRoot "'+$StageRoot+'" -StageManifestSha256 '+$StageManifestSha256+' -SourceCommit '+$SourceCommit+' -CampaignId '+$campaign+' -ControllerId '+$controller+' -JsonLibraryDirectory "'+$JsonLibraryDirectory+'" -UnsafeCompatibilityFile "'+$UnsafeCompatibilityFile+'" -OwnedRoot "'+$owned+'"'+"`r`n"+'exit /b %ERRORLEVEL%'
+$xml=@'
+<?xml version="1.0" encoding="UTF-8"?>
+<project><actions/><description>Root-named finite desktop Mega course: actual18 executions, three stock runners per build.</description><keepDependencies>false</keepDependencies>
+<properties><hudson.model.ParametersDefinitionProperty><parameterDefinitions>
+<hudson.model.StringParameterDefinition><name>CourseStimulus</name><defaultValue>green</defaultValue><trim>false</trim></hudson.model.StringParameterDefinition>
+<hudson.model.StringParameterDefinition><name>CourseRunId</name><defaultValue></defaultValue><trim>false</trim></hudson.model.StringParameterDefinition>
+</parameterDefinitions></hudson.model.ParametersDefinitionProperty></properties>
+<scm class="hudson.scm.NullSCM"/><canRoam>true</canRoam><disabled>false</disabled><blockBuildWhenDownstreamBuilding>false</blockBuildWhenDownstreamBuilding><blockBuildWhenUpstreamBuilding>false</blockBuildWhenUpstreamBuilding><triggers/><concurrentBuild>false</concurrentBuild>
+<customWorkspace>__WORKSPACE__</customWorkspace><builders><hudson.tasks.BatchFile><command>__COMMAND__</command></hudson.tasks.BatchFile></builders>
+<publishers><hudson.tasks.ArtifactArchiver><artifacts>mega-run.json,mega-index.html,run/${CourseRunId}/**</artifacts><allowEmptyArchive>false</allowEmptyArchive><onlyIfSuccessful>false</onlyIfSuccessful><fingerprint>false</fingerprint><defaultExcludes>true</defaultExcludes><caseSensitive>true</caseSensitive><followSymlinks>false</followSymlinks></hudson.tasks.ArtifactArchiver></publishers><buildWrappers/></project>
+'@
+Save 'job-config.xml' $xml.Replace('__WORKSPACE__',(Xml $workspaceTemplate)).Replace('__COMMAND__',(Xml $command))
+$controllerConfig=@'
+<?xml version="1.0" encoding="UTF-8"?><hudson><version>2.580.1</version><numExecutors>1</numExecutors><mode>NORMAL</mode><useSecurity>true</useSecurity><authorizationStrategy class="hudson.security.FullControlOnceLoggedInAuthorizationStrategy"><denyAnonymousReadAccess>false</denyAnonymousReadAccess></authorizationStrategy><securityRealm class="hudson.security.SecurityRealm$None"/><disableRememberMe>true</disableRememberMe></hudson>
+'@
+Save 'controller-config.xml' $controllerConfig
+Save 'api-token-config.xml' '<jenkins.security.apitoken.ApiTokenPropertyConfiguration><tokenGenerationOnCreationEnabled>false</tokenGenerationOnCreationEnabled><creationOfLegacyTokenEnabled>false</creationOfLegacyTokenEnabled><usageStatisticsEnabled>false</usageStatisticsEnabled></jenkins.security.apitoken.ApiTokenPropertyConfiguration>'
+$groovy=@'
+import jenkins.model.Jenkins
+import jenkins.model.JenkinsLocationConfiguration
+import hudson.model.*
+import hudson.security.SecurityRealm
+import hudson.security.HudsonPrivateSecurityRealm
+import hudson.security.FullControlOnceLoggedInAuthorizationStrategy
+import hudson.security.ACL
+import jenkins.security.ApiTokenProperty
+import jenkins.security.apitoken.ApiTokenPropertyConfiguration
+import groovy.json.JsonOutput
+import java.util.concurrent.TimeUnit
+import java.nio.file.Files
+import java.nio.file.StandardOpenOption
+
+// Root-authorized fresh-home-only startup; never disable security or relax CSP.
+def j = Jenkins.get()
+def expectedHome = new File(__HOME__).canonicalFile
+if (j.rootDir.canonicalFile != expectedHome) { throw new IllegalStateException('foreign Jenkins home') }
+if (!j.items.empty || !j.getAllItems().empty) { throw new IllegalStateException('nonempty controller') }
+if (j.securityRealm != SecurityRealm.NO_AUTHENTICATION || !(j.authorizationStrategy instanceof FullControlOnceLoggedInAuthorizationStrategy)) { throw new IllegalStateException('restrictive config was not preseeded') }
+// User.getAll includes inert in-memory metadata. Only credential/token presence is an account refusal.
+def accountSnapshot = {
+  def config = ApiTokenPropertyConfiguration.get()
+  if (config == null || config.isTokenGenerationOnCreationEnabled() || config.isCreationOfLegacyTokenEnabled()) { throw new IllegalStateException('token creation configuration is unavailable or enabled') }
+  def snapshot = [metadataCount:0, privateCredentialCount:0, legacyTokenCount:0, storedTokenCount:0, metadata:[]]
+  for (def user : User.getAll()) {
+    boolean credential = user.getProperty(HudsonPrivateSecurityRealm.Details.class) != null
+    def tokens = user.getProperty(ApiTokenProperty.class)
+    boolean legacy = tokens != null && tokens.hasLegacyToken()
+    int stored = 0
+    if (tokens != null) {
+      def store = tokens.getTokenStore()
+      if (store == null) { throw new IllegalStateException('token state unavailable for metadata ' + user.id) }
+      stored = store.getTokenListSortedByName().size()
+    }
+    snapshot.metadata.add([id:user.id, privateCredential:credential, legacyToken:legacy, storedTokenCount:stored])
+    snapshot.metadataCount++
+    if (credential) { snapshot.privateCredentialCount++ }
+    if (legacy) { snapshot.legacyTokenCount++ }
+    snapshot.storedTokenCount += stored
+  }
+  println('CX28_ACCOUNT_METADATA ' + JsonOutput.toJson(snapshot))
+  if (snapshot.privateCredentialCount != 0 || snapshot.legacyTokenCount != 0 || snapshot.storedTokenCount != 0) { throw new IllegalStateException('credential or API-token account state is present') }
+  return snapshot
+}
+def accounts = accountSnapshot()
+j.setSecurityRealm(SecurityRealm.NO_AUTHENTICATION)
+def strategy = new FullControlOnceLoggedInAuthorizationStrategy()
+strategy.setAllowAnonymousRead(true)
+j.setAuthorizationStrategy(strategy)
+def securitySnapshot = { observedAccounts ->
+  [useSecurity:j.isUseSecurity(), realm:j.securityRealm.class.name, strategy:j.authorizationStrategy.class.name,
+    anonymousRead:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Jenkins.READ),
+    anonymousAdmin:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Jenkins.ADMINISTER),
+    anonymousConfigure:j.getACL().hasPermission2(Jenkins.ANONYMOUS2, Item.CONFIGURE),
+    csrf:j.isUseCrumbs(), defaultCsp:System.getProperty('hudson.model.DirectoryBrowserSupport.CSP') == null, signup:j.securityRealm.allowsSignup(), accounts:observedAccounts]
+}
+def requireSecurity = { snapshot ->
+  if (!snapshot.useSecurity || !snapshot.anonymousRead || snapshot.anonymousAdmin || snapshot.anonymousConfigure || !snapshot.csrf || !snapshot.defaultCsp || snapshot.signup || snapshot.realm != SecurityRealm.NO_AUTHENTICATION.class.name || snapshot.strategy != FullControlOnceLoggedInAuthorizationStrategy.class.name) { throw new IllegalStateException('unexpected security profile: ' + snapshot) }
+}
+def security = securitySnapshot(accounts)
+requireSecurity(security)
+j.setNumExecutors(1)
+JenkinsLocationConfiguration.get().setUrl('http://127.0.0.1:4179/')
+def config = new File(__CONFIG__)
+def stream = new FileInputStream(config)
+def job
+try { job = j.createProjectFromXML(__JOB__, stream) } finally { stream.close() }
+j.save()
+def resultPath = new File(__REPORT__).toPath()
+Thread.startDaemon('cx28-bounded-mega-course') {
+  def systemContext = ACL.as2(ACL.SYSTEM2)
+  def report = [schema:'mega-jenkins-course-controller/v1', campaignId:__CAMPAIGN__, controllerId:__CONTROLLER__, home:expectedHome.path, security:security, builds:[], error:null, cleanup:null, contextClose:null]
+  int serverExit = 0
+  try {
+    long initCut = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
+    while (j.getInitLevel() != hudson.init.InitMilestone.COMPLETED) {
+      if (System.nanoTime() >= initCut) { throw new IllegalStateException('controller initialization deadline') }
+      Thread.sleep(100)
+    }
+    for (def stimulus : [[name:'green',run:__GREEN__,result:'SUCCESS'],[name:'red',run:__RED__,result:'FAILURE']]) {
+      def cause = new CauseAction(new Cause.RemoteCause('127.0.0.1','Root-authorized finite real Mega course'))
+      def parameters = new ParametersAction(new StringParameterValue('CourseStimulus',stimulus.name),new StringParameterValue('CourseRunId',stimulus.run))
+      def queued = job.scheduleBuild2(0,cause,parameters)
+      if (queued == null) { throw new IllegalStateException('course build was not queued') }
+      def build
+      try { build = queued.get(960,TimeUnit.SECONDS) } catch(Throwable failure) { queued.cancel(true); throw failure }
+      def actual = build.result.toString()
+      report.builds.add([stimulus:stimulus.name,runId:stimulus.run,job:job.fullName,number:build.number,url:build.absoluteUrl,result:actual,archive:build.artifacts.collect{it.relativePath}])
+      if(actual != stimulus.result) { throw new IllegalStateException('actual Jenkins result differs for '+stimulus.name+': '+actual) }
+    }
+    report.accountsAfterBuilds = accountSnapshot()
+    report.securityAfterBuilds = securitySnapshot(report.accountsAfterBuilds)
+    requireSecurity(report.securityAfterBuilds)
+    Files.write(resultPath, JsonOutput.prettyPrint(JsonOutput.toJson(report)).getBytes('UTF-8'), StandardOpenOption.CREATE_NEW)
+    println('CX28_MEGA_COURSE_BUILDS_COMPLETE ' + resultPath)
+    // Finite read window for direct URL/hash checks; the same owned thread ends the controller afterward.
+    Thread.sleep(__SERVE__L * 1000L)
+  } catch (Throwable failure) {
+    report.error = failure.toString()
+    serverExit = 2
+    if (!Files.exists(resultPath)) { Files.write(resultPath, JsonOutput.prettyPrint(JsonOutput.toJson(report)).getBytes('UTF-8'), StandardOpenOption.CREATE_NEW) }
+    failure.printStackTrace()
+  } finally {
+    try {
+      try { j.doQuietDown(); j.cleanUp(); report.cleanup = 'Jenkins.cleanUp returned' }
+      catch (Throwable failure) {
+        report.cleanup = failure.toString()
+        if (report.error == null) { report.error = report.cleanup }
+        serverExit = 2
+      }
+      try { systemContext.close(); report.contextClose = 'ACL context close returned' }
+      catch (Throwable failure) {
+        report.contextClose = failure.toString()
+        if (report.error == null) { report.error = report.contextClose }
+        serverExit = 2
+      }
+      try {
+        def exitPath = new File(__EXIT_REPORT__).toPath()
+        Files.write(exitPath, JsonOutput.prettyPrint(JsonOutput.toJson([exit:serverExit, error:report.error, cleanup:report.cleanup, contextClose:report.contextClose])).getBytes('UTF-8'), StandardOpenOption.CREATE_NEW)
+      } catch (Throwable failure) { failure.printStackTrace(); serverExit = 2 }
+    } finally { System.exit(serverExit) }
+  }
+}
+'@
+$groovy=$groovy.Replace('__HOME__',(Groovy $controllerHome)).Replace('__CONFIG__',(Groovy (Join-Path $out 'job-config.xml'))).Replace('__JOB__',(Groovy $JobName)).Replace('__REPORT__',(Groovy (Join-Path $out 'controller-results.json'))).Replace('__EXIT_REPORT__',(Groovy (Join-Path $out 'controller-exit.json'))).Replace('__CAMPAIGN__',(Groovy $campaign)).Replace('__CONTROLLER__',(Groovy $controller)).Replace('__GREEN__',(Groovy $green)).Replace('__RED__',(Groovy $red)).Replace('__SERVE__',[string]$ServeSeconds)
+Save 'startup.groovy' $groovy
+$meta=[ordered]@{schema='mega-jenkins-course-prepared/v1';preparedOnly=$true;sourceRoot=$sourceRoot;sourceCommit=$SourceCommit;build=$BuildName;stage=$StageRoot;stageManifestSha256=$StageManifestSha256;campaignId=$campaign;controllerId=$controller;home=$controllerHome;workspaceTemplate=$workspaceTemplate;job=$JobName;greenRunId=$green;redRunId=$red;listen='127.0.0.1:4179';serveSeconds=$ServeSeconds;controllerOuterBoundSeconds=2700;perAcceptanceBoundSeconds=900;perJenkinsBuildWaitSeconds=960;jobConfigSha256=(Sha (Join-Path $out 'job-config.xml'));startupSha256=(Sha (Join-Path $out 'startup.groovy'));controllerConfigSha256=(Sha (Join-Path $out 'controller-config.xml'));campaignScriptSha256=(Sha $commandScript);apiTokenConfigSha256=(Sha (Join-Path $out 'api-token-config.xml'));jenkinsResult='Unobserved';mediaDecode='OwedRootPostCourse'}
+Save 'prepared.json' ($meta|ConvertTo-Json -Depth 8)
+Write-Output ('PREPARED_ONLY '+$out+'; no controller/native process started')

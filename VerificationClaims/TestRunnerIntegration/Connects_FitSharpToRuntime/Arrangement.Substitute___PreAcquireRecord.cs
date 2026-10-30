@@ -1,7 +1,8 @@
-// ◆ One local zero-command record for a Pair host; accepts only its actual activation and normal-ending facts.
+//◆ One local zero-command record for a Pair host; accepts only its actual activation and normal-ending facts.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -94,16 +95,36 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             }
         }
 
-        internal ExecutionSnapshot Snapshot()
-        { lock (_gate) return new ExecutionSnapshot(_activation, _revision, ImmutableArray<CommandFact>.Empty, _facts.ToImmutableArray(), _terminal, _closure); }
+        internal View Snapshot()
+        { lock (_gate) return new View(_activation, _revision, _facts.ToImmutableArray(), _terminal, _closure); }
 
         public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
         {
             CutEnd end = PreAcquireCase.End(request.Cut, cancellation);
-            if (end != CutEnd.None) return new ReadExecutionResult(end == CutEnd.Expired ? ReadExecutionStatus.Expired : ReadExecutionStatus.Cancelled, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            if (end != CutEnd.None) return new ReadExecutionResult(end == CutEnd.Expired ? ReadExecutionStatus.Expired : ReadExecutionStatus.Cancelled, (ExecutionReadProgress)null);
             PreAcquireCase.Require(PreAcquireCase.Same(request.Binding, Binding), "unsupported foreign local record read");
-            ExecutionSnapshot snapshot = Snapshot();
-            return new ReadExecutionResult(snapshot.Activation == null ? ReadExecutionStatus.Absent : ReadExecutionStatus.Found, snapshot.Activation == null ? null : snapshot, ReadUnavailableReason.None, RefusalExplanation.None);
+            PreAcquireCase.Require(request.Selection.Kind == ExecutionReadKind.Summary, "only the zero-command summary is arranged");
+            View view = Snapshot();
+            if (view.Activation == null) return new ReadExecutionResult(ReadExecutionStatus.ExecutionAbsent, ReadUnavailableReason.None, RefusalExplanation.None);
+            LifecycleFact cleanup = view.Events.Where(f => f.Kind == LifecycleFactKind.Cleanup).OrderByDescending(f => f.Revision).FirstOrDefault();
+            var pin = new ExecutionHistoryPin(Binding, view.Revision, view.Revision * 128, view.Revision.ToString("x64", CultureInfo.InvariantCulture));
+            return new ReadExecutionResult(new ExecutionReadPage(pin, request.Selection, new ExecutionSummary(view.Activation, view.Terminal, view.RecordingClosure, 0, 0, view.Events.Length,
+                cleanup == null ? (ObservedEffect?)null : cleanup.Effect, view.Events.Any(f => f.Kind == LifecycleFactKind.TerminalDelivery && (f.Delivery == TerminalDeliveryStanding.Delivered || f.Delivery == TerminalDeliveryStanding.Undeliverable)))));
+        }
+
+        //◆ this substitute admits no cursor or retained read state.
+        public void ReleaseRead(ExecutionReadCursor cursor) { }
+
+        //◆ this stand-in's own facts for its local handoff; no product surface reads a whole history.
+        internal sealed class View
+        {
+            internal View(ActivationSnapshot activation, long revision, ImmutableArray<LifecycleFact> events, TerminalSnapshot terminal, CommandRecordingClosure recordingClosure)
+            { Activation = activation; Revision = revision; Events = events; Terminal = terminal; RecordingClosure = recordingClosure; }
+            internal ActivationSnapshot Activation { get; }
+            internal long Revision { get; }
+            internal ImmutableArray<LifecycleFact> Events { get; }
+            internal TerminalSnapshot Terminal { get; }
+            internal CommandRecordingClosure RecordingClosure { get; }
         }
 
         public AdmitResult AdmitCommand(AdmitRequest request, CancellationToken cancellation) { throw new InvalidOperationException("no authored rows in this Pair"); }

@@ -1,5 +1,5 @@
-// ◆ Unit cases for the CutAttempts State, the record behind the ChromeProvider's held connection-cut attempts;
-//   scripted attempt outcomes, no browser. A Unit result, never Pair proof.
+//◆ Unit cases for the CutAttempts State, the record behind the ChromeProvider's held connection-cut attempts;
+//◆  scripted attempt outcomes, no browser. A Unit result, never Pair proof.
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Xunit;
 
@@ -7,9 +7,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 {
     public sealed class CutAttemptsUnitTest
     {
-        // [Constraint] a disposal that throws once and then succeeds: the throw is kept as a fact, the next request
-        //   starts a fresh attempt with no new work, the record stays Faulted (the provider unfinished) while that
-        //   attempt acts, and only its return clears it; then nothing more starts.
         [Fact]
         public void CutAttempts_RetriesAnAttemptThatThrew_AndStaysFaultedUntilOneReturns()
         {
@@ -28,7 +25,6 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.False(cut.TryBegin(false));
         }
 
-        // [Constraint] one attempt at a time, fresh work included; with no attempt yet and no work, none starts.
         [Fact]
         public void CutAttempts_AdmitsOneAttemptAtATime_AndNoneWithoutWork()
         {

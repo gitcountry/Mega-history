@@ -1,12 +1,13 @@
-// ◆ Box cases for Recovery through ExecutionObligationsBox.Create over consumer-local neighbours: a killed host settled
-//   so the runner gate reads it discharged, a held writer kept out before any read, a stale live writer binding
-//   nothing, and a lost reply retried to the same publication.
+//◆ Box cases for Recovery through ExecutionObligationsBox.Create over consumer-local neighbours: a killed host settled
+//◆  so the runner gate reads it discharged, a held writer kept out before any read, a stale live writer binding
+//◆  nothing, and a lost reply retried to the same publication.
 using System;
 using System.Linq;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecution.Settles_ExecutionObligations;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Xunit;
@@ -15,19 +16,40 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
     public sealed class RecoveryBoxTest
     {
-        // [Constraint] ValueDigest.Of(["execution-1", "capture-1", "BrowserFrames", "2", "producer-lost"]), computed
-        //   outside the product from the digest's published byte layout; never derived from the helper under test.
+        //◇ ValueDigest.Of(["execution-1", "capture-1", "BrowserFrames", "2", "producer-lost"]), computed
+        //◇  outside the product from the digest's published byte layout; never derived from the helper under test.
         private const string ProducerLostGapId = "44d7fd3e7876ea5b30b8682ad9d1f0a1f6bb0aced23be1ea76a6ef605d3bd550";
 
         private static MonotonicCut Cut(SettlesExecutionObligationsSetup setup) { return new MonotonicCut(setup.Clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
-        // [Constraint] a host killed mid-run with one pending job: the later writer acquires epoch 6 before it reads,
-        //   elects the terminal, closes recording, adopts the exited Chrome root into its own cohort scope and records
-        //   Cleanup Observed, retires the lost producer with the literal ProducerLost gap, removes the frames, binds
-        //   the handoff under epoch 6, completes the job and closes its scratch, retires the job's inputs, seals,
-        //   publishes once and releases last: Settled with that publication. The record's command-history and effect
-        //   ports are absent from this composition and the Uncertain command is left exactly as recorded. The runner
-        //   gate then reads the execution Settled(Discharged), since the tenure that bound its handoff ended.
+        [Fact]
+        public void ReconcileExecution_UsesTheComposedObserver_ForDurablyAssociatedHostWithoutAdoptingIt()
+        {
+            using (var setup = new SettlesExecutionObligationsSetup())
+            {
+                setup.World.KilledHost("execution-1");
+                setup.World.WithPendingJob("execution-1");
+                ExecutionBinding binding = ObligationsWorld.Binding("execution-1");
+                WorldExecution execution = setup.World.Find(binding);
+                var host = ObligationsWorld.Host();
+                execution.Events.Add(new LifecycleFact("host-association", LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost,
+                    BoundaryObservationKind.ProcessIdentityObserved, ObservedEffect.None, TerminalDeliveryStanding.None, null,
+                    new ParticipantIdentity(host.Pid, host.StartTime, "RuntimeHost"), null, null, null, null, OwnClosureScope.None, null, null, null, ++execution.Revision));
+                setup.World.HostState = ProcessState.Exited;
+                ReconcileAnswer answer = setup.Compose().Recovery.ReconcileExecution(new ReconcileRequest(binding, Cut(setup)), CancellationToken.None);
+                Assert.Equal(ReconcileStatus.Settled, answer.Status);
+                LifecycleFact observed = Assert.Single(execution.Events, e => e.Observation == BoundaryObservationKind.ProcessExitObserved);
+                Assert.Equal(host.Pid, observed.Participant.Pid); Assert.Equal(host.StartTime, observed.Participant.StartTime);
+                Assert.Equal("RuntimeHost", observed.Participant.Role); Assert.Equal(BoundaryKind.RuntimeHost, observed.Boundary);
+                Assert.NotNull(observed.Source); Assert.NotNull(observed.Observed);
+                Assert.Equal(LifecycleFactKind.BoundaryObservation, observed.Kind); Assert.Null(observed.ParticipantId);
+                Assert.DoesNotContain(setup.World.Journal, line => line.StartsWith("Register ") && line.EndsWith("pid 6100"));
+                Assert.True(Array.IndexOf(setup.World.Journal, "RecordRecoveredProcessObservation execution-1") < Array.FindIndex(setup.World.Journal, line => line.StartsWith("ProcessVideo ")));
+            }
+        }
+
+        //◆ The record's command-history and effect ports are absent from this composition, and the Uncertain command is
+        //◆  left exactly as recorded.
         [Fact]
         public void ReconcileExecution_SettlesAKilledHostsExecution_SoTheRunnerGateReadsItDischarged()
         {
@@ -71,11 +93,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] while the live writer still holds the execution the later writer answers Busy after its Acquire
-        //   alone: nothing is read or written before the earlier holder's exclusion is free. Once the live host
-        //   released, the same box settles it: the handoff is bound under the later epoch 6, sealed and published. The
-        //   old live writer's late offer under epoch 5 is then StaleAuthority, and the handoff stays the one bound
-        //   under epoch 6.
         [Fact]
         public void ReconcileExecution_IsBusyBeforeReadingAnything_WhileTheLiveWriterHolds_AndAStaleLiveOfferBindsNothing()
         {
@@ -103,10 +120,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] the publication commits but its reply is lost: the attempt answers Pending(UncertainCommit) with
-        //   no publication and still releases its grant (epoch 6). The next attempt (epoch 7) does not seal again and
-        //   presents the same manifest digest, which the publication answers Existing: Settled with the one publication
-        //   that exists.
         [Fact]
         public void ReconcileExecution_RetriesALostPublicationReply_ToTheSamePublication()
         {

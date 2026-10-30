@@ -1,4 +1,4 @@
-// ◆ Filesystem checks for the configured startup paths; no startup policy, discovery or root creation.
+//◆ Filesystem checks for the configured startup paths; no startup policy, discovery or root creation.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -10,15 +10,15 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Which paths each mode admits, in this order: DataRoot (a physical existing directory for the
-    //   producing modes Live, SharedWorker and Recovery; its canonical text only for Review and FinalWait), its
-    //   DataRootLayout.FramesChild (existing directory, Live and SharedWorker: the capture owner never creates it),
-    //   PublicationRoot (existing directory, every mode; producing modes also honour PublicationRootBudget.MaxLength),
-    //   RuntimeExecutable (existing file, Live and Recovery),
-    //   BrowserExecutable (existing file, Live) and EvidenceSettings (canonical text only, Live). A physical path is
-    //   canonical (LocalPathText), on a fixed, removable or RAM drive that no substitution redirects, and neither it
-    //   nor an ancestor is a reparse point. Absence observed beneath a reachable parent, a wrong kind or a bad shape
-    //   is Invalid; a query that failed is Unavailable.
+    //◆ Which paths each mode admits, in this order: DataRoot (a physical existing directory for the
+    //◆   producing modes Live, SharedWorker and Recovery; its canonical text only for Review and FinalWait), its
+    //◆   DataRootLayout.FramesChild (existing directory, Live and SharedWorker: the capture owner never creates it),
+    //◆   PublicationRoot (existing directory, every mode; producing modes also honour PublicationRootBudget.MaxLength),
+    //◆   RuntimeExecutable (existing file, Live and Recovery),
+    //◆   BrowserExecutable (existing file, Live) and EvidenceSettings (canonical text only, Live). A physical path is
+    //◆   canonical (LocalPathText), on a fixed, removable or RAM drive that no substitution redirects, and neither it
+    //◆   nor an ancestor is a reparse point. Absence observed beneath a reachable parent, a wrong kind or a bad shape
+    //◆   is Invalid; a query that failed is Unavailable.
     internal sealed class StartupPaths : IStartupPaths
     {
         private readonly TimeProvider _time;
@@ -77,8 +77,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return LocalPathText.Canonical(path) ? StartupPathStatus.Valid : StartupPathStatus.Invalid;
         }
 
-        // [Constraint] Each native query is preceded by the elapsed-first check of the original cut; once it has ended
-        //   nothing further is queried.
+        //◆ Each native query is preceded by the elapsed-first check of the original cut; once it has ended
+        //◆  nothing further is queried.
         private StartupPathStatus Physical(string path, bool directory, MonotonicCut cut, CancellationToken cancellation)
         {
             if (!LocalPathText.Canonical(path)) return StartupPathStatus.Invalid;

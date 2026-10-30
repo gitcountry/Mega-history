@@ -3,8 +3,10 @@
 --mega-review locate|overview|rows|series|evidence accepts one optional
 --format text|json. Omission preserves text. JSON is one compact object followed
 by a newline; concatenated complete page objects are JSONL. The caller selects
-and resumes each bounded page. The entry never follows a continuation itself.
-The writer keeps the JSON library's default ASCII escaping, including well-formed
+and resumes each bounded result page. The entry completes the original nested
+coverage, failure-item and item-use fields through their qualified source pages;
+it never follows the catalog or rows result's continuation itself.
+The writer keeps the BCL default JavaScript encoder's ASCII escaping, including well-formed
 Unicode text. This is load-bearing: stdout uses the inherited console encoding,
 so the ASCII wire remains exact under supported Windows OEM output encodings.
 
@@ -21,17 +23,23 @@ startup refusals can retain the existing human diagnostic and exit2; they are
 never a data page. A consumer requires a complete supported envelope and the
 expected normal process completion/exit. Truncated or missing JSON is failure,
 even if another line or an earlier read looked successful.
+The command finishes its owned document stage and checks its actual read-back
+length and digest before attempting stdout. If a
+stdout write may have published a prefix, failure returns nonzero and never
+appends a second error object or a human stdout diagnostic. Output-failure
+diagnostics use stderr. A complete error object can precede that boundary;
+output/storage failure may prevent its delivery too.
 
 ## Values and units
 
-The explicit concrete methods in Component.Mechanism___ReviewJson.cs declare
+The explicit concrete methods in Component.Mechanism___ReviewOutput.cs declare
 V1's known members and fixed spelling/order over the original public read
 values. Members use lower camel case; a non-measured TimeSpan member gains
 Ticks. Arrays retain received order, and union members are retained separately.
 No property is discovered through reflection and no second DTO graph is built.
 
 - A null object/string is null; empty text is "". No trim or normalization.
-  Well-formed UTF16 uses the JSON library's string writer. A string containing an
+  Well-formed UTF16 uses the default JavaScript encoder. A string containing an
   unpaired surrogate is instead {encoding:"utf16le-base64",data:"..."}:
   exactly two little-endian bytes for each original char code unit, then base64.
   This never uses a replacement-fallback Unicode transcoder. A lone U+D800 is
@@ -71,6 +79,8 @@ Overview retains readiness, final, published overview or live summary, spine,
 terminal and typed basis, all frozen policy terms, counts and source/foundation
 digests. Live trigger count0 is the existing not-yet-derived ledger count,
 not proof that no trigger occurred.
+Qualified list counts that legacy data leaves missing or unestablished are JSON
+null; known Int64 counts remain decimal strings, including the known value "0".
 
 Rows retain the requested filter and actual Applied filter, Final,
 UnknownExcluded, continuation and every returned timeline/index/job/trigger/gap
@@ -78,6 +88,14 @@ member. Source occurrences, held flags/content bindings, producer generation,
 protected authored/result text, diagnostics collection/omission, command
 uncertainty, closure timing, attempt summaries and all related references remain.
 FoundAt records a later opener's finding, never an exit or cause.
+For process interpretation, use the recorded [PID and birth identity and lifecycle
+observation meanings](../Maintains_ExecutionRecord/Value.Data___Lifecycle.cs):
+`kind=BoundaryObservation` with `observation=ProcessExitObserved` establishes a
+positive OS exit. `ProcessNotPresent` is distinct and establishes no exit time,
+exit code or cause. An attempt's
+[`FoundUnclosed`](../../TestExecutionEvidence/Maintains_EvidenceInventory/Value.Data___EvidenceRead.cs)
+means its durable attempt was still open when a later opener found it; that can
+coexist with an already observed OS process death.
 
 Series retains the exact expected count/SHA/revision pin or explicit live/null
 selection, fromIndex/maxItems, status/unavailable/total/exhausted and every
@@ -115,3 +133,4 @@ runner/build/profile provenance and derived HTTP queries belong to their own
 producer/adapter. CI may derive its human view and machine index from these
 facts plus its separately recorded runner verdict, using immutable build and
 qualified artifact links; a local locator is not invented as a public URL.
+

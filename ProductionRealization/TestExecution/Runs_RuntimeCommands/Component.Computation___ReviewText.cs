@@ -1,6 +1,8 @@
-// ◆ The offline review views' operator text: typed status, readiness, finality, the applied selection and the rows.
+//◆ Pure typed text fragments for the offline views; Entry coordinates reads and the output owner stages bytes.
+using System.IO;
 using System.Collections.Immutable;
 using System.Globalization;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
@@ -8,275 +10,2337 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Every view states its typed status first; a missing answer or field is written as "none", never as
-    //   an empty success. Identities a later view needs (bindings, continuations, evidence references, series pins)
-    //   are written in full, in the same spelling the review grammar accepts.
+    //◆ Preserve the existing text grammar, order and none/empty distinctions. Fragments are pure data
+    //◆  formatting with no I/O, source reads, callbacks or retained global state. Closed carriers cover one
+    //◆  record/page without a whole-history collection. An allocation-free value pass admits child/carrier copies
+    //◆  before allocation; the consumer owns the caller reservation, finite encoding buffers and stage.
     internal static class ReviewText
     {
         private const string Line = "\r\n";
-
-        internal static string Locate(LocateAnswer answer)
+        internal static ImmutableArray<string> LocateStart(LocateAnswer answer, long maxBytes)
         {
-            if (answer == null) return "locate: no answer" + Line;
-            string text = "locate: " + answer.Status + Line + "traversal complete: " + Flag(answer.TraversalComplete) + Line;
-            int count = answer.Items.IsDefault ? 0 : answer.Items.Length;
-            text += "items: " + Number(count) + Line;
-            for (int i = 0; i < count; i++)
+            TextAllocation allocation = MeasureLocateStart(answer);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (answer == null)
             {
-                LocatedExecution located = answer.Items[i];
-                CatalogItem item = located == null ? null : located.Item;
-                text += "execution " + (item == null || item.Binding == null ? "none" : item.Binding.ExecutionId + " " + item.Binding.ActivationId) + Line;
-                text += "  references: " + References(item == null ? null : item.ExternalReferences) + Line;
-                text += Readiness(located == null ? null : located.Readiness);
+                parts[at++] = "locate: no answer" + Line;
+                return ImmutableArray.Create(parts);
             }
-            CatalogContinuation next = answer.Continuation;
-            text += next == null ? "continuation: none" + Line : "continuation: --after-key " + Text(next.AfterKey) + " --from-start " + Flag(next.FromStart) + " --clean-so-far " + Flag(next.CleanSoFar) + Line;
-            return text;
+
+            parts[at++] = "locate: " + answer.Status + Line + "traversal complete: " + Flag(answer.TraversalComplete) + Line;
+            parts[at++] = "items: " + Number(answer.Items.IsDefault ? 0 : answer.Items.Length) + Line;
+            return ImmutableArray.Create(parts);
         }
 
-        internal static string Overview(ReviewAnswer answer)
+        internal static TextAllocation MeasureLocateStart(LocateAnswer answer)
         {
-            if (answer == null) return "overview: no answer" + Line;
-            string text = "overview: " + answer.Status + Line + "final: " + Flag(answer.Final) + Line + Readiness(answer.Readiness);
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (answer == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(19) + FactValueText.ArrayBytes(2)));
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((37 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(6)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(29) + FactValueText.ArrayBytes(3)));
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> Located(LocatedExecution located, long maxBytes)
+        {
+            TextAllocation allocation = MeasureLocated(located);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            CatalogItem item = located == null ? null : located.Item;
+            parts[at++] = "execution ";
+            if (item == null || item.Binding == null)
+                parts[at++] = "none";
+            else
+            {
+                parts[at++] = item.Binding.ExecutionId;
+                parts[at++] = " ";
+                parts[at++] = item.Binding.ActivationId;
+            }
+
+            parts[at++] = Line + "  references: ";
+            foreach (string part in References(item == null ? null : item.ExternalReferences, maxBytes))
+                parts[at++] = part;
+            parts[at++] = Line;
+            foreach (string part in Readiness(located == null ? null : located.Readiness, maxBytes))
+                parts[at++] = part;
+            return ImmutableArray.Create(parts);
+        }
+
+        internal static TextAllocation MeasureLocated(LocatedExecution located)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            CatalogItem item = located == null ? null : located.Item;
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            if (item == null || item.Binding == null)
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+            else
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(16) + FactValueText.ArrayBytes(2)));
+            }
+
+            {
+                TextAllocation child = MeasureReferences(item == null ? null : item.ExternalReferences);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                TextAllocation child = MeasureReadiness(located == null ? null : located.Readiness);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> LocateEnd(LocateAnswer answer, long maxBytes)
+        {
+            TextAllocation allocation = MeasureLocateEnd(answer);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (answer == null)
+                return ImmutableArray.Create(parts);
+            CatalogContinuation next = answer.Continuation;
+            if (next == null)
+                parts[at++] = "continuation: none" + Line;
+            else
+            {
+                parts[at++] = "continuation: --after-key ";
+                parts[at++] = Text(next.AfterKey);
+                parts[at++] = " --from-start " + Flag(next.FromStart) + " --clean-so-far " + Flag(next.CleanSoFar) + Line;
+            }
+
+            return ImmutableArray.Create(parts);
+        }
+
+        internal static TextAllocation MeasureLocateEnd(LocateAnswer answer)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (answer == null)
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            CatalogContinuation next = answer.Continuation;
+            if (next == null)
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.ArrayBytes(2)));
+            }
+            else
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(42) + FactValueText.ArrayBytes(5)));
+                }
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> OverviewStart(ReviewAnswer answer, long maxBytes)
+        {
+            TextAllocation allocation = MeasureOverviewStart(answer);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (answer == null)
+            {
+                parts[at++] = "overview: no answer" + Line;
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "overview: " + answer.Status + Line + "final: " + Flag(answer.Final) + Line;
+            foreach (string part in Readiness(answer.Readiness, maxBytes))
+                parts[at++] = part;
+            return ImmutableArray.Create(parts);
+        }
+
+        internal static TextAllocation MeasureOverviewStart(ReviewAnswer answer)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (answer == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(21) + FactValueText.ArrayBytes(2)));
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((26 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(6)));
+            }
+
+            {
+                TextAllocation child = MeasureReadiness(answer.Readiness);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> OverviewSpine(ReviewAnswer answer, long maxBytes)
+        {
+            TextAllocation allocation = MeasureOverviewSpine(answer);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            ReviewOverview overview = answer == null ? null : answer.Overview;
+            if (overview == null)
+                return ImmutableArray.Create(parts);
+            ExecutionSpine spine = overview.Spine;
+            parts[at++] = "spine: ";
+            if (spine == null)
+                parts[at++] = "none";
+            else
+            {
+                parts[at++] = "execution ";
+                parts[at++] = Text(spine.ExecutionId);
+                parts[at++] = ", references ";
+                foreach (string part in References(spine.ExternalReferences, maxBytes))
+                    parts[at++] = part;
+                parts[at++] = ", terminal ";
+                foreach (string part in Terminal(spine.Terminal, maxBytes))
+                    parts[at++] = part;
+                parts[at++] = ", completeness " + spine.Completeness + ", policy " + (spine.Policy == null ? "none" : ("" + spine.Policy.Kind));
+            }
+
+            parts[at++] = Line;
+            if (spine != null)
+            {
+                parts[at++] = "series: ";
+                foreach (string part in Series(spine.Series, maxBytes))
+                    parts[at++] = part;
+                parts[at++] = Line;
+            }
+
+            return ImmutableArray.Create(parts);
+        }
+
+        internal static TextAllocation MeasureOverviewSpine(ReviewAnswer answer)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            ReviewOverview overview = answer == null ? null : answer.Overview;
+            if (overview == null)
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            ExecutionSpine spine = overview.Spine;
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            if (spine == null)
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+            else
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    TextAllocation child = MeasureReferences(spine.ExternalReferences);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    TextAllocation child = MeasureTerminal(spine.Terminal);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (spine.Policy == null ? 0 : (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters))) + FactValueText.TextBytes((24 + FactValueText.MaximumEnumCharacters + (spine.Policy == null ? 4 : FactValueText.MaximumEnumCharacters))) + FactValueText.ArrayBytes(4)));
+                }
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            if (spine != null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    TextAllocation child = MeasureSeries(spine.Series);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> Coverage(ReviewCoveragePage page, long maxBytes)
+        {
+            TextAllocation allocation = MeasureCoverage(page);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            foreach (string value in page.CoverageLimits)
+            {
+                parts[at++] = "coverage limit: ";
+                parts[at++] = Text(value);
+                parts[at++] = Line;
+            }
+
+            return ImmutableArray.Create(parts);
+        }
+
+        internal static TextAllocation MeasureCoverage(ReviewCoveragePage page)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            foreach (string value in page.CoverageLimits)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> OverviewEnd(ReviewAnswer answer, long maxBytes)
+        {
+            TextAllocation allocation = MeasureOverviewEnd(answer);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (answer == null)
+                return ImmutableArray.Create(parts);
             ReviewOverview overview = answer.Overview;
             if (overview != null)
             {
-                ExecutionSpine spine = overview.Spine;
-                text += "spine: " + (spine == null ? "none" : "execution " + Text(spine.ExecutionId) + ", references " + References(spine.ExternalReferences) +
-                    ", terminal " + Terminal(spine.Terminal) + ", completeness " + spine.Completeness + ", policy " + (spine.Policy == null ? "none" : "" + spine.Policy.Kind)) + Line;
-                if (spine != null) text += "series: " + Series(spine.Series) + Line;
-                if (spine != null && !spine.CoverageLimits.IsDefault)
-                    for (int i = 0; i < spine.CoverageLimits.Length; i++) text += "coverage limit: " + Text(spine.CoverageLimits[i]) + Line;
-                text += "counts: " + Counts(overview.Counts) + Line + "source manifest digest: " + Text(overview.SourceManifestDigest) + Line + "foundation digest: " + Text(overview.FoundationDigest) + Line;
+                parts[at++] = "counts: ";
+                foreach (string part in Counts(overview.Counts, maxBytes))
+                    parts[at++] = part;
+                parts[at++] = Line + "source manifest digest: ";
+                parts[at++] = Text(overview.SourceManifestDigest);
+                parts[at++] = Line + "foundation digest: ";
+                parts[at++] = Text(overview.FoundationDigest);
+                parts[at++] = Line;
             }
+
             LiveSummary live = answer.Live;
             if (live != null)
-                text += "live summary (not final): execution " + Text(live.ExecutionId) + ", terminal " + Terminal(live.Terminal) + ", completeness " + live.Completeness + ", counts " + Counts(live.Counts) + Line;
-            return text;
+            {
+                parts[at++] = "live summary (not final): execution ";
+                parts[at++] = Text(live.ExecutionId);
+                parts[at++] = ", terminal ";
+                foreach (string part in Terminal(live.Terminal, maxBytes))
+                    parts[at++] = part;
+                parts[at++] = ", completeness " + live.Completeness + ", counts ";
+                foreach (string part in Counts(live.Counts, maxBytes))
+                    parts[at++] = part;
+                parts[at++] = Line;
+            }
+
+            return ImmutableArray.Create(parts);
         }
 
-        internal static string Slice(ReviewSlice slice)
+        internal static TextAllocation MeasureOverviewEnd(ReviewAnswer answer)
         {
-            if (slice == null) return "rows: no answer" + Line;
-            string text = "rows: " + slice.Status + Line + "final: " + Flag(slice.Final) + Line + "applied: " + Filter(slice.Applied) + Line;
-            text += "unknown excluded: " + Number(slice.UnknownExcluded) + Line;
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (answer == null)
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            ReviewOverview overview = answer.Overview;
+            if (overview != null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    TextAllocation child = MeasureCounts(overview.Counts);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(26) + FactValueText.ArrayBytes(2)));
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(21) + FactValueText.ArrayBytes(2)));
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+            }
+
+            LiveSummary live = answer.Live;
+            if (live != null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    TextAllocation child = MeasureTerminal(live.Terminal);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((24 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(3)));
+                }
+
+                {
+                    TextAllocation child = MeasureCounts(live.Counts);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> RowsStart(ReviewSlice slice, long maxBytes)
+        {
+            TextAllocation allocation = MeasureRowsStart(slice);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (slice == null)
+            {
+                parts[at++] = "rows: no answer" + Line;
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "rows: " + slice.Status + Line + "final: " + Flag(slice.Final) + Line + "applied: ";
+            foreach (string part in Filter(slice.Applied, maxBytes))
+                parts[at++] = part;
+            parts[at++] = Line + "unknown excluded: " + Number(slice.UnknownExcluded) + Line;
             if (!slice.Timeline.IsDefault)
-                for (int i = 0; i < slice.Timeline.Length; i++) text += "timeline " + Timeline(slice.Timeline[i]) + Line;
-            if (!slice.Index.IsDefault)
-                for (int i = 0; i < slice.Index.Length; i++) text += "index " + Index(slice.Index[i]) + Line;
-            if (!slice.Jobs.IsDefault)
-                for (int i = 0; i < slice.Jobs.Length; i++)
+                foreach (TimelineEntry row in slice.Timeline)
                 {
-                    SealedJob job = slice.Jobs[i];
-                    text += "job " + (job == null ? "none" : Job(job.Job) + " " + job.TriggerClass + " " + job.Disposition + " output " + Reference(job.VerifiedOutput)) + Line;
-                    text += "job-attempts " + (job == null ? "none unavailable" : Job(job.Job) + " " + Attempts(job.Attempts)) + Line;
+                    parts[at++] = "timeline ";
+                    foreach (string part in Timeline(row, maxBytes))
+                        parts[at++] = part;
+                    parts[at++] = Line;
                 }
-            if (!slice.Triggers.IsDefault)
-                for (int i = 0; i < slice.Triggers.Length; i++)
-                {
-                    TriggerFact trigger = slice.Triggers[i];
-                    text += "trigger " + (trigger == null ? "none" : Text(trigger.TriggerId) + " " + trigger.TriggerClass + " terminal " + Flag(trigger.Terminal) +
-                        " footage gap " + Text(trigger.FootageGapId) + " coverage gap " + Text(trigger.CoverageGapId) + " observed " + ObservationTimeText.Format(trigger.Observed)) + Line;
-                }
-            if (!slice.Gaps.IsDefault)
-                for (int i = 0; i < slice.Gaps.Length; i++)
-                {
-                    EvidenceGap gap = slice.Gaps[i];
-                    text += "gap " + (gap == null ? "none" : Text(gap.GapId) + " " + gap.Kind + " " + gap.Requirement + " stage " + Text(gap.Stage) +
-                        " from " + ObservationTimeText.Format(gap.From) + " to " + ObservationTimeText.Format(gap.To)) + Line;
-                }
-            return text + "continuation: " + (string.IsNullOrEmpty(slice.Continuation) ? "none" : "--after " + slice.Continuation) + Line;
+
+            return ImmutableArray.Create(parts);
         }
 
-        internal static string SeriesPage(SeriesAnswer answer, long fromIndex)
+        internal static TextAllocation MeasureRowsStart(ReviewSlice slice)
         {
-            if (answer == null) return "series: no answer" + Line;
-            string text = "series: " + answer.Status + (answer.Unavailable == RetainedDataUnavailableReason.None ? "" : " (" + answer.Unavailable + ")") + Line;
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (slice == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(17) + FactValueText.ArrayBytes(2)));
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((31 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(7)));
+            }
+
+            {
+                TextAllocation child = MeasureFilter(slice.Applied);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(42) + FactValueText.ArrayBytes(4)));
+            }
+
+            if (!slice.Timeline.IsDefault)
+                foreach (TimelineEntry row in slice.Timeline)
+                {
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+
+                    {
+                        TextAllocation child = MeasureTimeline(row);
+                        fragmentCount = checked(fragmentCount + child.Count);
+                        allocationBytes = checked(allocationBytes + child.Bytes);
+                    }
+
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> IndexStart(IndexEntry entry, long maxBytes)
+        {
+            TextAllocation allocation = MeasureIndexStart(entry);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            parts[at++] = "index ";
+            if (entry == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
+            foreach (string part in Reference(entry.Item, maxBytes))
+                parts[at++] = part;
+            parts[at++] = " producer ";
+            parts[at++] = entry.Producer == null ? "none" : Text(entry.Producer.ProducerId);
+            parts[at++] = " payload " + entry.Payload + " review-copy " + Flag(entry.ReviewCopy);
+            if (entry.Occurrence != null)
+            {
+                parts[at++] = " captured ";
+                foreach (string part in Time(entry.Occurrence.Captured, maxBytes))
+                    parts[at++] = part;
+            }
+
+            return ImmutableArray.Create(parts);
+        }
+
+        internal static TextAllocation MeasureIndexStart(IndexEntry entry)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            if (entry == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                TextAllocation child = MeasureReference(entry.Item);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (entry.Producer == null ? 0 : 0));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((27 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(4)));
+            }
+
+            if (entry.Occurrence != null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    TextAllocation child = MeasureTime(entry.Occurrence.Captured);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> ItemUses(ReviewItemUsesPage page, long maxBytes)
+        {
+            TextAllocation allocation = MeasureItemUses(page);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            foreach (ItemUse use in page.ItemUses)
+            {
+                parts[at++] = " use ";
+                if (use == null)
+                    parts[at++] = "none";
+                else
+                {
+                    parts[at++] = use.Role + " window ";
+                    parts[at++] = Text(use.WindowId);
+                }
+            }
+
+            return ImmutableArray.Create(parts);
+        }
+
+        internal static TextAllocation MeasureItemUses(ReviewItemUsesPage page)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            foreach (ItemUse use in page.ItemUses)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                if (use == null)
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+                else
+                {
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((8 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(2)));
+                    }
+
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                }
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> RowsEnd(ReviewSlice slice, long maxBytes)
+        {
+            TextAllocation allocation = MeasureRowsEnd(slice);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (slice == null)
+                return ImmutableArray.Create(parts);
+            if (!slice.Jobs.IsDefault)
+                foreach (SealedJob job in slice.Jobs)
+                {
+                    parts[at++] = "job ";
+                    if (job == null)
+                        parts[at++] = "none";
+                    else
+                    {
+                        foreach (string part in Job(job.Job, maxBytes))
+                            parts[at++] = part;
+                        parts[at++] = " " + job.TriggerClass + " " + job.Disposition + " output ";
+                        foreach (string part in Reference(job.VerifiedOutput, maxBytes))
+                            parts[at++] = part;
+                    }
+
+                    parts[at++] = Line + "job-attempts ";
+                    if (job == null)
+                        parts[at++] = "none unavailable";
+                    else
+                    {
+                        foreach (string part in Job(job.Job, maxBytes))
+                            parts[at++] = part;
+                        parts[at++] = " ";
+                        foreach (string part in Attempts(job.Attempts, maxBytes))
+                            parts[at++] = part;
+                    }
+
+                    parts[at++] = Line;
+                }
+
+            if (!slice.Triggers.IsDefault)
+                foreach (TriggerFact trigger in slice.Triggers)
+                {
+                    parts[at++] = "trigger ";
+                    if (trigger == null)
+                        parts[at++] = "none";
+                    else
+                    {
+                        parts[at++] = Text(trigger.TriggerId);
+                        parts[at++] = " " + trigger.TriggerClass + " terminal " + Flag(trigger.Terminal) + " footage gap ";
+                        parts[at++] = Text(trigger.FootageGapId);
+                        parts[at++] = " coverage gap ";
+                        parts[at++] = Text(trigger.CoverageGapId);
+                        parts[at++] = " observed ";
+                        foreach (string part in Time(trigger.Observed, maxBytes))
+                            parts[at++] = part;
+                    }
+
+                    parts[at++] = Line;
+                }
+
+            if (!slice.Gaps.IsDefault)
+                foreach (EvidenceGap gap in slice.Gaps)
+                {
+                    parts[at++] = "gap ";
+                    if (gap == null)
+                        parts[at++] = "none";
+                    else
+                    {
+                        parts[at++] = Text(gap.GapId);
+                        parts[at++] = " " + gap.Kind + " " + gap.Requirement + " stage ";
+                        parts[at++] = Text(gap.Stage);
+                        parts[at++] = " from ";
+                        foreach (string part in Time(gap.From, maxBytes))
+                            parts[at++] = part;
+                        parts[at++] = " to ";
+                        foreach (string part in Time(gap.To, maxBytes))
+                            parts[at++] = part;
+                    }
+
+                    parts[at++] = Line;
+                }
+
+            parts[at++] = "continuation: ";
+            if (string.IsNullOrEmpty(slice.Continuation))
+                parts[at++] = "none";
+            else
+            {
+                parts[at++] = "--after ";
+                parts[at++] = slice.Continuation;
+            }
+
+            parts[at++] = Line;
+            return ImmutableArray.Create(parts);
+        }
+
+        internal static TextAllocation MeasureRowsEnd(ReviewSlice slice)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (slice == null)
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            if (!slice.Jobs.IsDefault)
+                foreach (SealedJob job in slice.Jobs)
+                {
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+
+                    if (job == null)
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                    else
+                    {
+                        {
+                            TextAllocation child = MeasureJob(job.Job);
+                            fragmentCount = checked(fragmentCount + child.Count);
+                            allocationBytes = checked(allocationBytes + child.Bytes);
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((10 + FactValueText.MaximumEnumCharacters + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(5)));
+                        }
+
+                        {
+                            TextAllocation child = MeasureReference(job.VerifiedOutput);
+                            fragmentCount = checked(fragmentCount + child.Count);
+                            allocationBytes = checked(allocationBytes + child.Bytes);
+                        }
+                    }
+
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(15) + FactValueText.ArrayBytes(2)));
+                    }
+
+                    if (job == null)
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                    else
+                    {
+                        {
+                            TextAllocation child = MeasureJob(job.Job);
+                            fragmentCount = checked(fragmentCount + child.Count);
+                            allocationBytes = checked(allocationBytes + child.Bytes);
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + 0);
+                        }
+
+                        {
+                            TextAllocation child = MeasureAttempts(job.Attempts);
+                            fragmentCount = checked(fragmentCount + child.Count);
+                            allocationBytes = checked(allocationBytes + child.Bytes);
+                        }
+                    }
+
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                }
+
+            if (!slice.Triggers.IsDefault)
+                foreach (TriggerFact trigger in slice.Triggers)
+                {
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+
+                    if (trigger == null)
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                    else
+                    {
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + 0);
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((29 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(5)));
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + 0);
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + 0);
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + 0);
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + 0);
+                        }
+
+                        {
+                            TextAllocation child = MeasureTime(trigger.Observed);
+                            fragmentCount = checked(fragmentCount + child.Count);
+                            allocationBytes = checked(allocationBytes + child.Bytes);
+                        }
+                    }
+
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                }
+
+            if (!slice.Gaps.IsDefault)
+                foreach (EvidenceGap gap in slice.Gaps)
+                {
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+
+                    if (gap == null)
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                    else
+                    {
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + 0);
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((9 + FactValueText.MaximumEnumCharacters + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(5)));
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + 0);
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + 0);
+                        }
+
+                        {
+                            TextAllocation child = MeasureTime(gap.From);
+                            fragmentCount = checked(fragmentCount + child.Count);
+                            allocationBytes = checked(allocationBytes + child.Bytes);
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + 0);
+                        }
+
+                        {
+                            TextAllocation child = MeasureTime(gap.To);
+                            fragmentCount = checked(fragmentCount + child.Count);
+                            allocationBytes = checked(allocationBytes + child.Bytes);
+                        }
+                    }
+
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            if (string.IsNullOrEmpty(slice.Continuation))
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+            else
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        internal static ImmutableArray<string> SeriesPage(SeriesAnswer answer, long fromIndex, long maxBytes)
+        {
+            TextAllocation allocation = MeasureSeriesPage(answer, fromIndex);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (answer == null)
+            {
+                parts[at++] = "series: no answer" + Line;
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "series: " + answer.Status + (answer.Unavailable == RetainedDataUnavailableReason.None ? "" : " (" + answer.Unavailable + ")") + Line;
             int count = answer.Samples.IsDefault ? 0 : answer.Samples.Length;
-            text += "total: " + Number(answer.Total) + ", exhausted: " + Flag(answer.Exhausted) + ", returned: " + Number(count) + Line;
+            parts[at++] = "total: " + Number(answer.Total) + ", exhausted: " + Flag(answer.Exhausted) + ", returned: " + Number(count) + Line;
             for (int i = 0; i < count; i++)
             {
                 Mega.TestExecution.Observes_HostMachine.MachineSample sample = answer.Samples[i];
-                if (sample == null) { text += "sample " + Number(fromIndex + i) + " none" + Line; continue; }
-                text += "sample " + Number(fromIndex + i) + " observed " + ObservationTimeText.Format(sample.Observed) +
-                    " cpu-permille " + Permille(sample.CpuPercent) +
-                    " memory-in-use " + Measured(sample.MemoryInUseBytes) + " memory-available " + Measured(sample.MemoryAvailableBytes) + " free-disk " + Measured(sample.FreeDiskBytes) + Line;
-                text += OwnProcesses(sample, fromIndex + i);
+                if (sample == null)
+                {
+                    parts[at++] = "sample " + Number(fromIndex + i) + " none" + Line;
+                    continue;
+                }
+
+                parts[at++] = "sample " + Number(fromIndex + i) + " observed ";
+                foreach (string part in Time(sample.Observed, maxBytes))
+                    parts[at++] = part;
+                parts[at++] = " cpu-permille " + Permille(sample.CpuPercent) + " memory-in-use " + Measured(sample.MemoryInUseBytes) + " memory-available " + Measured(sample.MemoryAvailableBytes) + " free-disk " + Measured(sample.FreeDiskBytes) + Line;
+                foreach (string part in OwnProcesses(sample, fromIndex + i, maxBytes))
+                    parts[at++] = part;
             }
-            return text;
+
+            return ImmutableArray.Create(parts);
         }
 
-        // [Constraint] the sample's recorded own-process resources (REQ-016) on their own prefixes, so a consumer of
-        //   the "sample " rows neither sees nor double-counts them: one own-processes row stating the recorded array
-        //   (missing when never set, else its count, so a recorded empty array is not collapsed with a missing one),
-        //   then one own-process row per entry in recorded order, qualified by sample index and ordinal. A null entry,
-        //   an unrecorded identity or scope is none, and a value that is not Observed prints its own disposition;
-        //   nothing is substituted, measured, looked up, rated or inferred here. CPU is the whole-machine share in
-        //   thousandths, the unit the machine row above states, and processor time is its own recorded ticks.
-        private static string OwnProcesses(Mega.TestExecution.Observes_HostMachine.MachineSample sample, long index)
+        internal static TextAllocation MeasureSeriesPage(SeriesAnswer answer, long fromIndex)
         {
-            if (sample.Own.IsDefault) return "own-processes " + Number(index) + " missing" + Line;
-            string text = "own-processes " + Number(index) + " count " + Number(sample.Own.Length) + Line;
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (answer == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(19) + FactValueText.ArrayBytes(2)));
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (answer.Unavailable == RetainedDataUnavailableReason.None ? 0 : ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((3 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(3))) + FactValueText.TextBytes((10 + FactValueText.MaximumEnumCharacters + (answer.Unavailable == RetainedDataUnavailableReason.None ? 0 : (3 + FactValueText.MaximumEnumCharacters)))) + FactValueText.ArrayBytes(4)));
+            }
+
+            int count = answer.Samples.IsDefault ? 0 : answer.Samples.Length;
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(79) + FactValueText.ArrayBytes(7)));
+            }
+
+            for (int i = 0; i < count; i++)
+            {
+                Mega.TestExecution.Observes_HostMachine.MachineSample sample = answer.Samples[i];
+                if (sample == null)
+                {
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(34) + FactValueText.ArrayBytes(4)));
+                    }
+
+                    continue;
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(37) + FactValueText.ArrayBytes(3)));
+                }
+
+                {
+                    TextAllocation child = MeasureTime(sample.Observed);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((60 + FactValueText.MaximumEnumCharacters + FactValueText.MaximumEnumCharacters + FactValueText.MaximumEnumCharacters + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(9)));
+                }
+
+                {
+                    TextAllocation child = MeasureOwnProcesses(sample, fromIndex + i);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        //◆ Preserve separate own-processes/own-process rows, ordinals, identity and raw dispositions.
+        private static ImmutableArray<string> OwnProcesses(Mega.TestExecution.Observes_HostMachine.MachineSample sample, long index, long maxBytes)
+        {
+            TextAllocation allocation = MeasureOwnProcesses(sample, index);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (sample.Own.IsDefault)
+            {
+                parts[at++] = "own-processes " + Number(index) + " missing" + Line;
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "own-processes " + Number(index) + " count " + Number(sample.Own.Length) + Line;
             for (int i = 0; i < sample.Own.Length; i++)
             {
-                Mega.TestExecution.Observes_HostMachine.OwnProcessSample own = sample.Own[i];
-                text += "own-process " + Number(index) + " " + Number(i) + " " +
-                    (own == null ? "none" : "identity " + OwnIdentity(own.Process) +
-                        " cpu-permille " + Permille(own.CpuPercentOfMachine) + " processor-time-ticks " + Ticks(own.ProcessorTime) +
-                        " private-bytes " + Measured(own.PrivateBytes) + " io-read-bytes " + Measured(own.IoReadBytes) +
-                        " io-write-bytes " + Measured(own.IoWriteBytes)) + Line;
+                var own = sample.Own[i];
+                parts[at++] = "own-process " + Number(index) + " " + Number(i) + " ";
+                if (own == null)
+                    parts[at++] = "none";
+                else
+                {
+                    parts[at++] = "identity ";
+                    foreach (string part in OwnIdentity(own.Process, maxBytes))
+                        parts[at++] = part;
+                    parts[at++] = " cpu-permille " + Permille(own.CpuPercentOfMachine) + " processor-time-ticks " + Ticks(own.ProcessorTime) + " private-bytes " + Measured(own.PrivateBytes) + " io-read-bytes " + Measured(own.IoReadBytes) + " io-write-bytes " + Measured(own.IoWriteBytes);
+                }
+
+                parts[at++] = Line;
             }
-            return text;
+
+            return ImmutableArray.Create(parts);
         }
 
-        // [Constraint] the participant spelling this unit already uses (LifecycleFactText): the start instant as its
-        //   own ticks and offset ticks, never converted.
-        private static string OwnIdentity(Mega.TestExecution.Controls_OwnedProcesses.ProcessRef process)
+        private static TextAllocation MeasureOwnProcesses(Mega.TestExecution.Observes_HostMachine.MachineSample sample, long index)
         {
-            if (process == null) return "none";
-            return "( pid " + Number(process.Pid) + " start-ticks " + Number(process.StartTime.Ticks) +
-                " start-offset-ticks " + Number(process.StartTime.Offset.Ticks) +
-                " scope " + (process.Scope == null ? "none" : FactValueText.Quote(process.Scope.ScopeId)) +
-                " scope-kind " + (process.Scope == null ? "none" : "" + process.Scope.Kind) + " )";
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (sample.Own.IsDefault)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(44) + FactValueText.ArrayBytes(4)));
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(63) + FactValueText.ArrayBytes(5)));
+            }
+
+            for (int i = 0; i < sample.Own.Length; i++)
+            {
+                var own = sample.Own[i];
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(54) + FactValueText.ArrayBytes(5)));
+                }
+
+                if (own == null)
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+                else
+                {
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+
+                    {
+                        TextAllocation child = MeasureOwnIdentity(own.Process);
+                        fragmentCount = checked(fragmentCount + child.Count);
+                        allocationBytes = checked(allocationBytes + child.Bytes);
+                    }
+
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((82 + FactValueText.MaximumEnumCharacters + FactValueText.MaximumEnumCharacters + FactValueText.MaximumEnumCharacters + FactValueText.MaximumEnumCharacters + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(10)));
+                    }
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        private static string Permille(Mega.SharedPrimitives.Derives_ObservationTiming.Measured<double> value)
+        private static ImmutableArray<string> OwnIdentity(Mega.TestExecution.Controls_OwnedProcesses.ProcessRef process, long maxBytes)
         {
-            return value.Disposition == Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed ? Number((long)(value.Value * 10)) : "" + value.Disposition;
+            TextAllocation allocation = MeasureOwnIdentity(process);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (process == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "( pid " + Number(process.Pid) + " start-ticks " + Number(process.StartTime.Ticks) + " start-offset-ticks " + Number(process.StartTime.Offset.Ticks) + " scope ";
+            if (process.Scope == null)
+                parts[at++] = "none";
+            else
+                foreach (string part in FactValueText.QuoteParts(process.Scope.ScopeId, maxBytes))
+                    parts[at++] = part;
+            parts[at++] = " scope-kind " + (process.Scope == null ? "none" : ("" + process.Scope.Kind)) + " )";
+            return ImmutableArray.Create(parts);
         }
 
-        private static string Ticks(Mega.SharedPrimitives.Derives_ObservationTiming.Measured<System.TimeSpan> value)
+        private static TextAllocation MeasureOwnIdentity(Mega.TestExecution.Controls_OwnedProcesses.ProcessRef process)
         {
-            return value.Disposition == Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed ? Number(value.Value.Ticks) : "" + value.Disposition;
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (process == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(106) + FactValueText.ArrayBytes(7)));
+            }
+
+            if (process.Scope == null)
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+            else
+            {
+                TextAllocation child = FactValueText.MeasureQuoteParts(process.Scope.ScopeId);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + ((process.Scope == null ? 0 : (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters))) + FactValueText.TextBytes((14 + (process.Scope == null ? 4 : FactValueText.MaximumEnumCharacters))) + FactValueText.ArrayBytes(3)));
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        internal static string Evidence(ReviewEvidenceAnswer answer)
+        internal static ImmutableArray<string> Evidence(ReviewEvidenceAnswer answer, long maxBytes)
         {
-            if (answer == null) return "evidence: no answer" + Line;
-            return "evidence: " + answer.Status + (answer.Unavailable == RetainedDataUnavailableReason.None ? "" : " (" + answer.Unavailable + ")") + Line +
-                "returned bytes: " + Number(answer.Bytes.IsDefault ? 0 : answer.Bytes.Length) + ", sha256 " + Text(answer.Sha256) + Line;
+            TextAllocation allocation = MeasureEvidence(answer);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (answer == null)
+            {
+                parts[at++] = "evidence: no answer" + Line;
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "evidence: " + answer.Status + (answer.Unavailable == RetainedDataUnavailableReason.None ? "" : " (" + answer.Unavailable + ")") + Line;
+            parts[at++] = "returned bytes: " + Number(answer.Bytes.IsDefault ? 0 : answer.Bytes.Length) + ", sha256 ";
+            parts[at++] = Text(answer.Sha256);
+            parts[at++] = Line;
+            return ImmutableArray.Create(parts);
         }
 
-        private static string Readiness(Readiness readiness)
+        internal static TextAllocation MeasureEvidence(ReviewEvidenceAnswer answer)
         {
-            if (readiness == null) return "  readiness: none" + Line;
-            string text = "  readiness: " + readiness.Kind;
-            if (!readiness.Pending.IsDefault) for (int i = 0; i < readiness.Pending.Length; i++) text += " pending " + readiness.Pending[i];
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (answer == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(21) + FactValueText.ArrayBytes(2)));
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (answer.Unavailable == RetainedDataUnavailableReason.None ? 0 : ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((3 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(3))) + FactValueText.TextBytes((12 + FactValueText.MaximumEnumCharacters + (answer.Unavailable == RetainedDataUnavailableReason.None ? 0 : (3 + FactValueText.MaximumEnumCharacters)))) + FactValueText.ArrayBytes(4)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(45) + FactValueText.ArrayBytes(3)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        private static ImmutableArray<string> Readiness(Readiness readiness, long maxBytes)
+        {
+            TextAllocation allocation = MeasureReadiness(readiness);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (readiness == null)
+            {
+                parts[at++] = "  readiness: none" + Line;
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "  readiness: " + readiness.Kind;
+            if (!readiness.Pending.IsDefault)
+                foreach (PendingWorkReason pending in readiness.Pending)
+                    parts[at++] = " pending " + pending;
             if (!readiness.PendingJobs.IsDefault)
-                for (int i = 0; i < readiness.PendingJobs.Length; i++)
-                    text += " job " + (readiness.PendingJobs[i] == null ? "none" : Job(readiness.PendingJobs[i].Job) + " " + readiness.PendingJobs[i].Reason);
-            if (readiness.Failure != null) text += " failure " + readiness.Failure.Reason;
-            if (readiness.Unavailable != ReadinessUnavailable.None) text += " unavailable " + readiness.Unavailable + " " + Text(readiness.UnavailableWhat);
-            return text + Line;
+                foreach (PendingJob pending in readiness.PendingJobs)
+                {
+                    parts[at++] = " job ";
+                    if (pending == null)
+                        parts[at++] = "none";
+                    else
+                    {
+                        foreach (string part in Job(pending.Job, maxBytes))
+                            parts[at++] = part;
+                        parts[at++] = " " + pending.Reason;
+                    }
+                }
+
+            if (readiness.Failure != null)
+                parts[at++] = " failure " + readiness.Failure.Reason;
+            if (readiness.Unavailable != ReadinessUnavailable.None)
+            {
+                parts[at++] = " unavailable " + readiness.Unavailable + " ";
+                parts[at++] = Text(readiness.UnavailableWhat);
+            }
+
+            parts[at++] = Line;
+            return ImmutableArray.Create(parts);
         }
 
-        private static string Filter(ReviewFilter filter)
+        private static TextAllocation MeasureReadiness(Readiness readiness)
         {
-            if (filter == null) return "none";
-            string text = "--from-sequence " + Number(filter.FromSequence) + " --to-sequence " + Number(filter.ToSequence);
-            if (!filter.Roles.IsDefault) for (int i = 0; i < filter.Roles.Length; i++) text += " --role " + filter.Roles[i];
-            text += List(" --producer ", filter.ProducerIds);
-            if (!filter.Availability.IsDefault) for (int i = 0; i < filter.Availability.Length; i++) text += " --availability " + filter.Availability[i];
-            text += List(" --window ", filter.WindowIds) + List(" --trigger ", filter.TriggerIds) + List(" --session ", filter.SessionIds);
-            if (filter.GapsOnly) text += " --gaps-only";
-            if (filter.CapturedFrom != null) text += " --captured-from " + ObservationTimeText.Format(filter.CapturedFrom);
-            if (filter.CapturedTo != null) text += " --captured-to " + ObservationTimeText.Format(filter.CapturedTo);
-            return text;
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (readiness == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(19) + FactValueText.ArrayBytes(2)));
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((13 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(2)));
+            }
+
+            if (!readiness.Pending.IsDefault)
+                foreach (PendingWorkReason pending in readiness.Pending)
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((9 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(2)));
+                }
+
+            if (!readiness.PendingJobs.IsDefault)
+                foreach (PendingJob pending in readiness.PendingJobs)
+                {
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+
+                    if (pending == null)
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                    else
+                    {
+                        {
+                            TextAllocation child = MeasureJob(pending.Job);
+                            fragmentCount = checked(fragmentCount + child.Count);
+                            allocationBytes = checked(allocationBytes + child.Bytes);
+                        }
+
+                        {
+                            fragmentCount = checked(fragmentCount + 1);
+                            allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((1 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(2)));
+                        }
+                    }
+                }
+
+            if (readiness.Failure != null)
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((9 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(2)));
+            }
+
+            if (readiness.Unavailable != ReadinessUnavailable.None)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((14 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(3)));
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        private static string List(string flag, ImmutableArray<string> values)
+        private static ImmutableArray<string> Filter(ReviewFilter filter, long maxBytes)
         {
-            string text = "";
-            if (!values.IsDefault) for (int i = 0; i < values.Length; i++) text += flag + Text(values[i]);
-            return text;
+            TextAllocation allocation = MeasureFilter(filter);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (filter == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "--from-sequence " + Number(filter.FromSequence) + " --to-sequence " + Number(filter.ToSequence);
+            if (!filter.Roles.IsDefault)
+                foreach (ItemRole role in filter.Roles)
+                    parts[at++] = " --role " + role;
+            foreach (string part in List(" --producer ", filter.ProducerIds, maxBytes))
+                parts[at++] = part;
+            if (!filter.Availability.IsDefault)
+                foreach (SealedPayload availability in filter.Availability)
+                    parts[at++] = " --availability " + availability;
+            foreach (string part in List(" --window ", filter.WindowIds, maxBytes))
+                parts[at++] = part;
+            foreach (string part in List(" --trigger ", filter.TriggerIds, maxBytes))
+                parts[at++] = part;
+            foreach (string part in List(" --session ", filter.SessionIds, maxBytes))
+                parts[at++] = part;
+            if (filter.GapsOnly)
+                parts[at++] = " --gaps-only";
+            if (filter.CapturedFrom != null)
+            {
+                parts[at++] = " --captured-from ";
+                foreach (string part in Time(filter.CapturedFrom, maxBytes))
+                    parts[at++] = part;
+            }
+
+            if (filter.CapturedTo != null)
+            {
+                parts[at++] = " --captured-to ";
+                foreach (string part in Time(filter.CapturedTo, maxBytes))
+                    parts[at++] = part;
+            }
+
+            return ImmutableArray.Create(parts);
         }
 
-        // [Constraint] A command line keeps its display prefix and ends with CommandFactText's exact fields
-        //   (REQ-022, REQ-038); a lifecycle line ends with LifecycleFactText's (REQ-040). A prefix writes its identity
-        //   raw, so only the appended admission or identity token is exact: a reader anchors on " execution " or
-        //   " identity ".
-        private static string Timeline(TimelineEntry entry)
+        private static TextAllocation MeasureFilter(ReviewFilter filter)
         {
-            if (entry == null) return "none";
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (filter == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(71) + FactValueText.ArrayBytes(4)));
+            }
+
+            if (!filter.Roles.IsDefault)
+                foreach (ItemRole role in filter.Roles)
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((8 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(2)));
+                }
+
+            {
+                TextAllocation child = MeasureList(" --producer ", filter.ProducerIds);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            if (!filter.Availability.IsDefault)
+                foreach (SealedPayload availability in filter.Availability)
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((16 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(2)));
+                }
+
+            {
+                TextAllocation child = MeasureList(" --window ", filter.WindowIds);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            {
+                TextAllocation child = MeasureList(" --trigger ", filter.TriggerIds);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            {
+                TextAllocation child = MeasureList(" --session ", filter.SessionIds);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            if (filter.GapsOnly)
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            if (filter.CapturedFrom != null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    TextAllocation child = MeasureTime(filter.CapturedFrom);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+            }
+
+            if (filter.CapturedTo != null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    TextAllocation child = MeasureTime(filter.CapturedTo);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        private static ImmutableArray<string> List(string flag, ImmutableArray<string> values, long maxBytes)
+        {
+            TextAllocation allocation = MeasureList(flag, values);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (!values.IsDefault)
+                foreach (string value in values)
+                {
+                    parts[at++] = flag;
+                    parts[at++] = Text(value);
+                }
+
+            return ImmutableArray.Create(parts);
+        }
+
+        private static TextAllocation MeasureList(string flag, ImmutableArray<string> values)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (!values.IsDefault)
+                foreach (string value in values)
+                {
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        //◆ Keep the raw timeline prefix and the owning fact formatter's exact suffix and anchor.
+        private static ImmutableArray<string> Timeline(TimelineEntry entry, long maxBytes)
+        {
+            TextAllocation allocation = MeasureTimeline(entry);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (entry == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
             if (entry.Command != null)
             {
                 CommandReference reference = entry.Command.Admission == null ? null : entry.Command.Admission.Reference;
-                return "command " + (reference == null ? "none" : Number(reference.Sequence) + " " + Text(reference.AdmissionId)) + " stage " + entry.Command.Stage + " continuation " + entry.Command.Continuation + " revision " + Number(entry.Command.Revision) + CommandFactText.Format(entry.Command);
+                parts[at++] = "command ";
+                if (reference == null)
+                    parts[at++] = "none";
+                else
+                {
+                    parts[at++] = Number(reference.Sequence);
+                    parts[at++] = " ";
+                    parts[at++] = Text(reference.AdmissionId);
+                }
+
+                parts[at++] = " stage " + entry.Command.Stage + " continuation " + entry.Command.Continuation + " revision " + Number(entry.Command.Revision);
+                foreach (string part in CommandFactText.Parts(entry.Command, maxBytes))
+                    parts[at++] = part;
             }
-            if (entry.Lifecycle != null)
-                return "lifecycle " + Text(entry.Lifecycle.Identity) + " " + entry.Lifecycle.Kind + " revision " + Number(entry.Lifecycle.Revision) + " observed " + ObservationTimeText.Format(entry.Lifecycle.Observed) + LifecycleFactText.Format(entry.Lifecycle);
-            return entry.Kind + " none";
+            else if (entry.Lifecycle != null)
+            {
+                parts[at++] = "lifecycle ";
+                parts[at++] = Text(entry.Lifecycle.Identity);
+                parts[at++] = " " + entry.Lifecycle.Kind + " revision " + Number(entry.Lifecycle.Revision) + " observed ";
+                foreach (string part in Time(entry.Lifecycle.Observed, maxBytes))
+                    parts[at++] = part;
+                foreach (string part in LifecycleFactText.Parts(entry.Lifecycle, maxBytes))
+                    parts[at++] = part;
+            }
+            else
+                parts[at++] = entry.Kind + " none";
+            return ImmutableArray.Create(parts);
         }
 
-        private static string Index(IndexEntry entry)
+        private static TextAllocation MeasureTimeline(TimelineEntry entry)
         {
-            if (entry == null) return "none";
-            string text = Reference(entry.Item) + " producer " + (entry.Producer == null ? "none" : Text(entry.Producer.ProducerId)) + " payload " + entry.Payload + " review-copy " + Flag(entry.ReviewCopy);
-            if (entry.Occurrence != null) text += " captured " + ObservationTimeText.Format(entry.Occurrence.Captured);
-            if (!entry.Uses.IsDefault)
-                for (int i = 0; i < entry.Uses.Length; i++) text += " use " + (entry.Uses[i] == null ? "none" : entry.Uses[i].Role + " window " + Text(entry.Uses[i].WindowId));
-            return text;
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (entry == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            if (entry.Command != null)
+            {
+                CommandReference reference = entry.Command.Admission == null ? null : entry.Command.Admission.Reference;
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                if (reference == null)
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+                else
+                {
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + FactValueText.TextBytes(20));
+                    }
+
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+
+                    {
+                        fragmentCount = checked(fragmentCount + 1);
+                        allocationBytes = checked(allocationBytes + 0);
+                    }
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes(20) + FactValueText.TextBytes((51 + FactValueText.MaximumEnumCharacters + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(6)));
+                }
+
+                {
+                    TextAllocation child = CommandFactText.MeasureParts(entry.Command);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+            }
+            else if (entry.Lifecycle != null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes(20) + FactValueText.TextBytes((41 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(5)));
+                }
+
+                {
+                    TextAllocation child = MeasureTime(entry.Lifecycle.Observed);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+
+                {
+                    TextAllocation child = LifecycleFactText.MeasureParts(entry.Lifecycle);
+                    fragmentCount = checked(fragmentCount + child.Count);
+                    allocationBytes = checked(allocationBytes + child.Bytes);
+                }
+            }
+            else
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((5 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(2)));
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        // [Constraint] An EvidenceReference in the evidence view's own flag spelling.
-        private static string Reference(EvidenceReference item)
+        private static ImmutableArray<string> Reference(EvidenceReference item, long maxBytes)
         {
-            if (item == null) return "none";
-            return "--item-id " + Text(item.ItemId) + " --inventory-revision " + Number(item.InventoryRevision) + " --generation " + Text(item.Generation) +
-                " --length " + Number(item.Length) + " --sha256 " + Text(item.Sha256);
+            TextAllocation allocation = MeasureReference(item);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (item == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "--item-id ";
+            parts[at++] = Text(item.ItemId);
+            parts[at++] = " --inventory-revision " + Number(item.InventoryRevision) + " --generation ";
+            parts[at++] = Text(item.Generation);
+            parts[at++] = " --length " + Number(item.Length) + " --sha256 ";
+            parts[at++] = Text(item.Sha256);
+            return ImmutableArray.Create(parts);
         }
 
-        private static string Job(JobRef job)
+        private static TextAllocation MeasureReference(EvidenceReference item)
         {
-            return job == null ? "none" : Text(job.ExecutionId) + "/" + Text(job.JobId) + " trigger " + Text(job.TriggerId);
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (item == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(56) + FactValueText.ArrayBytes(3)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(40) + FactValueText.ArrayBytes(3)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        // [Constraint] a distinct bounded diagnostic line, never part of the "job " grammar: the same qualified job
-        //   identity its "job " line carries, then counts, the latest attempt and the last found-unclosed one, so the
-        //   line is read on its own and no consumer infers the job from an adjacent line. A job the reading did not
-        //   name, and a null row, print none and never a made-up identity. "unavailable" is the whole summary not
-        //   being available, which is not zero attempts; an absent attempt or instant prints none.
-        private static string Attempts(AttemptSummary attempts)
+        private static ImmutableArray<string> Job(JobRef job, long maxBytes)
         {
-            if (attempts == null) return "unavailable";
-            return "opened " + Number(attempts.AttemptsOpened) + " found-open-count " + Number(attempts.FoundUnclosedCount) +
-                " deferrals-before-first " + Number(attempts.DeferralsBeforeFirstAttempt) +
-                " latest " + Attempt(attempts.Latest) + " last-found-open " + Attempt(attempts.LastFoundUnclosed);
+            TextAllocation allocation = MeasureJob(job);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (job == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = Text(job.ExecutionId);
+            parts[at++] = "/";
+            parts[at++] = Text(job.JobId);
+            parts[at++] = " trigger ";
+            parts[at++] = Text(job.TriggerId);
+            return ImmutableArray.Create(parts);
         }
 
-        // [Constraint] FoundOpen is printed as the instant a later opener found this attempt still open; it is never
-        //   an exit, a stop time or a cause, and it is unavailable except for a found-open attempt.
-        private static string Attempt(AttemptFact attempt)
+        private static TextAllocation MeasureJob(JobRef job)
         {
-            if (attempt == null) return "none";
-            return "number " + Number(attempt.Number) + " id " + Text(attempt.AttemptId) + " pid " + Number(attempt.ProcessId) +
-                " birth " + ObservationTimeText.Instant(attempt.ProcessStart) + " " + attempt.State +
-                " opened " + ObservationTimeText.Format(attempt.Opened) + " found-open " + ObservationTimeText.Format(attempt.FoundAt);
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (job == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        private static string Series(SampleSeriesReference series)
+        //◆ FoundUnclosed remains a durable attempt observation, never a process exit/stop/cause.
+        private static ImmutableArray<string> Attempts(AttemptSummary attempts, long maxBytes)
         {
-            return series == null ? "none" : "--series-count " + Number(series.Count) + " --series-sha256 " + Text(series.Sha256) + " --series-revision " + Number(series.Revision);
+            TextAllocation allocation = MeasureAttempts(attempts);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (attempts == null)
+            {
+                parts[at++] = "unavailable";
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "opened " + Number(attempts.AttemptsOpened) + " found-open-count " + Number(attempts.FoundUnclosedCount) + " deferrals-before-first " + Number(attempts.DeferralsBeforeFirstAttempt) + " latest ";
+            foreach (string part in Attempt(attempts.Latest, maxBytes))
+                parts[at++] = part;
+            parts[at++] = " last-found-open ";
+            foreach (string part in Attempt(attempts.LastFoundUnclosed, maxBytes))
+                parts[at++] = part;
+            return ImmutableArray.Create(parts);
         }
 
-        private static string Counts(ReviewCounts counts)
+        private static TextAllocation MeasureAttempts(AttemptSummary attempts)
         {
-            return counts == null ? "none" : "timeline " + Number(counts.Timeline) + ", index " + Number(counts.Index) + ", jobs " + Number(counts.Jobs) + ", triggers " + Number(counts.Triggers) + ", gaps " + Number(counts.Gaps);
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (attempts == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(117) + FactValueText.ArrayBytes(7)));
+            }
+
+            {
+                TextAllocation child = MeasureAttempt(attempts.Latest);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                TextAllocation child = MeasureAttempt(attempts.LastFoundUnclosed);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        private static string Terminal(TerminalSnapshot terminal)
+        private static ImmutableArray<string> Attempt(AttemptFact attempt, long maxBytes)
         {
-            return terminal == null ? "none" : Text(terminal.Identity) + " " + terminal.Outcome;
+            TextAllocation allocation = MeasureAttempt(attempt);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (attempt == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "number " + Number(attempt.Number) + " id ";
+            parts[at++] = Text(attempt.AttemptId);
+            parts[at++] = " pid " + Number(attempt.ProcessId) + " birth " + ObservationTimeText.Instant(attempt.ProcessStart) + " " + attempt.State + " opened ";
+            foreach (string part in Time(attempt.Opened, maxBytes))
+                parts[at++] = part;
+            parts[at++] = " found-open ";
+            foreach (string part in Time(attempt.FoundAt, maxBytes))
+                parts[at++] = part;
+            return ImmutableArray.Create(parts);
         }
 
-        private static string References(ExternalReferences references)
+        private static TextAllocation MeasureAttempt(AttemptFact attempt)
         {
-            return references == null ? "none" : "run " + Text(references.Run) + ", test " + Text(references.Test) + ", attempt " + Text(references.Attempt);
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (attempt == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(31) + FactValueText.ArrayBytes(3)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.InstantPeakBytes + (40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((74 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(7)));
+            }
+
+            {
+                TextAllocation child = MeasureTime(attempt.Opened);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                TextAllocation child = MeasureTime(attempt.FoundAt);
+                fragmentCount = checked(fragmentCount + child.Count);
+                allocationBytes = checked(allocationBytes + child.Bytes);
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        private static string Measured(Mega.SharedPrimitives.Derives_ObservationTiming.Measured<long> value)
+        private static ImmutableArray<string> Series(SampleSeriesReference series, long maxBytes)
         {
-            return value.Disposition == Mega.SharedPrimitives.Derives_ObservationTiming.Disposition.Observed ? Number(value.Value) : "" + value.Disposition;
+            TextAllocation allocation = MeasureSeries(series);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (series == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "--series-count " + Number(series.Count) + " --series-sha256 ";
+            parts[at++] = Text(series.Sha256);
+            parts[at++] = " --series-revision " + Number(series.Revision);
+            return ImmutableArray.Create(parts);
+        }
+
+        private static TextAllocation MeasureSeries(SampleSeriesReference series)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (series == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(52) + FactValueText.ArrayBytes(3)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(39) + FactValueText.ArrayBytes(2)));
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        private static ImmutableArray<string> Counts(ReviewCounts counts, long maxBytes)
+        {
+            TextAllocation allocation = MeasureCounts(counts);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (counts == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "timeline " + Number(counts.Timeline) + ", index " + Number(counts.Index) + ", jobs " + Number(counts.Jobs) + ", triggers " + Number(counts.Triggers) + ", gaps " + Number(counts.Gaps);
+            return ImmutableArray.Create(parts);
+        }
+
+        private static TextAllocation MeasureCounts(ReviewCounts counts)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (counts == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + (FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(20) + FactValueText.TextBytes(142) + FactValueText.ArrayBytes(10)));
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        private static ImmutableArray<string> Terminal(TerminalSnapshot terminal, long maxBytes)
+        {
+            TextAllocation allocation = MeasureTerminal(terminal);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (terminal == null)
+                parts[at++] = "none";
+            else
+            {
+                parts[at++] = Text(terminal.Identity);
+                parts[at++] = " " + terminal.Outcome;
+            }
+
+            return ImmutableArray.Create(parts);
+        }
+
+        private static TextAllocation MeasureTerminal(TerminalSnapshot terminal)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (terminal == null)
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+            else
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + ((40 + FactValueText.TextBytes(FactValueText.MaximumEnumCharacters)) + FactValueText.TextBytes((1 + FactValueText.MaximumEnumCharacters)) + FactValueText.ArrayBytes(2)));
+                }
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        private static ImmutableArray<string> References(ExternalReferences references, long maxBytes)
+        {
+            TextAllocation allocation = MeasureReferences(references);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (references == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = "run ";
+            parts[at++] = Text(references.Run);
+            parts[at++] = ", test ";
+            parts[at++] = Text(references.Test);
+            parts[at++] = ", attempt ";
+            parts[at++] = Text(references.Attempt);
+            return ImmutableArray.Create(parts);
+        }
+
+        private static TextAllocation MeasureReferences(ExternalReferences references)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (references == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        private static ImmutableArray<string> Time(ObservationTime time, long maxBytes)
+        {
+            TextAllocation allocation = MeasureTime(time);
+            FactValueText.Require(allocation.Bytes, maxBytes);
+            var parts = new string[allocation.Count];
+            int at = 0;
+            if (time == null)
+            {
+                parts[at++] = "none";
+                return ImmutableArray.Create(parts);
+            }
+
+            parts[at++] = time.ClockDomain;
+            parts[at++] = ObservationTimeText.Format(time, string.Empty);
+            return ImmutableArray.Create(parts);
+        }
+
+        private static TextAllocation MeasureTime(ObservationTime time)
+        {
+            int fragmentCount = 0;
+            long allocationBytes = 0;
+            if (time == null)
+            {
+                {
+                    fragmentCount = checked(fragmentCount + 1);
+                    allocationBytes = checked(allocationBytes + 0);
+                }
+
+                return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + 0);
+            }
+
+            {
+                fragmentCount = checked(fragmentCount + 1);
+                allocationBytes = checked(allocationBytes + FactValueText.TimePeakBytes(time, string.Empty));
+            }
+
+            return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
+        }
+
+        private static string Permille(Measured<double> value)
+        {
+            return value.Disposition == Disposition.Observed ? Number((long)(value.Value * 10)) : ("" + value.Disposition);
+        }
+
+        private static string Ticks(Measured<System.TimeSpan> value)
+        {
+            return value.Disposition == Disposition.Observed ? Number(value.Value.Ticks) : ("" + value.Disposition);
+        }
+
+        private static string Measured(Measured<long> value)
+        {
+            return value.Disposition == Disposition.Observed ? Number(value.Value) : ("" + value.Disposition);
         }
 
         private static string Text(string value)
@@ -292,6 +2356,11 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static string Number(long value)
         {
             return value.ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static string Number(long? value)
+        {
+            return value.HasValue ? Number(value.Value) : "unknown";
         }
     }
 }

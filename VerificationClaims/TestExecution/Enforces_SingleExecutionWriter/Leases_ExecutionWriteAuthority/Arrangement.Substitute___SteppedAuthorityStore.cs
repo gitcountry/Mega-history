@@ -1,5 +1,5 @@
-// ◆ Delegates every call to a real AuthorityStore and runs one scripted stimulus (a clock move or a cancellation)
-//   just before a chosen operation reaches it, so a real-store schedule can lapse inside that step.
+//◆ Delegates every call to a real AuthorityStore and runs one scripted stimulus (a clock move or a cancellation)
+//◆  just before a chosen operation reaches it, so a real-store schedule can lapse inside that step.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -8,7 +8,7 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAut
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    // [Constraint] The stimulus runs once, for the first call of its operation; every answer is the real store's.
+    //◆ The stimulus runs once, for the first call of its operation; every answer is the real store's.
     internal sealed class SteppedAuthorityStore : IAuthorityStore
     {
         private readonly IAuthorityStore _real;

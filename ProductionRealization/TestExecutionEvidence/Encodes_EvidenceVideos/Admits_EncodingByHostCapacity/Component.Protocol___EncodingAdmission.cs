@@ -1,4 +1,4 @@
-// ◆ Applies capacity thresholds and mediates exact exclusion acquisition/release; the attempt releases after join.
+//◆ Applies capacity thresholds and mediates exact exclusion acquisition/release; the attempt releases after join.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Observes_HostMachine;

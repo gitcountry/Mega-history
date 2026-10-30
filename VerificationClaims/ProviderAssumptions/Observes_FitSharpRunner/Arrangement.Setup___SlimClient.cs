@@ -1,4 +1,4 @@
-// ◆ Owns one stock Slim child and retained case deployment; its fixture observes that child's own environment.
+//◆ Owns one stock Slim child and retained case deployment; its fixture observes that child's own environment.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -42,8 +42,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
         }
     }
 
-    // [Constraint] Stock Slim constructs this no-argument fixture inside Runner.exe.
-    //   No expected path or value enters it.
+    //◆ Stock Slim constructs this no-argument fixture inside Runner.exe. No expected path or value enters
+    //◆  it.
     public sealed class RunnerEnvironmentProbe
     {
         private readonly EnvironmentSnapshot _environment = EnvironmentSnapshot.Capture();
@@ -54,7 +54,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             using (Process current = Process.GetCurrentProcess())
                 return Number(current.StartTime.ToUniversalTime().Ticks);
         }
-        // [Constraint] This is the physical staged fixture file, not a measurement of loaded assembly memory.
+        //◆ This is the physical staged fixture file, not a measurement of loaded assembly memory.
         public string FixtureFileHash()
         {
             return SlimClient.Hash(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, SlimClient.FixtureFileName));
@@ -74,8 +74,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
         private static string Number(long value) { return value.ToString(CultureInfo.InvariantCulture); }
     }
 
-    // [Constraint] This case owns one Process and its streams/tasks, not a separate Job. The supported acceptance
-    //   route supplies outer containment. Partial Start without a usable child identity stays failed/unknown.
+    //◆ This case owns one Process and its streams/tasks, not a separate Job. The supported acceptance
+    //◆  route supplies outer containment. Partial Start without a usable child identity stays failed/unknown.
     internal sealed class SlimClient
     {
         internal const string FixtureFileName = "Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner.dll";
@@ -167,7 +167,7 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
                 UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = deployment,
                 RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             };
-            // [Constraint] The inherited route never accesses this lazy dictionary; only the requested child edits it.
+            //◇ The inherited route never accesses this lazy dictionary; only the requested child edits it.
             if (requested)
             {
                 start.EnvironmentVariables["TEMP"] = RequestedRoot;
@@ -428,8 +428,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             return result;
         }
 
-        // [Constraint] Stage the WHOLE resolved SDK output set declared by this build's existing manifest.
-        //   Independent compiler/provenance and CLR-reference checks remain proof duties outside this fixture.
+        //◆ Stage the WHOLE resolved SDK output set declared by this build's existing manifest.
+        //◆  Independent compiler/provenance and CLR-reference checks remain proof duties outside this fixture.
         private void CopyFixtureOutput(string sourceFolder, string deployment)
         {
             var ownOutput = new DirectoryInfo(sourceFolder);
@@ -513,8 +513,8 @@ namespace Mega.Tests.ProviderAssumptions.Observes_FitSharpRunner
             return "\"" + path + "\"";
         }
 
-        // [Constraint] The complete stock2022.11.13/lib/net462 set, verified before and after copying;
-        //   never a fork or download.
+        //◆ The complete stock 2022.11.13/lib/net462 set, verified before and after copying;
+        //◆  never a fork or download.
         private static readonly string[] StockPins =
         {
             "Runner.exe 4cda930f2caf06438bc6023464b89478a58fe890c5225b418e955f16f265892b",

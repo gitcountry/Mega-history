@@ -1,5 +1,5 @@
-// ◆ EncodeTimeline on literal inputs: Represented clipping, ReceiptTick order, held frames, explicit gaps, duplicate
-//   windows and refused inputs; Compare against rows of the real sink's observed rounding (no owed case here).
+//◆ EncodeTimeline on literal inputs: Represented clipping, ReceiptTick order, held frames, explicit gaps, unioned
+//◆  windows and refused inputs; Compare against rows of the real sink's observed rounding (no owed case here).
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -9,9 +9,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Every expected interval is written out as (window index, window id, segment, frame index or -1,
-    //   start, end, held, UnestablishedBoundary) in persisted units; none is computed from the subject's arithmetic.
-    //   Bounds carry a Precision of one unit unless a case names another.
+    //◇ Every expected interval is written out as (window index, window id, segment, frame index or -1,
+    //◇  start, end, held, UnestablishedBoundary) in persisted units; none is computed from the subject's arithmetic.
+    //◇  Bounds carry a Precision of one unit unless a case names another.
     public sealed class EncodeTimelineUnitTest
     {
         private const string Domain = "mega-clock-timeline";
@@ -51,20 +51,16 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         }
 
         [Fact]
-        public void Represented_DuplicateAndOverlappingWindows_AreEachPreserved_InTheGivenOrder()
+        public void Represented_DuplicateAndOverlappingWindows_KeepAllContributors_WhileElapsedTimeIsShownOnce()
         {
             JobWindow first = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
             JobWindow again = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
             JobWindow overlapping = Window("w2", 250, 500, Frame(100, false), Frame(300, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(first, again, overlapping)),
-                F(0, "w1", 0, 100, 300, false), F(0, "w1", 1, 300, 600, false),
-                F(1, "w1", 0, 100, 300, false), F(1, "w1", 1, 300, 600, false),
-                F(2, "w2", 0, 250, 300, false), F(2, "w2", 1, 300, 500, false));
+                F(1, "w1", 0, 100, 250, false), F(2, "w2", 0, 250, 300, false),
+                F(2, "w2", 1, 300, 500, false), F(1, "w1", 1, 500, 600, false));
         }
 
-        // [Constraint] A positive established gap between successive windows is its own Between segment of exactly
-        //   that span; an overlap adds nothing; a touching pair and a gap within the bounds' combined Precision add no
-        //   segment either, and their next displayed interval carries UnestablishedBoundary.
         [Fact]
         public void Represented_PositiveGapBetweenWindows_IsItsOwnSegment_OverlapAddsNothing_TouchingAndUnestablishedAreDisclosed()
         {
@@ -75,12 +71,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobWindow e = new JobWindow("e", Point(Domain, 2610, 10), Point(Domain, 2700, 10), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty);
             JobWindow f = Window("f", 2712, 2800);
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(a, b, c, d, e, f)),
-                F(0, "a", 0, 0, 1000, false), B(1, "b", 1000, 1500), F(1, "b", 0, 1500, 2000, false),
-                F(2, "c", 0, 1800, 2500, false), GU(3, "d", 2500, 2600), GU(4, "e", 2610, 2700), B(5, "f", 2700, 2712), G(5, "f", 2712, 2800));
+                F(0, "a", 0, 0, 1000, false), B(1, "b", 1000, 1500), F(1, "b", 0, 1500, 1800, false),
+                F(2, "c", 0, 1800, 2000, false), F(2, "c", 0, 2000, 2500, false), GU(3, "d", 2500, 2600), GU(4, "e", 2610, 2700), B(5, "f", 2700, 2712), G(5, "f", 2712, 2800));
         }
 
-        // [Constraint] A later window nested inside an earlier one adds no gap, and the next transition subtracts the
-        //   whole earlier window, so no requested time is disclosed again as unrequested.
         [Fact]
         public void Represented_NestedEarlierWindow_IsSubtractedFromTheNextTransition_NoRequestedTimeBecomesBetween()
         {
@@ -88,87 +82,88 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobWindow b = Window("b", 100, 200, Frame(100, false));
             JobWindow c = Window("c", 1100, 1500);
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(a, b, c)),
-                F(0, "a", 0, 0, 1000, false), F(1, "b", 0, 100, 200, false), B(2, "c", 1000, 1100), G(2, "c", 1100, 1500));
+                F(0, "a", 0, 0, 100, false), F(1, "b", 0, 100, 200, false), F(0, "a", 0, 200, 1000, false), B(2, "c", 1000, 1100), G(2, "c", 1100, 1500));
         }
 
-        // [Constraint] Root's literal counterexamples (root-final-timeline-decisions Q3): Between is a forward
-        //   transition minus the union of all accepted windows, never prefix or adjacent-end coverage.
-        //   [0,100],[20,30],[60,70]: 30..60 lies inside the first window, so it is not unrequested;
-        //   [100,110],[0,10],[20,30]: 10..20 is covered by no window, so it is unrequested;
-        //   [0,10],[20,30],[10,20]: 10..20 is requested by the third window, so it is not unrequested; its two
-        //   boundaries (a.To against c.From at 10, c.To against b.From at 20) touch within Precision, so the
-        //   transition's next displayed interval is marked unestablished rather than shown as an established touch.
         [Fact]
-        public void Represented_BetweenIsTheForwardTransitionMinusTheUnionOfAllAcceptedWindows()
+        public void Represented_BetweenIsTheUnrequestedPartOfTheCoordinateUnionOfAllAcceptedWindows()
         {
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 100), Window("b", 20, 30), Window("c", 60, 70))),
-                G(0, "a", 0, 100), G(1, "b", 20, 30), G(2, "c", 60, 70));
+                G(0, "a", 0, 20), G(0, "a", 20, 30), G(0, "a", 30, 60), G(0, "a", 60, 70), G(0, "a", 70, 100));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 100, 110), Window("b", 0, 10), Window("c", 20, 30))),
-                G(0, "a", 100, 110), G(1, "b", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 30));
+                G(1, "b", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 30), B(0, "a", 30, 100), G(0, "a", 100, 110));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 20, 30), Window("c", 10, 20))),
-                G(0, "a", 0, 10), GU(1, "b", 20, 30), G(2, "c", 10, 20));
+                G(0, "a", 0, 10), GU(2, "c", 10, 20), GU(1, "b", 20, 30));
         }
 
-        // [Constraint] A boundary inside the union is judged like a direct transition: a touch or a nominal overlap
-        //   within its two bounds' combined Precision (2 units here) is unestablished and disclosed; beside each, its
-        //   healthy neighbour: a clear separation is a Between of its actual span, a clear overlap adds nothing. Both
-        //   sites are isolated: a covering window's From against the cursor (the walk), and the next window's From
-        //   against the cursor the walk left (the residual: [20,100] touches and [20,101] overlaps within Precision).
         [Fact]
         public void Represented_BoundariesInsideTheUnion_WithinPrecision_AreUnestablished_ClearOnesAreBetweenOrNothing()
         {
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 10, 100))),
-                G(0, "a", 0, 10), GU(1, "b", 100, 110), G(2, "c", 10, 100));
+                G(0, "a", 0, 10), GU(2, "c", 10, 100), GU(1, "b", 100, 110));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 9, 90))),
-                G(0, "a", 0, 10), BU(1, "b", 90, 100), G(1, "b", 100, 110), G(2, "c", 9, 90));
+                G(0, "a", 0, 9), G(0, "a", 9, 10), GU(2, "c", 10, 90), B(1, "b", 90, 100), G(1, "b", 100, 110));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 90))),
-                G(0, "a", 0, 10), B(1, "b", 10, 20), B(1, "b", 90, 100), G(1, "b", 100, 110), G(2, "c", 20, 90));
-            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 5, 105))),
-                G(0, "a", 0, 10), G(1, "b", 100, 110), G(2, "c", 5, 105));
+                G(0, "a", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 90), B(1, "b", 90, 100), G(1, "b", 100, 110));
+            //◇ With no image, the representative is the first recorded covering-window index: b=1, c=2.
+            //◇  This is presentation metadata only; BOTH memberships and their Missing facts still control disclosure.
+            var overlapping = ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 5, 105));
+            ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(overlapping);
+            Assert.Equal(2, represented[3].Contributors.Length);
+            Assert.Equal(1, represented[3].Contributors[0].Window);
+            Assert.Equal(2, represented[3].Contributors[1].Window);
+            Assert.Equal(-1, represented[3].Contributors[0].Frame);
+            Assert.Equal(-1, represented[3].Contributors[1].Frame);
+            Assert.Empty(overlapping[1].Missing);
+            Assert.Empty(overlapping[2].Missing);
+            Assert.False(FrameDisclosure.For(represented[3], overlapping, false).MissingBand);
+            long duration = 0;
+            foreach (TimelineInterval interval in represented) duration += interval.End - interval.Start;
+            Assert.Equal(110, duration);
+            AssertIntervals(represented,
+                G(0, "a", 0, 5), G(0, "a", 5, 10), G(2, "c", 10, 100), G(1, "b", 100, 105), G(1, "b", 105, 110));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 100))),
-                G(0, "a", 0, 10), B(1, "b", 10, 20), GU(1, "b", 100, 110), G(2, "c", 20, 100));
-            AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 101))),
-                G(0, "a", 0, 10), B(1, "b", 10, 20), GU(1, "b", 100, 110), G(2, "c", 20, 101));
+                G(0, "a", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 100), GU(1, "b", 100, 110));
+            var nearEnd = ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 101));
+            ImmutableArray<TimelineInterval> nearEndTimeline = EncodeTimeline.Represented(nearEnd);
+            Assert.Equal(2, nearEndTimeline[3].Contributors.Length);
+            Assert.Equal(1, nearEndTimeline[3].Contributors[0].Window);
+            Assert.Equal(2, nearEndTimeline[3].Contributors[1].Window);
+            Assert.Equal(-1, nearEndTimeline[3].Contributors[0].Frame);
+            Assert.Equal(-1, nearEndTimeline[3].Contributors[1].Frame);
+            Assert.False(FrameDisclosure.For(nearEndTimeline[3], nearEnd, false).MissingBand);
+            AssertIntervals(nearEndTimeline,
+                G(0, "a", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 100), G(1, "b", 100, 101), GU(1, "b", 101, 110));
         }
 
-        // [Constraint] The flag lands on the first displayed interval after the boundary that is actually
-        //   unestablished: a sliver before an established Between marks that Between, and the window's own start,
-        //   which the Between establishes, stays plain; a sliver after a Between marks the window's start; and a
-        //   Between inside the walk takes the flag too, the later established Between and window start staying plain.
         [Fact]
-        public void Represented_AnUnestablishedBoundaryBeforeABetween_IsDisclosedOnThatBetween_NotOnTheEstablishedWindowStart()
+        public void Represented_UnestablishedBoundaryIsDisclosedAtItsCoordinate_NotRepeatedByPresentationOrder()
         {
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 12, 50))),
-                G(0, "a", 0, 10), BU(1, "b", 50, 100), G(1, "b", 100, 110), G(2, "c", 12, 50));
+                G(0, "a", 0, 10), GU(2, "c", 12, 50), B(1, "b", 50, 100), G(1, "b", 100, 110));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 40, 99))),
-                G(0, "a", 0, 10), B(1, "b", 10, 40), GU(1, "b", 100, 110), G(2, "c", 40, 99));
+                G(0, "a", 0, 10), B(2, "c", 10, 40), G(2, "c", 40, 99), GU(1, "b", 100, 110));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 12, 50), Window("d", 60, 70))),
-                G(0, "a", 0, 10), BU(1, "b", 50, 60), B(1, "b", 70, 100), G(1, "b", 100, 110), G(2, "c", 12, 50), B(3, "d", 50, 60), G(3, "d", 60, 70));
+                G(0, "a", 0, 10), GU(2, "c", 12, 50), B(3, "d", 50, 60), G(3, "d", 60, 70), B(1, "b", 70, 100), G(1, "b", 100, 110));
         }
 
-        // [Constraint] One forward transition can leave several uncovered parts, each its own Between in source
-        //   order; a window that is internally missing footage (a Gap) still counts as requested coverage.
         [Fact]
-        public void Represented_AForwardTransition_CanLeaveSeveralUnrequestedParts_InternalGapsStayRequested()
+        public void Represented_CoordinateUnionCanLeaveSeveralUnrequestedParts_InternalGapsStayRequested()
         {
             JobWindow a = Window("a", 0, 10, Frame(0, false));
             JobWindow b = Window("b", 100, 110, Frame(100, false));
             JobWindow c = Window("c", 40, 50);
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(a, b, c)),
-                F(0, "a", 0, 0, 10, false), B(1, "b", 10, 40), B(1, "b", 50, 100), F(1, "b", 0, 100, 110, false), G(2, "c", 40, 50));
+                F(0, "a", 0, 0, 10, false), B(2, "c", 10, 40), G(2, "c", 40, 50), B(1, "b", 50, 100), F(1, "b", 0, 100, 110, false));
         }
 
-        // [Constraint] Unestablished boundaries keep no invented duration: a nominal 50-unit forward separation under
-        //   a 200-unit combined Precision adds no segment and marks the next displayed interval; an uncovered part no
-        //   longer than its own bounds' combined Precision does the same; with no later displayed interval to carry
-        //   that disclosure the timeline is unrepresentable (Missing).
         [Fact]
         public void Represented_UnestablishedBoundaries_AreDisclosedOnTheNextDisplayedInterval_NeverAsInventedTime()
         {
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(WindowWithPrecision("a", 0, 1000, 100, Frame(0, false)), WindowWithPrecision("b", 1050, 2000, 100, Frame(1050, false)))),
                 F(0, "a", 0, 0, 1000, false), FU(1, "b", 0, 1050, 2000));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 12, 100))),
-                G(0, "a", 0, 10), GU(1, "b", 100, 110), G(2, "c", 12, 100));
+                G(0, "a", 0, 10), GU(2, "c", 12, 100), GU(1, "b", 100, 110));
             Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 100), Window("b", 100, 100))).IsDefault);
         }
 
@@ -178,8 +173,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             JobWindow shorter = Window("a", 0, 700, Frame(0, false), Frame(400, false));
             JobWindow longer = Window("b", 0, 1300, Frame(0, false), Frame(400, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(shorter, longer)),
-                F(0, "a", 0, 0, 400, false), F(0, "a", 1, 400, 700, false),
-                F(1, "b", 0, 0, 400, false), F(1, "b", 1, 400, 1300, false));
+                F(1, "b", 0, 0, 400, false), F(1, "b", 1, 400, 700, false), F(1, "b", 1, 700, 1300, false));
         }
 
         [Fact]
@@ -199,7 +193,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point(Domain, 0), Point(Domain, 100), false, default(ImmutableArray<JobFrame>), ImmutableArray<EvidenceGap>.Empty))).IsDefault);
             Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", null, Point(Domain, 100), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty))).IsDefault);
             Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point("", 0), Point("", 100), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(Window("w1", 0, 100), new JobWindow("w2", Point("mega-clock-other", 0), Point("mega-clock-other", 100), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w2", Point(Domain, 0), Point("mega-clock-other", 100), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty))).IsDefault);
             var foreignFrame = new JobFrame(Reference(), new SourceOccurrence("o", null, Point("mega-clock-other", 50), false, new ContentBinding(1, "00")));
             Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point(Domain, 0), Point(Domain, 100), false, ImmutableArray.Create(foreignFrame), ImmutableArray<EvidenceGap>.Empty))).IsDefault);
             Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point(Domain, 0), Point(Domain, 100), false, ImmutableArray.Create(new JobFrame[] { null }), ImmutableArray<EvidenceGap>.Empty))).IsDefault);
@@ -209,11 +203,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Empty(none);
         }
 
-        // [Constraint] Compare's literal rows. Durations 0.25 s, 1/3 s, 1/3 s and 1/6 s at the observed 4000 Hz sink
-        //   give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667. The 30 fps row is a row of
-        //   the observed rule (its per-sample values come from the real 30 fps table; this order was not encoded).
-        //   The recorded real-sink tables (SinkObservationsTestData) match, while the same Tiny input written by plain
-        //   per-sample half-up (1000, 2, 2, 2, ...) or by flooring cumulative starts (1000, 1, 2, 1, ...) does not.
+        //◇ Compare's literal rows. Durations 0.25 s, 1/3 s, 1/3 s and 1/6 s at the observed 4000 Hz sink
+        //◇  give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667.
+        //◆ The 30 fps row is a row of the observed rule (its per-sample values come from the real 30 fps table; this
+        //◆  order was not encoded).
+        //◇ The recorded real-sink tables (SinkObservationsTestData) match, while the same Tiny input written by plain
+        //◇  per-sample half-up (1000, 2, 2, 2, ...) or by flooring cumulative starts (1000, 1, 2, 1, ...) does not.
         [Fact]
         public void Compare_TheObservedDriftCorrectedRounding_Matches_AnyOtherTimingDiffers()
         {
@@ -233,14 +228,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Tiny), Recorded(4000, new long[] { 1000, 1, 2, 1, 1000, 3, 2, 3, 1000 })));
         }
 
-        // [Constraint] Compare's last-sample rows (EncodeTimeline.Compare: the last sample is never drift-corrected).
-        //   The two recorded product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) match as the
-        //   sink wrote them, while the drift-corrected last sample (1064, 750) or one off the other way (1062, 752)
-        //   differs. Short rows: 2500000 then 3750 x3 is written 1000, 2, 2, 2 (a run-ahead of 1.5 kept) and 2500000
-        //   then 625 x5 is 1000, 0, 0, 0, 0, 0 (a lag of 1.25 kept), the corrected forms differ; one more 3750 makes
-        //   the fourth sample an earlier one, whose drift is still corrected (1000, 2, 2, 1, 2), so leaving every
-        //   sample uncorrected (1000, 2, 2, 2, 2) differs. A last sample of exactly 2.5 units (2500000 then 6250) is
-        //   written 1000, 3: half-up, so the half-to-even 2 differs.
+        //◇ Compare's last-sample rows (EncodeTimeline.Compare: the last sample is never drift-corrected).
+        //◇  The two recorded product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) match as the
+        //◇  sink wrote them, while the drift-corrected last sample (1064, 750) or one off the other way (1062, 752)
+        //◇  differs. Short rows: 2500000 then 3750 x3 is written 1000, 2, 2, 2 (a run-ahead of 1.5 kept) and 2500000
+        //◇  then 625 x5 is 1000, 0, 0, 0, 0, 0 (a lag of 1.25 kept), the corrected forms differ; one more 3750 makes
+        //◇  the fourth sample an earlier one, whose drift is still corrected (1000, 2, 2, 1, 2), so leaving every
+        //◇  sample uncorrected (1000, 2, 2, 2, 2) differs. A last sample of exactly 2.5 units (2500000 then 6250) is
+        //◇  written 1000, 3: half-up, so the half-to-even 2 differs.
         [Fact]
         public void Compare_TheLastSample_KeepsItsPlainRounding_BeyondOneUnitOfDrift_EarlierSamplesAreStillCorrected()
         {
@@ -268,7 +263,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return changed;
         }
 
-        // [Constraint] A decoded outcome whose samples last the given durations and present at their running sum.
         private static DecodeBackOutcome Recorded(long timescale, long[] durations)
         {
             var samples = new DecodedSample[durations.Length];
@@ -297,8 +291,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 2, 4000, S(0, 1000), S(1000, 1000))));
         }
 
-        // [Constraint] A verdict that was never assigned (a defaulted field or array element) reads as Unestablished,
-        //   never as Matches.
         [Fact]
         public void Verdict_TheDefaultValue_IsUnestablished_NeverMatches()
         {
@@ -306,10 +298,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.Unestablished, (new TimelineVerdict[1])[0]);
         }
 
-        // [Constraint] Unestablished is kept for what is actually not established: when the conversion's exact
-        //   integer arithmetic cannot represent the running total or the timescale, nothing is verified or
-        //   contradicted. A counted, representable comparison never answers Unestablished (the evidenced rows above
-        //   do not).
+        //◇ Unestablished is kept for what is actually not established: when the conversion's exact
+        //◇  integer arithmetic cannot represent the running total or the timescale, nothing is verified or
+        //◇  contradicted. A counted, representable comparison never answers Unestablished (the evidenced rows above
+        //◇  do not).
         [Fact]
         public void Compare_AConversionItsExactArithmeticCannotRepresent_IsUnestablished_NotTimingDiffers()
         {
@@ -364,7 +356,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static TimelineInterval B(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Between, -1, start, end, false, false); }
 
-        // [Constraint] F, G and B after a boundary whose order or duration is unestablished (UnestablishedBoundary).
+        //◆ F, G and B after a boundary whose order or duration is unestablished (UnestablishedBoundary).
         private static TimelineInterval FU(int window, string id, int frame, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Frame, frame, start, end, false, true); }
 
         private static TimelineInterval GU(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Gap, -1, start, end, false, true); }
@@ -381,8 +373,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new JobWindow(id, Point(Domain, from), Point(Domain, to), false, ImmutableArray.Create(frames), ImmutableArray<EvidenceGap>.Empty);
         }
 
-        // [Constraint] SourceTick differs from ReceiptTick on purpose (as for a held image), so a body that read the
-        //   source time would be caught.
+        //◇ SourceTick differs from ReceiptTick on purpose (as for a held image), so a body that read the
+        //◇  source time would be caught.
         private static JobFrame Frame(long receipt, bool held)
         {
             var captured = new ObservationTime(Domain, true, receipt - 77, receipt, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));

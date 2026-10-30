@@ -1,12 +1,12 @@
-// ◆ Blocking, continuation-permitted or neutral per supported operation and authored wait intent.
+//◆ Blocking, continuation-permitted or neutral per supported operation and authored wait intent.
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
     internal sealed class Classification : IClassification
     {
-        // [Constraint] PRODUCT REQ-023: session establishment and ending, the hard actions and the timeout settings
-        //   block (an unapplied budget must not continue silently); property and collection verification and
-        //   verification-only waits permit continuation; a standalone wait is neutral. A wait intent is valid only on
-        //   WaitCondition and WaitCondition needs one; an unsupported pair is rejected (Accepted false).
+        //◆ PRODUCT REQ-023: session establishment and ending, the hard actions and the timeout settings
+        //◆  block (an unapplied budget must not continue silently); property and collection verification and
+        //◆  verification-only waits permit continuation; a standalone wait is neutral. A wait intent is valid only on
+        //◆  WaitCondition and WaitCondition needs one; an unsupported pair is rejected (Accepted false).
         public ClassificationDecision Classify(ProtectedCommandMeaning meaning)
         {
             switch (meaning.Intent)

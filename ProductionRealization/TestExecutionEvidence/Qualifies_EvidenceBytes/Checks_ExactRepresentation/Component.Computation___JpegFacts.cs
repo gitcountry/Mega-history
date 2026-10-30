@@ -1,20 +1,20 @@
-// ◆ Decides JPEG admission from the platform decoder's measured facts and the producer binding.
+//◆ Decides JPEG admission from the platform decoder's measured facts and the producer binding.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
     internal static class JpegFacts
     {
-        // [Constraint] the container format DecodedImage reports when the platform decoder identified JPEG.
+        //◆ the container format DecodedImage reports when the platform decoder identified JPEG.
         internal const string DecodedFormat = "jpeg";
 
-        // [Constraint] null when the exact bytes may go to the decoder; otherwise the answer. After RequestShape and
-        //   ExactBinding:
-        //   - frame: empty bytes are Truncated; bytes not starting with SOI (FF D8) are Malformed; bytes not ending
-        //     with EOI (FF D9) are Truncated, whatever a lenient decoder renders from them;
-        //   - declared size: when the marker segments before the first SOS hold a frame header (SOF0-SOF15 except
-        //     DHT, JPG and DAC) whose width or height exceeds Bounds, OverBound without decoding. A segment walk that
-        //     finds no frame header refuses nothing; the decoder's facts decide.
+        //◆ null when the exact bytes may go to the decoder; otherwise the answer. After RequestShape and
+        //◆  ExactBinding:
+        //◆  - frame: empty bytes are Truncated; bytes not starting with SOI (FF D8) are Malformed; bytes not ending
+        //◆    with EOI (FF D9) are Truncated, whatever a lenient decoder renders from them;
+        //◆  - declared size: when the marker segments before the first SOS hold a frame header (SOF0-SOF15 except
+        //◆    DHT, JPG and DAC) whose width or height exceeds Bounds, OverBound without decoding. A segment walk that
+        //◆    finds no frame header refuses nothing; the decoder's facts decide.
         internal static QualificationResult BeforeDecode(CandidateRead read, QualificationRequest request)
         {
             QualificationResult refused = RequestShape.Check(request, RepresentationKind.Jpeg);
@@ -28,11 +28,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return null;
         }
 
-        // [Constraint] BeforeDecode's answer when it has one; otherwise, from the decoder's facts:
-        //   - none or Unavailable answers Unavailable; Busy (no decode ran) answers Unavailable; Expired or
-        //     Unfinished (the cut lapsed before the facts were measured) answers Expired; Undecodable is Malformed;
-        //     a format other than DecodedFormat is UnsupportedLayout;
-        //   - measured dimensions below 1 are Malformed; above Bounds.MaxWidth or MaxHeight, OverBound.
+        //◆ BeforeDecode's answer when it has one; otherwise, from the decoder's facts:
+        //◆  - none or Unavailable answers Unavailable; Busy (no decode ran) answers Unavailable; Expired or
+        //◆    Unfinished (the cut lapsed before the facts were measured) answers Expired; Undecodable is Malformed;
+        //◆    a format other than DecodedFormat is UnsupportedLayout;
+        //◆  - measured dimensions below 1 are Malformed; above Bounds.MaxWidth or MaxHeight, OverBound.
         internal static QualificationResult Decide(CandidateRead read, ImageDecodeFacts decoded, QualificationRequest request)
         {
             QualificationResult early = BeforeDecode(read, request);

@@ -1,4 +1,4 @@
-// ◆ A controlled owned-process neighbour for the launch unit; identities and cleanup facts remain scope-specific.
+//◆ A controlled owned-process neighbour for the launch unit; identities and cleanup facts remain scope-specific.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

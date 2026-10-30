@@ -1,4 +1,4 @@
-// ◆ Unit cases for ObservedOrder: order from source ticks beyond combined precision, then from disjoint source UTC.
+//◆ Unit cases for ObservedOrder: order from source ticks beyond combined precision, then from disjoint source UTC.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Xunit;
@@ -54,7 +54,8 @@ namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
             Assert.Equal(OccurrenceOrder.Unordered, ObservedOrder.Compare(Ticks("boot", true, 1000, 3), Ticks("boot", true, 1004, 1)));
         }
 
-        // [Constraint] Receipt ticks are far apart in every case here: they never stand in for occurrence time.
+        //◇ Receipt ticks are far apart in every case here, so a comparison that used them in place of occurrence time
+        //◇  would answer an order.
         [Fact]
         public void Compare_ReturnsUnordered_WhenSourceCoordinatesCannotBeCompared()
         {

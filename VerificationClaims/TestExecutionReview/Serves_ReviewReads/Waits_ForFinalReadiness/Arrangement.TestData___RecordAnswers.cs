@@ -1,5 +1,5 @@
-// ◆ Closed, contract-valid answers of the history, inventory and publication owners for one binding, per round of
-//   the final wait, each with the readiness IReadinessRules derives from them (Derives_ExecutionReadiness contract).
+//◆ Closed, contract-valid answers of the history, inventory and publication owners for one binding, per round of
+//◆  the final wait, each with the readiness IReadinessRules derives from them (Derives_ExecutionReadiness contract).
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -50,34 +50,38 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
         private static ReadExecutionResult HistoryRunning(ExecutionBinding binding)
         {
-            return new ReadExecutionResult(ReadExecutionStatus.Found, new ExecutionSnapshot(Activation(binding), 9, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, null, null), ReadUnavailableReason.None, RefusalExplanation.None);
+            return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(binding, 9, 900, Hex('9')),
+                ExecutionReadSelection.ForSummary(), new ExecutionSummary(Activation(binding), null, null, 0, 0, 0, null, false)));
         }
 
         private static ReadExecutionResult HistoryTerminal(ExecutionBinding binding)
         {
-            var terminal = new TerminalSnapshot("terminal-" + binding.ExecutionId, TerminalOutcome.Failed, 5, 33, At(800), new TerminalBasis(BasisKind.Lifecycle, "life-6"));
-            return new ReadExecutionResult(ReadExecutionStatus.Found, new ExecutionSnapshot(Activation(binding), 33, ImmutableArray<CommandFact>.Empty, ImmutableArray<LifecycleFact>.Empty, terminal, new CommandRecordingClosure(32, At(790))), ReadUnavailableReason.None, RefusalExplanation.None);
+            var terminal = new TerminalSnapshot("terminal-" + binding.ExecutionId, TerminalOutcome.Failed, 5, 33,
+                At(800), new TerminalBasis(BasisKind.Lifecycle, "life-6"));
+            return new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(binding, 33, 1300, Hex('a')),
+                ExecutionReadSelection.ForSummary(), new ExecutionSummary(Activation(binding), terminal,
+                    new CommandRecordingClosure(32, At(790)), 5, 5, 3, null, false)));
         }
 
         private static ReadExecutionResult HistoryRead(ReadExecutionStatus status)
         {
-            return new ReadExecutionResult(status, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            return new ReadExecutionResult(status, ReadUnavailableReason.None, RefusalExplanation.None);
         }
 
         private static EvidenceAnswer EvidenceRead(EvidenceReadStatus status)
         {
-            return new EvidenceAnswer(status, null, EvidenceRefusal.None);
+            return new EvidenceAnswer(status, null, null, null, SourceReadIssue.None);
         }
 
         private static EvidenceAnswer EvidenceHandoffBound(ExecutionBinding binding)
         {
-            var work = ImmutableArray.Create(new OwedWork(OwedWorkKind.Seal, null, ImmutableArray<EvidenceReference>.Empty), new OwedWork(OwedWorkKind.Publish, null, ImmutableArray<EvidenceReference>.Empty));
-            var snapshot = new EvidenceSnapshot(21, EvidenceStage.HandoffBound, ImmutableArray<ProducerSummary>.Empty, ImmutableArray<ItemSummary>.Empty, ImmutableArray<EvidenceGap>.Empty,
-                new SampleSeriesReference(4, Hex('8'), 17), ImmutableArray<JobSummary>.Empty, new Handoff("terminal-" + binding.ExecutionId, 0, work, 19, 3),
-                null, Completeness.Unknown, ImmutableArray<string>.Empty, ImmutableArray<CleanupDuty>.Empty);
-            return new EvidenceAnswer(EvidenceReadStatus.Found, snapshot, EvidenceRefusal.None);
+            var summary = new EvidenceSummary(EvidenceStage.HandoffBound, new SampleSeriesReference(4, Hex('8'), 17),
+                new Handoff("terminal-" + binding.ExecutionId, 0, 19, 3), null, Completeness.Unknown,
+                new EvidenceReadCounts(0, 0, 0, 0, 0, 0));
+            return new EvidenceAnswer(EvidenceReadStatus.Ready, new EvidenceReadPage(
+                new InventoryReadPin(binding, 21, 900, Hex('b')), EvidenceReadSelection.ForSummary(), summary),
+                null, null, SourceReadIssue.None);
         }
-
         private static Readiness OfKind(ReadinessKind kind, PublicationFailure failure)
         {
             return new Readiness(kind, ImmutableArray<PendingWorkReason>.Empty, ImmutableArray<PendingJob>.Empty, failure, ReadinessUnavailable.None, "");
@@ -90,7 +94,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
         private static PublicationAnswer PublicationRead(PublicationReadStatus status)
         {
-            return new PublicationAnswer(status, null, null);
+            return new PublicationAnswer(status, null, null, null, PublicationReadIssue.None);
         }
 
         internal static RoundAnswers Running(ExecutionBinding binding)
@@ -98,7 +102,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             return new RoundAnswers(HistoryRunning(binding), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), OfKind(ReadinessKind.Running, null));
         }
 
-        // [Constraint] a terminal whose handoff is bound with zero jobs: TerminalPendingWork(SealOwed, PublishOwed).
+        //◆ a terminal whose handoff is bound with zero jobs: TerminalPendingWork(SealOwed, PublishOwed).
         internal static RoundAnswers PendingWork(ExecutionBinding binding)
         {
             return new RoundAnswers(HistoryTerminal(binding), EvidenceHandoffBound(binding), PublicationRead(PublicationReadStatus.Absent), new Readiness(ReadinessKind.TerminalPendingWork, ImmutableArray.Create(PendingWorkReason.SealOwed, PendingWorkReason.PublishOwed), ImmutableArray<PendingJob>.Empty, null, ReadinessUnavailable.None, ""));
@@ -106,7 +110,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
         internal static RoundAnswers ActivationAbsent(ExecutionBinding binding)
         {
-            return new RoundAnswers(HistoryRead(ReadExecutionStatus.Absent), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), OfKind(ReadinessKind.ActivationAbsent, null));
+            return new RoundAnswers(HistoryRead(ReadExecutionStatus.ExecutionAbsent), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), OfKind(ReadinessKind.ActivationAbsent, null));
         }
 
         internal static RoundAnswers HistoryChanging(ExecutionBinding binding)
@@ -114,7 +118,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             return new RoundAnswers(HistoryRead(ReadExecutionStatus.Changing), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), Unavailable(ReadinessUnavailable.Changing, "history write in progress"));
         }
 
-        // [Constraint] every owner read failed: whatever readiness an earlier round settled, this one is Unavailable.
+        //◆ every owner read failed: whatever readiness an earlier round settled, this one is Unavailable.
         internal static RoundAnswers Unreadable(ExecutionBinding binding)
         {
             return new RoundAnswers(HistoryRead(ReadExecutionStatus.Unavailable), EvidenceRead(EvidenceReadStatus.Unavailable), PublicationRead(PublicationReadStatus.Unavailable), Unavailable(ReadinessUnavailable.ReadFailed, "history read unavailable"));
@@ -122,14 +126,14 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
         internal static RoundAnswers Published(ExecutionBinding binding)
         {
-            var published = new PublicationRef(binding.ExecutionId, "ns-" + binding.ExecutionId, Hex('2'), Hex('3'), ImmutableArray.Create(new PublishedFile("foundation.json", 2048, Hex('4'))));
-            return new RoundAnswers(HistoryTerminal(binding), EvidenceRead(EvidenceReadStatus.Absent), new PublicationAnswer(PublicationReadStatus.Found, published, null), OfKind(ReadinessKind.Published, null));
+            var published = new PublicationRef(binding.ExecutionId, "ns-" + binding.ExecutionId, Hex('2'), new PublishedFile("foundation.json", 2048, Hex('4')), 1, PublishedReviewEncoding.PagedBundle);
+            return new RoundAnswers(HistoryTerminal(binding), EvidenceRead(EvidenceReadStatus.Absent), new PublicationAnswer(PublicationReadStatus.Found, published, null, null, PublicationReadIssue.None), OfKind(ReadinessKind.Published, null));
         }
 
         internal static RoundAnswers FinalizationFailed(ExecutionBinding binding)
         {
-            var failure = new PublicationFailure(PublicationFailureReason.SourcePayloadMismatch, ImmutableArray<EvidenceReference>.Empty, Hex('5'));
-            return new RoundAnswers(HistoryTerminal(binding), EvidenceHandoffBound(binding), new PublicationAnswer(PublicationReadStatus.Failed, null, failure), OfKind(ReadinessKind.FinalizationFailed, failure));
+            var failure = new PublicationFailure(PublicationFailureReason.SourcePayloadMismatch, Hex('5'), 0, new PublishedFile("failure.json", 701, Hex('6')), 2);
+            return new RoundAnswers(HistoryTerminal(binding), EvidenceHandoffBound(binding), new PublicationAnswer(PublicationReadStatus.Failed, null, failure, null, PublicationReadIssue.None), OfKind(ReadinessKind.FinalizationFailed, failure));
         }
     }
 }

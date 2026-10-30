@@ -1,38 +1,30 @@
-// ◆ The accepted runner connection's frame reader, single dispatch and reply writer, and their join.
+//◆ The accepted runner connection's frame reader, single dispatch and reply writer, and their join.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] Lifetime: Idle, Running after Start, Stopped after a joined Stop (terminal). Three activities over
-    //   the received transport and OutstandingRequests State: the reader keeps reading while a dispatch is blocked, so
-    //   a loss during a long line is still seen; the dispatch runs one admitted request at a time; the writer performs
-    //   every transport write, so answers from different threads never write concurrently. Reserve Start setup before
-    //   creating its one source or starting any activity. Reader, dispatch and writer may start privately, but no
-    //   request is admitted/dispatched until all three have successfully published startup. Failure closes admission
-    //   permanently and answers Failed; every activity/resource already created stays this owner's work. Stop racing
-    //   pending setup closes it at once; late setup never reopens or publishes work and is cleaned before Joined. One
-    //   connection CancellationTokenSource supplies transport read/write tokens. Stop may notify cancellation because
-    //   the transport guarantees short nonblocking registrations; native completion remains the transport's own
-    //   activity. Track any in-flight cancellation/control call. Do not hold a memory lock over Cancel, transport calls
-    //   or disposal. Keep the source until all setup, reader/dispatch/writer, cancellation calls and transport work
-    //   have actually joined and Close answered Closed; only then dispose it exactly once. Concurrent Stop/Start cannot
-    //   race a disposed source. A failed or unfinished disposal remains owed. Joined means all of this completed, not
-    //   merely that three known workers ended. Each operation keeps its own cut/token. A callback that asks Stop cannot
-    //   claim its own whole join; report what still acts.
-    // [Constraint] The reader's own internal operations, each with its named finite budget: one Read waits at most
-    //   ReadWaitBudget (Expired is silence, never a loss; the transport resumes the held read) and an admission refusal
-    //   is written within RefusalWriteBudget of its frame's receipt. Silence, a timed-out request and an Expired reply
-    //   write are not losses. A frame that is OverBound or undecodable, or a transport end, is TransportLost. A loss
-    //   is reported only while Stop has not been asked.
-    // [Constraint] The writer waits on the connection's one wake generation and never polls: a queued answer wakes it
-    //   through NotifyReplyQueued, a queued refusal through the reader, and Stop. It reads the generation before it
-    //   looks at the queue and waits only while the generation is unchanged, so a wake that lands between an empty
-    //   look and the wait is never lost.
-    // [Constraint] An exception from onRequest or onLoss is contained in its activity, which continues; a request the
-    //   server left unanswered stays open (later requests answer Busy) until the peer's channel ends. An exception
-    //   from a transport call or the envelope ends its activity as TransportLost (reader) or WriteFailed (writer).
+    //◆ Lifetime: Idle, Running after Start, Stopped after a joined Stop (terminal). Three activities over
+    //◆  the received transport and OutstandingRequests State: the reader keeps reading while a dispatch is blocked, so
+    //◆  a loss during a long line is still seen; the dispatch runs one admitted request at a time; the writer performs
+    //◆  every transport write, so answers from different threads never write concurrently. One connection
+    //◆  CancellationTokenSource supplies transport read/write tokens. Any in-flight cancellation/control call is
+    //◆  tracked, and a failed or unfinished disposal remains owed. No memory lock is held over Cancel, any transport
+    //◆  call or disposal. Setup reservation, admission after all three publish startup, Stop's join and the source's
+    //◆  single disposal: IRunnerConnection.Start and Stop.
+    //◆ The reader's own internal operations, each with its named finite budget: one Read waits at most
+    //◆  ReadWaitBudget (Expired is silence, never a loss; the transport resumes the held read) and an admission refusal
+    //◆  is written within RefusalWriteBudget of its frame's receipt. Silence, a timed-out request and an Expired reply
+    //◆  write are not losses. A frame that is OverBound or undecodable, or a transport end, is TransportLost. A loss
+    //◆  is reported only while Stop has not been asked.
+    //◆ The writer waits on the connection's one wake generation and never polls: a queued answer wakes it
+    //◆  through NotifyReplyQueued, a queued refusal through the reader, and Stop. It reads the generation before it
+    //◆  looks at the queue and waits only while the generation is unchanged, so a wake that lands between an empty
+    //◆  look and the wait is never lost.
+    //◆ An exception from onRequest or onLoss is contained in its activity, which continues; a request the
+    //◆  server left unanswered stays open (later requests answer Busy) until the peer's channel ends. An exception
+    //◆  from a transport call or the envelope ends its activity as TransportLost (reader) or WriteFailed (writer).
     internal sealed class RunnerConnection : IRunnerConnection
     {
         private static readonly TimeSpan ReadWaitBudget = TimeSpan.FromSeconds(30);
@@ -74,9 +66,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
         {
         }
 
-        // [Constraint] startActivity starts each created activity's thread; a throw is that activity's failed start,
-        //   and a thread it did start before throwing stays this owner's work to join. writerIdle, when supplied,
-        //   runs on the writer after it found the queue empty and before it decides to wait.
+        //◆ startActivity starts each created activity's thread; a throw is that activity's failed start,
+        //◆  and a thread it did start before throwing stays this owner's work to join. writerIdle, when supplied,
+        //◆  runs on the writer after it found the queue empty and before it decides to wait.
         internal RunnerConnection(ITransport transport, OutstandingRequests requests, int maxFrameBytes, TimeProvider time, Action<Thread> startActivity, Action writerIdle)
         {
             _transport = transport;
@@ -184,8 +176,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             return Join(cut, cancellation);
         }
 
-        // [Constraint] Waits within the caller's cut and token for everything Acting names, then disposes the source
-        //   once. The caller's own activity (Stop from inside onRequest or onLoss) is reported, never awaited.
+        //◆ Waits within the caller's cut and token for everything Acting names, then disposes the source
+        //◆  once. The caller's own activity (Stop from inside onRequest or onLoss) is reported, never awaited.
         private ConnectionStop Join(MonotonicCut cut, CancellationToken cancellation)
         {
             ITimer timer = null;
@@ -259,8 +251,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] A failed disposal leaves the claim released, so the source stays owed (Cancellation) and a
-        //   later Stop disposes it again.
+        //◆ A failed disposal leaves the claim released, so the source stays owed (Cancellation) and a
+        //◆  later Stop disposes it again.
         private void Dispose(CancellationTokenSource source)
         {
             bool done = false;
@@ -279,7 +271,7 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] Under _gate: the first work that still acts, other than the caller's own activity.
+        //◆ Under _gate: the first work that still acts, other than the caller's own activity.
         private ConnectionActivity Acting(Thread self)
         {
             if (_setupPending) return ConnectionActivity.Setup;
@@ -339,8 +331,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             thread.Start();
         }
 
-        // [Constraint] Publishes the activity's startup, then waits until Start opens admission (true) or setup ended
-        //   without it, by failure or Stop (false).
+        //◆ Publishes the activity's startup, then waits until Start opens admission (true) or setup ended
+        //◆  without it, by failure or Stop (false).
         private bool AwaitAdmission(Activity activity, out CancellationToken token)
         {
             lock (_gate)
@@ -526,9 +518,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenti
             }
         }
 
-        // [Constraint] One activity's thread and its observed course: Launched from just before its start, unless that
-        //   start throws while the thread is still unstarted; Published when it reached its own startup; Ended when its
-        //   body has returned.
+        //◆ One activity's thread and its observed course: Launched from just before its start, unless that
+        //◆  start throws while the thread is still unstarted; Published when it reached its own startup; Ended when its
+        //◆  body has returned.
         private sealed class Activity
         {
             internal Activity(Thread thread)

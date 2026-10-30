@@ -1,11 +1,11 @@
-// ◆ The text shape of a canonical local drive path and of one safe file-name leaf; no filesystem query.
+//◆ The text shape of a canonical local drive path and of one safe file-name leaf; no filesystem query.
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static class LocalPathText
     {
-        // [Constraint] Canonical: a drive letter, ':', '\', then nonempty segments joined by single '\', with no
-        //   trailing '\' except the bare drive root. Relative, drive-relative, '/', UNC, device ("\\.\", "\\?\") and
-        //   "." or ".." segments are not canonical; every segment is a SafeLeaf.
+        //◆ Canonical: a drive letter, ':', '\', then nonempty segments joined by single '\', with no
+        //◆  trailing '\' except the bare drive root. Relative, drive-relative, '/', UNC, device ("\\.\", "\\?\") and
+        //◆  "." or ".." segments are not canonical; every segment is a SafeLeaf.
         internal static bool Canonical(string path)
         {
             if (string.IsNullOrEmpty(path) || path.Length < 3) return false;
@@ -22,16 +22,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return true;
         }
 
-        // [Constraint] One leaf: nonempty, no separator or invalid Windows file-name character (control characters and
-        //   < > : " / \ | ? *), not "." or "..", no trailing '.' or ' ', and not a reserved device name (CON, PRN, AUX,
-        //   NUL, COM0-9, LPT0-9, any case) before its first '.'.
+        //◆ One leaf: nonempty, no separator or invalid Windows file-name character (control characters and
+        //◆  < > : " / \ | ? *), not "." or "..", no trailing '.' or ' ', and not a reserved device name (CON, PRN, AUX,
+        //◆  NUL, COM0-9, LPT0-9, any case) before its first '.'.
         internal static bool SafeLeaf(string name)
         {
             return !string.IsNullOrEmpty(name) && SafeSegment(name, 0, name.Length);
         }
 
-        // [Constraint] An operator output path splits at its last '\': the directory before it (the bare drive root
-        //   keeps its '\') and the leaf after it. A noncanonical directory-plus-SafeLeaf has no split.
+        //◆ An operator output path splits at its last '\': the directory before it (the bare drive root
+        //◆  keeps its '\') and the leaf after it. A noncanonical directory-plus-SafeLeaf has no split.
         internal static string DirectoryOf(string path)
         {
             int split = Split(path);

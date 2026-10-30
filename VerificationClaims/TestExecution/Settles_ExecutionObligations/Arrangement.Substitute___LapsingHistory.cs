@@ -1,5 +1,6 @@
-// ◆ Controlled history read for the SO/A1 Pair: each read passes the request's cut on the shared logical clock and
-//   answers Expired, as a history owner whose cut lapsed while its read acted does.
+//◆ Controlled history read for the Settles_ExecutionObligations -> Enforces_SingleExecutionWriter Pair: each read
+//◆  passes the request's cut on the shared logical clock and answers Expired, as a history owner whose cut lapsed
+//◆  while its read acted does.
 using System;
 using System.Threading;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -19,7 +20,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         {
             Reads++;
             _clock.Advance(request.Cut.Bound + TimeSpan.FromSeconds(1));
-            return new ReadExecutionResult(ReadExecutionStatus.Expired, null, ReadUnavailableReason.None, RefusalExplanation.None);
+            return new ReadExecutionResult(ReadExecutionStatus.Expired, ReadUnavailableReason.None, RefusalExplanation.None);
         }
+
+        //◆ this substitute admits no cursor or retained read state.
+        public void ReleaseRead(ExecutionReadCursor cursor) { }
     }
 }

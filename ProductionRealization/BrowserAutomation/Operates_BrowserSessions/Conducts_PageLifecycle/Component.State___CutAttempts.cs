@@ -1,12 +1,12 @@
-// ◆ The record of the ChromeProvider's attempts at ending its own connection: whether one acts, whether the last one
-//   threw, and every throw kept as a fact.
+//◆ The record of the ChromeProvider's attempts at ending its own connection: whether one acts, whether the last one
+//◆  threw, and every throw kept as a fact.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] State: one private gate guards every field and nothing is called under it. One attempt at a time:
-    //   TryBegin admits an attempt only when none acts and there is fresh work or the last attempt threw, so an
-    //   attempt that threw is retried by the next request whether or not new work arrived. Faulted holds from an
-    //   attempt that threw until a later attempt returned, so the provider never counts its connection ended before
-    //   an attempt actually returned. Faults and LastFault keep every throw's fact; nothing clears them.
+    //◆ State: one private gate guards every field and nothing is called under it. One attempt at a time:
+    //◆  TryBegin admits an attempt only when none acts and there is fresh work or the last attempt threw, so an
+    //◆  attempt that threw is retried by the next request whether or not new work arrived. Faulted holds from an
+    //◆  attempt that threw until a later attempt returned, so the provider never counts its connection ended before
+    //◆  an attempt actually returned. Faults and LastFault keep every throw's fact; nothing clears them.
     internal sealed class CutAttempts
     {
         private readonly object _gate = new object();
@@ -26,7 +26,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] the admitted attempt ended: it returned (fault null) or threw (fault is its fixed category).
+        //◆ the admitted attempt ended: it returned (fault null) or threw (fault is its fixed category).
         internal void Ended(string fault)
         {
             lock (_gate)

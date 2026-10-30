@@ -1,5 +1,5 @@
-// ◆ Consumer-local single-writer neighbour over the world's state: Acquire, Release and ReadTenure by the authority's
-//   public Contract (one holder at a time, a new epoch per grant, a released epoch's tenure Ended), journaled.
+//◆ Consumer-local single-writer neighbour over the world's state: Acquire, Release and ReadTenure by the authority's
+//◆  public Contract (one holder at a time, a new epoch per grant, a released epoch's tenure Ended), journaled.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -12,8 +12,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         internal WorldWriter(ObligationsWorld world) { _world = world; }
 
-        // [Constraint] another holder's live grant is Busy; the same holder's is Existing; a free exclusion grants the
-        //   next epoch.
+        //◆ another holder's live grant is Busy; the same holder's is Existing; a free exclusion grants the
+        //◆  next epoch.
         public AcquireResult Acquire(AcquireRequest request, CancellationToken cancellation)
         {
             lock (_world.Gate)
@@ -44,8 +44,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] the current holder's epoch is Held; a released (or superseded) epoch Ended; one never issued is
-        //   Unavailable.
+        //◆ the current holder's epoch is Held; a released (or superseded) epoch Ended; one never issued is
+        //◆  Unavailable.
         public TenureAnswer ReadTenure(ReadTenureRequest request, CancellationToken cancellation)
         {
             lock (_world.Gate)

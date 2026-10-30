@@ -1,5 +1,5 @@
-// ◆ Controlled authority read for the live-handoff unit: answers ReadTenure per named epoch (any other epoch has the
-//   default standing) and records each request and the token it carried; ReadAuthority is never reached.
+//◆ Controlled authority read for the live-handoff unit: answers ReadTenure per named epoch (any other epoch has the
+//◆  default standing) and records each request and the token it carried; ReadAuthority is never reached.
 using System;
 using System.Collections.Generic;
 using System.Threading;

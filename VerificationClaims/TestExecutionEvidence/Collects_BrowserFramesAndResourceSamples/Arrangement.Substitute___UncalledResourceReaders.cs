@@ -1,5 +1,5 @@
-// ◆ Host and owned-process readers that must stay uncalled: these cases start the series with a lapsed execution cut,
-//   so no tick and no reading is admitted.
+//◆ Host and owned-process readers that must stay uncalled: these cases start the series with a lapsed execution cut,
+//◆  so no tick and no reading is admitted.
 using System;
 using System.Threading;
 using Mega.TestExecution.Controls_OwnedProcesses;

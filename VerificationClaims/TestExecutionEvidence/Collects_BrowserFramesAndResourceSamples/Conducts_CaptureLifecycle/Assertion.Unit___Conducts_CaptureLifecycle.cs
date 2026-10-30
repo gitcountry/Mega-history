@@ -1,8 +1,8 @@
-// ◆ Unit cases for Conducts_CaptureLifecycle's memory and pure rules: the latch and admission gate, start-step
-//   reservations, the held cut, unprotected commands, a Start's publication against a displacement in either order
-//   and against an ending that already consumed its standing, ended-window counts, the frozen frame uses and the
-//   identities and frame-loss summaries capture derives. Course and protocol cases over real units are box cases
-//   (Assertion.Box___CaptureControl).
+//◆ Unit cases for Conducts_CaptureLifecycle's memory and pure rules: the latch and admission gate, start-step
+//◆  reservations, the held cut, unprotected commands, a Start's publication against a displacement in either order
+//◆  and against an ending that already consumed its standing, ended-window counts, the frozen frame uses and the
+//◆  identities and frame-loss summaries capture derives. Course and protocol cases over real units are box cases
+//◆  (Assertion.Box___CaptureControl).
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -20,23 +20,22 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    // [Constraint] Owed here, not constructible at unit level: cases that need a buffer answer, a FramesRead or a
-    //   BufferedFrame (internal to the buffer unit, issued only by the real buffer): claims never double-ending a
-    //   protection, a displaced Pending course, a slow still barrier, Optional displacement and Required priority,
-    //   pre-selection Expired/Cancelled and final Unavailable still reads, the four groups from a real stream. Their
-    //   behaviour over the real buffer is covered or owed at the box level. A FrameProtection built here with its
-    //   public data constructor is a value the buffer never issued: these cases prove this standing's own custody
-    //   steps in a chosen order, not buffer issuance, CaptureLifecycle's placement of those steps or a native race.
+    //◆ Owed here, not constructible at unit level: cases that need a buffer answer, a FramesRead or a
+    //◆  BufferedFrame (internal to the buffer unit, issued only by the real buffer): claims never double-ending a
+    //◆  protection, a displaced Pending course, a slow still barrier, Optional displacement and Required priority,
+    //◆  pre-selection Expired/Cancelled and final Unavailable still reads, the four groups from a real stream. Their
+    //◆  behaviour over the real buffer is covered or owed at the box level. A FrameProtection built here with its
+    //◆  public data constructor is a value the buffer never issued: these cases prove this standing's own custody
+    //◆  steps in a chosen order, not buffer issuance, CaptureLifecycle's placement of those steps or a native race.
     public sealed class Conducts_CaptureLifecycleUnitTest
     {
         private static readonly CommandReference Plain = Command("cmd-p", 8);
 
-        // [Constraint] the handle a plain line's Start obtained (its fields as the buffer would issue them).
+        //◇ the handle a plain line's Start obtained (its fields as the buffer would issue them).
         private static FrameProtection PlainProtection() { return new FrameProtection(1, Plain, At(2), TimeSpan.FromSeconds(90)); }
 
-        // [Constraint] the order the buffer's single hand-back can take while another Start is between its Protect
-        //   and its publication: the displacement reaches the standing first. The handle is published as displaced
-        //   (CaptureMissing, stage displaced), never as an open protection retirement would decide or count.
+        //◇ This is the order the buffer's single hand-back can take while another Start is between its Protect and
+        //◇  its publication.
         [Fact]
         public void Opened_PublishesTheProtectionAsDisplaced_WhenItWasDisplacedBeforePublication()
         {
@@ -51,7 +50,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AssertDisplacedOnly(standing);
         }
 
-        // [Constraint] the other order: published first, then displaced, reaches the same single standing.
         [Fact]
         public void Opened_ThenDisplace_LeavesTheSameDisplacedStanding()
         {
@@ -67,11 +65,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AssertDisplacedOnly(standing);
         }
 
-        // [Constraint] a call's entry lives only while it publishes: Published removes exactly that call's entry, on
-        //   an exit that never opened anything (OverBound, Refused, Windowed, AlreadyEnded or a throw all leave without
-        //   Opened) as on an Open one. While another call of the command is still in flight a displacement is
-        //   retained for it; once every entry has left, a displacement is not retained and creates no standing. A
-        //   repeated or null removal removes nothing else.
         [Fact]
         public void Published_RemovesExactlyItsCallsEntry_SoNoDisplacementIsRetainedAfterEveryExit()
         {
@@ -94,9 +87,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.Pending());
         }
 
-        // [Constraint] a displacement taken after the command's course already ended (the buffer hands it back at a
-        //   later drain) finds no open protection, course or publication: it is ignored and never revives the
-        //   command as an unprotected standing.
+        //◇ The buffer can hand a displacement back at a later drain, after the command's course already ended.
         [Fact]
         public void Displace_IgnoresALateDisplacement_WhenTheCourseAlreadyEnded()
         {
@@ -115,9 +106,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.Pending());
         }
 
-        // [Constraint] two admitted Starts of one command, both holding the command's one issued handle, overlap its
-        //   displacement in each order: the displaced standing, once established, is never reopened by the other
-        //   call's publication, and the command holds exactly one standing.
         [Fact]
         public void Opened_NeverReopensADisplacedProtection_WhenDuplicateStartsOverlapItsDisplacement()
         {
@@ -154,11 +142,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AssertDisplacedOnly(after);
         }
 
-        // [Constraint] A1 obtained the handle and stalls before publishing it; B's displacement reaches the standing;
-        //   a later duplicate A2 reserves its own entry, the buffer answers AlreadyEnded and A2 leaves through its
-        //   finally first. A2's exit removes A2's entry, not A1's same-command entry, so A1 still publishes the
-        //   handle as displaced. A removal by command alone would take A1's marked entry and let A1 open the ended
-        //   handle.
+        //◇ A1 stalls before publishing while a later duplicate A2 leaves first: a removal by command alone would take
+        //◇  A1's marked entry and let A1 open the ended handle.
         [Fact]
         public void Published_LeavesAStalledCallsDisplacement_WhenALaterSameCommandCallEndsFirst()
         {
@@ -176,11 +161,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.False(standing.Displace(protection));
         }
 
-        // [Constraint] two Starts of the plain command hold its one handle; B displaces it while the second is still
-        //   publishing. The first publishes it displaced; the command then succeeds and its ending consumes that
-        //   standing (Locate, then the real RemoveUnprotected step, with no use to record). The delayed second Start
-        //   publishes afterwards and must not recreate the consumed standing, while another command's Start still
-        //   opens its own protection.
         [Fact]
         public void Opened_DoesNotRecreateAConsumedDisplacedStanding_WhenADuplicateStartPublishesAfterTheEnding()
         {
@@ -210,8 +190,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.False(standing.Displace(protection));
         }
 
-        // [Constraint] the healthy neighbour: the delayed Start publishes before the ending, so the command keeps its
-        //   one displaced standing for that ending to find and consume once; nothing is left after it.
+        //◇ Healthy neighbour of the consumed-standing case: here the delayed Start publishes before the ending.
         [Fact]
         public void Opened_KeepsTheOneDisplacedStandingForTheEnding_WhenTheDuplicatePublishesBeforeIt()
         {
@@ -235,11 +214,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.OpenProtections());
         }
 
-        // [Constraint] A1 answered OverBound and returned; a duplicate A2 obtained a live handle and is still
-        //   publishing when the command's ending finds and removes the OverBound standing (Locate, then the real
-        //   RemoveUnprotected), which settled every use. A2 publishing afterwards neither opens the live protection for
-        //   retirement to decide nor drops it: it is held as a settled course whose only step is its End, Released,
-        //   which the publishing call drives; once ended nothing of the command remains.
         [Fact]
         public void Opened_HoldsALiveProtectionForItsReleasedEnd_WhenTheCommandEndedWhileItsStartWasPublishing()
         {
@@ -266,8 +240,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(0, standing.WindowsAbandoned);
         }
 
-        // [Constraint] the same order with P displaced after the ending: A2's later publication creates no displaced
-        //   standing for the ended command (nothing a later terminal could attribute to it).
         [Fact]
         public void Opened_PublishesNothing_WhenItsProtectionWasDisplacedAfterTheCommandEndedWhileItsStartWasPublishing()
         {
@@ -290,8 +262,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.Pending());
         }
 
-        // [Constraint] a duplicate Start still publishing when the ending settled the command answers OverBound (or a
-        //   refused protection) afterwards: no unprotected standing is created for the ended command.
         [Fact]
         public void Unprotected_CreatesNoStanding_WhenTheCommandEndedWhileADuplicateStartWasPublishing()
         {
@@ -310,9 +280,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.UnprotectedCommands());
         }
 
-        // [Constraint] A1 answered OverBound; a duplicate A2 published a live P before the ending. The ending finds the
-        //   OverBound standing and, in the same step, settles P (answered as held beside it) instead of leaving it open
-        //   for retirement to decide for an ended command.
+        //◇ Left open, P would be decided by retirement for an already ended command.
         [Fact]
         public void Locate_SettlesALiveOpenProtection_WhenTheEndingFindsAnUnprotectedStandingBesideIt()
         {
@@ -335,10 +303,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             AssertSettledCourse(standing, protection);
         }
 
-        // [Constraint] the healthy neighbours: the ending's own open protection stays the ending's when a duplicate
-        //   Start publishes the same handle after the ending's Locate (it is not settled away from the ending's
-        //   Hold), and another command's Starts publishing meanwhile still open their protection and record their
-        //   own OverBound.
+        //◇ Healthy neighbours of the settling case: the ending's own protection and other commands' Starts stay
+        //◇  untouched.
         [Fact]
         public void Opened_LeavesTheEndingsOwnProtection_AndOtherCommands_WhenADuplicatePublishesAfterTheEndingsLocate()
         {
@@ -383,9 +349,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             standing.Release(protection, course);
         }
 
-        // [Constraint] the AlreadyEnded order carried through the ending: the delayed Start obtained the handle and
-        //   stalls; B displaces it; a duplicate Start answers AlreadyEnded and returns; the command's ending finds no
-        //   standing at all. The delayed Start publishing afterwards creates no displaced standing.
         [Fact]
         public void Opened_DoesNotCreateADisplacedStanding_WhenTheEndingFoundNoStandingBeforeADelayedStartPublished()
         {
@@ -410,10 +373,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.Pending());
         }
 
-        // [Constraint] the OverBound order carried through the ending: a first Start answered OverBound; a later Start
-        //   obtained the handle and stalls; B displaces it; the command's ending finds and removes the OverBound
-        //   standing (Locate, then the real RemoveUnprotected). The delayed marked Start publishing afterwards creates
-        //   no displaced standing.
         [Fact]
         public void Opened_DoesNotCreateADisplacedStanding_WhenTheEndingRemovedAnOverBoundStandingBeforeADelayedStartPublished()
         {
@@ -437,9 +396,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.Pending());
         }
 
-        // [Constraint] two Starts of the plain command hold its one handle; the first publishes it, and the command's
-        //   ending holds and ends it (Released) while the second is still publishing. The delayed second Start must not
-        //   reopen the ended protection, which retirement would otherwise decide and count again.
+        //◇ Reopened, the ended protection would be decided and counted again by retirement.
         [Fact]
         public void Opened_DoesNotReopenAnEndedProtection_WhenADuplicateStartPublishesAfterItsCourseEnded()
         {
@@ -468,8 +425,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal("displaced", displaced.Stage);
             Assert.True(displaced.Displaced);
         }
-        // [Constraint] the first latched cutoff holds: a later latch (a retry, the early stop then RetireCapture) is
-        //   refused and the cutoff is unchanged.
         [Fact]
         public void LatchCutoff_KeepsTheFirstCutoff_WhenLatchedAgain()
         {
@@ -482,9 +437,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(At(14).SourceTick, standing.Cutoff.SourceTick);
         }
 
-        // [Constraint] before the latch every phase is admitted; after it a Start is refused while an ending phase is
-        //   still admitted; after CloseEndingAdmission every phase is refused, so the acting count can only fall and
-        //   reaches zero only after each admitted call exits.
         [Fact]
         public void TryEnterBoundary_RefusesStartAfterTheLatchAndEveryPhaseAfterClosure_WhileCountingAdmittedCalls()
         {
@@ -505,8 +457,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(0, standing.BoundariesActing);
         }
 
-        // [Constraint] one caller at a time performs a step; a step not reached stays owed for a later caller, an
-        //   established one never runs again, and after the latch no owed step starts.
         [Fact]
         public void TryBeginStep_RunsEachStepOnceAtATime_AndNoneAfterTheLatch()
         {
@@ -527,8 +477,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(CaptureStartSteps.Begun, standing.Established);
         }
 
-        // [Constraint] the first request's ExecutionCut is held for the capture's life; a retry carrying another cut
-        //   does not replace it.
         [Fact]
         public void HoldExecutionCut_KeepsTheFirstCut_WhenARetryCarriesAnother()
         {
@@ -542,9 +490,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(first.Bound, standing.ExecutionCut.Bound);
         }
 
-        // [Constraint] a command left unprotected keeps its first standing (kind and stage; the same command in another
-        //   ASCII case is the same command) and stays owned until removed after its gap was handed on, so a throw
-        //   before removal leaves it for the next decision and its gap is never recorded under two standings.
         [Fact]
         public void Unprotected_KeepsTheFirstStanding_UntilRemovedAfterItsGap()
         {
@@ -562,9 +507,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(standing.UnprotectedCommands());
         }
 
-        // [Constraint] Locate reads a command's standing in one step: an unprotected (here displaced) command answers
-        //   that standing with neither an open nor a held protection, and an unknown command answers nothing. The
-        //   concurrent displacement it closes cannot be scheduled at unit level (the handles are buffer-issued).
+        //◆ The concurrent displacement Locate closes cannot be scheduled at unit level (the handles are
+        //◆  buffer-issued).
         [Fact]
         public void Locate_AnswersTheUnprotectedStanding_AndNothingForAnUnknownCommand()
         {
@@ -585,8 +529,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Null(held);
         }
 
-        // [Constraint] RetireCaptureAnswer's counts: Transferred counts a transferred window, Abandoned only when a
-        //   window was decided, Unresolved always (no outcome claimed), Released never.
         [Fact]
         public void Counted_CountsWindowsByTheirEnd_AndNeverAReleaseOrAWindowlessAbandon()
         {
@@ -604,8 +546,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(2, standing.WindowsUnresolved);
         }
 
-        // [Constraint] the protection priority is the strongest applicable use before the outcome: any class's
-        //   FailureVideo, plus VerificationStills only for a verification line; none applicable means no protection.
         [Fact]
         public void Priority_TakesTheStrongestApplicableUse_AndCountsStillsOnlyForVerification()
         {
@@ -618,8 +558,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Null(FrameUses.Priority(Terms(Obligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null)), true));
         }
 
-        // [Constraint] a verification line's still: on EndFailed its class's obligation when scoped, else the per-run
-        //   one; on EndSucceeded the per-run one only; no still for a Start, a NotPerformed or a non-verification line.
         [Fact]
         public void Still_SelectsTheClassThenThePerRunObligation_OnlyForAnEndedVerificationLine()
         {
@@ -636,9 +574,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Null(FrameUses.Still(terms, true, BoundaryPhase.Start, null));
         }
 
-        // [Constraint] footage is the class's own FailureVideo obligation; no class, or a class the terms give no
-        //   footage, selects none; the series is Required unless the terms state its requirement; media is requested
-        //   exactly by a frame-consuming obligation.
         [Fact]
         public void VideoSamplesAndMedia_FollowOnlyTheFrozenObligations()
         {
@@ -654,9 +589,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.False(FrameUses.Media(Terms(Obligation(EvidenceSourceKind.BrowserDiagnostics, EvidenceRequirement.Optional, null))));
         }
 
-        // [Constraint] the shared TriggerFact convention, recomputed here from its declaration: ValueDigest.Of([the
-        //   execution id with ASCII letters lowered, "trigger", source kind name, source id]); a terminal basis uses
-        //   its BasisKind's name.
+        //◇ the shared TriggerFact convention, recomputed here from its declaration: ValueDigest.Of([the
+        //◇  execution id with ASCII letters lowered, "trigger", source kind name, source id]); a terminal basis uses
+        //◇  its BasisKind's name.
         [Fact]
         public void TriggerId_FollowsTheSharedConvention_IgnoringExecutionIdCase()
         {
@@ -667,8 +602,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.NotEqual(expected, CaptureRecords.TriggerId(ExecutionId, BasisKind.Command, "deadline-1"));
         }
 
-        // [Constraint] a use's gap id names the use (obligation source, command, class or run), never the kind, so a
-        //   retry of the same use converges; another class's use is another gap.
         [Fact]
         public void UseGap_KeepsOneIdPerUse_WhateverItsKind()
         {
@@ -685,9 +618,6 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(blocking, missing.Obligation);
         }
 
-        // [Constraint] the final frame-loss summaries: an empty summary is observed none and adds no gap; an observed
-        //   loss becomes one Optional Degraded BrowserFrames gap with the canonical full-producer id of its stage and
-        //   group; without a complete source envelope its ends are the receipt bracket with the source marked unknown.
         [Fact]
         public void FrameLossGaps_AddOneCanonicalGapPerObservedGroup_AndNoneForAnEmptySummary()
         {

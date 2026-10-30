@@ -1,4 +1,4 @@
-// ◆ The Ending-section change and the classification answer; constructed only by this unit.
+//◆ The Ending-section change and the classification answer; constructed only by this unit.
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
     public enum EndingDecisionKind { Proposed, NoChange, Refused }

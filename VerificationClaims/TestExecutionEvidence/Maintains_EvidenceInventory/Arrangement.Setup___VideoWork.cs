@@ -1,5 +1,5 @@
-// ◆ Drives one box execution through its public surface to accepted video work: window frames, jobs, progress
-//   requests and a scratch MP4 the encoder would leave, for the VideoJobs and RetireInputs box cases.
+//◆ Drives one box execution through its public surface to accepted video work: window frames, jobs, progress
+//◆  requests and a scratch MP4 the encoder would leave, for the VideoJobs and RetireInputs box cases.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -11,9 +11,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] arranges through the public offer only and validates its own preconditions (a frame or job that
-    //   is not accepted throws); the assertions keep every decisive oracle. Scratch files live under the box's owned
-    //   root (scratch\<job id>\out.mp4), which the box setup removes.
+    //◆ arranges through the public offer only and validates its own preconditions (a frame or job that
+    //◆  is not accepted throws); the assertions keep every decisive oracle. Scratch files live under the box's owned
+    //◆  root (scratch\<job id>\out.mp4), which the box setup removes.
     internal sealed class VideoWorkSetup
     {
         internal const string TriggerId = "trigger-1";
@@ -29,7 +29,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         internal EvidenceInventoryOffer Offer { get; }
 
-        // [Constraint] one accepted frame with a VideoInput use for each named window, as capture submits it.
+        //◆ one accepted frame with a VideoInput use for each named window, as capture submits it.
         internal JobFrame Frame(byte[] bytes, string occurrenceId, params string[] windowIds)
         {
             JobFrame frame = null;
@@ -45,8 +45,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         internal static ImmutableArray<EvidenceGap> NoMissing() { return ImmutableArray<EvidenceGap>.Empty; }
 
-        // [Constraint] the n-th Missing extent of a window by JobWindow.Missing's convention, for the box's Required
-        //   BlockingFailure footage.
+        //◆ the n-th Missing extent of a window by JobWindow.Missing's convention, for the box's Required
+        //◆  BlockingFailure footage.
         internal static EvidenceGap Missing(string windowId, int ordinal, long from, long to)
         {
             string id = ValueDigest.Of(ImmutableArray.Create(MaintainsEvidenceInventorySetup.ExecutionId, "window-missing", windowId, ordinal.ToString(CultureInfo.InvariantCulture)));
@@ -71,7 +71,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return answer.Job;
         }
 
-        // [Constraint] the job's one scratch locator, which is also its candidate's (CleanupKind.EncoderScratch).
+        //◆ the job's one scratch locator, which is also its candidate's (CleanupKind.EncoderScratch).
         internal string Locator(string jobId) { return Path.Combine(_box.RootPath, "scratch", jobId, "out.mp4"); }
 
         internal ProgressRequest Processing(JobRef job, string attemptId = "a-1", string predecessor = null)
@@ -80,14 +80,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return new ProgressRequest(_box.Grant, job, ProgressKind.Processing, PendingReason.None, null, null, Locator(job.JobId), opening, _box.Cut());
         }
 
-        // [Constraint] a Pending that ends the attempt `opened` (its exact Processing opening, resent).
+        //◆ a Pending that ends the attempt `opened` (its exact Processing opening, resent).
         internal ProgressRequest Deferral(ProgressRequest opened, PendingReason reason = PendingReason.Paused)
         {
             return new ProgressRequest(_box.Grant, opened.Job, ProgressKind.Pending, reason, null, null, null, opened.Opening, _box.Cut());
         }
 
-        // [Constraint] the encoder's finished MP4 left in the job's scratch; its binding is computed here from the
-        //   bytes, as the encoder's decode-back would.
+        //◆ the encoder's finished MP4 left in the job's scratch; its binding is computed here from the
+        //◆  bytes, as the encoder's decode-back would.
         internal string WriteScratch(JobRef job, byte[] bytes)
         {
             string path = Locator(job.JobId);
@@ -107,7 +107,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return new ProgressRequest(_box.Grant, job, ProgressKind.Irrecoverable, PendingReason.None, new JobFailure(reason, 0, MaintainsEvidenceInventorySetup.Time(900)), null, null, null, _box.Cut());
         }
 
-        // [Constraint] the job opened, its MP4 adopted and the verified output issued.
+        //◆ the job opened, its MP4 adopted and the verified output issued.
         internal EvidenceReference Complete(JobRef job, byte[] video)
         {
             ProgressAnswer opened = Offer.Jobs.RecordWorkProgress(Processing(job), CancellationToken.None);
@@ -123,12 +123,23 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             if (retired.Status != ProducerStatus.Retired && retired.Status != ProducerStatus.Existing) throw new InvalidOperationException("producer not retired: " + retired.Status);
         }
 
-        internal EvidenceSnapshot Read()
-        {
-            EvidenceAnswer read = Offer.Read.ReadEvidence(new ReadEvidenceRequest(_box.Binding, null, _box.Cut()), CancellationToken.None);
-            if (read.Status != EvidenceReadStatus.Found) throw new InvalidOperationException("evidence not read: " + read.Status);
-            return read.Snapshot;
-        }
+        internal EvidenceReadPage Point()
+        { return EvidenceSelections.Point(Offer.Read, _box.Binding, _box.Cut()); }
+
+        internal ImmutableArray<ItemSummary> Items(InventoryReadPin pin = null)
+        { return EvidenceSelections.Items(Offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        internal ImmutableArray<JobSummary> Jobs(InventoryReadPin pin = null)
+        { return EvidenceSelections.Jobs(Offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        internal ImmutableArray<EvidenceGap> Gaps(InventoryReadPin pin = null)
+        { return EvidenceSelections.Gaps(Offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        internal ImmutableArray<CleanupDuty> Cleanup(InventoryReadPin pin = null)
+        { return EvidenceSelections.Cleanup(Offer.Read, _box.Binding, _box.Cut(), pin); }
+
+        internal ImmutableArray<ItemUse> Uses(EvidenceReference item, InventoryReadPin pin = null)
+        { return EvidenceSelections.Uses(Offer.Read, _box.Binding, item, _box.Cut(), pin); }
 
         internal PayloadAnswer Payload(EvidenceReference item)
         {

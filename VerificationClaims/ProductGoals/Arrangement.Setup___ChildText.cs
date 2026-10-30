@@ -1,12 +1,12 @@
-// ◆ The text form the fixture-entry cases and their child exchange through files: each value whole, null distinct,
-//   every UTF-16 code unit kept.
+//◆ The text form the fixture-entry cases and their child exchange through files: each value whole, null distinct,
+//◆  every UTF-16 code unit kept.
 using System;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] A value is "~" for null, otherwise base64 of its raw UTF-16 code units (little endian, no encoder,
-    //   so no replacement), so separators, TAB, empty text and lone surrogates all round-trip exactly. Fields on a line
-    //   are separated by one space.
+    //◆ A value is "~" for null, otherwise base64 of its raw UTF-16 code units (little endian, no encoder,
+    //◆  so no replacement), so separators, TAB, empty text and lone surrogates all round-trip exactly. Fields on a line
+    //◆  are separated by one space.
     internal static class ChildText
     {
         internal static string Encode(string value)

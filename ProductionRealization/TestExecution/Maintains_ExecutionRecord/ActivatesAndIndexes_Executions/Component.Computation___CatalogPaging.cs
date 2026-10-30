@@ -1,5 +1,5 @@
-// ◆ Ordinal key order, continuation binding, Partial for listed faults and a complete clean traversal; no counts, no
-//   memory.
+//◆ Ordinal key order, continuation binding, Partial for listed faults and a complete clean traversal; no counts, no
+//◆  memory.
 using System;
 using System.Collections.Immutable;
 
@@ -7,14 +7,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
 {
     internal static class CatalogPaging
     {
-        // [Constraint] a continuation whose root, selector or limits differ from the request is Refused. An Unreadable
-        //   or Oversize entry, or Read bytes that fail entry validation, makes the page Partial with its key in
-        //   DamagedKeys and clears CleanSoFar. A byte or item bound is an ordinary Page with a continuation, never
-        //   Partial. TraversalComplete only when the traversal started from the first key, every page so far was clean,
-        //   this page is clean and its listing reached the end.
-        // [Constraint] a selector keeps the items whose execution id equals its non-null ExecutionId, ignoring ASCII
-        //   case, and whose external references equal each of its non-null reference fields; a damaged key is
-        //   disclosed whatever the selector. A listing that reached the end returns no continuation.
+        //◆ a continuation whose root, selector or limits differ from the request is Refused. An Unreadable
+        //◆  or Oversize entry, or Read bytes that fail entry validation, makes the page Partial with its key in
+        //◆  DamagedKeys and clears CleanSoFar. A byte or item bound is an ordinary Page with a continuation, never
+        //◆  Partial. TraversalComplete only when the traversal started from the first key, every page so far was clean,
+        //◆  this page is clean and its listing reached the end.
+        //◆ a selector keeps the items whose execution id equals its non-null ExecutionId, ignoring ASCII
+        //◆  case, and whose external references equal each of its non-null reference fields; a damaged key is
+        //◆  disclosed whatever the selector. A listing that reached the end returns no continuation.
         internal static EnumerateResult Page(EnumerateRequest request, CatalogRead read)
         {
             if (read.Status == CatalogListingStatus.Expired) return Empty(EnumerateStatus.Expired);

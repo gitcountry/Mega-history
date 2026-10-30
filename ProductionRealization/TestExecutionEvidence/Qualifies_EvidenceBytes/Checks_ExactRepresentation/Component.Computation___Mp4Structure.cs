@@ -1,5 +1,5 @@
-// ◆ The single-track H.264 layout the Media Foundation MPEG-4 sink writes for the video profile, walked no
-//   deeper than that layout; no generic MP4 validation.
+//◆ The single-track H.264 layout the Media Foundation MPEG-4 sink writes for the video profile, walked no
+//◆  deeper than that layout; no generic MP4 validation.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
@@ -33,32 +33,33 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         private const uint Stco = 0x7374636F;
         private const uint Co64 = 0x636F3634;
 
-        // [Constraint] the single-track H.264 layout of the Media Foundation MPEG-4 sink with the video profile's
-        //   writer settings, as observed: moov after mdat (the moov-first option is unobserved and not admitted). Only
-        //   the boxes named here are entered; every other box is opaque, so the walk's depth and work are fixed
-        //   whatever is nested inside opaque boxes. After RequestShape and ExactBinding:
-        //   - top level: boxes tile the bytes exactly. The first is ftyp, major brand mp42, at least 8 payload
-        //     bytes. Then exactly one mdat and, after it, exactly one moov; uuid, free and skip are opaque. Another
-        //     type, a second ftyp, moov or mdat, a moov before mdat, another brand, or a size-0 box is
-        //     UnsupportedLayout (size 0 is outside this profile, not proof of corruption). A header or box running
-        //     past the end, or bytes that end without moov or mdat, is Truncated. A size smaller than its own header
-        //     is Malformed;
-        //   - inside moov: every entered box's children tile it, else Malformed (an overrun, an undersized or a
-        //     size-0 child). Each required box occurs exactly once, else UnsupportedLayout: mvhd and trak in moov
-        //     (an mvex, the fragmented form, is UnsupportedLayout); tkhd and mdia in trak; mdhd, hdlr and minf in
-        //     mdia; vmhd and stbl in minf; stsd, stts, stsc, stsz and exactly one of stco or co64 in stbl;
-        //   - hdlr: handler vide, else UnsupportedLayout (an audio or other track); under 12 payload bytes is
-        //     Malformed;
-        //   - stsd: exactly one entry, which fills it, else Malformed (entry count other than 1 is
-        //     UnsupportedLayout); the entry is avc1 (another codec is UnsupportedLayout) with its 78-byte visual
-        //     header (shorter is Malformed) and exactly one avcC; its width and height equal tkhd's, else Malformed;
-        //   - tkhd: version 0 (84 payload bytes) or 1 (96); another version, a longer box, a 16.16 dimension with
-        //     a fraction, or a zero dimension is UnsupportedLayout; a shorter box is Malformed;
-        //   - tables: stts, stsc, stsz, stco and co64 lengths equal their entry counts (computed without overflow),
-        //     else Malformed; zero samples or zero entries is UnsupportedLayout (no usable media); the samples'
-        //     total size fits mdat's payload and every chunk's samples lie inside it (ChunkExtents), else Malformed;
-        //   - dimensions above Bounds.MaxWidth or MaxHeight are OverBound.
-        //   Sample bytes are not decoded: frame content and timing belong to the encoder's decode-back.
+        //◆ the single-track H.264 layout of the Media Foundation MPEG-4 sink with the video profile's
+        //◆  writer settings. Only the boxes named here are entered; every other box is opaque, so the walk's depth
+        //◆  and work are fixed whatever is nested inside opaque boxes. After RequestShape and ExactBinding:
+        //◆  - top level: boxes tile the bytes exactly. The first is ftyp, major brand mp42, at least 8 payload
+        //◆    bytes. Then exactly one mdat and, after it, exactly one moov; uuid, free and skip are opaque. Another
+        //◆    type, a second ftyp, moov or mdat, a moov before mdat, another brand, or a size-0 box is
+        //◆    UnsupportedLayout (size 0 is outside this profile, not proof of corruption). A header or box running
+        //◆    past the end, or bytes that end without moov or mdat, is Truncated. A size smaller than its own header
+        //◆    is Malformed;
+        //◆  - inside moov: every entered box's children tile it, else Malformed (an overrun, an undersized or a
+        //◆    size-0 child). Each required box occurs exactly once, else UnsupportedLayout: mvhd and trak in moov
+        //◆    (an mvex, the fragmented form, is UnsupportedLayout); tkhd and mdia in trak; mdhd, hdlr and minf in
+        //◆    mdia; vmhd and stbl in minf; stsd, stts, stsc, stsz and exactly one of stco or co64 in stbl;
+        //◆  - hdlr: handler vide, else UnsupportedLayout (an audio or other track); under 12 payload bytes is
+        //◆    Malformed;
+        //◆  - stsd: exactly one entry, which fills it, else Malformed (entry count other than 1 is
+        //◆    UnsupportedLayout); the entry is avc1 (another codec is UnsupportedLayout) with its 78-byte visual
+        //◆    header (shorter is Malformed) and exactly one avcC; its width and height equal tkhd's, else Malformed;
+        //◆  - tkhd: version 0 (84 payload bytes) or 1 (96); another version, a longer box, a 16.16 dimension with
+        //◆    a fraction, or a zero dimension is UnsupportedLayout; a shorter box is Malformed;
+        //◆  - tables: stts, stsc, stsz, stco and co64 lengths equal their entry counts (computed without overflow),
+        //◆    else Malformed; zero samples or zero entries is UnsupportedLayout (no usable media); the samples'
+        //◆    total size fits mdat's payload and every chunk's samples lie inside it (ChunkExtents), else Malformed;
+        //◆  - dimensions above Bounds.MaxWidth or MaxHeight are OverBound.
+        //◆  Sample bytes are not decoded: frame content and timing belong to the encoder's decode-back.
+        //◇ The layout is as observed from that sink: moov after mdat. The moov-first option is unobserved, so it is
+        //◇  not admitted.
         internal static QualificationResult Decide(CandidateRead read, QualificationRequest request)
         {
             QualificationResult refused = RequestShape.Check(request, RepresentationKind.Mp4);
@@ -160,11 +161,11 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return ChunkExtents(bytes, Only(bytes, table, Stsc), sizeBox, offsets, offsetSize, data);
         }
 
-        // [Constraint] the stsc runs assign samples to chunks in order: the first run starts at chunk 1, runs start at
-        //   strictly increasing chunks no later than the last chunk, each run has at least one sample per chunk and
-        //   sample description 1, and the chunks consume exactly the stsz sample count. Each chunk starts inside mdat's
-        //   payload and its samples end at or before mdat's end. Else Malformed. The work is bounded by the table
-        //   lengths, never by a declared count alone.
+        //◆ the stsc runs assign samples to chunks in order: the first run starts at chunk 1, runs start at
+        //◆  strictly increasing chunks no later than the last chunk, each run has at least one sample per chunk and
+        //◆  sample description 1, and the chunks consume exactly the stsz sample count. Each chunk starts inside mdat's
+        //◆  payload and its samples end at or before mdat's end. Else Malformed. The work is bounded by the table
+        //◆  lengths, never by a declared count alone.
         private static QualificationRefusal ChunkExtents(byte[] bytes, Mp4Box runs, Mp4Box sizes, Mp4Box offsets, long offsetSize, Mp4Box data)
         {
             long runCount = BigEndian32(bytes, runs.Payload + 4);
@@ -234,7 +235,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return QualificationRefusal.None;
         }
 
-        // [Constraint] a full box of a 4-byte entry count followed by fixed-size entries.
+        //◆ a full box of a 4-byte entry count followed by fixed-size entries.
         private static QualificationRefusal Entries(byte[] bytes, Mp4Box box, long entrySize)
         {
             long size = box.End - box.Payload;
@@ -269,7 +270,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return header.Payload + (bytes[header.Payload] == 1 ? 88 : 76);
         }
 
-        // [Constraint] the whole-pixel tkhd width (delta 0) or height (delta 4) of a header TrackHeader accepted.
+        //◆ the whole-pixel tkhd width (delta 0) or height (delta 4) of a header TrackHeader accepted.
         private static int Dimension(byte[] bytes, Mp4Box header, int delta)
         {
             return (int)(BigEndian32(bytes, DimensionsAt(bytes, header) + delta) >> 16);
@@ -291,7 +292,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return Count(bytes, parent.Payload, parent.End, type);
         }
 
-        // [Constraint] Precondition: Tiles(start, end).
+        //◆ Precondition: Tiles(start, end).
         private static int Count(byte[] bytes, long start, long end, uint type)
         {
             int count = 0;
@@ -304,7 +305,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return count;
         }
 
-        // [Constraint] Precondition: the parent's children tile it; the first child of that type, or null.
+        //◆ Precondition: the parent's children tile it; the first child of that type, or null.
         private static Mp4Box Only(byte[] bytes, Mp4Box parent, uint type)
         {
             for (long at = parent.Payload; at < parent.End;)

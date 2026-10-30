@@ -1,5 +1,5 @@
-// ◆ In-memory scripted temporary store for the buffer's protocol cases: records every call, answers as scripted and
-//   can hold one read at a test-owned rendezvous.
+//◆ In-memory scripted temporary store for the buffer's protocol cases: records every call, answers as scripted and
+//◆  can hold one read at a test-owned rendezvous.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,8 +10,8 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Buffer
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Done writes keep the bytes; Done or AlreadyAbsent deletions drop them. A scripted answer applies to
-    //   the named frame id only. A held read waits at most HoldBound and then fails the case through ReadHoldTimedOut.
+    //◆ Done writes keep the bytes; Done or AlreadyAbsent deletions drop them. A scripted answer applies to
+    //◆  the named frame id only. A held read waits at most HoldBound and then fails the case through ReadHoldTimedOut.
     internal sealed class ScriptedTemporaryFrames : ITemporaryFrames
     {
         private static readonly TimeSpan HoldBound = TimeSpan.FromSeconds(20);

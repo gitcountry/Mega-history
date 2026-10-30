@@ -1,5 +1,5 @@
-// ◆ Test-owned launch of the pinned Chrome image for the ChromeProvider's real-child cases: a created-suspended root in
-//   a kill-on-close Job with handle inheritance disabled; test containment and cleanup only, never B1 or product proof.
+//◆ Test-owned launch of the pinned Chrome image for the ChromeProvider's real-child cases: a created-suspended root in
+//◆  a kill-on-close Job with handle inheritance disabled; test containment and cleanup only, never B1 or product proof.
 using System;
 using System.Collections.Immutable;
 using System.ComponentModel;
@@ -13,8 +13,8 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] the one local proof image Root pinned: Chrome for Testing 149.0.7827.55 at this path, verified by
-    //   its SHA-256 before every use; never a system Chrome substitute or a download.
+    //◆ the one pinned local proof image: Chrome for Testing 149.0.7827.55 at this path, verified by
+    //◆  its SHA-256 before every use; never a system Chrome substitute or a download.
     internal static class PinnedChrome
     {
         internal const string Image = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";
@@ -32,8 +32,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] a fresh directory under this run's own TEMP (the acceptance route sets it per launched
-        //   process), so profiles never land in a shared or default location.
+        //◆ a fresh directory under this run's own TEMP (the acceptance route sets it per launched
+        //◆  process), so profiles never land in a shared or default location.
         internal static string ProfileRoot()
         {
             string root = Path.Combine(Path.GetTempPath(), "mega-chrome-profiles");
@@ -42,12 +42,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
     }
 
-    // [Constraint] Launch creates the image suspended with bInheritHandles false, assigns it to this arrangement's
-    //   kill-on-close Job, then resumes it, so Chrome and every descendant are contained before running; the start
-    //   time comes from the retained handle. Retire terminates the Job and observes the root's exit through that
-    //   handle. The provider reaches Launch (its requested containment is kept for the case), ObserveContainedMembers
-    //   (counted; it answers Observed with the root alone and Partial coverage, ObservedAt not established, since the
-    //   provider never reads that answer) and Retire; the rest fail the case if called.
+    //◆ Launch creates the image suspended with bInheritHandles false, assigns it to this arrangement's
+    //◆  kill-on-close Job, then resumes it, so Chrome and every descendant are contained before running; the start
+    //◆  time comes from the retained handle. Retire terminates the Job and observes the root's exit through that
+    //◆  handle. The provider reaches Launch (its requested containment is kept for the case), ObserveContainedMembers
+    //◆  (counted; it answers Observed with the root alone and Partial coverage, ObservedAt not established, since the
+    //◆  provider never reads that answer) and Retire; the rest fail the case if called.
     internal sealed class JobLaunchedChrome : IOwnedProcessControl, IDisposable
     {
         private readonly object _gate = new object();
@@ -62,8 +62,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         internal int Observations { get { lock (_gate) return _observations; } }
         internal ProcessContainment? Containment { get { lock (_gate) return _containment; } }
 
-        // [Constraint] when set, the observation with this ordinal and every later one first waits SlowObservation
-        //   (real time, outside the gate), so a case can tell whether a provider call waits for its observation.
+        //◆ when set, the observation with this ordinal and every later one first waits SlowObservation
+        //◆  (real time, outside the gate), so a case can tell whether a provider call waits for its observation.
         internal int SlowFrom { get; set; } = int.MaxValue;
         internal TimeSpan SlowObservation { get; set; }
         internal ProcessRef Root { get { lock (_gate) return _root; } }
@@ -113,8 +113,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] a native loss of the exact root alone (its children are left to end by themselves or by
-        //   Retire), for the distinct-loss case.
+        //◆ a native loss of the exact root alone (its children are left to end by themselves or by
+        //◆  Retire), for the distinct-loss case.
         internal void KillRoot()
         {
             lock (_gate)
@@ -130,7 +130,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             get { lock (_gate) return _process != IntPtr.Zero && WaitForSingleObject(_process, 0) == 0; }
         }
 
-        // [Constraint] the Job's own accounting of processes still active (every Chrome descendant included).
+        //◆ the Job's own accounting of processes still active (every Chrome descendant included).
         internal int ActiveProcesses()
         {
             lock (_gate)
@@ -142,7 +142,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] closing the kill-on-close Job ends anything left; the case still asserts its own cleanup first.
+        //◆ closing the kill-on-close Job ends anything left; the case still asserts its own cleanup first.
         public void Dispose()
         {
             lock (_gate)
@@ -207,8 +207,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return quoted.Append('\\', slashes * 2).Append('"').ToString();
         }
 
-        // [Constraint] how long the arrangement waits for its root to exit after its own kill: generous, because under
-        //   heavy machine load a terminated Chrome root was seen to take more than 20 s (native-done-8).
+        //◆ how long the arrangement waits for its root to exit after its own kill.
+        //◇ Generous, because under heavy machine load a terminated Chrome root was seen to take more than 20 s.
         internal const uint ExitWaitMilliseconds = 60000;
         private const uint CreateSuspended = 0x00000004;
         private const uint CreateNoWindow = 0x08000000;

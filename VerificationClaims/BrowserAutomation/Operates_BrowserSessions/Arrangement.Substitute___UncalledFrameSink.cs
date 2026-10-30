@@ -1,4 +1,4 @@
-// ◆ Counts unexpected offers; these binding-lifetime cases never open a provider or admit an image.
+//◆ Counts unexpected offers; these binding-lifetime cases never open a provider or admit an image.
 using System;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;

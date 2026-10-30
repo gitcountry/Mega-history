@@ -1,12 +1,12 @@
-// ◆ Genuine prior new-Mega bytes from aff68192/out-n26-s-r1/n26-s-r1-green, also bound by R2 bef3/out-j1.
-//   These are unchanged bytes, never a new encoding with a substituted old version tag.
+//◆ Genuine prior new-Mega bytes from aff68192/out-n26-s-r1/n26-s-r1-green, also bound by R2 bef3/out-j1.
+//◆  These are unchanged bytes, never a new encoding with a substituted old version tag.
 using System;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
     internal static class PriorReadSelectionBytes
     {
-        // [Constraint] history/head SHA256 fbe7a647f3b745f5f993ad14e70fcb30cc5acb18f1e6bc8f82a2b576dd940861.
+        //◆ history/head SHA256 fbe7a647f3b745f5f993ad14e70fcb30cc5acb18f1e6bc8f82a2b576dd940861.
         internal static byte[] Head() { return Convert.FromBase64String(
             "SElTVEhFQUQDAAAAAQEBOwAAAEMAOgBcAE0AVwBcAHQAXABuADIANgBcAHMAXABtAGUAZwBhAC0AcwByAC0AOABiADYANABjADMANABlADQANwAxADMANABl" +
             "AGYAZQA5ADcANwA2AGQAYgA0AGYAZQA1ADIAMgA5ADUANwA4AFwAZABhAHQAYQABQAAAAGMAOQA4ADkAZABmADMAZgBhAGMAMwAxAGUAOAAxADAANABiAGIA" +
@@ -15,7 +15,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             "ADkAYgAyADYAZQA1ADkAOAA5AGUAYwAyAGEAOAAyADAAOABmAGUAZgAxABAAAAAAAAAA8VIAAAAAAAAdy7CUyyicciOW8GpVYwGmbcGv33RUD6Bj8Ow1YM9I" +
             "Iqz5qCb+jm2N40OGApfvI9IzJKAWCzKGhVze7EaWouPR"); }
 
-        // [Constraint] history/log SHA256 134f571891d6ae509a6af8f43fd2d3dd294fef5ceb9a839e5f1801f85802f88c.
+        //◆ history/log SHA256 134f571891d6ae509a6af8f43fd2d3dd294fef5ceb9a839e5f1801f85802f88c.
         internal static byte[] Log() { return Convert.FromBase64String(
             "SElTVENITksDAAAAAQAAAAAAAAAAAAAAAQAAAKAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAOCxeN5UWxMIbnk4A5jShwiVsvEJ309UvBsW" +
             "OAOrIOA9AQEBOwAAAEMAOgBcAE0AVwBcAHQAXABuADIANgBcAHMAXABtAGUAZwBhAC0AcwByAC0AOABiADYANABjADMANABlADQANwAxADMANABlAGYAZQA5" +

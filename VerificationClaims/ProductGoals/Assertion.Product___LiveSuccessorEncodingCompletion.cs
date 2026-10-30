@@ -1,6 +1,6 @@
-// ◆ One stock runner drives execution A to a real accepted FailureVideo job, then successor execution B in the same
-//   owned Job: A's own job is read Completed with its verified output while B's SAME authored supported command is
-//   durably outstanding, and B then completes that actual operation and releases successfully.
+//◆ One stock runner drives execution A to a real accepted FailureVideo job, then successor execution B in the same
+//◆  owned Job: A's own job is read Completed with its verified output while B's SAME authored supported command is
+//◆  durably outstanding, and B then completes that actual operation and releases successfully.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,38 +10,37 @@ using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Composition: one StockRunnerCase (own data root, publication root, TEMP/TMP, settings file), one
-    //   Slim child, one owned Job, two executions. A's release-kicked shared worker is launched uncontained, so it is
-    //   a member of that one Job and keeps working while B runs; that is why A and B share one child rather than two
-    //   runs. A accepts one real ContinuedFailure FailureVideo job from a ~2 s authored verification failure. B
-    //   establishes its own Chrome session on this case's own page and waits, with a supported WaitCondition, for an
-    //   element a real local timer appends after LatePageDelayMs.
-    // [Constraint] What this Fact claims: A's accepted video became Completed and qualified inside an interval in
-    //   which B's one authored supported command was durably outstanding, and B then completed that same authored
-    //   operation and released successfully.
-    // [Constraint] Which stage carries "outstanding" and what an unchanged revision establishes are owned by
-    //   LiveSuccessorEncodingCompletionCase.OutstandingStage and SuccessorCommandRow.Revision; this Fact reads them
-    //   and asserts no stage ordering of its own.
-    // [Constraint] What outstanding does NOT mean, stated plainly: Admitted is a durable record stage spanning the
-    //   whole authored line — its dispatch, the provider's own polling and its completion-record settlement. It is
-    //   NOT proof that a native Chrome instruction was executing, or that the provider had been entered, at the
-    //   instant A's job completed; for an effect-free intent the product records no issuance at all, so no public
-    //   witness of dispatch exists and none is claimed. No CPU simultaneity, internal completion timestamp, process
-    //   death time or speedup is claimed, and the export establishes byte and digest equality only, never that the
-    //   MP4 decodes or plays. It does establish video completion inside an outstanding supported-command interval
-    //   of the next execution.
-    // [Constraint] Ordering comes from ONE observer reading the shipping live views in one thread, in a fixed order,
-    //   under one monotonic course deadline; no clock domain is compared and no product instant is inferred.
-    //   JobDisposition as a whole is NOT monotone, so the standing hold plus a positive Processing read, waited for
-    //   on the same phase bound as every other phase, supply the before fact.
-    // [Constraint] The hold is this case's own stimulus: an oplock on one of A's own accepted frame payloads, whose
-    //   locator is composed from A's own public accepted reference and the current inventory adapter layout. That
-    //   layout is a disclosed dependency of this case, never a product promise; a different storage adapter is an
-    //   explicit unsupported prerequisite. No recovery call, no kick, no product API, grant or policy change.
-    // [Constraint] A refused prerequisite is a red, never a weakened pass: no armed hold, no observed break, a job
-    //   not positively Processing while held, an admission whose record moved or went missing, a stopped or
-    //   deadlined observer course, an incomplete page, or an unsuccessful B operation each fail this Fact with what
-    //   was actually read. The observer's own refusal and any cleanup refusal are reported separately.
+    //◆ Composition: one StockRunnerCase (own data root, publication root, TEMP/TMP, settings file), one
+    //◆  Slim child, one owned Job, two executions. A's release-kicked shared worker is launched uncontained, so it is
+    //◆  a member of that one Job and keeps working while B runs; that is why A and B share one child rather than two
+    //◆  runs. A accepts one real ContinuedFailure FailureVideo job from a ~2 s authored verification failure. B
+    //◆  establishes its own Chrome session on this case's own page and waits, with a supported WaitCondition, for an
+    //◆  element a real local timer appends after LatePageDelayMs.
+    //◆ What this Fact claims: A's accepted video became Completed and qualified inside an interval in
+    //◆  which B's one authored supported command was durably outstanding, and B then completed that same authored
+    //◆  operation and released successfully.
+    //◆ Which stage carries "outstanding" and what an unchanged revision establishes are owned by
+    //◆  LiveSuccessorEncodingCompletionCase.OutstandingStage and SuccessorCommandRow.Revision; this Fact reads them
+    //◆  and asserts no stage ordering of its own.
+    //◆ What outstanding does NOT mean, stated plainly: Admitted is a durable record stage spanning the
+    //◆  whole authored line — its dispatch, the provider's own polling and its completion-record settlement. It is
+    //◆  NOT proof that a native Chrome instruction was executing, or that the provider had been entered, at the
+    //◆  instant A's job completed; for an effect-free intent the product records no issuance at all, so no public
+    //◆  witness of dispatch exists and none is claimed. No CPU simultaneity, internal completion timestamp, process
+    //◆  death time or speedup is claimed, and the export establishes byte and digest equality only, never that the
+    //◆  MP4 decodes or plays. It does establish video completion inside an outstanding supported-command interval
+    //◆  of the next execution.
+    //◆ Ordering comes from ONE observer reading the shipping live views in one thread, in a fixed order,
+    //◆  under one monotonic course deadline; no clock domain is compared and no product instant is inferred.
+    //◆  JobDisposition as a whole is NOT monotone, so the standing hold plus a positive Processing read, waited for
+    //◆  on the same phase bound as every other phase, supply the before fact.
+    //◆ The hold is this case's own stimulus: an oplock on one of A's own accepted frame payloads, whose
+    //◆  layout dependency LiveSuccessorEncodingCompletionCase.ArmHold discloses. No recovery call, no kick, no
+    //◆  product API, grant or policy change.
+    //◆ A refused prerequisite is a red, never a weakened pass: no armed hold, no observed break, a job
+    //◆  not positively Processing while held, an admission whose record moved or went missing, a stopped or
+    //◆  deadlined observer course, an incomplete page, or an unsuccessful B operation each fail this Fact with what
+    //◆  was actually read. The observer's own refusal and any cleanup refusal are reported separately.
     public sealed class LiveSuccessorEncodingCompletionProductTest
     {
         private const string Void = "/__VOID__/";
@@ -169,10 +168,10 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] A's three authored rows, then this case's own barrier before A's release so the observer has
-        //   armed the hold before the kick, then A's release and dispose; then B as a second ordinary Slim instance
-        //   of the same runner, whose third authored row is the supported wait this Fact keeps outstanding. The
-        //   barrier sends nothing and expects no outcome; it only waits for this case's own marker nonce.
+        //◆ A's three authored rows, then this case's own barrier before A's release so the observer has
+        //◆  armed the hold before the kick, then A's release and dispose; then B as a second ordinary Slim instance
+        //◆  of the same runner, whose third authored row is the supported wait this Fact keeps outstanding. The
+        //◆  barrier sends nothing and expects no outcome; it only waits for this case's own marker nonce.
         private static string[] Script(LiveSuccessorEncodingCompletionCase subject)
         {
             return new[]
@@ -208,8 +207,8 @@ namespace Mega.Tests.ProductGoals
                 "--mega-review", "rows", "--execution", binding.ExecutionId, binding.ActivationId, "--max-items", "500"));
         }
 
-        // [Constraint] One shipping read that actually answered Found over one complete page, with nothing excluded
-        //   as unknown; an incomplete or filtered-away page establishes nothing and is never read as the whole view.
+        //◆ One shipping read that actually answered Found over one complete page, with nothing excluded
+        //◆  as unknown; an incomplete or filtered-away page establishes nothing and is never read as the whole view.
         private static void AssertCleanPage(SuccessorRead read)
         {
             Assert.True(read != null && read.CleanPage, read == null ? "a required read was never taken" : read.Describe());

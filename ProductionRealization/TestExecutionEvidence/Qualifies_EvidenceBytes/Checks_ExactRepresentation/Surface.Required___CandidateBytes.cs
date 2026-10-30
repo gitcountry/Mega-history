@@ -1,4 +1,4 @@
-// ◆ One bounded, scoped read of candidate bytes; no stream escapes.
+//◆ One bounded, scoped read of candidate bytes; no stream escapes.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

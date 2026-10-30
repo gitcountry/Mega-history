@@ -1,5 +1,5 @@
-// ◆ Submits windows, stills, gaps and samples to Maintains_EvidenceInventory and owns what is admitted by capture but
-//   not yet established there.
+//◆ Submits windows, stills, gaps and samples to Maintains_EvidenceInventory and owns what is admitted by capture but
+//◆  not yet established there.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -14,20 +14,20 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence
 {
-    // [Constraint] Owns: the order of each producer's registration, its record attempts and its retirement, and the
-    //   exact identities its retries send; the owed stills, gaps and sample batches themselves are PendingSubmissions'
-    //   memory, which this Protocol holds and drives.
-    // [Constraint] Excludes: hold or end frame protections, decide windows, or retry an uncertain UI effect (only
-    //   idempotent record submissions).
-    // [Constraint] Owns: Unit Submits_CapturedEvidence: its scope is exactly what capture submitted but
-    //   Maintains_EvidenceInventory has not yet established.
-    // [Constraint] Protocol: answers. A grant of another execution than the scope's producers, or a ProducerRef that
-    //   is not Begin-bound, is Refused before anything is sent (a window answers NotSubmitted, since its Refused means
-    //   the inventory's definitive refusal). Each intake answer maps once: Accepted, Existing or
-    //   Registered/Retired is established (Done); a definitive Refused is Refused and its record is not retained;
-    //   StaleAuthority is StaleAuthority and its record is not retained; Expired is Expired and Uncertain,
-    //   Unavailable or Cancelled is Owed, both retaining the record with its same identity. A collaborator exception
-    //   leaves its record owed with its same identity and propagates.
+    //◆ Owns: the order of each producer's registration, its record attempts and its retirement, and the
+    //◆  exact identities its retries send; the owed stills, gaps and sample batches themselves are PendingSubmissions'
+    //◆  memory, which this Protocol holds and drives.
+    //◆ Excludes: hold or end frame protections, decide windows, or retry an uncertain UI effect (only
+    //◆  idempotent record submissions).
+    //◆ Owns: Unit Submits_CapturedEvidence: its scope is exactly what capture submitted but
+    //◆  Maintains_EvidenceInventory has not yet established.
+    //◆ Protocol: answers. A grant of another execution than the scope's producers, or a ProducerRef that
+    //◆  is not Begin-bound, is Refused before anything is sent (a window answers NotSubmitted, since its Refused means
+    //◆  the inventory's definitive refusal). Each intake answer maps once: Accepted, Existing or
+    //◆  Registered/Retired is established (Done); a definitive Refused is Refused and its record is not retained;
+    //◆  StaleAuthority is StaleAuthority and its record is not retained; Expired is Expired and Uncertain,
+    //◆  Unavailable or Cancelled is Owed, both retaining the record with its same identity. A collaborator exception
+    //◆  leaves its record owed with its same identity and propagates.
     internal sealed class EvidenceSubmissionFromRegistrationToRetirement : IEvidenceSubmission
     {
         private readonly IEvidenceIntake _intake;
@@ -62,13 +62,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             if (!_pending.Begin(scope)) throw new ArgumentException("A scope of other producers begins only after every producer of the bound scope is retired.", nameof(scope));
         }
 
-        // [Constraint] Protocol: nothing is sent unless the scope has a FrameProducer and a frozen VideoSpecification,
-        //   the grant is the scope's execution, the inputs are well formed and FrameProducer is neither closed for
-        //   retirement nor retired (NotSubmitted). An owed registration is attempted first within the cut (Owed while
-        //   it stays unestablished). Then one Read of the window: Pending, Expired or Cancelled is Owed with nothing
-        //   sent, Unavailable is NotSubmitted. Each read frame is accepted in order, any answer other than
-        //   Accepted/Existing ending the attempt (a definitive refusal Refused, StaleAuthority, anything unknown Owed),
-        //   then the one job of exactly `decided` with the read's frozen Missing extents.
+        //◆ Protocol: nothing is sent unless the scope has a FrameProducer and a frozen VideoSpecification,
+        //◆  the grant is the scope's execution, the inputs are well formed and FrameProducer is neither closed for
+        //◆  retirement nor retired (NotSubmitted). An owed registration is attempted first within the cut (Owed while
+        //◆  it stays unestablished). Then one Read of the window: Pending, Expired or Cancelled is Owed with nothing
+        //◆  sent, Unavailable is NotSubmitted. Each read frame is accepted in order, any answer other than
+        //◆  Accepted/Existing ending the attempt (a definitive refusal Refused, StaleAuthority, anything unknown Owed),
+        //◆  then the one job of exactly `decided` with the read's frozen Missing extents.
         public WindowDelivery SubmitWindow(WriterGrant grant, FrameProtection window, FrameWindow decided, string triggerId, EvidenceObligation video, MonotonicCut cut, CancellationToken cancellation)
         {
             SubmissionScope scope = _pending.Scope();
@@ -131,13 +131,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return Answer(SendGap(grant, _pending.RefOf(which), which, gap, cut, cancellation, false));
         }
 
-        // [Constraint] Protocol: a scope without FrameProducer, a grant of another execution or malformed input is
-        //   Refused with nothing admitted. Otherwise the still is first admitted to memory by its identity (an exact
-        //   retry keeps the first admitted record; a record dropped for the bound answers Owed, disclosed at
-        //   retirement), so from here submission owns its delivery whatever follows. Once FrameProducer is closed for
-        //   retirement an owed still answers Owed and is not sent (it travels in the final gaps). An owed registration
-        //   is attempted first within the cut; while unestablished the still stays owed. Then one AcceptCandidate of
-        //   the admitted record.
+        //◆ Protocol: a scope without FrameProducer, a grant of another execution or malformed input is
+        //◆  Refused with nothing admitted. Otherwise the still is first admitted to memory by its identity (an exact
+        //◆  retry keeps the first admitted record; a record dropped for the bound answers Owed, disclosed at
+        //◆  retirement), so from here submission owns its delivery whatever follows. Once FrameProducer is closed for
+        //◆  retirement an owed still answers Owed and is not sent (it travels in the final gaps). An owed registration
+        //◆  is attempted first within the cut; while unestablished the still stays owed. Then one AcceptCandidate of
+        //◆  the admitted record.
         public SubmissionAnswer SubmitStill(WriterGrant grant, BufferedFrame frame, CommandReference command, EvidenceObligation still, MonotonicCut cut, CancellationToken cancellation)
         {
             SubmissionScope scope = _pending.Scope();
@@ -157,14 +157,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return Answer(SendStill(grant, scope.FrameProducer, record, cut, cancellation));
         }
 
-        // [Constraint] Protocol: one attempt course per call on the sampling thread, under one cut stamped at entry and
-        //   bounded by one cadence, each attempt only while that cut has not lapsed and the scope is still the one the
-        //   course began under: first one same-identity registration attempt for each applicable producer whose
-        //   registration is owed, then one attempt for each owed gap under its own registered producer (Required
-        //   before Optional, ResourceProducer before FrameProducer within a class), so slots they free are there for
-        //   this tick's sample, then the sample's admission and one batch attempt. One producer's failed registration
-        //   or gap never holds the other's progress. The sample is admitted even when an attempt throws (the exception
-        //   then propagates, the sample stays owed). No State lock is held across a collaborator call.
+        //◆ Protocol: one attempt course per call on the sampling thread, under one cut stamped at entry and
+        //◆  bounded by one cadence, each attempt only while that cut has not lapsed and the scope is still the one the
+        //◆  course began under: first one same-identity registration attempt for each applicable producer whose
+        //◆  registration is owed, then one attempt for each owed gap under its own registered producer (Required
+        //◆  before Optional, ResourceProducer before FrameProducer within a class), so slots they free are there for
+        //◆  this tick's sample, then the sample's admission and one batch attempt. One producer's failed registration
+        //◆  or gap never holds the other's progress. The sample is admitted even when an attempt throws (the exception
+        //◆  then propagates, the sample stays owed). No State lock is held across a collaborator call.
         public void QueueSamples(ImmutableArray<MachineSample> samples)
         {
             if (samples.IsDefault || samples.Length == 0) return;
@@ -288,15 +288,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] one attempt for one gap under `producer`. For an owed record (`owedRecord`: Flush and the in-run
-        //   course) the record is frozen and its current bytes taken in one step before the call, and only those bytes
-        //   are sent, they and every later retry; a record no longer owed when claimed (recorded, ended or dropped by
-        //   another attempt) is not sent and counts as Done for this caller (Flush): its outcome belongs to that other
-        //   attempt, and a drop is disclosed at retirement. A caller's gap not yet admitted (RecordGap) is sent as
-        //   offered and is admitted as owed only on an unknown outcome. An unknown outcome of an owed record leaves it
-        //   owed (in its producer's final gaps once retirement fixed them) and answers Owed or Expired; Refused answers
-        //   only a definitive refusal, or a caller's gap that could no longer be admitted (its producer closed for
-        //   retirement).
+        //◆ one attempt for one gap under `producer`. For an owed record (`owedRecord`: Flush and the in-run
+        //◆  course) the record is frozen and its current bytes taken in one step before the call, and only those bytes
+        //◆  are sent, they and every later retry; a record no longer owed when claimed (recorded, ended or dropped by
+        //◆  another attempt) is not sent and counts as Done for this caller (Flush): its outcome belongs to that other
+        //◆  attempt, and a drop is disclosed at retirement. A caller's gap not yet admitted (RecordGap) is sent as
+        //◆  offered and is admitted as owed only on an unknown outcome. An unknown outcome of an owed record leaves it
+        //◆  owed (in its producer's final gaps once retirement fixed them) and answers Owed or Expired; Refused answers
+        //◆  only a definitive refusal, or a caller's gap that could no longer be admitted (its producer closed for
+        //◆  retirement).
         private SubmissionStatus SendGap(WriterGrant grant, ProducerRef producer, ScopeProducer which, EvidenceGap offered, MonotonicCut cut, CancellationToken cancellation, bool owedRecord)
         {
             EvidenceGap claimed = _pending.ClaimGapAttempt(which, offered.GapId);
@@ -333,9 +333,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] FrameProducer's registration before a window or still is sent: Done once established; a
-        //   definitively refused or closed one stays Owed (its records travel in the final gaps); otherwise one
-        //   same-identity attempt within the cut.
+        //◆ FrameProducer's registration before a window or still is sent: Done once established; a
+        //◆  definitively refused or closed one stays Owed (its records travel in the final gaps); otherwise one
+        //◆  same-identity attempt within the cut.
         private SubmissionStatus Registration(WriterGrant grant, MonotonicCut cut, CancellationToken cancellation)
         {
             if (_pending.Registered(ScopeProducer.Frame)) return SubmissionStatus.Done;
@@ -345,12 +345,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return RegisterOwed(grant, ScopeProducer.Frame, cut, cancellation);
         }
 
-        // [Constraint] one attempt for an owed still: the record is claimed (never a victim from then on) and exactly
-        //   its first admitted bytes and identity are sent with an AdmittedStill use of its obligation's requirement
-        //   and class; a still no longer owed is not sent and counts as Done for this caller (its outcome belongs to
-        //   the attempt that settled it). Accepted or Existing settles it (Done); a definitive refusal or
-        //   StaleAuthority ends it without retention; any unknown outcome or an exception leaves it owed with its
-        //   identity.
+        //◆ one attempt for an owed still: the record is claimed (never a victim from then on) and exactly
+        //◆  its first admitted bytes and identity are sent with an AdmittedStill use of its obligation's requirement
+        //◆  and class; a still no longer owed is not sent and counts as Done for this caller (its outcome belongs to
+        //◆  the attempt that settled it). Accepted or Existing settles it (Done); a definitive refusal or
+        //◆  StaleAuthority ends it without retention; any unknown outcome or an exception leaves it owed with its
+        //◆  identity.
         private SubmissionStatus SendStill(WriterGrant grant, ProducerRef producer, PendingStill offered, MonotonicCut cut, CancellationToken cancellation)
         {
             PendingStill claimed = _pending.ClaimStillAttempt(offered);
@@ -374,8 +374,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the canonical occurrence of a buffered frame: OccurrenceId its FrameId, its session, its
-        //   unchanged Source time, held flag and binding.
+        //◆ the canonical occurrence of a buffered frame: OccurrenceId its FrameId, its session, its
+        //◆  unchanged Source time, held flag and binding.
         private static SourceOccurrence Occurrence(BufferedFrame frame)
         {
             return new SourceOccurrence(frame.FrameId, frame.Session, frame.Source, frame.Held, frame.Binding);
@@ -386,8 +386,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return new WindowDelivery(status, job, refusal, missing);
         }
 
-        // [Constraint] one attempt for the claimed batch, its same BatchSequence and frozen samples, under
-        //   ResourceProducer; the claim always ends, an exception leaving the batch owed with its identity.
+        //◆ one attempt for the claimed batch, its same BatchSequence and frozen samples, under
+        //◆  ResourceProducer; the claim always ends, an exception leaving the batch owed with its identity.
         private BatchSettlement SendBatch(WriterGrant grant, PendingBatch batch, MonotonicCut cut, CancellationToken cancellation, bool last)
         {
             BatchSettlement settlement = BatchSettlement.Unknown;
@@ -410,10 +410,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] the in-run registration and gap progress of QueueSamples (its Protocol Constraint): under the
-        //   scope's live grant and the call's one cut; an authority loss ends it, and failed or unknown outcomes stay
-        //   bounded owed work for the next course and for Flush. A definitively refused registration is not attempted
-        //   again in-run.
+        //◆ the in-run registration and gap progress of QueueSamples (its Protocol specification): under the
+        //◆  scope's live grant and the call's one cut; an authority loss ends it, and failed or unknown outcomes stay
+        //◆  bounded owed work for the next course and for Flush. A definitively refused registration is not attempted
+        //◆  again in-run.
         private void Course(SubmissionScope scope, MonotonicCut cut)
         {
             ScopeProducer[] producers = { ScopeProducer.Resource, ScopeProducer.Frame };
@@ -439,7 +439,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             }
         }
 
-        // [Constraint] elapsed read first: Expired once the cut lapsed, Owed once the caller withdrew, else Done.
+        //◆ elapsed read first: Expired once the cut lapsed, Owed once the caller withdrew, else Done.
         private SubmissionStatus Ended(MonotonicCut cut, CancellationToken cancellation)
         {
             if (cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp))) return SubmissionStatus.Expired;
@@ -451,8 +451,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return new SubmissionAnswer(status, null, _pending.Pending(), _pending.Dropped());
         }
 
-        // [Constraint] a Refused part outranks an Owed one, which outranks Done; authority and cut answers return at
-        //   once.
+        //◆ a Refused part outranks an Owed one, which outranks Done; authority and cut answers return at
+        //◆  once.
         private static SubmissionStatus Worse(SubmissionStatus a, SubmissionStatus b)
         {
             if (a == SubmissionStatus.Refused || b == SubmissionStatus.Refused) return SubmissionStatus.Refused;
@@ -460,7 +460,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Su
             return SubmissionStatus.Done;
         }
 
-        // [Constraint] the closed producer/obligation pairing of RecordGap.
+        //◆ the closed producer/obligation pairing of RecordGap.
         private static bool Paired(ScopeProducer which, SubmissionScope scope, EvidenceGap gap)
         {
             EvidenceSourceKind source = gap.Obligation.Source;

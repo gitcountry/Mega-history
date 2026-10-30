@@ -1,5 +1,5 @@
-// ◆ Discovery and activation-read cases at their own unit, over scripted catalog and history protocols; not proof of
-//   durable box discovery.
+//◆ Discovery and activation-read cases at their own unit, over scripted catalog and history protocols; not proof of
+//◆  durable box discovery.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,13 +21,76 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         private readonly ScriptedCatalogStore _catalog;
         private readonly ScriptedHistory _history;
         private readonly ActivationCatalog _subject;
+        private readonly ExecutionReadPageBudget _pageBudget = new ExecutionReadPageBudget(1, 64 * 1024);
+        private readonly ExecutionReadWorkBudget _workBudget = new ExecutionReadWorkBudget(1024 * 1024, 64);
+
+        [Fact]
+        public void ReadActivation_QualifiesOnlyAsciiAliases_AndRejectsAnotherUnicodeCasePin()
+        {
+            _catalog.MustNotBeUsed = true;
+            foreach (bool ascii in new[] { true, false })
+            {
+                var binding = new ExecutionBinding(Root, ascii ? "exec-1" : "\u00c9xec-1", "act-1");
+                var other = new ExecutionBinding(Root, ascii ? "EXEC-1" : "\u00e9xec-1", "act-1");
+                var activation = new ActivationSnapshot(binding, "invocation-1", null, null, null, null, null, 1, "digest", 3);
+                _history.Reads.Enqueue(new ReadExecutionResult(new ExecutionReadPage(new ExecutionHistoryPin(other, 1, 256, new string('a', 64)),
+                    ExecutionReadSelection.ForSummary(), new ExecutionSummary(activation, null, null, 0, 0, 0, null, false))));
+                Assert.Equal(ascii ? ReadActivationStatus.Found : ReadActivationStatus.Unavailable,
+                    _subject.ReadActivation(new ReadActivationRequest(binding, "digest", Cut()), CancellationToken.None).Status);
+            }
+        }
+
+        [Fact]
+        public void ReadActivation_AdvancesSummaryScanAtTheOriginalCut_AndReleasesItsCursor()
+        {
+            _catalog.MustNotBeUsed = true;
+            ActivationSnapshot frozen = Activation("digest-scan");
+            var cursor = new ExecutionReadCursor("activation-scan");
+            ExecutionHistoryPin pin = ScriptedHistory.Pin(frozen);
+            _history.Reads.Enqueue(new ReadExecutionResult(ReadExecutionStatus.Scanning, new ExecutionReadProgress(pin, 0, 80, cursor)));
+            _history.Reads.Enqueue(new ReadExecutionResult(ReadExecutionStatus.Scanning, new ExecutionReadProgress(pin, 0, 160, cursor)));
+            _history.Reads.Enqueue(ScriptedHistory.Found(frozen));
+            MonotonicCut cut = Cut();
+            ReadActivationResult answer = _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "digest-scan", cut), CancellationToken.None);
+            Assert.Equal(ReadActivationStatus.Found, answer.Status);
+            Assert.Same(frozen, answer.Activation);
+            Assert.All(_history.Requests, read =>
+            {
+                Assert.Equal(ExecutionReadKind.Summary, read.Selection.Kind);
+                Assert.Same(frozen.Binding, read.Binding);
+                Assert.Equal(cut, read.Cut);
+                Assert.Same(_pageBudget, read.PageBudget);
+                Assert.Same(_workBudget, read.WorkBudget);
+            });
+            Assert.Same(cursor, _history.Requests[1].Continuation);
+            Assert.Same(cursor, _history.Requests[2].Continuation);
+            Assert.Same(cursor, Assert.Single(_history.Released));
+        }
+
+        [Fact]
+        public void ReadActivation_EndedScanReleasesItsCursor_AndAFreshCallCanReadTheActivation()
+        {
+            ActivationSnapshot frozen = Activation("digest-expiry");
+            var cursor = new ExecutionReadCursor("activation-expired");
+            _history.Reads.Enqueue(new ReadExecutionResult(ReadExecutionStatus.Scanning,
+                new ExecutionReadProgress(ScriptedHistory.Pin(frozen), 0, 80, cursor)));
+            _history.OnRead = () => _clock.Advance(TimeSpan.FromSeconds(31));
+            MonotonicCut original = Cut();
+            Assert.Equal(ReadActivationStatus.Expired, _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "", original), CancellationToken.None).Status);
+            Assert.Same(cursor, Assert.Single(_history.Released));
+            _history.OnRead = null;
+            _history.Reads.Enqueue(ScriptedHistory.Found(frozen));
+            Assert.Equal(ReadActivationStatus.Found, _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "", Cut()), CancellationToken.None).Status);
+            Assert.Null(_history.Requests[1].Continuation);
+            Assert.Equal(original, _history.Requests[0].Cut);
+        }
         private readonly ScriptedPause _pause = new ScriptedPause();
 
         public InvocationDiscoveryUnitTest()
         {
             _catalog = new ScriptedCatalogStore(_calls);
             _history = new ScriptedHistory(_calls);
-            _subject = new ActivationCatalog(Root, _history, _history, _catalog, _pause, _clock);
+            _subject = new ActivationCatalog(Root, _history, _history, _catalog, _pause, _clock, _pageBudget, _workBudget, ActivationSpecimen.CatalogReadLimits(1));
         }
 
         private MonotonicCut Cut() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
@@ -54,8 +117,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.False(page.TraversalComplete);
         }
 
-        // [Constraint] entry bytes that fail validation are damage too: torn bytes, or a valid entry of another root or
-        //   filed under another key.
         [Fact]
         public void EnumerateExecutions_DisclosesEntriesFailingValidation_AsDamagedKeys()
         {
@@ -98,8 +159,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.False(after.TraversalComplete);
         }
 
-        // [Constraint] a listing stopped by its byte or item bound is an ordinary Page with a continuation; an absent
-        //   index is an empty complete traversal.
+        //◇ an absent index is an empty complete traversal.
         [Fact]
         public void EnumerateExecutions_AnswersPageWithContinuation_WhenListingStoppedAtBound()
         {
@@ -169,8 +229,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(ReadActivationStatus.Absent, _subject.ReadActivation(new ReadActivationRequest(frozen.Binding, "", Cut()), CancellationToken.None).Status);
         }
 
-        // [Constraint] Changing is re-read only after one pause each time: settled reads answer, and when the pauses
-        //   carry the controlled clock past the cut the answer is Expired with no read after the lapse.
         [Fact]
         public void ReadActivation_PausesBetweenChangingReads_UntilSettledOrCut()
         {
@@ -191,8 +249,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(5, _pause.Pauses);
         }
 
-        // [Constraint] MaxBytes below one maximal entry is refused before listing; exactly one maximal entry is a valid
-        //   budget.
         [Fact]
         public void EnumerateExecutions_RefusesBudgetBelowOneMaximalEntry_AndAcceptsExactlyOne()
         {
@@ -215,7 +271,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             return -1;
         }
 
-        // [Constraint] the entry digest alone: same length, root, key and structure; one character of Run changed.
+        //◇ the entry digest alone: same length, root, key and structure; one character of Run changed.
         [Fact]
         public void EnumerateExecutions_DisclosesEntryWhoseRunCharacterChanged_AsDamaged()
         {
@@ -229,10 +285,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal(new[] { "k1" }, page.DamagedKeys);
         }
 
-        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: a
-        //   selector or continuation naming an execution under an alias spelling is the same selection, and an entry
-        //   stored with a capitalized id is filed under, and valid for, the lower spelling. The stored spelling is
-        //   returned unchanged.
         [Fact]
         public void EnumerateExecutions_SelectsAnExecutionByAnAliasSpelling_AndAcceptsTheContinuationOfAnAliasSelector()
         {

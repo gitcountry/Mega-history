@@ -1,5 +1,4 @@
-// ◆ The inventory log, its published head and the payload files of one storage root; each mutation is held under an
-//   Enforces_SingleExecutionWriter write tail that is given back only after its native work joined.
+//◆ The inventory log, its published head and the payload files of one storage root.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -12,22 +11,24 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] per execution: <root>\<execution id>\inventory\ holds the append-only log, the published head and
-    //   the head's temporary file, and payloads\ holds one file per payload generation (and its temporary while
-    //   written). A revision is committed exactly when the write-through rename of a flushed temporary head over the
-    //   head returns success, after its frame was appended and flushed past the published end. Only bytes past the
-    //   published end are ever truncated, and only by an admitted commit; committed bytes and the published head change
-    //   only by that rename. Reads never repair. Absence is never inferred from an error: a fault is Unavailable.
-    // [Constraint] the private resource series is the file "series" beside the log: records are appended past the
-    //   accepted series end under an admitted write tail and flushed before the revision that pins them is committed;
-    //   only bytes past that end are ever truncated. Readers read up to a pinned end only.
-    internal sealed class InventoryStore : IInventoryStore
+    //◆ per execution: <root>\<execution id>\inventory\ holds the append-only log, the published head and
+    //◆  the head's temporary file, and payloads\ holds one file per payload generation (and its temporary while
+    //◆  written). A revision is committed exactly when the write-through rename of a flushed temporary head over the
+    //◆  head returns success, after its frame was appended and flushed past the published end. Only bytes past the
+    //◆  published end are ever truncated, and only by an admitted commit; committed bytes and the published head change
+    //◆  only by that rename. Reads never repair. Absence is never inferred from an error: a fault is Unavailable.
+    //◆ the private resource series is the file "series" beside the log: records are appended past the
+    //◆  accepted series end under an admitted write tail and flushed before the revision that pins them is committed;
+    //◆  only bytes past that end are ever truncated. Readers read up to a pinned end only.
+    internal sealed partial class InventoryStore : IInventoryStore
     {
         private const int MoveReplaceExisting = 0x1;
         private const int MoveWriteThrough = 0x8;
         private const int MaxIdLength = 96;
-        // [Constraint] a mechanism value, not a product limit: the slice in which adopted bytes are copied and hashed.
+        //◆ a mechanism value, not a product limit: the slice in which adopted bytes are copied and hashed.
         private const int CopyBufferBytes = 81920;
+        //◆ maximum raw-read buffer, independent of frame length; a caller may request a smaller slice.
+        private const int ReadStepBytes = 64 * 1024;
 
         private readonly StorageRoot _root;
         private readonly IExecutionWriteTail _writeTail;
@@ -47,6 +48,78 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return observed;
         }
 
+        public InventoryRegion ReadBytes(ExecutionBinding binding, InventoryHead head, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            InventoryRegion observed = ReadBytesCore(binding, head, fromOffset, maxBytes, cut, cancellation);
+            return AfterRegion(cut, cancellation, observed);
+        }
+
+        private InventoryRegion ReadBytesCore(ExecutionBinding binding, InventoryHead head, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            Paths paths = Locate(binding);
+            if (paths == null || !InventoryFormat.ValidHead(head) || fromOffset < 0 || fromOffset > head.EndOffset
+                || maxBytes <= 0) return new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset);
+            if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+            int count = (int)Math.Min(ReadStepBytes, Math.Min((long)maxBytes, head.EndOffset - fromOffset));
+            if (count == 0) return new InventoryRegion(InventoryRegionStatus.Found, new byte[0], fromOffset);
+            try
+            {
+                using (var log = new FileStream(paths.Log, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete, 1))
+                {
+                    return ReadBytesCore(log, head, fromOffset, maxBytes, cut, cancellation);
+                }
+            }
+            catch (FileNotFoundException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset)); }
+            catch (DirectoryNotFoundException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+            catch (IOException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+            catch (UnauthorizedAccessException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+        }
+
+        //◆ a scanner may reuse this acting handle only within one Advance. The same bounds, preallocation
+        //◆  and original cut checks apply to every scalar/block read; no file handle survives the owning call.
+        private InventoryRegion ReadBytesCore(FileStream log, InventoryHead head, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            if (log == null || !InventoryFormat.ValidHead(head) || fromOffset < 0 || fromOffset > head.EndOffset || maxBytes <= 0)
+                return new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset);
+            if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+            int count = (int)Math.Min(ReadStepBytes, Math.Min((long)maxBytes, head.EndOffset - fromOffset));
+            if (count == 0) return new InventoryRegion(InventoryRegionStatus.Found, new byte[0], fromOffset);
+            try
+            {
+                if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                if (log.Length < head.EndOffset) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
+                if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                log.Position = fromOffset;
+                if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                byte[] bytes = new byte[count]; int at = 0;
+                while (at < bytes.Length)
+                {
+                    if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                    int read = log.Read(bytes, at, bytes.Length - at);
+                    if (read <= 0) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
+                    at += read;
+                }
+                if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
+                return new InventoryRegion(InventoryRegionStatus.Found, bytes, fromOffset + bytes.Length);
+            }
+            catch (FileNotFoundException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset)); }
+            catch (DirectoryNotFoundException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+            catch (IOException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+            catch (UnauthorizedAccessException)
+            { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
+        }
+
         public InventoryRegion ReadRegion(ExecutionBinding binding, InventoryHead head, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
         {
             Paths paths = Locate(binding);
@@ -64,11 +137,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     while (offset < head.EndOffset)
                     {
                         if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
-                        if (head.EndOffset - offset < InventoryFormat.FrameHeaderLength) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
-                        byte[] header = new byte[InventoryFormat.FrameHeaderLength];
+                        //◆ every supported whole frame has at least 88 bytes. One fixed 60-byte prefix
+                        //◆  preserves this call's original native-read/cut boundaries. Version is selected before
+                        //◆  length; a legacy prefix also contains four original body/trailer bytes, copied without
+                        //◆  rereading.
+                        if (head.EndOffset - offset < InventoryFormat.MaximumFrameHeaderLength) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
+                        byte[] header = new byte[InventoryFormat.MaximumFrameHeaderLength];
                         if (!Fill(log, header, 0, header.Length)) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
                         long length = InventoryFormat.FrameLength(header);
-                        // [Constraint] admitted against the published end before the frame's bytes are allocated.
+                        //◆ admitted against the published end before the frame's bytes are allocated.
                         if (length < 0 || length > head.EndOffset - offset || length > int.MaxValue) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
                         if (page.Length > 0 && page.Length + length > maxBytes) break;
                         if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
@@ -107,7 +184,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
             finally
             {
-                // [Constraint] every native call above has returned and every owned handle is closed.
+                //◆ every native call above has returned and every owned handle is closed.
                 admitted.Dispose();
             }
         }
@@ -127,7 +204,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
             finally
             {
-                // [Constraint] every native call above, the temporary's removal included, has returned.
+                //◆ every native call above, the temporary's removal included, has returned.
                 admitted.Dispose();
             }
         }
@@ -177,7 +254,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
             finally
             {
-                // [Constraint] every native call above, the temporary's removal included, has returned.
+                //◆ every native call above, the temporary's removal included, has returned.
                 admitted.Dispose();
             }
         }
@@ -197,14 +274,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
             finally
             {
-                // [Constraint] the delete and its absence re-read have returned.
+                //◆ the delete and its absence re-read have returned.
                 admitted.Dispose();
             }
         }
 
-        // [Constraint] the same admitted removal as DeletePayload (DeleteUnderTail): Committed only after the delete
-        //   returned and a re-read found no name, AlreadyAbsent when none was found first. The store cannot see the
-        //   record, so the caller's precondition (no committed item names `generation`) is what makes it safe.
+        //◆ the same admitted removal, with the same outcomes, as DeletePayload (DeleteUnderTail).
+        //◇ the store cannot see the record, so the caller's precondition (no committed item names `generation`) is
+        //◇  what makes it safe.
         public StoreOutcome RemoveUnreferenced(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation)
         {
             if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
@@ -220,16 +297,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
             finally
             {
-                // [Constraint] the delete and its absence re-read have returned.
+                //◆ the delete and its absence re-read have returned.
                 admitted.Dispose();
             }
         }
 
-        // [Constraint] the canonical names of the files directly in this execution's payloads directory (payload
-        //   generations and their temporaries), in ordinal order; another name, or a directory, is not this store's
-        //   write and is not listed. Read with the names; Absent (empty) only when the directory is observed missing
-        //   beneath this store's existing root; Unavailable for a root that is not an existing directory, a failed
-        //   listing or a withdrawal; Expired when the cut lapsed by the end of the call. No other path is read.
         public StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             Paths paths = Locate(binding);
@@ -272,9 +344,68 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
             finally
             {
-                // [Constraint] every native call above has returned and every owned handle is closed.
+                //◆ every native call above has returned and every owned handle is closed.
                 admitted.Dispose();
             }
+        }
+
+        public StoredSeriesRegion ReadSeriesBytes(ExecutionBinding binding, long end, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            StoredSeriesRegion observed = ReadSeriesBytesCore(binding, end, fromOffset, maxBytes, cut, cancellation);
+            CutEnd late = End(cut, cancellation);
+            return late == CutEnd.None ? observed : new StoredSeriesRegion(
+                late == CutEnd.Expired ? StoredSeriesStatus.Expired : StoredSeriesStatus.Unavailable, null, fromOffset);
+        }
+
+        private StoredSeriesRegion ReadSeriesBytesCore(ExecutionBinding binding, long end, long fromOffset, int maxBytes,
+            MonotonicCut cut, CancellationToken cancellation)
+        {
+            Paths paths = Locate(binding);
+            if (paths == null || end < 0 || fromOffset < 0 || fromOffset > end || maxBytes <= 0)
+                return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+            if (End(cut, cancellation) != CutEnd.None)
+                return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+            try
+            {
+                using (var file = new FileStream(paths.Series, FileMode.Open, FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete, 1))
+                {
+                    if (End(cut, cancellation) != CutEnd.None)
+                        return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                    if (file.Length < end) return new StoredSeriesRegion(StoredSeriesStatus.Corrupt, null, fromOffset);
+                    if (End(cut, cancellation) != CutEnd.None)
+                        return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                    file.Position = fromOffset;
+                    if (End(cut, cancellation) != CutEnd.None)
+                        return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                    byte[] bytes = new byte[(int)Math.Min(ReadStepBytes, Math.Min((long)maxBytes, end - fromOffset))];
+                    int at = 0;
+                    while (at < bytes.Length)
+                    {
+                        if (End(cut, cancellation) != CutEnd.None)
+                            return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                        int read = file.Read(bytes, at, bytes.Length - at);
+                        if (read <= 0) return new StoredSeriesRegion(StoredSeriesStatus.Corrupt, null, fromOffset);
+                        at += read;
+                    }
+                    return new StoredSeriesRegion(StoredSeriesStatus.Found, bytes, fromOffset + bytes.Length);
+                }
+            }
+            catch (FileNotFoundException)
+            {
+                if (End(cut, cancellation) != CutEnd.None)
+                    return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                return new StoredSeriesRegion(MissingSeries(paths, fromOffset).Status, null, fromOffset);
+            }
+            catch (DirectoryNotFoundException)
+            {
+                if (End(cut, cancellation) != CutEnd.None)
+                    return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset);
+                return new StoredSeriesRegion(MissingSeries(paths, fromOffset).Status, null, fromOffset);
+            }
+            catch (IOException) { return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset); }
+            catch (UnauthorizedAccessException) { return new StoredSeriesRegion(StoredSeriesStatus.Unavailable, null, fromOffset); }
         }
 
         public StoredSeries ReadSeries(ExecutionBinding binding, long end, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
@@ -297,7 +428,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         byte[] header = new byte[InventoryFormat.SeriesHeaderLength];
                         if (!Fill(file, header, 0, header.Length)) return new StoredSeries(StoredSeriesStatus.Corrupt, null, fromOffset);
                         long length = InventoryFormat.SeriesRecordLength(header, 0);
-                        // [Constraint] admitted against the pinned end before the record's bytes are allocated.
+                        //◆ admitted against the pinned end before the record's bytes are allocated.
                         if (length < 0 || length > end - offset || length > int.MaxValue) return new StoredSeries(StoredSeriesStatus.Corrupt, null, fromOffset);
                         if (page.Length > 0 && page.Length + length > maxBytes) break;
                         if (End(cut, cancellation) != CutEnd.None) return LateSeries(cut, cancellation, fromOffset);
@@ -332,8 +463,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             {
                 using (var series = new FileStream(paths.Series, acceptedEnd == 0 ? FileMode.OpenOrCreate : FileMode.Open, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete, 4096, FileOptions.WriteThrough))
                 {
-                    // [Constraint] a series shorter than its accepted end is damage of accepted bytes: refused, never
-                    //   extended or zero-filled.
+                    //◆ a series shorter than its accepted end is damage of accepted bytes: refused, never
+                    //◆  extended or zero-filled.
                     if (series.Length < acceptedEnd) return InventoryCommitStatus.Corrupt;
                     if (series.Length > acceptedEnd)
                     {
@@ -378,8 +509,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             {
                 using (var log = new FileStream(paths.Log, genesis ? FileMode.OpenOrCreate : FileMode.Open, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete, 4096, FileOptions.WriteThrough))
                 {
-                    // [Constraint] a log shorter than the published end is damage of committed bytes: refused, never
-                    //   extended or zero-filled.
+                    //◆ a log shorter than the published end is damage of committed bytes: refused, never
+                    //◆  extended or zero-filled.
                     if (log.Length < expected.EndOffset) return InventoryCommitStatus.Corrupt;
                     if (log.Length > expected.EndOffset)
                     {
@@ -400,13 +531,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Publish(paths, binding, proposed, expected, cut, cancellation);
         }
 
-        // [Constraint] temporary head written and flushed, then renamed over the head: the publication point. A failed
-        //   rename is decided by re-reading the head while the cut permits it (the proposed head: Committed; the prior
-        //   head, or still no head when `prior` is null: NotPublished; anything else, or a failed re-read:
-        //   EndedUnestablished); after the cut no further native read is started and the outcome stays
-        //   EndedUnestablished. Seeing the proposed head, or neither head, after a failed rename needs a concurrent
-        //   opener of this store's files or a rename reported failed after it applied; those two branches are decided
-        //   here as written and have no test-only seam.
+        //◆ temporary head written and flushed, then renamed over the head: the publication point. A failed
+        //◆  rename is decided by re-reading the head while the cut permits it (the proposed head: Committed; the prior
+        //◆  head, or still no head when `prior` is null: NotPublished; anything else, or a failed re-read:
+        //◆  EndedUnestablished); after the cut no further native read is started and the outcome stays
+        //◆  EndedUnestablished.
+        //◆ seeing the proposed head, or neither head, after a failed rename needs a concurrent opener of this store's
+        //◆  files or a rename reported failed after it applied; those two branches are decided here as written and
+        //◆  have no test-only seam.
         private InventoryCommitStatus Publish(Paths paths, ExecutionBinding binding, InventoryHead proposed, InventoryHead prior, MonotonicCut cut, CancellationToken cancellation)
         {
             byte[] head = InventoryFormat.EncodeHead(binding, proposed);
@@ -437,8 +569,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             string target = Path.Combine(paths.Payloads, generation);
             string temporary = target + ".tmp";
             if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
-            // [Constraint] the store never creates its root: a root that is not an existing directory may be
-            //   unmounted or removed, and recreating it would hide lost history behind a successful write.
+            //◇ the store never creates its root: a root that is not an existing directory may be
+            //◇  unmounted or removed, and recreating it would hide lost history behind a successful write.
             if (!RootIsDirectory(paths.Root)) return Outcome(StoreOutcomeStatus.Unavailable, generation, false);
             if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
             try { Directory.CreateDirectory(paths.Payloads); }
@@ -472,12 +604,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary));
         }
 
-        // [Constraint] the producer's scratch is opened for reading with writers excluded and copied to an owned
-        //   temporary, which is flushed and then read back whole and hashed: Committed only when that copy has exactly
-        //   `expected`'s length and SHA-256 and the rename published it (or, after a failed rename, a re-read found the
-        //   name holding exactly that content). A source or copy of another length or digest is BindingMismatch; a
-        //   missing, held or unreadable source, or a fault, Unavailable; a lapse NotPublished. The temporary is removed
-        //   on every unpublished path or reported CleanupOwed; the scratch file itself is never changed.
+        //◆ IInventoryStore.AdoptScratch: the scratch is read with writers excluded into an owned temporary that is
+        //◆  flushed, then read back whole and hashed before the rename; after a failed rename, a re-read finding the
+        //◆  name holding exactly `expected` is Committed. A missing, held or unreadable source, or a fault, is
+        //◆  Unavailable; a lapse NotPublished. The temporary is removed on every unpublished path or reported
+        //◆  CleanupOwed.
         private StoreOutcome AdoptUnderTail(Paths paths, string generation, string scratchLocator, ContentBinding expected, MonotonicCut cut, CancellationToken cancellation)
         {
             string target = Path.Combine(paths.Payloads, generation);
@@ -534,11 +665,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary));
         }
 
-        // [Constraint] Committed only when the payload file was deleted and a re-read beneath the existing root then
-        //   found no such name; AlreadyAbsent when the first observation found none. A root that is not an existing
-        //   directory, or a first observation that fails, is Unavailable before any delete; a lapse before the delete
-        //   NotPublished. A failed delete, a name still found (a delete pending behind an open reader included), a
-        //   failed re-read or a lapse after the delete is EndedUnestablished: bytes stay charged, the deletion owed.
+        //◆ IInventoryStore.DeletePayload's outcomes; in addition a lapse before the delete is NotPublished, and a name
+        //◆  still found (a delete pending behind an open reader included) or a lapse after the delete is
+        //◆  EndedUnestablished: bytes stay charged, the deletion owed.
         private StoreOutcome DeleteUnderTail(Paths paths, string generation, MonotonicCut cut, CancellationToken cancellation)
         {
             string target = Path.Combine(paths.Payloads, generation);
@@ -557,15 +686,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return remaining == false && RootIsDirectory(paths.Root) ? Outcome(StoreOutcomeStatus.Committed, generation, false) : Outcome(StoreOutcomeStatus.EndedUnestablished, generation, false);
         }
 
-        // [Constraint] an observed mismatch classified elapsed-first at its actual end: NotPublished once the cut
-        //   lapsed or was withdrawn, BindingMismatch otherwise; nothing was published either way.
+        //◆ an observed mismatch classified elapsed-first at its actual end: NotPublished once the cut
+        //◆  lapsed or was withdrawn, BindingMismatch otherwise; nothing was published either way.
         private StoreOutcome Mismatch(string generation, bool cleanupOwed, MonotonicCut cut, CancellationToken cancellation)
         {
             return Outcome(End(cut, cancellation) != CutEnd.None ? StoreOutcomeStatus.NotPublished : StoreOutcomeStatus.BindingMismatch, generation, cleanupOwed);
         }
 
-        // [Constraint] true when the name exists, false only when the observation established that it does not (the
-        //   file or its directory not found), null when the observation failed.
+        //◆ true when the name exists, false only when the observation established that it does not (the
+        //◆  file or its directory not found), null when the observation failed.
         private static bool? Present(string path)
         {
             try
@@ -581,8 +710,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private enum ContentVerdict { Same, Different, Unreadable, Late }
 
-        // [Constraint] the whole file read and hashed in bounded slices with the cut checked between them: Same only
-        //   for exactly `expected`'s length and lowercase SHA-256 hex.
+        //◆ the whole file read and hashed in bounded slices with the cut checked between them: Same only
+        //◆  for exactly `expected`'s length and lowercase SHA-256 hex.
         private ContentVerdict Holds(string path, ContentBinding expected, MonotonicCut cut, CancellationToken cancellation)
         {
             try
@@ -623,7 +752,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new string(text);
         }
 
-        // [Constraint] owned cleanup after a lapse or failure: true once the temporary is established absent.
+        //◆ owned cleanup after a lapse or failure: true once the temporary is established absent.
         private static bool RemoveTemporary(string temporary)
         {
             try
@@ -635,7 +764,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             catch (UnauthorizedAccessException) { return false; }
         }
 
-        // [Constraint] true only when the named file was read whole and equals `bytes`; any fault is false.
+        //◆ true only when the named file was read whole and equals `bytes`; any fault is false.
         private static bool SameContent(string path, ImmutableArray<byte> bytes)
         {
             try
@@ -653,8 +782,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             catch (UnauthorizedAccessException) { return false; }
         }
 
-        // [Constraint] the head as published now, with the cut checked before each native probe (head, log, head
-        //   temporary, root); a lapse answers Expired and a withdrawal Unavailable.
+        //◆ the head as published now, with the cut checked before each native probe (head, log, head
+        //◆  temporary, root); a lapse answers Expired and a withdrawal Unavailable.
         private InventoryHeadRead ObserveHead(Paths paths, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = End(cut, cancellation);
@@ -727,7 +856,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return RootIsDirectory(paths.Root) ? new StoredPayload(StoredPayloadStatus.Absent, null, 0) : new StoredPayload(StoredPayloadStatus.Unavailable, null, 0);
         }
 
-        // [Constraint] the whole small file (at most MaxHeadBytes), or null when it is larger or ends early.
+        //◆ the whole small file (at most MaxHeadBytes), or null when it is larger or ends early.
         private static byte[] ReadSmall(string path)
         {
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
@@ -802,20 +931,27 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             internal string Series;
         }
 
-        // [Constraint] null unless the binding names this store's root and a canonical execution id (the single-writer
-        //   authority's grammar, already folded to lower case: 1-96 of [a-z0-9._-], no leading or trailing '.', no
-        //   reserved device name before the first '.'); a non-canonical id is refused, never folded. A drive-relative
-        //   root "D:" is that volume's root.
+        //◆ validate the existing authority grammar without allocating a folded id or paths. Its ASCII
+        //◆  aliases share one lowercase storage key; root identity stays exact. A drive-relative root "D:" is that
+        //◆  volume's root. Payload generations use the same grammar in canonical lowercase only.
+        private bool ValidStoreBinding(ExecutionBinding binding)
+        {
+            if (binding == null || binding.Root == null || _root == null ||
+                !string.Equals(binding.Root.Identity, _root.Identity, StringComparison.Ordinal)) return false;
+            string root = _root.Identity;
+            if (string.IsNullOrEmpty(root)) return false;
+            bool volume = root.Length == 2 && root[1] == ':' || root.Length >= 3 && root[1] == ':' &&
+                (root[2] == '\\' || root[2] == '/');
+            bool share = root.Length >= 2 && root[0] == '\\' && root[1] == '\\';
+            return (volume || share) && Canonical(binding.ExecutionId, true);
+        }
+
         private Paths Locate(ExecutionBinding binding)
         {
-            if (binding == null || binding.Root == null || _root == null || !string.Equals(binding.Root.Identity, _root.Identity)) return null;
+            if (!ValidStoreBinding(binding)) return null;
             string root = _root.Identity;
-            if (string.IsNullOrEmpty(root)) return null;
             if (root.Length == 2 && root[1] == ':') root += "\\";
-            bool volume = root.Length >= 3 && root[1] == ':' && (root[2] == '\\' || root[2] == '/');
-            bool share = root.StartsWith("\\\\", StringComparison.Ordinal);
             string execution = InventoryFormat.ExecutionKey(binding.ExecutionId);
-            if (!volume && !share || !Canonical(execution)) return null;
             string folder = Path.Combine(root, execution, "inventory");
             return new Paths
             {
@@ -825,16 +961,33 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
         private static bool Canonical(string id)
+        { return Canonical(id, false); }
+
+        private static bool Canonical(string id, bool asciiAlias)
         {
             if (string.IsNullOrEmpty(id) || id.Length > MaxIdLength || id[0] == '.' || id[id.Length - 1] == '.') return false;
             int dot = id.IndexOf('.');
-            string stem = dot < 0 ? id : id.Substring(0, dot);
-            if (stem == "con" || stem == "prn" || stem == "aux" || stem == "nul") return false;
-            if (stem.Length == 4 && (stem.StartsWith("com", StringComparison.Ordinal) || stem.StartsWith("lpt", StringComparison.Ordinal)) && stem[3] >= '0' && stem[3] <= '9') return false;
+            int stem = dot < 0 ? id.Length : dot;
+            if (stem == 3 && (Stem(id, "con", asciiAlias) || Stem(id, "prn", asciiAlias) ||
+                Stem(id, "aux", asciiAlias) || Stem(id, "nul", asciiAlias))) return false;
+            if (stem == 4 && (Stem(id, "com", asciiAlias) || Stem(id, "lpt", asciiAlias)) &&
+                id[3] >= '0' && id[3] <= '9') return false;
             for (int i = 0; i < id.Length; i++)
             {
                 char c = id[i];
+                if (asciiAlias && c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
                 if (!(c >= 'a' && c <= 'z' || c >= '0' && c <= '9' || c == '-' || c == '_' || c == '.')) return false;
+            }
+            return true;
+        }
+
+        private static bool Stem(string id, string prefix, bool asciiAlias)
+        {
+            for (int i = 0; i < prefix.Length; i++)
+            {
+                char c = id[i];
+                if (asciiAlias && c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+                if (c != prefix[i]) return false;
             }
             return true;
         }

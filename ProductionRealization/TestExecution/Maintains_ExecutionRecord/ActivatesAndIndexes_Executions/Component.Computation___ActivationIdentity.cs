@@ -1,5 +1,5 @@
-// ◆ The invocation's stable binding, exact activation retry versus conflicting reuse, original-tenure versus
-//   later-epoch retry, and the frozen meaning digest.
+//◆ The invocation's stable binding, exact activation retry versus conflicting reuse, original-tenure versus
+//◆  later-epoch retry, and the frozen meaning digest.
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -9,14 +9,11 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
-    // [Constraint] IsExactRetry and MeaningDigest use the frozen activation semantic fields, excluding the caller's
-    //   process-local operation Cut. A fresh retry bound neither creates fresh meaning nor extends the execution
-    //   deadline.
-    // [Constraint] the frozen meaning is the invocation id, its external references, the lifecycle settings and the
-    //   whole policy resolution (kind, settings-file digest, every validated term, invalid reason): what REQ-033
-    //   freezes. The grant, the observation time, the deadline coordinates and the cut are not meaning, so a retry
-    //   that carries a fresh observation or deadline is still exact and changes neither. Digests are SHA-256
-    //   lowercase hex over a tagged, length-prefixed encoding, so null, empty and field boundaries stay distinct.
+    //◆ the frozen meaning is the invocation id, its external references, the lifecycle settings and the
+    //◆  whole policy resolution (kind, settings-file digest, every validated term, invalid reason): what REQ-033
+    //◆  freezes. The grant, the observation time, the deadline coordinates and the cut are not meaning, so a retry
+    //◆  that carries a fresh observation or deadline is still exact and changes neither. Digests are SHA-256
+    //◆  lowercase hex over a tagged, length-prefixed encoding, so null, empty and field boundaries stay distinct.
     internal static class ActivationIdentity
     {
         internal static bool IsExactRetry(ActivationSnapshot existing, ActivateRequest request)
@@ -62,8 +59,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             }
         }
 
-        // [Constraint] the execution and activation ids are distinct tagged digests of the invocation id alone, each a
-        //   plain 64-character path segment.
+        //◆ the execution and activation ids are distinct tagged digests of the invocation id alone, each a
+        //◆  plain 64-character path segment.
         internal static ExecutionBinding Bind(StorageRoot root, string invocationId)
         {
             return new ExecutionBinding(root, IdOf("mega.execution.1", invocationId), IdOf("mega.activation.1", invocationId));

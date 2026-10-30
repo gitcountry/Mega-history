@@ -1,5 +1,5 @@
-// ◆ Real writer, record and browser roots for one issuance cooperation; owns its loopback effect witness, exact
-//   held-root handle, storage and profile roots, and every participant's checked cleanup.
+//◆ Real writer, record and browser roots for one issuance cooperation; owns its loopback effect witness, exact
+//◆  held-root handle, storage and profile roots, and every participant's checked cleanup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -22,10 +22,14 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Construction acquires nothing. Prepare's acquired resources remain accessible to Cleanup after
-    //   any failed preparation. No authority, policy, binding, session or issuance answer is substituted.
+    //◆ Construction acquires nothing. Prepare's acquired resources remain accessible to Cleanup after
+    //◆  any failed preparation. No authority, policy, binding, session or issuance answer is substituted.
     internal sealed class SessionLineParticipants
     {
+        //◆ Closed TEST corpus: Issuance admits two short commands; the two Cleanup cases admit none.
+        //◆  This finite ER profile is not a shipping default and the same object governs every read of this fixture.
+        private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
+            1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
         internal static readonly TimeSpan LineBudget = TimeSpan.FromSeconds(60);
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
         private readonly string _root = Path.Combine(Path.GetTempPath(), "mega-real-session-line-" + Guid.NewGuid().ToString("N"));
@@ -45,8 +49,8 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal SessionLineParticipants() : this(host => host) { }
 
-        // [Constraint] The view receives the real host and may withhold its readings from this arrangement; it
-        //   supplies no process, clock or exit fact the real host did not establish.
+        //◆ The view receives the real host and may withhold its readings from this arrangement; it
+        //◆  supplies no process, clock or exit fact the real host did not establish.
         internal SessionLineParticipants(Func<IHostObservation, IHostObservation> hostView)
         {
             _hostView = hostView;
@@ -79,7 +83,9 @@ namespace Mega.Tests.CooperationGuarantees
             if (policy.Status != PolicyResolutionStatus.NoConfiguredCoverage) throw new InvalidOperationException("policy absence was not established: " + policy.Status);
             var root = new StorageRoot(storage);
             Writer = SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(root, TimeProvider.System));
-            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(root, TimeProvider.System), Writer.WriteTail);
+            Record = ExecutionRecordBox.Create(new ExecutionRecordOptions(root, TimeProvider.System, _historyReadLimits,
+                8, 2, 2L * 1024 * 1024, 4L * 1024 * 1024, 4L * 1024 * 1024,
+                new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 16), 8), Writer.WriteTail);
             string invocation = "native-gate-" + Guid.NewGuid().ToString("N");
             Binding = Record.Activation.BindInvocation(invocation);
             _acquireUnanswered = true;
@@ -90,7 +96,7 @@ namespace Mega.Tests.CooperationGuarantees
             ClockReading observed = Reading();
             TimeSpan duration = TimeSpan.FromMinutes(5);
             ActivateResult activation = Record.Activation.Activate(new ActivateRequest(Grant, invocation, new ExternalReferences("gate-cooperation", null, null), new LifecycleSettings(duration, false, 4, false),
-                new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, policy.Digest, policy.Terms, policy.InvalidReason), new DeadlineCoordinates(observed.Timestamp, observed.Observed.ClockDomain, duration), observed.Observed, Cut()), CancellationToken.None);
+                new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, policy.Digest, policy.Terms, policy.InvalidReason), new DeadlineCoordinates(observed.Observed.ReceiptTick, observed.Observed.ClockDomain, duration), observed.Observed, Cut()), CancellationToken.None);
             if (activation.Status != ActivateStatus.Accepted) throw new InvalidOperationException("real activation answered " + activation.Status);
             Owned = OwnedProcessesBox.Create(new OwnedProcessesOptions(TimeProvider.System, null));
             Scope = new OwnedScope(Binding.ExecutionId, OwnedScopeKind.Execution);
@@ -121,8 +127,8 @@ namespace Mega.Tests.CooperationGuarantees
             return new ProtectedCommandMeaning(id, row, intent, intent.ToString(), target, "real-gate", session, ValueDigest.Of(values), WaitIntent.NotAWait, "local-witness", ImmutableArray.Create(target), null, LineBudget, "test-authored", intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", null, ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
         }
 
-        // [Constraint] Opens the exact root while it is alive and keeps its process object observable after B1's pin
-        //   is released. A pid with a different creation time is a setup failure, never an observed exit.
+        //◆ Opens the exact root while it is alive and keeps its process object observable after B1's pin
+        //◆  is released. A pid with a different creation time is a setup failure, never an observed exit.
         internal void HoldRoot(ProcessRef root)
         {
             _rootProcess = root;
@@ -147,8 +153,8 @@ namespace Mega.Tests.CooperationGuarantees
             }
         }
 
-        // [Constraint] Both enabled buttons have the same observable native action. The healthy click calibrates
-        //   the witness for a wrongly dispatched mismatch or replay; the listener owns its port continuously.
+        //◇ Both enabled buttons have the same observable native action. The healthy click calibrates
+        //◇  the witness for a wrongly dispatched mismatch or replay; the listener owns its port continuously.
         private const string Page = "<!doctype html><button id='act' onclick=\"hit('act')\">act</button><button id='blocked' onclick=\"hit('blocked')\">blocked</button><span id='count'>0</span><script>function hit(which){let e=document.getElementById('count');e.textContent=String(Number(e.textContent)+1);fetch('/effect?button='+which,{cache:'no-store'});}</script>";
 
         private void Serve()
@@ -171,8 +177,8 @@ namespace Mega.Tests.CooperationGuarantees
                         using (var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true))
                         {
                             string request;
-                            // [Constraint] Chrome may preconnect without sending a request. Bound that idle socket;
-                            //   the independently awaited effect must still arrive on a subsequent actual request.
+                            //◇ Chrome may preconnect without sending a request. Bound that idle socket;
+                            //◇  the independently awaited effect must still arrive on a subsequent actual request.
                             try { request = reader.ReadLine(); }
                             catch (IOException) { continue; }
                             if (request == null) continue;
@@ -211,15 +217,15 @@ namespace Mega.Tests.CooperationGuarantees
             }
         }
 
-        // [Constraint] Every product owner must establish its own exit. Errors are returned for the assertion to
-        //   combine with its primary failure; no cleanup error, Owed tail or failed root removal is swallowed.
-        //   The owned roots hold the writer's durable record and the browser profiles: they are removed only after
-        //   the browser, frame and process owners are joined, the held root's exit is established by the process still
-        //   alive check and the real host's exact-identity observation, the listener activity has joined, and the real
-        //   authority answered Released with zero acting for the grant (or no grant was ever held). Any other answer
-        //   leaves the roots in place and reports them. A repeated call re-attempts only the owners that have not yet
-        //   been established, with its own writer release budget; the held root's exact identity and independent
-        //   handle are kept until its exit is established and are never dropped by a failed attempt.
+        //◆ Every product owner must establish its own exit. Errors are returned for the assertion to
+        //◆  combine with its primary failure; no cleanup error, Owed tail or failed root removal is swallowed.
+        //◆  The owned roots hold the writer's durable record and the browser profiles: they are removed only after
+        //◆  the browser, frame and process owners are joined, the held root's exit is established by the process still
+        //◆  alive check and the real host's exact-identity observation, the listener activity has joined, and the real
+        //◆  authority answered Released with zero acting for the grant (or no grant was ever held). Any other answer
+        //◆  leaves the roots in place and reports them. A repeated call re-attempts only the owners that have not yet
+        //◆  been established, with its own writer release budget; the held root's exact identity and independent
+        //◆  handle are kept until its exit is established and are never dropped by a failed attempt.
         internal Exception Cleanup()
         {
             return Cleanup(LineBudget);
@@ -321,7 +327,7 @@ namespace Mega.Tests.CooperationGuarantees
             return failures.Count == 0 ? null : new AggregateException("session-line cooperation cleanup failed", failures);
         }
 
-        // [Constraint] A cleanup failure never replaces the primary failure: both are kept in one aggregate.
+        //◆ A cleanup failure never replaces the primary failure: both are kept in one aggregate.
         internal static Exception Combine(Exception primary, Exception cleanup)
         {
             if (primary != null && cleanup != null) return new AggregateException("cooperation assertion and cleanup failed", primary, cleanup);

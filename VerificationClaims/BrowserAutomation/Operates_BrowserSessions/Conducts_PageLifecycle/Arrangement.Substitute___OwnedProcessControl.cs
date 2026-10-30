@@ -1,5 +1,5 @@
-// ◆ Scripted IOwnedProcessControl for this unit's Protocol cases: only scope retirement is reached; it is recorded with
-//   whether its cut was still live on the case's clock, and answers the case's scripted result.
+//◆ Scripted IOwnedProcessControl for this unit's Protocol cases: only scope retirement is reached; it is recorded with
+//◆  whether its cut was still live on the case's clock, and answers the case's scripted result.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,10 +9,10 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] the Protocol launches and observes nothing itself (its provider does), so Launch, Register,
-    //   Intervene, ReleaseExited and ObserveContainedMembers fail the case if reached. Each Retire is recorded with its
-    //   exact request and whether its cut was live when it arrived; B1 requests its cleanup whatever that cut, so a
-    //   case checks the original cut was passed, not that it was live.
+    //◆ the Protocol launches and observes nothing itself (its provider does), so Launch, Register,
+    //◆  Intervene, ReleaseExited and ObserveContainedMembers fail the case if reached. Each Retire is recorded with its
+    //◆  exact request and whether its cut was live when it arrived; B1 requests its cleanup whatever that cut, so a
+    //◆  case checks the original cut was passed, not that it was live.
     internal sealed class ScriptedOwnedProcessControl : IOwnedProcessControl
     {
         private readonly object _gate = new object();
@@ -64,7 +64,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             lock (_gate) return _retires.ToArray();
         }
 
-        // [Constraint] per Retire call: its cut not lapsed and its caller not withdrawn when it arrived.
+        //◆ per Retire call: its cut not lapsed and its caller not withdrawn when it arrived.
         internal bool[] LiveAtRetire()
         {
             lock (_gate) return _live.ToArray();

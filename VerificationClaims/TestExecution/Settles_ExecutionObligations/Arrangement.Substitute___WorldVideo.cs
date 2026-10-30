@@ -1,5 +1,5 @@
-// ◆ Consumer-local encoding neighbour over the world's state: ProcessVideo completes the job (committing its scratch
-//   duty with that first processing) and answers its scratch removed, by its public Contract; journaled.
+//◆ Consumer-local encoding neighbour over the world's state: ProcessVideo completes the job (committing its scratch
+//◆  duty with that first processing) and answers its scratch removed, by its public Contract; journaled.
 using System.Threading;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;

@@ -1,5 +1,5 @@
-// ◆ Box cases for EffectAuthorization through the public box factory with the real decision units: controlled box
-//   evidence with the scripted write authority, not the M1 join.
+//◆ Box cases for EffectAuthorization through the public box factory with the real decision units: controlled box
+//◆  evidence with the scripted write authority, not the M1 join.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -14,9 +14,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         public void Dispose() { _setup.Dispose(); }
 
-        // [Constraint] REQ-036: an actual operation unlike the admitted meaning is refused; FreshIssued is answered
-        //   once for the attempt; asking again never permits a second effect; a grant the authority does not admit
-        //   commits nothing.
         [Fact]
         public void AuthorizeEffect_IssuesOnceForMatchingOperation_AndNeverAgain()
         {
@@ -45,9 +42,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(RefusalExplanation.Invalid, other.Refusal);
         }
 
-        // [Constraint] REQ-021: another attempt on an issued line is permitted only with a repeat reason and a
-        //   recorded justification, and the record then names that attempt; once a result is established every
-        //   further request answers ExistingResult with that result, never a fresh effect.
         [Fact]
         public void AuthorizeEffect_PermitsAJustifiedRepeatOnly_AndAnswersExistingResultAfterCompletion()
         {
@@ -74,8 +68,6 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        // [Constraint] an authority that answers Closed admits no tail: the request answers StaleAuthority and nothing
-        //   is committed; the line stays Admitted for a fresh reader.
         [Fact]
         public void AuthorizeEffect_AnswersStaleAuthority_WhenTheAuthorityIsClosed()
         {
@@ -88,9 +80,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             _setup.Authority.Closed = true;
             Assert.Equal(IssueStatus.StaleAuthority, offer.Effects.AuthorizeEffect(new IssueRequest(grant, admitted.Admission.Reference, "attempt-1", EffectReason.First, null, ExecutionRecordSpecimen.Operation(meaning), _setup.Cut()), CancellationToken.None).Status);
 
-            ReadExecutionResult read = _setup.Compose().Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
-            Assert.Equal(ReadExecutionStatus.Found, read.Status);
-            Assert.Equal(CommandStage.Admitted, read.Snapshot.Commands[0].Stage);
+            ReadExecutionResult read = _setup.Read(_setup.Compose().Read, binding, ExecutionReadSelection.ForCommands(), 0, "");
+            Assert.Equal(ReadExecutionStatus.Ready, read.Status);
+            Assert.Equal(ExecutionPageEnd.Complete, read.Page.Commands.End);
+            Assert.Equal(CommandStage.Admitted, read.Page.Commands.Items[0].Stage);
             Assert.Equal(0, _setup.Authority.Held);
         }
     }

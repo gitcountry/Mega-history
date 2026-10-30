@@ -1,4 +1,4 @@
-// ◆ Draws per-launch secret text from the platform's cryptographic random source.
+//◆ Draws per-launch secret text from the platform's cryptographic random source.
 using System.Security.Cryptography;
 
 namespace Mega.Automation.RunnerIntegration

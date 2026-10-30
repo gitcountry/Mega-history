@@ -1,4 +1,4 @@
-// ◆ ChannelEnvelope unit claims against independently written literal byte vectors; payloads stay opaque.
+//◆ ChannelEnvelope unit claims against independently written literal byte vectors; payloads stay opaque.
 using System.Collections.Immutable;
 using System.Linq;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
@@ -86,7 +86,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x00, 0x01, 0x00, 0x00, 0x00, 0x78, 0x00, 0x01, 0x00, 0x00, 0x00 }));
         }
 
-        // [Constraint] Undelivered (5), id "r1", missing payload (-1), written by hand from the declared envelope.
+        //◆ Undelivered (5), id "r1", missing payload (-1), written by hand from the declared envelope.
         [Fact]
         public void Undelivered_IsAHostTag_EncodedAndDecodedWithItsIdAndNoPayload()
         {
@@ -103,8 +103,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(ChannelEnvelope.DecodeReply(new byte[] { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x31, 0x00, 0x01, 0x00, 0x00, 0x00, 0x7E }));
         }
 
-        // [Constraint] Disconnected (1), Expired (3) and Cancelled (4) tags, id "x", payload 01, written by hand: these
-        //   are the client's local outcomes, so a host reply carrying one is malformed.
+        //◆ Disconnected (1), Expired (3) and Cancelled (4) tags, id "x", payload 01, written by hand: these
+        //◆  are the client's local outcomes, so a host reply carrying one is malformed.
         [Fact]
         public void DecodeReply_RefusesTheClientsLocalOutcomeTags_FromTheWire()
         {

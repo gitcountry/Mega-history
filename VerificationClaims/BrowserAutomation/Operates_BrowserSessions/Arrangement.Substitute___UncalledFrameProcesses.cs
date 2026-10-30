@@ -1,4 +1,4 @@
-// ◆ Refuses every process operation: a frame-control-only Box case must launch, adopt or retire no browser process.
+//◆ Refuses every process operation: a frame-control-only Box case must launch, adopt or retire no browser process.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
