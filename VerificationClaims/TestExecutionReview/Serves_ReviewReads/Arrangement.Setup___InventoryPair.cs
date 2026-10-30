@@ -32,7 +32,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             Grant = new WriterGrant(Binding, "live-holder", 3, "fence-3", GrantPurpose.Live);
             Tail = new AdmittingWriteTail(Grant);
             History = new PairHistory(Binding, new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-pair", Terms(), InvalidSettingsReason.None));
-            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock), History, Tail, Qualification);
+            // [Constraint] read admission is the inventory owner's own fixture admission (its Box and Pair setups).
+            Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock, new SourceReadAdmissionLimits(4,
+                8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120))), History, Tail, Qualification);
         }
 
         internal string RootPath { get; }
