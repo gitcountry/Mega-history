@@ -79,11 +79,11 @@ namespace Mega.Tests.CooperationGuarantees
             return NewHost(holder, null);
         }
 
-        internal QueuedVideoHost NewHost(string holder, Func<IVideoJobs, IVideoJobs> encoderJobsView, Func<IEvidenceRead, IEvidenceRead> encoderReadView = null)
+        internal QueuedVideoHost NewHost(string holder, Func<IVideoJobs, IVideoJobs> encoderJobsView, Func<IEvidenceRead, IEvidenceRead> encoderReadView = null, bool recordCapture = false)
         {
             var host = new QueuedVideoHost(this, holder);
             _hosts.Add(host);
-            host.Compose(encoderJobsView, encoderReadView);
+            host.Compose(encoderJobsView, encoderReadView, recordCapture);
             return host;
         }
 

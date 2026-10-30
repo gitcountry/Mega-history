@@ -30,8 +30,9 @@ namespace Mega.Tests.CooperationGuarantees
     //   runs), its frame stream is ScriptedFrameSource, and the obligations offer the live control receives carries a
     //   RecordingWorkKick in place of the shipping kick, so no worker process is launched; the shipping worker is
     //   replaced by an in-process call of the real RunDispatch on another QueuedVideoHost. A case may wrap the
-    //   video-job port (HoldingVideoJobs) or the evidence read (HoldingPayloadRead) the video box receives; every
-    //   other owner receives the real inventory.
+    //   video-job port (HoldingVideoJobs) or the evidence read (HoldingPayloadRead) the video box receives, and may
+    //   record what the live control tells capture at retirement (RecordingCaptureControl, forwarding unchanged);
+    //   every other owner receives the real inventory and capture.
     //   Construction acquires nothing; Cleanup returns every failure for the assertion to combine with its primary
     //   failure.
     internal sealed class QueuedVideoHost
@@ -67,13 +68,15 @@ namespace Mega.Tests.CooperationGuarantees
         internal BrowserSessionsOffer Browser { get; private set; }
         internal ScriptedFrameSource Frames { get; private set; }
         internal ICaptureControl Capture { get; private set; }
+        // [Constraint] null unless this host was composed to record capture retirement.
+        internal RecordingCaptureControl CaptureRecord { get; private set; }
         internal EvidenceVideosOffer Video { get; private set; }
         internal ExecutionObligationsOffer Obligations { get; private set; }
         internal RecordingWorkKick Kick { get; private set; }
         internal RecordingScriptStop Stop { get; private set; }
         internal IRunControl Run { get; private set; }
 
-        internal void Compose(Func<IVideoJobs, IVideoJobs> encoderJobsView, Func<IEvidenceRead, IEvidenceRead> encoderReadView)
+        internal void Compose(Func<IVideoJobs, IVideoJobs> encoderJobsView, Func<IEvidenceRead, IEvidenceRead> encoderReadView, bool recordCapture)
         {
             TimeProvider time = TimeProvider.System;
             Owned = OwnedProcessesBox.Create(new OwnedProcessesOptions(time, null));
@@ -93,7 +96,9 @@ namespace Mega.Tests.CooperationGuarantees
             Browser = BrowserSessionsBox.Create(new BrowserSessionsOptions(new BrowserLaunchTerms(Path.Combine(_participants.Root, "no-browser.exe"), _participants.BrowserProfiles, 800, 600), time), Owned.Control, Host, Record.Effects);
             Frames = new ScriptedFrameSource(Host, QueuedVideoImages.Jpeg, QueuedVideoImages.Width, QueuedVideoImages.Height, TimeSpan.FromMilliseconds(250));
             var captureOptions = new BrowserFramesAndResourceSamplesOptions(_participants.Frames, time);
-            Capture = BrowserFramesAndResourceSamplesBox.Create(captureOptions, Inventory.Intake, Inventory.Jobs, Frames, Host, Owned.Read, Record.Invocations, Writer.Read, Writer.WriteTail);
+            ICaptureControl capture = BrowserFramesAndResourceSamplesBox.Create(captureOptions, Inventory.Intake, Inventory.Jobs, Frames, Host, Owned.Read, Record.Invocations, Writer.Read, Writer.WriteTail);
+            CaptureRecord = recordCapture ? new RecordingCaptureControl(capture) : null;
+            Capture = CaptureRecord ?? capture;
             Video = EvidenceVideosBox.Create(new EvidenceVideosOptions(_participants.VideoScratch, _participants.VideoExclusion, time,
                 new ExecutionReadPageBudget(1, 65536), new ExecutionReadWorkBudget(65536, 64),
                 new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024),

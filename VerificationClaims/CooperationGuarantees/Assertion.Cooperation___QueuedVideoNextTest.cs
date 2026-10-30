@@ -219,6 +219,9 @@ namespace Mega.Tests.CooperationGuarantees
         //   execution deadline lapses has its window closed at the lapse's cutoff under the timeout trigger and becomes
         //   one accepted video job (the settings owe footage for an execution timeout), with the frames of its window
         //   and none missing.
+        // [Constraint] Every job assertion names what the live control told capture at retirement (terminal, basis
+        //   kind and fact id, class) and capture's answer, beside the elected terminal: capture decides the window
+        //   from exactly those inputs, so a red names whether the inputs or the decision were missing.
         [Fact]
         public void CutoffWindow_ACommandInFlightAtTheTimeout_ReachesAnAcceptedVideoJob_WithTheHostsOwnReadings()
         {
@@ -227,7 +230,7 @@ namespace Mega.Tests.CooperationGuarantees
             try
             {
                 participants.Prepare();
-                QueuedVideoHost host = participants.NewHost("in-flight-command-host");
+                QueuedVideoHost host = participants.NewHost("in-flight-command-host", null, null, true);
                 TimeSpan duration = TimeSpan.FromSeconds(20);
                 RunActivationAnswer activation = host.Run.Activate(host.Activation("queued-video-in-flight", NoPredecessor, duration), host.Stop, CancellationToken.None);
                 _output.WriteLine("cutoff activation: " + activation.Status + "; refusal " + activation.Refusal +
@@ -242,12 +245,19 @@ namespace Mega.Tests.CooperationGuarantees
                 ReleaseAnswer released = AwaitReleased(host, ended.Terminal.Identity);
                 Assert.True(released.Status == ReleaseStatus.Released, "the timed-out test was not released: " + released.Status + " [" + string.Join(",", released.Blockers) + "]");
                 host.Released = true;
-                JobSummary job = OnlyJob(host, host.Binding);
-                Assert.Equal(TriggerClass.ExecutionTimeout, job.TriggerClass);
-                Assert.Equal(JobDisposition.Pending, job.Disposition);
-                JobWindow window = Assert.Single(job.Windows);
-                Assert.NotEmpty(window.Frames);
-                Assert.Empty(window.Missing);
+                string told = "elected " + elected.Identity + " " + elected.Outcome + " basis " +
+                    (elected.Basis == null ? "none" : elected.Basis.Kind + "/" + (elected.Basis.FactId ?? "none")) +
+                    "; capture was told: " + host.CaptureRecord.Retirements();
+                _output.WriteLine("cutoff retirement: " + told);
+                JobSummary job;
+                try { job = OnlyJob(host, host.Binding); }
+                catch (Exception missing) { throw new Xunit.Sdk.XunitException(missing.Message + "; " + told, missing); }
+                Assert.True(job.TriggerClass == TriggerClass.ExecutionTimeout, "job trigger " + job.TriggerClass + "; " + told);
+                Assert.True(job.Disposition == JobDisposition.Pending, "job " + job.Disposition + "; " + told);
+                Assert.True(job.Windows.Length == 1, "job windows " + job.Windows.Length + "; " + told);
+                JobWindow window = job.Windows[0];
+                Assert.True(window.Frames.Length > 0, "the window has no frames; " + told);
+                Assert.True(window.Missing.IsEmpty, "the window has " + window.Missing.Length + " missing; " + told);
             }
             catch (Exception failure) { primary = failure; }
             Conclude(primary, participants);

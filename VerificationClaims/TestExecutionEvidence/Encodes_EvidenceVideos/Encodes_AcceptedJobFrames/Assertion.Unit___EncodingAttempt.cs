@@ -1349,6 +1349,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 Assert.True(records[1].Candidate.Binding.Length > 0);
                 PayloadRequest[] fresh = scratch.Evidence.Requests().Skip(1).ToArray();
                 Assert.Contains(fresh, read => read.Item.ItemId == "later");
+                Assert.DoesNotContain(fresh, read => read.Item.ItemId == "held");
                 Assert.All(fresh, read => Assert.Equal(resuming.Cut, read.Cut));
                 Assert.Equal(acquired + 1, parts.Admission.Acquired().Length);
                 Assert.Equal(released + 1, parts.Admission.Released().Length);
