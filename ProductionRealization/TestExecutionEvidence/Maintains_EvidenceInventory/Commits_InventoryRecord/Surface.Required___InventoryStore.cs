@@ -8,7 +8,7 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] every call returns only after its native work has returned; the Adapter never abandons a native call
+    // [Constraint] every call returns only after its native work has returned; the store never abandons a native call
     //   when the cut lapses (A32: a stalled call returns late, it is not overtaken), checks elapsed time and withdrawal
     //   against the original cut before each native submission, and classifies its answer elapsed-first at its actual
     //   end. InventoryCommitter holds its gate across each call, so a later gated operation, such as RetireProducer,
@@ -17,6 +17,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     // [Constraint] each mutation is admitted through the grant's write tail, which is held until every native call of
     //   the operation, its owned cleanup included, has returned. Reads need no grant and may run after release; a read
     //   is never a permission.
+    // [Constraint] the store never creates its root: a write beneath a root that is not an existing directory is
+    //   Unavailable.
     internal interface IInventoryStore
     {
         InventoryHeadRead ReadHead(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
@@ -53,10 +55,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   not answer Valid, or another frame, is NotSubmitted before any native step.
         InventoryCommit Commit(WriterGrant grant, ExecutionBinding binding, InventoryHead expected, byte[] frame, MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] bounded streamed replacement for a seal frame, not a whole SourceManifest adapter. The
-        // caller qualifies/stamps the exact original census and emits every declared row in canonical order. The
-        // returned context owns only its body temporary, native control/hash buffers and write tail; maxStateBytes
-        // is reserved by the caller through actual Complete/Close. Failure is present only when no context returned.
+        // [Constraint] a bounded streamed seal frame, never a whole SourceManifest in memory. The caller
+        //   qualifies/stamps the exact original census and emits every declared row in canonical order. The returned
+        //   context owns only its body temporary, native control/hash buffers and write tail; maxStateBytes is
+        //   reserved by the caller through actual Complete/Close. Failure is present only when no context returned.
         IInventorySealWrite BeginSeal(WriterGrant grant, ExecutionBinding binding, InventoryHead expected,
             long retirementHeaders, long maxStateBytes, MonotonicCut cut, CancellationToken cancellation,
             out InventoryCommitStatus? failure);
@@ -68,8 +70,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   items.
         StoreOutcome WritePayload(WriterGrant grant, ExecutionBinding binding, string generation, ImmutableArray<byte> bytes, MonotonicCut cut, CancellationToken cancellation);
 
-        // [Constraint] the store never creates its root: a write beneath a root that is not an existing directory is
-        //   Unavailable.
         // [Constraint] at most `maxBytes` bytes from `offset`, with the file's whole length. Absent only when a read
         //   beneath this store's existing root established that no such payload file exists.
         StoredPayload ReadPayload(ExecutionBinding binding, string generation, long offset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
@@ -103,8 +103,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
         // [Constraint] bounded form of the same owned-directory listing: zero/one canonical filename, the first
-        // ordinal name strictly after `after`. No whole-directory array or retained enumerator. Read+Empty means
-        // this complete enumeration found no later name; unavailable/capacity never authorizes any removal.
+        //   ordinal name strictly after `after`. No whole-directory array or retained enumerator. Read+Empty means
+        //   this complete enumeration found no later name; unavailable/capacity never authorizes any removal.
         StoredWrites ListWrites(ExecutionBinding binding, string after, long maxStateBytes,
             MonotonicCut cut, CancellationToken cancellation);
 

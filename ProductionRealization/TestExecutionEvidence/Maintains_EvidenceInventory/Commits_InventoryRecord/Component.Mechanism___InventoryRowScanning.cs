@@ -223,7 +223,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 }
                 while (_windowCount < minimum)
                 {
-                    // Leave room for the allocation preflight, typed decode and optional manifest-digest pass.
+                    // [Constraint] leave room for the allocation preflight, typed decode and optional manifest-digest
+                    //   pass.
                     int wanted = (int)Math.Min(ReadStepBytes, Math.Min(_bodyEnd - _offset,
                         Math.Min(_window.Length - _windowCount, _remainingWork / 4)));
                     if (wanted <= 0) { _interrupted = InventoryRowScanStatus.WorkBudget; return false; }

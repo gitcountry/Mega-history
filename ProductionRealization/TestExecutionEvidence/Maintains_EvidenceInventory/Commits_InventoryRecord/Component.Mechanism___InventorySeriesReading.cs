@@ -194,7 +194,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 }
                 int kind = Number(scratch);
                 if (kind < 0 || kind > (int)EvidenceSourceKind.FailureVideo) Broken();
-                Take(scratch, 0, 8); // Original producer generation, with its original numeric meaning.
+                Take(scratch, 0, 8);
                 long generation = Int64(scratch, 0);
                 Take(scratch, 0, 8);
                 long sequence = Int64(scratch, 0);
@@ -205,7 +205,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (!_batchMatches && _bodyHash != null) { _bodyHash.Dispose(); _bodyHash = null; }
             }
             // [Constraint] the same raw UTF16 grammar as SkipText, compared in bounded scratch chunks. Only execution
-            // ASCII letters fold, exactly as SeriesIdentity; no producer-id spelling, null or empty is rewritten.
+            //   ASCII letters fold, exactly as SeriesIdentity; no producer-id spelling, null or empty is rewritten.
             private bool MatchText(long bodyEnd, byte[] scratch, string expected, bool execution)
             {
                 if (!Flag(scratch)) return expected == null;
@@ -324,8 +324,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         }
                         Take(scratch, 0, 32);
                         for (int i = 0; i < 32; i++) if (actual[i] != scratch[i]) Broken();
-                        // SeriesIndex historically kept the last equal batch identity. Keep that exact winner with
-                        // one scalar match, and withhold it until all subsequent pinned bytes have qualified too.
+                        // [Constraint] the last equal batch identity wins, as in SeriesIndex, held as one scalar match
+                        //   and withheld until all subsequent pinned bytes have qualified too.
                         if (_batchMatches) _matchedBatch = new SeriesBatchMatch(amount, bodyDigest);
                         previous = Hex(scratch); revision = currentRevision; batch++; count += amount;
                     }

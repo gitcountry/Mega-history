@@ -15,10 +15,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         {
             if (!ValidStoreBinding(binding) || after != null && !Canonical(after))
                 return new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty);
-            // The selected Windows top-directory iterator has one current native filename (WIN32_FIND_DATAW's
-            // fixed260-unit cFileName), one combined path and no recursive search stack. NativeContext's path and
-            // buffer extents plus4096 cover those current name projections, the <=96-unit best and reply extents.
-            // This is a logical runtime-specific charge, not a physical heap/GC cap or a new filename policy.
+            // [Constraint] the selected Windows top-directory iterator has one current native filename
+            //   (WIN32_FIND_DATAW's fixed 260-unit cFileName), one combined path and no recursive search stack.
+            //   NativeContext's path and buffer extents plus 4096 cover those current name projections, the <=96-unit
+            //   best and reply extents. A logical runtime-specific charge, not a heap/GC cap or a filename policy.
             long control = InventoryReadMemoryCharge.NativeContext(binding) + InventoryReadMemoryCharge.Text(after) + 4096;
             if (control > maxStateBytes) return new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty);
             if (End(cut, cancellation) != CutEnd.None) return LateWrites(cut, cancellation);

@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Decides_EvidenceIntake (box Maintains_EvidenceInventory): inert wiring of its own
-//   components and Adapters.
+// ◆ Inert wiring of the evidence intake rules.
 using System;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake
@@ -8,7 +7,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
     //   builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the intake rules.
         public static IIntakeRules Create()
         {
             return new IntakeRules();

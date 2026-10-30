@@ -53,8 +53,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 InventoryFrameScanStep answer = null;
                 try
                 {
-                    // Native custody is confined to this call, including every failure. The existing context
-                    // charge already includes these fixed paths and raw buffers; no new read budget is added.
+                    // [Constraint] native custody is confined to this call, including every failure. The existing
+                    //   context charge already includes these fixed paths and raw buffers; no new read budget is added.
                     using (var file = new FileStream(_paths.Log, FileMode.Open, FileAccess.Read,
                         FileShare.ReadWrite | FileShare.Delete, 1))
                     {

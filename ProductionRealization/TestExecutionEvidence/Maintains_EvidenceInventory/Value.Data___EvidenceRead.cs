@@ -27,11 +27,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     }
 
     // [Constraint] one accepted item's header: original producer/occurrence and complete-parent use knowledge. The
-    //   owner retains every immutable use through bounded ItemUses pages, also after restart. Retention
-    //   keeps the item exactly as the RetentionRules predicate says (an AdmittedStill, diagnostic, lifecycle or output
-    //   use, or a non-terminal pin; a Required VideoInput use is a priority/completeness class, retired after its
-    //   verified containing output and the other conditions hold); encoding orders and times frames by
-    //   Occurrence.Captured; review filters by use (command, window, role).
+    //   owner retains every immutable use through bounded ItemUses pages, also after restart. Retention keeps the
+    //   item exactly as IRetentionRules.Decide says; encoding orders and times frames by Occurrence.Captured; review
+    //   filters by use (command, window, role).
     public sealed class ItemSummary
     {
         public ItemSummary(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence,
@@ -160,7 +158,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
     // [Constraint] why retained payload or pinned-series data could not be established. Storage is transient
     //   uncertainty; ExpectedDataMissing and DigestMismatch require a successful definitive observation of the expected
     //   data.
-    // [Constraint] ReaderCapacity is reader-slot or decoded-output admission failure, without a storage/absence conclusion.
+    // [Constraint] ReaderCapacity is reader-slot or decoded-output admission failure, without a storage/absence
+    //   conclusion.
     public enum RetainedDataUnavailableReason { None, Storage, ExpectedDataMissing, DigestMismatch, ReaderCapacity }
 
     public sealed class PayloadAnswer

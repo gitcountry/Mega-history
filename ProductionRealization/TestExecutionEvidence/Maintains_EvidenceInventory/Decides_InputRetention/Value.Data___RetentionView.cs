@@ -6,8 +6,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
 {
     public enum RemovalStatus { Absent, StillPresent, Unknown }
 
-    // [Constraint] The store Adapter's own observation of one marked input after its delete returned: absence re-read,
-    //   not assumed.
+    // [Constraint] The store's own observation of one marked input after its delete returned: absence re-read, not
+    //   assumed.
     public sealed class RemovalObservation
     {
         public RemovalObservation(EvidenceReference input, RemovalStatus status, long observedRevision) { Input = input; Status = status; ObservedRevision = observedRevision; }

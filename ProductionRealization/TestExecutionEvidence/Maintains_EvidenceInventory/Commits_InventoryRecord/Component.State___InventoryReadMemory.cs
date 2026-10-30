@@ -114,7 +114,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private long Reserve(ExecutionBinding binding, bool payload = false)
         {
-            // An idle graph is either transferred into this full reservation or evicted before any admission.
+            // [Constraint] an idle graph is either transferred into this full reservation or evicted before any
+            //   admission.
             if (_payload != null && (_payload.Borrowers == 0 && (!payload ||
                 !InventoryFormat.SameBinding(binding, _payload.Binding)) || ProjectionExpired(_payload))) ForgetPayloadProjection();
             if (binding == null || _perRead < 1 || _maxReads < 1 || _borrowed.Count >= _maxReads ||

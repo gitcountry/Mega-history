@@ -5,14 +5,6 @@ using System.Collections.Immutable;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRetention
 {
-    // [Constraint] Decide's proposal: Marked holds the eligible requested inputs whose deletion is not established
-    //   (already marked or to be marked now), Established the requested inputs whose deletion is already established;
-    //   every other requested input is Kept with its reason. Refused: Invalid for a malformed request, an unknown job
-    //   or input, or one input twice; Conflict for a JobRef or input reference that differs from the recorded one;
-    //   OutputMismatch unless `job` is Completed with exactly `verifiedOutput`. Kept reasons, first that applies: an
-    //   AdmittedStill use (AdmittedStill), any other use than VideoInput or no use (NotEncodingOwned), not pinned by
-    //   `job` (NoMatchingVerifiedOutput), a pin of a Pending or Processing job (PinnedByNonTerminalJob), its producer
-    //   not recorded Retired (ProducerNotRetired). Required is never a keep reason once the containing job verified.
     internal sealed class RetentionRules : IRetentionRules
     {
         public RetentionDecision Decide(RetentionView view, JobRef job, EvidenceReference verifiedOutput, ImmutableArray<EvidenceReference> inputs)
@@ -52,10 +44,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
             return new RetentionDecision(new RetirementProposal(ImmutableArray.Create(marked), ImmutableArray.Create(established)), ImmutableArray.Create(kept), EvidenceRefusal.None);
         }
 
-        // [Constraint] Established exactly for Absent (or a deletion already established); StillPresent and Unknown
-        //   keep the input in Marked, its deletion owed. An unmarked input is Refused(Conflict): no removal of an input
-        //   this record never marked is confirmed. An ObservedRevision other than the view's (an observation made under
-        //   another record than the one judged) is Refused(Invalid).
         public RetentionDecision ConfirmDeletion(RetentionView view, RemovalObservation observed)
         {
             if (!ValidView(view) || observed == null || observed.Input == null || string.IsNullOrEmpty(observed.Input.ItemId)) return Refuse(EvidenceRefusal.Invalid);

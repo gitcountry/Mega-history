@@ -10,9 +10,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     }
 
     // [Constraint] one original row, with only its named typed arm populated. Index is its original section ordinal,
-    // not a distinct-key census/append ordinal. Complete structural traversal and committer fold qualification still
-    // precede any usable output, absence or effect. The envelope's closed fields fit the local 512-byte charge;
-    // payload graphs remain separately charged, including every referenced parent and nested row member.
+    //   not a distinct-key census/append ordinal. Complete structural traversal and committer fold qualification
+    //   still precede any usable output, absence or effect. The envelope's closed fields fit the local 512-byte
+    //   charge; payload graphs remain separately charged, including every referenced parent and nested row member.
     internal sealed class InventoryLogRow
     {
         internal const long EnvelopeBytes = 512;
@@ -159,7 +159,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     }
 
     // [Constraint] original top-level counts; -1 is missing. The committer's fold decides whether a missing delta
-    // section is corrupt. A missing sealed-source ledger is independent and remains Missing/unknown.
+    //   section is corrupt. A missing sealed-source ledger is independent and remains Missing/unknown.
     internal sealed class InventoryDeltaLayout
     {
         internal InventoryDeltaLayout(long producers, long items, long qualifications, long gaps, long jobs,

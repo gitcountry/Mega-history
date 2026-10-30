@@ -1,4 +1,5 @@
-// ◆ Immutable local allocation-preflight position, charges and primitive result; contains no input buffer or capability.
+// ◆ Immutable local allocation-preflight position, charges and primitive result; contains no input buffer or
+//   capability.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal readonly struct InventoryDecodeState

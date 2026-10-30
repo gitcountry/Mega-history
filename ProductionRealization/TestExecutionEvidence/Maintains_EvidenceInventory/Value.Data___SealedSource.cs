@@ -42,8 +42,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public LegacySealedExecutionHeader Legacy { get; }
     }
 
-    // [Constraint] identity authenticated by the inventory owner, not caller authority. ManifestEncoding is the original
-    //   digest encoding (1–6 embedded,7 pinned); Binding is verified from the inventory frame, never inferred from ER.
+    // [Constraint] identity authenticated by the inventory owner, not caller authority. ManifestEncoding is the
+    //   original digest encoding (1–6 embedded, 7 pinned); Binding is verified from the inventory frame, never inferred
+    //   from ER.
     public sealed class SealedSourceReference
     {
         public SealedSourceReference(ExecutionBinding binding, string manifestDigest, long inventoryRevision,
@@ -128,8 +129,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public TimeSpan Lifetime { get; }
     }
 
-    // [Constraint] value token for trusted owner state, bound to operation/source/list/position/page limits; no handle.
-    //   Release/eviction/lease expiry/owner restart makes it stale, never absent. No cross-process progress is promised.
+    // [Constraint] value token for trusted owner state, bound to operation/source/list/position/page limits; no
+    //   handle. Release/eviction/lease expiry/owner restart makes it stale, never absent. No cross-process progress is
+    //   promised.
     public sealed class SourceReadCursor
     {
         public SourceReadCursor(string token) { Token = token; }
@@ -200,7 +202,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         // [Constraint] required only for ItemUses: the full qualified parent, never an ItemId-only match. FromIndex
         //   then names its original use ordinal, bound to this exact sealed source; no sorting or deduplication.
         public EvidenceReference ParentItem { get; }
-        // [Constraint] original query start, unchanged with a continuation; the returned page names its advancing ordinal.
+        // [Constraint] original query start, unchanged with a continuation; the returned page names its advancing
+        //   ordinal.
         public long FromIndex { get; }
         public SourceReadPageBudget PageBudget { get; }
         public SourceReadWorkBudget WorkBudget { get; }

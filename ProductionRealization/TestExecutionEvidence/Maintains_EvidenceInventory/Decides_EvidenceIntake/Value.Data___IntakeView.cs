@@ -13,8 +13,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         public string ExecutionId { get; }
         public long Revision { get; }
         // [Constraint] candidate row sets answer this operation's identities after full-prefix qualification;
-        //   a missing match is established absence, never a partial page. Their lengths are not inventory cardinalities.
-        //   Complete aggregate facts are established separately at this same revision.
+        //   a missing match is established absence, never a partial page. Their lengths are not inventory
+        //   cardinalities. Complete aggregate facts are established separately at this same revision.
         public ImmutableArray<ProducerSummary> Producers { get; }
         public ImmutableArray<ItemSummary> Items { get; }
         // [Constraint] complete budget totals at Revision; null is unestablished, never zero. Operations that add

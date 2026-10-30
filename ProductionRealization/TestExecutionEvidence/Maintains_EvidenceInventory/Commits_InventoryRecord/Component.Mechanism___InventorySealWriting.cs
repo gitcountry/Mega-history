@@ -19,7 +19,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (!ValidStoreBinding(binding) || grant == null || !InventoryFormat.SameBinding(grant.Binding, binding) ||
                 !InventoryFormat.ValidHead(expected) || expected.Revision < 1 || expected.Revision == long.MaxValue || retirementHeaders < 0)
                 return null;
-            // Admission precedes variable path construction, encoding, file handles and control buffers.
+            // [Constraint] admission precedes variable path construction, encoding, file handles and control buffers.
             if (InventorySealMemory.Control(binding) > maxStateBytes)
             { failure = InventoryCommitStatus.Unavailable; return null; }
             if (End(cut, cancellation) != CutEnd.None)
@@ -151,7 +151,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
             private InventoryCommit CompleteUnderTail()
             {
-                InventoryCommitStatus status = Write(InventoryFormat.EncodeSourceCount(0)); // live cleanup section, outside manifest hash
+                // [Constraint] the live cleanup section, written outside the manifest hash.
+                InventoryCommitStatus status = Write(InventoryFormat.EncodeSourceCount(0));
                 if (status != InventoryCommitStatus.Committed) return Answer(status);
                 try
                 {

@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Decides_VideoJobTransitions (box Maintains_EvidenceInventory): inert wiring of its own
-//   components and Adapters.
+// ◆ Inert wiring of the video job transition rules.
 using System;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJobTransitions
@@ -8,7 +7,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
     //   builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the job rules.
         public static IJobRules Create()
         {
             return new JobRules();

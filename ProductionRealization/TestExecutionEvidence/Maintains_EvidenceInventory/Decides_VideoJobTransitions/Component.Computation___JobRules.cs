@@ -109,11 +109,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
 
         // [Constraint] a Processing opening (AttemptOpening): the same AttemptId as the latest attempt, with equal
         //   recorded opening facts (SameOpening), is that attempt again (NoChange while Processing, else back to
-        //   Processing; same number);
-        //   an AttemptId already found unclosed, or another open attempt than the stated predecessor (null when none is
-        //   open), is Refused(Conflict) with Changed. Otherwise the open predecessor becomes FoundUnclosed at
-        //   Opened and the new attempt is numbered AttemptsOpened + 1. The job's one EncoderScratch duty is proposed
-        //   when none is recorded; a recorded one with another locator is Refused(Conflict).
+        //   Processing; same number); an AttemptId already found unclosed, or another open attempt than the stated
+        //   predecessor (null when none is open), is Refused(Conflict) with Changed. Otherwise the open predecessor
+        //   becomes FoundUnclosed at Opened and the new attempt is numbered AttemptsOpened + 1. The job's one
+        //   EncoderScratch duty is proposed when none is recorded; a recorded one with another locator is
+        //   Refused(Conflict).
         private static JobDecision Opening(JobView view, JobSummary job, AttemptSummary attempts, ProgressRequest request)
         {
             AttemptOpening opening = request.Opening;
@@ -169,8 +169,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
         // [Constraint] Completed: the job has a recorded Processing, so its EncoderScratch duty, whose Locator is the
         //   candidate's ScratchLocator (CleanupKind.EncoderScratch), and its latest attempt is Open (a Deferred
         //   attempt's native work ended without this candidate, so completing it needs a new opening); else
-        //   Refused(Conflict). Then the qualified
-        //   representation must be this unit's MP4 v1 rule with exactly the
+        //   Refused(Conflict). Then the qualified representation must be this unit's MP4 v1 rule with exactly the
         //   candidate's length and digest (else Refused(QualificationRefused), with BindingMismatch for a length or
         //   digest difference). The verified output is a new item: ItemId "item-" and the next ordinal of the record's
         //   items, InventoryRevision the committing revision, Generation ItemId + "-r" + that revision, no producer or

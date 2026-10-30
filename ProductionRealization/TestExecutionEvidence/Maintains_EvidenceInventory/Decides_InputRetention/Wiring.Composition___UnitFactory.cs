@@ -1,5 +1,4 @@
-// ◆ Construction surface of unit Decides_InputRetention (box Maintains_EvidenceInventory): inert wiring of its own
-//   components and Adapters.
+// ◆ Inert wiring of the input retention rules.
 using System;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRetention
@@ -8,7 +7,6 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
     //   builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the retention rules.
         public static IRetentionRules Create()
         {
             return new RetentionRules();

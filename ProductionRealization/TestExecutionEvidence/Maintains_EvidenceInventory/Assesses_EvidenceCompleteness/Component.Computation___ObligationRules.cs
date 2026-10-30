@@ -14,7 +14,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
     //   footage(trigger,"footage"), coverage(trigger,"coverage"), expected-record-missing(execution,item),
     //   source-never-started(execution,"ResourceSeries"), series-unavailable(execution,"ResourceSeries"),
     //   diagnostics/still(execution,AdmissionId,class|"run"), unassociated(execution,kind,"command-unestablished",
-    //   class,TriggerId), lifecycle(execution,"run") or(execution,class,TriggerId), cleanup(execution,"TemporaryFrames").
+    //   class,TriggerId), lifecycle(execution,"run") or(execution,class,TriggerId),
+    //   cleanup(execution,"TemporaryFrames").
     //   Execution components alone fold ASCII. No other key or raw field is normalized.
     internal sealed class ObligationRules : IObligationRules
     {

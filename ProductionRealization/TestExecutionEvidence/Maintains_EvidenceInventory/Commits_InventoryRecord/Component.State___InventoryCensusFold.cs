@@ -36,9 +36,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         { lock (_sync) { Held h; if (_borrowed.TryGetValue(id, out h) && h.Fold != null) { h.Fold.Clear(); h.Fold = null; } } }
 
         // [Constraint] a table may survive Scanning returns only within its original read lease; it never certifies
-        // a later head. Linked cells avoid a growing backing array and its uncharged old/new overlap. Every cell/graph
-        // is admitted before retention; shortage chooses the original constant-state rescan, never a smaller ledger
-        // or a changed source fact.
+        //   a later head. Linked cells avoid a growing backing array and its uncharged old/new overlap. Every
+        //   cell/graph is admitted before retention; shortage chooses the original constant-state rescan, never a
+        //   smaller ledger or a changed source fact.
         private sealed partial class CensusFold
         {
             private sealed class Identity
@@ -80,8 +80,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     row.ParentPrefix == null ? null : row.ParentPrefix.Item :
                     row.Kind == InventoryLogRowKind.Item ? row.Item == null ? null : row.Item.Item :
                     row.Kind == InventoryLogRowKind.ItemUse ? row.Parent : null;
-                // Keyless item semantics stay with the original rescan, which intentionally cannot establish all
-                // replacement identities. A bounded fast route is optional, never a new admissible-data rule.
+                // [Constraint] keyless item semantics stay with the original rescan, which intentionally cannot
+                //   establish all replacement identities. A bounded fast route is optional, never a new admissible-data
+                //   rule.
                 if (parent != null && string.IsNullOrEmpty(parent.ItemId)) return false;
                 if (parent != null)
                 {
@@ -110,7 +111,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (found != null)
                 {
                     if (InventoryCensusRules.IsAppendIdentity(row)) { Bad = true; return true; }
-                    // The old latest row and the newly decoded row overlap until this assignment.
+                    // [Constraint] the old latest row and the newly decoded row overlap until this assignment.
                     if (!Fits(row.RetainedBytes, other, limit)) return false;
                     Bytes = Bytes - found.Row.RetainedBytes + row.RetainedBytes; found.Row = row;
                     return true;
@@ -119,8 +120,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     SealPlus(InventoryLogRow.EnvelopeBytes, InventoryReadMemoryCharge.Item(row.Parent)) : row.RetainedBytes;
                 long cell = SealPlus(256, rowBytes);
                 if (!Fits(cell, other, limit)) return false;
-                // Child values are reduced to the existing bounded facts above. Only the immutable append identity
-                // is needed to detect a repeated old ordinal after a legacy replacement reset; no Uses list is kept.
+                // [Constraint] child values are reduced to the existing bounded facts above. Only the immutable append
+                //   identity is needed to detect a repeated old ordinal after a legacy replacement reset; no Uses list
+                //   is kept.
                 if (row.Kind == InventoryLogRowKind.ItemUse)
                     row = new InventoryLogRow(false, row.Revision, row.ParentIndex, row.Index, row.Parent, null,
                         rowBytes, false);
@@ -133,8 +135,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             private bool ObserveUses(Uses group, InventoryLogRow row, ItemUse requested, long other, long limit)
             {
                 long old = InventoryUseCensusRules.Charge(group.Facts);
-                // Observe allocates a fixed census carrier and can retain references from this row, plus the prior
-                // match/first-window witnesses. Charge both old and conservative new graphs before calling it.
+                // [Constraint] Observe allocates a fixed census carrier and can retain references from this row, plus
+                //   the prior match/first-window witnesses. Charge both old and conservative new graphs before calling
+                //   it.
                 long next = SealPlus(2048, SealPlus(old, SealPlus(row.RetainedBytes, row.RetainedBytes)));
                 if (!Fits(next, other, limit)) return false;
                 InventoryUseCensus facts = InventoryUseCensusRules.Observe(group.Facts, group.Target, row, requested);

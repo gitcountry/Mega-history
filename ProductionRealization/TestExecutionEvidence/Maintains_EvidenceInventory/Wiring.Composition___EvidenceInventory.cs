@@ -1,6 +1,6 @@
-// ◆ Box Maintains_EvidenceInventory. Owns the execution's evidence inventory: producers, accepted items and payloads,
-//   gaps, samples, jobs, retention, handoff and seal. Hides inventory layout and commit and the intake, job, retention
-//   and completeness rules. Changes for each separately.
+// ◆ The execution's evidence inventory. Owns: producers, accepted items and payloads, gaps, samples, jobs, retention,
+//   handoff and seal. Hides inventory layout and commit and the intake, job, retention and completeness rules.
+//   Changes for each separately.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;

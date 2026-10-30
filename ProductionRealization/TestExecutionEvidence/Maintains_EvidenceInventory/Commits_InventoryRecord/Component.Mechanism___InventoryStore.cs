@@ -83,8 +83,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             { return AfterRegion(cut, cancellation, new InventoryRegion(InventoryRegionStatus.Unavailable, null, fromOffset)); }
         }
 
-        // A scanner may reuse this acting handle only within one Advance. The same bounds, preallocation and
-        // original cut checks apply to every scalar/block read; no file handle survives the owning call.
+        // [Constraint] a scanner may reuse this acting handle only within one Advance. The same bounds, preallocation
+        //   and original cut checks apply to every scalar/block read; no file handle survives the owning call.
         private InventoryRegion ReadBytesCore(FileStream log, InventoryHead head, long fromOffset, int maxBytes,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -138,9 +138,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     while (offset < head.EndOffset)
                     {
                         if (End(cut, cancellation) != CutEnd.None) return LateRegion(cut, cancellation, fromOffset);
-                        // Every supported whole frame has at least 88 bytes. One fixed 60-byte prefix preserves
-                        // this call's original native-read/cut boundaries. Version is selected before length;
-                        // a legacy prefix also contains four original body/trailer bytes, copied without rereading.
+                        // [Constraint] every supported whole frame has at least 88 bytes. One fixed 60-byte prefix
+                        //   preserves this call's original native-read/cut boundaries. Version is selected before
+                        //   length; a legacy prefix also contains four original body/trailer bytes, copied without
+                        //   rereading.
                         if (head.EndOffset - offset < InventoryFormat.MaximumFrameHeaderLength) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);
                         byte[] header = new byte[InventoryFormat.MaximumFrameHeaderLength];
                         if (!Fill(log, header, 0, header.Length)) return new InventoryRegion(InventoryRegionStatus.Corrupt, null, fromOffset);

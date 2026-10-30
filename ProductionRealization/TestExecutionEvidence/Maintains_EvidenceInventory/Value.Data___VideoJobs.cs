@@ -66,8 +66,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public TriggerClass TriggerClass { get; }
         // [Constraint] distinct decided windows closed by this job's TriggerId's boundary: a command closes its own
         //   protection; a terminal basis closes the remaining protections held together at its latch. That capture
-        //   budget gives
-        //   1 <= Windows.Length <= Capture.MaxWindows; windows may overlap and share accepted frames.
+        //   budget gives 1 <= Windows.Length <= Capture.MaxWindows; windows may overlap and share accepted frames.
         public ImmutableArray<JobWindow> Windows { get; }
         public VideoSpecification Specification { get; }
         public MonotonicCut Cut { get; }
