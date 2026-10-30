@@ -3,11 +3,11 @@ using System;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    //◆ produced by master be15861 (format Version 1) with InventoryFormat.EncodeFrame: binding
-    //◆  (D:\owned-root, exec-1, act-1), revision 1 chained to the genesis digest, a delta with SealSpecimen.Handoff()
-    //◆  and InventoryFormat.Finalized(SealSpecimen.Manifest(digest: null, inventoryRevision: 0), 1) as that writer
-    //◆  defined it (SealSpecimen.PreVersion3Manifest now). Never re-made by a newer writer: it is the old bytes a newer
-    //◆  reader must keep reading.
+    //◇ produced by master be15861 (format Version 1) with InventoryFormat.EncodeFrame: binding
+    //◇  (D:\owned-root, exec-1, act-1), revision 1 chained to the genesis digest, a delta with SealSpecimen.Handoff()
+    //◇  and InventoryFormat.Finalized(SealSpecimen.Manifest(digest: null, inventoryRevision: 0), 1) as that writer
+    //◇  defined it (SealSpecimen.PreVersion3Manifest now). Never re-made by a newer writer: it is the old bytes a newer
+    //◇  reader must keep reading.
     internal static class OldSealFrame
     {
         internal const int Length = 4550;

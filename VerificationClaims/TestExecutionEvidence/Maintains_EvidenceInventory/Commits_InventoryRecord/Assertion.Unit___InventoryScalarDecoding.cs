@@ -167,7 +167,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 Flag(w, true); Text(w, "Exec-1"); Text(w, "job-1"); Text(w, "trigger-1"); w.Write(9L);
                 Producer(w, "producer"); w.Write((int)TriggerClass.BlockingFailure);
                 w.Write((int)JobDisposition.Pending); w.Write((int)PendingReason.Paused);
-                //◆ an absent verified output and failure, then present empty windows.
+                //◇ an absent verified output and failure, then present empty windows.
                 Flag(w, false); Flag(w, false);
                 Flag(w, true); w.Write(0);
                 Flag(w, true); w.Write(640); w.Write(480); w.Write(30); w.Write(700000);
@@ -229,8 +229,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryScalarStatus.Corrupt, shape.Status);
         }
 
-        //◆ field placements follow this unit's original private row grammar. Expected DTO fields above
-        //◆  are independent inputs, not decoded values fed back into an oracle or a replacement subject.
+        //◇ field placements follow this unit's original private row grammar. Expected DTO fields above
+        //◇  are independent inputs, not decoded values fed back into an oracle or a replacement subject.
         private static byte[] Bytes(Action<BinaryWriter> write)
         {
             using (var stream = new MemoryStream())

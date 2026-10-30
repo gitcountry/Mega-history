@@ -15,7 +15,7 @@ using Mega.Tests.TestFacilities.Controls_TestTime;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◆ controlled box evidence, not the M2 join: the real units and store, with scripted stand-ins for
+    //◆ controlled box evidence, not a Pair: the real units and store, with scripted stand-ins for
     //◆  Enforces_SingleExecutionWriter, Maintains_ExecutionRecord and Qualifies_EvidenceBytes. Compose may be called
     //◆  again for a fresh box instance over the same root (reconstruction). It names only the box's on-disk file names
     //◆  (inventory\log, inventory\head, inventory\payloads\<generation>), never their layout.
@@ -42,7 +42,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal ScriptedWriteTail Tail { get; } = new ScriptedWriteTail();
         internal ScriptedExecutionRead History { get; }
         internal ScriptedQualification Qualification { get; } = new ScriptedQualification();
-        //◆ Finite experimental fixture admission, shared by every reconstruction; not a shipping profile.
+        //◇ Finite experimental fixture admission, shared by every reconstruction; not a shipping profile.
         internal SourceReadAdmissionLimits ReadLimits { get; } = new SourceReadAdmissionLimits(4,
             8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
 

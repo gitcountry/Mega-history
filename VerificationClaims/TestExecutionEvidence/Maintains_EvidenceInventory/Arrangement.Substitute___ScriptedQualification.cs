@@ -6,8 +6,9 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◆ not Qualifies_EvidenceBytes: it decodes nothing and cannot prove the real qualifier (the M2 Pair
-    //◆  does). Echo answers Qualified with the request's kind, binding and RuleId; Answer and Refusal override it;
+    //◆ not Qualifies_EvidenceBytes: it decodes nothing and cannot prove the real qualifier
+    //◆  (Assertion.Pair___Qualifies_EvidenceBytes does). Echo answers Qualified with the request's kind, binding and
+    //◆  RuleId; Answer and Refusal override it;
     //◆  RuleIdOverride and LengthDelta forge a qualified answer that disagrees with the request.
     internal sealed class ScriptedQualification : IRepresentationQualification
     {

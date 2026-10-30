@@ -36,7 +36,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             _time = time;
             _lifetime = limits == null ? TimeSpan.Zero : limits.Lifetime;
             //◆ reserve the bounded dictionary/borrow carriers as well as each complete policy graph.
-            //◆  These local-profile charges require the selected-runtime measurement before body acceptance.
+            //◆ Owed: the selected-runtime measurement of these local-profile charges, before body acceptance.
             _infrastructure = 256 + 512L * (_maxReads > 0 ? _maxReads : 0);
             if (limits == null || _maxReads < 1 || _perRead < 1 || _decoded < 1 ||
                 _lifetime <= TimeSpan.Zero || _capacity < _infrastructure ||

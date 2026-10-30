@@ -16,11 +16,11 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◆ Expectations come from the RecordSamples and ReadSeries Constraints, the committer's RecordSamples
-    //◆  and ReadSeries protocol Constraints and IObligationRules.SealReadiness. The series file name and its record
-    //◆  header (magic, body length at 72, 76 header and 32 digest bytes) are the store's private layout, named here
-    //◆  only to place damage and unpublished bytes and to see what replaced them. BatchSequence values are assigned
-    //◆  here as the capture submission owner would: once per pending batch, reused on its retries.
+    //◇ the series file name and its record header (magic, body length at 72, 76 header and 32 digest bytes) are the
+    //◇  store's private layout, named here only to place damage and unpublished bytes and to see what replaced them.
+    //◇  BatchSequence values are assigned here as the capture submission owner would: once per pending batch, reused
+    //◇  on its retries.
+    //◇ the seal's series oracle is IObligationRules.SealReadiness.
     public sealed class ResourceSeriesBoxTest : IDisposable
     {
         private const string Terminal = "terminal-1";
@@ -348,9 +348,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_box.Root, clock, _box.ReadLimits), _box.History, _box.Tail, _box.Qualification);
         }
 
-        //◆ reading counts follow the committer's elapsed checks on a fresh composition's exact retry: the
-        //◆  gate, the head read, the index's series read and its rebuild decision, then the answer's own check. A check
-        //◆  added, removed or moved changes these counts, and the Fact then fails.
+        //◇ reading counts follow the committer's elapsed checks on a fresh composition's exact retry: the
+        //◇  gate, the head read, the index's series read and its rebuild decision, then the answer's own check. A check
+        //◇  added, removed or moved changes these counts, and the Fact then fails.
         [Fact]
         public void AnExactRetry_FromAFreshComposition_IsExpiredForALapseAtEachCheck_IncludingTheIndexAndTheAnswer()
         {

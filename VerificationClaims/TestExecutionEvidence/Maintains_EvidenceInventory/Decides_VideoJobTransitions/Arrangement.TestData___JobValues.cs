@@ -43,8 +43,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             return new VideoSpecification(width, 600, 4, 700000, 100663296, 60, 11796480, maxVideoJobs);
         }
 
-        //◆ BlockingFailure footage Required, ContinuedFailure footage Optional, a per-run Required still
-        //◆  and no footage obligation for ExecutionTimeout.
+        //◇ BlockingFailure footage Required, ContinuedFailure footage Optional, a per-run Required still
+        //◇  and no footage obligation for ExecutionTimeout.
         internal static PolicyTerms Terms(int maxWindows = 8, int maxFramesPerWindow = 404, int maxVideoJobs = 16)
         {
             ImmutableArray<EvidenceObligation> obligations = ImmutableArray.Create(

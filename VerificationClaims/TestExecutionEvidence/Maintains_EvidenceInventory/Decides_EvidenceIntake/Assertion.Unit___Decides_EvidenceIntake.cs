@@ -10,9 +10,6 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake
 {
-    //◆ Expectations come from the IIntakeRules Constraints (identity by occurrence, owner-frozen
-    //◆  requirement, fence by retirement, the admitted JPEG uses and bounds, REQ-045 reserve priority) and the box
-    //◆  Constraints. No store, gate, clock or ambient service.
     public sealed class Decides_EvidenceIntakeUnitTest
     {
         private readonly IntakeCalls rules = new IntakeCalls();

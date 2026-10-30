@@ -11,8 +11,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJobTransitions
 {
-    //◆ Expectations come from the IJobRules Constraints, JobWindow.Missing, AttemptOpening,
-    //◆  ProgressRequest.ScratchLocator and the JobRules identity Constraint. No store, gate, clock or ambient service.
+    //◇ oracles also come from JobWindow.Missing, AttemptOpening, ProgressRequest.ScratchLocator and the JobRules
+    //◇  identity rule.
     public sealed class Decides_VideoJobTransitionsUnitTest
     {
         private readonly JobCalls rules = new JobCalls();
@@ -525,7 +525,6 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             Assert.Equal(AttemptState.Completed, completed.Proposal.Job.Attempts.Latest.State);
         }
 
-        //◆ JobRules.Completion: only an Open latest attempt completes; a Deferred one needs a new opening.
         [Fact]
         public void Progress_Completed_IsRefused_WhenTheLatestAttemptWasDeferred_AndAcceptedOnceANewAttemptOpened()
         {

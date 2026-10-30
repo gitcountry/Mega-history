@@ -72,8 +72,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal string BodyDigest { get; }
     }
 
-    //◆ the published end of the log: the last committed revision, the committed region's length and the
-    //◆  digest of its last frame. Revision 0 is the empty genesis head (EndOffset 0, the genesis digest).
+    //◆ the published end of the log; TailDigest is the digest of the committed region's last frame. Revision 0 is
+    //◆  the empty genesis head (EndOffset 0, the genesis digest).
     internal sealed class InventoryHead
     {
         internal InventoryHead(long revision, long endOffset, string tailDigest) { Revision = revision; EndOffset = endOffset; TailDigest = tailDigest; }

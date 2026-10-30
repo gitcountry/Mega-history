@@ -3,11 +3,11 @@ using System;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    //◆ produced by base 02b83b2 (format Version 2) with InventoryFormat.EncodeFrame: binding
-    //◆  (D:\owned-root, exec-1, act-1), revision 1 chained to the genesis digest, a delta with SealSpecimen.Handoff()
-    //◆  and InventoryFormat.Finalized(SealSpecimen.Manifest(digest: null, inventoryRevision: 0, session: session-9
-    //◆  occurrence 4), 1) as that base defined them (no fact Observations; SealSpecimen.PreVersion3Manifest now). Never
-    //◆  re-made by a newer writer: it is the old bytes a newer reader must keep reading.
+    //◇ produced by base 02b83b2 (format Version 2) with InventoryFormat.EncodeFrame: binding
+    //◇  (D:\owned-root, exec-1, act-1), revision 1 chained to the genesis digest, a delta with SealSpecimen.Handoff()
+    //◇  and InventoryFormat.Finalized(SealSpecimen.Manifest(digest: null, inventoryRevision: 0, session: session-9
+    //◇  occurrence 4), 1) as that base defined them (no fact Observations; SealSpecimen.PreVersion3Manifest now). Never
+    //◇  re-made by a newer writer: it is the old bytes a newer reader must keep reading.
     internal static class Version2SealFrame
     {
         internal const int Length = 4579;

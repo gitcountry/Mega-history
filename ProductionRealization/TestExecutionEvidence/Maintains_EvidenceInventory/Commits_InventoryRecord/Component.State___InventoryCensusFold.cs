@@ -80,9 +80,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     row.ParentPrefix == null ? null : row.ParentPrefix.Item :
                     row.Kind == InventoryLogRowKind.Item ? row.Item == null ? null : row.Item.Item :
                     row.Kind == InventoryLogRowKind.ItemUse ? row.Parent : null;
-                //◆ keyless item semantics stay with the original rescan, which intentionally cannot
-                //◆  establish all replacement identities. A bounded fast route is optional, never a new admissible-data
-                //◆  rule.
+                //◆ keyless item semantics stay with the original rescan; a bounded fast route is optional, never a new
+                //◆  admissible-data rule.
+                //◇ the original rescan intentionally cannot establish all replacement identities.
                 if (parent != null && string.IsNullOrEmpty(parent.ItemId)) return false;
                 if (parent != null)
                 {
@@ -111,7 +111,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (found != null)
                 {
                     if (InventoryCensusRules.IsAppendIdentity(row)) { Bad = true; return true; }
-                    //◆ the old latest row and the newly decoded row overlap until this assignment.
+                    //◇ the old latest row and the newly decoded row overlap until this assignment.
                     if (!Fits(row.RetainedBytes, other, limit)) return false;
                     Bytes = Bytes - found.Row.RetainedBytes + row.RetainedBytes; found.Row = row;
                     return true;
@@ -120,9 +120,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     SealPlus(InventoryLogRow.EnvelopeBytes, InventoryReadMemoryCharge.Item(row.Parent)) : row.RetainedBytes;
                 long cell = SealPlus(256, rowBytes);
                 if (!Fits(cell, other, limit)) return false;
-                //◆ child values are reduced to the existing bounded facts above. Only the immutable append
-                //◆  identity is needed to detect a repeated old ordinal after a legacy replacement reset; no Uses list
-                //◆  is kept.
+                //◇ child values are reduced to the existing bounded facts above. Only the immutable append
+                //◇  identity is needed to detect a repeated old ordinal after a legacy replacement reset; no Uses list
+                //◇  is kept.
                 if (row.Kind == InventoryLogRowKind.ItemUse)
                     row = new InventoryLogRow(false, row.Revision, row.ParentIndex, row.Index, row.Parent, null,
                         rowBytes, false);

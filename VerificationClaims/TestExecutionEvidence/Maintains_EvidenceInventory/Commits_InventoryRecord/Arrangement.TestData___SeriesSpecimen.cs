@@ -12,9 +12,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    //◆ samples exercise the lossless promises: a NaN with a payload and a negative zero, every
-    //◆  Disposition, a null and a default Own, a null own entry, a null process and scope, a null Observed and an
-    //◆  unpaired surrogate in a scope id.
+    //◇ samples exercise the lossless promises: a NaN with a payload and a negative zero, every
+    //◇  Disposition, a null and a default Own, a null own entry, a null process and scope, a null Observed and an
+    //◇  unpaired surrogate in a scope id.
     internal static class SeriesSpecimen
     {
         internal static ProducerRef Producer(long generation = 1, string execution = "exec-1") { return new ProducerRef(execution, "sampler", EvidenceSourceKind.ResourceSeries, generation); }

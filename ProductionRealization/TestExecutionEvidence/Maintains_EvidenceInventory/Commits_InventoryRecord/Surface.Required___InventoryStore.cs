@@ -11,9 +11,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     //◆ every call returns only after its native work has returned; the store never abandons a native call
     //◆  when the cut lapses (A32: a stalled call returns late, it is not overtaken), checks elapsed time and withdrawal
     //◆  against the original cut before each native submission, and classifies its answer elapsed-first at its actual
-    //◆  end. InventoryCommitter holds its gate across each call, so a later gated operation, such as RetireProducer,
-    //◆  cannot start while an admitted store operation still acts. EndedUnestablished means the native work returned
-    //◆  without an established outcome; the owner settles it by reading the head again.
+    //◆  end. EndedUnestablished means the native work returned without an established outcome; the owner settles it
+    //◆  by reading the head again.
     //◆ each mutation is admitted through the grant's write tail, which is held until every native call of
     //◆  the operation, its owned cleanup included, has returned. Reads need no grant and may run after release; a read
     //◆  is never a permission.

@@ -10,8 +10,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    //◆ values exercise the lossless promises: null and empty text, an unpaired surrogate, a default and an
-    //◆  empty array, the last member of every enum, a non-zero UTC offset, and present and absent optional values.
+    //◇ values exercise the lossless promises: null and empty text, an unpaired surrogate, a default and an
+    //◇  empty array, the last member of every enum, a non-zero UTC offset, and present and absent optional values.
     internal static class InventorySpecimen
     {
         internal static ExecutionBinding Binding(string root, string id = "exec-1", string activation = "act-1")
@@ -81,7 +81,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return new InventoryDelta(Or(producers), Or(items), Or(qualifications), Or(gaps), samples, ImmutableArray<JobSummary>.Empty, null, null, Or(cleanup), series);
         }
 
-        //◆ a series step ending at `end`, with a digest made of that end (a fold checks only its form).
+        //◇ a series step ending at `end`, with a digest made of that end (a fold checks only its form).
         internal static SeriesStep Step(long end) { return new SeriesStep(end, end.ToString("x", System.Globalization.CultureInfo.InvariantCulture).PadLeft(64, '0')); }
 
         private static ImmutableArray<T> Or<T>(ImmutableArray<T> values) { return values.IsDefault ? ImmutableArray<T>.Empty : values; }

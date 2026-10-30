@@ -6,9 +6,10 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◆ not the real authority (that join is the M2 Pair): a grant equal to Current in every field is
-    //◆  admitted, anything else is Stale, and Closed is answered while Closed is set. Giving back a tail happens after
-    //◆  the store operation's native work returned, so AfterGiveBack moves logical time exactly after that step.
+    //◆ not the real authority (that join is Assertion.Pair___Qualifies_EvidenceBytes): a grant equal to Current in
+    //◆  every field is admitted, anything else is Stale, and Closed is answered while Closed is set. Giving back a
+    //◆  tail happens after the store operation's native work returned, so AfterGiveBack moves logical time exactly
+    //◆  after that step.
     internal sealed class ScriptedWriteTail : IExecutionWriteTail
     {
         private int _begun;

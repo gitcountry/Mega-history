@@ -10,9 +10,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◆ names the Version 1 layout, as the codec's own cases do: a frame is a 56-byte header whose last four
-    //◆  bytes are the body length, the body, then the SHA-256 of all preceding frame bytes; the head ends with the tail
-    //◆  digest then its own digest over everything before it. It changes with that layout.
+    //◇ names the Version 1 layout, as the codec's own cases do: a frame is a 56-byte header whose last four
+    //◇  bytes are the body length, the body, then the SHA-256 of all preceding frame bytes; the head ends with the tail
+    //◇  digest then its own digest over everything before it. It changes with that layout.
     internal static class RecordPatch
     {
         //◆ the RuleId with its last character changed: a same-length identity that is not JPEG v1.

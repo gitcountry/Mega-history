@@ -1,5 +1,5 @@
-//◆ M2 Pair: the inventory's use of the qualification it receives, with the actual Qualifies_EvidenceBytes box, the
-//◆  actual SingleExecutionWriter authority and the actual inventory store on one owned root, over real JPEG bytes.
+//◆ The inventory's use of the qualification it receives, with the actual Qualifies_EvidenceBytes box, the actual
+//◆  SingleExecutionWriter authority and the actual inventory store on one owned root, over real JPEG bytes.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -22,9 +22,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
     //◆ REQ-011/029/034: a real JPEG produced by the platform encoder is qualified by the real qualifier and
     //◆  committed under a real grant; refusals come from the real qualifier's reading of real bytes; settlement and
     //◆  staleness come from the real authority. No stand-in answers on this edge; the execution read that supplies the
-    //◆  frozen terms is the one disclosed neighbour stand-in, so the real execution-record join for the terms stays
-    //◆  owed. The zero-video handoff and seal are bound and sealed through the real authority here (the stand-in
-    //◆  supplies the terminal and closure); full M2 still needs that real join, the resource series and real kills.
+    //◆  frozen terms is the one disclosed neighbour stand-in. The zero-video handoff and seal are bound and sealed
+    //◆  through the real authority here (the stand-in supplies the terminal and closure).
+    //◆ Owed: the real execution-record join for the terms, the resource series and real kills.
     public sealed class Qualifies_EvidenceBytesPairTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -57,9 +57,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         private ImmutableArray<ItemSummary> Items(EvidenceInventoryOffer inventory, ExecutionBinding binding)
         { return EvidenceSelections.Items(inventory.Read, binding, _setup.Cut()); }
 
-        //◆ the inventory persists the qualification's RuleId in its committed log as a framed text: a
-        //◆  presence byte, the UTF-16 length as a little-endian int32 and the code units. The framed match holds only
-        //◆  for that exact text, so a longer or prefixed text does not pass.
+        //◇ the inventory persists the qualification's RuleId in its committed log as a framed text: a
+        //◇  presence byte, the UTF-16 length as a little-endian int32 and the code units. The framed match holds only
+        //◇  for that exact text, so a longer or prefixed text does not pass.
         private bool LogHoldsExactly(ExecutionBinding binding, string text)
         {
             byte[] log = File.ReadAllBytes(Path.Combine(_setup.Folder(binding), "log"));

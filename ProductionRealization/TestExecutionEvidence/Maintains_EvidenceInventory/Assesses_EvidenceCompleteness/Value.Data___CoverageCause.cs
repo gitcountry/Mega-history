@@ -7,9 +7,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
     //◆  recorded missing extent.
     internal enum CoverageState { Unestablished, ReportedLoss, RecordedMissing }
 
-    //◆ its state, the job and window it belongs to (WindowId null when the job has no usable window), a
-    //◆  stable cause identity (a gap's GapId, or a fixed token for a producer, window or Missing that is not
-    //◆  established) and the bounds that label it (null when none is established).
+    //◆ WindowId is null when the job has no usable window. CauseId is stable: a gap's GapId, or a fixed token for a
+    //◆  producer, window or Missing that is not established. From/To are null when no bound is established.
     internal sealed class CoverageCause
     {
         internal CoverageCause(CoverageState state, string jobId, string windowId, string causeId, ObservationTime from, ObservationTime to)

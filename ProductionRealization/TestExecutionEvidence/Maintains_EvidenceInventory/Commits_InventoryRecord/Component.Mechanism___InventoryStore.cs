@@ -1,5 +1,4 @@
-//◆ The inventory log, its published head and the payload files of one storage root; each mutation is held under an
-//◆  Enforces_SingleExecutionWriter write tail that is given back only after its native work joined.
+//◆ The inventory log, its published head and the payload files of one storage root.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -280,9 +279,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        //◆ the same admitted removal as DeletePayload (DeleteUnderTail): Committed only after the delete
-        //◆  returned and a re-read found no name, AlreadyAbsent when none was found first. The store cannot see the
-        //◆  record, so the caller's precondition (no committed item names `generation`) is what makes it safe.
+        //◆ the same admitted removal, with the same outcomes, as DeletePayload (DeleteUnderTail).
+        //◇ the store cannot see the record, so the caller's precondition (no committed item names `generation`) is
+        //◇  what makes it safe.
         public StoreOutcome RemoveUnreferenced(WriterGrant grant, ExecutionBinding binding, string generation, MonotonicCut cut, CancellationToken cancellation)
         {
             if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
@@ -541,9 +540,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //◆  rename is decided by re-reading the head while the cut permits it (the proposed head: Committed; the prior
         //◆  head, or still no head when `prior` is null: NotPublished; anything else, or a failed re-read:
         //◆  EndedUnestablished); after the cut no further native read is started and the outcome stays
-        //◆  EndedUnestablished. Seeing the proposed head, or neither head, after a failed rename needs a concurrent
-        //◆  opener of this store's files or a rename reported failed after it applied; those two branches are decided
-        //◆  here as written and have no test-only seam.
+        //◆  EndedUnestablished.
+        //◇ seeing the proposed head, or neither head, after a failed rename needs a concurrent opener of this store's
+        //◇  files or a rename reported failed after it applied; those two branches are decided here as written and
+        //◇  have no test-only seam.
         private InventoryCommitStatus Publish(Paths paths, ExecutionBinding binding, InventoryHead proposed, InventoryHead prior, MonotonicCut cut, CancellationToken cancellation)
         {
             byte[] head = InventoryFormat.EncodeHead(binding, proposed);
@@ -574,8 +574,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             string target = Path.Combine(paths.Payloads, generation);
             string temporary = target + ".tmp";
             if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
-            //◆ the store never creates its root: a root that is not an existing directory may be
-            //◆  unmounted or removed, and recreating it would hide lost history behind a successful write.
+            //◇ the store never creates its root: a root that is not an existing directory may be
+            //◇  unmounted or removed, and recreating it would hide lost history behind a successful write.
             if (!RootIsDirectory(paths.Root)) return Outcome(StoreOutcomeStatus.Unavailable, generation, false);
             if (End(cut, cancellation) != CutEnd.None) return Outcome(StoreOutcomeStatus.NotPublished, generation, false);
             try { Directory.CreateDirectory(paths.Payloads); }
@@ -609,12 +609,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary));
         }
 
-        //◆ the producer's scratch is opened for reading with writers excluded and copied to an owned
-        //◆  temporary, which is flushed and then read back whole and hashed: Committed only when that copy has exactly
-        //◆  `expected`'s length and SHA-256 and the rename published it (or, after a failed rename, a re-read found the
-        //◆  name holding exactly that content). A source or copy of another length or digest is BindingMismatch; a
-        //◆  missing, held or unreadable source, or a fault, Unavailable; a lapse NotPublished. The temporary is removed
-        //◆  on every unpublished path or reported CleanupOwed; the scratch file itself is never changed.
+        //◆ IInventoryStore.AdoptScratch: the scratch is read with writers excluded into an owned temporary that is
+        //◆  flushed, then read back whole and hashed before the rename; after a failed rename, a re-read finding the
+        //◆  name holding exactly `expected` is Committed. A missing, held or unreadable source, or a fault, is
+        //◆  Unavailable; a lapse NotPublished. The temporary is removed on every unpublished path or reported
+        //◆  CleanupOwed.
         private StoreOutcome AdoptUnderTail(Paths paths, string generation, string scratchLocator, ContentBinding expected, MonotonicCut cut, CancellationToken cancellation)
         {
             string target = Path.Combine(paths.Payloads, generation);
@@ -671,11 +670,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Outcome(StoreOutcomeStatus.Unavailable, generation, !RemoveTemporary(temporary));
         }
 
-        //◆ Committed only when the payload file was deleted and a re-read beneath the existing root then
-        //◆  found no such name; AlreadyAbsent when the first observation found none. A root that is not an existing
-        //◆  directory, or a first observation that fails, is Unavailable before any delete; a lapse before the delete
-        //◆  NotPublished. A failed delete, a name still found (a delete pending behind an open reader included), a
-        //◆  failed re-read or a lapse after the delete is EndedUnestablished: bytes stay charged, the deletion owed.
+        //◆ IInventoryStore.DeletePayload's outcomes; in addition a lapse before the delete is NotPublished, and a name
+        //◆  still found (a delete pending behind an open reader included) or a lapse after the delete is
+        //◆  EndedUnestablished: bytes stay charged, the deletion owed.
         private StoreOutcome DeleteUnderTail(Paths paths, string generation, MonotonicCut cut, CancellationToken cancellation)
         {
             string target = Path.Combine(paths.Payloads, generation);

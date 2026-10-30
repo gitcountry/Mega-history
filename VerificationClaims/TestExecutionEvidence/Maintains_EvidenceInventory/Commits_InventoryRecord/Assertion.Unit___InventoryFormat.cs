@@ -264,8 +264,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         [Fact]
         public void Fold_RefusesCorruptNotIncompatible_WhenTheVersionBytesAreDamagedUnderTheOldDigest()
         {
-            //◆ supported layouts preserve checksum precedence; unsupported raw layout has its separate
-            //◆  control.
+            //◇ supported layouts preserve checksum precedence; unsupported raw layout has its separate
+            //◇  control.
             using (var p = new InventoryCodecProbe())
             {
                 byte[] f = Relocate(Version2SealFrame.Bytes(), p.Binding); p.Publish(new[] { f }); Assert.Equal(InventoryRowScanStatus.Complete, p.ScanComplete());

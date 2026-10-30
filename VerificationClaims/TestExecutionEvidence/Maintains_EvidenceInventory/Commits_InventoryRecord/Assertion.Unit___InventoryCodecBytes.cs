@@ -21,7 +21,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private static byte[] Int64Bytes(long value) { return BitConverter.GetBytes(value); }
         private static void PutInt32(byte[] bytes, int at, int value) { Array.Copy(Int32Bytes(value), 0, bytes, at, 4); }
         private static void PutInt64(byte[] bytes, int at, long value) { Array.Copy(Int64Bytes(value), 0, bytes, at, 8); }
-        //◆ explicit raw UTF16 units; framework replacement fallback cannot respell a surrogate.
+        //◇ explicit raw UTF16 units; framework replacement fallback cannot respell a surrogate.
         private static byte[] Text(string value)
         {
             if (value == null) return Flag(false);
@@ -48,9 +48,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private static int BindingLength(ExecutionBinding b)
         { return 2 + Text(b.Root.Identity).Length + Text(b.ExecutionId).Length + Text(b.ActivationId).Length; }
 
-        //◆ the immutable D: fixture is never changed. Its native twin replaces the FULL binding bytes,
-        //◆  body length and OUTER frame checksum. The canonical source bytes/digest are left byte-identical. This is
-        //◆  an explicit self-consistent owned-temp fixture, not a claim that moving just a file authenticates a root.
+        //◇ the immutable D: fixture is never changed. Its native twin replaces the FULL binding bytes,
+        //◇  body length and OUTER frame checksum. The canonical source bytes/digest are left byte-identical. This is
+        //◇  an explicit self-consistent owned-temp fixture, not a claim that moving just a file authenticates a root.
         private static byte[] Relocate(byte[] original, ExecutionBinding binding)
         {
             int version = BitConverter.ToInt32(original, 8), header = version == 8 ? 60 : 56;
@@ -89,8 +89,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryScalarStatus.Valid, d.Shape.Status); Assert.Equal(bytes.Length, d.Shape.EncodedBytes); return d.Lifecycle;
         }
 
-        //◆ derive ONLY the documented command changes from the literal v2 row: its Stage, result/
-        //◆  observations placement and Elapsed presence. No inventory/source serializer or business model is copied.
+        //◇ derive ONLY the documented command changes from the literal v2 row: its Stage, result/
+        //◇  observations placement and Elapsed presence. No inventory/source serializer or business model is copied.
         private static byte[] CommandBytes(int frameVersion = 3, CommandStage stage = CommandStage.Completed,
             bool elapsed = true, bool observations = false, byte[] selection = null, byte[] resultOverride = null)
         {
@@ -115,7 +115,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private static byte[] CanonicalLegacy(byte[] frame, string digest)
         {
             int at = OnlyIndex(frame, Text(digest)) + Text(digest).Length;
-            //◆ the source ends before this literal delta's present empty cleanup array (01,00000000).
+            //◇ the source ends before this literal delta's present empty cleanup array (01,00000000).
             Assert.Equal(Concat(Flag(true), Int32Bytes(0)), Slice(frame, frame.Length - 37, frame.Length - 32));
             return Concat(Int32Bytes(InventoryFormat.ManifestEncodingOf(BitConverter.ToInt32(frame, 8))), Text("exec-1"), Slice(frame, at, frame.Length - 37));
         }
@@ -137,9 +137,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         { return Concat(Flag(true), Flag(false), Int32Bytes((int)CommandStage.Admitted), Flag(false), Flag(false), Int32Bytes(0), Flag(false), Int32Bytes(0), Int32Bytes(0), Int64Bytes(0)); }
         private static byte[] SecondCommandBytes()
         {
-            //◆ exactly the original finite authored-2 specimen, with missing Diagnostics/Elapsed but
-            //◆  present-empty Details and a null poll, contrasting the literal first command. This is a declared byte
-            //◆  oracle.
+            //◇ exactly the original finite authored-2 specimen, with missing Diagnostics/Elapsed but
+            //◇  present-empty Details and a null poll, contrasting the literal first command. This is a declared byte
+            //◇  oracle.
             return Concat(Flag(true), Flag(true), Flag(true), Text("exec-1"), Text("adm-2"), Int64Bytes(8), Flag(true),
                 Text("authored-2"), Int32Bytes(15), Int32Bytes((int)CommandIntent.EnterText), Text("type"), Text("#field"), Text("group-2"), Text("session-2"), Text("input-digest-2"),
                 Int32Bytes((int)WaitIntent.NotAWait), Flag(false), Flag(false), Flag(false), Int64Bytes(TimeSpan.FromSeconds(31).Ticks), Text(""),

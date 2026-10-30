@@ -1,5 +1,5 @@
-//◆ Native streamed manifest7 codec/publication controls. History facts are declared wire fixtures; the real ER/pure
-//◆  join belongs to the existing Box test, and is not established by constructing an inert pin here.
+//◆ Arrangement for the native streamed manifest7 seal cases: declared wire fixtures and source pieces, the bound
+//◆  handoff, and emitting and opening the seal. It establishes no real ER/pure join (the Box test owns that).
 using System;
 using System.Collections.Immutable;
 using System.IO;

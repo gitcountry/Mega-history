@@ -11,9 +11,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◆ Expectations come from the IEvidenceRead Constraints and the read meanings on EvidenceReadStatus,
-    //◆  PayloadStatus and RetainedDataUnavailableReason (O88: absence is never proof of nonacceptance). Damage is
-    //◆  placed by the setup's file names only.
+    //◇ damage is placed by the setup's file names only. Read-meaning oracles: EvidenceReadStatus, PayloadStatus and
+    //◇  RetainedDataUnavailableReason.
     public sealed class EvidenceReadBoxTest : IDisposable
     {
         private static readonly byte[] Frame = { 0xFF, 0xD8, 10, 20, 30, 40, 50, 60, 0xFF, 0xD9 };

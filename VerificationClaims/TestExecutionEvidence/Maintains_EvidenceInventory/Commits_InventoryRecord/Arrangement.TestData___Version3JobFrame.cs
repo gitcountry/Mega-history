@@ -4,10 +4,10 @@ using System;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    //◆ produced by 52d66c1 (format Version 3) with InventoryFormat.EncodeFrame: binding (D:\owned-root,
-    //◆  exec-1, act-1), revision 1 chained to the genesis digest, a delta with the one job JobSpecimen.Job(Open) and
-    //◆  every other section empty. Never re-made by a newer writer: it is the old bytes a newer reader must keep
-    //◆  reading.
+    //◇ produced by 52d66c1 (format Version 3) with InventoryFormat.EncodeFrame: binding (D:\owned-root,
+    //◇  exec-1, act-1), revision 1 chained to the genesis digest, a delta with the one job JobSpecimen.Job(Open) and
+    //◇  every other section empty. Never re-made by a newer writer: it is the old bytes a newer reader must keep
+    //◇  reading.
     internal static class Version3JobFrame
     {
         internal const int Length = 1275;

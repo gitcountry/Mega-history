@@ -280,8 +280,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
                 && job.Failure.OmittedBytes == request.Failure.OmittedBytes && SameTime(job.Failure.Observed, request.Failure.Observed);
         }
 
-        //◆ the opening facts an AttemptFact records: ProcessId, ProcessStart (ticks and offset) and Opened.
-        //◆  PredecessorAttemptId is not recorded, so it is not compared; the caller has already matched AttemptId.
+        //◆ the opening facts an AttemptFact records, as ProgressRequest.Opening names them; the caller has already
+        //◆  matched AttemptId.
         private static bool SameOpening(AttemptFact latest, AttemptOpening opening)
         {
             return latest.ProcessId == opening.ProcessId && latest.ProcessStart.UtcTicks == opening.ProcessStart.UtcTicks && latest.ProcessStart.Offset == opening.ProcessStart.Offset

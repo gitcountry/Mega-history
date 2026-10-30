@@ -15,10 +15,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◆ Expectations come from the IVideoJobs, IJobRules and IInventoryStore.AdoptScratch Constraints and
-    //◆  the committer's candidate and job protocol Constraints. The execution read, write tail and qualification are
-    //◆  scripted (controlled box evidence: the scripted qualifier decodes nothing, so MP4 layout is not proven here);
-    //◆  the store, rules and committer are real, and every adopted byte is re-read from the real store.
+    //◇ the execution read, write tail and qualification are scripted (controlled box evidence: the scripted
+    //◇  qualifier decodes nothing, so MP4 layout is not proven here); the store, rules and committer are real, and
+    //◇  every adopted byte is re-read from the real store.
+    //◇ the adoption oracle is IInventoryStore.AdoptScratch.
     public sealed class VideoJobsBoxTest : IDisposable
     {
         private static readonly byte[] FrameA = { 0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9 };

@@ -13,8 +13,7 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRetention
 {
-    //◆ Expectations come from the IRetentionRules and IVideoJobs.RetireInputs Constraints (REQ-028) and
-    //◆  ManifestEntry.ReviewCopy. No store, gate or clock.
+    //◇ oracles also come from ManifestEntry.ReviewCopy.
     public sealed class RetentionRulesUnitTest
     {
         private const string ExecutionId = "exec-1";
@@ -109,7 +108,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_I
             return rules.Decide(view, job.Job, output, ImmutableArray.Create(reference));
         }
 
-        //◆ pure boundary values: the store does not admit non-ASCII execution directory identities.
+        //◇ pure boundary values: the store does not admit non-ASCII execution directory identities.
         [Fact]
         public void Decide_DistinguishesNonAsciiParentExecutions_AndAnAsciiAliasStillRetiresTheExactInput()
         {

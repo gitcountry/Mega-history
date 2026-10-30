@@ -22,11 +22,11 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    //◆ the inventory folder's file names (log, head, head.tmp, payloads\<generation>[.tmp]) are this unit's
-    //◆  private layout, named only here to place damage, leftovers and stalls; they change with the store. The write
-    //◆  tail is scripted (the real authority join is the box Pair). Only a controlled clock moves a cut; fixture
-    //◆  watchdogs bound real waits. The lapse tables name the store's elapsed checks in their order: a check removed,
-    //◆  added or moved changes which native effect a lapse leaves, and the table then fails.
+    //◇ the inventory folder's file names (log, head, head.tmp, payloads\<generation>[.tmp]) are this unit's
+    //◇  private layout, named only here to place damage, leftovers and stalls; they change with the store. The write
+    //◇  tail is scripted (the real authority join is the box Pair). Only a controlled clock moves a cut; fixture
+    //◇  watchdogs bound real waits. The lapse tables name the store's elapsed checks in their order: a check removed,
+    //◇  added or moved changes which native effect a lapse leaves, and the table then fails.
     public sealed class InventoryStoreUnitTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -66,8 +66,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return head;
         }
 
-        //◆ physical rows remain provisional until Complete. Assertions inspect one row at a time;
-        //◆  the real read-only committer separately establishes logical replacement/census facts below.
+        //◇ rows stay provisional until Complete, so assertions inspect one row at a time; the real read-only
+        //◇  committer separately establishes logical replacement/census facts below.
         private InventoryRowScanStatus ObserveRows(InventoryStore store, ExecutionBinding binding, InventoryHead head,
             Action<InventoryLogRow> observe = null)
         {
@@ -361,9 +361,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             finally { if (cursor != null) reader.ReleaseEvidenceRead(cursor); }
         }
 
-        //◆ the original ab12 wire value above remains original. This separate native fixture has a
-        //◆  valid full item identity, so exact ItemUses pagination proves logical retained ordinals without
-        //◆  respelling it.
+        //◇ the original ab12 wire value above remains original. This separate native fixture has a
+        //◇  valid full item identity, so exact ItemUses pagination proves logical retained ordinals without
+        //◇  respelling it.
         private void ReadValidReferenceUsesInOriginalOrder()
         {
             ExecutionBinding binding = Binding("exec-uses");
@@ -710,11 +710,11 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(StoredPayloadStatus.Read, store.ReadPayload(binding, "item-1-r1", 0, 10, Cut(), CancellationToken.None).Status);
         }
 
-        //◆ the steady commit's elapsed checks in order: entry; under the tail; the head read's own check;
-        //◆  after the head read; before the log open; before truncating unpublished bytes (only when there are some);
-        //◆  before the frame write; before the flush; after the log flush; before the temporary head open; before its
-        //◆  write; before its flush; before the rename. Each table row is the lapse after k readings: the log length
-        //◆  and the temporary head length (-1: none) it leaves.
+        //◇ the steady commit's elapsed checks in order: entry; under the tail; the head read's own check;
+        //◇  after the head read; before the log open; before truncating unpublished bytes (only when there are some);
+        //◇  before the frame write; before the flush; after the log flush; before the temporary head open; before its
+        //◇  write; before its flush; before the rename. Each table row is the lapse after k readings: the log length
+        //◇  and the temporary head length (-1: none) it leaves.
         [Fact]
         public void Commit_LeavesExactlyTheNativeEffectsBeforeTheLapsedCheck_AndTheOldHeadPublished_AtEveryCheck()
         {
@@ -756,10 +756,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(EvidenceReadStatus.Ready, ReadSummary(NewStore(), binding).Status);
         }
 
-        //◆ the first commit's elapsed checks in order: entry; under the tail; the head read's own check,
-        //◆  its log probe's, its temporary probe's and its root probe's; after the head read; then head(0)'s temporary
-        //◆  open, write, flush and rename; then the log open, frame write, flush and after the flush; then the new
-        //◆  head's temporary open, write, flush and rename.
+        //◇ the first commit's elapsed checks in order: entry; under the tail; the head read's own check,
+        //◇  its log probe's, its temporary probe's and its root probe's; after the head read; then head(0)'s temporary
+        //◇  open, write, flush and rename; then the log open, frame write, flush and after the flush; then the new
+        //◇  head's temporary open, write, flush and rename.
         [Fact]
         public void TheFirstCommit_LeavesExactlyTheNativeEffectsBeforeTheLapsedCheck_AtEveryCheck()
         {
@@ -788,8 +788,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(InventoryCommitStatus.Committed, NewStore(new LapsingClock(19)).Commit(Grant(binding), binding, Genesis, frame, ZeroCut(), CancellationToken.None).Status);
         }
 
-        //◆ the payload write's elapsed checks in order: entry; before the root probe; before the payload
-        //◆  folder; before the temporary open; before its write; before its flush; before the rename.
+        //◇ the payload write's elapsed checks in order: entry; before the root probe; before the payload
+        //◇  folder; before the temporary open; before its write; before its flush; before the rename.
         [Fact]
         public void WritePayload_RemovesItsTemporaryAndPublishesNothing_WhenTheCutLapsesAtAnyCheckBeforeTheRename()
         {
@@ -1033,8 +1033,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(0, _tail.Begun);
         }
 
-        //◆ a hand-built intact current frame (header of 60 bytes, the body, the digest) whose body is
-        //◆  empty, names no binding, or claims a text far longer than its bytes.
+        //◇ each hand-built frame is intact (60-byte header, body, digest), so only its binding body is malformed
+        //◇  (empty, no binding, a text length far past its bytes).
         [Fact]
         public void Commit_SubmitsNothingWithoutThrowing_ForAFrameWhoseBindingBodyIsMalformed()
         {
@@ -1390,8 +1390,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] record = InventoryFormat.EncodeSeriesRecord(2, 0, 0, 1, InventoryFormat.SeriesGenesis(binding), body);
             File.WriteAllBytes(SeriesPath(binding), record);
             var pin = new SampleSeriesReference(1, InventoryFormat.SeriesRecordDigest(record), 2);
-            //◆ source-based bare-row accounting: sample(160) and its result/control carrier(96); decoder
-            //◆  wrappers and source/input buffers belong to the whole operation allowance, not MaxDecodedRowBytes.
+            //◇ source-based bare-row accounting: sample(160) and its result/control carrier(96); decoder
+            //◇  wrappers and source/input buffers belong to the whole operation allowance, not MaxDecodedRowBytes.
             Assert.Equal(StoredSeriesPageStatus.Capacity, NewStore().ReadSeriesPage(binding, record.Length,
                 pin, true, 0, 1, 1024 * 1024, 255, Cut(), CancellationToken.None).Status);
             StoredSeriesPage healthy = NewStore().ReadSeriesPage(binding, record.Length, pin, true, 0, 1,
@@ -1577,8 +1577,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(0, _tail.Held);
         }
 
-        //◆ the series record of batch `batch` pinned at `revision`, chained to `previous` (genesis for
-        //◆  null).
+        //◆ a null `previous` chains to the genesis digest.
         private static byte[] SeriesRecordOf(ExecutionBinding binding, long revision, long batch, long first, int count, string previous)
         {
             byte[] body = InventoryFormat.EncodeSeriesBody(SeriesSpecimen.Producer(), batch, SeriesSpecimen.Batch(first + 1, count));
@@ -1754,9 +1753,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(Video, File.ReadAllBytes(target));
         }
 
-        //◆ the adoption's elapsed checks in order: entry; before the root probe; before the payload folder;
-        //◆  before the scratch open; before the temporary open; before each slice read (two for these bytes); before
-        //◆  the flush; before each read-back slice (two); before the rename.
+        //◇ the adoption's elapsed checks in order: entry; before the root probe; before the payload folder;
+        //◇  before the scratch open; before the temporary open; before each slice read (two for these bytes); before
+        //◇  the flush; before each read-back slice (two); before the rename.
         [Fact]
         public void AdoptScratch_RemovesItsTemporaryAndPublishesNothing_WhenTheCutLapsesAtAnyCheckBeforeTheRename()
         {
@@ -1777,8 +1776,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(0, _tail.Held);
         }
 
-        //◆ a mismatch is classified at its actual end: the length mismatch after the fourth check (entry,
-        //◆  root probe, payload folder, scratch open), the digest mismatch after the tenth (the read-back's second).
+        //◇ a mismatch is classified at its actual end: the length mismatch after the fourth check (entry,
+        //◇  root probe, payload folder, scratch open), the digest mismatch after the tenth (the read-back's second).
         [Fact]
         public void AdoptScratch_AnswersAMismatchFoundAfterTheCutLapsed_NotPublished_AndBindingMismatchJustBefore()
         {
@@ -1883,8 +1882,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.False(Directory.Exists(missingRoot));
         }
 
-        //◆ the deletion's elapsed checks in order: entry; before the root probe; before the first presence
-        //◆  observation; before the delete; after the delete, before the absence re-read.
+        //◇ the deletion's elapsed checks in order: entry; before the root probe; before the first presence
+        //◇  observation; before the delete; after the delete, before the absence re-read.
         [Fact]
         public void DeletePayload_KeepsThePayloadForALapseBeforeTheDelete_AndIsUnestablishedForOneAfterIt()
         {
@@ -1948,8 +1947,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.False(Directory.Exists(missingRoot));
         }
 
-        //◆ the listing's elapsed checks in order: entry; after the root probe, before the listing; at the
-        //◆  end. A lapse at any of them is Expired with no names; a withdrawal is Unavailable.
+        //◇ the listing's elapsed checks in order: entry; after the root probe, before the listing; at the
+        //◇  end.
         [Fact]
         public void ListWrites_AnswersExpiredWithNoNames_AtEveryCheck_AndUnavailableForAWithdrawal()
         {
@@ -2030,8 +2029,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(0, _tail.Held);
         }
 
-        //◆ the removal's elapsed checks, those of DeletePayload in order: entry; before the root probe;
-        //◆  before the first presence observation; before the delete; after the delete, before the absence re-read.
+        //◇ the removal's elapsed checks, those of DeletePayload in order: entry; before the root probe;
+        //◇  before the first presence observation; before the delete; after the delete, before the absence re-read.
         [Fact]
         public void RemoveUnreferenced_KeepsThePayloadForALapseBeforeTheDelete_AndIsUnestablishedForOneAfterIt()
         {

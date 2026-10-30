@@ -13,10 +13,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    //◆ Expectations come from the IVideoJobs.RetireInputs and IRetentionRules Constraints, REQ-028, the
-    //◆  committer's RetireInputs protocol and ManifestEntry.ReviewCopy. The execution read, write tail and
-    //◆  qualification are scripted; the store, rules and committer are real, and every deletion is observed on the
-    //◆  real payload file.
+    //◇ the execution read, write tail and qualification are scripted; the store, rules and committer are real, and
+    //◇  every deletion is observed on the real payload file.
+    //◇ the sealed-copy oracle is ManifestEntry.ReviewCopy.
     public sealed class RetireInputsBoxTest : IDisposable
     {
         private static readonly byte[] FrameA = { 0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9 };
@@ -182,8 +181,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.True(File.Exists(_box.PayloadPath(a.Item.Generation)));
         }
 
-        //◆ the operation's write tails in order: the mark commit, the delete, the confirmation commit. Time
-        //◆  moved after the n-th is given back lapses the cut exactly after that step.
+        //◇ the operation's write tails in order: the mark commit, the delete, the confirmation commit. Time
+        //◇  moved after the n-th is given back lapses the cut exactly after that step.
         private RetireInputsAnswer RetireLapsingAfter(VideoWorkSetup work, JobRef job, EvidenceReference output, EvidenceReference input, int tail)
         {
             int givenBack = 0;
