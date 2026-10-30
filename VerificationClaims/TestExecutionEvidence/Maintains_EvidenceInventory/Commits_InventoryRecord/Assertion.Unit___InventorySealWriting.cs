@@ -1,5 +1,5 @@
 // ◆ Native streamed manifest7 codec/publication controls. History facts are declared wire fixtures; the real ER/pure
-// join belongs to the existing Box test, and is not established by constructing an inert pin here.
+//   join belongs to the existing Box test, and is not established by constructing an inert pin here.
 using System;
 using System.Collections.Immutable;
 using System.IO;

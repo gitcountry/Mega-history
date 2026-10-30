@@ -13,9 +13,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRetention
 {
-    // [Constraint] Expectations come from the IRetentionRules and IVideoJobs.RetireInputs Constraints (REQ-028: source
-    //   JPEGs remain until verified success permits removal; an admitted still remains) and ManifestEntry.ReviewCopy.
-    //   No store, gate or clock.
+    // [Constraint] Expectations come from the IRetentionRules and IVideoJobs.RetireInputs Constraints (REQ-028) and
+    //   ManifestEntry.ReviewCopy. No store, gate or clock.
     public sealed class RetentionRulesUnitTest
     {
         private const string ExecutionId = "exec-1";

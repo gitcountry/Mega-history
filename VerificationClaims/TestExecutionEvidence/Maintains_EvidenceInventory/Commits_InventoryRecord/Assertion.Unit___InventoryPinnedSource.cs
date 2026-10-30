@@ -17,7 +17,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
     {
         private static readonly SourceReadWorkBudget Work = new SourceReadWorkBudget(16L << 20);
         private static readonly SourceReadPageBudget Page = new SourceReadPageBudget(1, 1L << 20);
-        // Explicit experimental own-unit composition; no shipping/physical heap claim.
+        // [Constraint] explicit experimental own-unit composition; no shipping/physical heap claim.
         private static SourceReadAdmissionLimits Limits(int reads = 4, long perRead = 8L << 20, long decoded = 1L << 20)
         { return new SourceReadAdmissionLimits(reads, perRead, perRead * 8, decoded, TimeSpan.FromSeconds(30)); }
         private static ImmutableArray<CommandFact> Commands()
@@ -156,7 +156,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 SealedExecution execution = Establish(root, tail, clock, cut);
                 var history = new PinnedSourceHistory(execution.Pin, Commands());
                 InventoryCommitter narrow = Reader(root, tail, clock, history, Limits(perRead: 256L << 10, decoded: 256L << 10));
-                SourceManifest source = Open(narrow, execution.Pin.Binding, cut); // Real source/header qualification fits.
+                // [Constraint] the real source/header qualification fits this narrow allowance.
+                SourceManifest source = Open(narrow, execution.Pin.Binding, cut);
                 SourcePageAnswer refused = Read(narrow, source.Reference, cut);
                 Assert.Equal(SourcePageStatus.Unavailable, refused.Status); Assert.Equal(SourceReadIssue.ReaderCapacity, refused.Issue);
                 Assert.Null(refused.Page); Assert.Equal(0, history.Calls);

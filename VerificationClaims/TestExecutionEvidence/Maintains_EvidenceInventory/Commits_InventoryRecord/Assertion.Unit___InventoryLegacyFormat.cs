@@ -44,8 +44,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             }
             using (var p = new InventoryCodecProbe())
             {
-                // Derived Version3Fixture keeps the literal fixture's original command bytes/digest grammar;
-                // Relocate changes only the full inventory binding and outer frame checksum for this owned root.
+                // [Constraint] derived Version3Fixture keeps the literal fixture's original command bytes/digest
+                //   grammar; Relocate changes only the full inventory binding and outer frame checksum for this owned
+                //   root.
                 byte[] v3 = Version3Fixture(); p.Publish(new[] { Relocate(v3, p.Binding) });
                 SourceAnswer open = p.Open(); Assert.Equal(SourceStatus.Opened, open.Status); Assert.Equal(4, open.Manifest.Counts.Commands);
                 int exactBytes = LegacyCommand(v3, 3).Length;
@@ -250,7 +251,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         }
         private static string ReadStoredDigest(byte[] frame)
         {
-            // This fixture's own source prefix is the original one at the one stored 64-character hash text.
+            // [Constraint] this fixture's own source prefix is the original one at the one stored 64-character hash
+            //   text.
             int at = OnlyIndex(frame, Concat(Flag(true), Text("exec-1"), Flag(true), Int32Bytes(64))) + 1 + Text("exec-1").Length + 5;
             char[] units = new char[64]; for (int i = 0; i < units.Length; i++) units[i] = (char)(frame[at + i * 2] | frame[at + i * 2 + 1] << 8); return new string(units);
         }

@@ -13,10 +13,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] Expectations come from the IVideoJobs.RetireInputs and IRetentionRules Constraints, REQ-028 (source
-    //   JPEGs remain until verified success permits removal; admitted stills may remain), the committer's RetireInputs
-    //   protocol and ManifestEntry.ReviewCopy. The execution read, write tail and qualification are scripted; the
-    //   store, rules and committer are real, and every deletion is observed on the real payload file.
+    // [Constraint] Expectations come from the IVideoJobs.RetireInputs and IRetentionRules Constraints, REQ-028, the
+    //   committer's RetireInputs protocol and ManifestEntry.ReviewCopy. The execution read, write tail and
+    //   qualification are scripted; the store, rules and committer are real, and every deletion is observed on the
+    //   real payload file.
     public sealed class RetireInputsBoxTest : IDisposable
     {
         private static readonly byte[] FrameA = { 0xFF, 0xD8, 1, 2, 3, 0xFF, 0xD9 };

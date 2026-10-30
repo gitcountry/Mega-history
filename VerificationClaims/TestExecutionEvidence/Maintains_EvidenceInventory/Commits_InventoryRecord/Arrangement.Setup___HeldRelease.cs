@@ -26,7 +26,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             JoinTasks(findings, bound, primary, started);
         }
 
-        // The same independent joins for a test-owned neutral rendezvous which was released by its case's finally.
+        // [Constraint] the same independent joins, for a test-owned neutral rendezvous which was released by its
+        //   case's finally.
         internal static void Join(TimeSpan bound, Exception primary, params Task[] started)
         { JoinTasks(new List<Exception>(), bound, primary, started); }
 

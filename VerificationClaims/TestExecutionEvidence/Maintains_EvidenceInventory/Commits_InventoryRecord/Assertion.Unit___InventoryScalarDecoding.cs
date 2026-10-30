@@ -32,7 +32,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal("item-7", actual.Item.ItemId);
             Assert.Null(actual.Producer); Assert.Null(actual.Occurrence);
             Assert.True(shape.DecodeBytes < 65536);
-            // No ItemSummary/use-list/complete-parent fact is fabricated from this prefix alone.
+            // [Constraint] no ItemSummary/use-list/complete-parent fact is fabricated from this prefix alone.
             byte[] trailer = { 1, 0 };
             InventoryScalarDecoding decoded2 = InventoryFormat.DecodeItemEndScalar(trailer, 0, 2, 2, 65536, 7);
             shape = decoded2.Shape;
@@ -167,8 +167,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 Flag(w, true); Text(w, "Exec-1"); Text(w, "job-1"); Text(w, "trigger-1"); w.Write(9L);
                 Producer(w, "producer"); w.Write((int)TriggerClass.BlockingFailure);
                 w.Write((int)JobDisposition.Pending); w.Write((int)PendingReason.Paused);
-                Flag(w, false); Flag(w, false); // Verified output, failure.
-                Flag(w, true); w.Write(0); // Present empty windows.
+                // [Constraint] an absent verified output and failure, then present empty windows.
+                Flag(w, false); Flag(w, false);
+                Flag(w, true); w.Write(0);
                 Flag(w, true); w.Write(640); w.Write(480); w.Write(30); w.Write(700000);
                 w.Write(9000000L); w.Write(3); w.Write(6000000L); w.Write(7);
                 Flag(w, true); w.Write(0); w.Write(0); w.Write(int.MaxValue); Flag(w, false); Flag(w, false);
@@ -229,7 +230,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         }
 
         // [Constraint] field placements follow this unit's original private row grammar. Expected DTO fields above
-        // are independent inputs, not decoded values fed back into an oracle or a replacement subject.
+        //   are independent inputs, not decoded values fed back into an oracle or a replacement subject.
         private static byte[] Bytes(Action<BinaryWriter> write)
         {
             using (var stream = new MemoryStream())

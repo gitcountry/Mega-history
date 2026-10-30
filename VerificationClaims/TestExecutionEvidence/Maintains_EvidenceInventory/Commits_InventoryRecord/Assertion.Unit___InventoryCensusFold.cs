@@ -74,8 +74,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             foreach (string id in new string[] { null, "" })
             using (var p = new InventoryCodecProbe())
             {
-                // The legacy-compatible scalar grammar permits this closed wire shape. Public producer intake
-                // does not emit it. Actual native completion, rather than a scripted page, establishes legality.
+                // [Constraint] the legacy-compatible scalar grammar permits this closed wire shape. Public producer
+                //   intake does not emit it. Actual native completion, rather than a scripted page, establishes
+                //   legality.
                 var producer = new ProducerRef(p.Binding.ExecutionId, id, EvidenceSourceKind.BrowserFrames, 1);
                 var rows = ImmutableArray.Create(new ProducerSummary(producer, ProducerStanding.Registered, null),
                     new ProducerSummary(producer, ProducerStanding.Retired, GrantPurpose.Recovery));
@@ -239,7 +240,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                     secondResume.Set(); Assert.True(b.Wait(TimeSpan.FromSeconds(10))); Healthy(b.Result, expected);
                     PayloadAnswer stillCurrent = Payload(reader, p, expected);
                     Assert.Equal(PayloadStatus.Retired, stillCurrent.Status); Assert.True(stillCurrent.Bytes.IsDefaultOrEmpty);
-                    Assert.Equal(2, observed.RowScanBegins); // old last-return must not overwrite the newer slot
+                    // [Constraint] the old last-return must not overwrite the newer slot.
+                    Assert.Equal(2, observed.RowScanBegins);
 
                     EvidenceReadCursor cursor = null;
                     try
@@ -331,7 +333,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 }
                 finally { reader.ReleaseEvidenceRead(cursor); }
                 Healthy(Payload(reader, p, expected), expected);
-                Assert.Equal(3, observed.RowScanBegins); // unrelated census, then a fresh payload census after idle eviction
+                // [Constraint] an unrelated census, then a fresh payload census after idle eviction.
+                Assert.Equal(3, observed.RowScanBegins);
             }
         }
 
@@ -340,8 +343,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         {
             using (var p = new InventoryCodecProbe())
             {
-                // Metadata stress bypasses the real intake's generated short item ids; payload generations remain
-                // native canonical names. The small read establishes the actual projection before the full reply.
+                // [Constraint] metadata stress bypasses the real intake's generated short item ids; payload
+                //   generations remain native canonical names. The small read establishes the actual projection
+                //   before the full reply.
                 byte[] expected = new byte[414 * 1024]; for (int i = 0; i < expected.Length; i++) expected[i] = (byte)(i * 17);
                 WritePayloads(p, expected); Publish(p, Corpus(p, expected, itemIdChars: 8192, itemCount: 2)); p.ScanComplete();
                 const long perRead = 1L << 20;
@@ -356,8 +360,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 Assert.Equal(PayloadStatus.Bytes, warm.Status); Assert.Equal(expected[0], Assert.Single(warm.Bytes));
                 Assert.Equal(1, observed.RowScanBegins); Assert.Equal(1, observed.FrameScanCompletes);
                 long chargedWarmAllowance = observed.LastPayloadAllowance;
-                // Independent lower bound: two distinct decoded stored ids plus the caller's separately-created
-                // requested id all remain live as raw UTF16. This excludes every carrier/other field on purpose.
+                // [Constraint] independent lower bound: two distinct decoded stored ids plus the caller's
+                //   separately-created requested id all remain live as raw UTF16. This excludes every carrier/other
+                //   field on purpose.
                 long rawTextMinimum = 2L * (item.ItemId.Length + Reference(p, expected, 0, 8192).ItemId.Length +
                     Reference(p, expected, 1, 8192).ItemId.Length);
                 Assert.True(perRead - chargedWarmAllowance >= rawTextMinimum, "native allowance omitted live raw UTF16 projection/request graphs");
@@ -479,7 +484,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 File.WriteAllBytes(p.Log, intact); File.SetLastWriteTimeUtc(p.Log, stamp);
                 Healthy(Payload(reader, p, expected), expected);
                 Publish(p, Corpus(p, expected, badOrdinal: true));
-                // Actual native Complete establishes checksum/grammar; global child-use qualification still fails.
+                // [Constraint] actual native Complete establishes checksum/grammar; global child-use qualification
+                //   still fails.
                 p.ScanComplete(); PayloadAnswer contradiction = Payload(reader, p, expected);
                 Assert.Equal(PayloadStatus.Unavailable, contradiction.Status); Assert.True(contradiction.Bytes.IsDefaultOrEmpty);
                 Publish(p, Corpus(p, expected)); Healthy(Payload(reader, p, expected), expected);

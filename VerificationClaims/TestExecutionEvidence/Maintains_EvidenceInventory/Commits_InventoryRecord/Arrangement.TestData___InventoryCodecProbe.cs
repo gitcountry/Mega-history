@@ -14,8 +14,8 @@ using Xunit;
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     // [Constraint] only test input bytes are retained. Each output is one real row/page, observed before the next
-    // decode. The published head is fixture input; native BeginRowScan establishes structure/hash and the actual
-    // InventoryCommitter establishes replacement/append/census laws. Neither helper supplies those conclusions.
+    //   decode. The published head is fixture input; native BeginRowScan establishes structure/hash and the actual
+    //   InventoryCommitter establishes replacement/append/census laws. Neither helper supplies those conclusions.
     internal sealed class InventoryCodecProbe : IDisposable
     {
         private readonly OwnedInventoryRoot _root = new OwnedInventoryRoot();

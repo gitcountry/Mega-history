@@ -362,7 +362,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         }
 
         // [Constraint] the original ab12 wire value above remains original. This separate native fixture has a
-        //   valid full item identity, so exact ItemUses pagination proves logical retained ordinals without respelling it.
+        //   valid full item identity, so exact ItemUses pagination proves logical retained ordinals without
+        //   respelling it.
         private void ReadValidReferenceUsesInOriginalOrder()
         {
             ExecutionBinding binding = Binding("exec-uses");
@@ -1032,8 +1033,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Equal(0, _tail.Begun);
         }
 
-        // [Constraint] a hand-built intact current frame (header of 60 bytes, the body, the digest) whose body is empty, names
-        //   no binding, or claims a text far longer than its bytes.
+        // [Constraint] a hand-built intact current frame (header of 60 bytes, the body, the digest) whose body is
+        //   empty, names no binding, or claims a text far longer than its bytes.
         [Fact]
         public void Commit_SubmitsNothingWithoutThrowing_ForAFrameWhoseBindingBodyIsMalformed()
         {
@@ -1389,8 +1390,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             byte[] record = InventoryFormat.EncodeSeriesRecord(2, 0, 0, 1, InventoryFormat.SeriesGenesis(binding), body);
             File.WriteAllBytes(SeriesPath(binding), record);
             var pin = new SampleSeriesReference(1, InventoryFormat.SeriesRecordDigest(record), 2);
-            // Source-based bare-row accounting: sample(160) and its result/control carrier(96); decoder wrappers
-            // and source/input buffers belong to the whole operation allowance, not MaxDecodedRowBytes.
+            // [Constraint] source-based bare-row accounting: sample(160) and its result/control carrier(96); decoder
+            //   wrappers and source/input buffers belong to the whole operation allowance, not MaxDecodedRowBytes.
             Assert.Equal(StoredSeriesPageStatus.Capacity, NewStore().ReadSeriesPage(binding, record.Length,
                 pin, true, 0, 1, 1024 * 1024, 255, Cut(), CancellationToken.None).Status);
             StoredSeriesPage healthy = NewStore().ReadSeriesPage(binding, record.Length, pin, true, 0, 1,
