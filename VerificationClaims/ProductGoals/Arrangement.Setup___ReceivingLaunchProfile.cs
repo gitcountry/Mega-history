@@ -42,6 +42,8 @@ namespace Mega.Tests.ProductGoals
 
         internal static IReadOnlyDictionary<string, string> Environment { get { return Profile.Value.Settings; } }
 
+        // [Constraint] The loaded file's sha256: every live case prints it and names it in its Describe, so each run is
+        //   tied to the profile it ran under.
         internal static string Sha256 { get { return Profile.Value.Sha256; } }
 
         // [Constraint] Adds every profile setting to a case's environment. A name the case already set is refused:

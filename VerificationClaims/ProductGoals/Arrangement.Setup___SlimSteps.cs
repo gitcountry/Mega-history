@@ -50,8 +50,10 @@ namespace Mega.Tests.ProductGoals
     //   <members left>". Text fields are ChildText; a value that could not be read is null.
     // [Constraint] Bound: the handshake and every step share one StepsBudgetMs (each answer also at most
     //   AnswerBoundMs; a pause or an answer that cannot fit is a transport fault), then the runner's exit, its
-    //   stderr and the drain have their own bounds; the worst case, 300 + 30 + 5 + 60 s, stays inside the 420 s Job
-    //   bound StockRunnerCase sets.
+    //   stderr and the drain have their own bounds; the worst case, 300 + 30 + 5 + 90 s, stays inside the 450 s Job
+    //   bound StockRunnerCase sets. The drain bound is the shared worker's 60,000 ms operational-default linger
+    //   (SharedWorkerEntry, used when its frozen idle bound cannot be read) plus a stated 30,000 ms margin, so a
+    //   legitimate fallback linger is not read as a leftover process.
     internal static class SlimSteps
     {
         private const string Instance = "mega";
@@ -60,7 +62,8 @@ namespace Mega.Tests.ProductGoals
         private const int AnswerBoundMs = 240000;
         private const int RunnerExitBoundMs = 30000;
         private const int ErrorReadBoundMs = 5000;
-        private const int DrainBoundMs = 60000;
+        private const int OperationalDefaultLingerMs = 60000;
+        private const int DrainBoundMs = OperationalDefaultLingerMs + 30000;
         private const int MarkerPollMs = 50;
 
         internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath)

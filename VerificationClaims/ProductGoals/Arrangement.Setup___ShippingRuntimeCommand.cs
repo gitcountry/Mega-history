@@ -29,6 +29,7 @@ namespace Mega.Tests.ProductGoals
             int publicationLength = parent.Length + 1 + 8;
             if (publicationLength > PublicationRootBudget.MaxLength)
                 throw new InvalidOperationException("the platform TEMP leaves no room for the publication-root budget");
+            Console.WriteLine("launch-profile " + ReceivingLaunchProfile.FileName + " sha256 " + ReceivingLaunchProfile.Sha256);
             _root = NewDirectory(parent, 40, "mega-rc-");
             try
             {
@@ -239,6 +240,6 @@ namespace Mega.Tests.ProductGoals
         internal JobLaunchResult Launch { get; }
         internal string Output { get; }
         internal string Error { get; }
-        internal string Describe() { return Launch.Describe() + " stdout=[" + Output + "] stderr=[" + Error + "]"; }
+        internal string Describe() { return "launch-profile sha256 " + ReceivingLaunchProfile.Sha256 + " " + Launch.Describe() + " stdout=[" + Output + "] stderr=[" + Error + "]"; }
     }
 }

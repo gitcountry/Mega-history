@@ -64,7 +64,7 @@ namespace Mega.Tests.ProductGoals
             return root;
         }
         private const string EntryOutput = "Exposes_FitSharpFixture.Entry";
-        private const int SlimRunBoundMs = 420000;
+        private const int SlimRunBoundMs = 450000;
         private const int ReviewBoundMs = 60000;
         private readonly string _root;
         private int _runs;
@@ -90,6 +90,7 @@ namespace Mega.Tests.ProductGoals
         internal StockRunnerCase(string runnerSourceFolder, string fixtureEntryFolder, string runtimeImage)
         {
             Require(PinnedBrowserImage.Image, PinnedBrowserImage.Sha256);
+            Console.WriteLine("launch-profile " + ReceivingLaunchProfile.FileName + " sha256 " + ReceivingLaunchProfile.Sha256);
             if (string.IsNullOrEmpty(runtimeImage)) throw new ArgumentException("the explicit runtime image is required", nameof(runtimeImage));
             RuntimeImage = runtimeImage;
             _root = Path.Combine(Path.GetTempPath(), "mega-sr-" + Guid.NewGuid().ToString("N"));
@@ -412,7 +413,7 @@ namespace Mega.Tests.ProductGoals
 
         internal string Describe()
         {
-            return "case " + CaseRoot + " " + Launch.Describe() + " report=[" + string.Join(" | ", Report.Select(Readable)) + "] stderr=" + Error;
+            return "case " + CaseRoot + " launch-profile sha256 " + ReceivingLaunchProfile.Sha256 + " " + Launch.Describe() + " report=[" + string.Join(" | ", Report.Select(Readable)) + "] stderr=" + Error;
         }
 
         private static string Readable(string line)

@@ -20,7 +20,7 @@ namespace Mega.Tests.ProductGoals
     //   evidence (it owns that retention); the run owner removes them after inspection. Every process this course
     //   starts lives and ends inside the case's owned Job, which is itself nested inside GIGA's Job.
     // [Constraint] Bound: GIGA ends this process at its own fixed 200 s and 1 MiB combined output limits, which are
-    //   below StockRunnerCase's 420 s Job bound. The course is authored to finish far inside 200 s and writes its
+    //   below StockRunnerCase's 450 s Job bound. The course is authored to finish far inside 200 s and writes its
     //   bulky reads to files in the case root, never to stdout. An outer end therefore leaves a transcript without
     //   its "end complete" line; that is inconclusive, never a Mega course failure.
     internal static class GigaWalkingCourse
