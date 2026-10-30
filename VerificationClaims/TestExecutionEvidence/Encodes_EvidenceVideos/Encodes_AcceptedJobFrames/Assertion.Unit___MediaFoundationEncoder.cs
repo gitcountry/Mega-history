@@ -679,6 +679,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             var originalCut = EncoderScratchSetup.Cut(Short);
             EncodeSlice unfinished = session.EncodeFor(TimeSpan.FromSeconds(5), originalCut, CancellationToken.None);
             Assert.Equal(EncodeStatus.Unfinished, unfinished.Status);
+            Assert.Equal(0, unfinished.FramesWritten);
             bool holding = _setup.Evidence.WaitHolding(TimeSpan.FromSeconds(10));
             _output.WriteLine("held-call stage=payload-witness holding=" + holding + " first=" + unfinished.Status +
                 " frames=" + unfinished.FramesWritten + " reads=" + _setup.Evidence.Requests().Length +
@@ -696,9 +697,25 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(CleanupOutcome.Remaining, _setup.Encoder.RemoveScratch(job.ScratchLocator, EncoderScratchSetup.Cut(Short), CancellationToken.None));
             Assert.Equal(EncodeStatus.Unfinished, session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Short), CancellationToken.None).Status);
 
+            PayloadRequest heldRead = Assert.Single(_setup.Evidence.Requests());
+            Assert.Equal(originalCut, heldRead.Cut);
             _setup.Evidence.Release();
-            EncodeSlice resumed = session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None);
-            string resumeStage = "stage=first-resume-after-held-release status=" + resumed.Status +
+            var deliveryCut = EncoderScratchSetup.Cut(Generous);
+            EncodeSlice delivered = session.EncodeFor(TimeSpan.FromSeconds(5), deliveryCut, CancellationToken.None);
+            string deliveryStage = "stage=late-slice-receipt status=" + delivered.Status +
+                " frames=" + delivered.FramesWritten + " all=" + delivered.AllFramesWritten +
+                " reads=" + _setup.Evidence.Requests().Length + " originalReadCut=" + heldRead.Cut.EntryTimestamp +
+                " deliveryCut=" + deliveryCut.EntryTimestamp;
+            _output.WriteLine(deliveryStage);
+            Assert.Equal(EncodeStatus.Started, delivered.Status);
+            Assert.Equal(0, delivered.FramesWritten);
+            Assert.False(delivered.AllFramesWritten);
+            int deliveredReads = _setup.Evidence.Requests().Length;
+            Assert.Equal(1, deliveredReads); // This return delivers the old body; it submits no fresh frame read.
+
+            var completionCut = EncoderScratchSetup.Cut(Generous);
+            EncodeSlice resumed = session.EncodeFor(TimeSpan.FromSeconds(5), completionCut, CancellationToken.None);
+            string resumeStage = "stage=fresh-slice-after-late-receipt status=" + resumed.Status +
                 " frames=" + resumed.FramesWritten + " all=" + resumed.AllFramesWritten +
                 " reads=" + _setup.Evidence.Requests().Length + " originalCutRemaining=" +
                 originalCut.Remaining(TimeProvider.System.GetElapsedTime(originalCut.EntryTimestamp)) +
@@ -706,14 +723,27 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 " nativeHeld=" + _setup.Memory.NativeMemoryHeld;
             _output.WriteLine(resumeStage);
             Assert.Equal(EncodeStatus.Started, resumed.Status);
-            Assert.True(resumed.FramesWritten >= 1, resumeStage + "; the first resumed slice must report at least one cumulative frame");
+            Assert.True(resumed.FramesWritten >= 1, resumeStage + "; a genuinely fresh slice must report at least one cumulative frame");
+            PayloadRequest[] freshReads = _setup.Evidence.Requests().Skip(deliveredReads).ToArray();
+            Assert.NotEmpty(freshReads);
+            Assert.All(freshReads, read => Assert.Equal(completionCut, read.Cut));
             IEncodeSession again;
             Assert.Equal(EncodeStatus.Started, _setup.Encoder.Begin(job, EncoderScratchSetup.Cut(Generous), CancellationToken.None, out again).Status);
             Assert.Same(session, again);
-            while (!session.EncodeFor(TimeSpan.FromSeconds(5), EncoderScratchSetup.Cut(Generous), CancellationToken.None).AllFramesWritten) { }
+            while (!resumed.AllFramesWritten)
+            {
+                Assert.True(completionCut.Remaining(TimeProvider.System.GetElapsedTime(completionCut.EntryTimestamp)) > TimeSpan.Zero,
+                    "stage=completion: the original finite test-phase cut ended without complete progress");
+                int previous = resumed.FramesWritten;
+                resumed = session.EncodeFor(TimeSpan.FromSeconds(5), completionCut, CancellationToken.None);
+                Assert.Equal(EncodeStatus.Started, resumed.Status);
+                Assert.True(resumed.FramesWritten >= previous, "stage=completion: cumulative frames moved backwards");
+            }
+            Assert.Equal(2, resumed.FramesWritten);
             Assert.Equal(EncodeStatus.Finalized, session.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             Assert.Equal(EncodeStatus.Finalized, session.Finalize(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
             DecodeBackOutcome decoded = _setup.Encoder.DecodeBack(job.ScratchLocator, 2, EncoderScratchSetup.Cut(Generous), CancellationToken.None);
+            Assert.Equal(2, decoded.DecodedFrames);
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(EncodeTimeline.Represented(job.Windows), decoded));
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(otherJob).Status);
         }
