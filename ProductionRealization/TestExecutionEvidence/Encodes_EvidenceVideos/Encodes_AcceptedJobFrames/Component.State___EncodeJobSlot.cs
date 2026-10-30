@@ -56,7 +56,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 for (int i = 0; i < _owed.Count; i++)
                 {
                     Owing entry = _owed[i];
-                    if (!Same(entry.Owed.Encode.Job, job)) continue;
+                    if (!Same(entry.Owed.Job, job)) continue;
                     if (entry.Settling) return SlotClaim.InCall;
                     entry.Settling = true;
                     owed = entry.Owed;
@@ -88,7 +88,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (_job == null)
             {
                 for (int i = 0; i < _owed.Count; i++)
-                    if (Same(_owed[i].Owed.Encode.Job, job)) return SlotClaim.InCall;
+                    if (Same(_owed[i].Owed.Job, job)) return SlotClaim.InCall;
                 _job = job;
                 _acting = true;
                 _encode = null;
@@ -276,7 +276,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 for (int i = 0; i < _owed.Count; i++)
                 {
-                    if (!Same(_owed[i].Owed.Encode.Job, owed.Encode.Job)) continue;
+                    if (!Same(_owed[i].Owed.Job, owed.Job)) continue;
                     _owed[i].Owed = owed;
                     _owed[i].Settling = false;
                     return;
@@ -292,7 +292,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             {
                 for (int i = 0; i < _owed.Count; i++)
                 {
-                    if (!Same(_owed[i].Owed.Encode.Job, job)) continue;
+                    if (!Same(_owed[i].Owed.Job, job)) continue;
                     _owed.RemoveAt(i);
                     return;
                 }
@@ -322,7 +322,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 }
                 for (int i = 0; i < _owed.Count; i++)
                 {
-                    if (!Same(_owed[i].Owed.Encode.Job, job)) continue;
+                    if (!Same(_owed[i].Owed.Job, job)) continue;
                     _owed[i].Owed = owed;
                     _owed[i].Settling = true;
                     return held;
@@ -333,7 +333,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         }
 
         // [Constraint] The reverse handoff for native decode work, in one critical section: when the slot is free,
-        //   job's owed settlement (which this call is settling) leaves custody and job is held again, acting, with its
+        //   job's Decode/Unverified settlement (which this call is settling) leaves custody and job is held again, acting, with its
         //   encode job, the exclusion answer this call took and Finalized as its last answer; false when the slot holds
         //   another job, leaving the settlement owed and still being settled by this call.
         internal bool Reclaim(JobRef job, ExclusionAnswer exclusion)
@@ -343,7 +343,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 if (_job != null) return false;
                 for (int i = 0; i < _owed.Count; i++)
                 {
-                    if (!Same(_owed[i].Owed.Encode.Job, job)) continue;
+                    if (!Same(_owed[i].Owed.Job, job)) continue;
                     _job = job;
                     _acting = true;
                     _encode = _owed[i].Owed.Encode;
@@ -366,7 +366,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             lock (_gate)
             {
                 for (int i = 0; i < _owed.Count; i++)
-                    if (Same(_owed[i].Owed.Encode.Job, job)) _owed[i].Settling = false;
+                    if (Same(_owed[i].Owed.Job, job)) _owed[i].Settling = false;
             }
         }
 
