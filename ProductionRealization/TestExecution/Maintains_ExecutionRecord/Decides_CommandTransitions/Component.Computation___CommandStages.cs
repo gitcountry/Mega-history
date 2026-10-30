@@ -27,7 +27,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             long sequence = commands.HighWater + 1;
             CommandReference reference = new CommandReference(commands.ExecutionId, "adm-" + sequence.ToString(CultureInfo.InvariantCulture), sequence);
             CommandAdmission admission = new CommandAdmission(reference, meaning, classification, started, commands.Revision + 1);
-            CommandFact admitted = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, ContinuationKind.Continue, running, commands.Revision + 1);
+            CommandFact admitted = new CommandFact(admission, CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, running, commands.Revision + 1);
             return new CommandDecision(DecisionKind.Proposed, new CommandsProposal(admitted, sequence), null, RefusalExplanation.None);
         }
 
@@ -55,7 +55,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             else if (fact.Stage != CommandStage.Admitted) return Refuse(RefusalExplanation.Invalid);
             if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
             EffectIssuance issuance = new EffectIssuance(attemptId, reason, justification, commands.Revision + 1);
-            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Issued, issuance, null, UncertaintyKind.None, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Issued, issuance, null, UncertaintyKind.None, null, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
         public CommandDecision Complete(CommandsView commands, CommandReference command, string attemptId, ObjectiveResult result)
@@ -63,7 +63,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
             if (fact == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : Unmatched(commands, command));
-            if (result == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
+            if (result == null || result.Observations == null) return Refuse(commands.RecordingClosed ? RefusalExplanation.RecordingClosed : RefusalExplanation.Invalid);
             string issued = fact.Issuance == null ? null : fact.Issuance.AttemptId;
             if (fact.Stage == CommandStage.Completed)
             {
@@ -78,15 +78,22 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
             if (NeedsEffect(fact.Admission.Meaning.Intent))
             {
-                if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Invalid);
-                if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
+                if (fact.Stage == CommandStage.Admitted && attemptId == null)
+                {
+                    if (!FailedBeforeIssuance(result)) return Refuse(RefusalExplanation.Invalid);
+                }
+                else
+                {
+                    if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Invalid);
+                    if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
+                }
             }
             else if (fact.Stage != CommandStage.Admitted || attemptId != null) return Refuse(RefusalExplanation.Invalid);
             if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
-            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Completed, fact.Issuance, result, fact.Uncertainty, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Completed, fact.Issuance, result, fact.Uncertainty, null, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
-        public CommandDecision MarkUncertain(CommandsView commands, CommandReference command, string attemptId, UncertaintyKind kind)
+        public CommandDecision MarkUncertain(CommandsView commands, CommandReference command, string attemptId, UncertaintyKind kind, CommandObservations observations)
         {
             if (commands.Facts.IsDefault) return Refuse(RefusalExplanation.Invalid);
             CommandFact fact = Find(commands, command);
@@ -96,26 +103,35 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (fact.Stage == CommandStage.Uncertain && fact.Issuance == null)
             {
                 if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
-                return fact.Uncertainty != kind ? Refuse(RefusalExplanation.Conflict) : Existing(fact);
+                return fact.Uncertainty != kind || !SameObservations(fact.Observations, observations) ? Refuse(RefusalExplanation.Conflict) : Existing(fact);
             }
             if (fact.Stage == CommandStage.Completed || fact.Stage == CommandStage.Uncertain)
             {
                 if (fact.Issuance == null) return Refuse(RefusalExplanation.Invalid);
                 if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
-                if (fact.Stage == CommandStage.Uncertain && fact.Uncertainty != kind) return Refuse(RefusalExplanation.Conflict);
+                if (fact.Stage == CommandStage.Uncertain && (fact.Uncertainty != kind || !SameObservations(fact.Observations, observations))) return Refuse(RefusalExplanation.Conflict);
                 return Existing(fact);
             }
             if (commands.RecordingClosed) return Refuse(RefusalExplanation.RecordingClosed);
             if (IsReadOnlyBrowser(fact.Admission.Meaning.Intent))
             {
-                if (fact.Stage != CommandStage.Admitted || attemptId != null || kind != UncertaintyKind.ProviderLost) return Refuse(RefusalExplanation.Invalid);
+                bool route = kind == UncertaintyKind.ProviderLost || (kind == UncertaintyKind.CompletionUnobserved && observations != null);
+                if (fact.Stage != CommandStage.Admitted || attemptId != null || !route) return Refuse(RefusalExplanation.Invalid);
                 if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
-                return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, null, null, kind, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+                return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, null, null, kind, observations, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
             }
             if (fact.Stage != CommandStage.Issued) return Refuse(RefusalExplanation.Invalid);
             if (!string.Equals(issued, attemptId)) return Refuse(RefusalExplanation.Foreign);
             if (commands.Revision == long.MaxValue) return Refuse(RefusalExplanation.Invalid);
-            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+            return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, observations, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
+        }
+
+        // [Constraint] the narrow pre-issuance route's result: Failed, and its observations report no provider start,
+        //   delivery or completion (consistency conditions, not evidence of no effect; the Admitted stage decides).
+        private static bool FailedBeforeIssuance(ObjectiveResult result)
+        {
+            CommandObservations observed = result.Observations;
+            return result.Kind == ObjectiveResultKind.Failed && observed.EffectStarted == null && !observed.EffectObserved && !observed.CompletionObserved;
         }
 
         // [Constraint] the read-only browser intents: a verification or wait performs no effect, so it has no attempt
@@ -193,11 +209,24 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
         {
             if (a == b) return true;
             if (a == null || b == null) return false;
-            return a.Kind == b.Kind && a.EffectObserved == b.EffectObserved && a.CompletionObserved == b.CompletionObserved
+            return a.Kind == b.Kind && SameObservations(a.Observations, b.Observations);
+        }
+
+        private static bool SameObservations(CommandObservations a, CommandObservations b)
+        {
+            if (a == null || b == null) return a == null && b == null;
+            return a.EffectObserved == b.EffectObserved && a.CompletionObserved == b.CompletionObserved
                 && string.Equals(a.ProviderCode, b.ProviderCode) && a.DiagnosticsCollection == b.DiagnosticsCollection
-                && SameSession(a.Session, b.Session) && SameTime(a.EffectStarted, b.EffectStarted) && a.Elapsed.Ticks == b.Elapsed.Ticks
+                && SameSession(a.Session, b.Session) && SameTime(a.EffectStarted, b.EffectStarted) && SameSpan(a.Elapsed, b.Elapsed)
                 && SameTime(a.Observed, b.Observed) && SameDetails(a.Details, b.Details) && SameDiagnostics(a.Diagnostics, b.Diagnostics)
                 && SamePolls(a.Polls, b.Polls);
+        }
+
+        // [Constraint] an absent duration equals only an absent one; a known zero is a value, not an absence.
+        private static bool SameSpan(TimeSpan? a, TimeSpan? b)
+        {
+            if (!a.HasValue || !b.HasValue) return a.HasValue == b.HasValue;
+            return a.Value.Ticks == b.Value.Ticks;
         }
 
         private static bool SameSession(ObservedSession a, ObservedSession b)
@@ -214,6 +243,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 && a.UtcAfter.UtcTicks == b.UtcAfter.UtcTicks && a.Shape == b.Shape && a.Precision.Ticks == b.Precision.Ticks;
         }
 
+        // [Constraint] total over every admitted value: a missing (default) array equals only a missing one, and a null
+        //   element (which the codecs keep) equals only a null element at the same position.
         private static bool SameDetails(ImmutableArray<CommandDetail> a, ImmutableArray<CommandDetail> b)
         {
             if (a.IsDefault || b.IsDefault) return a.IsDefault && b.IsDefault;
@@ -222,6 +253,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             {
                 CommandDetail x = a[i];
                 CommandDetail y = b[i];
+                if (x == null || y == null) { if (x != y) return false; continue; }
                 if (!string.Equals(x.Identity, y.Identity) || !string.Equals(x.ParentIdentity, y.ParentIdentity) || !string.Equals(x.Stage, y.Stage)
                     || x.Observation != y.Observation || !SameTime(x.Observed, y.Observed) || !SameCells(x.Cells, y.Cells)) return false;
             }
@@ -236,6 +268,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             {
                 ComparisonCell x = a[i];
                 ComparisonCell y = b[i];
+                if (x == null || y == null) { if (x != y) return false; continue; }
                 if (x.Row != y.Row || !string.Equals(x.Column, y.Column) || !string.Equals(x.ProtectedExpected, y.ProtectedExpected)
                     || x.Observation != y.Observation || !string.Equals(x.ProtectedObserved, y.ProtectedObserved)
                     || !string.Equals(x.Matcher, y.Matcher) || x.Matched != y.Matched) return false;
@@ -251,6 +284,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             {
                 ResultDiagnostic x = a[i];
                 ResultDiagnostic y = b[i];
+                if (x == null || y == null) { if (x != y) return false; continue; }
                 if (!string.Equals(x.Kind, y.Kind) || !string.Equals(x.Message, y.Message) || x.OmittedBytes != y.OmittedBytes || !SameTime(x.Observed, y.Observed)) return false;
             }
             return true;
@@ -262,7 +296,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             if (a.Length != b.Length) return false;
             for (int i = 0; i < a.Length; i++)
             {
-                if (a[i].Index != b[i].Index || a[i].Satisfied != b[i].Satisfied || !SameTime(a[i].Observed, b[i].Observed)) return false;
+                ResultPoll x = a[i];
+                ResultPoll y = b[i];
+                if (x == null || y == null) { if (x != y) return false; continue; }
+                if (x.Index != y.Index || x.Satisfied != y.Satisfied || !SameTime(x.Observed, y.Observed)) return false;
             }
             return true;
         }

@@ -1,18 +1,24 @@
-// ◆ The operator command-line entry for the final wait: parses the selection, calls IFinalWait, renders the report, has
-//   it created through IFinalWaitReportFile, returns the exit.
+// ◆ The operator final-wait helper: explicit selection, bounded observation and a newly created report.
 using System;
 using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Protocol: RunFinalWait: parse the selection, budget and poll within PRODUCT's accepted ranges
-    //   (malformed or out of range: exit 2, nothing waited); WaitForFinalization; render the report (each execution's
-    //   readiness, pending jobs and reasons, failure) and create it through IFinalWaitReportFile under the requested
-    //   directory; any answer but Written (AlreadyExists, Unavailable, Expired) is exit 2; otherwise the answer's exit
-    //   (0, 1 or 3). The routine is bounded by the parsed budget plus the report write's own cut; it holds no native
-    //   owner (the final-wait root reaches no qualification). The entry performs no file I/O itself.
-    internal static class OperatorEntry
+    internal static partial class RuntimeCommandEntry
     {
-        internal static int RunFinalWait(IFinalWait wait, IFinalWaitReportFile report, string[] arguments) { throw new NotImplementedException(); }
+        // [Constraint] Parse exactly Main's final-wait grammar. Require --empty or one or more complete --execution
+        //   EXECUTION ACTIVATION pairs, using the configured logical root; never a missing-identity default. Default
+        //   timeout 600 seconds/poll 1000 ms; accept timeout 0..86400 seconds and poll 50..10000 ms (PRODUCT).
+        //   Invalid CLI shape/selection returns 2 before waiting. WaitForFinalization, render each selected execution's
+        //   actual readiness/jobs/reasons/failure, then pass --report-file's directory/leaf to CreateNew. That output
+        //   owner admits the actual destination under its own configured cut; Entry does no filesystem check.
+        //   Any result but Written is 2; otherwise preserve the wait's 0/1/3 finalization exit, never an automation
+        //   verdict. Report output overwrites nothing. The routine's observation is bounded by wait plus output cuts;
+        //   Main retains output retirement before actual process exit, also on failed/partial/late output setup.
+        //   This read root has no process/video/qualification box retirement; output I/O is a distinct owned tail.
+        private static class OperatorEntry
+        {
+            internal static int RunFinalWait(IFinalWait wait, IOperatorOutputFile output, string[] arguments, RuntimeDeployment deployment, TimeProvider time) { throw new NotImplementedException(); }
+        }
     }
 }

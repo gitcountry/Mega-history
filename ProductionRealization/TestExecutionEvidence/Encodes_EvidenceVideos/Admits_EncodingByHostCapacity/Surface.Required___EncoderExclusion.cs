@@ -7,6 +7,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
     internal interface IEncoderExclusion
     {
         ExclusionAnswer TryAcquire(string scope, MonotonicCut cut, CancellationToken cancellation);
-        void Release(string scope);
+        // [Constraint] the exit of the hold TryAcquire issued, on this same port: closes the handle only for the very
+        //   Held answer it returned (reference identity), never by scope name alone.
+        void Release(ExclusionAnswer held);
     }
 }

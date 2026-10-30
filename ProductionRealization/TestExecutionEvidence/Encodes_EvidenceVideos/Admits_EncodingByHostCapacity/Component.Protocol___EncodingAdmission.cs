@@ -1,5 +1,4 @@
 // ◆ Applies the pure thresholds and holds the process-held exclusion through the attempt.
-using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Observes_HostMachine;
@@ -9,9 +8,26 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
 {
     internal sealed class EncodingAdmission : IEncodingAdmission
     {
-        internal EncodingAdmission(IEncoderExclusion exclusion, TimeProvider time) { throw new NotImplementedException(); }
-        public AdmissionDecision Decide(MachineSample sample, AdmissionTerms terms, long maxOutputBytes, bool running) { throw new NotImplementedException(); }
-        public ExclusionAnswer Acquire(string scope, MonotonicCut cut, CancellationToken cancellation) { throw new NotImplementedException(); }
-        public void Release(ExclusionAnswer held) { throw new NotImplementedException(); }
+        private readonly IEncoderExclusion _exclusion;
+
+        internal EncodingAdmission(IEncoderExclusion exclusion)
+        {
+            _exclusion = exclusion;
+        }
+
+        public AdmissionDecision Decide(MachineSample sample, AdmissionTerms terms, long maxOutputBytes, bool running)
+        {
+            return AdmissionThresholds.Decide(sample, terms, maxOutputBytes, running);
+        }
+
+        public ExclusionAnswer Acquire(string scope, MonotonicCut cut, CancellationToken cancellation)
+        {
+            return _exclusion.TryAcquire(scope, cut, cancellation);
+        }
+
+        public void Release(ExclusionAnswer held)
+        {
+            _exclusion.Release(held);
+        }
     }
 }

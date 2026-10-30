@@ -5,7 +5,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
     internal interface IFrameDelivery
     {
         // [Constraint] starts this stream's one delivery activity for `sink` within `bounds`: Started; AlreadyStarted
-        //   (the bound sink is unchanged); Stopped once Stop has answered Stopped. The activity is the only caller of
+        //   (the bound sink is unchanged); Stopped once Stop has answered Joined. The activity is the only caller of
         //   the sink: one frame at a time, never re-entrantly, and never while the queue's lock is held (it takes a
         //   frame, then calls the sink outside the State).
         FrameDeliveryStart Start(IFrameSink sink, FrameBounds bounds);
@@ -20,5 +20,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
         //   activity has ended and no sink call acts; otherwise not joined with the count so far. The activity
         //   progresses by itself; no sink call starts after a Joined answer.
         FrameDeliveryStop Stop();
+
+        // [Constraint] a nonblocking read of the offers whose sink call has returned so far; it never waits, never
+        //   requests anything and never decreases.
+        long ReadDelivered();
     }
 }

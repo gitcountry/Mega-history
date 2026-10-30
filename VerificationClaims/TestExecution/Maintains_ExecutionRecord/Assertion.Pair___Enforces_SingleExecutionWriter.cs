@@ -453,6 +453,112 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
+        // [Constraint] the narrow pre-issuance route's causal guard (CommandStages.Complete, decided from the committed
+        //   stage) through the real committer, store, decision units and authority (the committer's unit cases run
+        //   without the decision units, MEGA003). After a lost issuance reply whose publication landed after the cut
+        //   lapsed (Uncertain, no permission), a pre-issuance Failed with a null attempt is never completed. While the
+        //   head is unreadable it is Unavailable; once readable, the committed Issued stage refuses it as Foreign.
+        //   Nothing is appended either way. The permission-free execution read then shows the original attempt issued,
+        //   and the result under that attempt is Accepted.
+        [Fact]
+        public void PreIssuanceFailure_AfterALandedLostIssuance_IsNeverCompleted_AndTheIssuedAttemptCompletes()
+        {
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            ExecutionRecordOffer record = _setup.ComposeRecord(writer);
+            LostReply lost = LandLostReply(writer, record, "inv-1");
+            var noIssuance = new ResultRequest(lost.Grant, lost.Command, null, ExecutionRecordSpecimen.PreIssuanceFailure(5000, false), _setup.Cut());
+
+            ResultAnswer unreadable;
+            using (new FileStream(_setup.HistoryFile(lost.Binding, "head"), FileMode.Open, FileAccess.Read, FileShare.None)) unreadable = record.History.RecordCommandResult(noIssuance, CancellationToken.None);
+            Assert.Equal(ResultStatus.Unavailable, unreadable.Status);
+            Assert.Null(unreadable.Receipt);
+            lost.AssertNothingAppended();
+            ResultAnswer refused = record.History.RecordCommandResult(noIssuance, CancellationToken.None);
+            Assert.Equal(ResultStatus.Refused, refused.Status);
+            Assert.Equal(RefusalExplanation.Foreign, refused.Refusal);
+            lost.AssertNothingAppended();
+
+            ReadExecutionResult read = record.Read.ReadExecution(new ReadExecutionRequest(lost.Binding, 0, "", _setup.Cut()), CancellationToken.None);
+            CommandFact issued = read.Snapshot.Commands.Single();
+            Assert.Equal(CommandStage.Issued, issued.Stage);
+            Assert.Equal(lost.Command.AdmissionId, issued.Admission.Reference.AdmissionId);
+            Assert.Equal(lost.Command.Sequence, issued.Admission.Reference.Sequence);
+            Assert.Equal("attempt-1", issued.Issuance.AttemptId);
+            lost.AssertNothingAppended();
+
+            ResultAnswer completed = record.History.RecordCommandResult(new ResultRequest(lost.Grant, lost.Command, "attempt-1", ExecutionRecordSpecimen.PreIssuanceFailure(5000, false), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(ResultStatus.Accepted, completed.Status);
+            Assert.Equal(CommandStage.Completed, completed.Receipt.Fact.Stage);
+            Assert.Equal("attempt-1", completed.Receipt.Fact.Issuance.AttemptId);
+            Assert.Equal(ObjectiveResultKind.Failed, completed.Receipt.Fact.Result.Kind);
+        }
+
+        // [Constraint] the same guard when the issuance did not land. The issuing commit's rename meets the head held
+        //   by a real handle without sharing, and its read-back cannot read that head, so the store ends unestablished:
+        //   Uncertain, no permission, the head unchanged. While the head stays unreadable, a pre-issuance Failed with a
+        //   null attempt is Unavailable and completes nothing. Once it is readable, the committed stage is still
+        //   Admitted and the unsettled issuance is known not to have landed, so the narrow route completes Failed with
+        //   no issuance. That Blocking Failed elects the terminal, so a later issue of the original attempt is
+        //   Refused(Closed), never FreshIssued, and a fresh composition reads no issuance.
+        [Fact]
+        public void PreIssuanceFailure_AfterAnUnestablishedIssuanceThatDidNotLand_CompletesWithNoIssuance()
+        {
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            ExecutionRecordOffer record = _setup.ComposeRecord(writer);
+            ExecutionBinding binding = record.Activation.BindInvocation("inv-1");
+            WriterGrant live = Live(writer, record, binding);
+            ProtectedCommandMeaning meaning = ExecutionRecordSpecimen.Navigate("line-1", 3);
+            AdmitResult admitted = record.History.AdmitCommand(new AdmitRequest(live, meaning, ExecutionRecordSpecimen.Time(2000), _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AdmitStatus.Accepted, admitted.Status);
+            var lost = new LostReply(_setup, binding, live, admitted.Admission.Reference, meaning);
+            string head = _setup.HistoryFile(binding, "head");
+            byte[] prior = File.ReadAllBytes(head);
+            var noIssuance = new ResultRequest(live, lost.Command, null, ExecutionRecordSpecimen.PreIssuanceFailure(5000, false), _setup.Cut());
+
+            IssueResult unestablished;
+            ResultAnswer unreadable;
+            FileStream holder = null;
+            try
+            {
+                using (FileOpenOplock oplock = FileOpenOplock.Open(_setup.HistoryFile(binding, "log")))
+                {
+                    Task<IssueResult> issuing = Task.Run(() => record.Effects.AuthorizeEffect(lost.Request(live, _setup.Cut()), CancellationToken.None));
+                    Assert.True(oplock.WaitBreak(Watchdog), "the issuing commit never opened its log");
+                    holder = new FileStream(head, FileMode.Open, FileAccess.Read, FileShare.None);
+                    oplock.Close();
+                    Assert.True(issuing.Wait(Watchdog), "the issuing commit did not return");
+                    unestablished = issuing.Result;
+                }
+                unreadable = record.History.RecordCommandResult(noIssuance, CancellationToken.None);
+            }
+            finally
+            {
+                if (holder != null) holder.Dispose();
+            }
+            Assert.Equal(IssueStatus.Uncertain, unestablished.Status);
+            Assert.Null(unestablished.Issuance);
+            Assert.True(File.Exists(_setup.HistoryFile(binding, "head.tmp")), "the rename did not fail, so nothing was unestablished");
+            Assert.Equal(ResultStatus.Unavailable, unreadable.Status);
+            Assert.Null(unreadable.Receipt);
+            Assert.True(prior.SequenceEqual(File.ReadAllBytes(head)), "the issuance's head was published");
+
+            ResultAnswer failed = record.History.RecordCommandResult(noIssuance, CancellationToken.None);
+            Assert.Equal(ResultStatus.Accepted, failed.Status);
+            Assert.Equal(CommandStage.Completed, failed.Receipt.Fact.Stage);
+            Assert.Null(failed.Receipt.Fact.Issuance);
+            Assert.Equal(ObjectiveResultKind.Failed, failed.Receipt.Fact.Result.Kind);
+            Assert.True(failed.Receipt.TerminalElected);
+            IssueResult later = record.Effects.AuthorizeEffect(lost.Request(live, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(IssueStatus.Refused, later.Status);
+            Assert.Equal(RefusalExplanation.Closed, later.Refusal);
+
+            ReadExecutionResult read = _setup.ComposeRecord(_setup.ComposeWriter()).Read.ReadExecution(new ReadExecutionRequest(binding, 0, "", _setup.Cut()), CancellationToken.None);
+            CommandFact stored = read.Snapshot.Commands.Single();
+            Assert.Equal(CommandStage.Completed, stored.Stage);
+            Assert.Null(stored.Issuance);
+            Assert.Equal(TerminalOutcome.Failed, read.Snapshot.Terminal.Outcome);
+        }
+
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
 
         // [Constraint] a real landed lost reply on this record instance: activate under a real Live grant, admit one

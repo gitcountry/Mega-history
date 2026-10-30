@@ -210,9 +210,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         {
             var meaning = new ProtectedCommandMeaning("authored-1", 1, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
             var admission = new CommandAdmission(new CommandReference(MaintainsEvidenceInventorySetup.ExecutionId, "adm-1", 1), meaning, EffectiveClassification.Blocking, MaintainsEvidenceInventorySetup.Time(20), 2);
-            var result = new ObjectiveResult(ObjectiveResultKind.Failed, false, true, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
-                ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(21), TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(22));
-            return new CommandFact(admission, CommandStage.Completed, null, result, UncertaintyKind.None, ContinuationKind.Stop, 0, 3);
+            var result = new ObjectiveResult(ObjectiveResultKind.Failed, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
+                ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(21), false, true, TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(22)));
+            return new CommandFact(admission, CommandStage.Completed, null, result, UncertaintyKind.None, null, ContinuationKind.Stop, 0, 3);
         }
 
         [Fact]
@@ -402,9 +402,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         {
             var meaning = new ProtectedCommandMeaning("authored-" + n, n, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
             var admission = new CommandAdmission(new CommandReference(MaintainsEvidenceInventorySetup.ExecutionId, "adm-" + n, n), meaning, EffectiveClassification.ContinuationPermitted, MaintainsEvidenceInventorySetup.Time(20 + n), n);
-            var result = new ObjectiveResult(ObjectiveResultKind.Failed, false, true, null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
-                ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(30 + n), TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(40 + n));
-            return new CommandFact(admission, CommandStage.Completed, null, result, UncertaintyKind.None, continuation, count, n);
+            var result = new ObjectiveResult(ObjectiveResultKind.Failed, new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
+                ImmutableArray<ResultPoll>.Empty, null, MaintainsEvidenceInventorySetup.Time(30 + n), false, true, TimeSpan.FromSeconds(1), MaintainsEvidenceInventorySetup.Time(40 + n)));
+            return new CommandFact(admission, CommandStage.Completed, null, result, UncertaintyKind.None, null, continuation, count, n);
         }
 
         [Fact]
@@ -503,6 +503,45 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             ObservedSession kept = opened.Manifest.Execution.Events.Single().Session;
             Assert.Equal("browser-session-7", kept.SessionId);
             Assert.Equal(2, kept.Occurrence);
+            Assert.Equal(sealedAnswer.Manifest.ManifestDigest, opened.Manifest.ManifestDigest);
+        }
+
+        // [Constraint] decision 5 through the sealed copy: an Uncertain command's own observations (a missing array, an
+        //   observed empty one, a false poll) are sealed with the execution and read back unchanged by OpenSource from
+        //   a fresh composition; the record's facts are copied, never recomputed.
+        [Fact]
+        public void TheSeal_KeepsAnUncertainCommandsObservations_ThroughOpenSource_FromAFreshComposition()
+        {
+            Terminated();
+            var meaning = new ProtectedCommandMeaning("authored-1", 1, CommandIntent.ActivateTarget, "click", "#go", null, "s-1", "digest", WaitIntent.NotAWait, null, ImmutableArray<string>.Empty, null, TimeSpan.FromSeconds(30), "default");
+            var admission = new CommandAdmission(new CommandReference(MaintainsEvidenceInventorySetup.ExecutionId, "adm-1", 1), meaning, EffectiveClassification.Blocking, MaintainsEvidenceInventorySetup.Time(20), 2);
+            var returned = new CommandObservations("lost-reply", default(ImmutableArray<CommandDetail>), ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Interrupted,
+                ImmutableArray.Create(new ResultPoll(0, false, MaintainsEvidenceInventorySetup.Time(23))), null, MaintainsEvidenceInventorySetup.Time(21), true, false, TimeSpan.FromSeconds(2), MaintainsEvidenceInventorySetup.Time(24));
+            _box.History.Commands = ImmutableArray.Create(new CommandFact(admission, CommandStage.Uncertain, new EffectIssuance("attempt-1", EffectReason.First, null, 3), null, UncertaintyKind.CompletionUnobserved, returned, ContinuationKind.Continue, 0, 4));
+            EvidenceInventoryOffer offer = Captured();
+            Assert.Equal(HandoffStatus.Bound, Bind(offer, removed: true).Status);
+
+            SealAnswer sealedAnswer = Seal(offer);
+            SourceAnswer opened = _box.Compose().Read.OpenSource(new OpenSourceRequest(_box.Binding, sealedAnswer.Manifest.ManifestDigest, _box.Cut()), CancellationToken.None);
+
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.Equal(SourceStatus.Opened, opened.Status);
+            CommandObservations kept = opened.Manifest.Execution.Commands.Single().Observations;
+            Assert.NotNull(kept);
+            Assert.Equal("lost-reply", kept.ProviderCode);
+            Assert.True(kept.Details.IsDefault);
+            Assert.False(kept.Diagnostics.IsDefault);
+            Assert.Empty(kept.Diagnostics);
+            Assert.Equal(DiagnosticsCollection.Interrupted, kept.DiagnosticsCollection);
+            Assert.False(kept.Polls.Single().Satisfied);
+            Assert.Equal(MaintainsEvidenceInventorySetup.Time(23).ReceiptTick, kept.Polls.Single().Observed.ReceiptTick);
+            Assert.Null(kept.Session);
+            Assert.Equal(MaintainsEvidenceInventorySetup.Time(21).ReceiptTick, kept.EffectStarted.ReceiptTick);
+            Assert.True(kept.EffectObserved);
+            Assert.False(kept.CompletionObserved);
+            Assert.Equal(TimeSpan.FromSeconds(2), kept.Elapsed);
+            Assert.Equal(MaintainsEvidenceInventorySetup.Time(24).ReceiptTick, kept.Observed.ReceiptTick);
+            Assert.Null(opened.Manifest.Execution.Commands.Single().Result);
             Assert.Equal(sealedAnswer.Manifest.ManifestDigest, opened.Manifest.ManifestDigest);
         }
 

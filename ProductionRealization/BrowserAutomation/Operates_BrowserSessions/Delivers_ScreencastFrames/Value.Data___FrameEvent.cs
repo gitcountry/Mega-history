@@ -9,7 +9,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFra
 
     public sealed class FrameSubscriptionReading
     {
-        internal FrameSubscriptionReading(FrameSubscriptionStatus status, FrameBounds bounds) { Status = status; Bounds = bounds; }
+        public FrameSubscriptionReading(FrameSubscriptionStatus status, FrameBounds bounds) { Status = status; Bounds = bounds; }
         public FrameSubscriptionStatus Status { get; }
         // [Constraint] the StartFrames binding's exact bounds; null unless Active.
         public FrameBounds Bounds { get; }
