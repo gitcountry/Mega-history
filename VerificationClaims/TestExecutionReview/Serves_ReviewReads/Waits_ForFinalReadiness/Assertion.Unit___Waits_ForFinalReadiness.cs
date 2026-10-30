@@ -346,8 +346,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         }
 
 
-        // [Constraint] lapse placement: A's readiness acquisition outlasts the whole budget mid-round, so B is never read (its
-        //   readiness stays not observed), no pause is armed, and the answer is 3 although nothing failed.
+        // [Constraint] lapse placement: A's readiness acquisition outlasts the whole budget mid-round, so B is never
+        //   read (its readiness stays not observed), no pause is armed, and the answer is 3 although nothing failed.
         [Fact]
         public void WaitForFinalization_ReadsNoFurtherBindingAndArmsNoPause_WhenTheCutLapsesMidRound()
         {

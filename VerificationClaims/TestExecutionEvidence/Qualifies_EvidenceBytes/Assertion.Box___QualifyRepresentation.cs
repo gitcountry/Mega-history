@@ -16,7 +16,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
         private static readonly RepresentationBounds Bounds = new RepresentationBounds(1 << 20, 960, 600);
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);
 
-        // [Constraint] C09: an unreadable candidate (missing, or outside the box's allowed root) answers Unavailable,
+        // [Constraint] an unreadable candidate (missing, or outside the box's allowed root) answers Unavailable,
         //   never Qualified and never a representation defect.
         [Fact]
         public void QualifyRepresentation_AnswersUnavailable_WhenCandidateReadUnavailable()
@@ -44,7 +44,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        // [Constraint] U08 through public seams: the controlled clock the box receives (EvidenceBytesOptions.Time)
+        // [Constraint] through public seams: the controlled clock the box receives (EvidenceBytesOptions.Time)
         //   lapses the cut at a reading taken during an inline read of four steps; the answer is Expired, never
         //   Qualified. The clock that never lapses is the twin and qualifies the same bytes.
         [Fact]
@@ -64,7 +64,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             Assert.Equal(QualificationRetirement.Retired, twin.Retirement.Retire(new MonotonicCut(0, Ample), CancellationToken.None));
         }
 
-        // [Constraint] C09/REQ-008: the reader holds the candidate against writers for the whole read, so a writer
+        // [Constraint] REQ-008: the reader holds the candidate against writers for the whole read, so a writer
         //   already holding it means exact bytes cannot be established: Unavailable with Changed, never Qualified or a
         //   definitive defect. Once the writer closes, the same candidate qualifies.
         [Fact]

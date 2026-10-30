@@ -1,5 +1,5 @@
-// ◆ Closed sealed-source values for the projection cases: sealed execution facts, inventory entries, jobs, triggers, gaps
-//   and the manifest that holds them. Each builder takes the facts a case distinguishes and fixes the rest.
+// ◆ Closed sealed-source values for the projection cases: sealed execution facts, inventory entries, jobs, triggers,
+//   gaps and the manifest that holds them. Each builder takes the facts a case distinguishes and fixes the rest.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -10,8 +10,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Derives_ReviewFoundation
 {
     // [Constraint] values are shaped the way the seal hands them over: commands numbered by sequence with AdmissionId
-    //   "adm-<n>", every item and fact keyed by its own id, and a manifest digest that is deliberately not the digest of
-    //   any content (a projection must carry it, never recompute it).
+    //   "adm-<n>", every item and fact keyed by its own id, and a manifest digest that is deliberately not the digest
+    //   of any content (a projection must carry it, never recompute it).
     internal static class SealedSourceValues
     {
         internal const string ExecutionId = "exec-7";

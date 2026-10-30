@@ -401,8 +401,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 new ExecutionSummary(null, terminal, null, commands, commands, events, null, false)));
         }
 
-        // [Constraint] the source is gone: the record contract answers a missing expected record Unavailable (Absent means
-        //   no activation was frozen yet).
+        // [Constraint] the source is gone: the record contract answers a missing expected record Unavailable (Absent
+        //   means no activation was frozen yet).
         private static ReadExecutionResult HistoryGone()
         {
             return new ReadExecutionResult(ReadExecutionStatus.Unavailable, ReadUnavailableReason.ExpectedRecordMissing, RefusalExplanation.None);
@@ -572,7 +572,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(new long?[] { 3, 3, 1, 0, 2 }, new[] { counts.Timeline, counts.Index, counts.Jobs, counts.Triggers, counts.Gaps });
         }
 
-        // [Constraint] P6: an absent, changing or unreadable inventory never becomes zero counts: Unavailable (or its
+        // [Constraint] an absent, changing or unreadable inventory never becomes zero counts: Unavailable (or its
         //   Expired), no summary, readiness still disclosed.
         [Fact]
         public void OpenReview_ClaimsNoCounts_WhenTheLiveInventoryIsAbsentOrUnreadable()
@@ -606,7 +606,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Null(answer.Live);
         }
 
-        // [Constraint] P5: a request ReviewRead cannot serve is Refused with nothing read.
+        // [Constraint] a request ReviewRead cannot serve is Refused with nothing read.
         [Fact]
         public void OpenReviewAndReadReview_RefuseARequestWithoutABinding_WithNothingRead()
         {
@@ -649,7 +649,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Single(single.Timeline);
         }
 
-        // [Constraint] P4/P5: a continuation presented with another filter is Refused, never resumed under it; a
+        // [Constraint] a continuation presented with another filter is Refused, never resumed under it; a
         //   malformed one is Refused; one of another source (a live continuation, now published, or another manifest)
         //   is Refused as well, never Found with no rows and no continuation, which would look like the end of the
         //   selection.
@@ -717,7 +717,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.DoesNotContain("foundation", _owners.Calls);
         }
 
-        // [Constraint] P6 for slices: an absent or unreadable live inventory gives no rows (Unavailable), never an
+        // [Constraint] for slices: an absent or unreadable live inventory gives no rows (Unavailable), never an
         //   empty Found slice.
         [Fact]
         public void ReadReview_ServesNoRows_WhenTheLiveInventoryIsAbsentOrUnreadable()
@@ -858,7 +858,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private static readonly PayloadStatus[] UnsettledPayloads = { PayloadStatus.Unavailable, PayloadStatus.Expired, PayloadStatus.Cancelled };
         private static readonly SeriesReadStatus[] UnsettledSeries = { SeriesReadStatus.Unavailable, SeriesReadStatus.Expired, SeriesReadStatus.Cancelled };
 
-        // [Constraint] M1: a publication read that is Unavailable, Expired, Cancelled or unanswered is answered as
+        // [Constraint] a publication read that is Unavailable, Expired, Cancelled or unanswered is answered as
         //   read; it is never "not published", so the live reads are not served in its place (their history and
         //   inventory are readable here and would answer Found).
         [Fact]
@@ -888,7 +888,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(ReadinessKind.Unavailable, unanswered.Readiness.Kind);
         }
 
-        // [Constraint] M1 control: only Absent, Failed and Incomplete are a settled "not published", and the source is
+        // [Constraint] control: only Absent, Failed and Incomplete are a settled "not published", and the source is
         //   then served as before.
         [Fact]
         public void OpenReviewReadReviewAndReadEvidence_ServeTheSource_WhenThePublicationIsAbsentFailedOrIncomplete()
@@ -913,7 +913,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        // [Constraint] M1: an unreadable publication never turns the inventory's Missing into the answer for a payload
+        // [Constraint] an unreadable publication never turns the inventory's Missing into the answer for a payload
         //   (the bundle may hold the verified copy), and no inventory byte is served without the seal being read.
         [Fact]
         public void ReadEvidence_AnswersAnUnreadablePublicationAsRead_NeverTheInventorysMissingOrItsBytes()
@@ -954,7 +954,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        // [Constraint] M1: a published execution whose foundation cannot be read or is not bound to the publication is
+        // [Constraint] a published execution whose foundation cannot be read or is not bound to the publication is
         //   answered as read, not as the inventory's Missing; so is a bundle copy that was not answered.
         [Fact]
         public void ReadEvidenceAndReadSeries_AnswerAnUnreadFoundationOrBundleAsRead_NeverTheInventorysMissing()
@@ -992,7 +992,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(RetainedDataUnavailableReason.Storage, noSeries.Unavailable);
         }
 
-        // [Constraint] M1: an unreadable publication never turns the inventory's Missing into the series answer, for a
+        // [Constraint] an unreadable publication never turns the inventory's Missing into the series answer, for a
         //   read that names the series and for one that does not.
         [Fact]
         public void ReadSeries_AnswersAnUnreadablePublicationAsRead_NeverTheInventorysMissing()
@@ -1014,7 +1014,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(SeriesReadStatus.Unavailable, Review().ReadSeries(new ReadSeriesRequest(Binding, null, 0, 10, Cut), CancellationToken.None).Status);
         }
 
-        // [Constraint] L3: for a published execution the sealed entry is checked before the inventory's bytes are
+        // [Constraint] for a published execution the sealed entry is checked before the inventory's bytes are
         //   served: a sealed Unavailable entry stays Unavailable and a sealed Retired entry stays Retired, the bundle
         //   is not read for them, and an entry that is sealed Present (or not listed) is served digest-checked.
         [Fact]
@@ -1040,7 +1040,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.DoesNotContain("published-payload", _owners.Calls);
         }
 
-        // [Constraint] L4: a series read that names no series is pinned to the sealed series of a published execution,
+        // [Constraint] a series read that names no series is pinned to the sealed series of a published execution,
         //   so the live series is never returned unchecked; a spine that holds none answers Missing without reading
         //   either series.
         [Fact]
@@ -1065,7 +1065,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 
         private MonotonicCut OwnCut { get { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(7)); } }
 
-        // [Constraint] L2: every owner read an operation makes carries the request's own cut and the caller's
+        // [Constraint] every owner read an operation makes carries the request's own cut and the caller's
         //   cancellation token, never a default or None; each named read was in fact made.
         private void AssertForwarded(CancellationToken token, params string[] reads)
         {

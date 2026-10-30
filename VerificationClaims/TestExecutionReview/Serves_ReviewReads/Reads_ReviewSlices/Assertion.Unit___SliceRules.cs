@@ -153,7 +153,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
 
-        // [Constraint] P1 sequence: each list by its command context; a row with none (lifecycle, entry, trigger,
+        // [Constraint] sequence: each list by its command context; a row with none (lifecycle, entry, trigger,
         //   every gap) is excluded and counted; the job pinning the returned entry follows it.
         [Fact]
         public void Slice_MatchesEachListByItsCommandContext_AndCountsRowsWithNone_ForANarrowedSequenceRange()
@@ -203,7 +203,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(0, slice.UnknownExcluded);
         }
 
-        // [Constraint] P1 session: command by its result's session, lifecycle and entry by theirs; no known session,
+        // [Constraint] session: command by its result's session, lifecycle and entry by theirs; no known session,
         //   and every trigger and gap, is excluded and counted; another session is a silent non-match.
         [Fact]
         public void Slice_SelectsRowsOfTheSession_AndCountsRowsWithNoKnownSession()
@@ -229,7 +229,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(5, slice.UnknownExcluded);
         }
 
-        // [Constraint] P1/P2 represented time: rows compare on ReceiptTick within the bound's own clock domain; another
+        // [Constraint] represented time: rows compare on ReceiptTick within the bound's own clock domain; another
         //   domain or no time is excluded and counted; a gap matches when its interval overlaps the bounds.
         [Fact]
         public void Slice_SelectsRowsWithinTheBoundsOfTheSameClockDomain_AndCountsOtherDomainsAndMissingTimes()
@@ -289,7 +289,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(2, slice.UnknownExcluded);
         }
 
-        // [Constraint] P1 index-only constraints: the timeline and gaps are known non-matches (empty, not counted);
+        // [Constraint] index-only constraints: the timeline and gaps are known non-matches (empty, not counted);
         //   jobs come by pinning a returned entry and triggers by their relation to a returned job.
         [Fact]
         public void Slice_ReturnsEntriesOfTheRole_WithTheirJobsAndTriggers_AndNoTimelineOrGaps()
@@ -478,7 +478,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        // [Constraint] P1 trigger ids: that trigger, the entries its jobs pin (frames and verified output), its jobs,
+        // [Constraint] trigger ids: that trigger, the entries its jobs pin (frames and verified output), its jobs,
         //   the timeline command it names and the gap its FootageGapId names; nothing of the other trigger.
         [Fact]
         public void Slice_ReturnsTheTriggersCommandEntriesJobsAndFootageGap_WhenTriggerIdsAreSet()
@@ -519,7 +519,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(0, slice.UnknownExcluded);
         }
 
-        // [Constraint] P3: gaps only returns the matching gaps only; its other constraints still apply to the gaps.
+        // [Constraint] gaps only returns the matching gaps only; its other constraints still apply to the gaps.
         [Fact]
         public void Slice_ReturnsOnlyTheMatchingGaps_WhenGapsOnly()
         {
@@ -544,7 +544,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
 
-        // [Constraint] P4: one MaxItems bound across the lists in the order Timeline, Index, Triggers, Jobs, Gaps;
+        // [Constraint] one MaxItems bound across the lists in the order Timeline, Index, Triggers, Jobs, Gaps;
         //   pages reach every matching row exactly once, the last page has no continuation, and the pages'
         //   UnknownExcluded sum to the whole slice's.
         [Fact]
@@ -610,7 +610,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(new[] { "gap-new" }, GapIds(fresh));
         }
 
-        // [Constraint] P4: a continuation is bound to its filter's digest and its source; anything else is not resumed.
+        // [Constraint] a continuation is bound to its filter's digest and its source; anything else is not resumed.
         [Fact]
         public void Check_ResumesOnlyItsOwnSourceAndFilter_AndRejectsMalformedTokens()
         {

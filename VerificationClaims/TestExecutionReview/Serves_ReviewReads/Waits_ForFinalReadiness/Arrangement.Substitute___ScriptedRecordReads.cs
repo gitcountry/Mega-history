@@ -25,9 +25,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
     // [Constraint] the n-th readiness acquisition of a binding opens its n-th round (the last round repeats); its
     //   qualified observation is scripted from the same round, with its supplied original cut honored; source
-    //   qualification/derivation are tested at the owning unit. The default catalog lists every scripted binding in a complete
-    //   clean page. Ids differing only in letter case are one execution, as for the owners. Reads the final wait must
-    //   never make throw, so a wrong body fails loudly.
+    //   qualification/derivation are tested at the owning unit. The default catalog lists every scripted binding in a
+    //   complete clean page. Ids differing only in letter case are one execution, as for the owners. Reads the final
+    //   wait must never make throw, so a wrong body fails loudly.
     internal sealed class ScriptedRecordReads : IInvocationRead, IReadinessObservation
     {
         private readonly SteppingClock _clock;
