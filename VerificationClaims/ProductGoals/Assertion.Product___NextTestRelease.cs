@@ -409,7 +409,7 @@ namespace Mega.Tests.ProductGoals
             _ = nameof(global::Mega.Automation.RunnerIntegration.Mega);
             var live = new NextTestChannelLossCase();
             Dictionary<string, string> environment = live.ClientBudgets();
-            Assert.Equal("30000", environment["MEGA_EXCHANGE_TIMEOUT_MS"]);
+            Assert.Equal(ReceivingLaunchProfile.Environment["MEGA_EXCHANGE_TIMEOUT_MS"], environment["MEGA_EXCHANGE_TIMEOUT_MS"]);
             Assert.Equal(NextTestChannelLossCase.ClientBudgetMs, environment["MEGA_FIXTURE_RELEASE_TIMEOUT_MS"]);
             string[] steps =
             {

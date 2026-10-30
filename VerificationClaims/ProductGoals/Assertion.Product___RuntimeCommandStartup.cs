@@ -2,6 +2,7 @@
 //   final-wait create-new reports and empty-root offline locate; other review positives remain unproved.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 using Xunit;
@@ -12,7 +13,10 @@ namespace Mega.Tests.ProductGoals
     {
         private const string Digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
         private const int RefusalBoundMs = 30000;
-        private const int LiveBoundMs = 90000;
+        // [Constraint] A live run without a peer waits out the profile's whole exchange budget before its ordered
+        //   retirement, so its bound is that budget plus a stated 60,000 ms margin for startup and retirement.
+        private static readonly int ExchangeBudgetMs = int.Parse(ReceivingLaunchProfile.Environment["MEGA_EXCHANGE_TIMEOUT_MS"], NumberStyles.None, CultureInfo.InvariantCulture);
+        private static readonly int LiveBoundMs = checked(ExchangeBudgetMs + 60000);
 
         [Fact]
         public void RuntimeCommand_RefusesWithExit2BeforeAnyRoot_WhenTheModeOrItsArgumentsAreMalformed()
@@ -49,6 +53,9 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        // [Constraint] Profile override: removes MEGA_REPORT_WRITE_TIMEOUT_MS, then MEGA_OPERATOR_READ_TIMEOUT_MS,
+        //   from the receiving-v1 environment to establish each missing-setting refusal; every other setting is the
+        //   profile's.
         [Fact]
         public void OfflineReview_RefusesWithExit2BeforeAnyRead_WhenTheViewOrItsFieldsAreMalformed()
         {
@@ -93,6 +100,8 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] A real read-only locate over an empty provisioned data root succeeds, including the largest
         //   permitted ExecutionId selector and every optional review budget unset; no published-record read is proved.
+        // [Constraint] Profile override: removes MEGA_REPORT_WRITE_TIMEOUT_MS and MEGA_RETIRE_ATTEMPT_TIMEOUT_MS from
+        //   the receiving-v1 environment to show locate needs neither; every other setting is the profile's.
         [Fact]
         public void OfflineReview_LocatesNoExecution_InAnEmptyDataRoot()
         {
@@ -161,6 +170,11 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] The exactly-permitted counterparts run the live mode, whose absent peer ends in exit 1 after
         //   retirement: 1 proves the deployment was accepted, never a test outcome.
+        // [Constraint] Profile override: each refusal replaces or removes one named receiving-v1 setting
+        //   (MEGA_REPORT_WRITE_TIMEOUT_MS, MEGA_CHANNEL_MAX_FRAME_BYTES, MEGA_BROWSER_VIEWPORT_WIDTH,
+        //   MEGA_EXCHANGE_TIMEOUT_MS, MEGA_RETIRE_ATTEMPT_TIMEOUT_MS); the permitted counterpart replaces
+        //   MEGA_WORKER_LAUNCH_TIMEOUT_MS and removes the reconciliation, waiter, operator-read and report-write
+        //   budgets the live mode does not read. Every other setting is the profile's.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2_WhenAModeRequiredSettingIsMissingOrNotAPositiveFiniteValue()
         {
@@ -321,7 +335,7 @@ namespace Mega.Tests.ProductGoals
                 CommandRun run = AssertLiveAcceptedWithoutPeer(command, command.CompleteEnvironment(), "endpoint-live-" + Guid.NewGuid().ToString("N"), "2147483647", "3155378975999999999");
                 Assert.Contains("live host serving answer", run.Output);
                 Assert.DoesNotContain("serving answer Serving", run.Output);
-                Assert.True(run.Launch.ElapsedMs >= 1500, run.Describe());
+                Assert.True(run.Launch.ElapsedMs >= ExchangeBudgetMs, run.Describe());
             });
         }
 
@@ -346,6 +360,8 @@ namespace Mega.Tests.ProductGoals
 
         // [Constraint] The final wait reads no read budget: its request carries only its own overall timeout and poll,
         //   so an absent MEGA_OPERATOR_READ_TIMEOUT_MS does not stop it, while a review view still refuses (above).
+        // [Constraint] Profile override: removes MEGA_OPERATOR_READ_TIMEOUT_MS from the receiving-v1 environment; every
+        //   other setting is the profile's.
         [Fact]
         public void FinalWait_RunsToItsReport_WhenTheOperatorReadBudgetIsNotConfigured()
         {

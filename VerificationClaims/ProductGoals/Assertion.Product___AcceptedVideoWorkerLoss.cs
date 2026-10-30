@@ -86,9 +86,12 @@ namespace Mega.Tests.ProductGoals
         //   run; this live-interruption Fact claims none of it and is not evidence for it.
         // [Constraint] Proof limits: the first-read Fact establishes interruption after a durable attempt-open at the
         //   first payload read, before any frame write (the payload read precedes the decode, MediaFoundationEncoder's
-        //   frame Constraint). The active-write Fact holds a later frame instead and requires a nonempty scratch
-        //   output at the break, so the live sink writer had already written encoded output. Neither establishes a
-        //   concurrently live peer execution; the shared encoder exclusion's release on holder death is the owner's
+        //   frame Constraint). The mid-encode Fact holds a later frame instead and requires a nonempty scratch
+        //   output at the break: an encode session was active and, by source order, at least one sample had been
+        //   submitted to the live sink writer. A nonempty scratch may hold only container bytes and the kill lands in
+        //   the held payload read, not inside WriteSample or the codec, so neither Fact establishes encoded sample
+        //   data on disk or an interruption inside a native write. Neither establishes a concurrently live peer
+        //   execution; the shared encoder exclusion's release on holder death is the owner's
         //   real-process Unit case (EncoderExclusionUnitTest
         //   RealSecondProcess_KilledWhileHolding_ReleasesTheOsHold_ThenThisProcessAcquires), and peer isolation after
         //   runner or host loss is ConcurrentRunnerIsolationProductTest's. "Qualified" is the product's own
@@ -130,16 +133,17 @@ namespace Mega.Tests.ProductGoals
             Course("hold-payload", false);
         }
 
-        // [Constraint] Active codec write: the hold takes the accepted frame with the second-latest ReceiptTick among
+        // [Constraint] Mid-encode: the hold takes the accepted frame with the second-latest ReceiptTick among
         //   at least three, so the encoder's ordered slice has already composed and submitted every earlier interval
         //   to its live sink writer when the held read arrives (MediaFoundationEncoder.Slice writes each interval
         //   before composing the next). Selection is not the proof: the interruption additionally requires, at the
         //   break, exactly one scratch output under the data root's .video-scratch child whose actual length is
-        //   positive. A zero or unreadable length is a failed prerequisite, never a pass. The later attempt must
-        //   recognize the interrupted attempt as FoundUnclosed and end verified; these accepted inputs are intact, so
-        //   an Irrecoverable ending would be a product failure here, not an alternative pass.
+        //   positive (an active session; not proof of encoded sample bytes). A zero or unreadable length is a failed
+        //   prerequisite, never a pass. The later attempt must recognize the interrupted attempt as FoundUnclosed and
+        //   end verified; these accepted inputs are intact, so an Irrecoverable ending would be a product failure
+        //   here, not an alternative pass.
         [Fact]
-        public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsOwnWorkerIsInterruptedDuringTheActiveCodecWrite()
+        public void AcceptedVideoWorkerLoss_RecoversTheRetainedJobExactlyOnce_WhenItsOwnWorkerIsInterruptedMidEncodeAfterASampleWasSubmitted()
         {
             Course("hold-payload-during-write", true);
         }
@@ -215,7 +219,7 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal("true", loss["worker-exit-observed"]);
                 Assert.Equal("9", loss["worker-exit"]);
                 Assert.Equal("true", loss["hold-released"]);
-                Assert.Equal(duringWrite ? "active-write" : "first-read", held["boundary"]);
+                Assert.Equal(duringWrite ? "mid-encode" : "first-read", held["boundary"]);
                 if (duringWrite)
                 {
                     Assert.True(int.Parse(held["candidate-count"], CultureInfo.InvariantCulture) >= 3, holdPath);

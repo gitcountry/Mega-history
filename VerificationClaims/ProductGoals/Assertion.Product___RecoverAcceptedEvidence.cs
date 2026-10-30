@@ -243,6 +243,9 @@ namespace Mega.Tests.ProductGoals
         //   unchanged
         //   has no shipping observable; it is the dispatch owner's (WorkDispatchBoxTest's two-budget case and
         //   DispatchLoop's unit case), over the Entry's unchanged forwarding into RunDispatchRequest.
+        // [Constraint] Profile override: removes or replaces MEGA_RECONCILIATION_TIMEOUT_MS of the receiving-v1
+        //   environment to establish each refusal; the configured run sets it to 7000 and puts a malformed
+        //   MEGA_WORKER_LAUNCH_TIMEOUT_MS, which the worker does not read. Every other setting is the profile's.
         [Fact]
         public void RecoverAcceptedEvidence_TakesTheReconciliationBudget_FromTheWorkersTypedConfiguration()
         {

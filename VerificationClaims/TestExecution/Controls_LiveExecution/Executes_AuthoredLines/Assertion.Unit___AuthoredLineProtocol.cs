@@ -444,8 +444,22 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(ContinuationKind.Stop, uncertain.Continuation);
             Assert.Null(uncertain.Terminal);
             Assert.Equal(TerminalPersistence.NotApplicable, uncertain.Persistence);
+            arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Cancelled, null, RefusalExplanation.None);
+            LineAnswer cancelled = arrangement.Run(LineInputs.Line("a-5", CommandIntent.Navigate, "u", ""));
+            Assert.Equal(LineStatus.Cancelled, cancelled.Status);
+            Assert.Equal(ContinuationKind.Stop, cancelled.Continuation);
+            arrangement.Record.OnAdmit = request => null;
+            LineAnswer absent = arrangement.Run(LineInputs.Line("a-6", CommandIntent.Navigate, "u", ""));
+            Assert.Equal(LineStatus.Refused, absent.Status);
+            Assert.Equal("the record gave no admission answer", absent.Message);
+            Assert.Equal(ContinuationKind.Stop, absent.Continuation);
+            arrangement.Record.OnAdmit = request => new AdmitResult(AdmitStatus.Accepted, null, RefusalExplanation.None);
+            LineAnswer unnamed = arrangement.Run(LineInputs.Line("a-7", CommandIntent.Navigate, "u", ""));
+            Assert.Equal(LineStatus.Refused, unnamed.Status);
+            Assert.Equal("the record's admission answer Accepted named no admission", unnamed.Message);
+            Assert.Equal(ContinuationKind.Stop, unnamed.Continuation);
 
-            Assert.Equal(new[] { "record:admit", "record:admit", "record:admit", "record:admit" }, arrangement.Log.Calls());
+            Assert.Equal(Enumerable.Repeat("record:admit", 7), arrangement.Log.Calls());
         }
 
         // [Constraint] REQ-021: the accepted endpoints and a reset govern later lines only; each line keeps the budget

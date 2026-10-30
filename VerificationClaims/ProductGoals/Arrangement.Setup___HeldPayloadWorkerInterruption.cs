@@ -66,12 +66,12 @@ namespace Mega.Tests.ProductGoals
         //   refuses the arrangement instead of guessing. How many frames the product accepted is not a precondition:
         //   every other accepted input is left untouched. The length is read from the directory entry, never by
         //   opening the file, so nothing here consumes the grant the oplock then takes. duringWrite selects the
-        //   active-codec-write boundary (Accepted) and adds the scratch witness at the break (Interrupt).
+        //   mid-encode boundary (Accepted) and adds the scratch witness at the break (Interrupt).
         internal void Hold(string reportPath, string run, string test, string attempt, bool duringWrite)
         {
             var fields = new Dictionary<string, string>(StringComparer.Ordinal);
             fields.Add("phase", "hold");
-            fields.Add("boundary", duringWrite ? "active-write" : "first-read");
+            fields.Add("boundary", duringWrite ? "mid-encode" : "first-read");
             try
             {
                 if (_hold != null) throw new InvalidOperationException("this run already holds a payload open");
@@ -167,7 +167,7 @@ namespace Mega.Tests.ProductGoals
             _report("held-payload " + phase + " " + ChildText.Encode(reportPath));
         }
 
-        // [Constraint] The active-write witness, taken while the worker is blocked at the held read: exactly one file
+        // [Constraint] The mid-encode witness, taken while the worker is blocked at the held read: exactly one file
         //   in this data root's .video-scratch child (the current DataRootLayout.VideoScratchChild, a stimulus
         //   dependency like the payload path, never an oracle) and its actual length through a read handle that
         //   shares read, write and delete with the live sink writer. A directory entry's size can be stale while a
@@ -182,7 +182,7 @@ namespace Mega.Tests.ProductGoals
             long length;
             using (var output = new FileStream(files[0], FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete)) length = output.Length;
             fields.Add("scratch-length", Number(length));
-            if (length <= 0) throw new InvalidDataException("the live sink writer had written no encoded output before the held read");
+            if (length <= 0) throw new InvalidDataException("the encoder scratch output was empty at the held read: no active encode session is shown");
         }
 
         // [Constraint] Terminates only the handle whose birth, image, vector and current own Job membership were
@@ -309,7 +309,7 @@ namespace Mega.Tests.ProductGoals
         //   smallest ReceiptTick. The encoder represents a window's frames ordered by ReceiptTick and compares them
         //   at that tick, never at SourceTick (EncodeTimeline.Represented), so this is the frame its first payload
         //   read reaches. Selection is a deterministic choice of which committed input to hold; it is not proof that
-        //   the encoder read it, which only the actual oplock break establishes. At the active-write boundary the
+        //   the encoder read it, which only the actual oplock break establishes. At the mid-encode boundary the
         //   second-latest of at least three distinct ticks is held instead: a later frame bounds its interval, and
         //   every earlier interval is written before the encoder composes it.
         // [Constraint] Membership of the selected frame in the target job rests on the producer path, not on the
@@ -366,7 +366,7 @@ namespace Mega.Tests.ProductGoals
             else
             {
                 int at = ordered.Count - 2;
-                if (at < 1) throw new InvalidDataException("the active-write boundary needs at least three published accepted VideoInput frames");
+                if (at < 1) throw new InvalidDataException("the mid-encode boundary needs at least three published accepted VideoInput frames");
                 if (ordered[at - 1] == ordered[at] || ordered[at] == ordered[at + 1])
                     throw new InvalidDataException("the second-latest published accepted VideoInput frame shares a receipt tick with a neighbour, so its represented interval is ambiguous");
                 chosen = ordered[at];
