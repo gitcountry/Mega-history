@@ -14,6 +14,12 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         {
             var limits = new ReviewReadsBoxOptions(65536, 65536, 65536, 65536,
                 128, 1048576, 8388608, 16, 2, 4194304, 16777216, 33554432, 16777216);
+            return Compose(invocations, history, evidence, publication, time, limits);
+        }
+
+        internal static ReviewReadsOffer Compose(IInvocationRead invocations, IExecutionRead history, IEvidenceRead evidence,
+            IPublicationRead publication, TimeProvider time, ReviewReadsBoxOptions limits)
+        {
             return ReviewReadsBox.Create(invocations, history, evidence, publication, time, limits);
         }
     }

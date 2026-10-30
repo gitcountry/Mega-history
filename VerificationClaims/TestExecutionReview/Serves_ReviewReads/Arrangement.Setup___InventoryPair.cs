@@ -26,6 +26,10 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal const int FrameWidth = 960;
         internal const int FrameHeight = 600;
         private const int FrameQuality = 55;
+        // [Constraint] same finite experimental input as the publication Pair, not a shipping default. Its per-read
+        //   decoded-state allowance also supplies RR's receiving ceiling; actual EI graph charging still needs proof.
+        private readonly SourceReadAdmissionLimits _sourceReadLimits = new SourceReadAdmissionLimits(
+            4, 8L * 1024 * 1024, 32L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
 
         internal InventoryPairSetup()
         {
@@ -38,7 +42,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 Grant = new WriterGrant(Binding, "live-holder", 3, "fence-3", GrantPurpose.Live);
                 Tail = new AdmittingWriteTail(Grant);
                 History = new PairHistory(Binding, new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-pair", Terms(), InvalidSettingsReason.None));
-                Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock), History, Tail, Qualification);
+                Inventory = EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock, _sourceReadLimits), History, Tail, Qualification);
             }
             catch { Dispose(); throw; }
         }
@@ -55,7 +59,19 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 
         internal ReviewReadsOffer Reads()
         {
-            return ServesReviewReadsSetup.Compose(new PairCatalog(Binding), History, Inventory.Read, new AbsentPublication(), Clock);
+            // [Constraint] H/P/K cover only these declared small history/Absent/catalog neighbours, not real ER or
+            //   catalog providers. Preserve the old output allowances after reserving actual source overlap. One
+            //   binding is selected; FinalWait holds current readiness plus that binding's returned readiness.
+            const long history = 65536, publication = 65536, catalog = 65536;
+            long inventory = _sourceReadLimits.MaxStateBytesPerRead;
+            long graph = Math.Max(history, Math.Max(inventory, publication));
+            long readiness = checked(8192 + history + checked(2 * inventory) + publication + 4194304);
+            long locate = checked(8192 + catalog + readiness + 16777216);
+            long slices = checked(8192 + history + inventory + publication + readiness + checked(6 * graph) + 33554432);
+            long wait = checked(8192 + catalog + checked(2 * readiness) + 16777216);
+            var limits = new ReviewReadsBoxOptions(history, inventory, publication, catalog,
+                128, 1048576, 8388608, 16, 2, readiness, locate, slices, wait);
+            return ServesReviewReadsSetup.Compose(new PairCatalog(Binding), History, Inventory.Read, new AbsentPublication(), Clock, limits);
         }
 
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
