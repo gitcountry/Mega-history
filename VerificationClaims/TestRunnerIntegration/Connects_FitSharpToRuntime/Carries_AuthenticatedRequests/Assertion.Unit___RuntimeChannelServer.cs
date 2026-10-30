@@ -316,7 +316,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         {
             var h = new Harness();
             h.Serve();
-            h.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed));
+            h.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null);
             QueuedReply reply = h.Receive(Frame(ChannelFrameKind.End, "r3", PayloadVectors.EndR), 77);
             EndRequest end = h.Run.Ends.Single();
             Assert.Equal("r3", end.RequestId);
@@ -525,7 +525,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Equal(RunActivationStatus.Failed, answer.Status);
             Assert.Equal("e1", answer.Binding.ExecutionId);
             Assert.Single(h.Run.Activations);
-            h.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed));
+            h.Run.EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray.Create(ReleaseBlocker.TerminalOwed), null);
             Assert.Equal(PayloadVectors.EndOwedTerminalOwed, h.Receive(Frame(ChannelFrameKind.End, "r3", PayloadVectors.EndR), 7).Reply.Payload.ToArray());
             Assert.Equal(PayloadVectors.ReleasedEmpty, h.Receive(Frame(ChannelFrameKind.AwaitRelease, "r4", PayloadVectors.AwaitReleaseT), 8).Reply.Payload.ToArray());
             Assert.Single(h.Run.Ends);
@@ -737,9 +737,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             private readonly object _gate = new object();
             internal RunActivationAnswer ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Activated, null, null, RefusalExplanation.None);
             internal LineAnswer LineAnswer = new LineAnswer(LineStatus.Unestablished, "m", ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
-            internal EndAnswer EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty);
+            internal EndAnswer EndAnswer = new EndAnswer(EndStatus.Owed, null, true, ImmutableArray<ReleaseBlocker>.Empty, null);
             internal RunRetireStatus RetireAnswer = RunRetireStatus.Retired;
-            internal ReleaseAnswer ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty);
+            internal ReleaseAnswer ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Released, ImmutableArray<ReleaseBlocker>.Empty, null);
             internal readonly ManualResetEventSlim ExecuteGate = new ManualResetEventSlim(true);
             internal readonly ManualResetEventSlim ExecuteEntered = new ManualResetEventSlim(false);
             internal readonly ManualResetEventSlim BoundaryReported = new ManualResetEventSlim(false);

@@ -122,7 +122,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 Assert.False(later.ContinueScript);
                 Assert.StartsWith("Refused: ", later.Message);
                 Assert.Single(pairing.Run.Lines);
-                pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.LineFactsOwed));
+                pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.LineFactsOwed), null);
                 ScriptEndAnswer ended = pairing.Fixture.EndExecution(new ScriptEndRequest(TimeSpan.FromSeconds(1)), CancellationToken.None);
                 Assert.Equal(ScriptEndStatus.Expired, ended.Status);
                 Assert.Contains("LineFactsOwed", ended.Message);
@@ -259,7 +259,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                         var pairing = pairings.Create(runner);
                         Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
                         pairing.Run.ActivateAnswer = shape.Item1;
-                        if (!released) pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved));
+                        if (!released) pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved), null);
                         ScriptActivateAnswer answer = pairing.Fixture.Activate(Activation("inv-box-bound", Budget, TimeSpan.FromSeconds(1)), CancellationToken.None);
                         Assert.Equal(shape.Item2, answer.Status);
                         Assert.Equal("box-e2", answer.ExecutionId);
@@ -296,7 +296,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
                 var pairing = pairings.Create(runner);
                 Assert.Equal(StartRuntimeStatus.Started, pairing.Start().Status);
                 pairing.Run.ActivateAnswer = new RunActivationAnswer(RunActivationStatus.Uncertain, ScriptedRunControl.DerivedBinding, FrozenPolicyKind.Resolved, RefusalExplanation.None);
-                pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved));
+                pairing.Run.ReleaseAnswer = new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray.Create(ReleaseBlocker.CleanupNotObserved), null);
                 ScriptActivateAnswer answer = pairing.Fixture.Activate(Activation("inv-box-unknown", TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1)), CancellationToken.None);
                 Assert.Equal(ScriptActivateStatus.Expired, answer.Status);
                 Assert.Equal("box-e2", answer.ExecutionId);
