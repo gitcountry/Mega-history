@@ -11,8 +11,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 {
     public sealed class HistorySelectionUnitTest
     {
-        // [Constraint] Established against the original full Fold before its decoder is refactored: sparse sequences,
-        //   lowered high water, replacement of a Completed command by Uncertain, and repeated lifecycle identities.
+        // [Constraint] Established against the original full Fold: sparse sequences, lowered high water, replacement of
+        //   a Completed command by Uncertain, and repeated lifecycle identities.
         [Fact]
         public void OriginalFold_RetainsLatestCommandAndEveryRepeatedFact()
         {
@@ -219,7 +219,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         }
 
         // [Constraint] The admitted codec can store a first command without Admission or Reference. The original
-        //   full Fold retains that value. Its later array replacement still assumes keys; this slice does not repair
+        //   full Fold retains that value. Its later array replacement still assumes keys; this case does not repair
         //   that old limitation or turn a missing key into a fabricated sequence/Corrupt/established absence.
         [Fact]
         public void Select_KeylessCommandKeepsHeaderValidWithoutInventingAnExactAbsence()

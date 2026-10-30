@@ -986,7 +986,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             }
         }
 
-        // [Constraint] everything outside that route is refused as before: another kind, an attempt, a state-changing
+        // [Constraint] everything outside that route stays refused: another kind, an attempt, a state-changing
         //   or local-configuration intent, and a closed recording.
         [Fact]
         public void MarkUncertain_RefusesTheReadOnlyRoute_ForOtherKindsAttemptsIntentsAndAClosedRecording()
@@ -1080,7 +1080,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.MarkUncertain(CommandValues.View(withoutAny), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult().BuildObservations()), RefusalExplanation.Conflict);
         }
 
-        // [Constraint] decision 6: a read-only browser command's returned unknown or withdrawn response is kept as
+        // [Constraint] a read-only browser command's returned unknown or withdrawn response is kept as
         //   Uncertain(CompletionUnobserved) with no attempt, issuance or result, and claims no loss (not ProviderLost),
         //   no observability verdict (no Unobservable result) and no success. It is first-established like the other
         //   uncertainties: exact retry NoChange, a changed payload or kind Conflict, an attempt Foreign, and a later
@@ -1115,9 +1115,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             }
         }
 
-        // [Constraint] decision 6 limits: an actually absent response is not empty-filled, so CompletionUnobserved with
-        //   no observations stays Refused(Invalid) and the command stays Admitted; a local setting is no browser
-        //   operation (Refused(Invalid) with observations too); a Completed read-only command keeps its result.
+        // [Constraint] the CompletionUnobserved route's limits: an actually absent response is not empty-filled, so
+        //   CompletionUnobserved with no observations stays Refused(Invalid) and the command stays Admitted; a local
+        //   setting is no browser operation (Refused(Invalid) with observations too); a Completed read-only command
+        //   keeps its result.
         [Fact]
         public void MarkUncertain_RefusesAReadOnlyCompletionUnobserved_WithNoResponse_ForLocalSettings_AndAfterCompletion()
         {
@@ -1129,10 +1130,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved, returned), RefusalExplanation.Invalid);
         }
 
-        // [Constraint] decision 4: an Admitted state-changing command (actions and session lines) that conclusively
-        //   failed before issuance completes Failed with a null attempt and no issuance; continuation, count and
-        //   revision follow the other transitions. It is then first-established (exact retry NoChange, a changed
-        //   payload Conflict, an attempt Foreign) and grants no effect permission (Issue is Refused(Invalid)).
+        // [Constraint] the narrow pre-issuance route: an Admitted state-changing command (actions and session lines)
+        //   that conclusively failed before issuance completes Failed with a null attempt and no issuance;
+        //   continuation, count and revision follow the other transitions. It is then first-established (exact retry
+        //   NoChange, a changed payload Conflict, an attempt Foreign) and grants no effect permission (Issue is
+        //   Refused(Invalid)).
         [Fact]
         public void Complete_RecordsAPreIssuanceFailure_WithNoAttemptOrIssuance_AndGrantsNoEffect()
         {
@@ -1162,10 +1164,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             }
         }
 
-        // [Constraint] decision 4 guards: success, a wait expiry or an unobservability verdict never completes a
-        //   state-changing command without issuance, and a reported provider start, delivery or completion contradicts
-        //   "before issuance": each is Refused(Invalid) and the command stays Admitted. An attempt on an Admitted
-        //   command is Refused(Invalid) and a closed recording Refused(RecordingClosed), as before.
+        // [Constraint] the pre-issuance route's guards: success, a wait expiry or an unobservability verdict never
+        //   completes a state-changing command without issuance, and a reported provider start, delivery or completion
+        //   contradicts "before issuance": each is Refused(Invalid) and the command stays Admitted. An attempt on an
+        //   Admitted command is Refused(Invalid) and a closed recording Refused(RecordingClosed).
         [Fact]
         public void Complete_RefusesTheNoIssuanceRoute_ForSuccessOrAReportedStartDeliveryOrCompletion()
         {
@@ -1179,9 +1181,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.Complete(CommandValues.View(CommandValues.Fact(CommandIntent.ActivateTarget, CommandStage.Admitted), recordingClosed: true), CommandValues.Reference(), null, CommandValues.PreIssuance(ObjectiveResultKind.Failed)), RefusalExplanation.RecordingClosed);
         }
 
-        // [Constraint] decision 4 neighbours: a null attempt never settles an issuance that landed (Issued), an
-        //   established result or an uncertainty (each Refused(Foreign), the issued attempt is required); the issued
-        //   attempt still completes its own Failed; ordinary read-only completion with a null attempt is unchanged.
+        // [Constraint] the pre-issuance route's neighbours: a null attempt never settles an issuance that landed
+        //   (Issued), an established result or an uncertainty (each Refused(Foreign), the issued attempt is required);
+        //   the issued attempt still completes its own Failed; ordinary read-only completion with a null attempt is
+        //   unchanged.
         [Fact]
         public void Complete_KeepsIssuedCompletedAndUncertainNeighbours_AgainstANullAttempt()
         {

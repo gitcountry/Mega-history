@@ -389,7 +389,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             {
                 _store.ScriptNext(HistoryCommitStatus.EndedUnestablished, true);
                 Assert.Equal(ActivationCommitStatus.Uncertain, committer.Freeze(Freeze(binding, "meaning-a", 30), CancellationToken.None).Status);
-                // A different grant may read the fact but cannot consume the original uncertain receipt.
+                // [Constraint] A different grant may read the fact but cannot consume the original uncertain receipt.
                 Assert.Equal(ActivationCommitStatus.Existing, committer.Freeze(Freeze(binding, "meaning-a", 30, epoch: 8), CancellationToken.None).Status);
             }
             HistoryHead thirdHead;
@@ -495,7 +495,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(0, _store.Commits);
         }
 
-        // [Constraint] 248 case 4 (unit simulation over the held store): a failed read-back is not a settlement. After
+        // [Constraint] unit simulation over the held store: a failed read-back is not a settlement. After
         //   an unestablished freeze that did land, a retry whose head read fails answers Unavailable and must keep this
         //   process's only own-settlement provenance, so the next healthy exact retry still settles it once
         //   (Committed), then Existing, with no further commit.
@@ -513,7 +513,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(1, _store.Commits);
         }
 
-        // [Constraint] 248 case 5 (unit simulation, controlled delivery): the own settlement is decided at the retry's
+        // [Constraint] unit simulation, controlled delivery: the own settlement is decided at the retry's
         //   original cut after its load. The cut lapsing while the head read is in progress answers Expired, never the
         //   settled Committed, and keeps the provenance; the next healthy exact retry settles once.
         [Fact]
@@ -529,7 +529,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(1, _store.Commits);
         }
 
-        // [Constraint] 248 case 5, withdrawal (unit simulation): the call withdrawn while its head read is in progress
+        // [Constraint] withdrawal, unit simulation: the call withdrawn while its head read is in progress
         //   answers Cancelled, never the settled Committed, and keeps the provenance for the next healthy exact retry.
         [Fact]
         public void Freeze_DecidesTheOwnSettlementWithTheOriginalCancellation_WhenWithdrawnDuringTheReadBack()

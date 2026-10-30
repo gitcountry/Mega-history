@@ -255,8 +255,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(stamp + 9, clock.Reads);
             AssertFound(Read(Store(_root), binding), 1, "just-in-time");
 
-            // The next read fires the scripted one-day lapse. Cleanup must stamp its own fresh cut in this
-            // writer's domain, not the class's System domain or the operation's earlier cut.
+            // [Constraint] The next read fires the scripted one-day lapse. Cleanup must stamp its own fresh cut in
+            //   this writer's domain, not the class's System domain or the operation's earlier cut.
             MonotonicCut cleanup;
             Assert.Equal(ExclusionStatus.Released, ReleaseHeld(held, out cleanup));
             Assert.Equal(TimeSpan.FromDays(1).Ticks, cleanup.EntryTimestamp);

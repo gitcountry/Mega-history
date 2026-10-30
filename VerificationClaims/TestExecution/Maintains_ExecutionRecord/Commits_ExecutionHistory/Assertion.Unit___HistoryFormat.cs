@@ -252,7 +252,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, HistorySpecimen.Chain(Binding, new[] { HistorySpecimen.ActivationDelta(Binding, "m"), HistorySpecimen.ActivationDelta(Binding, "n") }, out head), Binding).Status);
         }
 
-        // [Constraint] ruling: a revision carrying a terminal or a closure when one is already committed is damage,
+        // [Constraint] a revision carrying a terminal or a closure when one is already committed is damage,
         //   Corrupt like a repeated activation, never silently ignored.
         [Fact]
         public void Fold_AnswersCorrupt_ForASecondTerminalOrASecondClosure()
@@ -515,9 +515,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.True(difference > 1, "the observations block is written after its presence flag");
         }
 
-        // [Constraint] The current writer keeps an absent Elapsed (no duration from the retained coordinates) distinct from a
-        //   measured zero, in a Completed command's result and in an Uncertain command's own observations: each folds
-        //   back as written, the two decoded records differ, and the measure stays exact.
+        // [Constraint] The current writer keeps an absent Elapsed (no duration from the retained coordinates) distinct
+        //   from a measured zero, in a Completed command's result and in an Uncertain command's own observations: each
+        //   folds back as written, the two decoded records differ, and the measure stays exact.
         [Fact]
         public void Fold_CurrentWriterKeepsAbsentElapsedDistinctFromMeasuredZero_AndMeasuresExactly()
         {
@@ -636,7 +636,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
             byte[] old = Body(Version2HistoryLog.Revision(2));
             CommandFact tuple = deltas[1].Command;
-            // Version 4 adds an explicit absent selector after the old meaning's timeout source.
+            // [Constraint] Version 4 adds an explicit absent selector after the old meaning's timeout source.
             int selector = OnlyIndex(old, Text(tuple.Admission.Meaning.TimeoutSource)) + Text(tuple.Admission.Meaning.TimeoutSource).Length;
             old = Concat(Slice(old, 0, selector), Flag(false), Slice(old, selector, old.Length));
             CommandObservations kept = tuple.Result.Observations;

@@ -478,8 +478,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         // [Constraint] the narrow read-only route through the real record: an Admitted verification takes
         //   Uncertain(ProviderLost) with no attempt, issuance or result, read back unchanged by a fresh composition.
         //   The exact retry is Existing, another kind Refused(Conflict), an attempt Refused(Foreign) and a later
-        //   completion Refused. Local configuration, a state-changing line, another kind and an attempt are
-        //   Refused(Invalid) as before.
+        //   completion Refused. Local configuration, a state-changing line, another kind and an attempt stay
+        //   Refused(Invalid).
         [Fact]
         public void HistoryRecord_RecordsAReadOnlyProviderLost_WithNoIssuance_AndRefusesEveryOtherRoute()
         {
@@ -570,12 +570,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         //   Admitted state-changing line whose budget lapsed before issuance commits Completed Failed with no attempt
         //   or issuance, blocks at once (a Blocking Failed elects Failed), retries exactly, and is read back unchanged
         //   by a fresh composition. A claimed success, a reported start, or an issuance that already landed is refused
-        //   with nothing committed. The completed line
-        //   gains no effect permission: its Blocking Failed elected the terminal in the same revision, so an issue is
-        //   Refused(Closed) here. The Completed-stage guard behind that (Refused(Invalid) with an open cut) is not
-        //   reachable through the real record, whose classification makes every state-changing line Blocking
-        //   (REQ-023); the rule case Complete_RecordsAPreIssuanceFailure_WithNoAttemptOrIssuance_AndGrantsNoEffect
-        //   pins it.
+        //   with nothing committed. The completed line gains no effect permission: its Blocking Failed elected the
+        //   terminal in the same revision, so an issue is Refused(Closed) here. The Completed-stage guard behind that
+        //   (Refused(Invalid) with an open cut) is not reachable through the real record, whose classification makes
+        //   every state-changing line Blocking (REQ-023); the rule case
+        //   Complete_RecordsAPreIssuanceFailure_WithNoAttemptOrIssuance_AndGrantsNoEffect pins it.
         [Fact]
         public void HistoryRecord_CompletesAPreIssuanceFailure_WithNoIssuance_AndRefusesItsNeighbours()
         {
@@ -633,13 +632,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(TerminalOutcome.Failed, header.Page.Summary.Terminal.Outcome);
         }
 
-        // [Constraint] decisions 5 and 6 through the real record and its codec: an issued line's uncertainty and a
-        //   read-only line's returned unknown response (CompletionUnobserved, no attempt or issuance) keep their
-        //   observations, retry exactly (also from a fresh composition comparing against the decoded record, a null
-        //   poll element included) and refuse a changed payload; a read-only line with no returned response is refused
-        //   and stays Admitted. A fresh composition reads every observation back unchanged (a missing array still
-        //   missing), and a normal end whose only unfinished line is such a read-only unknown elects Failed, not
-        //   Interrupted: the kept response claims no loss.
+        // [Constraint] through the real record and its codec: an issued line's uncertainty and a read-only line's
+        //   returned unknown response (CompletionUnobserved, no attempt or issuance) keep their observations, retry
+        //   exactly (also from a fresh composition comparing against the decoded record, a null poll element included)
+        //   and refuse a changed payload; a read-only line with no returned response is refused and stays Admitted. A
+        //   fresh composition reads every observation back unchanged (a missing array still missing), and a normal end
+        //   whose only unfinished line is such a read-only unknown elects Failed, not Interrupted: the kept response
+        //   claims no loss.
         [Fact]
         public void HistoryRecord_KeepsReturnedObservationsWithUncertainty_AndReadsThemBack_WithoutClaimingLoss()
         {

@@ -136,7 +136,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Single(settled.Page.Commands.Items);
         }
 
-        // [Constraint] 244 lost reply, landed (PRODUCT invariant 7): the issuance's real rename lands, and the logical
+        // [Constraint] lost reply, landed (PRODUCT invariant 7): the issuance's real rename lands, and the logical
         //   cut lapses at the committer's first elapsed reading after it, so the first answer is Uncertain, no
         //   effect permission. The exact retry by the same participant reads back head r with the remembered digest
         //   and answers FreshIssued once, the only permission; it neither re-decides nor appends. A further retry is
@@ -187,7 +187,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(issuedRevision, read.Page.Commands.Items[0].Issuance.IssuedRevision);
         }
 
-        // [Constraint] 244 lost reply, landed, then a restart: the first participant's answer was Uncertain, no
+        // [Constraint] lost reply, landed, then a restart: the first participant's answer was Uncertain, no
         //   effect permission; after the real release a fresh writer and record (no memory of the unsettled commit)
         //   under a new real Live grant read head r and answer the exact retry UncertainIssued with the recorded
         //   issuance, never FreshIssued; nothing is appended and no second effect permission is ever given.
@@ -271,7 +271,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(CommandStage.Issued, after.Page.Commands.Items[0].Stage);
         }
 
-        // [Constraint] REQ-034 / 244: the record's commit holds a real admitted tail across a real stalled native open
+        // [Constraint] REQ-034: the record's commit holds a real admitted tail across a real stalled native open
         //   of its log under that tail (a file-open oplock released only by the case; real-time watchdogs). Release of
         //   that writer answers Owed with one acting tail and closes admission; another execution under the same real
         //   authority keeps committing; the stalled commit completes once the stall ends. The real authority then
@@ -339,7 +339,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             }
         }
 
-        // [Constraint] 248 case 1: a landed lost reply leaves this record instance remembering an own unsettled
+        // [Constraint] a landed lost reply leaves this record instance remembering an own unsettled
         //   issuance; once the real authority has released the Live grant, the exact retry with that ended grant and a
         //   fresh cut is refused StaleAuthority by the real admission, never FreshIssued, and nothing is appended.
         [Fact]
@@ -355,7 +355,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] 248 case 2: while the original Live grant is current, a copy with its holder, epoch, fence or
+        // [Constraint] while the original Live grant is current, a copy with its holder, epoch, fence or
         //   purpose changed (binding, command and attempt kept) is refused by the real authority and never yields
         //   FreshIssued; it reads the recorded issuance as UncertainIssued, and neither it nor an unrelated attempt
         //   consumes the holder's pending settlement: the original grant's exact retry is then FreshIssued once,
@@ -391,7 +391,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] 248 case 3: after the original grant ends, a different valid tenure acquired from the same real
+        // [Constraint] after the original grant ends, a different valid tenure acquired from the same real
         //   authority, Live or Recovery, is not the original pending permission: on the SAME record instance, which
         //   still remembers the unsettled issuance, the exact retry reads it as UncertainIssued, never FreshIssued.
         [Fact]
@@ -414,7 +414,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] 248 case 5 (real participants): the exact retry's read-back of the head is stalled by a real
+        // [Constraint] real participants: the exact retry's read-back of the head is stalled by a real
         //   file-open oplock while its cut lapses (logical time moved during the stall; real-time watchdogs); the
         //   settlement decision after the load uses that original cut, so the answer is Expired, never FreshIssued,
         //   and the pending settlement survives: a later healthy exact retry is FreshIssued once, then UncertainIssued.
@@ -439,7 +439,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] 248 case 5, withdrawal: the same stalled read-back, with the call's cancellation withdrawn
+        // [Constraint] withdrawal: the same stalled read-back, with the call's cancellation withdrawn
         //   during the stall: Cancelled, never FreshIssued; the later healthy exact retry is FreshIssued once.
         [Fact]
         public void AuthorizeEffect_DecidesTheOwnSettlementWithTheOriginalCancellation_WhenWithdrawnDuringTheReadBack()
@@ -464,7 +464,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] 248 case 5, after admission (controlled delivery at the real admission boundary): the exact
+        // [Constraint] after admission (controlled delivery at the real admission boundary): the exact
         //   retry's presented grant is admitted by the real writer tail, and the original cut then lapses before the
         //   answer. The settlement answers Expired and keeps the entry; the still-current holder's healthy exact retry
         //   is FreshIssued once, then UncertainIssued; nothing is appended.

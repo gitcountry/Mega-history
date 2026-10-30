@@ -366,7 +366,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
         // [Constraint] the store reads the clock once per elapsed check, in this order for a 3-chunk revision at a
         //   published head: 1 entry, 2 under the tail, 3 head probe, 4 log open, 5-7 each chunk, 8 flush, 9 temporary
         //   head, 10 its flush, 11 rename. A lapse at reading k+1 stops before that step, after exactly k+1 readings;
-        //   at k = 11 nothing lapses and the commit publishes after 11 readings. Each row pins what exists at that stop.
+        //   at k = 11 nothing lapses and the commit publishes after 11 readings. Each row pins what exists at that
+        //   stop.
         [Fact]
         public void Commit_StopsBeforeTheNextNativeStep_AtEachPinnedReading()
         {
@@ -454,7 +455,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return ends.ToArray();
         }
 
-        // [Constraint] correction 1: a lapse found right after a refused rename starts no re-read; the outcome stays
+        // [Constraint] a lapse found right after a refused rename starts no re-read; the outcome stays
         //   EndedUnestablished; with the cut still open the re-read decides NotPublished; never Committed.
         [Fact]
         public void FailedRename_StaysUnestablished_WhenTheCutLapsesBeforeTheReRead()
@@ -507,8 +508,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryHeadStatus.Incompatible, NewStore().ReadHead(binding, Cut(), CancellationToken.None).Status);
         }
 
-        // [Constraint] ruling: a leftover head temporary file that validates as a head of revision 1 or more, with head
-        //   and log missing, is evidence that history existed: Corrupt, refused and kept, never Absent.
+        // [Constraint] a leftover head temporary file that validates as a head of revision 1 or more, with head and log
+        //   missing, is evidence that history existed: Corrupt, refused and kept, never Absent.
         [Fact]
         public void LeftoverTemporaryHeadOfACommittedRevision_IsCorrupt_AndKept()
         {

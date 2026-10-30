@@ -42,7 +42,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
     //   5. OnLiveAuthorityEnded elects Failed with a supported failure and otherwise Interrupted for every command
     //      view, including a clean one, a closed recording and a recorded unattributed loss; Succeeded only with a
     //      committed NormalEnd fact in the events.
-    //   R1 (Root, 261): a command's own Uncertain (ProviderLost) fact prevents it at NormalEnd without any coincident
+    //   R1: a command's own Uncertain (ProviderLost) fact prevents it at NormalEnd without any coincident
     //   earlier loss; a loss with nothing outstanding stays unattributed and elects nothing.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
@@ -208,8 +208,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
         }
 
-        // [Constraint] IOutcomeRules counts a recorded Deadline as a supported failure at NormalEnd; no OutcomeEndingInputs
-        //   precondition excludes that event when there is no terminal yet.
+        // [Constraint] IOutcomeRules counts a recorded Deadline as a supported failure at NormalEnd; no
+        //   OutcomeEndingInputs precondition excludes that event when there is no terminal yet.
         [Fact]
         public void OnLifecycle_ElectsFailedAtNormalEnd_WhenARecordedDeadlineIsTheOnlySupportedFailure()
         {

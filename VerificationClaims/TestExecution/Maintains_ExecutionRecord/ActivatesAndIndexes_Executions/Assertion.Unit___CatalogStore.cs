@@ -314,9 +314,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Empty(_root.Files());
         }
 
-        // [Constraint] only the canonical execution id is a key: the authority's grammar; a
-        //   capitalized spelling is the same key, folded (see the capitalized-id Fact). Anything else is refused before
-        //   admission, and a 96-character canonical key is accepted.
+        // [Constraint] only the canonical execution id is a key: the authority's grammar; a capitalized spelling is the
+        //   same key, folded (see the capitalized-id Fact). Anything else is refused before admission, and a
+        //   96-character canonical key is accepted.
         [Fact]
         public void Append_RefusesNonCanonicalKeys_BeforeAdmission_AndAcceptsCanonicalAtLengthBound()
         {
