@@ -486,23 +486,44 @@ $fixtureSource = Read-Source 'ProductionRealization\TestRunnerIntegration\Expose
 $names = @{}
 foreach ($l in $deploySource) { if ($l -match 'const string (\w+Setting) = "(MEGA_\w+)"') { $names[$matches[1]] = $matches[2] } }
 if (-not ($entrySource -match 'kicks = live \|\| recovery')) { Fail 'RuntimeCommandEntry no longer defines kicks as live || recovery; the settings generator needs review' }
+# [Constraint] ReadResources names its own producing/review flags; a changed definition stops generation for review.
+if (-not ($entrySource -match 'bool producing = mode == RuntimeMode\.Live \|\| mode == RuntimeMode\.SharedWorker \|\| mode == RuntimeMode\.Recovery;') -or
+    -not ($entrySource -match 'bool review = mode == RuntimeMode\.Review \|\| mode == RuntimeMode\.FinalWait;')) { Fail 'RuntimeCommandEntry.ReadResources changed its mode flags; the settings generator needs review' }
 $modes = [ordered]@{ Live = 'live'; SharedWorker = 'worker'; Recovery = 'recovery'; Review = 'review'; FinalWait = 'wait' }
 $settings = @()
+$region = $null; $guard = $null
 foreach ($l in $entrySource) {
-  $max = $null
-  if ($l -match '=\s*(Text|Budget)\(RuntimeDeployment\.(\w+Setting),\s*(.+),\s*ref refusal\)') { $kind = $matches[1]; $const = $matches[2]; $expr = $matches[3] }
-  elseif ($l -match '=\s*Count\(RuntimeDeployment\.(\w+Setting),\s*(\w+),\s*(\w+(?:\.\w+)?),\s*ref refusal\)') { $kind = 'Count'; $const = $matches[1]; $expr = $matches[2] + ' ? Need.Required : Need.Ignored'; $max = $matches[3] }
-  else { continue }
+  if ($l -match 'static RuntimeDeployment ReadDeployment\(') { $region = 'deployment' }
+  elseif ($l -match 'static RuntimeResourceProfile ReadResources\(') { $region = 'resources' }
+  # A group constructed only under `flag ? new ...( ... ) : null` reads its settings only when flag holds.
+  if ($l -match '=\s*(\w+) \? new ') { $guard = $matches[1] }
+  if ($l -match '\) : null;') { $guardEnds = $true } else { $guardEnds = $false }
+  if (-not ($l -match '(Text|Budget|Count|Bytes)\(RuntimeDeployment\.(\w+Setting),\s*(.+?),\s*ref refusal\)')) { if ($guardEnds) { $guard = $null }; continue }
+  $kind = $matches[1]; $const = $matches[2]; $expr = $matches[3].Replace('mode == RuntimeMode.Review', 'reviewOnly'); $max = $null
+  if ($kind -eq 'Count') { $cut = $expr.LastIndexOf(','); $max = $expr.Substring($cut + 1).Trim(); $expr = $expr.Substring(0, $cut).Trim() }
+  if ($kind -eq 'Count' -or $kind -eq 'Bytes') { $expr = $expr + ' ? Need.Required : Need.Ignored' }
+  if ($guard) { $expr = $guard + ' ? (' + $expr + ') : Need.Ignored' }
+  if ($guardEnds) { $guard = $null }
+  if (-not $region) { Fail "setting $const is read outside ReadDeployment/ReadResources; the settings generator needs review" }
   $row = [ordered]@{ setting = $names[$const]; kind = $kind }
   foreach ($mode in $modes.Keys) {
-    $vars = @{ live = ($mode -eq 'Live'); worker = ($mode -eq 'SharedWorker'); recovery = ($mode -eq 'Recovery'); review = ($mode -eq 'Review'); wait = ($mode -eq 'FinalWait') }
-    $vars['kicks'] = $vars['live'] -or $vars['recovery']
+    $vars = @{ true = $true; reviewOnly = ($mode -eq 'Review') }
+    if ($region -eq 'deployment') {
+      foreach ($k in $modes.Keys) { $vars[$modes[$k]] = ($mode -eq $k) }
+      $vars['kicks'] = $vars['live'] -or $vars['recovery']
+    }
+    else {
+      $vars['producing'] = $mode -eq 'Live' -or $mode -eq 'SharedWorker' -or $mode -eq 'Recovery'
+      $vars['review'] = $mode -eq 'Review' -or $mode -eq 'FinalWait'
+    }
     $row[$mode] = Eval-Need $expr $vars
   }
   if ($kind -eq 'Count' -and $max -eq '65536') { $row['note'] = 'positive decimal at most 65536' } elseif ($kind -eq 'Count') { $row['note'] = 'positive decimal' }
+  elseif ($kind -eq 'Bytes') { $row['note'] = 'positive Int64 decimal bytes' }
   elseif ($kind -eq 'Budget') { $row['note'] = 'positive decimal milliseconds' } else { $row['note'] = 'text' }
   $settings += [pscustomobject]$row
 }
+if (@($settings | ForEach-Object { $_.setting } | Select-Object -Unique).Count -ne $settings.Count -or @($settings | Where-Object { -not $_.setting }).Count) { Fail 'the generated Entry settings repeat or name an unknown RuntimeDeployment constant' }
 if ($settings.Count -ne $names.Count) { Fail ("generated $($settings.Count) Entry settings but RuntimeDeployment names $($names.Count)") }
 $fixtureNames = @{}
 foreach ($l in $fixtureSource) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
@@ -578,7 +599,7 @@ Line ""
 Line ("- Fixed children of ``MEGA_DATA_ROOT``: " + (($layout | ForEach-Object { '`' + $_ + '`' }) -join ', ') + ". Only ``.frames`` must EXIST before a Live or SharedWorker start (the capture owner never creates it; a missing one refuses: ``startup path Invalid for MEGA_DATA_ROOT\.frames``). The other children are named by their owners (source shows CreateDirectory in the Chrome provider, both exclusions and the Media Foundation encoder scratch); that is read from source, not yet proved by a live run. No root is discovered, repaired or silently created.")
 Line "- ``MEGA_DATA_ROOT`` and ``MEGA_PUBLICATION_ROOT`` are separate existing physical directories on a fixed, removable or RAM drive, canonical text, no reparse ancestor, no substitution."
 Line ""
-Line "## 4. Settings of the Entry executable (generated from RuntimeCommandEntry.ReadDeployment)"
+Line "## 4. Settings of the Entry executable (generated from RuntimeCommandEntry.ReadDeployment and ReadResources)"
 Line ""
 Line "Read once from the PROCESS environment only (never a file, registry, PATH or command line). R = required, O = optional, - = ignored in that mode. All budgets are positive decimal milliseconds; there is no default."
 Line ""
