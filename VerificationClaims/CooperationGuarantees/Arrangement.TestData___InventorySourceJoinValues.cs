@@ -13,16 +13,29 @@ namespace Mega.Tests.CooperationGuarantees
 {
     internal static class InventorySourceJoinValues
     {
+        private static readonly string ClockDomain = "source-join-" + Guid.NewGuid().ToString("N");
+
         internal static ObservationTime At(TimeProvider time)
         {
-            long stamp = time.GetTimestamp();
-            DateTimeOffset utc = time.GetUtcNow();
-            return new ObservationTime("source-join-clock", true, stamp, stamp, Disposition.Observed,
-                utc, utc, TimeShape.Point, TimeSpan.FromTicks(1));
+            long frequency = time.TimestampFrequency;
+            long before = ObservedDuration.ToPersistedUnits(time.GetTimestamp(), frequency);
+            DateTimeOffset utcBefore = time.GetUtcNow();
+            long stamp = ObservedDuration.ToPersistedUnits(time.GetTimestamp(), frequency);
+            DateTimeOffset utcAfter = time.GetUtcNow();
+            long after = ObservedDuration.ToPersistedUnits(time.GetTimestamp(), frequency);
+            if (after < before) throw new InvalidOperationException("source join monotonic clock moved backwards");
+            long period = ObservedDuration.UnitsPerSecond / frequency;
+            if (ObservedDuration.UnitsPerSecond % frequency != 0) period++;
+            // [Constraint] Persisted 100ns units; include this read's bracket, source period and conversion error.
+            long precision = checked(after - before + Math.Max(1, period) + 1);
+            Disposition utc = utcAfter >= utcBefore ? Disposition.Observed : Disposition.Unavailable;
+            return new ObservationTime(ClockDomain, true, stamp, stamp, utc,
+                utcBefore, utcAfter, TimeShape.Point, TimeSpan.FromTicks(precision));
         }
         internal static string SettingsText()
         {
-            // [Constraint] Proposed finite TEST corpus, no required coverage/video/physical performance claim.
+            // [Constraint] Proposed finite TEST corpus; assessment also requires baseline ResourceSeries.
+            //   No completeness/video/physical performance claim follows from the one authored optional obligation.
             return "MEGA-EVIDENCE-SETTINGS-V1\nschema=" + EvidenceSettingsSchema.Current + "\n" +
                 "frame-cadence-ms=250\nframe-width=16\nframe-height=12\njpeg-quality=60\nmax-jpeg-bytes=65536\n" +
                 "lead-in-ms=10000\nactive-protection-maximum-ms=90000\nmax-frames-per-window=404\nmax-windows=2\n" +
