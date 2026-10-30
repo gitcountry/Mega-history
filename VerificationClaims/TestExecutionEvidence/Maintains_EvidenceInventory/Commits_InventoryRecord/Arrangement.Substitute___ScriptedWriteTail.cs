@@ -1,12 +1,12 @@
-// ◆ Scripted native-work admission for the store's own cases: answers as set and counts tails begun, held and given
-//   back.
+//◆ Scripted native-work admission for the store's own cases: answers as set and counts tails begun, held and given
+//◆  back.
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] not the real authority: it admits or refuses by script, so a case sees whether the store asked
-    //   before native work and gave the tail back after it. The real join is the box Pair.
+    //◆ not the real authority: it admits or refuses by script, so a case sees whether the store asked
+    //◆  before native work and gave the tail back after it. The real join is the box Pair.
     internal sealed class ScriptedWriteTail : IExecutionWriteTail
     {
         private int _begun;

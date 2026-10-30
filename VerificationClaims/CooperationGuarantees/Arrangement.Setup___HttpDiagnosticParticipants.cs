@@ -1,5 +1,5 @@
-// ◆ Native HTTP cooperation's owned loopback server and public-box composition. Construction launches nothing.
-//   Live control and dispatch roles share this test process; independent worker/entry startup is not claimed.
+//◆ Native HTTP cooperation's owned loopback server and public-box composition. Construction launches nothing.
+//◆  Live control and dispatch roles share this test process; independent worker/entry startup is not claimed.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -26,14 +26,14 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Real browser/record/inventory/publication and the real authored-line/later-writer paths. The
-    //   existing recording kick suppresses process launch only; dispatch itself runs through its public offer after
-    //   live release, never by calling Recovery directly. No policy, authority, diagnostic or result is substituted.
+    //◆ Real browser/record/inventory/publication and the real authored-line/later-writer paths. The
+    //◆  existing recording kick suppresses process launch only; dispatch itself runs through its public offer after
+    //◆  live release, never by calling Recovery directly. No policy, authority, diagnostic or result is substituted.
     internal sealed class HttpDiagnosticParticipants
     {
         private readonly object _gate = new object();
-        // [Constraint] The real browser's bounded console storm needs a larger explicit TEST history envelope.
-        //   These SAME immutable limit objects govern producer and encoder construction; native reserve is unmeasured.
+        //◆ The real browser's bounded console storm needs a larger explicit TEST history envelope.
+        //◆  These SAME immutable limit objects govern producer and encoder construction; native reserve is unmeasured.
         private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
             16L * 1024 * 1024, 32L * 1024 * 1024, 4L * 1024 * 1024, 64L * 1024 * 1024, TimeSpan.FromMinutes(2));
         private readonly SourceReadAdmissionLimits _inventoryReadLimits = new SourceReadAdmissionLimits(4,
@@ -71,8 +71,8 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
-        // [Constraint] Actual EI S governs staging. This is the matrix's exact owner admission floor for the owned
-        //   root, not an encoded-byte estimate or shipping allowance. The reopened publisher keeps the same limits.
+        //◆ Actual EI S governs staging. This is the matrix's exact owner admission floor for the owned
+        //◆  root, not an encoded-byte estimate or shipping allowance. The reopened publisher keeps the same limits.
         internal SealedReviewBundlesOptions PublicationOptions(string root)
         {
             long bytes = checked(5 * _inventoryReadLimits.MaxStateBytesPerRead + 2L * 4 * 1024 * 1024
@@ -82,8 +82,8 @@ namespace Mega.Tests.CooperationGuarantees
                 _inventoryReadLimits.MaxStateBytesPerRead, 1, bytes, bytes, 16);
         }
 
-        // [Constraint] Test-owned phase evidence only: primary is recorded before cleanup, never a product fact or
-        //   a replacement for the runner receipt. An evidence-write failure cannot hide either primary or cleanup.
+        //◆ Test-owned phase evidence only: primary is recorded before cleanup, never a product fact or
+        //◆  a replacement for the runner receipt. An evidence-write failure cannot hide either primary or cleanup.
         internal void Progress(string phase)
         {
             string line = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture) + " " + phase;
@@ -213,7 +213,7 @@ namespace Mega.Tests.CooperationGuarantees
                             stream.Write(head, 0, head.Length); stream.Write(body, 0, body.Length); stream.Flush();
                         }
                         }
-                        // [Constraint] A browser may abandon an idle preconnection; no response fact is inferred.
+                        //◆ A browser may abandon an idle preconnection; no response fact is inferred.
                         catch (IOException) { }
                         catch (SocketException) { }
                         finally { lock (_gate) _client = null; }

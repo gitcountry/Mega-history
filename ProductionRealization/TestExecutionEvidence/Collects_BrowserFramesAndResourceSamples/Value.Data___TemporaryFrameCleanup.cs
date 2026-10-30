@@ -1,4 +1,4 @@
-// ◆ Recovery cleanup of an ended execution's temporary frames: request, refusal and answer.
+//◆ Recovery cleanup of an ended execution's temporary frames: request, refusal and answer.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -13,8 +13,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
     {
         public RemoveFramesRequest(ExecutionBinding execution, WriterGrant grant, MonotonicCut cut) { Execution = execution; Grant = grant; Cut = cut; }
         public ExecutionBinding Execution { get; }
-        // [Constraint] the caller's grant for this execution: holding it establishes that the live host can no longer
-        //   write.
+        //◆ the caller's grant for this execution: holding it establishes that the live host can no longer
+        //◆  write.
         public WriterGrant Grant { get; }
         public MonotonicCut Cut { get; }
     }

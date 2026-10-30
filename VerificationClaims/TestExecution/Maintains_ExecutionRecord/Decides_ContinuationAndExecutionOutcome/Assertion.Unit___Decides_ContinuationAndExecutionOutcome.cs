@@ -1,5 +1,5 @@
-// ◆ Unit cases for classification, soft-failure continuation and terminal election over closed values: results,
-//   normal end, deadline, boundary loss, lost live authority, closure and the one-terminal rule.
+//◆ Unit cases for classification, soft-failure continuation and terminal election over closed values: results,
+//◆  normal end, deadline, boundary loss, lost live authority, closure and the one-terminal rule.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,46 +11,46 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
-    // [Constraint] Decision expectations come from the IOutcomeRules and IClassification Constraints and PRODUCT
-    //   REQ-019/020/021/023/042/047; a refusal word is asserted only where those Constraints state it.
-    //   AdmittedThroughSequence follows the TerminalSnapshot declaration. SourceKnown false, an empty ClockDomain and
-    //   UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded Guarantee. The terminal and fact
-    //   identity forms, the proposed revisions and the zero ticks and one-tick Precision of the Unavailable time pin
-    //   implemented TerminalElection behaviour that is not contractual. No store, gate, clock or ambient service.
-    // [Constraint] Owed (necessary versus expected loss; PRODUCT REQ-015/019/042; the IOutcomeRules, CommandOutcome and
-    //   LifecycleFact Constraints), over closed OutcomeCommandInputs values and facts carrying Session and Command. The
-    //   producer records a command's own facts before any loss that names it, so each fact's Command resolves to a
-    //   committed command:
-    //   1. An established required-boundary loss whose Command is an Uncertain, Admitted or Issued command (any
-    //      classification, a Neutral wait included, which stays unfinished with no result) or a non-Neutral Completed
-    //      Unobservable one elects Interrupted with the loss as basis, for each required boundary and observation.
-    //      Twins, each Appended with the fact unchanged and no election: the same loss with Command null; with a
-    //      Command that resolves to no committed command; with a Command naming a Succeeded command or a Completed
-    //      Neutral WaitExpired or Unobservable one; an Unknown or Ambiguous observation naming an unfinished command.
-    //   2. A known failed result (also a Neutral Failed, a non-Neutral WaitExpired, a recorded Deadline) plus a loss
-    //      elects Failed with the loss as basis, whatever else is unfinished or named; a terminal already elected is
-    //      kept and the loss is appended after it. A fact under one Identity whose Session or Command differs
-    //      (missing, other id, other occurrence, other Sequence) is Refused(Conflict); an equal one is NoChange.
-    //   3. Sequential sessions: a stop whose Session is exactly the EndedSession of a Succeeded EndSession line is
-    //      Appended with the fact unchanged, even when its Command names an unfinished line of another session; the
-    //      other occurrence, a null Session, a RuntimeHost one and a stop of the current session elect only through a
-    //      resolved Command. Closure twins: ClosureScope and ClosureTarget naming that session, and OwnClosureBegan
-    //      before, after or absent, change nothing. A stop recorded while an EndSession line is unfinished elects only
-    //      if it names that line as its Command.
-    //   4. NormalEnd after a recorded unattributed or expected loss follows only the command rules, so it can be
-    //      Succeeded; the fact is not an input.
-    //   5. OnLiveAuthorityEnded elects Failed with a supported failure and otherwise Interrupted for every command
-    //      view, including a clean one, a closed recording and a recorded unattributed loss; Succeeded only with a
-    //      committed NormalEnd fact in the events.
-    //   R1: a command's own Uncertain (ProviderLost) fact prevents it at NormalEnd without any coincident
-    //   earlier loss; a loss with nothing outstanding stays unattributed and elects nothing.
+    //◆ Decision expectations come from the IOutcomeRules and IClassification Constraints and PRODUCT
+    //◆  REQ-019/020/021/023/042/047; a refusal word is asserted only where those Constraints state it.
+    //◆  AdmittedThroughSequence follows the TerminalSnapshot declaration. SourceKnown false, an empty ClockDomain and
+    //◆  UTC Unavailable on the built recovery fact follow the OnLiveAuthorityEnded Guarantee. The terminal and fact
+    //◆  identity forms, the proposed revisions and the zero ticks and one-tick Precision of the Unavailable time pin
+    //◆  implemented TerminalElection behaviour that is not contractual. No store, gate, clock or ambient service.
+    //◆ Owed (necessary versus expected loss; PRODUCT REQ-015/019/042; the IOutcomeRules, CommandOutcome and
+    //◆  LifecycleFact Constraints), over closed OutcomeCommandInputs values and facts carrying Session and Command. The
+    //◆  producer records a command's own facts before any loss that names it, so each fact's Command resolves to a
+    //◆  committed command:
+    //◆  1. An established required-boundary loss whose Command is an Uncertain, Admitted or Issued command (any
+    //◆     classification, a Neutral wait included, which stays unfinished with no result) or a non-Neutral Completed
+    //◆     Unobservable one elects Interrupted with the loss as basis, for each required boundary and observation.
+    //◆     Twins, each Appended with the fact unchanged and no election: the same loss with Command null; with a
+    //◆     Command that resolves to no committed command; with a Command naming a Succeeded command or a Completed
+    //◆     Neutral WaitExpired or Unobservable one; an Unknown or Ambiguous observation naming an unfinished command.
+    //◆  2. A known failed result (also a Neutral Failed, a non-Neutral WaitExpired, a recorded Deadline) plus a loss
+    //◆     elects Failed with the loss as basis, whatever else is unfinished or named; a terminal already elected is
+    //◆     kept and the loss is appended after it. A fact under one Identity whose Session or Command differs
+    //◆     (missing, other id, other occurrence, other Sequence) is Refused(Conflict); an equal one is NoChange.
+    //◆  3. Sequential sessions: a stop whose Session is exactly the EndedSession of a Succeeded EndSession line is
+    //◆     Appended with the fact unchanged, even when its Command names an unfinished line of another session; the
+    //◆     other occurrence, a null Session, a RuntimeHost one and a stop of the current session elect only through a
+    //◆     resolved Command. Closure twins: ClosureScope and ClosureTarget naming that session, and OwnClosureBegan
+    //◆     before, after or absent, change nothing. A stop recorded while an EndSession line is unfinished elects only
+    //◆     if it names that line as its Command.
+    //◆  4. NormalEnd after a recorded unattributed or expected loss follows only the command rules, so it can be
+    //◆     Succeeded; the fact is not an input.
+    //◆  5. OnLiveAuthorityEnded elects Failed with a supported failure and otherwise Interrupted for every command
+    //◆     view, including a clean one, a closed recording and a recorded unattributed loss; Succeeded only with a
+    //◆     committed NormalEnd fact in the events.
+    //◆  R1: a command's own Uncertain (ProviderLost) fact prevents it at NormalEnd without any coincident
+    //◆  earlier loss; a loss with nothing outstanding stays unattributed and elects nothing.
     public sealed class Decides_ContinuationAndExecutionOutcomeUnitTest
     {
         private readonly IClassification classification = new Classification();
         private readonly OutcomeCase outcomes = new OutcomeCase(new TerminalElection());
 
-        // [Constraint] participant membership is complete for the exact proposed key, including its admitted null
-        //   form. A mismatched probe cannot establish absence and append a duplicate under another identity.
+        //◆ participant membership is complete for the exact proposed key, including its admitted null
+        //◆  form. A mismatched probe cannot establish absence and append a duplicate under another identity.
         [Fact]
         public void ParticipantMembership_RefusesAMismatchedProbe_AndKeepsExactAndNullProbeRetriesIdempotent()
         {
@@ -74,8 +74,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 OutcomeValues.Fact("null-participant", LifecycleFactKind.Participant), GrantPurpose.Live).Kind);
         }
 
-        // [Constraint] the complete latest-command fold counts prior failures excluding the proposed result's
-        //   actual sequence, and keeps its scalar policy facts separate from raw stored counters/high water.
+        //◆ the complete latest-command fold counts prior failures excluding the proposed result's
+        //◆  actual sequence, and keeps its scalar policy facts separate from raw stored counters/high water.
         [Fact]
         public void CompactDispositionFold_UsesActualStagesAndTheExcludedSequence_AndDoesNotEstablishItsOwnCompleteness()
         {
@@ -96,8 +96,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(RefusalExplanation.Invalid, rules.OnResult(ending, complete, OutcomeValues.Admission(9001, EffectiveClassification.Blocking), OutcomeValues.Result(ObjectiveResultKind.Failed), OutcomeValues.Settings(4)).Refusal);
         }
 
-        // [Constraint] neutral process facts are never an established control loss or a new terminal basis; the
-        //   existing actual control-loss cases remain positive comparators.
+        //◆ neutral process facts are never an established control loss or a new terminal basis; the
+        //◆  existing actual control-loss cases remain positive comparators.
         [Fact]
         public void NeutralProcessObservations_AppendWithoutElectingAnOutcome()
         {
@@ -208,8 +208,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             AssertElected(outcomes.OnLifecycle(OutcomeValues.Ending(), history, end, GrantPurpose.Live), TerminalOutcome.Failed, end);
         }
 
-        // [Constraint] IOutcomeRules counts a recorded Deadline as a supported failure at NormalEnd; no
-        //   OutcomeEndingInputs precondition excludes that event when there is no terminal yet.
+        //◆ IOutcomeRules counts a recorded Deadline as a supported failure at NormalEnd; no
+        //◆  OutcomeEndingInputs precondition excludes that event when there is no terminal yet.
         [Fact]
         public void OnLifecycle_ElectsFailedAtNormalEnd_WhenARecordedDeadlineIsTheOnlySupportedFailure()
         {
@@ -488,8 +488,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Null(decision.Proposal);
         }
 
-        // [Constraint] Builds the committed history before a command: priorSoftFailures failed verifications (each
-        //   preceded by a success when interleaved) and then this command, still Admitted, at sequence 100.
+        //◆ Builds the committed history before a command: priorSoftFailures failed verifications (each
+        //◆  preceded by a success when interleaved) and then this command, still Admitted, at sequence 100.
         private static OutcomeCommandInputs History(int priorSoftFailures, bool interleaveSuccess = false)
         {
             CommandOutcome[] outcomes = new CommandOutcome[(interleaveSuccess ? 2 * priorSoftFailures : priorSoftFailures) + 1];
@@ -727,10 +727,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             return OutcomeValues.Fact(identity, LifecycleFactKind.BoundaryObservation, boundary, observation, ObservedEffect.Unknown, session: session, command: command);
         }
 
-        // [Constraint] the necessary loss: an established loss of each required boundary elects Interrupted, with the
-        //   loss as basis, when its Command resolves by the whole reference to a committed command that is Admitted,
-        //   Issued or Uncertain (a Neutral wait and any uncertainty kind included, because the owning box
-        //   attributed the loss to it) or a non-Neutral command Completed Unobservable.
+        //◆ the necessary loss: an established loss of each required boundary elects Interrupted, with the
+        //◆  loss as basis, when its Command resolves by the whole reference to a committed command that is Admitted,
+        //◆  Issued or Uncertain (a Neutral wait and any uncertainty kind included, because the owning box
+        //◆  attributed the loss to it) or a non-Neutral command Completed Unobservable.
         [Fact]
         public void OnLifecycle_ElectsInterrupted_ForAnEstablishedLossNamingAPreventedCommand()
         {
@@ -759,10 +759,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             }
         }
 
-        // [Constraint] the negative twins, each appended with the fact unchanged and no election: no Command, a Command
-        //   that names a foreign execution or a wrong admission with the same sequence or an unknown sequence, a
-        //   command that is Succeeded or Completed Neutral (WaitExpired or Unobservable), and an Unknown or Ambiguous
-        //   observation naming an unfinished command. Nothing borrows the one local unfinished command.
+        //◆ the negative twins, each appended with the fact unchanged and no election: no Command, a Command
+        //◆  that names a foreign execution or a wrong admission with the same sequence or an unknown sequence, a
+        //◆  command that is Succeeded or Completed Neutral (WaitExpired or Unobservable), and an Unknown or Ambiguous
+        //◆  observation naming an unfinished command. Nothing borrows the one local unfinished command.
         [Fact]
         public void OnLifecycle_AppendsWithoutElecting_ALossThatDoesNotResolveToAPreventedCommand()
         {
@@ -800,8 +800,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             }
         }
 
-        // [Constraint] the execution id of the reference is compared by the ASCII-case rule only: the same command
-        //   under an alias spelling resolves, while the admission id and sequence stay exact.
+        //◆ the execution id of the reference is compared by the ASCII-case rule only: the same command
+        //◆  under an alias spelling resolves, while the admission id and sequence stay exact.
         [Fact]
         public void OnLifecycle_ResolvesTheCommandReference_ByTheExecutionCaseRule_AndExactAdmissionAndSequence()
         {
@@ -813,9 +813,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             AssertAppendedOnly(outcomes.OnLifecycle(OutcomeValues.Ending(), unfinished, upperAdmission, GrantPurpose.Live), upperAdmission);
         }
 
-        // [Constraint] precedence: a supported failure (a Completed Failed result or a recorded Deadline) elects Failed
-        //   even when the loss names a prevented command; an existing terminal is kept, the loss appended and the
-        //   outcome unchanged.
+        //◆ precedence: a supported failure (a Completed Failed result or a recorded Deadline) elects Failed
+        //◆  even when the loss names a prevented command; an existing terminal is kept, the loss appended and the
+        //◆  outcome unchanged.
         [Fact]
         public void OnLifecycle_KeepsKnownFailureThenDeadlineThenExistingTerminal_AheadOfANamedPreventedCommand()
         {
@@ -832,9 +832,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(ContinuationKind.Stop, kept.Continuation);
         }
 
-        // [Constraint] an expected stop: the fact's Session is exactly the EndedSession of a Succeeded EndSession. It
-        //   is appended even when its Command names an unfinished line; another occurrence, no Session, or the runtime
-        //   host elect through the named command, and closure context changes nothing.
+        //◆ an expected stop: the fact's Session is exactly the EndedSession of a Succeeded EndSession. It
+        //◆  is appended even when its Command names an unfinished line; another occurrence, no Session, or the runtime
+        //◆  host elect through the named command, and closure context changes nothing.
         [Fact]
         public void OnLifecycle_AppendsAnExpectedStop_AndElectsForEveryOtherSession()
         {
@@ -855,8 +855,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             }
         }
 
-        // [Constraint] a supported failure or recorded Deadline outranks an expected stop of the exact ended session;
-        //   the same loss without either failure is appended and permits continuation.
+        //◆ a supported failure or recorded Deadline outranks an expected stop of the exact ended session;
+        //◆  the same loss without either failure is appended and permits continuation.
         [Fact]
         public void OnLifecycle_ElectsFailedForASupportedFailureOrDeadline_AheadOfAnExpectedStop()
         {
@@ -881,9 +881,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 TerminalOutcome.Failed, loss);
         }
 
-        // [Constraint] a recorded loss, unattributed or naming a Succeeded command, is not an input at NormalEnd.
-        //   Succeeded and Completed Neutral lines stay Succeeded; adding ProviderLost gives Interrupted with or without
-        //   that earlier loss, based on the command's own stored fact.
+        //◆ a recorded loss, unattributed or naming a Succeeded command, is not an input at NormalEnd.
+        //◆  Succeeded and Completed Neutral lines stay Succeeded; adding ProviderLost gives Interrupted with or without
+        //◆  that earlier loss, based on the command's own stored fact.
         [Fact]
         public void OnLifecycle_AtNormalEnd_IgnoresAnEarlierLoss_WhenOnlyCompletedCleanCommandsRemain()
         {
@@ -920,11 +920,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             }
         }
 
-        // [Constraint] NormalEnd, R1: a command whose own stored fact is Uncertain(ProviderLost) elects Interrupted
-        //   whether or not any loss was recorded before it (the result is the same with an unattributed earlier loss
-        //   and with none, and none is searched for). Ordinary unknown delivery (another kind, Issued, Admitted) stays
-        //   Failed, as does ProviderLost beside another ordinary unfinished command or a supported failure; Completed
-        //   Neutral expiry or Unobservable stays Succeeded.
+        //◆ NormalEnd, R1: a command whose own stored fact is Uncertain(ProviderLost) elects Interrupted
+        //◆  whether or not any loss was recorded before it (the result is the same with an unattributed earlier loss
+        //◆  and with none, and none is searched for). Ordinary unknown delivery (another kind, Issued, Admitted) stays
+        //◆  Failed, as does ProviderLost beside another ordinary unfinished command or a supported failure; Completed
+        //◆  Neutral expiry or Unobservable stays Succeeded.
         [Fact]
         public void OnLifecycle_AtNormalEnd_ElectsInterruptedForProviderLostAlone_AndFailedForOrdinaryUnknownDelivery()
         {
@@ -1321,9 +1321,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(4, frozen.AdmittedThroughSequence);
         }
 
-        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution, so the
-        //   terminal identity derived from it is the lower spelling and a fact naming the command under an alias id is
-        //   the same fact; the admission id stays exact.
+        //◆ ExecutionBinding declares ids that differ only in ASCII letter case to be one execution, so the
+        //◆  terminal identity derived from it is the lower spelling and a fact naming the command under an alias id is
+        //◆  the same fact; the admission id stays exact.
         [Fact]
         public void Election_NamesTheTerminalByTheLowerExecutionId_WhateverSpellingTheEndingCarries()
         {
@@ -1353,8 +1353,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             Assert.Equal(RefusalExplanation.Conflict, outcomes.OnLifecycle(ending, OutcomeValues.Commands(), otherAdmission.Build(), GrantPurpose.Live).Refusal);
         }
 
-        // [Constraint] the terminal identity folds exactly the ASCII capitals: the edge letters A and Z fold, and a
-        //   non-ASCII letter such as the Kelvin sign or dotted capital I is left as it is.
+        //◆ the terminal identity folds exactly the ASCII capitals: the edge letters A and Z fold, and a
+        //◆  non-ASCII letter such as the Kelvin sign or dotted capital I is left as it is.
         [Fact]
         public void Election_FoldsTheEdgeLettersAAndZ_AndLeavesOtherCharactersAlone()
         {

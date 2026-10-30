@@ -1,26 +1,26 @@
-// ◆ One stock FitSharp script through the private runtime host and an owned real Chrome session to a released,
-//   published Succeeded end; next-test release, video, kills and recovery are not covered here.
+//◆ One stock FitSharp script through the private runtime host and an owned real Chrome session to a released,
+//◆  published Succeeded end; next-test release, video, kills and recovery are not covered here.
 using System;
 using System.Linq;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Composition: the stock FitSharp 2022.11.13 runner over stdio Slim loads the pinned fixture from its
-    //   deployed build closure; the fixture launches the shipping runtime EXE as the private host, which launches the
-    //   pinned Chrome image in its owned Job and kicks the shared worker; all are members of the case's owned Job.
-    //   The evidence terms are StockRunnerCase.EvidenceSettings (no failure video or stills). Observed only through
-    //   Slim answers, the owned Job and the shipping reads.
+    //◆ Composition: the stock FitSharp 2022.11.13 runner over stdio Slim loads the pinned fixture from its
+    //◆  deployed build closure; the fixture launches the shipping runtime EXE as the private host, which launches the
+    //◆  pinned Chrome image in its owned Job and kicks the shared worker; all are members of the case's owned Job.
+    //◆  The evidence terms are StockRunnerCase.EvidenceSettings (no failure video or stills). Observed only through
+    //◆  Slim answers, the owned Job and the shipping reads.
     public sealed class StockRunnerBrowserSessionProductTest
     {
         private const string Void = "/__VOID__/";
 
-        // [Constraint] Oracle: every row of a passing script passes (a session on the local page, a check of its
-        //   text, the session's end); while the session is open the case's Job holds both the pinned Chrome image and
-        //   the private host; End returns Released with outcome Succeeded and Dispose returns; then the Job drains to
-        //   the Slim child, so nothing outlives the run; the shipping locate lists the one execution with its
-        //   references, the final wait reports it Published (exit 0), its timeline holds the four commands Completed,
-        //   and its final overview shows the Succeeded terminal and the Resolved policy.
+        //◆ Oracle: every row of a passing script passes (a session on the local page, a check of its
+        //◆  text, the session's end); while the session is open the case's Job holds both the pinned Chrome image and
+        //◆  the private host; End returns Released with outcome Succeeded and Dispose returns; then the Job drains to
+        //◆  the Slim child, so nothing outlives the run; the shipping locate lists the one execution with its
+        //◆  references, the final wait reports it Published (exit 0), its timeline holds the four commands Completed,
+        //◆  and its final overview shows the Succeeded terminal and the Resolved policy.
         [Fact]
         public void StockRunnerScript_DrivesAnOwnedChromeSessionToASucceededEnd_ThenReleasesAndPublishes()
         {

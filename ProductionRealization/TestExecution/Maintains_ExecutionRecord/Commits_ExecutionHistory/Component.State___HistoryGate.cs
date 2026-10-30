@@ -1,4 +1,4 @@
-// ◆ One class-G transition gate per execution, waited on within the operation's cut.
+//◆ One class-G transition gate per execution, waited on within the operation's cut.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -7,16 +7,16 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] Class G: held across HistoryCommitter's own pure rules and its own store Mechanism operation,
-    //   including the brief Enforces_SingleExecutionWriter admission inside it. Never held across a call into another
-    //   box (except that admission), a callback or a wait on another gate. No nesting; HistoryCommitter never waits on
-    //   InventoryCommitter's gate.
-    // [Constraint] the holder is a thread: Exit runs on the thread whose Enter answered true. Executions never share a
-    //   gate, so one execution's stalled store call never delays another's entry.
+    //◆ Class G: held across HistoryCommitter's own pure rules and its own store Mechanism operation,
+    //◆  including the brief Enforces_SingleExecutionWriter admission inside it. Never held across a call into another
+    //◆  box (except that admission), a callback or a wait on another gate. No nesting; HistoryCommitter never waits on
+    //◆  InventoryCommitter's gate.
+    //◆ the holder is a thread: Exit runs on the thread whose Enter answered true. Executions never share a
+    //◆  gate, so one execution's stalled store call never delays another's entry.
     internal sealed class HistoryGate
     {
-        // [Constraint] the longest single real wait between rechecks of the logical cut and the caller's withdrawal;
-        //   a lapse or withdrawal is noticed within it.
+        //◆ the longest single real wait between rechecks of the logical cut and the caller's withdrawal;
+        //◆  a lapse or withdrawal is noticed within it.
         private const int RecheckMilliseconds = 15;
 
         private readonly object _sync = new object();
@@ -25,8 +25,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         internal HistoryGate(TimeProvider time) { _time = time; }
 
-        // [Constraint] true only when the caller now holds the binding's gate; false when the cut lapsed or the caller
-        //   withdrew first, and then nothing is held.
+        //◆ true only when the caller now holds the binding's gate; false when the cut lapsed or the caller
+        //◆  withdrew first, and then nothing is held.
         internal bool Enter(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             string key = Key(binding);
@@ -63,8 +63,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             Leave(key, slot);
         }
 
-        // [Constraint] set by the holder around a store replacement only, so a reader can answer Changing exactly
-        //   while a write of that execution in this process still acts.
+        //◆ set by the holder around a store replacement only, so a reader can answer Changing exactly
+        //◆  while a write of that execution in this process still acts.
         internal void MarkActing(ExecutionBinding binding, bool acting)
         {
             lock (_sync)

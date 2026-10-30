@@ -1,4 +1,4 @@
-// ◆ A capture control that keeps every command boundary it receives and answers it as capture would accept it.
+//◆ A capture control that keeps every command boundary it receives and answers it as capture would accept it.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -6,8 +6,8 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] a Start answers Protected and an ending phase Released unless a case scripts OnBoundary.
-    //   Starting, stopping and retiring capture belong to the lifecycle, never to a line, so they fail the case.
+    //◆ a Start answers Protected and an ending phase Released unless a case scripts OnBoundary.
+    //◆  Starting, stopping and retiring capture belong to the lifecycle, never to a line, so they fail the case.
     internal sealed class RecordingCapture : ICaptureControl
     {
         private readonly object _gate = new object();

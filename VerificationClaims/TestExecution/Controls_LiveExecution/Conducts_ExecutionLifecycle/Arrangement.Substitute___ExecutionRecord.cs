@@ -1,5 +1,5 @@
-// ◆ A scripted execution record (IExecutionActivation, IExecutionHistoryRecord, IExecutionRead): a small in-memory
-//   history that answers the lifecycle's activation, lifecycle facts, closure and read-back contract-validly.
+//◆ A scripted execution record (IExecutionActivation, IExecutionHistoryRecord, IExecutionRead): a small in-memory
+//◆  history that answers the lifecycle's activation, lifecycle facts, closure and read-back contract-validly.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,12 +10,12 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] Not the record's rules, only a consistent stand-in for its offered answers: a fact identity
-    //   recorded again with the same content is ExistingFact and with other content Refused(Conflict); NormalEnd
-    //   elects NormalEndOutcome and Deadline Failed when no terminal exists (basis: that fact); a loss elects
-    //   Interrupted only when ElectAttributedLoss and its Command is set; anything after the terminal appends.
-    //   Queued failures for one identity answer first, and a hold on one identity parks that record call. It proves
-    //   nothing about the real record's election or durability.
+    //◆ Not the record's rules, only a consistent stand-in for its offered answers: a fact identity
+    //◆  recorded again with the same content is ExistingFact and with other content Refused(Conflict); NormalEnd
+    //◆  elects NormalEndOutcome and Deadline Failed when no terminal exists (basis: that fact); a loss elects
+    //◆  Interrupted only when ElectAttributedLoss and its Command is set; anything after the terminal appends.
+    //◆  Queued failures for one identity answer first, and a hold on one identity parks that record call. It proves
+    //◆  nothing about the real record's election or durability.
     internal sealed class ScriptedRecord : IExecutionActivation, IExecutionHistoryRecord, IExecutionRead
     {
         internal static readonly StorageRoot Root = new StorageRoot("root-1");
@@ -112,7 +112,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] the next RecordLifecycle of `identity` throws instead of answering (nothing is stored).
+        //◆ the next RecordLifecycle of `identity` throws instead of answering (nothing is stored).
         internal void ThrowOnce(string identity)
         {
             lock (_gate) _throws[identity] = true;
@@ -134,7 +134,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             lock (_gate) foreach (ReadExecutionStatus answer in answers) _reads.Enqueue(answer);
         }
 
-        // [Constraint] a terminal the record already elected from a command (as a line's result would have).
+        //◆ a terminal the record already elected from a command (as a line's result would have).
         internal void ElectFromCommand(string admissionId, TerminalOutcome outcome, ObservationTime observed)
         {
             lock (_gate)
@@ -167,7 +167,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] an activation frozen by an earlier S3 whose reply was lost, as a read-back would find it.
+        //◆ an activation frozen by an earlier S3 whose reply was lost, as a read-back would find it.
         internal void FreezeActivation(ActivateRequest request, long epoch)
         {
             lock (_gate)
@@ -252,8 +252,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] this small scripted source exposes only the actual closed selections used by the lifecycle.
-        //   Cases override individual replies for scan/page/failure boundaries; not the real ExecutionRecord engine.
+        //◆ this small scripted source exposes only the actual closed selections used by the lifecycle.
+        //◆  Cases override individual replies for scan/page/failure boundaries; not the real ExecutionRecord engine.
         internal ReadExecutionResult ReadModel(ReadExecutionRequest request)
         {
             lock (_gate)

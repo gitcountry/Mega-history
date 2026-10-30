@@ -1,18 +1,18 @@
-// ◆ A consumer-owned wrapper of the real video-job port for the encoder box in a cooperation: it delegates every call
-//   to the real inventory and, once, keeps the encoder's call that recorded the Processing attempt inside the port
-//   until the case releases it.
+//◆ A consumer-owned wrapper of the real video-job port for the encoder box in a cooperation: it delegates every call
+//◆  to the real inventory and, once, keeps the encoder's call that recorded the Processing attempt inside the port
+//◆  until the case releases it.
 using System;
 using System.Threading;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Not a product hook: the inventory is the real one and has already committed and answered the
-    //   Processing progress (the job is durably Processing with an open attempt and its scratch duty) when the call is
-    //   kept; what is held is the encoder's own caller, as a slow reply from storage would hold it. Armed once, it
-    //   holds the first Processing commit that was Accepted or Existing. Every hold is bounded: it releases itself
-    //   after HoldBound, and the case's cleanup releases it, so a failed case never leaves the encoder blocked; Expired
-    //   reports that the bound, not the case, released it.
+    //◆ Not a product hook: the inventory is the real one and has already committed and answered the
+    //◆  Processing progress (the job is durably Processing with an open attempt and its scratch duty) when the call is
+    //◆  kept; what is held is the encoder's own caller, as a slow reply from storage would hold it. Armed once, it
+    //◆  holds the first Processing commit that was Accepted or Existing. Every hold is bounded: it releases itself
+    //◆  after HoldBound, and the case's cleanup releases it, so a failed case never leaves the encoder blocked; Expired
+    //◆  reports that the bound, not the case, released it.
     internal sealed class HoldingVideoJobs : IVideoJobs, IDisposable
     {
         internal static readonly TimeSpan HoldBound = TimeSpan.FromSeconds(60);
@@ -32,7 +32,7 @@ namespace Mega.Tests.CooperationGuarantees
             Interlocked.Exchange(ref _armed, 1);
         }
 
-        // [Constraint] true once the encoder's Processing call is being held.
+        //◆ true once the encoder's Processing call is being held.
         internal bool AwaitHeld(TimeSpan bound)
         {
             return _held.Wait(bound);
@@ -45,8 +45,8 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal bool Expired { get { return Volatile.Read(ref _expired) == 1; } }
 
-        // [Constraint] The case disposes these owned waits only after its dispatch has joined (or never started),
-        //   so no held port call can still use them. Release alone does not retire their handles.
+        //◆ The case disposes these owned waits only after its dispatch has joined (or never started),
+        //◆  so no held port call can still use them. Release alone does not retire their handles.
         public void Dispose()
         {
             try { _held.Dispose(); }

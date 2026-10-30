@@ -1,4 +1,4 @@
-// ◆ Version-3 lifecycle-fault payload custody, declared enum bounds and strict bounded decoding.
+//◆ Version-3 lifecycle-fault payload custody, declared enum bounds and strict bounded decoding.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -58,8 +58,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void FaultWire_UsesTheDeclaredVector_AndRefusesMalformedUnknownOversizeAndPriorVersion()
         {
-            // [Constraint] v3 ReleaseAnswer: Owed, [LifecycleFault (9)], present Unexpected (3)/Ending (2)/Kick (14),
-            //   no observation.
+            //◆ v3 ReleaseAnswer: Owed, [LifecycleFault (9)], present Unexpected (3)/Ending (2)/Kick (14),
+            //◆  no observation.
             byte[] vector = { 3, 132, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0,
                 1, 3, 0, 0, 0, 1, 2, 0, 0, 0, 1, 14, 0, 0, 0, 0 };
             var fault = new LifecycleFaultObservation(LifecycleFaultCategory.Unexpected, LifecycleFaultPhase.Ending, LifecycleFaultStep.Kick, null);
@@ -94,8 +94,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             var observed = new ObservationTime("c", false, 0, 9, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.Zero);
             var timed = new LifecycleFaultObservation(LifecycleFaultCategory.Argument, null, null, observed);
             byte[] clock = Codec.EncodeReleaseAnswer(new ReleaseAnswer(ReleaseStatus.Owed, ImmutableArray<ReleaseBlocker>.Empty, timed)).ToArray();
-            // [Constraint] Empty blockers then present fault/category, absent phase/step, present time, one UTF16
-            //   character.
+            //◆ Empty blockers then present fault/category, absent phase/step, present time, one UTF16
+            //◆  character.
             Assert.Null(Codec.DecodeReleaseAnswer(Change(clock, 24, 2)));
             Assert.Null(Codec.DecodeReleaseAnswer(Change(clock, 41, 3)));
             Assert.Null(Codec.DecodeReleaseAnswer(Change(clock, 77, 2)));

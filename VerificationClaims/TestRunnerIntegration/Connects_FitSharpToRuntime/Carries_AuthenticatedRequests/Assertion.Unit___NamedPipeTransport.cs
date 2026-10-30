@@ -1,5 +1,5 @@
-// ◆ NamedPipeTransport real-effects unit claims: actual pipes to an independent raw peer in a second process (exact
-//   identity, credential digest, framing, held operations, loss and Close), on the system clock.
+//◆ NamedPipeTransport real-effects unit claims: actual pipes to an independent raw peer in a second process (exact
+//◆  identity, credential digest, framing, held operations, loss and Close), on the system clock.
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -464,8 +464,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        // [Constraint] A manually moved clock that signals once any timer was created on it: here, the transport's
-        //   Connect retry pause (its framework Delay), which proves the setup is counted and waiting.
+        //◆ A manually moved clock that signals once any timer was created on it: here, the transport's
+        //◆  Connect retry pause (its framework Delay), which proves the setup is counted and waiting.
         private sealed class TimerSignallingClock : Microsoft.Extensions.Time.Testing.FakeTimeProvider
         {
             internal readonly ManualResetEventSlim TimerArmed = new ManualResetEventSlim(false);

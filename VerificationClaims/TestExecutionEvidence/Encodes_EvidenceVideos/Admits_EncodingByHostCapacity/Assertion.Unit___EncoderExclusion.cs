@@ -1,6 +1,6 @@
-// ◆ The encoder exclusion (configured directory, per-call scope) on real owned lock files: in-process and
-//   second-process contention, release by the exact answer only, release by process exit, and native admission
-//   under controlled time.
+//◆ The encoder exclusion (configured directory, per-call scope) on real owned lock files: in-process and
+//◆  second-process contention, release by the exact answer only, release by process exit, and native admission
+//◆  under controlled time.
 using System;
 using System.IO;
 using System.Threading;
@@ -11,10 +11,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity
 {
-    // [Constraint] Every Busy here is established by a second real EncoderExclusion (another instance or another
-    //   process) on the same file, never by a scripted port: an instance's own memory alone cannot prove that the OS
-    //   refuses a competing open. Each stopped call is followed by a healthy acquisition, so a body that always refuses
-    //   fails.
+    //◆ Every Busy here is established by a second real EncoderExclusion (another instance or another
+    //◆  process) on the same file, never by a scripted port: an instance's own memory alone cannot prove that the OS
+    //◆  refuses a competing open. Each stopped call is followed by a healthy acquisition, so a body that always refuses
+    //◆  fails.
     public sealed class EncoderExclusionUnitTest : IDisposable
     {
         private const string Scope = "machine";
@@ -114,10 +114,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             Assert.Equal(ExclusionStatus.Held, Take(admission));
         }
 
-        // [Constraint] An acquisition's reads after the one that stamped its cut: the first before creating the
-        //   directory, the second before the open, the third for the final answer. A stimulus on the first or second
-        //   must leave no directory or no lock file; on the third the opened handle must already be closed again (a
-        //   second instance can hold the scope).
+        //◆ An acquisition's reads after the one that stamped its cut: the first before creating the
+        //◆  directory, the second before the open, the third for the final answer. A stimulus on the first or second
+        //◆  must leave no directory or no lock file; on the third the opened handle must already be closed again (a
+        //◆  second instance can hold the scope).
         [Fact]
         public void Acquire_LapsedOrWithdrawnBeforeEachSubmission_SubmitsNothingFurther()
         {
@@ -212,8 +212,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_Encodin
             Assert.Equal(ExclusionStatus.Held, Take(admission));
         }
 
-        // [Constraint] Calibrated probe: a known inheritable handle on another file is still held by the child after
-        //   this process closed it, so the child really inherited; the lock handle, released the same way, is not.
+        //◆ Calibrated probe: a known inheritable handle on another file is still held by the child after
+        //◆  this process closed it, so the child really inherited; the lock handle, released the same way, is not.
         [Fact]
         public void LockHandle_IsNotInherited_ByAChildThatInheritsEveryInheritableHandle()
         {

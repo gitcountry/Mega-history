@@ -1,5 +1,5 @@
-// ◆ Consumer-local review-publication neighbour over the world's state: PublishReview of the sealed digest (an equal
-//   retry Existing; optionally one committed publication whose reply is lost) and ReadPublication, journaled.
+//◆ Consumer-local review-publication neighbour over the world's state: PublishReview of the sealed digest (an equal
+//◆  retry Existing; optionally one committed publication whose reply is lost) and ReadPublication, journaled.
 using System;
 using System.Threading;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;

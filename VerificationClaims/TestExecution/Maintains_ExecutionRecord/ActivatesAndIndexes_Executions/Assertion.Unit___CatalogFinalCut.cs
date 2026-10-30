@@ -1,4 +1,4 @@
-// ◆ The catalog's final original-cut answer after a qualified store handoff and real paging/decoding.
+//◆ The catalog's final original-cut answer after a qualified store handoff and real paging/decoding.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

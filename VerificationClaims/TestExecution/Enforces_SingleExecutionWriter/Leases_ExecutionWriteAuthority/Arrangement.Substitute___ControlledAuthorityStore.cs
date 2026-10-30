@@ -1,5 +1,5 @@
-// ◆ Scripted authority store for the protocol cases: queued answers per operation over a small durable model, every
-//   call recorded in order. No native effect; real exclusion and epoch files are the native partitions' subject.
+//◆ Scripted authority store for the protocol cases: queued answers per operation over a small durable model, every
+//◆  call recorded in order. No native effect; real exclusion and epoch files are the native partitions' subject.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -31,10 +31,10 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         internal bool CancelledAtCall { get; }
     }
 
-    // [Constraint] Without a queued step each operation answers from the model: Take Held, Release Released, Probe
-    //   Released, ReadEpoch the execution id's durable epoch (Absent at 0), WriteEpoch Committed when expected equals
-    //   it (which then becomes durable), Conflict otherwise. A queued step runs outside this substitute's lock, so a
-    //   step that blocks or moves the clock never serializes another caller.
+    //◆ Without a queued step each operation answers from the model: Take Held, Release Released, Probe
+    //◆  Released, ReadEpoch the execution id's durable epoch (Absent at 0), WriteEpoch Committed when expected equals
+    //◆  it (which then becomes durable), Conflict otherwise. A queued step runs outside this substitute's lock, so a
+    //◆  step that blocks or moves the clock never serializes another caller.
     internal sealed class ControlledAuthorityStore : IAuthorityStore
     {
         internal const string Take = "Take";
@@ -129,7 +129,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             }
         }
 
-        // [Constraint] Commits the latest recorded write like the model, then runs `after` (a clock move inside it).
+        //◆ Commits the latest recorded write like the model, then runs `after` (a clock move inside it).
         internal Func<object> CommitThen(Action after)
         {
             return () =>

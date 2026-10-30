@@ -1,4 +1,4 @@
-// ◆ The Run and Waiter process-held lock files in the configured scope.
+//◆ The Run and Waiter process-held lock files in the configured scope.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

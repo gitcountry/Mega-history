@@ -1,4 +1,4 @@
-// ◆ Owns two real A1/ER compositions, one admitted pre-native history continuation, and independent cleanup.
+//◆ Owns two real A1/ER compositions, one admitted pre-native history continuation, and independent cleanup.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -14,12 +14,12 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] No B1/process participant is needed. A1 owns real exclusion/tails and ER owns real history.
-    //   Observation/settings values are disclosed fixture Data; no browser, native-clock or kernel-stall claim.
+    //◆ No B1/process participant is needed. A1 owns real exclusion/tails and ER owns real history.
+    //◆  Observation/settings values are disclosed fixture Data; no browser, native-clock or kernel-stall claim.
     internal sealed class WriterHandoffParticipants
     {
-        // [Constraint] Closed TEST corpus: no commands, one accepted normal-end and one refused stale probe.
-        //   Every fresh ER composition uses this same explicit finite profile, never a shipping default.
+        //◆ Closed TEST corpus: no commands, one accepted normal-end and one refused stale probe.
+        //◆  Every fresh ER composition uses this same explicit finite profile, never a shipping default.
         private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
             1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
         private readonly bool _failAfterReady = false;
@@ -141,8 +141,8 @@ namespace Mega.Tests.CooperationGuarantees
             HeldWriteIncomplete = HeldWriteIncomplete && !_writeThread.Join(0);
             OriginalCutLiveDuringProbe = CutLive();
             Note("replacement.probe=" + ReplacementWhileHeld.Status + " known-grant=" + (_b.Grant != null) + " old-incomplete=" + HeldWriteIncomplete + " original-cut-live=" + OriginalCutLiveDuringProbe);
-            // [Constraint] A broken custodian may let B acquire. Establish its end BEFORE opening old continuation;
-            //   no B history write is ever issued while that old call is held or acting.
+            //◆ A broken custodian may let B acquire. Establish its end BEFORE opening old continuation;
+            //◆  no B history write is ever issued while that old call is held or acting.
             Release(_b);
             if (_b.Grant != null) ReplacementTenureBeforeGate = _b.Writer.Read.ReadTenure(new ReadTenureRequest(Binding, _b.Grant.Epoch, Cut(3)), CancellationToken.None);
             GateOpenedWithoutLiveReplacement = _b.Released && (_b.Grant == null || (ReplacementTenureBeforeGate != null && ReplacementTenureBeforeGate.Standing == TenureStanding.Ended));
@@ -194,8 +194,8 @@ namespace Mega.Tests.CooperationGuarantees
             if (lease.Grant == null)
             {
                 if (lease.Last == AcquireStatus.Busy) { lease.Released = true; Note("no-grant holder=" + lease.Holder + " actualBusy"); return null; }
-                // [Constraint] An elapsed-first acquisition may have installed a grant but returned null. Reconcile
-                //   this exact attempted holder/context before release; no empty-grant-list assumption.
+                //◆ An elapsed-first acquisition may have installed a grant but returned null. Reconcile
+                //◆  this exact attempted holder/context before release; no empty-grant-list assumption.
                 AcquireResult recovered = lease.Writer.Authority.Acquire(new AcquireRequest(Binding, lease.Holder, lease.Purpose, Cut(10)), CancellationToken.None);
                 if (recovered != null && (recovered.Status == AcquireStatus.Acquired || recovered.Status == AcquireStatus.Existing)) lease.Grant = recovered.Grant;
                 else if (recovered != null && recovered.Status == AcquireStatus.Busy) { lease.Released = true; Note("no-grant-reconciled holder=" + lease.Holder); return null; }
@@ -224,8 +224,8 @@ namespace Mega.Tests.CooperationGuarantees
         private List<Exception> Cleanup()
         {
             var failures = new List<Exception>();
-            // [Constraint] Try to end even a control-acquired B before opening the old continuation. An adverse B
-            //   release still cannot leave the old thread permanently gated; preserve both uncertainties.
+            //◆ Try to end even a control-acquired B before opening the old continuation. An adverse B
+            //◆  release still cannot leave the old thread permanently gated; preserve both uncertainties.
             if (_b != null) Attempt(failures, () => Release(_b));
             Attempt(failures, OpenAndJoin);
             if (_a != null) Attempt(failures, () => Release(_a));

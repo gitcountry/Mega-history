@@ -1,4 +1,4 @@
-// ◆ Best-effort original seal cleanup: only qualified unnamed generations, with bounded ordinal directory rescans.
+//◆ Best-effort original seal cleanup: only qualified unnamed generations, with bounded ordinal directory rescans.
 using System.Threading;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
@@ -37,9 +37,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 }
                 if (!named)
                 {
-                    // [Constraint] runs only after real readiness: handoff bound, every producer retired and every job
-                    //   terminal. Each removal still admits the original grant/tail; see the InventoryCommitter
-                    //   Cleanup duties Lifetime for why no item can be added and what a failed removal leaves.
+                    //◆ runs only after real readiness: handoff bound, every producer retired and every job
+                    //◆  terminal. Each removal still admits the original grant/tail; see the InventoryCommitter
+                    //◆  Cleanup duties Lifetime for why no item can be added and what a failed removal leaves.
                     outcome = Late(basis.Request.Cut, cancellation);
                     if (outcome != Outcome.Done) return outcome;
                     _store.RemoveUnreferenced(basis.Request.Grant, basis.Binding, after, basis.Request.Cut, cancellation);

@@ -1,4 +1,4 @@
-// ◆ Whole catalog-call count admission, positively held overlap and exception cleanup over controlled neighbours.
+//◆ Whole catalog-call count admission, positively held overlap and exception cleanup over controlled neighbours.
 using System;
 using System.Collections.Generic;
 using System.Threading;

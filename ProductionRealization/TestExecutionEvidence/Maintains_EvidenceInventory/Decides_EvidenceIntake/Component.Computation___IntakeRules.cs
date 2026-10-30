@@ -1,4 +1,4 @@
-// ◆ Source matches the registered producer; bounds and priority before acceptance; exact-retry identity.
+//◆ Source matches the registered producer; bounds and priority before acceptance; exact-retry identity.
 using System.Collections.Immutable;
 using System;
 using System.Globalization;
@@ -299,8 +299,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             return SameExecution(a.ExecutionId, b.ExecutionId) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
         }
 
-        // [Constraint] execution ids differing only in ASCII case name one execution (ordinal comparison ignoring
-        //   case); producer, admission, occurrence and window ids stay exact.
+        //◆ execution ids differing only in ASCII case name one execution (ordinal comparison ignoring
+        //◆  case); producer, admission, occurrence and window ids stay exact.
         private static bool SameExecution(string a, string b)
         {
             if (a == null || b == null) return a == null && b == null;

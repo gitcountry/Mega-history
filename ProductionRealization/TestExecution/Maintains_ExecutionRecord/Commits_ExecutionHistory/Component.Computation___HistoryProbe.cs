@@ -1,4 +1,4 @@
-// ◆ Exact derivation-probe equivalence; candidate decisions still compare the full actual stored facts.
+//◆ Exact derivation-probe equivalence; candidate decisions still compare the full actual stored facts.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 

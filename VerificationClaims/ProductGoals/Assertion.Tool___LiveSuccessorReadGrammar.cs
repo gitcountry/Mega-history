@@ -1,6 +1,6 @@
-// ◆ Checks this scenario's SuccessorCommandRow parser against the command row the renderer actually emits, held as
-//   closed literal text. Helper-tool scope: nothing launches a process or reads a product root, so it establishes no
-//   native, pid, cleanup or settlement evidence and grants the Product Fact nothing.
+//◆ Checks this scenario's SuccessorCommandRow parser against the command row the renderer actually emits, held as
+//◆  closed literal text. Helper-tool scope: nothing launches a process or reads a product root, so it establishes no
+//◆  native, pid, cleanup or settlement evidence and grants the Product Fact nothing.
 using System.Collections.Generic;
 using Xunit;
 
@@ -8,24 +8,24 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class LiveSuccessorReadGrammarToolTest
     {
-        // [Constraint] The head of a real command row, written exactly as the two producer methods emit it:
-        //   ReviewText.Slice writes "timeline " + Timeline(entry); Timeline writes "command " + Sequence + " " +
-        //   AdmissionId + " stage " + Stage + " continuation " + Continuation + " revision " + Revision; then
-        //   CommandFactText.Format appends " execution " + FactValueText.Quote(ExecutionId) + " admission " +
-        //   Quote(AdmissionId) + " meaning ...". The admission id is CommandStages.Admit's own "adm-" + sequence.
+        //◆ The head of a real command row, written exactly as the two producer methods emit it:
+        //◆  ReviewText.Slice writes "timeline " + Timeline(entry); Timeline writes "command " + Sequence + " " +
+        //◆  AdmissionId + " stage " + Stage + " continuation " + Continuation + " revision " + Revision; then
+        //◆  CommandFactText.Format appends " execution " + FactValueText.Quote(ExecutionId) + " admission " +
+        //◆  Quote(AdmissionId) + " meaning ...". The admission id is CommandStages.Admit's own "adm-" + sequence.
         private const string Head =
             "timeline command 3 adm-3 stage Admitted continuation Continue revision 42 execution \"mega-exec-a\" admission \"adm-3\"";
 
-        // [Constraint] The rest of that same fact line, abbreviated but kept in the producer's own key/value shape;
-        //   the parser reads nothing beyond the quoted admission, and this control asserts that tail tolerance
-        //   explicitly rather than assuming it.
+        //◆ The rest of that same fact line, abbreviated but kept in the producer's own key/value shape;
+        //◆  the parser reads nothing beyond the quoted admission, and this control asserts that tail tolerance
+        //◆  explicitly rather than assuming it.
         private const string Tail =
             " meaning ( intent WaitCondition ) classification ContinuationPermitted started \"host-1\" false 0 17 Observed" +
             " 2026-10-28T03:00:00.0000000+00:00 2026-10-28T03:00:00.0000000+00:00 Point 1 admission-revision 41" +
             " issuance none result none uncertainty None fact-observations none soft-failures 0";
 
-        // [Constraint] One lifecycle row of the same timeline, so the control shows the shared "timeline " prefix is
-        //   not enough on its own: ReviewText.Timeline writes "lifecycle " + Identity + " " + Kind + " revision ...".
+        //◆ One lifecycle row of the same timeline, so the control shows the shared "timeline " prefix is
+        //◆  not enough on its own: ReviewText.Timeline writes "lifecycle " + Identity + " " + Kind + " revision ...".
         private const string LifecycleRow =
             "timeline lifecycle \"life-1\" NormalEnd revision 43 observed \"host-1\" false 0 18 Observed" +
             " 2026-10-28T03:00:01.0000000+00:00 2026-10-28T03:00:01.0000000+00:00 Point 1";
@@ -74,7 +74,7 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("adm-3", page[0].AdmissionId);
         }
 
-        // [Constraint] One rows page's own line ending, as ReviewText writes it.
+        //◆ One rows page's own line ending, as ReviewText writes it.
         private static string Row(string line)
         {
             return line + "\r\n";

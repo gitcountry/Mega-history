@@ -1,4 +1,4 @@
-// ◆ Empty local browser ownership in the pre-acquisition Pair; no provider operation is permitted.
+//◆ Empty local browser ownership in the pre-acquisition Pair; no provider operation is permitted.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

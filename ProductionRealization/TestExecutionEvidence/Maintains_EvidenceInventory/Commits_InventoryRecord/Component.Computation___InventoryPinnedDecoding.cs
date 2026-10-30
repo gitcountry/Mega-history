@@ -1,4 +1,4 @@
-// ◆ Allocation admission of pinned headers and single uses before any lossless typed scalar materialization.
+//◆ Allocation admission of pinned headers and single uses before any lossless typed scalar materialization.
 using System;
 using System.IO;
 using System.Text;

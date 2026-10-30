@@ -1,4 +1,4 @@
-// ◆ Neutral counters around the actual owned store; all data, cuts, native work and answers are forwarded unchanged.
+//◆ Neutral counters around the actual owned store; all data, cuts, native work and answers are forwarded unchanged.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -18,8 +18,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         internal long MaxCallerHeld { get; private set; }
         internal long MaxCallerPlusNative { get; private set; }
         internal long ExaminedRowBytes { get; private set; }
-        // [Constraint] a neutral rendezvous at the existing required call, before it is forwarded with its original
-        //   arguments.
+        //◆ a neutral rendezvous at the existing required call, before it is forwarded with its original
+        //◆  arguments.
         internal System.Action FrameScanOpening { get; set; }
         internal long LastPayloadAllowance { get; private set; }
         public InventoryHeadRead ReadHead(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)

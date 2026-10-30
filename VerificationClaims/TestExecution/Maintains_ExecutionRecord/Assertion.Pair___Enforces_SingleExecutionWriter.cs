@@ -1,5 +1,5 @@
-// ◆ M1 Pair: ExecutionRecord's use of the write authority it receives, with the actual SingleExecutionWriter, the
-//   actual decision units and the actual activation, catalog and history stores on one owned root.
+//◆ M1 Pair: ExecutionRecord's use of the write authority it receives, with the actual SingleExecutionWriter, the
+//◆  actual decision units and the actual activation, catalog and history stores on one owned root.
 using System;
 using System.IO;
 using System.Linq;
@@ -18,9 +18,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         public void Dispose() { _setup.Dispose(); }
 
-        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: with
-        //   the actual authority and record, an alias spelling is the same holder's tenure, the same real directories
-        //   and the same history from a fresh composition, and writes no second fact.
+        //◆ ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: with
+        //◆  the actual authority and record, an alias spelling is the same holder's tenure, the same real directories
+        //◆  and the same history from a fresh composition, and writes no second fact.
         [Fact]
         public void ExecutionRecord_TreatsAnAliasSpellingAsOneExecution_AcrossTheRealAuthorityAndAFreshComposition()
         {
@@ -65,11 +65,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
         }
 
 
-        // [Constraint] REQ-034/010/042: activate, write a line and read it under a real Live grant; after the real
-        //   release a fresh writer and record (new instances, same durable root, nothing carried in memory) read the
-        //   same revision; the ended Live grant is refused StaleAuthority by both compositions and commits nothing; a
-        //   real Recovery grant above the live epoch elects Interrupted and closes recording; a third fresh composition
-        //   reads that settled history.
+        //◆ REQ-034/010/042: activate, write a line and read it under a real Live grant; after the real
+        //◆  release a fresh writer and record (new instances, same durable root, nothing carried in memory) read the
+        //◆  same revision; the ended Live grant is refused StaleAuthority by both compositions and commits nothing; a
+        //◆  real Recovery grant above the live epoch elects Interrupted and closes recording; a third fresh composition
+        //◆  reads that settled history.
         [Fact]
         public void ExecutionRecord_ReadsTheSameHistoryAfterRestart_AndRefusesTheEndedLiveGrant()
         {
@@ -136,11 +136,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Single(settled.Page.Commands.Items);
         }
 
-        // [Constraint] lost reply, landed (PRODUCT invariant 7): the issuance's real rename lands, and the logical
-        //   cut lapses at the committer's first elapsed reading after it, so the first answer is Uncertain, no
-        //   effect permission. The exact retry by the same participant reads back head r with the remembered digest
-        //   and answers FreshIssued once, the only permission; it neither re-decides nor appends. A further retry is
-        //   UncertainIssued. The durable record holds one issuance at revision r.
+        //◆ lost reply, landed (PRODUCT invariant 7): the issuance's real rename lands, and the logical
+        //◆  cut lapses at the committer's first elapsed reading after it, so the first answer is Uncertain, no
+        //◆  effect permission. The exact retry by the same participant reads back head r with the remembered digest
+        //◆  and answers FreshIssued once, the only permission; it neither re-decides nor appends. A further retry is
+        //◆  UncertainIssued. The durable record holds one issuance at revision r.
         [Fact]
         public void AuthorizeEffect_SettlesALandedLostReplyOnce_ForTheSameParticipant()
         {
@@ -187,10 +187,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(issuedRevision, read.Page.Commands.Items[0].Issuance.IssuedRevision);
         }
 
-        // [Constraint] lost reply, landed, then a restart: the first participant's answer was Uncertain, no
-        //   effect permission; after the real release a fresh writer and record (no memory of the unsettled commit)
-        //   under a new real Live grant read head r and answer the exact retry UncertainIssued with the recorded
-        //   issuance, never FreshIssued; nothing is appended and no second effect permission is ever given.
+        //◆ lost reply, landed, then a restart: the first participant's answer was Uncertain, no
+        //◆  effect permission; after the real release a fresh writer and record (no memory of the unsettled commit)
+        //◆  under a new real Live grant read head r and answer the exact retry UncertainIssued with the recorded
+        //◆  issuance, never FreshIssued; nothing is appended and no second effect permission is ever given.
         [Fact]
         public void AuthorizeEffect_NeverReissuesALandedLostReply_AfterRestartOnAFreshParticipant()
         {
@@ -225,11 +225,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(read.Page.Pin.Revision, read.Page.Commands.Items[0].Issuance.IssuedRevision);
         }
 
-        // [Constraint] the head rename returning false with the temporary head still present: established as not
-        //   committed. A real holder of the head without delete sharing makes the real rename fail with the cut open;
-        //   the store's read-back finds head r-1 and the answer is Unavailable, never Committed or Uncertain, no
-        //   permission. After the holder closes, the exact retry decides again, truncates the unpublished bytes and
-        //   commits once.
+        //◆ the head rename returning false with the temporary head still present: established as not
+        //◆  committed. A real holder of the head without delete sharing makes the real rename fail with the cut open;
+        //◆  the store's read-back finds head r-1 and the answer is Unavailable, never Committed or Uncertain, no
+        //◆  permission. After the holder closes, the exact retry decides again, truncates the unpublished bytes and
+        //◆  commits once.
         [Fact]
         public void AuthorizeEffect_AnswersUnavailableForARenameThatDidNotLand_ThenCommitsOnceOnRetry()
         {
@@ -272,12 +272,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(CommandStage.Issued, after.Page.Commands.Items[0].Stage);
         }
 
-        // [Constraint] REQ-034: the record's commit holds a real admitted tail across a real stalled native open
-        //   of its log under that tail (a file-open oplock released only by the case; real-time watchdogs). Release of
-        //   that writer answers Owed with one acting tail and closes admission; another execution under the same real
-        //   authority keeps committing; the stalled commit completes once the stall ends. The real authority then
-        //   answers Closed to a tail for the closing grant, and the record answers StaleAuthority without writing,
-        //   before and after the second release, which answers Released.
+        //◆ REQ-034: the record's commit holds a real admitted tail across a real stalled native open
+        //◆  of its log under that tail (a file-open oplock released only by the case; real-time watchdogs). Release of
+        //◆  that writer answers Owed with one acting tail and closes admission; another execution under the same real
+        //◆  authority keeps committing; the stalled commit completes once the stall ends. The real authority then
+        //◆  answers Closed to a tail for the closing grant, and the record answers StaleAuthority without writing,
+        //◆  before and after the second release, which answers Released.
         [Fact]
         public void Release_WaitsForTheAdmittedNativeTail_WhileAnotherExecutionProgresses_ThenRefusesTheClosedAuthority()
         {
@@ -285,8 +285,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             SingleExecutionWriterOffer writer = _setup.ComposeWriter();
             using (var delivery = new AdmissionDeliveryTail(writer.WriteTail))
             {
-                // [Constraint] two simultaneous writer calls require both worst-case decode/derived reservations.
-                //   This explicit fixture allowance is not a shipping profile or a measured process peak.
+                //◆ two simultaneous writer calls require both worst-case decode/derived reservations.
+                //◆  This explicit fixture allowance is not a shipping profile or a measured process peak.
                 ExecutionRecordOffer record = _setup.ComposeRecord(delivery, 256L * 1024 * 1024);
                 ExecutionBinding stalledExecution = record.Activation.BindInvocation("inv-1");
                 ExecutionBinding otherExecution = record.Activation.BindInvocation("inv-2");
@@ -340,9 +340,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             }
         }
 
-        // [Constraint] a landed lost reply leaves this record instance remembering an own unsettled
-        //   issuance; once the real authority has released the Live grant, the exact retry with that ended grant and a
-        //   fresh cut is refused StaleAuthority by the real admission, never FreshIssued, and nothing is appended.
+        //◆ a landed lost reply leaves this record instance remembering an own unsettled
+        //◆  issuance; once the real authority has released the Live grant, the exact retry with that ended grant and a
+        //◆  fresh cut is refused StaleAuthority by the real admission, never FreshIssued, and nothing is appended.
         [Fact]
         public void AuthorizeEffect_NeverPermitsTheOwnSettlement_WithTheEndedGrant_OnTheSameInstance()
         {
@@ -356,11 +356,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] while the original Live grant is current, a copy with its holder, epoch, fence or
-        //   purpose changed (binding, command and attempt kept) is refused by the real authority and never yields
-        //   FreshIssued; it reads the recorded issuance as UncertainIssued, and neither it nor an unrelated attempt
-        //   consumes the holder's pending settlement: the original grant's exact retry is then FreshIssued once,
-        //   then UncertainIssued, with nothing appended.
+        //◆ while the original Live grant is current, a copy with its holder, epoch, fence or
+        //◆  purpose changed (binding, command and attempt kept) is refused by the real authority and never yields
+        //◆  FreshIssued; it reads the recorded issuance as UncertainIssued, and neither it nor an unrelated attempt
+        //◆  consumes the holder's pending settlement: the original grant's exact retry is then FreshIssued once,
+        //◆  then UncertainIssued, with nothing appended.
         [Fact]
         public void AuthorizeEffect_NeverPermitsTheOwnSettlement_ToAChangedGrant_AndKeepsItForTheOriginal()
         {
@@ -392,9 +392,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] after the original grant ends, a different valid tenure acquired from the same real
-        //   authority, Live or Recovery, is not the original pending permission: on the SAME record instance, which
-        //   still remembers the unsettled issuance, the exact retry reads it as UncertainIssued, never FreshIssued.
+        //◆ after the original grant ends, a different valid tenure acquired from the same real
+        //◆  authority, Live or Recovery, is not the original pending permission: on the SAME record instance, which
+        //◆  still remembers the unsettled issuance, the exact retry reads it as UncertainIssued, never FreshIssued.
         [Fact]
         public void AuthorizeEffect_NeverPermitsTheOwnSettlement_ToALaterTenure_OnTheSameInstance()
         {
@@ -415,10 +415,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] real participants: the exact retry's read-back of the head is stalled by a real
-        //   file-open oplock while its cut lapses (logical time moved during the stall; real-time watchdogs); the
-        //   settlement decision after the load uses that original cut, so the answer is Expired, never FreshIssued,
-        //   and the pending settlement survives: a later healthy exact retry is FreshIssued once, then UncertainIssued.
+        //◆ real participants: the exact retry's read-back of the head is stalled by a real
+        //◆  file-open oplock while its cut lapses (logical time moved during the stall; real-time watchdogs); the
+        //◆  settlement decision after the load uses that original cut, so the answer is Expired, never FreshIssued,
+        //◆  and the pending settlement survives: a later healthy exact retry is FreshIssued once, then UncertainIssued.
         [Fact]
         public void AuthorizeEffect_DecidesTheOwnSettlementAtTheOriginalCut_WhenItLapsesDuringTheReadBack()
         {
@@ -440,8 +440,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] withdrawal: the same stalled read-back, with the call's cancellation withdrawn
-        //   during the stall: Cancelled, never FreshIssued; the later healthy exact retry is FreshIssued once.
+        //◆ withdrawal: the same stalled read-back, with the call's cancellation withdrawn
+        //◆  during the stall: Cancelled, never FreshIssued; the later healthy exact retry is FreshIssued once.
         [Fact]
         public void AuthorizeEffect_DecidesTheOwnSettlementWithTheOriginalCancellation_WhenWithdrawnDuringTheReadBack()
         {
@@ -465,10 +465,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] after admission (controlled delivery at the real admission boundary): the exact
-        //   retry's presented grant is admitted by the real writer tail, and the original cut then lapses before the
-        //   answer. The settlement answers Expired and keeps the entry; the still-current holder's healthy exact retry
-        //   is FreshIssued once, then UncertainIssued; nothing is appended.
+        //◆ after admission (controlled delivery at the real admission boundary): the exact
+        //◆  retry's presented grant is admitted by the real writer tail, and the original cut then lapses before the
+        //◆  answer. The settlement answers Expired and keeps the entry; the still-current holder's healthy exact retry
+        //◆  is FreshIssued once, then UncertainIssued; nothing is appended.
         [Fact]
         public void AuthorizeEffect_KeepsTheOwnSettlement_WhenTheCutLapsesAfterTheRealAdmission()
         {
@@ -484,13 +484,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             lost.AssertNothingAppended();
         }
 
-        // [Constraint] the narrow pre-issuance route's causal guard (CommandStages.Complete, decided from the committed
-        //   stage) through the real committer, store, decision units and authority (the committer's unit cases run
-        //   without the decision units, MEGA003). After a lost issuance reply whose publication landed after the cut
-        //   lapsed (Uncertain, no permission), a pre-issuance Failed with a null attempt is never completed. While the
-        //   head is unreadable it is Unavailable; once readable, the committed Issued stage refuses it as Foreign.
-        //   Nothing is appended either way. The permission-free execution read then shows the original attempt issued,
-        //   and the result under that attempt is Accepted.
+        //◆ the narrow pre-issuance route's causal guard (CommandStages.Complete, decided from the committed
+        //◆  stage) through the real committer, store, decision units and authority (the committer's unit cases run
+        //◆  without the decision units, MEGA003). After a lost issuance reply whose publication landed after the cut
+        //◆  lapsed (Uncertain, no permission), a pre-issuance Failed with a null attempt is never completed. While the
+        //◆  head is unreadable it is Unavailable; once readable, the committed Issued stage refuses it as Foreign.
+        //◆  Nothing is appended either way. The permission-free execution read then shows the original attempt issued,
+        //◆  and the result under that attempt is Accepted.
         [Fact]
         public void PreIssuanceFailure_AfterALandedLostIssuance_IsNeverCompleted_AndTheIssuedAttemptCompletes()
         {
@@ -526,13 +526,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(ObjectiveResultKind.Failed, completed.Receipt.Fact.Result.Kind);
         }
 
-        // [Constraint] the same guard when the issuance did not land. The issuing commit's rename meets the head held
-        //   by a real handle without sharing, and its read-back cannot read that head, so the store ends unestablished:
-        //   Uncertain, no permission, the head unchanged. While the head stays unreadable, a pre-issuance Failed with a
-        //   null attempt is Unavailable and completes nothing. Once it is readable, the committed stage is still
-        //   Admitted and the unsettled issuance is known not to have landed, so the narrow route completes Failed with
-        //   no issuance. That Blocking Failed elects the terminal, so a later issue of the original attempt is
-        //   Refused(Closed), never FreshIssued, and a fresh composition reads no issuance.
+        //◆ the same guard when the issuance did not land. The issuing commit's rename meets the head held
+        //◆  by a real handle without sharing, and its read-back cannot read that head, so the store ends unestablished:
+        //◆  Uncertain, no permission, the head unchanged. While the head stays unreadable, a pre-issuance Failed with a
+        //◆  null attempt is Unavailable and completes nothing. Once it is readable, the committed stage is still
+        //◆  Admitted and the unsettled issuance is known not to have landed, so the narrow route completes Failed with
+        //◆  no issuance. That Blocking Failed elects the terminal, so a later issue of the original attempt is
+        //◆  Refused(Closed), never FreshIssued, and a fresh composition reads no issuance.
         [Fact]
         public void PreIssuanceFailure_AfterAnUnestablishedIssuanceThatDidNotLand_CompletesWithNoIssuance()
         {
@@ -624,9 +624,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
 
-        // [Constraint] a real landed lost reply on this record instance: activate under a real Live grant, admit one
-        //   line, and issue it with the clock armed to lapse just after the real rename lands (answer Uncertain); the
-        //   landed head and log length are captured for the no-append oracle.
+        //◆ a real landed lost reply on this record instance: activate under a real Live grant, admit one
+        //◆  line, and issue it with the clock armed to lapse just after the real rename lands (answer Uncertain); the
+        //◆  landed head and log length are captured for the no-append oracle.
         private LostReply LandLostReply(SingleExecutionWriterOffer writer, ExecutionRecordOffer record, string invocation)
         {
             ExecutionBinding binding = record.Activation.BindInvocation(invocation);

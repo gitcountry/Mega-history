@@ -1,5 +1,5 @@
-// ◆ Closed, contract-valid answers of the history, inventory and publication owners for one binding, per round of
-//   the final wait, each with the readiness IReadinessRules derives from them (Derives_ExecutionReadiness contract).
+//◆ Closed, contract-valid answers of the history, inventory and publication owners for one binding, per round of
+//◆  the final wait, each with the readiness IReadinessRules derives from them (Derives_ExecutionReadiness contract).
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -102,7 +102,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             return new RoundAnswers(HistoryRunning(binding), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), OfKind(ReadinessKind.Running, null));
         }
 
-        // [Constraint] a terminal whose handoff is bound with zero jobs: TerminalPendingWork(SealOwed, PublishOwed).
+        //◆ a terminal whose handoff is bound with zero jobs: TerminalPendingWork(SealOwed, PublishOwed).
         internal static RoundAnswers PendingWork(ExecutionBinding binding)
         {
             return new RoundAnswers(HistoryTerminal(binding), EvidenceHandoffBound(binding), PublicationRead(PublicationReadStatus.Absent), new Readiness(ReadinessKind.TerminalPendingWork, ImmutableArray.Create(PendingWorkReason.SealOwed, PendingWorkReason.PublishOwed), ImmutableArray<PendingJob>.Empty, null, ReadinessUnavailable.None, ""));
@@ -118,7 +118,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             return new RoundAnswers(HistoryRead(ReadExecutionStatus.Changing), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), Unavailable(ReadinessUnavailable.Changing, "history write in progress"));
         }
 
-        // [Constraint] every owner read failed: whatever readiness an earlier round settled, this one is Unavailable.
+        //◆ every owner read failed: whatever readiness an earlier round settled, this one is Unavailable.
         internal static RoundAnswers Unreadable(ExecutionBinding binding)
         {
             return new RoundAnswers(HistoryRead(ReadExecutionStatus.Unavailable), EvidenceRead(EvidenceReadStatus.Unavailable), PublicationRead(PublicationReadStatus.Unavailable), Unavailable(ReadinessUnavailable.ReadFailed, "history read unavailable"));

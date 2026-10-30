@@ -1,10 +1,10 @@
-// ◆ The width and height a JPEG's own frame header declares, read before any decoder allocates an image.
+//◆ The width and height a JPEG's own frame header declares, read before any decoder allocates an image.
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     internal static class JpegFrameSize
     {
-        // [Constraint] The size of the first start-of-frame segment after SOI, walking segment lengths; Found false
-        //   for anything else (no SOI, a scan or end before any frame header, a truncated segment).
+        //◆ The size of the first start-of-frame segment after SOI, walking segment lengths; Found false
+        //◆  for anything else (no SOI, a scan or end before any frame header, a truncated segment).
         internal static JpegSize Read(byte[] bytes)
         {
             var none = new JpegSize(false, 0, 0);

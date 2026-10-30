@@ -1,4 +1,4 @@
-// ◆ Closed intake values: frozen terms, producers, occurrences, uses, recorded items and gaps for the intake cases.
+//◆ Closed intake values: frozen terms, producers, occurrences, uses, recorded items and gaps for the intake cases.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -28,8 +28,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
             return new ProducerRef(execution, id, EvidenceSourceKind.BrowserFrames, generation);
         }
 
-        // [Constraint] the frozen obligations: BlockingFailure footage Required, ContinuedFailure footage Optional, a
-        //   per-run Required still and a BlockingFailure Optional still; no obligation for ExecutionTimeout.
+        //◆ the frozen obligations: BlockingFailure footage Required, ContinuedFailure footage Optional, a
+        //◆  per-run Required still and a BlockingFailure Optional still; no obligation for ExecutionTimeout.
         internal static PolicyTerms Terms(int maxWindows = 8, int maxExecutionFrames = 4096, long evidenceByteBound = 805306368, long reserve = 2097152, long maxJpegBytes = 196608)
         {
             ImmutableArray<EvidenceObligation> obligations = ImmutableArray.Create(
@@ -50,8 +50,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_E
 
         internal static CommandReference Command(long sequence = 3) { return new CommandReference(ExecutionId, "adm-" + sequence, sequence); }
 
-        // [Constraint] the requested requirement is deliberately the opposite of the frozen one, so a rule that trusts
-        //   it is seen.
+        //◆ the requested requirement is deliberately the opposite of the frozen one, so a rule that trusts
+        //◆  it is seen.
         internal static ItemUse Window(string windowId = "w-1", TriggerClass triggerClass = TriggerClass.BlockingFailure)
         {
             return new ItemUse(ItemRole.VideoInput, EvidenceRequirement.Optional, Command(), windowId, triggerClass);

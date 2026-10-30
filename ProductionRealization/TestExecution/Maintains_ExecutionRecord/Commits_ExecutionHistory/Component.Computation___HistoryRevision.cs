@@ -1,5 +1,5 @@
-// ◆ Builds the rule views from one committed record and the next record from a rule's proposal, stamping the committing
-//   revision; decides nothing.
+//◆ Builds the rule views from one committed record and the next record from a rule's proposal, stamping the committing
+//◆  revision; decides nothing.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -8,16 +8,16 @@ using Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecut
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] the writer stamps every revision it commits: a new or replaced command fact's Revision, a new
-    //   admission's Revision, a new issuance's IssuedRevision, an appended lifecycle fact's Revision (any caller value
-    //   is ignored), an elected terminal's Revision and the closure's Revision. Facts already committed keep theirs.
+    //◆ the writer stamps every revision it commits: a new or replaced command fact's Revision, a new
+    //◆  admission's Revision, a new issuance's IssuedRevision, an appended lifecycle fact's Revision (any caller value
+    //◆  is ignored), an elected terminal's Revision and the closure's Revision. Facts already committed keep theirs.
     internal static class HistoryRevision
     {
-        // [Constraint] the supported-command bound handed to the command rules (PRODUCT Bounds, inspected profile:
-        //   10,000 commands per execution); fixed for every execution this format version records.
+        //◆ the supported-command bound handed to the command rules (PRODUCT Bounds, inspected profile:
+        //◆  10,000 commands per execution); fixed for every execution this format version records.
         internal const int CommandBound = 10000;
 
-        // [Constraint] one actual stored command projected without a list, fabricated reference or inferred result.
+        //◆ one actual stored command projected without a list, fabricated reference or inferred result.
         internal static CommandOutcome Outcome(CommandFact fact)
         {
             ProtectedCommandMeaning meaning = fact.Admission.Meaning;
@@ -27,8 +27,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 ended && fact.Result.Observations != null ? fact.Result.Observations.Session : null, fact.Uncertainty);
         }
 
-        // [Constraint] the proposed replacement as committed at revision: continuation and soft-failure count come
-        //   from the ending decision when one was taken (RecordCommandResult), otherwise from the proposal.
+        //◆ the proposed replacement as committed at revision: continuation and soft-failure count come
+        //◆  from the ending decision when one was taken (RecordCommandResult), otherwise from the proposal.
         internal static CommandFact Stamp(CommandFact proposed, CommandFact previous, long revision, bool endingTaken, ContinuationKind continuation, int softFailures)
         {
             CommandAdmission admission = proposed.Admission;
@@ -54,7 +54,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new CommandRecordingClosure(revision, closure.Observed);
         }
 
-        // [Constraint] the last committed lifecycle fact with this identity, or null; a lookup for the answer only.
+        //◆ the last committed lifecycle fact with this identity, or null; a lookup for the answer only.
         internal static LifecycleFact FindEvent(HistoryRecord record, string identity)
         {
             LifecycleFact found = null;
@@ -63,10 +63,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return found;
         }
 
-        // [Constraint] the one fold of a delta onto the prior record, used by the writer to build its next record and
-        //   by every reader to rebuild a committed revision: the activation from revision 1; the command replacing the
-        //   committed fact of its sequence or appended after the others; the high water never lowered; the event
-        //   appended; the terminal and the closure only where none is committed. record is null only before revision 1.
+        //◆ the one fold of a delta onto the prior record, used by the writer to build its next record and
+        //◆  by every reader to rebuild a committed revision: the activation from revision 1; the command replacing the
+        //◆  committed fact of its sequence or appended after the others; the high water never lowered; the event
+        //◆  appended; the terminal and the closure only where none is committed. record is null only before revision 1.
         internal static HistoryRecord Apply(HistoryRecord record, ExecutionBinding binding, long revision, HistoryDelta delta)
         {
             ActivationSnapshot activation = record == null ? delta.Activation : record.Activation;
@@ -94,9 +94,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new HistoryRecord(binding, revision, activation, commands, highWater, events, terminal, closure);
         }
 
-        // [Constraint] the delta of an ending decision taken on record, each part stamped with revision: the appended
-        //   fact, the elected terminal only where none is committed, the closure only where none is; command and high
-        //   water as given.
+        //◆ the delta of an ending decision taken on record, each part stamped with revision: the appended
+        //◆  fact, the elected terminal only where none is committed, the closure only where none is; command and high
+        //◆  water as given.
         internal static HistoryDelta EndingDelta(HistoryHeader record, EndingProposal proposal, CommandFact command, long highWater, long revision)
         {
             LifecycleFact appended = proposal == null || proposal.Appended == null ? null : Stamp(proposal.Appended, revision);

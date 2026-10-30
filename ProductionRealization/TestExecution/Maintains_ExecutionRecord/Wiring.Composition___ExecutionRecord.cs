@@ -1,14 +1,14 @@
-// ◆ Owns the authoritative record of one accepted execution: its frozen activation and catalog entry, command and
-//   lifecycle history, the closing of command recording, the one terminal, and fresh effect issuance for the component
-//   about to act.
+//◆ Owns the authoritative record of one accepted execution: its frozen activation and catalog entry, command and
+//◆  lifecycle history, the closing of command recording, the one terminal, and fresh effect issuance for the component
+//◆  about to act.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord
 {
-    // [Constraint] Hides record layout and commit, command-transition and outcome rules, catalog order. Changes for
-    //   each of those, per unit. Does not own write authority (it asks Enforces_SingleExecutionWriter for every native
-    //   write, as any store does), browser effects, evidence or release sequencing. Construction is inert.
+    //◆ Hides record layout and commit, command-transition and outcome rules, catalog order. Changes for
+    //◆  each of those, per unit. Does not own write authority (it asks Enforces_SingleExecutionWriter for every native
+    //◆  write, as any store does), browser effects, evidence or release sequencing. Construction is inert.
     public sealed class ExecutionRecordOptions
     {
         public ExecutionRecordOptions(StorageRoot root, TimeProvider time, ExecutionReadAdmissionLimits readLimits,
@@ -40,7 +40,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public IExecutionActivation Activation { get; }
         public IInvocationRead Invocations { get; }
         public IExecutionHistoryRecord History { get; }
-        // [Constraint] given only to Operates_BrowserSessions, the component that performs effects.
+        //◆ given only to Operates_BrowserSessions, the component that performs effects.
         public IEffectAuthorization Effects { get; }
         public IExecutionRecoveryRecord Recovery { get; }
         public IExecutionRead Read { get; }

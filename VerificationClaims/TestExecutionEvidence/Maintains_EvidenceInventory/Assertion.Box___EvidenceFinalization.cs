@@ -1,6 +1,6 @@
-// ◆ Box cases for EvidenceFinalization and OpenSource through the public box factory: the handoff binding and its
-//   durability, the zero-video seal, readiness, unavailable payloads, the leftover sweep, lost replies, lapses and
-//   cleanup.
+//◆ Box cases for EvidenceFinalization and OpenSource through the public box factory: the handoff binding and its
+//◆  durability, the zero-video seal, readiness, unavailable payloads, the leftover sweep, lost replies, lapses and
+//◆  cleanup.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -17,11 +17,11 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] Expectations come from the IEvidenceFinalization and IEvidenceRead Constraints, the committer's
-    //   SealEvidenceSource and BindHandoff protocol Constraints and IObligationRules. The execution read is the
-    //   scripted pinned source (controlled evidence, not the M2 Pair); the store, rules and committer are real. The
-    //   box's terms request Required footage for BlockingFailure and Required per-run stills; these cases arrange no
-    //   resource samples, so every seal here names the baseline never started.
+    //◆ Expectations come from the IEvidenceFinalization and IEvidenceRead Constraints, the committer's
+    //◆  SealEvidenceSource and BindHandoff protocol Constraints and IObligationRules. The execution read is the
+    //◆  scripted pinned source (controlled evidence, not the M2 Pair); the store, rules and committer are real. The
+    //◆  box's terms request Required footage for BlockingFailure and Required per-run stills; these cases arrange no
+    //◆  resource samples, so every seal here names the baseline never started.
     public sealed class EvidenceFinalizationBoxTest : IDisposable
     {
         private const string Terminal = "terminal-1";
@@ -38,7 +38,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             _box.History.Revision = 8;
         }
 
-        // [Constraint] a producer that accepted one frame and retired, so the record is ready for the handoff.
+        //◆ a producer that accepted one frame and retired, so the record is ready for the handoff.
         private EvidenceInventoryOffer Captured()
         {
             EvidenceInventoryOffer offer = _box.Compose();
@@ -330,9 +330,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(Completeness.Incomplete, absent.Manifest.Completeness);
         }
 
-        // [Constraint] InventoryCommitter Lifetime and SealEvidenceSource step 4: a proposed seal removes the payload
-        //   files no committed item names (a crashed write's payload or temporary) and keeps every named one; a seal
-        //   that is not proposed removes nothing.
+        //◆ InventoryCommitter Lifetime and SealEvidenceSource step 4: a proposed seal removes the payload
+        //◆  files no committed item names (a crashed write's payload or temporary) and keeps every named one; a seal
+        //◆  that is not proposed removes nothing.
         [Fact]
         public void SealEvidenceSource_RemovesTheLeftoversNoCommittedItemNames_OnlyWhenItSeals_AndKeepsEveryNamedPayload()
         {
@@ -364,8 +364,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(SealedPayload.Present, Entries(offer, sealedAnswer.Manifest).Single().Payload);
         }
 
-        // [Constraint] the sweep never blocks the seal: a leftover that cannot be removed stays, named by no item, and
-        //   the leftovers after it are still removed.
+        //◆ the sweep never blocks the seal: a leftover that cannot be removed stays, named by no item, and
+        //◆  the leftovers after it are still removed.
         [Fact]
         public void SealEvidenceSource_StillSeals_WhenALeftoverCannotBeRemoved_AndRemovesTheOthers()
         {
@@ -547,7 +547,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(log, _box.LogLength);
         }
 
-        // [Constraint] true when the seal opened `path` while an oplock was held on it.
+        //◆ true when the seal opened `path` while an oplock was held on it.
         private bool SealOpened(EvidenceInventoryOffer offer, string path, out SealAnswer answer)
         {
             FileOpenOplock oplock = FileOpenOplock.Open(path);
@@ -609,9 +609,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(sealedAnswer.Manifest.Reference.ManifestDigest, opened.Manifest.Reference.ManifestDigest);
         }
 
-        // [Constraint] CommandFact.Observations through the sealed copy: an Uncertain command's own observations (a
-        //   missing array, an observed empty one, a false poll) are sealed with the execution and read back unchanged
-        //   by OpenSource from a fresh composition; the record's facts are copied, never recomputed.
+        //◆ CommandFact.Observations through the sealed copy: an Uncertain command's own observations (a
+        //◆  missing array, an observed empty one, a false poll) are sealed with the execution and read back unchanged
+        //◆  by OpenSource from a fresh composition; the record's facts are copied, never recomputed.
         [Fact]
         public void TheSeal_KeepsAnUncertainCommandsObservations_ThroughOpenSource_FromAFreshComposition()
         {
@@ -847,7 +847,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(rivalSeal.Manifest.Reference.ManifestDigest, meanwhile.Manifest.Reference.ManifestDigest);
         }
 
-        // [Constraint] RecordCleanup's EncoderScratch Constraint: a duty whose job may still create scratch stays open.
+        //◆ RecordCleanup's EncoderScratch Constraint: a duty whose job may still create scratch stays open.
         [Fact]
         public void RecordCleanup_KeepsAnEncoderScratchDutyOpen_WhileItsJobIsNonTerminal_AndClosesItOnceTerminal()
         {

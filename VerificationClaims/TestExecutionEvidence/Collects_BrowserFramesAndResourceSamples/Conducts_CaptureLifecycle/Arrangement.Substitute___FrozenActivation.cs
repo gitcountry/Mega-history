@@ -1,4 +1,4 @@
-// ◆ The execution record as capture's lifecycle cases need it: it answers the one frozen activation.
+//◆ The execution record as capture's lifecycle cases need it: it answers the one frozen activation.
 using System;
 using System.Threading;
 using Mega.TestExecution.Maintains_ExecutionRecord;

@@ -1,4 +1,4 @@
-// ◆ C23's transparent inventory-intake journal; producer fences and their exact final gaps remain real.
+//◆ C23's transparent inventory-intake journal; producer fences and their exact final gaps remain real.
 using System.Threading;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 

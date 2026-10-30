@@ -1,5 +1,5 @@
-// ◆ Decides activation retries and conflicts, freezes through the history committer, indexes the catalog entry, reads
-//   the frozen activation and pages discovery.
+//◆ Decides activation retries and conflicts, freezes through the history committer, indexes the catalog entry, reads
+//◆  the frozen activation and pages discovery.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -9,19 +9,19 @@ using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
-    // [Constraint] Protocol: Activate writes the binding's index entry (keyed by the binding, idempotent) under its own
-    //   tail before the history freeze, then freezes; an exact retry finds both and answers Existing. So every
-    //   committed freeze is already indexed, whatever happens after it (host death included) and without replaying
-    //   startup; an entry whose history reads definitively Absent has no frozen activation yet: its startup may still
-    //   freeze, or never will; readers cannot tell which (ActivationAbsent, unresolved), and only ReadSettlement's
-    //   observed exit of the exact original host makes it final.
-    // [Constraint] Activate order: refuse an invalid request (Refused(Invalid): no invocation id, no grant, a grant
-    //   that is not Live, since recovery never activates a new execution, or a grant whose binding is not
-    //   BindInvocation of the invocation); read the history; a frozen activation answers at once
-    //   (exact retry under its LiveEpoch: Existing; exact under another epoch: Refused(OriginalTenureEnded); otherwise
-    //   Refused(Conflict)) and writes nothing. Otherwise append the entry; only Committed or Existing continues, so an
-    //   entry that cannot be written is never acknowledged. Then freeze with LiveEpoch = the grant's epoch: Committed
-    //   answers Accepted; the committer's Existing goes through the same tenure rule; Uncertain stays Uncertain.
+    //◆ Protocol: Activate writes the binding's index entry (keyed by the binding, idempotent) under its own
+    //◆  tail before the history freeze, then freezes; an exact retry finds both and answers Existing. So every
+    //◆  committed freeze is already indexed, whatever happens after it (host death included) and without replaying
+    //◆  startup; an entry whose history reads definitively Absent has no frozen activation yet: its startup may still
+    //◆  freeze, or never will; readers cannot tell which (ActivationAbsent, unresolved), and only ReadSettlement's
+    //◆  observed exit of the exact original host makes it final.
+    //◆ Activate order: refuse an invalid request (Refused(Invalid): no invocation id, no grant, a grant
+    //◆  that is not Live, since recovery never activates a new execution, or a grant whose binding is not
+    //◆  BindInvocation of the invocation); read the history; a frozen activation answers at once
+    //◆  (exact retry under its LiveEpoch: Existing; exact under another epoch: Refused(OriginalTenureEnded); otherwise
+    //◆  Refused(Conflict)) and writes nothing. Otherwise append the entry; only Committed or Existing continues, so an
+    //◆  entry that cannot be written is never acknowledged. Then freeze with LiveEpoch = the grant's epoch: Committed
+    //◆  answers Accepted; the committer's Existing goes through the same tenure rule; Uncertain stays Uncertain.
     internal sealed class ActivationCatalog : IExecutionActivation, IInvocationRead
     {
         private readonly StorageRoot _root;
@@ -100,10 +100,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
 
         public ExecutionBinding BindInvocation(string invocationId) { return ActivationIdentity.Bind(_root, invocationId); }
 
-        // [Constraint] reads only the history (IExecutionRead), never the catalog: a catalog fault cannot hide a frozen
-        //   activation. A Changing read is repeated after one IChangingPause interval, elapsed time checked first each
-        //   time, until the cut, which answers Expired; the frozen section never changes, so the first settled read
-        //   answers.
+        //◆ reads only the history (IExecutionRead), never the catalog: a catalog fault cannot hide a frozen
+        //◆  activation. A Changing read is repeated after one IChangingPause interval, elapsed time checked first each
+        //◆  time, until the cut, which answers Expired; the frozen section never changes, so the first settled read
+        //◆  answers.
         public ReadActivationResult ReadActivation(ReadActivationRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null) return new ReadActivationResult(ReadActivationStatus.Refused, null, RefusalExplanation.Invalid);
@@ -131,9 +131,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             }
         }
 
-        // [Constraint] Refused before anything is listed: another root, a non-positive MaxItems, a MaxBytes below
-        //   CatalogEntryFormat.MaxEntryBytes (the minimum budget, so every stored entry fits a page and each page
-        //   progresses), or a continuation bound to another root, selector or limits.
+        //◆ Refused before anything is listed: another root, a non-positive MaxItems, a MaxBytes below
+        //◆  CatalogEntryFormat.MaxEntryBytes (the minimum budget, so every stored entry fits a page and each page
+        //◆  progresses), or a continuation bound to another root, selector or limits.
         public EnumerateResult EnumerateExecutions(EnumerateRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Root == null || _root == null || !string.Equals(request.Root.Identity, _root.Identity) || request.MaxItems <= 0 || request.MaxBytes < CatalogEntryFormat.MaxEntryBytes || !CatalogPaging.ContinuationMatches(request))
@@ -163,8 +163,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             finally { _catalogReads.Exit(); }
         }
 
-        // [Constraint] an activation read uses Summary only. A scan neither permits a freeze nor certifies absence;
-        //   its target stays stable, its original call cut/token remain, and every issued cursor is released here.
+        //◆ an activation read uses Summary only. A scan neither permits a freeze nor certifies absence;
+        //◆  its target stays stable, its original call cut/token remain, and every issued cursor is released here.
         private ReadExecutionResult ReadFrozenSummary(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ExecutionReadCursor cursor = null;

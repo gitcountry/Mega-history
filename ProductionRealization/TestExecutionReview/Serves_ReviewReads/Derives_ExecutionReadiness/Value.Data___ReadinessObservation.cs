@@ -1,4 +1,4 @@
-// ◆ Qualified inputs and derived readiness for one observation; no payload ledgers or read authority.
+//◆ Qualified inputs and derived readiness for one observation; no payload ledgers or read authority.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;

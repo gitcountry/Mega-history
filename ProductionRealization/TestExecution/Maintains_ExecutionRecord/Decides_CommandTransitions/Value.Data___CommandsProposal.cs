@@ -1,4 +1,4 @@
-// ◆ The Commands-section change; its constructor is called only by this unit.
+//◆ The Commands-section change; its constructor is called only by this unit.
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {
     public enum DecisionKind { Proposed, NoChange, Refused }

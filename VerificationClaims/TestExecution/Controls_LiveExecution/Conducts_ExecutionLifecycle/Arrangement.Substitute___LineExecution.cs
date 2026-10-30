@@ -1,5 +1,5 @@
-// ◆ A scripted line owner (ILineExecution): the lifecycle's own view of one line at a time, its owed facts and its
-//   one attribution pair; no line semantics run here.
+//◆ A scripted line owner (ILineExecution): the lifecycle's own view of one line at a time, its owed facts and its
+//◆  one attribution pair; no line semantics run here.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -10,8 +10,8 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] Contract-valid: AttributedCommand answers null while a Run is in progress and for any sequence the
-    //   case did not attribute; SettleOwed answers the queued values, then SettleDefault.
+    //◆ Contract-valid: AttributedCommand answers null while a Run is in progress and for any sequence the
+    //◆  case did not attribute; SettleOwed answers the queued values, then SettleDefault.
     internal sealed class ScriptedLines : ILineExecution
     {
         private readonly object _gate = new object();
@@ -33,8 +33,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal LineAnswer Answer { get; set; }
         internal Hold RunHold { get; set; }
         internal Action DuringRun { get; set; }
-        // [Constraint] when set, Run throws it after DuringRun and the hold, as a line operation that returns no
-        //   answer to freeze does.
+        //◆ when set, Run throws it after DuringRun and the hold, as a line operation that returns no
+        //◆  answer to freeze does.
         internal Exception RunThrows { get; set; }
 
         internal bool Running { get { lock (_gate) return _running > 0; } }

@@ -1,6 +1,6 @@
-// ◆ Cases for ReadinessRules.Derive over contract-valid read answers: publication precedence, indexed absence versus
-//   running, changing and failed reads, typed refusals, terminal with and without an inventory, and every pending
-//   reason. Pure values in, one Readiness out; no collaborator, clock or file is involved.
+//◆ Cases for ReadinessRules.Derive over contract-valid read answers: publication precedence, indexed absence versus
+//◆  running, changing and failed reads, typed refusals, terminal with and without an inventory, and every pending
+//◆  reason. Pure values in, one Readiness out; no collaborator, clock or file is involved.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -42,9 +42,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         }
 
 
-        // [Constraint] a Found publication answers Published although the terminal's inventory is gone (the bundle
-        //   outlives its source). Twins: the same terminal without a publication record is AcceptanceUnknown, and an
-        //   observed incomplete publication is not Published.
+        //◆ a Found publication answers Published although the terminal's inventory is gone (the bundle
+        //◆  outlives its source). Twins: the same terminal without a publication record is AcceptanceUnknown, and an
+        //◆  observed incomplete publication is not Published.
         [Fact]
         public void Derive_AnswersPublished_WhenPublicationFound_EvenWithOriginalSourceAndInventoryAbsent()
         {
@@ -57,8 +57,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             AssertUnavailable("publication incomplete", ReadinessUnavailable.PublicationIncomplete, incomplete);
         }
 
-        // [Constraint] Published is first: whatever the history and inventory reads say, including no history, a
-        //   write in progress or a failed read, the verified publication answers.
+        //◆ Published is first: whatever the history and inventory reads say, including no history, a
+        //◆  write in progress or a failed read, the verified publication answers.
         [Fact]
         public void Derive_AnswersPublished_WhenPublicationFound_WhateverHistoryAndEvidenceReadsSay()
         {
@@ -84,8 +84,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                     AssertKind("history " + h + " evidence " + e, ReadinessKind.Published, Derive(histories[h], evidences[e], ReadAnswers.PublicationFound()));
         }
 
-        // [Constraint] a recorded publication failure is finalization only: the same FinalizationFailed with the
-        //   owner's failure unchanged for every test outcome, and ahead of owed pending work.
+        //◆ a recorded publication failure is finalization only: the same FinalizationFailed with the
+        //◆  owner's failure unchanged for every test outcome, and ahead of owed pending work.
         [Fact]
         public void Derive_AnswersFinalizationFailed_WithRecordedFailure_ForEveryTestOutcome()
         {
@@ -119,8 +119,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         }
 
 
-        // [Constraint] an indexed invocation whose history reads Absent is ActivationAbsent: unresolved, never
-        //   Running, never a terminal state and not Unavailable; the inventory is not consulted.
+        //◆ an indexed invocation whose history reads Absent is ActivationAbsent: unresolved, never
+        //◆  Running, never a terminal state and not Unavailable; the inventory is not consulted.
         [Fact]
         public void Derive_AnswersActivationAbsent_WhenHistoryAbsent_RegardlessOfInventory()
         {
@@ -134,9 +134,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                 AssertKind("absent history", ReadinessKind.ActivationAbsent, Derive(ReadAnswers.HistoryRead(ReadExecutionStatus.ExecutionAbsent), evidence, ReadAnswers.PublicationRead(PublicationReadStatus.Absent)));
         }
 
-        // [Constraint] Running means a read history with no terminal, from the history alone: an absent or unreadable
-        //   inventory neither makes it AcceptanceUnknown nor Unavailable. Twin: the same history with a terminal is
-        //   not Running.
+        //◆ Running means a read history with no terminal, from the history alone: an absent or unreadable
+        //◆  inventory neither makes it AcceptanceUnknown nor Unavailable. Twin: the same history with a terminal is
+        //◆  not Running.
         [Fact]
         public void Derive_AnswersRunning_WhenHistoryHasNoTerminal_WhateverTheInventoryAndPublicationReads()
         {
@@ -161,9 +161,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             AssertKind("running, failed policy", ReadinessKind.Running, readiness);
         }
 
-        // [Constraint] a history write still acting in this process is Changing, never Running, even when the
-        //   inventory looks mid-flight; a history read that failed, expired or was cancelled is ReadFailed; and a
-        //   refusal other than the typed damage kinds is also ReadFailed.
+        //◆ a history write still acting in this process is Changing, never Running, even when the
+        //◆  inventory looks mid-flight; a history read that failed, expired or was cancelled is ReadFailed; and a
+        //◆  refusal other than the typed damage kinds is also ReadFailed.
         [Fact]
         public void Derive_AnswersChanging_WhenHistoryChanging_AndNeverRunning()
         {
@@ -199,8 +199,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             AssertUnavailable("incompatible", ReadinessUnavailable.IncompatibleFormat, old);
         }
 
-        // [Constraint] ExpectedRecordMissing is the history owner's own finding under a surviving reference; a plain
-        //   storage failure stays ReadFailed. A missing inventory never produces it, with or without a terminal.
+        //◆ ExpectedRecordMissing is the history owner's own finding under a surviving reference; a plain
+        //◆  storage failure stays ReadFailed. A missing inventory never produces it, with or without a terminal.
         [Fact]
         public void Derive_AnswersExpectedRecordMissing_OnlyForTheHistoryOwnersPinnedMissingRecord()
         {
@@ -214,9 +214,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         }
 
 
-        // [Constraint] a terminal with no inventory record and no publication record is AcceptanceUnknown for every
-        //   outcome and every non-failed frozen policy (a deliberate NoConfiguredCoverage included): never
-        //   HandoffNotBound pending work, never ExpectedRecordMissing, never Published.
+        //◆ a terminal with no inventory record and no publication record is AcceptanceUnknown for every
+        //◆  outcome and every non-failed frozen policy (a deliberate NoConfiguredCoverage included): never
+        //◆  HandoffNotBound pending work, never ExpectedRecordMissing, never Published.
         [Fact]
         public void Derive_AnswersAcceptanceUnknown_WhenTerminalAndInventoryAbsent_ForEveryOutcome()
         {
@@ -226,8 +226,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                         Derive(ReadAnswers.HistoryTerminal(outcome, policy), ReadAnswers.EvidenceRead(EvidenceReadStatus.Absent), ReadAnswers.PublicationRead(PublicationReadStatus.Absent)));
         }
 
-        // [Constraint] AcceptanceUnknown is not FinalizationFailed and not pending work: three terminal states with
-        //   the same history are distinct by their records alone.
+        //◆ AcceptanceUnknown is not FinalizationFailed and not pending work: three terminal states with
+        //◆  the same history are distinct by their records alone.
         [Fact]
         public void Derive_DistinguishesAcceptanceUnknownFromPendingWorkAndFinalizationFailed()
         {
@@ -241,8 +241,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(ReadinessKind.FinalizationFailed, failed.Kind);
         }
 
-        // [Constraint] the full set of states, each from its own records, are pairwise distinct (kind and unavailable
-        //   reason): no scenario collapses into another.
+        //◆ the full set of states, each from its own records, are pairwise distinct (kind and unavailable
+        //◆  reason): no scenario collapses into another.
         [Fact]
         public void Derive_DistinguishesUnknownFromPendingRunningCompletedFailedIncomplete()
         {
@@ -292,9 +292,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
                     Derive(ReadAnswers.HistoryTerminal(), ReadAnswers.EvidenceRead(status, status == EvidenceReadStatus.Refused ? SourceReadIssue.Foreign : SourceReadIssue.None), ReadAnswers.PublicationRead(PublicationReadStatus.Absent)));
         }
 
-        // [Constraint] a publication that could not be read may be the record that outranks everything below it, so a
-        //   terminal is never judged AcceptanceUnknown or pending work on its strength; Running, which needs no
-        //   publication, is unaffected.
+        //◆ a publication that could not be read may be the record that outranks everything below it, so a
+        //◆  terminal is never judged AcceptanceUnknown or pending work on its strength; Running, which needs no
+        //◆  publication, is unaffected.
         [Fact]
         public void Derive_AnswersReadFailed_WhenTerminalAndPublicationUnreadable_NotAcceptanceUnknownNorPending()
         {
@@ -308,9 +308,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             }
         }
 
-        // [Constraint] an observed incomplete publication is a read result, not a finalization outcome: Unavailable
-        //   with its own reason for a terminal, never Published, never FinalizationFailed, whether or not an
-        //   inventory is present.
+        //◆ an observed incomplete publication is a read result, not a finalization outcome: Unavailable
+        //◆  with its own reason for a terminal, never Published, never FinalizationFailed, whether or not an
+        //◆  inventory is present.
         [Fact]
         public void Derive_AnswersPublicationIncomplete_WhenTerminalAndPublicationIncomplete()
         {
@@ -321,9 +321,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             AssertUnavailable("no inventory", ReadinessUnavailable.PublicationIncomplete, withoutInventory);
         }
 
-        // [Constraint] a frozen policy that failed to resolve (Invalid, Incompatible, Unavailable) is
-        //   PolicyResolutionFailed for a terminal. Twins: a deliberate NoConfiguredCoverage and a Resolved policy are
-        //   not failures and keep the ordinary inventory derivation.
+        //◆ a frozen policy that failed to resolve (Invalid, Incompatible, Unavailable) is
+        //◆  PolicyResolutionFailed for a terminal. Twins: a deliberate NoConfiguredCoverage and a Resolved policy are
+        //◆  not failures and keep the ordinary inventory derivation.
         [Fact]
         public void Derive_AnswersPolicyResolutionFailed_WhenTerminalAndFrozenPolicyFailed_ButNotForNoConfiguredCoverage()
         {
@@ -340,9 +340,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
         }
 
 
-        // [Constraint] zero jobs do not make the work done: before the handoff is bound the readiness is
-        //   TerminalPendingWork(HandoffNotBound) with no pending job; Published is never inferred from an empty job
-        //   list.
+        //◆ zero jobs do not make the work done: before the handoff is bound the readiness is
+        //◆  TerminalPendingWork(HandoffNotBound) with no pending job; Published is never inferred from an empty job
+        //◆  list.
         [Fact]
         public void Derive_AnswersHandoffNotBound_WhenTerminalAndOpenInventoryHasZeroJobs()
         {
@@ -355,8 +355,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Null(readiness.Failure);
         }
 
-        // [Constraint] a bound handoff with zero jobs still owes the seal and the publication; a sealed one owes only
-        //   the publication; neither is Published or complete while the publication reads Absent.
+        //◆ a bound handoff with zero jobs still owes the seal and the publication; a sealed one owes only
+        //◆  the publication; neither is Published or complete while the publication reads Absent.
         [Fact]
         public void Derive_AnswersSealAndPublishOwed_WhenHandoffBoundWithZeroJobs_AndOnlyPublishOwedOnceSealed()
         {
@@ -373,9 +373,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Empty(sealedSource.PendingJobs);
         }
 
-        // [Constraint] heterogeneous pending jobs keep each job's own reason in the inventory's order (a CpuBusy and
-        //   a DiskInsufficient one both show, a Processing job with no reason shows as such); settled jobs are not
-        //   pending; JobsPending is reported with the stage's own owed work.
+        //◆ heterogeneous pending jobs keep each job's own reason in the inventory's order (a CpuBusy and
+        //◆  a DiskInsufficient one both show, a Processing job with no reason shows as such); settled jobs are not
+        //◆  pending; JobsPending is reported with the stage's own owed work.
         [Fact]
         public void Derive_RetainsEachPendingJobsOwnReason_WhenHandoffBoundWithMixedJobs()
         {
@@ -398,9 +398,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Equal(PendingReason.None, readiness.PendingJobs[2].Reason);
         }
 
-        // [Constraint] before the handoff a pending job and the unbound handoff are both applicable reasons; and a
-        //   sealed inventory whose jobs are all settled reports only the publication still owed. Twin of the mixed
-        //   case: settled jobs alone never add JobsPending.
+        //◆ before the handoff a pending job and the unbound handoff are both applicable reasons; and a
+        //◆  sealed inventory whose jobs are all settled reports only the publication still owed. Twin of the mixed
+        //◆  case: settled jobs alone never add JobsPending.
         [Fact]
         public void Derive_ReportsEveryApplicableReason_ForOpenWithPendingJobAndForSealedWithSettledJobs()
         {
@@ -418,8 +418,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionRea
             Assert.Empty(settled.PendingJobs);
         }
 
-        // [Constraint] the terminal's outcome is a different fact from readiness: the same inventory yields the same
-        //   pending work for success, failure and interruption.
+        //◆ the terminal's outcome is a different fact from readiness: the same inventory yields the same
+        //◆  pending work for success, failure and interruption.
         [Fact]
         public void Derive_AnswersTheSamePendingWork_ForEveryTerminalOutcome()
         {

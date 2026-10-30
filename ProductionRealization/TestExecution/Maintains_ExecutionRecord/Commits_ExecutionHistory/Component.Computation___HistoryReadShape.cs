@@ -1,4 +1,4 @@
-// ◆ Closed read-request validation and exact matching of the existing typed filters; no query language or effects.
+//◆ Closed read-request validation and exact matching of the existing typed filters; no query language or effects.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 

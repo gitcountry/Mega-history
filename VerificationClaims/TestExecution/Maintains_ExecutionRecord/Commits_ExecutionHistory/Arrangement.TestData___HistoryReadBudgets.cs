@@ -1,4 +1,4 @@
-// ◆ Explicit small controlled-fixture budgets; no shipping, VM or universal memory profile.
+//◆ Explicit small controlled-fixture budgets; no shipping, VM or universal memory profile.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;

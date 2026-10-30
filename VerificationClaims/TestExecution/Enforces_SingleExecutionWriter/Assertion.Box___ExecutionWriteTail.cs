@@ -1,5 +1,5 @@
-// ◆ Box cases for IExecutionWriteTail through SingleExecutionWriterBox.Create over a real owned root (G8): admission
-//   of the exact current grant, and release that waits for admitted native work.
+//◆ Box cases for IExecutionWriteTail through SingleExecutionWriterBox.Create over a real owned root (G8): admission
+//◆  of the exact current grant, and release that waits for admitted native work.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Xunit;

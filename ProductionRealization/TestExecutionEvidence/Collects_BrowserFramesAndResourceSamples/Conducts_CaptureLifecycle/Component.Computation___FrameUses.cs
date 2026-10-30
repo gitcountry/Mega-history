@@ -1,14 +1,14 @@
-// ◆ Which frozen frame uses apply: whether media is requested, a line's pre-outcome protection priority, the
-//   FailureVideo obligation of a class, a verification line's still obligation and the series' requirement.
+//◆ Which frozen frame uses apply: whether media is requested, a line's pre-outcome protection priority, the
+//◆  FailureVideo obligation of a class, a verification line's still obligation and the series' requirement.
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    // [Constraint] pure functions of the frozen terms; no obligation is invented and no class's requirement upgrades
-    //   another's.
+    //◆ pure functions of the frozen terms; no obligation is invented and no class's requirement upgrades
+    //◆  another's.
     internal static class FrameUses
     {
-        // [Constraint] media is requested exactly when the terms hold a FailureVideo or VerificationStills obligation.
+        //◆ media is requested exactly when the terms hold a FailureVideo or VerificationStills obligation.
         internal static bool Media(PolicyTerms terms)
         {
             if (terms == null || terms.Obligations.IsDefault) return false;
@@ -19,7 +19,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return false;
         }
 
-        // [Constraint] footage is requested exactly when the terms hold a FailureVideo obligation (of any class).
+        //◆ footage is requested exactly when the terms hold a FailureVideo obligation (of any class).
         internal static bool Footage(PolicyTerms terms)
         {
             if (terms == null || terms.Obligations.IsDefault) return false;
@@ -30,9 +30,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return false;
         }
 
-        // [Constraint] the strongest requirement among the uses that can still apply before the outcome is known: any
-        //   class's FailureVideo, and for a verification line any VerificationStills; null when none applies (no
-        //   protection).
+        //◆ the strongest requirement among the uses that can still apply before the outcome is known: any
+        //◆  class's FailureVideo, and for a verification line any VerificationStills; null when none applies (no
+        //◆  protection).
         internal static EvidenceRequirement? Priority(PolicyTerms terms, bool verification)
         {
             if (terms == null || terms.Obligations.IsDefault) return null;
@@ -48,8 +48,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return strongest;
         }
 
-        // [Constraint] the frozen class-scoped FailureVideo obligation of `triggerClass`; null when the terms request
-        //   no footage for it.
+        //◆ the frozen class-scoped FailureVideo obligation of `triggerClass`; null when the terms request
+        //◆  no footage for it.
         internal static EvidenceObligation Video(PolicyTerms terms, TriggerClass? triggerClass)
         {
             if (terms == null || terms.Obligations.IsDefault || !triggerClass.HasValue) return null;
@@ -60,9 +60,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return null;
         }
 
-        // [Constraint] a verification line's still at EndSucceeded or EndFailed: on EndFailed the obligation of its
-        //   class when the terms scope one, otherwise the per-run obligation; on EndSucceeded the per-run obligation
-        //   only. Null for any other line or phase, or when the terms hold none.
+        //◆ a verification line's still at EndSucceeded or EndFailed: on EndFailed the obligation of its
+        //◆  class when the terms scope one, otherwise the per-run obligation; on EndSucceeded the per-run obligation
+        //◆  only. Null for any other line or phase, or when the terms hold none.
         internal static EvidenceObligation Still(PolicyTerms terms, bool verification, BoundaryPhase phase, TriggerClass? triggerClass)
         {
             if (terms == null || terms.Obligations.IsDefault || !verification) return null;
@@ -81,8 +81,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return perRun;
         }
 
-        // [Constraint] the requirement of the frozen per-run resource-series obligation; Required when the terms carry
-        //   none (O75 makes the series Required for every run).
+        //◆ the requirement of the frozen per-run resource-series obligation; Required when the terms carry
+        //◆  none (O75 makes the series Required for every run).
         internal static EvidenceRequirement Samples(PolicyTerms terms)
         {
             if (terms == null || terms.Obligations.IsDefault) return EvidenceRequirement.Required;

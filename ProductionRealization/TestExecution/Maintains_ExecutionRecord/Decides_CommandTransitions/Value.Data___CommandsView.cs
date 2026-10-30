@@ -1,4 +1,4 @@
-// ◆ Complete bounded inputs for one command-stage decision; building a view grants no proposal authority.
+//◆ Complete bounded inputs for one command-stage decision; building a view grants no proposal authority.
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {
@@ -14,22 +14,22 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
         }
         public string ExecutionId { get; }
         public long Revision { get; }
-        // [Constraint] true only for a complete committed-view derivation. An owner cannot pass partial scan state
-        //   as a ledger. DistinctCommandCount and MaximumSoftFailureCount cover all latest commands, not high water.
+        //◆ true only for a complete committed-view derivation. An owner cannot pass partial scan state
+        //◆  as a ledger. DistinctCommandCount and MaximumSoftFailureCount cover all latest commands, not high water.
         public bool Established { get; }
         public long DistinctCommandCount { get; }
         public int MaximumSoftFailureCount { get; }
-        // [Constraint] one full possible key match; the complete derivation establishes that no omitted row matches
-        //   this operation's key. Rules compare the key themselves and can rule this candidate out. No row is partial.
+        //◆ one full possible key match; the complete derivation establishes that no omitted row matches
+        //◆  this operation's key. Rules compare the key themselves and can rule this candidate out. No row is partial.
         public CommandFact Candidate { get; }
-        // [Constraint] complete admission-id membership for this exact probe, so a wrong sequence of a known
-        //   admission stays Foreign. This scalar cannot stand for a different queried admission id.
+        //◆ complete admission-id membership for this exact probe, so a wrong sequence of a known
+        //◆  admission stays Foreign. This scalar cannot stand for a different queried admission id.
         public string AdmissionIdProbe { get; }
         public bool AdmissionIdRecorded { get; }
         public long HighWater { get; }
         public int Bound { get; }
-        // [Constraint] true once the record holds its CommandRecordingClosure, read from the same committed facts the
-        //   history committer reads under its gate.
+        //◆ true once the record holds its CommandRecordingClosure, read from the same committed facts the
+        //◆  history committer reads under its gate.
         public bool RecordingClosed { get; }
     }
 

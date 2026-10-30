@@ -1,6 +1,6 @@
-// ◆ PayloadCodec unit claims against hand-written version-3 vectors: exact bytes, present versus null, the header-only
-//   reply discriminator, the maxFrameBytes ceiling and refusal of malformed, truncated, unknown-tag and trailing
-//   payloads.
+//◆ PayloadCodec unit claims against hand-written version-3 vectors: exact bytes, present versus null, the header-only
+//◆  reply discriminator, the maxFrameBytes ceiling and refusal of malformed, truncated, unknown-tag and trailing
+//◆  payloads.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -411,10 +411,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             Assert.Null(decoded.Predecessor.Host);
         }
 
-        // [Constraint] Limit: this proves the decoder refuses these offsets, not which guard refuses them. The
-        //   DateTimeOffset constructor admits exactly the offsets version 3 admits (whole minutes within +-14 h) and
-        //   throws ArgumentException otherwise, which the decoder catches, so no byte input reaches ReadMoment's own
-        //   check alone; that check is redundant with the constructor and no case can discriminate it.
+        //◆ Limit: this proves the decoder refuses these offsets, not which guard refuses them. The
+        //◆  DateTimeOffset constructor admits exactly the offsets version 3 admits (whole minutes within +-14 h) and
+        //◆  throws ArgumentException otherwise, which the decoder catches, so no byte input reaches ReadMoment's own
+        //◆  check alone; that check is redundant with the constructor and no case can discriminate it.
         [Fact]
         public void DecodeActivate_RefusesAnOffsetThatIsNotWholeMinutes_OrBeyondFourteenHours()
         {

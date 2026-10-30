@@ -1,5 +1,5 @@
-// ◆ Controlled inventory read for the live-handoff unit: answers one scripted ReadEvidence result and records each
-//   request with its token; series, source and payload reads are never reached.
+//◆ Controlled inventory read for the live-handoff unit: answers one scripted ReadEvidence result and records each
+//◆  request with its token; series, source and payload reads are never reached.
 using System;
 using System.Collections.Generic;
 using System.Threading;

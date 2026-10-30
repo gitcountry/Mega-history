@@ -1,6 +1,6 @@
-// ◆ FixtureEndpoint unit claims over a scripted channel and launch, a recording payload codec, the real runner gate
-//   and a FakeTimeProvider: startup, activation with its runner identity and acknowledgement, rows, the end and
-//   release exit, the startup-failure exit and retirement, healthy and adverse.
+//◆ FixtureEndpoint unit claims over a scripted channel and launch, a recording payload codec, the real runner gate
+//◆  and a FakeTimeProvider: startup, activation with its runner identity and acknowledgement, rows, the end and
+//◆  release exit, the startup-failure exit and retirement, healthy and adverse.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -1143,7 +1143,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_Fit
             Assert.Equal(PredecessorStanding.Unreleased, gate.Read().Standing);
         }
 
-        // [Constraint] A FakeTimeProvider that signals each timer it creates, so a case knows a Delay is armed.
+        //◆ A FakeTimeProvider that signals each timer it creates, so a case knows a Delay is armed.
         private sealed class TimerSignallingClock : FakeTimeProvider
         {
             internal readonly ManualResetEventSlim TimerCreated = new ManualResetEventSlim(false);

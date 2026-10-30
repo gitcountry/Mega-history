@@ -1,6 +1,6 @@
-// ◆ Owns encoding an accepted job's frames into an evidence video: admission and exclusion, bounded native slices,
-//   decode-back binding and its own scratch. Hides Media Foundation. Changes for codec, platform or admission
-//   thresholds. Does not accept, record or retain the output. Construction is inert.
+//◆ Owns encoding an accepted job's frames into an evidence video: admission and exclusion, bounded native slices,
+//◆  decode-back binding and its own scratch. Hides Media Foundation. Changes for codec, platform or admission
+//◆  thresholds. Does not accept, record or retain the output. Construction is inert.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -25,8 +25,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public EncoderMemoryProfile MemoryProfile { get; }
     }
 
-    // [Constraint] video processing for the obligations owner, and the retirement of its native tail for the process
-    //   root that composed the box only.
+    //◆ video processing for the obligations owner, and the retirement of its native tail for the process
+    //◆  root that composed the box only.
     public sealed class EvidenceVideosOffer
     {
         public EvidenceVideosOffer(IVideoProcessing processing, IVideoRetirement retirement) { Processing = processing; Retirement = retirement; }
@@ -36,9 +36,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 
     public static class EvidenceVideosBox
     {
-        // [Constraint] history: the execution's activation, where the admission terms are frozen (REQ-035);
-        //   observation: the machine samples an encoding attempt takes between slices; evidence: the job, its frames
-        //   and its frozen specification.
+        //◆ history: the execution's activation, where the admission terms are frozen (REQ-035);
+        //◆  observation: the machine samples an encoding attempt takes between slices; evidence: the job, its frames
+        //◆  and its frozen specification.
         public static EvidenceVideosOffer Create(EvidenceVideosOptions options, IVideoJobs jobs, IEvidenceRead evidence, IExecutionRead history, IHostObservation observation, IOwnedProcessRead owned)
         {
             TimeProvider time = options.Time;

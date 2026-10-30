@@ -1,4 +1,4 @@
-// ◆ Published foundation or labelled live summary; bounded slices; digest-checked payloads.
+//◆ Published foundation or labelled live summary; bounded slices; digest-checked payloads.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -12,18 +12,18 @@ using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
-    // [Constraint] Published qualification wins. Only Absent/Failed/Incomplete permits the live source; unreadable
-    //   publication never becomes absent, empty or a live replacement. OpenReview returns compact header/count facts.
-    //   Fixed-order Timeline, Index, Triggers, Jobs, Gaps selection is bounded in one response and echoes its filter;
-    //   complete same-source relations and constrained unknown exclusions are independent of the output page.
-    // [Constraint] continuation pins and refusals: see ReviewSlice.Continuation and ReviewContinuation; an invalid
-    //   rr2 is also refused. Source failure/pressure/expiry/withdrawal exposes no rows or false enumeration completion.
-    // [Constraint] Original source ordinals and stored revision keys govern ordering. Live triggers are empty until
-    //   the seal; live availability is unestablished, not sealed verification. Every constrained unknown field counts
-    //   once unless another constraint is a known non-match. No complete timeline, index or use ledger is retained.
-    // [Constraint] ReadSeries pins an unnamed published series to the qualified spine, falls back to its verified
-    //   portable copy when necessary, and preserves missing/unavailable. ReadEvidence obeys a qualified sealed
-    //   Retired/Unavailable entry before serving inventory bytes; otherwise length/digest must match the full item.
+    //◆ Published qualification wins. Only Absent/Failed/Incomplete permits the live source; unreadable
+    //◆  publication never becomes absent, empty or a live replacement. OpenReview returns compact header/count facts.
+    //◆  Fixed-order Timeline, Index, Triggers, Jobs, Gaps selection is bounded in one response and echoes its filter;
+    //◆  complete same-source relations and constrained unknown exclusions are independent of the output page.
+    //◆ continuation pins and refusals: see ReviewSlice.Continuation and ReviewContinuation; an invalid
+    //◆  rr2 is also refused. Source failure/pressure/expiry/withdrawal exposes no rows or false enumeration completion.
+    //◆ Original source ordinals and stored revision keys govern ordering. Live triggers are empty until
+    //◆  the seal; live availability is unestablished, not sealed verification. Every constrained unknown field counts
+    //◆  once unless another constraint is a known non-match. No complete timeline, index or use ledger is retained.
+    //◆ ReadSeries pins an unnamed published series to the qualified spine, falls back to its verified
+    //◆  portable copy when necessary, and preserves missing/unavailable. ReadEvidence obeys a qualified sealed
+    //◆  Retired/Unavailable entry before serving inventory bytes; otherwise length/digest must match the full item.
     internal sealed partial class ReviewRetrieval : IReviewRead
     {
         private enum Standing { Published, NotPublished, Unread, Expired, Cancelled }
@@ -55,8 +55,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             {
                 long graph = Math.Max(limits.HistoryTransferBytes, Math.Max(limits.InventoryTransferBytes, limits.PublicationTransferBytes));
                 _rowBytes = checked(graph + 256);
-                // [Constraint] compact headers/readiness and at most six nested current relation/use pages; each
-                //   selected row additionally pays for a whole source graph plus both reference-array copies.
+                //◆ compact headers/readiness and at most six nested current relation/use pages; each
+                //◆  selected row additionally pays for a whole source graph plus both reference-array copies.
                 long fixedBytes = checked(8192 + limits.HistoryTransferBytes + limits.InventoryTransferBytes +
                     limits.PublicationTransferBytes + limits.ReadinessTransferBytes + checked(6 * graph));
                 _room = limits.MaxRetainedBytesPerRead > fixedBytes ? limits.MaxRetainedBytesPerRead - fixedBytes : 0;
@@ -108,8 +108,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
             finally { _admission.Leave(); }
         }
-        // [Constraint] these existing file ports verify proportionally under the adequate ORIGINAL cut; output
-        //   offsets are never scan progress. Metadata work quanta impose no permanent file-length restriction.
+        //◆ these existing file ports verify proportionally under the adequate ORIGINAL cut; output
+        //◆  offsets are never scan progress. Metadata work quanta impose no permanent file-length restriction.
         public SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null) return Series(SeriesReadStatus.Refused, RetainedDataUnavailableReason.None);
@@ -202,9 +202,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return copy.Status == PayloadStatus.Bytes ? Checked(copy, request.Item) : Of(copy);
         }
 
-        // [Constraint] only Absent, Failed and Incomplete are a settled "not published" (the source is then served);
-        //   Found is published; Expired and Cancelled are their own; Unavailable, any other status and no answer are
-        //   Unread, which is never "not published".
+        //◆ only Absent, Failed and Incomplete are a settled "not published" (the source is then served);
+        //◆  Found is published; Expired and Cancelled are their own; Unavailable, any other status and no answer are
+        //◆  Unread, which is never "not published".
         private static Standing StandingOf(PublicationAnswer publication)
         {
             if (publication == null) return Standing.Unread;
@@ -225,8 +225,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return standing == Standing.Expired ? ReviewStatus.Expired : standing == Standing.Cancelled ? ReviewStatus.Cancelled : ReviewStatus.Unavailable;
         }
 
-        // [Constraint] a Found header counts only with spine/count knowledge and the exact qualified publication,
-        //   bound to the publication's own manifest digest; otherwise it is Unavailable, Expired or Cancelled as read.
+        //◆ a Found header counts only with spine/count knowledge and the exact qualified publication,
+        //◆  bound to the publication's own manifest digest; otherwise it is Unavailable, Expired or Cancelled as read.
         private static ReviewStatus Bound(FoundationAnswer foundation, PublicationAnswer publication)
         {
             if (foundation == null) return ReviewStatus.Unavailable;
@@ -251,8 +251,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return answer.Status == PayloadStatus.Bytes ? Checked(answer, item) : Of(answer);
         }
 
-        // [Constraint] the answer's own Sha256 and TotalLength must be the requested binding's; otherwise no byte is
-        //   served (DigestMismatch). The owner checked the bytes; nothing is requalified here.
+        //◆ the answer's own Sha256 and TotalLength must be the requested binding's; otherwise no byte is
+        //◆  served (DigestMismatch). The owner checked the bytes; nothing is requalified here.
         private static ReviewEvidenceAnswer Checked(PayloadAnswer answer, EvidenceReference item)
         {
             if (!ReviewBindings.Text(answer.Sha256, item.Sha256) || answer.TotalLength != item.Length || answer.Bytes.IsDefault)
@@ -260,8 +260,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new ReviewEvidenceAnswer(PayloadStatus.Bytes, answer.Bytes, answer.Sha256, RetainedDataUnavailableReason.None);
         }
 
-        // [Constraint] the seal could not be read (or is Expired or Cancelled): no byte and no Missing is served from
-        //   the inventory; an inventory that was itself Unavailable keeps its reason.
+        //◆ the seal could not be read (or is Expired or Cancelled): no byte and no Missing is served from
+        //◆  the inventory; an inventory that was itself Unavailable keeps its reason.
         private static ReviewEvidenceAnswer PayloadUnsettled(ReviewStatus status, PayloadAnswer inventory)
         {
             if (status == ReviewStatus.Expired) return Answer(PayloadStatus.Expired, RetainedDataUnavailableReason.None);

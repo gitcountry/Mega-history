@@ -1,5 +1,5 @@
-// ◆ Unit cases for the reconciliation's retained ownership: only the exact retained grant or scope clears, and a new
-//   cohort's scope is never opened while an earlier one is retained.
+//◆ Unit cases for the reconciliation's retained ownership: only the exact retained grant or scope clears, and a new
+//◆  cohort's scope is never opened while an earlier one is retained.
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter;
@@ -9,8 +9,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 {
     public sealed class RetainedOwnershipUnitTest
     {
-        // [Constraint] a clear naming another grant or scope instance (an equal-looking stale reference) leaves the
-        //   retained one in place; the exact one clears it. Bindings are independent.
+        //◆ a clear naming another grant or scope instance (an equal-looking stale reference) leaves the
+        //◆  retained one in place; the exact one clears it. Bindings are independent.
         [Fact]
         public void Clear_RemovesOnlyTheExactRetainedReference()
         {
@@ -31,8 +31,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Null(ownership.Scope("a"));
         }
 
-        // [Constraint] no new scope while one is retained for that binding; each new scope is a new cohort, so a
-        //   retired scope is never handed out again, also under the same epoch.
+        //◆ no new scope while one is retained for that binding; each new scope is a new cohort, so a
+        //◆  retired scope is never handed out again, also under the same epoch.
         [Fact]
         public void OpenScope_RefusesWhileOneIsRetained_AndNeverReusesARetiredScope()
         {

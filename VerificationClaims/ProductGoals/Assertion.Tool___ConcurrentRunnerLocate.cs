@@ -1,15 +1,15 @@
-// ◆ Checks the SharedLocation/LocatedTraversal helper's own text parsing and multi-page match aggregation directly,
-//   against the real producer's printed grammar held as closed literal values. Protocol/helper-tool scope only.
+//◆ Checks the SharedLocation/LocatedTraversal helper's own text parsing and multi-page match aggregation directly,
+//◆  against the real producer's printed grammar held as closed literal values. Protocol/helper-tool scope only.
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Every CommandRun/JobLaunchResult here is a controlled value constructed honestly (JobLaunchResult's
-    //   own public fields set so NormalCompletion computes true, never bypassed by reflection); nothing here launches
-    //   a process, so it establishes no actual pid, console or cleanup evidence and grants nothing; actual native/Unit
-    //   acceptance receipts for the Product Facts remain separate from this file. The Locate() method's own
-    //   CLI-calling loop and its MaxLocatePages bound need a live Read() and are not exercised here.
+    //◆ Every CommandRun/JobLaunchResult here is a controlled value constructed honestly (JobLaunchResult's
+    //◆  own public fields set so NormalCompletion computes true, never bypassed by reflection); nothing here launches
+    //◆  a process, so it establishes no actual pid, console or cleanup evidence and grants nothing; actual native/Unit
+    //◆  acceptance receipts for the Product Facts remain separate from this file. The Locate() method's own
+    //◆  CLI-calling loop and its MaxLocatePages bound need a live Read() and are not exercised here.
     public sealed class ConcurrentRunnerLocateToolTest
     {
         private const string ExecutionA = "exec-A";
@@ -18,8 +18,8 @@ namespace Mega.Tests.ProductGoals
         private const string ExecutionOther = "exec-OTHER";
         private const string References1 = "run r1, test t1, attempt a1";
 
-        // [Constraint] The exact captured producer text from the real cm27c-shared-healthy-2 failure: Page, not
-        //   complete, zero items, naming the real returned continuation -- not an invented shape.
+        //◆ The exact captured producer text from the real cm27c-shared-healthy-2 failure: Page, not
+        //◆  complete, zero items, naming the real returned continuation -- not an invented shape.
         private const string CapturedEmptyIncompletePage =
             "locate: Page\r\ntraversal complete: false\r\nitems: 0\r\n" +
             "continuation: --after-key 1e08f96f362fc4144e4ac155547216fd9dbc10affd8f490c9aa16b1cd769aad5 --from-start true --clean-so-far true\r\n";
@@ -57,8 +57,8 @@ namespace Mega.Tests.ProductGoals
             return new SharedLocation(new CommandRun(launch, text, ""));
         }
 
-        // [Constraint] A match seen on an earlier page must survive a later, empty page that only completes the
-        //   traversal -- the defect LocatedTraversal.Add exists to close (page fields are never reassigned over it).
+        //◆ A match seen on an earlier page must survive a later, empty page that only completes the
+        //◆  traversal -- the defect LocatedTraversal.Add exists to close (page fields are never reassigned over it).
         [Fact]
         public void Traversal_KeepsAnEarlyMatch_ThroughAnEmptyCompletedTail()
         {
@@ -70,8 +70,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(References1, traversal.References);
         }
 
-        // [Constraint] The actual fixed defect: an empty, incomplete first page (the real captured shape) followed
-        //   by the page that carries the match must still complete with that match, not be read as not-found.
+        //◆ The actual fixed defect: an empty, incomplete first page (the real captured shape) followed
+        //◆  by the page that carries the match must still complete with that match, not be read as not-found.
         [Fact]
         public void Traversal_FindsTheMatch_AfterAnEmptyIncompleteFirstPage()
         {
@@ -82,8 +82,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(ActivationA, traversal.ActivationId);
         }
 
-        // [Constraint] A second page also naming a match is a duplicate, refused and diagnosable by name in
-        //   Describe(), never silently accepted.
+        //◆ A second page also naming a match is a duplicate, refused and diagnosable by name in
+        //◆  Describe(), never silently accepted.
         [Fact]
         public void Traversal_RejectsADuplicateMatch_AcrossPages()
         {
@@ -94,8 +94,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("duplicate match", duplicate.Describe());
         }
 
-        // [Constraint] A page naming a different execution id than requested is a wrong-owner answer, refused and
-        //   diagnosable by name in Describe(), never silently accepted.
+        //◆ A page naming a different execution id than requested is a wrong-owner answer, refused and
+        //◆  diagnosable by name in Describe(), never silently accepted.
         [Fact]
         public void Traversal_RejectsAWrongOwnerMatch_AcrossPages()
         {
@@ -105,8 +105,8 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("wrong-owner", wrongOwner.Describe());
         }
 
-        // [Constraint] A traversal whose last fetched page is still incomplete never counts as complete, match or
-        //   not.
+        //◆ A traversal whose last fetched page is still incomplete never counts as complete, match or
+        //◆  not.
         [Fact]
         public void Traversal_NeverCompletes_WithAnIncompleteLastPage()
         {
@@ -115,8 +115,8 @@ namespace Mega.Tests.ProductGoals
             Assert.False(incomplete.CompletedTraversal(ExecutionA));
         }
 
-        // [Constraint] A traversal whose last fetched page names no parseable traversal-complete flag at all never
-        //   counts as complete either.
+        //◆ A traversal whose last fetched page names no parseable traversal-complete flag at all never
+        //◆  counts as complete either.
         [Fact]
         public void Traversal_NeverCompletes_WithAnUnparsedLastPage()
         {

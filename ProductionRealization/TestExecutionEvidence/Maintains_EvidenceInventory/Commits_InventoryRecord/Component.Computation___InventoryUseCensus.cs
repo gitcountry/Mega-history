@@ -1,4 +1,4 @@
-// ◆ Original legacy replacement bases and immutable append ordinals qualify one parent's bounded use facts.
+//◆ Original legacy replacement bases and immutable append ordinals qualify one parent's bounded use facts.
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 

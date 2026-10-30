@@ -1,5 +1,5 @@
-// ◆ Owns one product case's roots and runs the shipping runtime command EXE in an owned Job with an explicit
-//   environment; the assertions own every oracle.
+//◆ Owns one product case's roots and runs the shipping runtime command EXE in an owned Job with an explicit
+//◆  environment; the assertions own every oracle.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -19,10 +19,10 @@ namespace Mega.Tests.ProductGoals
         private int _runs;
         private bool _retainOriginalEvidence;
 
-        // [Constraint] dataRootLeaf may hold spaces; the data root, its .frames child and the publication root exist,
-        //   nothing else is provisioned. The child's TEMP and TMP are this case's own folder. The publication root is
-        //   a short folder of the platform temp path, within PublicationRootBudget.MaxLength. Check that precondition
-        //   before creating either root, so an unsuitable TEMP cannot masquerade as a startup-path refusal.
+        //◆ dataRootLeaf may hold spaces; the data root, its .frames child and the publication root exist,
+        //◆  nothing else is provisioned. The child's TEMP and TMP are this case's own folder. The publication root is
+        //◆  a short folder of the platform temp path, within PublicationRootBudget.MaxLength. Check that precondition
+        //◆  before creating either root, so an unsuitable TEMP cannot masquerade as a startup-path refusal.
         internal ShippingRuntimeCommand(string dataRootLeaf)
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
@@ -48,8 +48,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] Captures the assertion before cleanup so a cleanup fault cannot replace it. Failed cases keep
-        //   complete copies of all owned roots, or retain the originals if copying fails. Run already joined its Job.
+        //◆ Captures the assertion before cleanup so a cleanup fault cannot replace it. Failed cases keep
+        //◆  complete copies of all owned roots, or retain the originals if copying fails. Run already joined its Job.
         internal static void WithRoots(string dataRootLeaf, Action<ShippingRuntimeCommand> body)
         {
             ShippingRuntimeCommand command = null;
@@ -76,9 +76,9 @@ namespace Mega.Tests.ProductGoals
             if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        // [Constraint] Creates one new, empty publication-root folder directly under the platform temp path whose full
-        //   path is exactly length characters, and removes it on Dispose. The precondition is that the temp path leaves
-        //   room for a name of at least one character; a longer temp path fails the case rather than shortening it.
+        //◆ Creates one new, empty publication-root folder directly under the platform temp path whose full
+        //◆  path is exactly length characters, and removes it on Dispose. The precondition is that the temp path leaves
+        //◆  room for a name of at least one character; a longer temp path fails the case rather than shortening it.
         internal string PublicationRootOfLength(int length)
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
@@ -89,7 +89,7 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
-        // [Constraint] A new absolute path of at most the budget that does not exist, under the platform temp path.
+        //◆ A new absolute path of at most the budget that does not exist, under the platform temp path.
         internal string AbsentShortPath()
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
@@ -105,8 +105,8 @@ namespace Mega.Tests.ProductGoals
             throw new IOException("could not select an absent publication path");
         }
 
-        // [Constraint] CreateDirectory's native create-new answer owns the directory; an existing file or directory
-        //   is never adopted or later deleted. Retry only name collisions, before any product operation begins.
+        //◆ CreateDirectory's native create-new answer owns the directory; an existing file or directory
+        //◆  is never adopted or later deleted. Retry only name collisions, before any product operation begins.
         internal static string NewDirectory(string parent, int leafLength, string prefix)
         {
             if (leafLength < prefix.Length + 1 || leafLength > 255)
@@ -127,9 +127,9 @@ namespace Mega.Tests.ProductGoals
         internal string FailureEvidenceRoot { get; private set; }
         internal string Root { get { return _root; } }
 
-        // [Constraint] The complete process environment the EXE receives: the platform's SystemRoot, this case's TEMP
-        //   and TMP, and every RuntimeDeployment setting with an ordinary valid value; a case removes or replaces names
-        //   to establish its condition. Nothing of the test host's environment reaches the child.
+        //◆ The complete process environment the EXE receives: the platform's SystemRoot, this case's TEMP
+        //◆  and TMP, and every RuntimeDeployment setting with an ordinary valid value; a case removes or replaces names
+        //◆  to establish its condition. Nothing of the test host's environment reaches the child.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
@@ -156,7 +156,7 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        // [Constraint] The EXE this test assembly's declared reference copied beside it.
+        //◆ The EXE this test assembly's declared reference copied beside it.
         internal static string ExecutablePath
         {
             get { return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, Executable); }
@@ -173,7 +173,7 @@ namespace Mega.Tests.ProductGoals
             return new CommandRun(result, File.ReadAllText(stdout), File.ReadAllText(stderr));
         }
 
-        // [Constraint] The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
+        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
         private static string Quote(string argument)
         {
             if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;

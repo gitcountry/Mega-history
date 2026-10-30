@@ -1,12 +1,12 @@
-// ◆ Compares one observation's observed cells with the authored expected values, in order, by exact ordinal text.
+//◆ Compares one observation's observed cells with the authored expected values, in order, by exact ordinal text.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] the provider observes and never compares; this is the one comparison rule. Cells are taken in the
-    //   provider's detail-then-cell order and paired with ExpectedValues by position.
+    //◆ the provider observes and never compares; this is the one comparison rule. Cells are taken in the
+    //◆  provider's detail-then-cell order and paired with ExpectedValues by position.
     internal static class ObservedComparison
     {
         internal const string Matcher = "ordinal-equals";
@@ -17,9 +17,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return selection.Kind == BrowserReadKind.Visibility ? Visible : authored;
         }
 
-        // [Constraint] each cell keeps the provider's row, column, observation and observed text and gains its paired
-        //   expected value (null when unpaired), this matcher and Matched: an Observed cell whose text equals its
-        //   paired value ordinally. A missing (default) detail list compares as empty.
+        //◆ each cell keeps the provider's row, column, observation and observed text and gains its paired
+        //◆  expected value (null when unpaired), this matcher and Matched: an Observed cell whose text equals its
+        //◆  paired value ordinally. A missing (default) detail list compares as empty.
         internal static ImmutableArray<CommandDetail> Compare(ImmutableArray<CommandDetail> observed, ImmutableArray<string> expected)
         {
             if (observed.IsDefault) return ImmutableArray<CommandDetail>.Empty;
@@ -47,8 +47,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ImmutableArray.Create(details);
         }
 
-        // [Constraint] Every expected value is paired with a matched cell and no cell is unpaired. Visibility's
-        //   fixed expected true is supplied by Expected, never inferred from the presence of a detail.
+        //◆ Every expected value is paired with a matched cell and no cell is unpaired. Visibility's
+        //◆  fixed expected true is supplied by Expected, never inferred from the presence of a detail.
         internal static bool Satisfied(ImmutableArray<CommandDetail> compared, ImmutableArray<string> expected)
         {
             if (compared.IsDefault || expected.IsDefault) return false;

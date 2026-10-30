@@ -1,5 +1,5 @@
-// ◆ Closed values for the capture lifecycle's unit cases: sample-point observations, commands, obligations and terms
-//   built from a chosen obligation list, and one execution's binding, live grant and frozen activation.
+//◆ Closed values for the capture lifecycle's unit cases: sample-point observations, commands, obligations and terms
+//◆  built from a chosen obligation list, and one execution's binding, live grant and frozen activation.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -24,7 +24,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal static readonly ExecutionBinding Binding = new ExecutionBinding(new StorageRoot("root-life"), ExecutionId, "activation-1");
         internal static readonly WriterGrant Grant = new WriterGrant(Binding, "holder-1", 3, "fence-1", GrantPurpose.Live);
 
-        // [Constraint] the frozen activation of Binding with these resolved terms, as the execution record answers it.
+        //◆ the frozen activation of Binding with these resolved terms, as the execution record answers it.
         internal static ActivationSnapshot Activation(PolicyTerms terms)
         {
             var policy = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-digest", terms, InvalidSettingsReason.None);

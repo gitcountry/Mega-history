@@ -1,4 +1,4 @@
-// ◆ Exact consumed-byte qualification under one read call's original cut and work quantum.
+//◆ Exact consumed-byte qualification under one read call's original cut and work quantum.
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -9,9 +9,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 {
     internal sealed partial class PublicationStore
     {
-        // [Constraint] the decoder and digest see the SAME original bytes, not a later reopen or re-encoded values.
-        //   The owner retains only managed digest state across calls; this wrapper and its native input are scoped
-        //   to one call. The supplied input/digest remain their caller's cleanup duties.
+        //◆ the decoder and digest see the SAME original bytes, not a later reopen or re-encoded values.
+        //◆  The owner retains only managed digest state across calls; this wrapper and its native input are scoped
+        //◆  to one call. The supplied input/digest remain their caller's cleanup duties.
         private sealed class QualifiedReadStream : Stream
         {
             private readonly Stream _input;

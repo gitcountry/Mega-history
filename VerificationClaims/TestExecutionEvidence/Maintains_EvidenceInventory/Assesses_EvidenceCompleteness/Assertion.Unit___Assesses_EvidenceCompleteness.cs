@@ -1,4 +1,4 @@
-// ◆ Own-unit cases for the released single-source, single-instance and pure seal decisions.
+//◆ Own-unit cases for the released single-source, single-instance and pure seal decisions.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -11,8 +11,8 @@ using Xunit;
 using static Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness.ObligationValues;
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness
 {
-    // [Constraint] Fixtures supply qualified rows. Actual streaming/order/dedup and authenticated native descriptors
-    //   remain committer controls; this suite does not reconstruct a whole inventory or implement that traversal.
+    //◆ Fixtures supply qualified rows. Actual streaming/order/dedup and authenticated native descriptors
+    //◆  remain committer controls; this suite does not reconstruct a whole inventory or implement that traversal.
     public sealed class Assesses_EvidenceCompletenessUnitTest
     {
         private readonly IObligationRules rules = new ObligationRules();

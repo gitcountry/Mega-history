@@ -1,4 +1,4 @@
-// ◆ Finite actual-file read fixtures; setup publishes first, then a fresh real clock measures the owned read course.
+//◆ Finite actual-file read fixtures; setup publishes first, then a fresh real clock measures the owned read course.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -38,8 +38,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 if (unsortedTable)
                 {
                     string[] lines = File.ReadAllLines(tablePath);
-                    // [Constraint] original ASCII v1 table grammar: foundation stays first, all original entries/end
-                    //   remain identical; only the following 33 original member lines reverse. No foundation re-encode.
+                    //◆ original ASCII v1 table grammar: foundation stays first, all original entries/end
+                    //◆  remain identical; only the following 33 original member lines reverse. No foundation re-encode.
                     if (lines.Length != 36 || lines[0] != "mega-bundle-index/1" || lines[35] != "end 34")
                         throw new InvalidOperationException("Another original file-table shape.");
                     var reordered = new[] { lines[0], lines[1] }.Concat(lines.Skip(2).Take(33).Reverse()).Concat(new[] { lines[35] });

@@ -1,4 +1,4 @@
-// ◆ One line protocol over the scripted record, browser and capture with controlled time.
+//◆ One line protocol over the scripted record, browser and capture with controlled time.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -21,8 +21,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal readonly ExecutionReadWorkBudget WorkBudget = new ExecutionReadWorkBudget(1024 * 1024, 64);
         private readonly Lazy<MonotonicCut> _laterCut;
         private readonly Lazy<MonotonicCut> _lastCut;
-        // [Constraint] each later caller's original ten-second cut is stamped once from this arrangement's clock;
-        //   reads and attempts reuse it, including after it ends. No literal from another clock domain is supplied.
+        //◆ each later caller's original ten-second cut is stamped once from this arrangement's clock;
+        //◆  reads and attempts reuse it, including after it ends. No literal from another clock domain is supplied.
         internal MonotonicCut LaterCut { get { return _laterCut.Value; } }
         internal MonotonicCut LastCut { get { return _lastCut.Value; } }
 
@@ -36,7 +36,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Protocol = new AuthoredLineProtocol(Record, Record, Browser, Browser, Capture, Time, PageBudget, WorkBudget);
         }
 
-        // [Constraint] a line arriving now: the context's arrival timestamp is the controlled clock's reading.
+        //◆ a line arriving now: the context's arrival timestamp is the controlled clock's reading.
         internal LineContext Arrive()
         {
             return LineInputs.Context(Time.GetTimestamp());

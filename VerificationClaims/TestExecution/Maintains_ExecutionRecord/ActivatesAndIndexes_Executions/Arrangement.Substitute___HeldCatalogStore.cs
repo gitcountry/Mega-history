@@ -1,4 +1,4 @@
-// ◆ Own-unit catalog collaborator with reached read/fault controls; it performs no native listing.
+//◆ Own-unit catalog collaborator with reached read/fault controls; it performs no native listing.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -41,8 +41,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             if (stopped != null) return stopped;
             CatalogRead answer = ReadAnswer ?? new CatalogRead(CatalogListingStatus.IndexAbsent,
                 ImmutableArray<CatalogEntryObservation>.Empty, true);
-            // [Constraint] The read was qualified at the observation above. Delivery may be delayed afterwards;
-            //   this callback controls that interval, not a fake observation inside the caller's pure paging rules.
+            //◆ The read was qualified at the observation above. Delivery may be delayed afterwards;
+            //◆  this callback controls that interval, not a fake observation inside the caller's pure paging rules.
             if (OnDelivery != null) OnDelivery();
             return answer;
         }

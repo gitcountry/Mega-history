@@ -1,4 +1,4 @@
-// ◆ Complete fixture histories for independently specified outcome cases; not the production decision inputs.
+//◆ Complete fixture histories for independently specified outcome cases; not the production decision inputs.
 using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;

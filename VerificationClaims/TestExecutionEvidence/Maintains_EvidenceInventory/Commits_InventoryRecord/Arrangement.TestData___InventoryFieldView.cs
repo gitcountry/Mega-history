@@ -1,4 +1,4 @@
-// ◆ Every field of one original inventory row as ordered text, with default/null/unknown kept distinct.
+//◆ Every field of one original inventory row as ordered text, with default/null/unknown kept distinct.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -11,8 +11,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] null, empty, default and present stay distinct; text is shown by code unit so an unpaired surrogate
-    //   is compared exactly. Jobs, handoff and seal are shown field by field by SealFieldView.
+    //◆ null, empty, default and present stay distinct; text is shown by code unit so an unpaired surrogate
+    //◆  is compared exactly. Jobs, handoff and seal are shown field by field by SealFieldView.
     internal static class InventoryFieldView
     {
         internal static List<string> Of(EvidenceReference item) { var fields = new List<string>(); Reference(fields, item); return fields; }

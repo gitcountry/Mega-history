@@ -1,4 +1,4 @@
-// ◆ One immutable parent-use append and the original pre-handoff basis, without copied child/work ledgers.
+//◆ One immutable parent-use append and the original pre-handoff basis, without copied child/work ledgers.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed class InventoryUseAppend

@@ -1,12 +1,12 @@
-// ◆ Finite admission of recovery bindings before their acquisition, retained until their last actual route clears.
+//◆ Finite admission of recovery bindings before their acquisition, retained until their last actual route clears.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    // [Constraint] One reconciliation caller, with no reentrant admitted operation. A reservation covers the three
-    //   payload owners; the protocol removes empty reservations in finally before a snapshot can be observed.
+    //◆ One reconciliation caller, with no reentrant admitted operation. A reservation covers the three
+    //◆  payload owners; the protocol removes empty reservations in finally before a snapshot can be observed.
     internal sealed class ActiveBindings
     {
         private readonly int _capacity;

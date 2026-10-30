@@ -1,5 +1,5 @@
-// ◆ Cases for LifecycleTranslation: observations from frozen readings, browser losses as record facts, receipt
-//   order, the frozen policy, trigger classes, stop standings and release blockers; pure, no collaborator runs.
+//◆ Cases for LifecycleTranslation: observations from frozen readings, browser losses as record facts, receipt
+//◆  order, the frozen policy, trigger classes, stop standings and release blockers; pure, no collaborator runs.
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -15,12 +15,12 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] Expected values come from the declared contracts (ObservedDuration's unit, the loss mapping in
-    //   ExecutionLifecycle's Losses, IOutcomeRules' election rules, StopStanding's data home), never from this code.
+    //◆ Expected values come from the declared contracts (ObservedDuration's unit, the loss mapping in
+    //◆  ExecutionLifecycle's Losses, IOutcomeRules' election rules, StopStanding's data home), never from this code.
     public sealed class LifecycleTranslationUnitTest
     {
-        // [Constraint] Independently encoded from ValueDigest's public byte contract, not this identity helper:
-        //   ["exec-az","process-observation","Runner","4242","639287605230000004","ProcessExitObserved"].
+        //◆ Independently encoded from ValueDigest's public byte contract, not this identity helper:
+        //◆  ["exec-az","process-observation","Runner","4242","639287605230000004","ProcessExitObserved"].
         [Fact]
         public void ProcessObservationIdentity_MatchesTheNormativeLiteralTuple_KeepingCaseAndBirthOffsetAliasesStable()
         {
@@ -55,9 +55,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(7, unestablished.ReceiptTick);
         }
 
-        // [Constraint] ControlDisconnected is Chrome / Disconnected, MemberExited Chrome / StopObserved and
-        //   PageClosed PageLifecycle / StopObserved; each keeps its own received and source times, closure context and
-        //   session, and the given attribution exactly (null stays null).
+        //◆ ControlDisconnected is Chrome / Disconnected, MemberExited Chrome / StopObserved and
+        //◆  PageClosed PageLifecycle / StopObserved; each keeps its own received and source times, closure context and
+        //◆  session, and the given attribution exactly (null stays null).
         [Fact]
         public void Loss_MapsEachKindToItsBoundary_AndCopiesItsOwnTimesClosureAndSession()
         {
@@ -135,8 +135,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Receipt order uses receipt ticks of one established domain; equal ticks count as before, and
-        //   unestablished or different domains have no order, so the loss is never moved behind the terminal.
+        //◆ Receipt order uses receipt ticks of one established domain; equal ticks count as before, and
+        //◆  unestablished or different domains have no order, so the loss is never moved behind the terminal.
         [Fact]
         public void ReceivedBefore_OrdersByReceiptTicksOfOneDomainOnly()
         {
@@ -150,9 +150,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.True(LifecycleTranslation.ReceivedBefore(Time(null, 101), receipt));
         }
 
-        // [Constraint] IOutcomeRules.OnResult's election rule decides the class of a command basis: a Blocking or
-        //   Neutral failure elects at once (BlockingFailure); a ContinuationPermitted one elects only past the frozen
-        //   maximum (ContinuationThreshold), so the count itself is never re-judged here.
+        //◆ IOutcomeRules.OnResult's election rule decides the class of a command basis: a Blocking or
+        //◆  Neutral failure elects at once (BlockingFailure); a ContinuationPermitted one elects only past the frozen
+        //◆  maximum (ContinuationThreshold), so the count itself is never re-judged here.
         [Fact]
         public void CommandClass_OfAnElectingCommand_FollowsItsCommittedClassification()
         {
@@ -163,9 +163,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Null(LifecycleTranslation.CommandClass(null));
         }
 
-        // [Constraint] IOutcomeRules.OnLifecycle's election rule decides the class of a lifecycle basis: only a
-        //   Deadline (ExecutionTimeout) or an electing boundary observation (InterruptionOrBoundaryLoss) can be one;
-        //   a NormalEnd basis gives none.
+        //◆ IOutcomeRules.OnLifecycle's election rule decides the class of a lifecycle basis: only a
+        //◆  Deadline (ExecutionTimeout) or an electing boundary observation (InterruptionOrBoundaryLoss) can be one;
+        //◆  a NormalEnd basis gives none.
         [Fact]
         public void LifecycleClass_IsExecutionTimeoutForADeadlineBasis_AndInterruptionForAnElectingBoundaryBasis()
         {
@@ -186,9 +186,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(new[] { ReleaseBlocker.WritersOwed }, LifecycleTranslation.With(default(ImmutableArray<ReleaseBlocker>), ReleaseBlocker.WritersOwed));
         }
 
-        // [Constraint] REQ-021: no unobserved stop is reported as successful; NothingOutstanding observed nothing to
-        //   stop and claims only Requested; no answer at all (Intervene threw) is Unknown, recorded as an Unknown
-        //   intervention at the lapse, never as nothing to stop.
+        //◆ REQ-021: no unobserved stop is reported as successful; NothingOutstanding observed nothing to
+        //◆  stop and claims only Requested; no answer at all (Intervene threw) is Unknown, recorded as an Unknown
+        //◆  intervention at the lapse, never as nothing to stop.
         [Fact]
         public void Stop_StatesIntervenesOwnStanding_AndClaimsNoStopWhenNothingWasOutstanding()
         {
@@ -214,7 +214,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(new[] { ReleaseBlocker.HandoffOwed }, none);
         }
 
-        // [Constraint] The resolution is frozen exactly as answered (REQ-035): digest, terms and reason unchanged.
+        //◆ The resolution is frozen exactly as answered (REQ-035): digest, terms and reason unchanged.
         [Fact]
         public void Frozen_KeepsTheResolutionExactlyAsAnswered()
         {

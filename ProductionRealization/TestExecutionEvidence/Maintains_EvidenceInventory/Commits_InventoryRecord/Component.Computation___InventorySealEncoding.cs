@@ -1,4 +1,4 @@
-// ◆ Canonical manifest7 fragments and frame8 body sections; no source ledger is materialized by the codec.
+//◆ Canonical manifest7 fragments and frame8 body sections; no source ledger is materialized by the codec.
 using System;
 using System.IO;
 using System.Text;
@@ -19,9 +19,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 writer.Flush(); return stream.ToArray();
             }
         }
-        // [Constraint] the empty delta fields, in order: individual item uses, qualification identities, live retained
-        //   gaps, accepted sample increment 0 (no series step follows), live job replacements, and no handoff basis
-        //   (already bound at the original pin).
+        //◆ the empty delta fields, in order: individual item uses, qualification identities, live retained
+        //◆  gaps, accepted sample increment 0 (no series step follows), live job replacements, and no handoff basis
+        //◆  (already bound at the original pin).
         internal static byte[] EncodeSealDeltaBeforeSource()
         {
             using (var stream = new MemoryStream())
@@ -45,8 +45,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 writer.Flush(); return stream.ToArray();
             }
         }
-        // [Constraint] excludes the source's own digest and includes its final seal revision. All subsequent source
-        //   fragments through pinned Execution are identical in the canonical hash and durable source body.
+        //◆ excludes the source's own digest and includes its final seal revision. All subsequent source
+        //◆  fragments through pinned Execution are identical in the canonical hash and durable source body.
         internal static byte[] EncodeManifestPrefix(string executionId, long revision)
         {
             using (var stream = new MemoryStream())

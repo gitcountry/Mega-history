@@ -1,4 +1,4 @@
-// ◆ Records the sampling loop's two hand-offs, in order, and refuses every submission member the loop never calls.
+//◆ Records the sampling loop's two hand-offs, in order, and refuses every submission member the loop never calls.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -25,11 +25,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal IReadOnlyList<MachineSample> Samples { get { lock (_gate) return _samples.ToArray(); } }
         internal IReadOnlyList<ResourceSamplingGap> Gaps { get { lock (_gate) return _gaps.ToArray(); } }
-        // [Constraint] "sample" or the gap cause, per hand-off, in call order.
+        //◆ "sample" or the gap cause, per hand-off, in call order.
         internal IReadOnlyList<string> Order { get { lock (_gate) return _order.ToArray(); } }
 
-        // [Constraint] the QueueSamples hand-off number `call` (0-based) throws, as an intake fault propagated by the
-        //   submission would; the sample is not recorded.
+        //◆ the QueueSamples hand-off number `call` (0-based) throws, as an intake fault propagated by the
+        //◆  submission would; the sample is not recorded.
         internal void ThrowOnSamples(int call) { lock (_gate) _throwAt = call; }
 
         public void QueueSamples(ImmutableArray<MachineSample> samples)

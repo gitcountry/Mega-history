@@ -1,4 +1,4 @@
-// ◆ The admission table of IEncodingAdmission.Decide over one machine sample: unknown, then disk, then CPU.
+//◆ The admission table of IEncodingAdmission.Decide over one machine sample: unknown, then disk, then CPU.
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -15,8 +15,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
             Measured<long> disk = sample.FreeDiskBytes;
             if (cpu.Disposition != Disposition.Observed || disk.Disposition != Disposition.Observed) return Defer(PendingReason.ResourcesUnknown);
             double percent = cpu.Value;
-            // [Constraint] a NaN, negative or above-100 share is not a busy share of the machine
-            //   (MachineSample.CpuPercent is 0..100), nor is a negative free-byte count: unknown, never a start.
+            //◆ a NaN, negative or above-100 share is not a busy share of the machine
+            //◆  (MachineSample.CpuPercent is 0..100), nor is a negative free-byte count: unknown, never a start.
             if (!(percent >= 0.0 && percent <= 100.0) || disk.Value < 0) return Defer(PendingReason.ResourcesUnknown);
             if (disk.Value < maxOutputBytes) return Defer(PendingReason.DiskInsufficient);
             if (running) return percent < terms.PauseAtCpuPercent ? new AdmissionDecision(AdmissionDecisionKind.Continue, PendingReason.None) : new AdmissionDecision(AdmissionDecisionKind.Pause, PendingReason.Paused);

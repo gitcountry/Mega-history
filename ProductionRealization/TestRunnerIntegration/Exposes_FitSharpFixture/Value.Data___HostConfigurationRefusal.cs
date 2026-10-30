@@ -1,4 +1,4 @@
-// ◆ Why the FitSharp entry refused its startup configuration: which setting, and why.
+//◆ Why the FitSharp entry refused its startup configuration: which setting, and why.
 using System;
 
 namespace Mega.Automation.RunnerIntegration

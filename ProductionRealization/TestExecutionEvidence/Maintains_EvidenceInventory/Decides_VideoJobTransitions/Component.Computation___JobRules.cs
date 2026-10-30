@@ -1,5 +1,5 @@
-// ◆ Inputs accepted, unmarked and this execution's; job bound independent; producer not retired; no job after handoff.
-//   Progress keeps the first terminal fact and issues a verified output only for a candidate qualified to its binding.
+//◆ Inputs accepted, unmarked and this execution's; job bound independent; producer not retired; no job after handoff.
+//◆  Progress keeps the first terminal fact and issues a verified output only for a candidate qualified to its binding.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -11,11 +11,11 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJobTransitions
 {
-    // [Constraint] derived identities: a window's n-th Missing extent is ValueDigest.Of([JobRequest.Producer's
-    //   execution id as spelled, "window-missing", WindowId, n as invariant base-10]) (JobWindow.Missing); a job's
-    //   EncoderScratch duty is ValueDigest.Of([execution id with ASCII letters lowered, "cleanup", "EncoderScratch",
-    //   JobId]), beside the TemporaryFrames duty's convention. A new job, attempt or output keeps the record's own
-    //   spelling of the execution id and the recorded ProducerRef, so an alias caller never respells a fact.
+    //◆ derived identities: a window's n-th Missing extent is ValueDigest.Of([JobRequest.Producer's
+    //◆  execution id as spelled, "window-missing", WindowId, n as invariant base-10]) (JobWindow.Missing); a job's
+    //◆  EncoderScratch duty is ValueDigest.Of([execution id with ASCII letters lowered, "cleanup", "EncoderScratch",
+    //◆  JobId]), beside the TemporaryFrames duty's convention. A new job, attempt or output keeps the record's own
+    //◆  spelling of the execution id and the recorded ProducerRef, so an alias caller never respells a fact.
     internal sealed class JobRules : IJobRules
     {
         private const int MaxMissingPerWindow = 3;
@@ -107,13 +107,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             }
         }
 
-        // [Constraint] a Processing opening (AttemptOpening): the same AttemptId as the latest attempt, with equal
-        //   recorded opening facts (SameOpening), is that attempt again (NoChange while Processing, else back to
-        //   Processing; same number); an AttemptId already found unclosed, or another open attempt than the stated
-        //   predecessor (null when none is open), is Refused(Conflict) with Changed. Otherwise the open predecessor
-        //   becomes FoundUnclosed at Opened and the new attempt is numbered AttemptsOpened + 1. The job's one
-        //   EncoderScratch duty is proposed when none is recorded; a recorded one with another locator is
-        //   Refused(Conflict).
+        //◆ a Processing opening (AttemptOpening): the same AttemptId as the latest attempt, with equal
+        //◆  recorded opening facts (SameOpening), is that attempt again (NoChange while Processing, else back to
+        //◆  Processing; same number); an AttemptId already found unclosed, or another open attempt than the stated
+        //◆  predecessor (null when none is open), is Refused(Conflict) with Changed. Otherwise the open predecessor
+        //◆  becomes FoundUnclosed at Opened and the new attempt is numbered AttemptsOpened + 1. The job's one
+        //◆  EncoderScratch duty is proposed when none is recorded; a recorded one with another locator is
+        //◆  Refused(Conflict).
         private static JobDecision Opening(JobView view, JobSummary job, AttemptSummary attempts, ProgressRequest request)
         {
             AttemptOpening opening = request.Opening;
@@ -144,12 +144,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return Proposed(With(job, JobDisposition.Processing, PendingReason.None, null, null, next), null, newDuty);
         }
 
-        // [Constraint] a keyed deferral (ProgressRequest.Opening on Pending, AttemptState.Deferred): it ends the latest
-        //   attempt only when that attempt is Open with the same AttemptId and equal recorded opening facts
-        //   (SameOpening), as Deferred with no time of its own; the job becomes Pending with the reason. The same
-        //   deferral again (latest already Deferred, same reason) is NoChange; another reason, or the same AttemptId
-        //   with other recorded opening facts, is Refused(Conflict); any other attempt than the latest is
-        //   Refused(Conflict) with Changed. Counts are kept.
+        //◆ a keyed deferral (ProgressRequest.Opening on Pending, AttemptState.Deferred): it ends the latest
+        //◆  attempt only when that attempt is Open with the same AttemptId and equal recorded opening facts
+        //◆  (SameOpening), as Deferred with no time of its own; the job becomes Pending with the reason. The same
+        //◆  deferral again (latest already Deferred, same reason) is NoChange; another reason, or the same AttemptId
+        //◆  with other recorded opening facts, is Refused(Conflict); any other attempt than the latest is
+        //◆  Refused(Conflict) with Changed. Counts are kept.
         private static JobDecision Deferral(JobSummary job, AttemptSummary attempts, ProgressRequest request)
         {
             AttemptFact latest = attempts.Latest;
@@ -166,16 +166,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return Proposed(With(job, JobDisposition.Pending, request.Pending, null, null, next), null, null);
         }
 
-        // [Constraint] Completed: the job has a recorded Processing, so its EncoderScratch duty, whose Locator is the
-        //   candidate's ScratchLocator (CleanupKind.EncoderScratch), and its latest attempt is Open (a Deferred
-        //   attempt's native work ended without this candidate, so completing it needs a new opening); else
-        //   Refused(Conflict). Then the qualified representation must be this unit's MP4 v1 rule with exactly the
-        //   candidate's length and digest (else Refused(QualificationRefused), with BindingMismatch for a length or
-        //   digest difference). The verified output is a new item: ItemId "item-" and the next ordinal of the record's
-        //   items, InventoryRevision the committing revision, Generation ItemId + "-r" + that revision, no producer or
-        //   occurrence (no capture produced it), and one VideoOutput use of the job's TriggerClass whose requirement is
-        //   the owner-assigned requirement of the job's window input uses (else of its Missing gaps; Required when the
-        //   job has neither, never a silent downgrade).
+        //◆ Completed: the job has a recorded Processing, so its EncoderScratch duty, whose Locator is the
+        //◆  candidate's ScratchLocator (CleanupKind.EncoderScratch), and its latest attempt is Open (a Deferred
+        //◆  attempt's native work ended without this candidate, so completing it needs a new opening); else
+        //◆  Refused(Conflict). Then the qualified representation must be this unit's MP4 v1 rule with exactly the
+        //◆  candidate's length and digest (else Refused(QualificationRefused), with BindingMismatch for a length or
+        //◆  digest difference). The verified output is a new item: ItemId "item-" and the next ordinal of the record's
+        //◆  items, InventoryRevision the committing revision, Generation ItemId + "-r" + that revision, no producer or
+        //◆  occurrence (no capture produced it), and one VideoOutput use of the job's TriggerClass whose requirement is
+        //◆  the owner-assigned requirement of the job's window input uses (else of its Missing gaps; Required when the
+        //◆  job has neither, never a silent downgrade).
         private static JobDecision Completion(JobView view, JobSummary job, AttemptSummary attempts, VideoCandidate candidate, QualifiedRepresentation qualified)
         {
             CleanupDuty duty = FindScratchDuty(view.Cleanup, job.Job.JobId);
@@ -225,8 +225,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return EvidenceRequirement.Required;
         }
 
-        // [Constraint] the latest attempt, when still Open, closes with the job's terminal state; a job without an open
-        //   attempt keeps its attempt facts unchanged.
+        //◆ the latest attempt, when still Open, closes with the job's terminal state; a job without an open
+        //◆  attempt keeps its attempt facts unchanged.
         private static AttemptSummary Closed(AttemptSummary attempts, AttemptState state)
         {
             AttemptFact latest = attempts.Latest;
@@ -240,11 +240,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return new JobSummary(job.Job, job.Producer, job.TriggerClass, disposition, pending, output, failure, job.Windows, job.Specification, attempts);
         }
 
-        // [Constraint] the fields each kind requires: Pending a reason other than None, and an Opening only with an
-        //   AttemptId and an opening time; Processing an Opening with an AttemptId, a predecessor other than itself and
-        //   an opening time, and a ScratchLocator; Completed a candidate with its locator and binding; Irrecoverable a
-        //   Failure with a reason, nonnegative omitted bytes and an observation time. Opening is null for Completed and
-        //   Irrecoverable, Failure for every kind but Irrecoverable.
+        //◆ the fields each kind requires: Pending a reason other than None, and an Opening only with an
+        //◆  AttemptId and an opening time; Processing an Opening with an AttemptId, a predecessor other than itself and
+        //◆  an opening time, and a ScratchLocator; Completed a candidate with its locator and binding; Irrecoverable a
+        //◆  Failure with a reason, nonnegative omitted bytes and an observation time. Opening is null for Completed and
+        //◆  Irrecoverable, Failure for every kind but Irrecoverable.
         private static bool WellFormed(ProgressRequest request)
         {
             if (request.Kind != ProgressKind.Processing && request.Kind != ProgressKind.Pending && request.Opening != null) return false;
@@ -267,8 +267,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             }
         }
 
-        // [Constraint] the lost-reply retry of a terminal job's fact: Completed with a candidate of the verified
-        //   output's length and digest, or Irrecoverable with an equal Failure (reason, omitted bytes, observation).
+        //◆ the lost-reply retry of a terminal job's fact: Completed with a candidate of the verified
+        //◆  output's length and digest, or Irrecoverable with an equal Failure (reason, omitted bytes, observation).
         private static bool SameTerminal(JobSummary job, ProgressRequest request)
         {
             if (job.Disposition == JobDisposition.Completed)
@@ -280,8 +280,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
                 && job.Failure.OmittedBytes == request.Failure.OmittedBytes && SameTime(job.Failure.Observed, request.Failure.Observed);
         }
 
-        // [Constraint] the opening facts an AttemptFact records: ProcessId, ProcessStart (ticks and offset) and Opened.
-        //   PredecessorAttemptId is not recorded, so it is not compared; the caller has already matched AttemptId.
+        //◆ the opening facts an AttemptFact records: ProcessId, ProcessStart (ticks and offset) and Opened.
+        //◆  PredecessorAttemptId is not recorded, so it is not compared; the caller has already matched AttemptId.
         private static bool SameOpening(AttemptFact latest, AttemptOpening opening)
         {
             return latest.ProcessId == opening.ProcessId && latest.ProcessStart.UtcTicks == opening.ProcessStart.UtcTicks && latest.ProcessStart.Offset == opening.ProcessStart.Offset
@@ -300,10 +300,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return true;
         }
 
-        // [Constraint] a window's Missing (JobWindow.Missing): at most three CaptureMissing gaps of the class's frozen
-        //   FailureVideo obligation and requirement, each with its ordinal GapId and both ends present; zero frames
-        //   take exactly the one extent From..To of the window. An extent whose both ends are SourceKnown must not lie
-        //   established outside the window or inverted (Outside); an unknown end leaves it unestablished and admitted.
+        //◆ a window's Missing (JobWindow.Missing): at most three CaptureMissing gaps of the class's frozen
+        //◆  FailureVideo obligation and requirement, each with its ordinal GapId and both ends present; zero frames
+        //◆  take exactly the one extent From..To of the window. An extent whose both ends are SourceKnown must not lie
+        //◆  established outside the window or inverted (Outside); an unknown end leaves it unestablished and admitted.
         private static bool ValidMissing(JobWindow window, string executionId, TriggerClass triggerClass, EvidenceObligation footage)
         {
             ImmutableArray<EvidenceGap> missing = window.Missing;
@@ -322,9 +322,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return true;
         }
 
-        // [Constraint] `point` is established Before `bound` (or After it when `after`): both source coordinates known
-        //   in one clock domain and their difference beyond the combined precision, the same tick rule as
-        //   ObservedOrder; anything less establishes nothing and refuses nothing.
+        //◆ `point` is established Before `bound` (or After it when `after`): both source coordinates known
+        //◆  in one clock domain and their difference beyond the combined precision, the same tick rule as
+        //◆  ObservedOrder; anything less establishes nothing and refuses nothing.
         private static bool Outside(ObservationTime point, ObservationTime bound, bool after)
         {
             if (!point.SourceKnown || !bound.SourceKnown || string.IsNullOrEmpty(point.ClockDomain) || !string.Equals(point.ClockDomain, bound.ClockDomain)
@@ -333,8 +333,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
             return difference > (decimal)point.Precision.Ticks + bound.Precision.Ticks;
         }
 
-        // [Constraint] exact job equality: the whole producer, trigger id and class, specification, and every window's
-        //   id, bounds, Clamped, frames (item reference and occurrence) and Missing content, in order.
+        //◆ exact job equality: the whole producer, trigger id and class, specification, and every window's
+        //◆  id, bounds, Clamped, frames (item reference and occurrence) and Missing content, in order.
         private static bool SameJob(JobSummary recorded, JobRequest request)
         {
             if (!SameProducer(recorded.Producer, request.Producer) || !string.Equals(recorded.Job.TriggerId, request.TriggerId) || recorded.TriggerClass != request.TriggerClass
@@ -485,8 +485,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJo
                 && a.UtcAfter.UtcTicks == b.UtcAfter.UtcTicks && a.Shape == b.Shape && a.Precision.Ticks == b.Precision.Ticks;
         }
 
-        // [Constraint] execution ids differing only in ASCII case name one execution (ordinal comparison ignoring
-        //   case); job, item, window, attempt and producer ids stay exact.
+        //◆ execution ids differing only in ASCII case name one execution (ordinal comparison ignoring
+        //◆  case); job, item, window, attempt and producer ids stay exact.
         private static bool SameExecution(string a, string b)
         {
             if (a == null || b == null) return a == null && b == null;

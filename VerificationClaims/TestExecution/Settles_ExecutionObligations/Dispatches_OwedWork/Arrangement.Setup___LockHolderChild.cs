@@ -1,5 +1,5 @@
-// ◆ Real-OS arrangement: one Windows PowerShell child inside the Controls_TestProcesses owned Job that opens a lock
-//   file with no sharing, reports ready, and on the stop order exits without closing it.
+//◆ Real-OS arrangement: one Windows PowerShell child inside the Controls_TestProcesses owned Job that opens a lock
+//◆  file with no sharing, reports ready, and on the stop order exits without closing it.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -9,11 +9,11 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    // [Constraint] control protocol over files in a directory this arrangement owns: the child opens the given lock
-    //   path (FileShare None), writes "ready", waits at most 60 s for "stop" and exits with the handle still open, so
-    //   the hold ends only through its process exit. Setup failure releases what was acquired, each step on its own,
-    //   and rethrows; Dispose stops the child, joins its launcher within the watchdog and requires the owned Job's
-    //   confirmed cleanup.
+    //◆ control protocol over files in a directory this arrangement owns: the child opens the given lock
+    //◆  path (FileShare None), writes "ready", waits at most 60 s for "stop" and exits with the handle still open, so
+    //◆  the hold ends only through its process exit. Setup failure releases what was acquired, each step on its own,
+    //◆  and rethrows; Dispose stops the child, joins its launcher within the watchdog and requires the owned Job's
+    //◆  confirmed cleanup.
     internal sealed class LockHolderChild : IDisposable
     {
         private const string Script =
@@ -58,8 +58,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        // [Constraint] orders the stop and waits (bounded) for the launcher, that is the child's exit and the owned
-        //   Job's cleanup; true only when the child exited and the Job confirmed cleanup with no live member.
+        //◆ orders the stop and waits (bounded) for the launcher, that is the child's exit and the owned
+        //◆  Job's cleanup; true only when the child exited and the Job confirmed cleanup with no live member.
         internal bool StopAndAwaitExit()
         {
             File.WriteAllText(Path.Combine(_control, "stop"), "stop");

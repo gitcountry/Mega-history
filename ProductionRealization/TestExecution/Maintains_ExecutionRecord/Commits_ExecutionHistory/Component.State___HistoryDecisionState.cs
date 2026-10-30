@@ -1,4 +1,4 @@
-// ◆ Bounded header, latest-command metadata and exact writer candidates derived from validated revisions.
+//◆ Bounded header, latest-command metadata and exact writer candidates derived from validated revisions.
 using System;
 using System.Collections.Generic;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -7,9 +7,9 @@ using Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecut
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] metadata capacity is memory admission, never a claimed distinct count or product command cap.
-    //   An overflow cannot establish complete command predicates; callers must continue with bounded extra passes
-    //   before asking a decision rule. No partial table is a history, and high water is never substituted for count.
+    //◆ metadata capacity is memory admission, never a claimed distinct count or product command cap.
+    //◆  An overflow cannot establish complete command predicates; callers must continue with bounded extra passes
+    //◆  before asking a decision rule. No partial table is a history, and high water is never substituted for count.
     internal sealed class HistoryDecisionState
     {
         private readonly HistoryMemoryLimits _limits;
@@ -108,8 +108,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal ObservedEffect? LatestCleanup { get { return _latestCleanup; } }
         internal bool TerminalDeliverySettled { get { return _delivery; } }
 
-        // [Constraint] accepted only after the same codec validates this next revision. A failed capacity check
-        //   invalidates this derivation; the caller must discard it, never expose its partial header/candidate.
+        //◆ accepted only after the same codec validates this next revision. A failed capacity check
+        //◆  invalidates this derivation; the caller must discard it, never expose its partial header/candidate.
         internal bool Observe(HistoryDecodedRevision decoded, long startOffset, long endOffset, string previousDigest, bool hadTerminal, bool hadClosure)
         {
             if (decoded == null || decoded.Status != HistoryFrameStatus.Valid || decoded.Revision != _revision + 1) return false;
@@ -131,10 +131,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         internal void Establish() { _complete = true; }
 
-        // [Constraint] overflow uses disjoint sequence windows: each full pass retains the smallest capacity keys
-        //   strictly above its prior lower bound. The maximum retained key only decreases during a pass, so a newly
-        //   admitted key's first occurrence has never been skipped earlier in that pass. Replacements keep that first
-        //   position and update its full authenticated latest location/raw disposition. No unseen key is counted.
+        //◆ overflow uses disjoint sequence windows: each full pass retains the smallest capacity keys
+        //◆  strictly above its prior lower bound. The maximum retained key only decreases during a pass, so a newly
+        //◆  admitted key's first occurrence has never been skipped earlier in that pass. Replacements keep that first
+        //◆  position and update its full authenticated latest location/raw disposition. No unseen key is counted.
         internal bool ObserveMetadata(HistoryDecodedRevision decoded, long startOffset, long endOffset, string previousDigest, bool hadTerminal, bool hadClosure)
         {
             return decoded.Delta.Command == null || ObserveCommand(decoded.Delta.Command, decoded.Parts.Command, decoded.Revision,
@@ -210,8 +210,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        // [Constraint] the first encountered current authored-ID match is the old writer's Admit candidate. Public
-        //   authored-ID selection separately refuses an ambiguous semantic key; it does not borrow this writer rule.
+        //◆ the first encountered current authored-ID match is the old writer's Admit candidate. Public
+        //◆  authored-ID selection separately refuses an ambiguous semantic key; it does not borrow this writer rule.
         internal long? FirstAuthoredSequence(string authoredId)
         {
             if (_overflow) return _firstAuthored == null ? (long?)null : _firstAuthored.Sequence;
@@ -276,8 +276,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return null;
         }
 
-        // [Constraint] second-pass exact loading selects one known sequence, not an invented full reference. The
-        //   caller still validates the whole requested prefix and the rule compares the candidate's actual key.
+        //◆ second-pass exact loading selects one known sequence, not an invented full reference. The
+        //◆  caller still validates the whole requested prefix and the rule compares the candidate's actual key.
         internal void SelectCandidate(long? sequence)
         { _candidateSequence = sequence; _candidate = null; _candidateBytes = 0; }
 

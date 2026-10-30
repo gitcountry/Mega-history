@@ -1,4 +1,4 @@
-// ◆ Transparent C23 capture observation: every actual request/result is retained by its synchronized local owner.
+//◆ Transparent C23 capture observation: every actual request/result is retained by its synchronized local owner.
 using System;
 using System.Threading;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;

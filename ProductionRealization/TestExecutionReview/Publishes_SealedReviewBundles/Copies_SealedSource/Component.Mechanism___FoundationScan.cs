@@ -1,4 +1,4 @@
-// ◆ Complete original foundation grammar through bounded values; no timeline, index or item-use ledger in memory.
+//◆ Complete original foundation grammar through bounded values; no timeline, index or item-use ledger in memory.
 using System;
 using System.IO;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -14,11 +14,11 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             IndexUses, IndexTail, JobsCount, Jobs, TriggersCount, Triggers, GapsCount, Gaps, Manifest, Complete
         }
 
-        // [Constraint] private scan state retains a compact header, one pending item header and positions/counts.
-        //   Current rows are consumed by the owner then cleared; no native stream/reader or whole ledger survives a
-        //   call. Neither this header nor a selected row is usable until the SAME original bytes have completely
-        //   passed grammar/digest/source qualification. New v5 frames permit a work-bound pause before a whole value;
-        //   original1–4 values require a sufficient caller quantum and decoded profile, never partial row success.
+        //◆ private scan state retains a compact header, one pending item header and positions/counts.
+        //◆  Current rows are consumed by the owner then cleared; no native stream/reader or whole ledger survives a
+        //◆  call. Neither this header nor a selected row is usable until the SAME original bytes have completely
+        //◆  passed grammar/digest/source qualification. New v5 frames permit a work-bound pause before a whole value;
+        //◆  original1–4 values require a sufficient caller quantum and decoded profile, never partial row success.
         private sealed class FoundationScan
         {
             private FoundationPart _part;
@@ -93,10 +93,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 CurrentEncodedBytes = 0;
             }
 
-            // [Constraint] one header/count/whole-value atom. The outer quantum must consume input before reporting
-            //   Scanning; a v5 index's already-read header may be yielded after its last use without more input here.
-            //   The owner advances a fixed trial copy over a bounded raw window; only a whole successful atom
-            //   replaces the retained scan. Interruption therefore changes no retained grammar or digest state.
+            //◆ one header/count/whole-value atom. The outer quantum must consume input before reporting
+            //◆  Scanning; a v5 index's already-read header may be yielded after its last use without more input here.
+            //◆  The owner advances a fixed trial copy over a bounded raw window; only a whole successful atom
+            //◆  replaces the retained scan. Interruption therefore changes no retained grammar or digest state.
             internal void Advance(BundleValueReader reader)
             {
                 ClearCurrent(); reader.CheckCut();

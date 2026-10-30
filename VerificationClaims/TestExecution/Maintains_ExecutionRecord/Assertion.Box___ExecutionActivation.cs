@@ -1,5 +1,5 @@
-// ◆ Box cases for ExecutionActivation through the public box factory over real storage: controlled box evidence with
-//   the scripted write authority, not the M1 join.
+//◆ Box cases for ExecutionActivation through the public box factory over real storage: controlled box evidence with
+//◆  the scripted write authority, not the M1 join.
 using System;
 using System.Linq;
 using System.Threading;
@@ -20,8 +20,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             return offer.Invocations.EnumerateExecutions(new EnumerateRequest(_setup.Root, null, 20, 1 << 20, null, _setup.Cut()), CancellationToken.None);
         }
 
-        // [Constraint] REQ-001/033: Accepted only with frozen, discoverable history; an activation whose writes are not
-        //   admitted is acknowledged as nothing and leaves nothing discoverable.
+        //◆ REQ-001/033: Accepted only with frozen, discoverable history; an activation whose writes are not
+        //◆  admitted is acknowledged as nothing and leaves nothing discoverable.
         [Fact]
         public void Activate_AcknowledgesOnlyDurablyDiscoverableExecution()
         {
@@ -61,8 +61,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal("attempt-1", page.Items.Single().ExternalReferences.Attempt);
         }
 
-        // [Constraint] reopened by identity: the same binding, the frozen activation authenticated by its digest, a
-        //   foreign digest refused, and an exact retry under the original tenure answered Existing by the fresh box.
+        //◆ reopened by identity: the same binding, the frozen activation authenticated by its digest, a
+        //◆  foreign digest refused, and an exact retry under the original tenure answered Existing by the fresh box.
         [Fact]
         public void ReadActivation_AnswersFound_WhenAcceptedExecutionReopenedByIdentity()
         {

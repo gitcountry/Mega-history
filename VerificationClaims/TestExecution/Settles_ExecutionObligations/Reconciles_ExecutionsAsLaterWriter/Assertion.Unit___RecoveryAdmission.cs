@@ -1,4 +1,4 @@
-// ◆ Recovery's actual finite held-state union: no new acquisition at capacity, retained routes survive and clear.
+//◆ Recovery's actual finite held-state union: no new acquisition at capacity, retained routes survive and clear.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

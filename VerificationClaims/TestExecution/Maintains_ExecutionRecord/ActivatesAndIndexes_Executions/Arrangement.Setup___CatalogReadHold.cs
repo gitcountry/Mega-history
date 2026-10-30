@@ -1,4 +1,4 @@
-// ◆ Owns two controlled catalog-call tasks and their bounded rendezvous; releases and joins before disposing gates.
+//◆ Owns two controlled catalog-call tasks and their bounded rendezvous; releases and joins before disposing gates.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -22,8 +22,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             catch { _entered.Dispose(); throw; }
         }
 
-        // [Constraint] Only the first two calls are held. An erroneously admitted contender returns normally so its
-        //   product answer, not a setup timeout or thrown Signal, distinguishes the missing count gate.
+        //◆ Only the first two calls are held. An erroneously admitted contender returns normally so its
+        //◆  product answer, not a setup timeout or thrown Signal, distinguishes the missing count gate.
         internal void Enter()
         {
             if (Interlocked.Increment(ref _visits) > 2) return;

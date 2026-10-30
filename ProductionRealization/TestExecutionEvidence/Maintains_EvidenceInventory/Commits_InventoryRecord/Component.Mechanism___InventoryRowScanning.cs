@@ -1,4 +1,4 @@
-// ◆ Managed-only native row scan context: admitted byte windows, typed decoder overlap and original-cut progress.
+//◆ Managed-only native row scan context: admitted byte windows, typed decoder overlap and original-cut progress.
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
@@ -94,7 +94,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     _pending = false;
                     return Answer(InventoryRowScanStatus.Row, _rows.Current);
                 }
-                // [Constraint] acknowledging a delivered row clears its iterator graph before the next decode.
+                //◆ acknowledging a delivered row clears its iterator graph before the next decode.
                 while (_rows.MoveNext())
                 {
                     InventoryLogRow row = _rows.Current;
@@ -223,8 +223,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 }
                 while (_windowCount < minimum)
                 {
-                    // [Constraint] leave room for the allocation preflight, typed decode and optional manifest-digest
-                    //   pass.
+                    //◆ leave room for the allocation preflight, typed decode and optional manifest-digest
+                    //◆  pass.
                     int wanted = (int)Math.Min(ReadStepBytes, Math.Min(_bodyEnd - _offset,
                         Math.Min(_window.Length - _windowCount, _remainingWork / 4)));
                     if (wanted <= 0) { _interrupted = InventoryRowScanStatus.WorkBudget; return false; }

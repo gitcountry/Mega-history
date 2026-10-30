@@ -1,4 +1,4 @@
-// ◆ Counts buffer startup attempts that return no established Begin; no protection or native storage is issued.
+//◆ Counts buffer startup attempts that return no established Begin; no protection or native storage is issued.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

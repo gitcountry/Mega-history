@@ -1,5 +1,5 @@
-// ◆ Closed sealed-source values for the projection cases: sealed execution facts, inventory entries, jobs, triggers,
-//   gaps and the manifest that holds them. Each builder takes the facts a case distinguishes and fixes the rest.
+//◆ Closed sealed-source values for the projection cases: sealed execution facts, inventory entries, jobs, triggers,
+//◆  gaps and the manifest that holds them. Each builder takes the facts a case distinguishes and fixes the rest.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -9,9 +9,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Derives_ReviewFoundation
 {
-    // [Constraint] values are shaped the way the seal hands them over: commands numbered by sequence with AdmissionId
-    //   "adm-<n>", every item and fact keyed by its own id, and a manifest digest that is deliberately not the digest
-    //   of any content (a projection must carry it, never recompute it).
+    //◆ values are shaped the way the seal hands them over: commands numbered by sequence with AdmissionId
+    //◆  "adm-<n>", every item and fact keyed by its own id, and a manifest digest that is deliberately not the digest
+    //◆  of any content (a projection must carry it, never recompute it).
     internal static class SealedSourceValues
     {
         internal const string ExecutionId = "exec-7";
@@ -110,8 +110,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Derives_R
             return new SealedJob(JobReference(jobId, triggerId), Producer(EvidenceSourceKind.FailureVideo), TriggerClass.BlockingFailure, disposition, verifiedOutput, failure, ImmutableArray.Create(windows), Attempts());
         }
 
-        // [Constraint] a nontrivial bounded summary whose every field differs: distinct counts, a latest Open attempt
-        //   with no finding, and a different last found-unclosed one whose FoundAt is present.
+        //◆ a nontrivial bounded summary whose every field differs: distinct counts, a latest Open attempt
+        //◆  with no finding, and a different last found-unclosed one whose FoundAt is present.
         internal static AttemptSummary Attempts()
         {
             return new AttemptSummary(3, 2, 1,

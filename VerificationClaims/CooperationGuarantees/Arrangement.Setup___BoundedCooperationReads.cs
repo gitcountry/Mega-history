@@ -1,4 +1,4 @@
-// ◆ Bounded read conversations for these closed Cooperation fixtures; streams offered pages without a snapshot.
+//◆ Bounded read conversations for these closed Cooperation fixtures; streams offered pages without a snapshot.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -9,11 +9,11 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Request budgets/cut stay unchanged. ER/EI/source retain their original FromIndex; publication
-    //   Timeline pages advance the requested ordinal only after More, as that port requires. Tokens are
-    //   captured before inspecting answers/calling observers and all are released independently. A non-Ready answer
-    //   is returned as itself, never converted to empty data; callers use observations only after complete success.
-    //   The finite call watchdog is fixture containment, not a product row limit or an extension of the original cut.
+    //◆ Request budgets/cut stay unchanged. ER/EI/source retain their original FromIndex; publication
+    //◆  Timeline pages advance the requested ordinal only after More, as that port requires. Tokens are
+    //◆  captured before inspecting answers/calling observers and all are released independently. A non-Ready answer
+    //◆  is returned as itself, never converted to empty data; callers use observations only after complete success.
+    //◆  The finite call watchdog is fixture containment, not a product row limit or an extension of the original cut.
     internal static class BoundedCooperationReads
     {
         internal static ReadExecutionResult History(IExecutionRead reader, ReadExecutionRequest request,

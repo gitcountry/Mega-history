@@ -1,6 +1,6 @@
-// ◆ Own-unit substitute of the unit's Required port IProcessHost: records every call with its cut, token and calling
-//   thread and answers as each test scripts it. It never touches a handle (its PinnedProcess handles are inert), so it
-//   proves ownership order, not OS behavior.
+//◆ Own-unit substitute of the unit's Required port IProcessHost: records every call with its cut, token and calling
+//◆  thread and answers as each test scripts it. It never touches a handle (its PinnedProcess handles are inert), so it
+//◆  proves ownership order, not OS behavior.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -12,17 +12,17 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] Unscripted answers: Create gives a new identified process, Pin gives the pid with StartOf, Pinned,
-    //   Terminate gives Exited, ObserveExit gives StillRunning, RequestKill gives StillRunning (submitted), AwaitExit
-    //   answers as the case scripted OnTerminate (the observed outcome of its kill) or else Exited, ObserveSelf gives
-    //   SelfPid with SelfStart. A script runs inside the port call, after the call is recorded, so it can move a test
-    //   clock, cancel a test token or call the unit under test again, exactly while that native call is in flight.
-    //   Calls arrive from the slot's activity and from callers, so the records are kept under one lock and read as
-    //   snapshots.
-    // [Constraint] Unscripted contained answers: CreateContained gives a new Job with a new identified root,
-    //   ObserveMembers an Observed round with Partial coverage that pins nothing new (every held pin counted Held),
-    //   RequestContainmentStop true (submitted), TerminateContainment Empty, and ReleaseContainment is recorded with
-    //   its Job.
+    //◆ Unscripted answers: Create gives a new identified process, Pin gives the pid with StartOf, Pinned,
+    //◆  Terminate gives Exited, ObserveExit gives StillRunning, RequestKill gives StillRunning (submitted), AwaitExit
+    //◆  answers as the case scripted OnTerminate (the observed outcome of its kill) or else Exited, ObserveSelf gives
+    //◆  SelfPid with SelfStart. A script runs inside the port call, after the call is recorded, so it can move a test
+    //◆  clock, cancel a test token or call the unit under test again, exactly while that native call is in flight.
+    //◆  Calls arrive from the slot's activity and from callers, so the records are kept under one lock and read as
+    //◆  snapshots.
+    //◆ Unscripted contained answers: CreateContained gives a new Job with a new identified root,
+    //◆  ObserveMembers an Observed round with Partial coverage that pins nothing new (every held pin counted Held),
+    //◆  RequestContainmentStop true (submitted), TerminateContainment Empty, and ReleaseContainment is recorded with
+    //◆  its Job.
     internal sealed class ScriptedProcessHost : IProcessHost
     {
         internal sealed class Call
@@ -75,8 +75,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new PinnedProcess(pid, StartOf.AddSeconds(pid), Inert());
         }
 
-        // [Constraint] the native course of a created process whose start identity could not be read: pid and (inert)
-        //   handle, no start time.
+        //◆ the native course of a created process whose start identity could not be read: pid and (inert)
+        //◆  handle, no start time.
         internal PinnedProcess NewUnidentified()
         {
             return new PinnedProcess(NextPid(), null, Inert());
@@ -92,8 +92,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new NativePin(NativePinStatus.Pinned, process, 0);
         }
 
-        // [Constraint] An answer without a capability: Absent (error 87), Unavailable (the given error, 5 for access
-        //   denied), Expired or Cancelled.
+        //◆ An answer without a capability: Absent (error 87), Unavailable (the given error, 5 for access
+        //◆  denied), Expired or Cancelled.
         internal static NativePin Unpinned(NativePinStatus status, int win32Error)
         {
             return new NativePin(status, null, win32Error);
@@ -129,7 +129,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new NativeContainedLaunch(NativeLaunchStatus.Created, job, root, 0);
         }
 
-        // [Constraint] A round that listed the held pins and the new ones, all established.
+        //◆ A round that listed the held pins and the new ones, all established.
         internal static NativeMembership Membership(NativeMembershipStatus status, ImmutableArray<PinnedProcess> held, ImmutableArray<PinnedProcess> pinned, MembershipCoverage coverage)
         {
             return new NativeMembership(status, pinned, held.Length + pinned.Length, held.Length, 0, 0, 0, null, null, coverage, 0, StartOf);
@@ -248,8 +248,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (script != null) script(containment);
         }
 
-        // [Constraint] Recorded as "SettleUnissued:<course>". Unscripted it answers Settled with nothing kept: this
-        //   substitute keeps no process from a faulted Create unless a case scripts it.
+        //◆ Recorded as "SettleUnissued:<course>". Unscripted it answers Settled with nothing kept: this
+        //◆  substitute keeps no process from a faulted Create unless a case scripts it.
         public UnissuedSettlement SettleUnissued(UnissuedCourse course, MonotonicCut cut, CancellationToken cancellation)
         {
             Record(new Call("SettleUnissued:" + course, 0, cut, cancellation));

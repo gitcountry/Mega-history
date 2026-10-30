@@ -1,5 +1,5 @@
-// ◆ Closed job, handoff and sealed-manifest values for the codec cases: one fully populated and one sparse variant of
-//   every nested value, so a lossless fold is checked field by field.
+//◆ Closed job, handoff and sealed-manifest values for the codec cases: one fully populated and one sparse variant of
+//◆  every nested value, so a lossless fold is checked field by field.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -9,17 +9,17 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] the populated variant carries the last member of every enum, a non-zero UTC offset, an unpaired
-    //   surrogate and present optional values; the sparse variant carries null references, null text, empty text,
-    //   default arrays and empty arrays, except where the fold rule needs a value (every job and its JobRef are
-    //   present). Building twice yields equal values, so cases compare against a fresh build.
+    //◆ the populated variant carries the last member of every enum, a non-zero UTC offset, an unpaired
+    //◆  surrogate and present optional values; the sparse variant carries null references, null text, empty text,
+    //◆  default arrays and empty arrays, except where the fold rule needs a value (every job and its JobRef are
+    //◆  present). Building twice yields equal values, so cases compare against a fresh build.
     internal static class SealSpecimen
     {
         private static ObservationTime Time(long tick) { return InventorySpecimen.Time(tick); }
 
-        // [Constraint] a nontrivial bounded summary whose every field differs: distinct counts, a latest Open attempt
-        //   with no finding, and a different last found-unclosed one whose FoundAt is present, so a codec that drops,
-        //   reorders or shares a field cannot round-trip it.
+        //◆ a nontrivial bounded summary whose every field differs: distinct counts, a latest Open attempt
+        //◆  with no finding, and a different last found-unclosed one whose FoundAt is present, so a codec that drops,
+        //◆  reorders or shares a field cannot round-trip it.
         internal static AttemptSummary Attempts()
         {
             return new AttemptSummary(3, 2, 1,
@@ -57,9 +57,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return new Handoff("terminal-\uDC01", 2, 9, 77);
         }
 
-        // [Constraint] the canonical manifest this writer seals: its commands are a Completed one keeping the rich
-        //   result, an Uncertain one keeping its own observations and no result (none when factObservations is
-        //   false), a sparse Admitted one and a null entry.
+        //◆ the canonical manifest this writer seals: its commands are a Completed one keeping the rich
+        //◆  result, an Uncertain one keeping its own observations and no result (none when factObservations is
+        //◆  false), a sparse Admitted one and a null entry.
         internal static ImmutableArray<CommandFact> Commands(bool factObservations = true)
         {
             var completed = new CommandFact(RichAdmission(), CommandStage.Completed, RichIssuance(), RichResult(), UncertaintyKind.DeliveryUnconfirmed, null, ContinuationKind.Stop, 2, 45);
@@ -71,9 +71,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return ImmutableArray.Create(completed, uncertain, Sparse(), null);
         }
 
-        // [Constraint] the manifest the Version 1 and Version 2 writers were given (OldSealFrame, Version2SealFrame),
-        //   the value those frames decode to. Its first command is an Uncertain one with a result, a tuple its stage
-        //   does not carry: kept only to compare those frames' decoding and digests, never valid Version 3 input.
+        //◆ the manifest the Version 1 and Version 2 writers were given (OldSealFrame, Version2SealFrame),
+        //◆  the value those frames decode to. Its first command is an Uncertain one with a result, a tuple its stage
+        //◆  does not carry: kept only to compare those frames' decoding and digests, never valid Version 3 input.
         internal static CommandFact PreVersion3Command()
         {
             var tuple = new CommandFact(RichAdmission(true), CommandStage.Uncertain, RichIssuance(), RichResult(), UncertaintyKind.ProviderLost, null, ContinuationKind.Stop, 2, 45);
@@ -118,7 +118,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return new FrozenPolicyResolution(FrozenPolicyKind.Unavailable, "policy-digest", terms, InvalidSettingsReason.OldFormat);
         }
 
-        // [Constraint] the first lifecycle fact names `session` (the loss session it concerns); the second none.
+        //◆ the first lifecycle fact names `session` (the loss session it concerns); the second none.
         internal static LegacySealedExecutionHeader LegacyExecution(long historyRevision = 21)
         {
             var terminal = new TerminalSnapshot("terminal-\uDC01", TerminalOutcome.Interrupted, 41, 42, Time(90), new TerminalBasis(BasisKind.Lifecycle, "fact-1"));
@@ -145,7 +145,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
 
         private static EffectIssuance RichIssuance() { return new EffectIssuance("attempt-1", EffectReason.ProvenIdempotent, "justified", 44); }
 
-        // [Constraint] a result whose observations fill their arrays with a null element beside real ones.
+        //◆ a result whose observations fill their arrays with a null element beside real ones.
         private static ObjectiveResult RichResult()
         {
             var cells = ImmutableArray.Create(new ComparisonCell(2, "col-1", "expected", Disposition.Unavailable, "observed", "equals", true), null);
@@ -161,8 +161,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
 
         private static CommandFact Sparse() { return new CommandFact(null, CommandStage.Admitted, null, null, UncertaintyKind.None, null, ContinuationKind.Continue, 0, 0); }
 
-        // [Constraint] values distinct from the rich result's: a missing diagnostics array beside observed-empty
-        //   details, a null poll element, an absent Elapsed, null text and an unpaired surrogate.
+        //◆ values distinct from the rich result's: a missing diagnostics array beside observed-empty
+        //◆  details, a null poll element, an absent Elapsed, null text and an unpaired surrogate.
         private static CommandObservations FactObservations()
         {
             return new CommandObservations(null, ImmutableArray<CommandDetail>.Empty, default(ImmutableArray<ResultDiagnostic>), DiagnosticsCollection.Interrupted,

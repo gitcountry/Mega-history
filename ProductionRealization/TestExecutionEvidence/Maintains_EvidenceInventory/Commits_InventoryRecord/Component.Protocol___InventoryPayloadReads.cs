@@ -1,4 +1,4 @@
-// ◆ Exact current item qualification precedes an admitted full payload hash and bounded byte reply.
+//◆ Exact current item qualification precedes an admitted full payload hash and bounded byte reply.
 using System.Threading;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
@@ -30,8 +30,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     request.Offset, request.MaxBytes, _readLimits.MaxStateBytesPerRead - basis.HeldBytes,
                     _readLimits.MaxDecodedRowBytes))
                 {
-                    // [Constraint] keeping an optional projection must not refuse an otherwise admitted healthy
-                    //   payload.
+                    //◆ keeping an optional projection must not refuse an otherwise admitted healthy
+                    //◆  payload.
                     _terms.DropPayloadProjection(basis.Operation == null ? basis.Ticket : basis.Operation.Token);
                     basis = new InventoryPayloadBasis(basis.Status, basis.Issue, basis.Ticket, basis.Item,
                         basis.Deleted, basis.KnownItems, basis.HeldBytes - projected, basis.Operation);

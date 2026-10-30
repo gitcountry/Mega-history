@@ -1,4 +1,4 @@
-// ◆ Compact spine and one coverage text at a time; these assertions supply no execution or evidence ledger.
+//◆ Compact spine and one coverage text at a time; these assertions supply no execution or evidence ledger.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

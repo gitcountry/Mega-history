@@ -1,4 +1,4 @@
-// ◆ Unit cases for PollPause on a stepping clock: what it arms, that it never waits past the cut, and its returns.
+//◆ Unit cases for PollPause on a stepping clock: what it arms, that it never waits past the cut, and its returns.
 using System;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -55,8 +55,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
             Assert.Equal(TimeSpan.FromSeconds(1), _clock.Elapsed);
         }
 
-        // [Constraint] the timer is held, so only the withdrawal can end the wait; the real-time watchdog only bounds
-        //   the case.
+        //◆ the timer is held, so only the withdrawal can end the wait; the real-time watchdog only bounds
+        //◆  the case.
         [Fact]
         public void Pause_Returns_WhenTheCallerWithdrawsDuringTheWait()
         {

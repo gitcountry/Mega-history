@@ -1,4 +1,4 @@
-// ◆ Holds a tail across one chunked commit and its head publication, and disposes it only after the native work joined.
+//◆ Holds a tail across one chunked commit and its head publication, and disposes it only after the native work joined.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -8,12 +8,12 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] per execution: <root>\<execution id>\history\ holds the append-only log, the published head and the
-    //   head's temporary file. A revision is committed exactly when the rename of a flushed temporary head over the
-    //   head returns success (write-through), after its chunks were appended and flushed past the published end; it
-    //   is not committed before. Only bytes past the published end are ever truncated, and only by an admitted commit;
-    //   committed bytes and the published head change only by that rename. Reads never repair. Absence is never
-    //   inferred from an error: a fault is Unavailable.
+    //◆ per execution: <root>\<execution id>\history\ holds the append-only log, the published head and the
+    //◆  head's temporary file. A revision is committed exactly when the rename of a flushed temporary head over the
+    //◆  head returns success (write-through), after its chunks were appended and flushed past the published end; it
+    //◆  is not committed before. Only bytes past the published end are ever truncated, and only by an admitted commit;
+    //◆  committed bytes and the published head change only by that rename. Reads never repair. Absence is never
+    //◆  inferred from an error: a fault is Unavailable.
     internal sealed class HistoryStore : IHistoryStore
     {
         private const int MoveReplaceExisting = 0x1;
@@ -25,8 +25,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private readonly TimeProvider _time;
         private readonly long _maxCommitBytes;
 
-        // [Constraint] maxCommitBytes bounds one revision's body; the chunk frames of a commit may exceed it only by
-        //   their headers. Supplied by composition (see HistoryFormat.ProvisionalCommitBytes).
+        //◆ maxCommitBytes bounds one revision's body; the chunk frames of a commit may exceed it only by
+        //◆  their headers. Supplied by composition (see HistoryFormat.ProvisionalCommitBytes).
         internal HistoryStore(StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time, long maxCommitBytes) { _root = root; _writeTail = writeTail; _time = time; _maxCommitBytes = maxCommitBytes; }
 
         public HistoryHeadRead ReadHead(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
@@ -50,7 +50,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             try { return admission; }
             finally
             {
-                // [Constraint] no native work was admitted: the tail is given back at once.
+                //◆ no native work was admitted: the tail is given back at once.
                 tail.Dispose();
             }
         }
@@ -125,7 +125,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
             finally
             {
-                // [Constraint] every native call above has returned and every owned handle is closed.
+                //◆ every native call above has returned and every owned handle is closed.
                 tail.Dispose();
             }
         }
@@ -158,8 +158,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             {
                 using (var log = new FileStream(paths.Log, basis.EndOffset == 0 ? FileMode.OpenOrCreate : FileMode.Open, FileAccess.ReadWrite, FileShare.Read | FileShare.Delete, 4096, FileOptions.WriteThrough))
                 {
-                    // [Constraint] a log shorter than the published end is damage of committed bytes: refused, never
-                    //   extended or zero-filled.
+                    //◆ a log shorter than the published end is damage of committed bytes: refused, never
+                    //◆  extended or zero-filled.
                     if (log.Length < basis.EndOffset) return HistoryCommitStatus.Corrupt;
                     if (log.Length > basis.EndOffset)
                     {
@@ -185,10 +185,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return Publish(paths, binding, proposed, basis, cut, cancellation);
         }
 
-        // [Constraint] temporary head written and flushed, then renamed over the head: the publication point. A failed
-        //   rename is decided by re-reading the published head when the cut still permits it (the proposed head:
-        //   Committed; the prior head, or still no head at genesis: NotPublished; anything else: EndedUnestablished);
-        //   after the cut, no further native read is started and the outcome stays EndedUnestablished.
+        //◆ temporary head written and flushed, then renamed over the head: the publication point. A failed
+        //◆  rename is decided by re-reading the published head when the cut still permits it (the proposed head:
+        //◆  Committed; the prior head, or still no head at genesis: NotPublished; anything else: EndedUnestablished);
+        //◆  after the cut, no further native read is started and the outcome stays EndedUnestablished.
         private HistoryCommitStatus Publish(Paths paths, ExecutionBinding binding, HistoryHead proposed, HistoryHead prior, MonotonicCut cut, CancellationToken cancellation)
         {
             byte[] head = HistoryFormat.EncodeHead(binding, proposed);
@@ -213,10 +213,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return HistoryCommitStatus.EndedUnestablished;
         }
 
-        // [Constraint] the head as published now, with the cut checked before each native probe (head, log, head
-        //   temporary file, root); a lapse answers Expired and a withdrawal Unavailable. A missing head is Absent only
-        //   when no log exists, no head temporary file validates as a head of revision 1 or more (evidence
-        //   of lost history: Corrupt, kept), and the root is observed a directory; a log without a head is Corrupt.
+        //◆ the head as published now, with the cut checked before each native probe (head, log, head
+        //◆  temporary file, root); a lapse answers Expired and a withdrawal Unavailable. A missing head is Absent only
+        //◆  when no log exists, no head temporary file validates as a head of revision 1 or more (evidence
+        //◆  of lost history: Corrupt, kept), and the root is observed a directory; a log without a head is Corrupt.
         private HistoryHeadRead ObserveHead(Paths paths, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             HistoryHeadRead lapse = Lapse(cut, cancellation);
@@ -268,7 +268,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new HistoryHeadRead(RootIsDirectory(paths.Root) ? HistoryHeadStatus.Absent : HistoryHeadStatus.Unavailable, null);
         }
 
-        // [Constraint] the whole small file (at most MaxHeadBytes), or null when it is larger or ends early.
+        //◆ the whole small file (at most MaxHeadBytes), or null when it is larger or ends early.
         private static byte[] ReadSmall(string path)
         {
             using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
@@ -331,10 +331,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             internal string Temporary;
         }
 
-        // [Constraint] null unless the binding names this store's root and a canonical execution id (the
-        //   ExecutionBinding id grammar, its home, on the folded id); a non-canonical id is refused. The folder is
-        //   named by the ASCII-lower id, so every case spelling of one execution is one directory. A drive-relative
-        //   root "D:" is that volume's root.
+        //◆ null unless the binding names this store's root and a canonical execution id (the
+        //◆  ExecutionBinding id grammar, its home, on the folded id); a non-canonical id is refused. The folder is
+        //◆  named by the ASCII-lower id, so every case spelling of one execution is one directory. A drive-relative
+        //◆  root "D:" is that volume's root.
         private Paths Locate(ExecutionBinding binding)
         {
             if (binding == null || binding.Root == null || _root == null || !string.Equals(binding.Root.Identity, _root.Identity)) return null;

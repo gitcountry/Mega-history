@@ -1,5 +1,5 @@
-// ◆ The actual MediaFoundationEncoder on real Media Foundation, GDI+ and files: encode, decode back, container
-//   timing, input refusals, the owner-thread call protocol and retirement.
+//◆ The actual MediaFoundationEncoder on real Media Foundation, GDI+ and files: encode, decode back, container
+//◆  timing, input refusals, the owner-thread call protocol and retirement.
 using System;
 using System.Collections.Immutable;
 using System.Drawing;
@@ -17,12 +17,12 @@ using Xunit.Abstractions;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Real provider evidence: every encode and decode runs on this host's Media Foundation (software H.264
-    //   encoder, MPEG-4 sink, source reader) and GDI+ through the actual encoder; only the payload read is scripted.
-    //   Held reads are the deterministic stand-in for a native call that outlives its caller's cut; the call itself is
-    //   the encoder's real owner-thread call. Expected timing values are the literal observation, never recomputed.
-    //   Not exercised (no deterministic stall exists for them): a caller cut that lapses while the native Open or
-    //   DoFinalize itself acts, and its same-key resumption; only held payload reads stand in for a stalled call.
+    //◆ Real provider evidence: every encode and decode runs on this host's Media Foundation (software H.264
+    //◆  encoder, MPEG-4 sink, source reader) and GDI+ through the actual encoder; only the payload read is scripted.
+    //◆  Held reads are the deterministic stand-in for a native call that outlives its caller's cut; the call itself is
+    //◆  the encoder's real owner-thread call. Expected timing values are the literal observation, never recomputed.
+    //◆  Not exercised (no deterministic stall exists for them): a caller cut that lapses while the native Open or
+    //◆  DoFinalize itself acts, and its same-key resumption; only held payload reads stand in for a stalled call.
     public sealed class MediaFoundationEncoderUnitTest : IDisposable
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
@@ -37,9 +37,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             _setup.Dispose();
         }
 
-        // [Constraint] The same frozen profile as the historical StartupFailed observation. Its actual INITIAL
-        //   rejection is conclusive under the configured operation only after clean ending; a healthy DIFFERENT
-        //   job must progress without inheriting the consumed observation. No rate ceiling is inferred.
+        //◆ The same frozen profile as the historical StartupFailed observation. Its actual INITIAL
+        //◆  rejection is conclusive under the configured operation only after clean ending; a healthy DIFFERENT
+        //◆  job must progress without inheriting the consumed observation. No rate ceiling is inferred.
         [Fact]
         public void Begin_InitialConfiguredRepresentationRejected_IsFailedWithActualCause_ThenHealthyWorkProgresses()
         {
@@ -64,8 +64,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             AssertBinding(healthy.ScratchLocator, decoded.Binding);
         }
 
-        // [Constraint] A real file occupies the scratch directory's leaf, so managed directory provision fails.
-        //   Its clean failure has no Native.Check observation. After removing that owned obstacle, work progresses.
+        //◆ A real file occupies the scratch directory's leaf, so managed directory provision fails.
+        //◆  Its clean failure has no Native.Check observation. After removing that owned obstacle, work progresses.
         [Fact]
         public void Begin_ManagedDirectoryFailure_HasNoInventedNativeFact_ThenHealthyWorkProgresses()
         {
@@ -84,8 +84,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(job).Status);
         }
 
-        // [Constraint] The actual native encoder and Protocol share System time/cut origin. The record port and
-        //   subsequent terminal read are SCRIPTED; the separate Cooperation case proves durable inventory.
+        //◆ The actual native encoder and Protocol share System time/cut origin. The record port and
+        //◆  subsequent terminal read are SCRIPTED; the separate Cooperation case proves durable inventory.
         [Fact]
         public void InitialRepresentationRejection_FromRealEncoder_ReachesIrrecoverableRecordCall()
         {
@@ -113,13 +113,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(2, parts.Jobs.Requests().Length);
         }
 
-        // [Constraint] The provider observation EncodeTimeline.Compare relies on, as literal tables of this host's real
-        //   sink. Series A (0.025 s to 1.23 s) and B (sub-unit intervals down to 100 ns) at 1, 4, 10 and 30 fps;
-        //   the discriminating product-profile series (4 fps 960x600) from SinkObservationsTestData: Tiny (1.5 and 2.5
-        //   unit intervals, which separate per-sample rounding from cumulative flooring), Quarter (a drift of exactly
-        //   minus one, then beyond it) and Jitter (300 product-like durations whose rounding error accumulates past one
-        //   unit); and Jitter at 30 and 1 fps. The timescale is 1000 per fps; every table matches the rule stated at
-        //   Compare. Evidence of this host only.
+        //◆ The provider observation EncodeTimeline.Compare relies on, as literal tables of this host's real
+        //◆  sink. Series A (0.025 s to 1.23 s) and B (sub-unit intervals down to 100 ns) at 1, 4, 10 and 30 fps;
+        //◆  the discriminating product-profile series (4 fps 960x600) from SinkObservationsTestData: Tiny (1.5 and 2.5
+        //◆  unit intervals, which separate per-sample rounding from cumulative flooring), Quarter (a drift of exactly
+        //◆  minus one, then beyond it) and Jitter (300 product-like durations whose rounding error accumulates past one
+        //◆  unit); and Jitter at 30 and 1 fps. The timescale is 1000 per fps; every table matches the rule stated at
+        //◆  Compare. Evidence of this host only.
         [Fact]
         public void Sink_RoundsEachDurationHalfUp_AndCorrectsTheRunningDriftBeyondOneUnit()
         {
@@ -139,13 +139,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Observe("jitter-1", Video(320, 200, 1), SinkObservationsTestData.Jitter(), 1000, SinkObservationsTestData.Fps1JitterObserved);
         }
 
-        // [Constraint] The provider observation behind Compare's last-sample rule, as literal tables of this host's
-        //   real sink at the product profile (4 fps 960x600, timescale 4000): a drift beyond one unit on the last
-        //   sample is left uncorrected, a run-ahead of 1.5 (2500000 then 3750 x3) and a lag of 1.25 (2500000 then
-        //   625 x5), while the same run-ahead on an earlier sample is corrected (one more 3750); a last sample of
-        //   exactly 2.5 units is written half-up (2500000 then 6250 gives 1000, 3); and the two recorded
-        //   product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) are written exactly as
-        //   recorded. Evidence of this host only.
+        //◆ The provider observation behind Compare's last-sample rule, as literal tables of this host's
+        //◆  real sink at the product profile (4 fps 960x600, timescale 4000): a drift beyond one unit on the last
+        //◆  sample is left uncorrected, a run-ahead of 1.5 (2500000 then 3750 x3) and a lag of 1.25 (2500000 then
+        //◆  625 x5), while the same run-ahead on an earlier sample is corrected (one more 3750); a last sample of
+        //◆  exactly 2.5 units is written half-up (2500000 then 6250 gives 1000, 3); and the two recorded
+        //◆  product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) are written exactly as
+        //◆  recorded. Evidence of this host only.
         [Fact]
         public void Sink_LeavesTheLastSampleUncorrected_BeyondOneUnitOfDrift_AtTheProductProfile()
         {
@@ -157,8 +157,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Observe("shaped-ahead-product", EncoderScratchSetup.ProductVideo(), SinkObservationsTestData.ShapedAhead, 4000, SinkObservationsTestData.ShapedAheadObserved);
         }
 
-        // [Constraint] Presentations are the running sum of the literal durations (the container's decode times),
-        //   checked against the decoded samples as well as the durations themselves.
+        //◆ Presentations are the running sum of the literal durations (the container's decode times),
+        //◆  checked against the decoded samples as well as the durations themselves.
         private void Observe(string name, VideoSpecification video, long[] durations, long timescale, long[] duration)
         {
             var presentation = new long[duration.Length];
@@ -177,19 +177,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static VideoSpecification Video(int width, int height, int fps) { return new VideoSpecification(width, height, fps, 300000, 50000000, 64, 64000000, 4); }
 
-        // [Constraint] Decoded-image oracle at 320x240 (unpadded NV12) on white frames. Regions and thresholds sit
-        //   midway between white (Y 235, U = V = 128) and each drawn colour: red band (V near 212) in chroma row 2,
-        //   below the 4-pixel border; blue band (U near 194) in chroma row 117; amber border (U near 40) in chroma
-        //   columns 0-1 away from the bands; the striped Gap card (Y 57-77) and the near-black Between card (Y near
-        //   33) in the centre; the magenta unestablished-boundary band (V near 199, where blue is near 91) in chroma
-        //   row 117. Expected rows are literal: sample 0 is the plain-frame twin with no disclosure. The windows leave
-        //   three positive gaps (each its own Between sample, never marked missing), then an overlap (no Between, only
-        //   the blue boundary band), then a 50 ms forward separation under 100 ms bound Precision (no Between, no
-        //   invented time, the magenta band instead of blue). The last transition (w6 to w7) is measured against the
-        //   union: w8, presented after w7, starts where w6 ends (a touch within Precision, unestablished) and ends
-        //   1 s before w7, so that second is a Between that carries the magenta band, w7's established start keeps
-        //   the blue band, and w8's start after w7 is an established backward transition (blue). The decoded
-        //   container timing must still match.
+        //◆ Decoded-image oracle at 320x240 (unpadded NV12) on white frames. Regions and thresholds sit
+        //◆  midway between white (Y 235, U = V = 128) and each drawn colour: red band (V near 212) in chroma row 2,
+        //◆  below the 4-pixel border; blue band (U near 194) in chroma row 117; amber border (U near 40) in chroma
+        //◆  columns 0-1 away from the bands; the striped Gap card (Y 57-77) and the near-black Between card (Y near
+        //◆  33) in the centre; the magenta unestablished-boundary band (V near 199, where blue is near 91) in chroma
+        //◆  row 117. Expected rows are literal: sample 0 is the plain-frame twin with no disclosure. The windows leave
+        //◆  three positive gaps (each its own Between sample, never marked missing), then an overlap (no Between, only
+        //◆  the blue boundary band), then a 50 ms forward separation under 100 ms bound Precision (no Between, no
+        //◆  invented time, the magenta band instead of blue). The last transition (w6 to w7) is measured against the
+        //◆  union: w8, presented after w7, starts where w6 ends (a touch within Precision, unestablished) and ends
+        //◆  1 s before w7, so that second is a Between that carries the magenta band, w7's established start keeps
+        //◆  the blue band, and w8's start after w7 is an established backward transition (blue). The decoded
+        //◆  container timing must still match.
         [Fact]
         public void Disclosures_CardsBorderMissingWindowAndUnestablishedBands_AreVisibleOnTheDecodedSamples()
         {
@@ -312,10 +312,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(DecodeBackStatus.Undecodable, _setup.Encoder.DecodeBack(live.ScratchLocator, 1, EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
 
-        // [Constraint] Execution spelling aliases in either key component recover the same idle native session.
-        //   Every other key component varies alone with locator/profile/windows fixed and remains Busy. The
-        //   recovered session itself encodes/finalizes/decodes; abandonment of a fresh session and next-job
-        //   progression remain independently required.
+        //◆ Execution spelling aliases in either key component recover the same idle native session.
+        //◆  Every other key component varies alone with locator/profile/windows fixed and remains Busy. The
+        //◆  recovered session itself encodes/finalizes/decodes; abandonment of a fresh session and next-job
+        //◆  progression remain independently required.
         [Fact]
         public void Begin_RetriedForTheSameJob_RecoversTheIdleSession_AnotherJobWaits_ThenProgressesAfterItEnds()
         {
@@ -375,8 +375,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Finalized, _setup.EncodeWhole(owner).Status);
         }
 
-        // [Constraint] Controlled time: the read itself moves the clock past the caller's cut, so the slice body has
-        //   run (its read happened) when the caller decides; that late reply is Unfinished, never Expired.
+        //◆ Controlled time: the read itself moves the clock past the caller's cut, so the slice body has
+        //◆  run (its read happened) when the caller decides; that late reply is Unfinished, never Expired.
         [Fact]
         public void LateReply_AfterTheBodyRan_IsUnfinishedNeverExpired_AndTheSameSessionContinues()
         {
@@ -409,9 +409,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncoderRetirementStatus.Retired, retired.Status);
         }
 
-        // [Constraint] The bounds are the job's frozen CaptureTerms: one frame exactly at MaxJpegBytes and at
-        //   FrameWidth x FrameHeight encodes; one byte, column or row over is Failed (a length over the bound before
-        //   any read of it), and a second valid profile admits what the first refuses.
+        //◆ The bounds are the job's frozen CaptureTerms: one frame exactly at MaxJpegBytes and at
+        //◆  FrameWidth x FrameHeight encodes; one byte, column or row over is Failed (a length over the bound before
+        //◆  any read of it), and a second valid profile admits what the first refuses.
         [Fact]
         public void FrozenCaptureBounds_AtTheLimitEncode_OneOverIsRefusedBeforeDecode_AnotherProfileAdmitsIt()
         {
@@ -441,8 +441,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncodeStatus.Finalized, FrameUnder("wider-under-other", EncoderScratchSetup.Capture(640, 400, wider.Length), wider).Status);
         }
 
-        // [Constraint] One frame under `capture`: the session's final outcome (Finalized after every interval, or the
-        //   Failed outcome the first slice ended with).
+        //◆ One frame under `capture`: the session's final outcome (Finalized after every interval, or the
+        //◆  Failed outcome the first slice ended with).
         private EncodeOutcome FrameUnder(string name, CaptureTerms capture, EvidenceReference item)
         {
             EncodeJob job = _setup.Job("bound-" + name, EncoderScratchSetup.Video(), capture, EncoderScratchSetup.Window("w", 0, 5000000, EncoderScratchSetup.Frame(item, 0, false)));
@@ -569,8 +569,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             AssertBinding(job.ScratchLocator, decoded.Binding);
         }
 
-        // [Constraint] The SOF header and reference are known; the opaque GDI decode failure does not establish an
-        //   immutable input contradiction. This actual malformed-entropy challenge is not a memory-exhaustion proof.
+        //◆ The SOF header and reference are known; the opaque GDI decode failure does not establish an
+        //◆  immutable input contradiction. This actual malformed-entropy challenge is not a memory-exhaustion proof.
         [Fact]
         public void OpaqueImageDecodeFailure_IsUnavailable_ThenCleanAbandonAllowsHealthyDifferentJob()
         {
@@ -598,8 +598,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.NotNull(decoded.Binding);
         }
 
-        // [Constraint] The physically present top-level box exceeds only the existing materialization budget; its
-        //   interior is not claimed verified. The other file positively contradicts its declared box length.
+        //◆ The physically present top-level box exceeds only the existing materialization budget; its
+        //◆  interior is not claimed verified. The other file positively contradicts its declared box length.
         [Fact]
         public void Decode_MetadataMaterializationLimit_IsUnavailableWithBinding_WhileTruncatedBoxIsUndecodable()
         {
@@ -729,10 +729,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.True(File.Exists(outside));
         }
 
-        // [Constraint] Real files, no Media Foundation call. The setup's scratch root (root\scratch) is absent until
-        //   a session creates it; PrepareScratchRoot creates it, empty, and a second call keeps it. Under a missing
-        //   parent nothing is created, neither the root nor the parent. After the caller's cut ended nothing is
-        //   created. Neither of the two extra encoders started a native context, so each retires at once.
+        //◆ Real files, no Media Foundation call. The setup's scratch root (root\scratch) is absent until
+        //◆  a session creates it; PrepareScratchRoot creates it, empty, and a second call keeps it. Under a missing
+        //◆  parent nothing is created, neither the root nor the parent. After the caller's cut ended nothing is
+        //◆  created. Neither of the two extra encoders started a native context, so each retires at once.
         [Fact]
         public void PrepareScratchRoot_CreatesOnlyTheRootItself_WhenItsParentExists_NeverAMissingAncestor_NothingAfterTheCut()
         {
@@ -759,9 +759,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncoderRetirementStatus.Retired, late.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
 
-        // [Constraint] Real files only. A file at the configured path is never replaced. A missing parent keeps the
-        //   first provision unfulfilled; once its deployment owner supplies the parent, the same encoder provides
-        //   the leaf on retry, including after native retirement. The operation promises no storage-health finding.
+        //◆ Real files only. A file at the configured path is never replaced. A missing parent keeps the
+        //◆  first provision unfulfilled; once its deployment owner supplies the parent, the same encoder provides
+        //◆  the leaf on retry, including after native retirement. The operation promises no storage-health finding.
         [Fact]
         public void PrepareScratchRoot_KeepsAnExistingFile_AndProvidesTheLeafWhenItsParentLaterAppears_EvenAfterRetire()
         {
@@ -786,9 +786,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(EncoderRetirementStatus.Retired, blocked.Retire(EncoderScratchSetup.Cut(Generous), CancellationToken.None).Status);
         }
 
-        // [Constraint] Both rooted-relative forms would resolve inside the owned setup root, so a guard that resolves
-        //   ambient paths can be challenged without creating a foreign directory. The declared full-path precondition
-        //   rejects both forms.
+        //◆ Both rooted-relative forms would resolve inside the owned setup root, so a guard that resolves
+        //◆  ambient paths can be challenged without creating a foreign directory. The declared full-path precondition
+        //◆  rejects both forms.
         [Fact]
         public void PrepareScratchRoot_RejectsRootRelativeAndDriveRelativeNames_WithoutResolvingAmbientPaths()
         {
@@ -805,10 +805,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        // [Constraint] Held-out timing profiles on this host: the deployed default 4, grammar lower bound 1, and
-        //   non-divisor 7/held-out 29 fps, using fresh product-shaped jitter not a saved sink row. Exact decoded
-        //   timings are printed for independent inspection; no arbitrary tolerance or support restriction is
-        //   introduced.
+        //◆ Held-out timing profiles on this host: the deployed default 4, grammar lower bound 1, and
+        //◆  non-divisor 7/held-out 29 fps, using fresh product-shaped jitter not a saved sink row. Exact decoded
+        //◆  timings are printed for independent inspection; no arbitrary tolerance or support restriction is
+        //◆  introduced.
         [Fact]
         public void Sink_AtDefaultLowerBoundNonDivisorAndHeldOutRates_RechecksExactTiming_WithoutChangingTheProfile()
         {

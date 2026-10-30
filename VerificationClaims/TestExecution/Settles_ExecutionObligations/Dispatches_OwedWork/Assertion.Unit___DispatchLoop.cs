@@ -1,5 +1,5 @@
-// ◆ Unit cases for the shared worker's dispatch loop over controlled catalog, inventory, publication, recovery and
-//   lock neighbours and a clock whose waits the case releases: lock order, census, re-drive and every exit.
+//◆ Unit cases for the shared worker's dispatch loop over controlled catalog, inventory, publication, recovery and
+//◆  lock neighbours and a clock whose waits the case releases: lock order, census, re-drive and every exit.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -64,9 +64,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             return new EnumerateResult(EnumerateStatus.Page, ImmutableArray.Create(items), next == null, next, ImmutableArray<string>.Empty);
         }
 
-        // [Constraint] "owed": a bound handoff naming Seal and Publish, not sealed; "done": sealed and (per the
-        //   publication substitute) published; "cleanup": done with one open auxiliary duty; "absent": no inventory
-        //   record.
+        //◆ "owed": a bound handoff naming Seal and Publish, not sealed; "done": sealed and (per the
+        //◆  publication substitute) published; "cleanup": done with one open auxiliary duty; "absent": no inventory
+        //◆  record.
         private static EvidenceAnswer Inventory(ReadEvidenceRequest request, string state)
         {
             if (request.Selection.Kind != EvidenceReadKind.Summary) throw new InvalidOperationException("dispatch selects only inventory Summary");
@@ -823,8 +823,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Empty(Reconciled());
         }
 
-        // [Constraint] runs the loop on its own thread and releases each wait it arms by advancing the clock past it,
-        //   unless the observer answers false (then the wait stays armed); independently cancels and joins on failure.
+        //◆ runs the loop on its own thread and releases each wait it arms by advancing the clock past it,
+        //◆  unless the observer answers false (then the wait stays armed); independently cancels and joins on failure.
         [Fact]
         public void UnsealedHandoffPrecedesEveryPublicationRead_AndCleanupAloneNeverMarksProductBusy()
         {
@@ -913,11 +913,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         private string[] Reconciled() { return _journal.Entries.Where(e => e.StartsWith("Reconcile ")).Select(e => e.Substring(10)).ToArray(); }
 
-        // [Constraint] the healthy course: Waiter, then Run, then Waiter closed before any reconciliation; the kicked
-        //   execution first; the census pages through the catalog continuation (256 items, 1 MiB, 30 s per read) and
-        //   selects owed product work and open cleanup only; product work owed brings one 5 s backoff, cleanup alone
-        //   never holds the worker; a clean census then waits IdleBound and exits Idle after a second clean census,
-        //   closing Run last. Every attempt's cut is the supplied ReconciliationBudget.
+        //◆ the healthy course: Waiter, then Run, then Waiter closed before any reconciliation; the kicked
+        //◆  execution first; the census pages through the catalog continuation (256 items, 1 MiB, 30 s per read) and
+        //◆  selects owed product work and open cleanup only; product work owed brings one 5 s backoff, cleanup alone
+        //◆  never holds the worker; a clean census then waits IdleBound and exits Idle after a second clean census,
+        //◆  closing Run last. Every attempt's cut is the supplied ReconciliationBudget.
         [Fact]
         public void RunDispatch_ReconcilesTheKickedThenTheCensus_AndExitsIdleAfterACleanCensus()
         {
@@ -946,8 +946,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(_recovery.Requests.All(r => r.Cut.Bound == TimeSpan.FromSeconds(45)), "attempt cuts");
         }
 
-        // [Constraint] another Waiter present: the run exits WaiterAlreadyPresent at once, reconciling nothing (not
-        //   even its kicked execution) and taking no Run.
+        //◆ another Waiter present: the run exits WaiterAlreadyPresent at once, reconciling nothing (not
+        //◆  even its kicked execution) and taking no Run.
         [Fact]
         public void RunDispatch_ExitsAtOnce_WhenAnotherWaiterIsPresent()
         {
@@ -957,9 +957,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { "Take Waiter Busy" }, _journal.Entries);
         }
 
-        // [Constraint] Run held elsewhere for the whole WaiterBound: polls of 250 ms clamped to the slice's remainder,
-        //   then Waiter closed before a fresh census; a clean census exits WaiterBoundElapsed with nothing reconciled,
-        //   while a census owing product work takes Waiter again and, once Run is free, works it.
+        //◆ Run held elsewhere for the whole WaiterBound: polls of 250 ms clamped to the slice's remainder,
+        //◆  then Waiter closed before a fresh census; a clean census exits WaiterBoundElapsed with nothing reconciled,
+        //◆  while a census owing product work takes Waiter again and, once Run is free, works it.
         [Fact]
         public void RunDispatch_ClosesWaiterThenCensuses_WhenItsWaiterSliceElapses()
         {
@@ -981,8 +981,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { "exec-a" }, owed.Reconciled());
         }
 
-        // [Constraint] a census with a Partial page, or an unread (Expired) inventory read, is never clean: it backs
-        //   off instead of waiting IdleBound, and idles only after a complete clean census.
+        //◆ a census with a Partial page, or an unread (Expired) inventory read, is never clean: it backs
+        //◆  off instead of waiting IdleBound, and idles only after a complete clean census.
         [Fact]
         public void RunDispatch_NeverIdles_OnAPartialOrUnreadCensus()
         {
@@ -997,8 +997,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
         }
 
-        // [Constraint] an actual owner-reported held route is serviced each pass while other product work keeps this
-        //   worker alive, even without catalog selection; its confirmed clearance ends that route's service.
+        //◆ an actual owner-reported held route is serviced each pass while other product work keeps this
+        //◆  worker alive, even without catalog selection; its confirmed clearance ends that route's service.
         [Fact]
         public void RunDispatch_ReDrivesRetainedOwnership_OnEachPassWhileTheWorkerIsAlive()
         {
@@ -1021,9 +1021,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(5), Idle }, _clock.Waits.ToArray());
         }
 
-        // [Constraint] a release that never confirms does not keep the worker: with nothing else to do it is re-driven
-        //   once in the pass, then the run takes the ordinary idle course (IdleBound, a clean census) and exits Idle,
-        //   closing Run last and disclosing the retained duty in LastSweepPending.
+        //◆ a release that never confirms does not keep the worker: with nothing else to do it is re-driven
+        //◆  once in the pass, then the run takes the ordinary idle course (IdleBound, a clean census) and exits Idle,
+        //◆  closing Run last and disclosing the retained duty in LastSweepPending.
         [Fact]
         public void RunDispatch_ExitsIdle_DisclosingAReleaseThatNeverConfirms()
         {
@@ -1035,8 +1035,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal("Close Run", _journal.Entries.Last());
         }
 
-        // [Constraint] a known held route survives a throwing retry while another binding remains positively Pending;
-        //   the owner's later snapshot confirms clearance and both bindings then reach healthy completion.
+        //◆ a known held route survives a throwing retry while another binding remains positively Pending;
+        //◆  the owner's later snapshot confirms clearance and both bindings then reach healthy completion.
         [Fact]
         public void RunDispatch_KeepsARetainedRouteAcrossAThrowingRetry_UntilRetirementClearsIt()
         {
@@ -1060,9 +1060,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { "exec-k", "exec-a", "exec-k", "exec-a", "exec-k", "exec-a" }, Reconciled());
         }
 
-        // [Constraint] a retained route outlives the RunDispatch call that learned it: a second call on the same loop
-        //   (same process) services it in its first pass even with a clean census and no kick, counts it while it stays
-        //   retained, and clears it once an answer establishes the ownership gone.
+        //◆ a retained route outlives the RunDispatch call that learned it: a second call on the same loop
+        //◆  (same process) services it in its first pass even with a clean census and no kick, counts it while it stays
+        //◆  retained, and clears it once an answer establishes the ownership gone.
         [Fact]
         public void RunDispatch_ServicesAnEarlierCallsRetainedRoute_InTheNextCall()
         {
@@ -1082,8 +1082,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { "exec-k", "exec-k", "exec-k", "exec-k", "exec-k" }, Reconciled());
         }
 
-        // [Constraint] a Refused binding is not reconciled again in the run and cannot keep the worker, though its
-        //   handoff still names owed work.
+        //◆ a Refused binding is not reconciled again in the run and cannot keep the worker, though its
+        //◆  handoff still names owed work.
         [Fact]
         public void RunDispatch_DoesNotRetryARefusedBinding()
         {
@@ -1095,10 +1095,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(new[] { "exec-a" }, Reconciled());
         }
 
-        // [Constraint] the budgets are the caller's and refused before any lock: a zero, negative or unbounded
-        //   ReconciliationBudget or WaiterBound, or a negative IdleBound, answers Unavailable at once (each refusal is
-        //   awaited for a bounded real time, so a refusal that would wait fails by name); a second, distinct budget
-        //   reaches every attempt unchanged.
+        //◆ the budgets are the caller's and refused before any lock: a zero, negative or unbounded
+        //◆  ReconciliationBudget or WaiterBound, or a negative IdleBound, answers Unavailable at once (each refusal is
+        //◆  awaited for a bounded real time, so a refusal that would wait fails by name); a second, distinct budget
+        //◆  reaches every attempt unchanged.
         [Fact]
         public void RunDispatch_TakesTheSuppliedReconciliationBudget_AndRefusesAnInvalidOne()
         {
@@ -1127,8 +1127,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(_recovery.Requests.Count == 1 && _recovery.Requests[0].Cut.Bound == TimeSpan.FromSeconds(90), "attempt cut");
         }
 
-        // [Constraint] a throwing candidate does not unwind the sweep or hide its owed duty. Other candidates are
-        //   still worked; without a positive retry reason the complete sweep exits Unavailable, closing each hold.
+        //◆ a throwing candidate does not unwind the sweep or hide its owed duty. Other candidates are
+        //◆  still worked; without a positive retry reason the complete sweep exits Unavailable, closing each hold.
         [Fact]
         public void RunDispatch_RecordsAThrowingAttemptAsThatBindingsFailure_WithoutUnwindingTheRun()
         {
@@ -1148,8 +1148,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal("Close Run", _journal.Entries.Last());
         }
 
-        // [Constraint] a fault that does leave the loop (here the catalog read throws) still closes the Run lock it
-        //   holds exactly once, and Waiter exactly once, and the fault propagates unchanged.
+        //◆ a fault that does leave the loop (here the catalog read throws) still closes the Run lock it
+        //◆  holds exactly once, and Waiter exactly once, and the fault propagates unchanged.
         [Fact]
         public void RunDispatch_ClosesEachHeldLockOnce_WhenAFaultLeavesTheLoop()
         {
@@ -1164,8 +1164,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal("Close Run", _journal.Entries.Last());
         }
 
-        // [Constraint] an unbounded IdleBound is accepted and its timer arming is clamped to the platform maximum
-        //   (4294967294 ms), so arming never throws with Run held; cancellation then ends the wait and closes Run.
+        //◆ an unbounded IdleBound is accepted and its timer arming is clamped to the platform maximum
+        //◆  (4294967294 ms), so arming never throws with Run held; cancellation then ends the wait and closes Run.
         [Fact]
         public void RunDispatch_ClampsTheIdleArming_ForAnUnboundedIdleBound()
         {
@@ -1185,9 +1185,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        // [Constraint] only the ExecutionId is folded in the loop's key: a census binding whose activation id, or root
-        //   identity, differs only in case from a retained kicked binding is another binding, so both are reconciled in
-        //   the same pass (the retained one re-driven after the census pick), never merged.
+        //◆ only the ExecutionId is folded in the loop's key: a census binding whose activation id, or root
+        //◆  identity, differs only in case from a retained kicked binding is another binding, so both are reconciled in
+        //◆  the same pass (the retained one re-driven after the census pick), never merged.
         [Fact]
         public void RunDispatch_TreatsACaseDistinctActivationOrRootAsAnotherBinding()
         {
@@ -1217,7 +1217,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        // [Constraint] cancellation during the idle wait answers Cancelled after closing the Run lock it holds.
+        //◆ cancellation during the idle wait answers Cancelled after closing the Run lock it holds.
         [Fact]
         public void RunDispatch_ClosesRunAndAnswersCancelled_WhenCancelledWhileIdle()
         {
@@ -1234,8 +1234,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        // [Constraint] ExecutionIds differing only in ASCII case are one execution: a retained binding kicked as
-        //   "EXECUTION-1" is not reconciled a second time in a pass whose census already selected "execution-1".
+        //◆ ExecutionIds differing only in ASCII case are one execution: a retained binding kicked as
+        //◆  "EXECUTION-1" is not reconciled a second time in a pass whose census already selected "execution-1".
         [Fact]
         public void RunDispatch_TreatsAnAliasSpellingAsTheSameBinding()
         {

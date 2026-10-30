@@ -1,11 +1,11 @@
-// ◆ One shared optional prefix fold and the original bounded rescan fallback, including source and child-use pages.
+//◆ One shared optional prefix fold and the original bounded rescan fallback, including source and child-use pages.
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed partial class InventoryCommitter
     {
-        // [Constraint] this optional state belongs to the original read lease. Capacity reverts to the original
-        //   first-pass candidate/probes; a public input offset never moves backwards without completing its pass.
+        //◆ this optional state belongs to the original read lease. Capacity reverts to the original
+        //◆  first-pass candidate/probes; a public input offset never moves backwards without completing its pass.
         private void BeginCursorFold(long id, InventoryCursorQuery query, InventoryCursorState state)
         {
             if (state.Phase != InventoryCursorPhase.Reading || state.MainOrdinal != 0 || state.InputOffset != 0) return;

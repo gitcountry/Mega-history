@@ -1,5 +1,5 @@
-// ◆ One stock Slim A/B/C next-test case with a fixed, resource-unsatisfied video policy; keeps its real roots,
-//   scripted answers, public-read checkpoints and expected owned-worker exit facts for the assertion.
+//◆ One stock Slim A/B/C next-test case with a fixed, resource-unsatisfied video policy; keeps its real roots,
+//◆  scripted answers, public-read checkpoints and expected owned-worker exit facts for the assertion.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,10 +9,10 @@ using System.Text;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Uses the existing stock runner, shipping fixture/runtime and pinned browser. Each alias is a new
-    //   ordinary Slim fixture in the same runner. A's accepted video can never pass the frozen zero start threshold;
-    //   after both temporal checkpoints the case deliberately ends every exact owned worker, not natural retirement.
-    //   The no-video variant is a valid pre-activation arrangement control, never a frozen-policy edit.
+    //◆ Uses the existing stock runner, shipping fixture/runtime and pinned browser. Each alias is a new
+    //◆  ordinary Slim fixture in the same runner. A's accepted video can never pass the frozen zero start threshold;
+    //◆  after both temporal checkpoints the case deliberately ends every exact owned worker, not natural retirement.
+    //◆  The no-video variant is a valid pre-activation arrangement control, never a frozen-policy edit.
     internal sealed class NextTestReleaseCase
     {
         internal const string RunnerLabel = "next-test-runner";

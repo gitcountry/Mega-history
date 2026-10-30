@@ -1,4 +1,4 @@
-// ◆ Synchronous callers keep their same bounded read reservation through projections and the final native operation.
+//◆ Synchronous callers keep their same bounded read reservation through projections and the final native operation.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -71,8 +71,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             {
                 var basis = new InventorySeriesBasis(read.Status, read.Issue, ticket, read.Census.Samples,
                     read.Census.Series, read.ExpectedSeriesEnd, InventoryReadMemoryCharge.Query(query) + 1024);
-                // [Constraint] the full census's policy/source/header graphs leave this operation before a series
-                //   decoder starts. The same full reservation remains held; no second slot or uncharged overlap.
+                //◆ the full census's policy/source/header graphs leave this operation before a series
+                //◆  decoder starts. The same full reservation remains held; no second slot or uncharged overlap.
                 if (!_terms.UpdateCursor(ticket, NewCursorState(0)))
                     return new InventorySeriesBasis(InventoryCursorRunStatus.Unavailable, SourceReadIssue.ReaderCapacity,
                         0, 0, null, null, 0);

@@ -1,4 +1,4 @@
-// ◆ Refuses effect issuance: binding or retiring a frame stream performs no authored browser effect.
+//◆ Refuses effect issuance: binding or retiring a frame stream performs no authored browser effect.
 using System;
 using System.Threading;
 using Mega.TestExecution.Maintains_ExecutionRecord;

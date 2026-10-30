@@ -1,5 +1,5 @@
-// ◆ Real-child Unit cases for the ChromeProvider Mechanism on the pinned Chrome 149 image under test-owned Job
-//   containment; native-slot runs only. A Mechanism result: never the B1 Pair, Box or shipping proof.
+//◆ Real-child Unit cases for the ChromeProvider Mechanism on the pinned Chrome 149 image under test-owned Job
+//◆  containment; native-slot runs only. A Mechanism result: never the B1 Pair, Box or shipping proof.
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
@@ -19,13 +19,13 @@ using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] each case launches its own Chrome into its own Job, verifies the pinned image hash first, and ends
-    //   with the provider's Retire, the Job's retirement and zero active Job processes; profiles go under this run's
-    //   TEMP.
+    //◆ each case launches its own Chrome into its own Job, verifies the pinned image hash first, and ends
+    //◆  with the provider's Retire, the Job's retirement and zero active Job processes; profiles go under this run's
+    //◆  TEMP.
     public sealed class ChromeProviderUnitTest
     {
-        // [Constraint] Every read case has an independent real browser and Job. Preserve the primary assertion if
-        //   provider retirement also fails; the Job's disposal still owns all native process cleanup.
+        //◆ Every read case has an independent real browser and Job. Preserve the primary assertion if
+        //◆  provider retirement also fails; the Job's disposal still owns all native process cleanup.
         private static void WithReadPage(string html, Action<IProviderPage> body)
         {
             Exception failure = null;
@@ -186,14 +186,14 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return page;
         }
 
-        // [Constraint] a page that repaints continuously, so the screencast keeps producing frames.
+        //◆ a page that repaints continuously, so the screencast keeps producing frames.
         private static string AnimatedPage()
         {
             const string html = "<div id='tick'>0</div><script>setInterval(function () { document.getElementById('tick').textContent = String(Date.now()); }, 30)</script>";
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
-        // [Constraint] a page whose load is held by a busy script for about 2.5 s; #act records a click in #result.
+        //◆ a page whose load is held by a busy script for about 2.5 s; #act records a click in #result.
         private static string BusyPage()
         {
             const string html = "<button id='act' onclick=\"document.getElementById('result').textContent='clicked'\">act</button><div id='result'>none</div><script>var end = Date.now() + 2500; while (Date.now() < end) {}</script>";
@@ -206,7 +206,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return "data:text/html," + Uri.EscapeDataString(html);
         }
 
-        // [Constraint] waits (bounded by the real-time watchdog, never throwing) until the condition holds.
+        //◆ waits (bounded by the real-time watchdog, never throwing) until the condition holds.
         private static bool Within(Func<bool> condition)
         {
             DateTime deadline = DateTime.UtcNow + ArmedTimerClock.Watchdog;
@@ -248,8 +248,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 Assert.Equal(0, launcher.ActiveProcesses());
             }
             catch (Exception failure) { failures.Add(failure); }
-            // [Constraint] The subject's filesystem work follows actual provider join and Job emptiness, before
-            //   fixture disposal. This is Mechanism/owned-Job proof, never B1 containment or shipping-host proof.
+            //◆ The subject's filesystem work follows actual provider join and Job emptiness, before
+            //◆  fixture disposal. This is Mechanism/owned-Job proof, never B1 containment or shipping-host proof.
             if (failures.Count == 0 && provider != null)
             {
                 try
@@ -278,12 +278,12 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] the initial proof as far as the Mechanism reaches: an actual blank page, capture attached before
-        //   navigation, one effect and one read, a real frame and a real console fact, then every owned tail joined.
-        //   The provider's own disconnect on Retire is its own act and is never recorded as a control loss. The
-        //   root is requested into the scope's OwnedJob, membership is then Contained, and B1 is asked to observe the
-        //   contained members after the Open and after the completed navigation (containment course (a)), each on its
-        //   own held task, so the case waits (bounded) for each count.
+        //◆ the initial proof as far as the Mechanism reaches: an actual blank page, capture attached before
+        //◆  navigation, one effect and one read, a real frame and a real console fact, then every owned tail joined.
+        //◆  The provider's own disconnect on Retire is its own act and is never recorded as a control loss. The
+        //◆  root is requested into the scope's OwnedJob, membership is then Contained, and B1 is asked to observe the
+        //◆  contained members after the Open and after the completed navigation (containment course (a)), each on its
+        //◆  own held task, so the case waits (bounded) for each count.
         [Fact]
         public void ChromeProvider_OpensABlankPageCapturesActsAndReads_AndJoinsEveryTailOnRetire()
         {
@@ -335,11 +335,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] discriminates disposal-as-join: while a screencast callback is held inside ingress the
-        //   provider's Retire cannot answer Done; once it returns, Retire joins and the reservation ends after it.
-        //   The early Retire returns at its own cut while the callback is still held (N1): the hold ends by this
-        //   case's release, never by its watchdog. Actual animated-page progress precedes arming; the held Frame's
-        //   own completion, rather than a warmup frame, must precede the reservation's end.
+        //◆ discriminates disposal-as-join: while a screencast callback is held inside ingress the
+        //◆  provider's Retire cannot answer Done; once it returns, Retire joins and the reservation ends after it.
+        //◆  The early Retire returns at its own cut while the callback is still held (N1): the hold ends by this
+        //◆  case's release, never by its watchdog. Actual animated-page progress precedes arming; the held Frame's
+        //◆  own completion, rather than a warmup frame, must precede the reservation's end.
         [Fact]
         public void ChromeProvider_RetireStaysUnfinished_WhileAScreencastCallbackIsHeld_ThenJoinsIt()
         {
@@ -394,7 +394,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
                 throw new AggregateException("held callback case at " + (launch == null ? "profile not created" : launch.ProfileRoot), failures);
         }
 
-        // [Constraint] actual frame identity/available bytes only; this is not a JPEG qualification.
+        //◆ actual frame identity/available bytes only; this is not a JPEG qualification.
         private static void AssertFrameForSession(FrameEvent frame)
         {
             Assert.NotNull(frame);
@@ -406,10 +406,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             Assert.InRange(frame.Height, 1, Bounds.MaxHeight);
         }
 
-        // [Constraint] discriminates the silent drop: a real screencast frame whose callback cannot read the clock is
-        //   reported through ingress as a provider loss of one known frame (unknown source and receipt), not swallowed.
-        //   The clock is made to throw only while the case waits on the animated page's frames, when nothing else
-        //   reads it, and no report exists before that.
+        //◆ discriminates the silent drop: a real screencast frame whose callback cannot read the clock is
+        //◆  reported through ingress as a provider loss of one known frame (unknown source and receipt), not swallowed.
+        //◆  The clock is made to throw only while the case waits on the animated page's frames, when nothing else
+        //◆  reads it, and no report exists before that.
         [Fact]
         public void ChromeProvider_ReportsAFrameItCouldNotProcess_AsAProviderLoss_WhenTheClockThrowsInTheCallback()
         {
@@ -448,9 +448,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] discriminates the same silent drop for an ingress that throws: the frame's fate there is
-        //   unknown, so the provider reports a loss with no count (one unknown-count report) and keeps reporting, and
-        //   the Navigate call that caused the frames still completes.
+        //◆ discriminates the same silent drop for an ingress that throws: the frame's fate there is
+        //◆  unknown, so the provider reports a loss with no count (one unknown-count report) and keeps reporting, and
+        //◆  the Navigate call that caused the frames still completes.
         [Fact]
         public void ChromeProvider_ReportsAFrameWhoseEnqueueFailed_AsAProviderLossWithNoCount()
         {
@@ -477,8 +477,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] a native loss of the exact root is observed by the provider as its control connection's loss
-        //   (with this box's receipt), and a later call answers ConnectionLost; the provider still joins everything.
+        //◆ a native loss of the exact root is observed by the provider as its control connection's loss
+        //◆  (with this box's receipt), and a later call answers ConnectionLost; the provider still joins everything.
         [Fact]
         public void ChromeProvider_KeepsTheControlLossAndAnswersConnectionLost_WhenTheRootIsKilled()
         {
@@ -498,8 +498,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] a page crash is the page's closure, distinct from control and native loss: the connection and
-        //   root stay up, the closure is kept with its receipt, and later calls answer PageClosed.
+        //◆ a page crash is the page's closure, distinct from control and native loss: the connection and
+        //◆  root stay up, the closure is kept with its receipt, and later calls answer PageClosed.
         [Fact]
         public void ChromeProvider_KeepsThePageClosureWithoutControlLoss_WhenThePageCrashes()
         {
@@ -518,9 +518,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] a control loss the provider's own disconnect did not raise is kept even while Retire acts.
-        //   The root is killed inside Retire's wait for the page close it requested, before the provider cuts the
-        //   connection; the loss is recorded with its receipt and Retire still joins everything.
+        //◆ a control loss the provider's own disconnect did not raise is kept even while Retire acts.
+        //◆  The root is killed inside Retire's wait for the page close it requested, before the provider cuts the
+        //◆  connection; the loss is recorded with its receipt and Retire still joins everything.
         [Fact]
         public void ChromeProvider_KeepsTheControlLoss_WhenTheRootIsKilledWhileRetireActs()
         {
@@ -547,9 +547,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] a renderer crash that arrives while Mega's own Close acts stays the page's closure after
-        //   that Close answers Done. Message handling is held behind a screencast callback while the crash is caused;
-        //   the hold is released inside Close's own wait, so the crash is handled while that Close acts.
+        //◆ a renderer crash that arrives while Mega's own Close acts stays the page's closure after
+        //◆  that Close answers Done. Message handling is held behind a screencast callback while the crash is caused;
+        //◆  the hold is released inside Close's own wait, so the crash is handled while that Close acts.
         [Fact]
         public void ChromeProvider_KeepsACrashAsTheClosure_WhenItArrivesWhileItsOwnCloseActs()
         {
@@ -577,9 +577,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] a call whose cut lapses while it waits for this page's earlier unsettled call dispatches
-        //   nothing once that call completes. The cut is lapsed (by the clock's offset) inside that wait, and the
-        //   earlier navigation completes before any timer fires; the click it would have sent never reaches the page.
+        //◆ a call whose cut lapses while it waits for this page's earlier unsettled call dispatches
+        //◆  nothing once that call completes. The cut is lapsed (by the clock's offset) inside that wait, and the
+        //◆  earlier navigation completes before any timer fires; the click it would have sent never reaches the page.
         [Fact]
         public void ChromeProvider_DispatchesNothing_WhenItsCutLapsedWhileAnEarlierCallWasAwaited()
         {
@@ -604,9 +604,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] only the SDK's settled negatives answer Failed. A selector that matches nothing is Failed;
-        //   a click the SDK gives up on for an element it cannot click (a plain PuppeteerException) is
-        //   CompletionUnknown, never a concluded negative.
+        //◆ only the SDK's settled negatives answer Failed. A selector that matches nothing is Failed;
+        //◆  a click the SDK gives up on for an element it cannot click (a plain PuppeteerException) is
+        //◆  CompletionUnknown, never a concluded negative.
         [Fact]
         public void ChromeProvider_AnswersFailedOnlyForASettledNegative_AndCompletionUnknownOtherwise()
         {
@@ -624,9 +624,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             }
         }
 
-        // [Constraint] the contained-member observation runs on its own held task, so a completed
-        //   Navigate answers without waiting for it. The navigation's observation is held 10 s by the launcher; the
-        //   Navigate still answers Completed well inside that, the observation does happen, and Retire joins it.
+        //◆ the contained-member observation runs on its own held task, so a completed
+        //◆  Navigate answers without waiting for it. The navigation's observation is held 10 s by the launcher; the
+        //◆  Navigate still answers Completed well inside that, the observation does happen, and Retire joins it.
         [Fact]
         public void ChromeProvider_AnswersACompletedNavigateWithoutWaitingForItsContainedObservation()
         {

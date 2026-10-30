@@ -1,5 +1,5 @@
-// ◆ The local fixture keeps a real opened pin through failed identity validation and attempts every actual idle
-//   owner after a cleanup checkpoint throws. No browser is launched and no product retirement answer is scripted.
+//◆ The local fixture keeps a real opened pin through failed identity validation and attempts every actual idle
+//◆  owner after a cleanup checkpoint throws. No browser is launched and no product retirement answer is scripted.
 using System;
 using System.Diagnostics;
 using System.Linq;

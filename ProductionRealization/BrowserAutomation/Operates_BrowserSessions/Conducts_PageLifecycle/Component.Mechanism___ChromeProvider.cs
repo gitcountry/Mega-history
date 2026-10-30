@@ -1,5 +1,5 @@
-// ◆ PuppeteerSharp CDP mechanics over a B1-launched Chrome; the SDK browser, transport and pages stay in this file's
-//   private classes behind IChromeProvider and IProviderPage.
+//◆ PuppeteerSharp CDP mechanics over a B1-launched Chrome; the SDK browser, transport and pages stay in this file's
+//◆  private classes behind IChromeProvider and IProviderPage.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,40 +23,40 @@ using PuppeteerSharp.Transport;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] One provider, one browser, one control connection. The first Open launches the image through the
-    //   received IOwnedProcessControl only (inheritance disabled, a fresh nondefault profile under ProfileRoot,
-    //   loopback port 0, about:blank, headless) and reads the endpoint only from that profile's DevToolsActivePort;
-    //   then ConnectAsync over this file's own transport. Each Open gets its own browser context and page. Never
-    //   LaunchAsync, BrowserFetcher, Node, BrowserURL discovery, reflection or a second CDP engine.
-    // [Constraint] One launch attempt per provider: once a launch was submitted, whatever its outcome (refused, failed,
-    //   expired, unknown, or a browser later lost), no later Open launches again; those Opens answer Failed
-    //   (browser-not-connected) or Closed (browser-lost). A new browser needs a new provider.
-    // [Constraint] Lifetime: every SDK task this provider starts (connect, sends, page calls, closes, acks) is held in
-    //   one ledger until it actually completes, however late; a result arriving after its call answered is never
-    //   published. The transport's receive task is the scheduler's own task, held and joined; the socket is the one
-    //   this file created and disposed. Every SDK callback enters and leaves a counted section; Retire answers Done
-    //   only when the ledger is empty, no callback runs, the receive task ended, the transport was disposed and every
-    //   subscription ended. Disconnect, StopReading or Dispose returning is never taken as that join.
-    // [Constraint] Owed (not proved): that no SDK event reaches a handler after the receive task ended. PuppeteerSharp
-    //   20.2.5 dispatches received messages through its own queue, and the handlers are never detached, so an event
-    //   queued before the disconnect may still enter a handler after Retire counted zero. Such a late callback only
-    //   records into retired state: the cast handler is detached and its closed flag stops any enqueue. Proving the
-    //   join is left to the Pair.
-    // [Constraint] Containment course (a): the root is launched into the scope's own B1 OwnedJob (no breakaway, a
-    //   member before it runs, never uncontained), so once a launch was submitted ReadMembership answers Contained and
-    //   B1's Retire of the scope is the whole browser's end under the supported launch profile (limit at the
-    //   Protocol's coverage Constraint). Open's members are only the B1-launched root. The browser's children are
-    //   pinned only by B1, through ObserveContainedMembers on a held task started after each Open and each completed
-    //   Navigate, as the scope's exact members for its samplers and retirement; they are never this provider's
-    //   session members, so a child's routine exit (a renderer swap, a page close) is not a boundary loss here.
-    //   Proof limit: the real-child unit tests launch through a test-owned Job launcher, not B1; the B1 launch route
-    //   is owed to the Pair.
-    // [Constraint] Every wait reads the received clock: elapsed first, then cancellation; a lapse answers Expired and
-    //   a withdrawal leaves the call unsettled (Unknown/CompletionUnknown), its task still held.
-    // [Constraint] Admission: every SDK or launch submission, the first of a call and each one after an internal
-    //   wait, is preceded by Admitted on the call's own cut and token (elapsed first). Once either has ended nothing
-    //   further is submitted: the call answers Expired or Unknown/CompletionUnknown. Owned cleanup (closing a context
-    //   or session this call created, ending the connection) still runs after the cut.
+    //◆ One provider, one browser, one control connection. The first Open launches the image through the
+    //◆  received IOwnedProcessControl only (inheritance disabled, a fresh nondefault profile under ProfileRoot,
+    //◆  loopback port 0, about:blank, headless) and reads the endpoint only from that profile's DevToolsActivePort;
+    //◆  then ConnectAsync over this file's own transport. Each Open gets its own browser context and page. Never
+    //◆  LaunchAsync, BrowserFetcher, Node, BrowserURL discovery, reflection or a second CDP engine.
+    //◆ One launch attempt per provider: once a launch was submitted, whatever its outcome (refused, failed,
+    //◆  expired, unknown, or a browser later lost), no later Open launches again; those Opens answer Failed
+    //◆  (browser-not-connected) or Closed (browser-lost). A new browser needs a new provider.
+    //◆ Lifetime: every SDK task this provider starts (connect, sends, page calls, closes, acks) is held in
+    //◆  one ledger until it actually completes, however late; a result arriving after its call answered is never
+    //◆  published. The transport's receive task is the scheduler's own task, held and joined; the socket is the one
+    //◆  this file created and disposed. Every SDK callback enters and leaves a counted section; Retire answers Done
+    //◆  only when the ledger is empty, no callback runs, the receive task ended, the transport was disposed and every
+    //◆  subscription ended. Disconnect, StopReading or Dispose returning is never taken as that join.
+    //◆ Owed (not proved): that no SDK event reaches a handler after the receive task ended. PuppeteerSharp
+    //◆  20.2.5 dispatches received messages through its own queue, and the handlers are never detached, so an event
+    //◆  queued before the disconnect may still enter a handler after Retire counted zero. Such a late callback only
+    //◆  records into retired state: the cast handler is detached and its closed flag stops any enqueue. Proving the
+    //◆  join is left to the Pair.
+    //◆ Containment course (a): the root is launched into the scope's own B1 OwnedJob (no breakaway, a
+    //◆  member before it runs, never uncontained), so once a launch was submitted ReadMembership answers Contained and
+    //◆  B1's Retire of the scope is the whole browser's end under the supported launch profile (limit at the
+    //◆  Protocol's coverage Constraint). Open's members are only the B1-launched root. The browser's children are
+    //◆  pinned only by B1, through ObserveContainedMembers on a held task started after each Open and each completed
+    //◆  Navigate, as the scope's exact members for its samplers and retirement; they are never this provider's
+    //◆  session members, so a child's routine exit (a renderer swap, a page close) is not a boundary loss here.
+    //◆  Proof limit: the real-child unit tests launch through a test-owned Job launcher, not B1; the B1 launch route
+    //◆  is owed to the Pair.
+    //◆ Every wait reads the received clock: elapsed first, then cancellation; a lapse answers Expired and
+    //◆  a withdrawal leaves the call unsettled (Unknown/CompletionUnknown), its task still held.
+    //◆ Admission: every SDK or launch submission, the first of a call and each one after an internal
+    //◆  wait, is preceded by Admitted on the call's own cut and token (elapsed first). Once either has ended nothing
+    //◆  further is submitted: the call answers Expired or Unknown/CompletionUnknown. Owned cleanup (closing a context
+    //◆  or session this call created, ending the connection) still runs after the cut.
     internal sealed class ChromeProvider : IChromeProvider
     {
         private const int DiagnosticCharacters = 2048;
@@ -167,10 +167,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return opened;
         }
 
-        // [Constraint] requests every page's stop first (screencast stop, context close). Only the first Retire, and
-        //   only within its own cut, lets those requested closes complete before the connection is cut; a zero or
-        //   lapsed cut cuts it at once. It never asks the browser to close itself (Browser.close): the process exit is
-        //   B1's, and a browser-side close would end the connection in a way this file cannot tell from a crash.
+        //◆ requests every page's stop first (screencast stop, context close). Only the first Retire, and
+        //◆  only within its own cut, lets those requested closes complete before the connection is cut; a zero or
+        //◆  lapsed cut cuts it at once. It never asks the browser to close itself (Browser.close): the process exit is
+        //◆  B1's, and a browser-side close would end the connection in a way this file cannot tell from a crash.
         public ProviderCloseOutcome Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             SdkPage[] pages;
@@ -212,13 +212,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return _launched ? ProcessMembership.Contained : ProcessMembership.None;
         }
 
-        // [Constraint] asks B1 to pin what the scope's OwnedJob holds now, so the browser's children become the scope's
-        //   exact members for its samplers and retirement. It runs on a held task of its own, started once the calling
-        //   Open or Navigate was classified, so its time never moves that call's answer or spends its budget; its own
-        //   cut is ObservationBudget, never past the calling cut's remainder, admitted elapsed first, and it carries no
-        //   operation token. One observation acts at a time: a request while one acts, or after Retire began, starts
-        //   none (the next Open or Navigate observes again). Its answer decides nothing here: B1 keeps the pins, and a
-        //   lapsed, refused or unknown observation stops nothing.
+        //◆ asks B1 to pin what the scope's OwnedJob holds now, so the browser's children become the scope's
+        //◆  exact members for its samplers and retirement. It runs on a held task of its own, started once the calling
+        //◆  Open or Navigate was classified, so its time never moves that call's answer or spends its budget; its own
+        //◆  cut is ObservationBudget, never past the calling cut's remainder, admitted elapsed first, and it carries no
+        //◆  operation token. One observation acts at a time: a request while one acts, or after Retire began, starts
+        //◆  none (the next Open or Navigate observes again). Its answer decides nothing here: B1 keeps the pins, and a
+        //◆  lapsed, refused or unknown observation stops nothing.
         private void ObserveContained(MonotonicCut cut)
         {
             TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
@@ -242,13 +242,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _processes.ObserveContainedMembers(scope, cut, CancellationToken.None);
         }
 
-        // [Constraint] the first Open's launch, endpoint and connection under one cut, the root requested into the
-        //   scope's OwnedJob. A root created but not published by B1, or an unidentified creation, is never a member,
-        //   but it is inside that Job or was never created, so membership is still Contained. A root that exits before
-        //   the connection is a Closed Open with its disconnect kept.
-        // [Constraint] A successful exclusive leaf creation is retained before launch, including later failed or
-        //   withdrawn setup. A refused existing candidate is never owned. Removal is separate from SDK retirement
-        //   and requires the complete B1 scope/provider/page-use/operation conjunction supplied by the Lifetime.
+        //◆ the first Open's launch, endpoint and connection under one cut, the root requested into the
+        //◆  scope's OwnedJob. A root created but not published by B1, or an unidentified creation, is never a member,
+        //◆  but it is inside that Job or was never created, so membership is still Contained. A root that exits before
+        //◆  the connection is a Closed Open with its disconnect kept.
+        //◆ A successful exclusive leaf creation is retained before launch, including later failed or
+        //◆  withdrawn setup. A refused existing candidate is never owned. Removal is separate from SDK retirement
+        //◆  and requires the complete B1 scope/provider/page-use/operation conjunction supplied by the Lifetime.
         private ProviderStatus Start(BrowserLaunchTerms launch, OwnedScope scope, MonotonicCut cut, CancellationToken cancellation, ref ImmutableArray<ProcessRef> members, out IBrowser browser, out string providerCode)
         {
             browser = null;
@@ -346,9 +346,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ReadProfiles();
         }
 
-        // [Constraint] Ordinary protected local storage, as TemporaryFrames: observed reparse points are refused;
-        //   a swap between the check and native call is a disclosed platform limit. Only the recorded direct child
-        //   is deleted. Neither the shared parent nor discovered/refused/old leaves are cleanup targets.
+        //◆ Ordinary protected local storage, as TemporaryFrames: observed reparse points are refused;
+        //◆  a swap between the check and native call is a disclosed platform limit. Only the recorded direct child
+        //◆  is deleted. Neither the shared parent nor discovered/refused/old leaves are cleanup targets.
         private static BrowserProfileCleanup RemoveProfile(Profile profile)
         {
             try
@@ -393,8 +393,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return SetupPlainChain(root, cut, cancellation);
         }
 
-        // [Constraint] Each setup query has the same original cut/token. A prior admitted call may finish late;
-        //   that return never authorizes a subsequent query or mutation. Cleanup uses its own separate course.
+        //◆ Each setup query has the same original cut/token. A prior admitted call may finish late;
+        //◆  that return never authorizes a subsequent query or mutation. Cleanup uses its own separate course.
         private bool SetupPlainChain(string path, MonotonicCut cut, CancellationToken cancellation)
         {
             if (string.IsNullOrEmpty(path) || Admitted(cut, cancellation) != Ended.Completed) return false;
@@ -435,8 +435,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return true;
         }
 
-        // [Constraint] The caller first established the parent reachable. Only an actual not-found response is
-        //   absence; denied/unavailable/failed queries throw and become Retained, never Directory.Exists false.
+        //◆ The caller first established the parent reachable. Only an actual not-found response is
+        //◆  absence; denied/unavailable/failed queries throw and become Retained, never Directory.Exists false.
         private static bool AbsentBelow(string path, out FileAttributes attributes)
         {
             attributes = default(FileAttributes);
@@ -480,7 +480,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 "about:blank");
         }
 
-        // [Constraint] DevToolsActivePort of the owned profile: its port line and browser path line, loopback only.
+        //◆ DevToolsActivePort of the owned profile: its port line and browser path line, loopback only.
         private ProviderStatus ReadEndpoint(string profile, ProcessRef root, MonotonicCut cut, CancellationToken cancellation, out string endpoint, out string providerCode)
         {
             endpoint = null;
@@ -542,8 +542,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return false;
         }
 
-        // [Constraint] a connection that completes after its Open answered is never published: Retire disconnects it.
-        //   A connection already lost when its handler attaches is recorded as a loss, never missed.
+        //◆ a connection that completes after its Open answered is never published: Retire disconnects it.
+        //◆  A connection already lost when its handler attaches is recorded as a loss, never missed.
         private ProviderStatus Connect(string endpoint, MonotonicCut cut, CancellationToken cancellation, out IBrowser browser, out string providerCode)
         {
             browser = null;
@@ -579,9 +579,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ProviderStatus.Done;
         }
 
-        // [Constraint] an Open that does not answer Done leaves nothing open behind it: a context it created is closed
-        //   (at once, or when its late creation completes), and a page it already holds is listed and closed through
-        //   its own close request, so Retire joins it.
+        //◆ an Open that does not answer Done leaves nothing open behind it: a context it created is closed
+        //◆  (at once, or when its late creation completes), and a page it already holds is listed and closed through
+        //◆  its own close request, so Retire joins it.
         private ProviderStatus OpenPage(IBrowser browser, BrowserLaunchTerms launch, SessionRef session, MonotonicCut cut, CancellationToken cancellation, out IProviderPage page, ref string providerCode, out ProviderDiagnostics diagnostics)
         {
             diagnostics = new ProviderDiagnostics(ImmutableArray<DiagnosticEntry>.Empty, DiagnosticsCollection.NotCollected);
@@ -647,8 +647,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return ProviderStatus.Done;
         }
 
-        // [Constraint] owned cleanup of a context created for an Open that did not answer Done; the wait for its
-        //   creation and the close request are both held in the ledger.
+        //◆ owned cleanup of a context created for an Open that did not answer Done; the wait for its
+        //◆  creation and the close request are both held in the ledger.
         private void Abandon(Task<IBrowserContext> context)
         {
             Own(context.ContinueWith(created =>
@@ -665,7 +665,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return status;
         }
 
-        // [Constraint] elapsed first, then the token: Completed only while the cut is open and the caller still waits.
+        //◆ elapsed first, then the token: Completed only while the cut is open and the caller still waits.
         private Ended Admitted(MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -685,8 +685,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return Run(() => CreateTransportAsync(url, options, cancellation));
         }
 
-        // [Constraint] the socket is created and held here before it connects, so a late or failed connect still
-        //   leaves it owned for disposal; the receive loop is started through Schedule and held.
+        //◆ the socket is created and held here before it connects, so a late or failed connect still
+        //◆  leaves it owned for disposal; the receive loop is started through Schedule and held.
         private async Task<IConnectionTransport> CreateTransportAsync(Uri url, IConnectionOptions options, CancellationToken cancellation)
         {
             var socket = new ClientWebSocket();
@@ -705,21 +705,21 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             Own(loop);
         }
 
-        // [Constraint] the browser disconnects its connection; the transport this file created is then disposed
-        //   too, so the socket's own disposal is this file's act. PuppeteerSharp 20.2.5's own disposal waits without
-        //   bound for the message handler or socket send it is running (TaskQueue.Dispose), so the cut runs on a held
-        //   task of its own, never on the caller's thread: Retire stays bounded by its cut and counts the cut as
-        //   acting. One cut attempt runs at a time (CutAttempts); a later call starts another for an object the last
-        //   one did not cover, or again after an attempt that threw. A browser stop (B1's kill) that closes the
-        //   connection before this cut does is not this file's own disconnect and is recorded as a loss.
+        //◆ the browser disconnects its connection; the transport this file created is then disposed
+        //◆  too, so the socket's own disposal is this file's act. PuppeteerSharp 20.2.5's own disposal waits without
+        //◆  bound for the message handler or socket send it is running (TaskQueue.Dispose), so the cut runs on a held
+        //◆  task of its own, never on the caller's thread: Retire stays bounded by its cut and counts the cut as
+        //◆  acting. One cut attempt runs at a time (CutAttempts); a later call starts another for an object the last
+        //◆  one did not cover, or again after an attempt that threw. A browser stop (B1's kill) that closes the
+        //◆  connection before this cut does is not this file's own disconnect and is recorded as a loss.
         private void DisconnectOwned()
         {
             Task cutting;
             lock (_gate)
             {
                 IBrowser late = _connecting != null && _connecting.Status == TaskStatus.RanToCompletion && _connecting.Result != null && !ReferenceEquals(_connecting.Result, _browser) ? _connecting.Result : null;
-                // [Constraint] With no acquired SDK/transport object there is no disposal task to schedule;
-                //   synchronous setup remains a separate quiet predicate, never a fabricated callback count.
+                //◆ With no acquired SDK/transport object there is no disposal task to schedule;
+                //◆  synchronous setup remains a separate quiet predicate, never a fabricated callback count.
                 if (_browser == null && late == null && _transport == null && _socket == null) return;
                 bool fresh = !ReferenceEquals(_browser, _cutBrowser) || !ReferenceEquals(late, _cutLate) || !ReferenceEquals(_transport, _cutTransport) || !ReferenceEquals(_socket, _cutSocket);
                 if (!_cut.TryBegin(fresh)) return;
@@ -735,8 +735,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             Own(cutting);
         }
 
-        // [Constraint] one held cut attempt; its outcome reaches CutAttempts before the task completes, so the ledger
-        //   never empties ahead of a recorded throw.
+        //◆ one held cut attempt; its outcome reaches CutAttempts before the task completes, so the ledger
+        //◆  never empties ahead of a recorded throw.
         private void Attempt(IBrowser browser, IBrowser late, OwnedTransport transport, ClientWebSocket socket)
         {
             try
@@ -751,7 +751,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _cut.Ended(null);
         }
 
-        // [Constraint] every step runs even when an earlier one threw; the first failure is then thrown.
+        //◆ every step runs even when an earlier one threw; the first failure is then thrown.
         private void Cut(IBrowser browser, IBrowser late, OwnedTransport transport, ClientWebSocket socket)
         {
             Exception failure = null;
@@ -773,10 +773,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (failure != null) throw failure;
         }
 
-        // [Constraint] this provider's own disconnect request. PuppeteerSharp 20.2.5 raises the browser's Disconnected
-        //   synchronously inside Disconnect when that call is the one that closes the connection (and no Browser.close
-        //   is pending), so only an event raised on this thread while this call runs is this file's own. Answers what
-        //   Disconnect threw, or null when it returned.
+        //◆ this provider's own disconnect request. PuppeteerSharp 20.2.5 raises the browser's Disconnected
+        //◆  synchronously inside Disconnect when that call is the one that closes the connection (and no Browser.close
+        //◆  is pending), so only an event raised on this thread while this call runs is this file's own. Answers what
+        //◆  Disconnect threw, or null when it returned.
         private Exception Quietly(IBrowser browser)
         {
             int thread = Environment.CurrentManagedThreadId;
@@ -799,9 +799,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] quiet: the ledger is empty, no callback runs, the receive task ended, the transport (or an
-        //   unconnected socket) was disposed, the last cut attempt did not throw, and a connection still being made
-        //   has completed.
+        //◆ quiet: the ledger is empty, no callback runs, the receive task ended, the transport (or an
+        //◆  unconnected socket) was disposed, the last cut attempt did not throw, and a connection still being made
+        //◆  has completed.
         private int Acting()
         {
             lock (_gate)
@@ -822,8 +822,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return _opens;
         }
 
-        // [Constraint] Retire drives every page's subscription end itself (no Unsubscribe or Close need come first):
-        //   each pass ends a reservation that became quiet before counting what still acts.
+        //◆ Retire drives every page's subscription end itself (no Unsubscribe or Close need come first):
+        //◆  each pass ends a reservation that became quiet before counting what still acts.
         private Ended AwaitQuiet(MonotonicCut cut, CancellationToken cancellation)
         {
             while (true)
@@ -840,8 +840,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] starts an SDK call and holds its task in the ledger until it completes; a synchronous throw
-        //   becomes that task's fault.
+        //◆ starts an SDK call and holds its task in the ledger until it completes; a synchronous throw
+        //◆  becomes that task's fault.
         private Task Run(Func<Task> start)
         {
             Task task;
@@ -897,8 +897,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) _pending.Remove(task);
         }
 
-        // [Constraint] waits for the task, the cut's lapse on the received clock or the caller's withdrawal; elapsed
-        //   is read first after every wake.
+        //◆ waits for the task, the cut's lapse on the received clock or the caller's withdrawal; elapsed
+        //◆  is read first after every wake.
         private Ended Await(Task task, MonotonicCut cut, CancellationToken cancellation)
         {
             while (true)
@@ -945,10 +945,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return _disconnect.Disconnected;
         }
 
-        // [Constraint] Only the disconnect this provider's own Disconnect call actually raised (on its thread, inside
-        //   that call) is known as its own and is not a loss. Every other disconnect is recorded, whenever it arrives,
-        //   Retire included: a crash, a kill or a broken socket after retirement began, an event raised on another
-        //   thread, or one whose cause cannot be told; never "no loss" because Retire was acting.
+        //◆ Only the disconnect this provider's own Disconnect call actually raised (on its thread, inside
+        //◆  that call) is known as its own and is not a loss. Every other disconnect is recorded, whenever it arrives,
+        //◆  Retire included: a crash, a kill or a broken socket after retirement began, an event raised on another
+        //◆  thread, or one whose cause cannot be told; never "no loss" because Retire was acting.
         private void OnDisconnected(object sender, EventArgs args)
         {
             if (!EnterCallback()) return;
@@ -964,7 +964,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] the first control-connection loss only, with this box's receipt reading (null when unread).
+        //◆ the first control-connection loss only, with this box's receipt reading (null when unread).
         private void RecordDisconnect()
         {
             ClockReading reading = _observation.ReadClock();
@@ -994,7 +994,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return _losses;
         }
 
-        // [Constraint] a fixed category for a provider code, never free text from the SDK or the page.
+        //◆ a fixed category for a provider code, never free text from the SDK or the page.
         private static string Describe(Exception failure)
         {
             Exception inner = Unwrap(failure);
@@ -1024,8 +1024,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return failure;
         }
 
-        // [Constraint] Framework 4.7.2 exposes a char-array slice, not a string slice. Bounded scratch and
-        //   surrogate-safe block boundaries preserve the existing Encoding.UTF8 count without copying the tail.
+        //◆ Framework 4.7.2 exposes a char-array slice, not a string slice. Bounded scratch and
+        //◆  surrogate-safe block boundaries preserve the existing Encoding.UTF8 count without copying the tail.
         private static int CountOmittedUtf8(string text, int start)
         {
             var block = new char[256];
@@ -1041,7 +1041,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return total;
         }
 
-        // [Constraint] the bounded text a diagnostic keeps and the UTF-8 bytes it omits.
+        //◆ the bounded text a diagnostic keeps and the UTF-8 bytes it omits.
         private static string Bounded(string text, out int omittedBytes)
         {
             omittedBytes = 0;
@@ -1051,7 +1051,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return text.Substring(0, DiagnosticCharacters);
         }
 
-        // [Constraint] a JPEG's pixel size from its first start-of-frame marker; 0 x 0 when none is found.
+        //◆ a JPEG's pixel size from its first start-of-frame marker; 0 x 0 when none is found.
         private static void JpegSize(byte[] jpeg, out int width, out int height)
         {
             width = 0;
@@ -1091,8 +1091,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private enum Ended { Completed, Expired, Cancelled }
 
-        // [Constraint] the protected transport constructor with this file's scheduler: the socket and receive task
-        //   stay held by the provider; Disposed records that this transport's own disposal actually ran.
+        //◆ the protected transport constructor with this file's scheduler: the socket and receive task
+        //◆  stay held by the provider; Disposed records that this transport's own disposal actually ran.
         private sealed class OwnedTransport : WebSocketTransport
         {
             private int _disposed;
@@ -1110,26 +1110,26 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        // [Constraint] Holds the SDK context and page objects for one session. Its callbacks only record (console and
-        //   page-error and actual server-error response entries, the page's closure, each with its receipt reading) or
-        //   enqueue into ingress; the screencast callback also submits that frame's ack, held in the ledger. None calls
-        //   back into the Protocol.
-        // [Constraint] a call that returned unsettled (Expired or withdrawn) keeps its SDK task held; the next Execute
-        //   or Observe on this page waits for it within its own cut and dispatches nothing while it acts (answering
-        //   Expired or CompletionUnknown), then is re-admitted on its own cut and token before it dispatches. Close
-        //   never waits for it: closing the context is how it is stopped. No call registers on an operation token
-        //   beyond its own return.
-        // [Constraint] diagnostics: finite independent console/page-error and server-error windows. Console byte
-        //   quota is stored UTF16 Kind+Message bytes; each entry's OmittedBytes remains UTF8. Polls renew neither
-        //   quota. Idle console text is discarded; only marked HTTP windows carry into the next line. No final
-        //   undrained idle/crash tail is claimed durable. Each call returns entries since its previous cursor.
-        // [Constraint] console and page-error entries since the operation's BeginOperationSpan, each call
-        //   returning those received since the previous call; Collection is Observed when the page and connection
-        //   stayed attached through the call's span, Interrupted when a loss or closure fell inside it, NotCollected
-        //   when nothing was attached.
-        // [Constraint] closure: the page's first Close or crash (Error) event is kept with its receipt reading. It is
-        //   left out only when it is a Close event that arrived while Mega's own Close acted and that Close then
-        //   answered Done (the completion of Mega's own close). A crash is never left out, whenever it arrives.
+        //◆ Holds the SDK context and page objects for one session. Its callbacks only record (console and
+        //◆  page-error and actual server-error response entries, the page's closure, each with its receipt reading) or
+        //◆  enqueue into ingress; the screencast callback also submits that frame's ack, held in the ledger. None calls
+        //◆  back into the Protocol.
+        //◆ a call that returned unsettled (Expired or withdrawn) keeps its SDK task held; the next Execute
+        //◆  or Observe on this page waits for it within its own cut and dispatches nothing while it acts (answering
+        //◆  Expired or CompletionUnknown), then is re-admitted on its own cut and token before it dispatches. Close
+        //◆  never waits for it: closing the context is how it is stopped. No call registers on an operation token
+        //◆  beyond its own return.
+        //◆ diagnostics: finite independent console/page-error and server-error windows. Console byte
+        //◆  quota is stored UTF16 Kind+Message bytes; each entry's OmittedBytes remains UTF8. Polls renew neither
+        //◆  quota. Idle console text is discarded; only marked HTTP windows carry into the next line. No final
+        //◆  undrained idle/crash tail is claimed durable. Each call returns entries since its previous cursor.
+        //◆ console and page-error entries since the operation's BeginOperationSpan, each call
+        //◆  returning those received since the previous call; Collection is Observed when the page and connection
+        //◆  stayed attached through the call's span, Interrupted when a loss or closure fell inside it, NotCollected
+        //◆  when nothing was attached.
+        //◆ closure: the page's first Close or crash (Error) event is kept with its receipt reading. It is
+        //◆  left out only when it is a Close event that arrived while Mega's own Close acted and that Close then
+        //◆  answered Done (the completion of Mega's own close). A crash is never left out, whenever it arrives.
         private sealed class SdkPage : IProviderPage
         {
             private readonly ChromeProvider _owner;
@@ -1190,7 +1190,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 _operationEverAttached = true;
                 _spanLosses = owner.Losses();
                 _operationLosses = _spanLosses;
-                // [Constraint] page attachment occurs after establishment began.
+                //◆ page attachment occurs after establishment began.
                 _operationAttached = false;
             }
 
@@ -1239,13 +1239,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return Outcome(Classify(call.Exception, cut), false, "call:" + Describe(call.Exception));
             }
 
-            // [Constraint] A read observes exactly one target. Text is raw textContent; value is only the native
-            //   INPUT/SELECT/TEXTAREA value. Neither null nor an unreadable getter becomes an empty string. A table
-            //   is HTML TABLE or role=table, with exactly one all-header row, scoped rows/cells belonging to that
-            //   closest table/row, equal widths and span attributes absent or exactly literal 1. Header names and
-            //   keys are ordinal raw text. Data-row ordinals are zero-based in scoped DOM row order, header excluded.
-            //   Only key cells are scanned across data rows; only the unique selected row's requested cells are read.
-            //   No expected value reaches this mechanism, and an evaluation/getter failure is unknown, not absence.
+            //◆ A read observes exactly one target. Text is raw textContent; value is only the native
+            //◆  INPUT/SELECT/TEXTAREA value. Neither null nor an unreadable getter becomes an empty string. A table
+            //◆  is HTML TABLE or role=table, with exactly one all-header row, scoped rows/cells belonging to that
+            //◆  closest table/row, equal widths and span attributes absent or exactly literal 1. Header names and
+            //◆  keys are ordinal raw text. Data-row ordinals are zero-based in scoped DOM row order, header excluded.
+            //◆  Only key cells are scanned across data rows; only the unique selected row's requested cells are read.
+            //◆  No expected value reaches this mechanism, and an evaluation/getter failure is unknown, not absence.
             public ProviderObservation Observe(BrowserReadSelection selection, string authoredTarget, MonotonicCut cut, CancellationToken cancellation)
             {
                 ProviderOperationStatus lost = Lost();
@@ -1374,12 +1374,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            // [Constraint] the reserved subscription's registration; the subscribing flag is raised under the gate
-            //   before the ingress reservation, so Retire never counts this page quiet while it is being reserved. A
-            //   stop requested before the session is published makes it detach that session and attach nothing; a stop
-            //   requested after it is published but before the start is submitted withholds the start; a stop
-            //   requested while the start is being submitted is sent after it (by this call), so no start follows a
-            //   stop. Each later submission is re-admitted on the call's cut and token.
+            //◆ the reserved subscription's registration; the subscribing flag is raised under the gate
+            //◆  before the ingress reservation, so Retire never counts this page quiet while it is being reserved. A
+            //◆  stop requested before the session is published makes it detach that session and attach nothing; a stop
+            //◆  requested after it is published but before the start is submitted withholds the start; a stop
+            //◆  requested while the start is being submitted is sent after it (by this call), so no start follows a
+            //◆  stop. Each later submission is re-admitted on the call's cut and token.
             private ScreencastOutcome Subscribing(FrameBounds bounds, MonotonicCut cut, CancellationToken cancellation)
             {
                 Task<ICDPSession> create = _owner.Run(() => _page.CreateCDPSessionAsync());
@@ -1456,8 +1456,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            // [Constraint] Open began before this page existed. Return the actual received prefix without sealing
-            //   its establishment window; late attachment is partial, never a certificate about later SDK work.
+            //◆ Open began before this page existed. Return the actual received prefix without sealing
+            //◆  its establishment window; late attachment is partial, never a certificate about later SDK work.
             internal ProviderDiagnostics OpeningDiagnostics()
             {
                 DiagnosticsCollection collection;
@@ -1514,8 +1514,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) return _closure;
             }
 
-            // [Constraint] requests the screencast stop and the context close once, without waiting; false when an
-            //   earlier call already requested them.
+            //◆ requests the screencast stop and the context close once, without waiting; false when an
+            //◆  earlier call already requested them.
             internal bool RequestClose()
             {
                 RequestUnsubscribe();
@@ -1529,14 +1529,14 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return true;
             }
 
-            // [Constraint] the context close this page requested, or null when none was requested.
+            //◆ the context close this page requested, or null when none was requested.
             internal Task Closing()
             {
                 lock (_owner._gate) return _close;
             }
 
-            // [Constraint] under the owner's gate: this page's screencast work still acting (a held callback, an
-            //   unfinished stop or detach, or a reservation not yet ended).
+            //◆ under the owner's gate: this page's screencast work still acting (a held callback, an
+            //◆  unfinished stop or detach, or a reservation not yet ended).
             internal int ActingLocked()
             {
                 int acting = _castCallbacks;
@@ -1547,8 +1547,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return acting;
             }
 
-            // [Constraint] requests the screencast's end once: while Subscribing is submitting the start, that call
-            //   sends the stop after it; otherwise this call does.
+            //◆ requests the screencast's end once: while Subscribing is submitting the start, that call
+            //◆  sends the stop after it; otherwise this call does.
             private void RequestUnsubscribe()
             {
                 ICDPSession cast;
@@ -1577,9 +1577,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            // [Constraint] the reservation ends exactly once, after the stop request, no callback inside this page's
-            //   cast handler, and the stop and detach tasks completed; a late callback sees the closed flag and
-            //   enqueues nothing.
+            //◆ the reservation ends exactly once, after the stop request, no callback inside this page's
+            //◆  cast handler, and the stop and detach tasks completed; a late callback sees the closed flag and
+            //◆  enqueues nothing.
             private Ended AwaitCast(MonotonicCut cut, CancellationToken cancellation)
             {
                 while (true)
@@ -1592,7 +1592,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            // [Constraint] non-blocking: ends the reservation once quiet (exactly once); true when none is open.
+            //◆ non-blocking: ends the reservation once quiet (exactly once); true when none is open.
             internal bool TryEndCast()
             {
                 lock (_owner._gate)
@@ -1611,8 +1611,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) _unsettled = call;
             }
 
-            // [Constraint] Completed when no earlier unsettled call of this page still acts; otherwise this call's own
-            //   lapse (Expired) or withdrawal (CompletionUnknown), with nothing dispatched.
+            //◆ Completed when no earlier unsettled call of this page still acts; otherwise this call's own
+            //◆  lapse (Expired) or withdrawal (CompletionUnknown), with nothing dispatched.
             private ProviderOperationStatus AwaitPrevious(MonotonicCut cut, CancellationToken cancellation)
             {
                 Task previous;
@@ -1628,16 +1628,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_owner._gate) return ActingLocked();
             }
 
-            // [Constraint] a screencast frame message is never dropped without a trace. A message this callback cannot
-            //   turn into an event (an unreadable message or payload, a clock reading that throws, an ack that cannot
-            //   be submitted) is reported through ingress as a provider Degradation of one known lost frame with
-            //   unknown source and receipt (stage "frame-unprocessed"). If the ingress call itself throws, the frame's
-            //   fate there is unknown (it may have been admitted), so the report carries no count (stage
-            //   "enqueue-failed", KnownCount 0, CountComplete false, one unknown-count report). Neither report reads
-            //   the clock again, because the clock may be what failed. A message arriving after the cast closed is
-            //   trailing, not a loss. Residuals: a report that ingress itself throws on cannot be delivered by any
-            //   course this callback has; and a message too malformed to carry its sessionId cannot be acknowledged, so
-            //   Chrome sends no further frames for it. The callback never throws into the SDK's receive loop.
+            //◆ a screencast frame message is never dropped without a trace. A message this callback cannot
+            //◆  turn into an event (an unreadable message or payload, a clock reading that throws, an ack that cannot
+            //◆  be submitted) is reported through ingress as a provider Degradation of one known lost frame with
+            //◆  unknown source and receipt (stage "frame-unprocessed"). If the ingress call itself throws, the frame's
+            //◆  fate there is unknown (it may have been admitted), so the report carries no count (stage
+            //◆  "enqueue-failed", KnownCount 0, CountComplete false, one unknown-count report). Neither report reads
+            //◆  the clock again, because the clock may be what failed. A message arriving after the cast closed is
+            //◆  trailing, not a loss. Residuals: a report that ingress itself throws on cannot be delivered by any
+            //◆  course this callback has; and a message too malformed to carry its sessionId cannot be acknowledged, so
+            //◆  Chrome sends no further frames for it. The callback never throws into the SDK's receive loop.
             private void OnCastMessage(object sender, MessageEventArgs message)
             {
                 if (message == null || message.MessageID != "Page.screencastFrame") return;
@@ -1682,8 +1682,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            // [Constraint] a frame's represented point is its local receipt reading; the browser's own timestamp is
-            //   the image's production UTC only, never a tick in this clock domain.
+            //◆ a frame's represented point is its local receipt reading; the browser's own timestamp is
+            //◆  the image's production UTC only, never a tick in this clock domain.
             private static FrameEvent Frame(SessionRef session, byte[] jpeg, JsonElement data, ClockReading reading)
             {
                 int width;
@@ -1705,9 +1705,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return new FrameEvent(FrameEventKind.Frame, session.ExecutionId, session, image, width, height, source, null, null);
             }
 
-            // [Constraint] best effort, never throwing: reports a frame message that could not be completed as a
-            //   provider Degradation (see OnCastMessage). With no session there is nothing to name, so nothing is
-            //   reported.
+            //◆ best effort, never throwing: reports a frame message that could not be completed as a
+            //◆  provider Degradation (see OnCastMessage). With no session there is nothing to name, so nothing is
+            //◆  reported.
             private void ReportUnprocessedFrame(SessionRef session, bool handedToIngress)
             {
                 if (session == null) return;
@@ -1723,16 +1723,16 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            // [Constraint] a frame received when no clock reading could be taken: a provider loss of one known frame
-            //   with unknown source and receipt, never a frame with an invented time.
+            //◆ a frame received when no clock reading could be taken: a provider loss of one known frame
+            //◆  with unknown source and receipt, never a frame with an invented time.
             private static FrameEvent Unstamped(SessionRef session)
             {
                 var loss = new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 1, true, 1, 0, 0, false, null, null, null, null, 0);
                 return new FrameEvent(FrameEventKind.Degradation, session.ExecutionId, session, default(ImmutableArray<byte>), 0, 0, null, "receipt-unread", loss);
             }
 
-            // [Constraint] actual SDK response metadata only; no body, headers or asynchronous callback work.
-            //   A callback crossing a snapshot is admitted to the subsequent window; the earlier cut discloses it.
+            //◆ actual SDK response metadata only; no body, headers or asynchronous callback work.
+            //◆  A callback crossing a snapshot is admitted to the subsequent window; the earlier cut discloses it.
             private void OnResponse(object sender, ResponseCreatedEventArgs args)
             {
                 lock (_owner._gate) { _owner.EnterCallback(); _httpCallbacks++; }
@@ -1784,8 +1784,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 catch (Exception) { return null; }
             }
 
-            // [Constraint] the owner gate serializes admission/cursors. Both finite quotas last for this whole
-            //   logical window, including every poll; begin/end marker space is reserved before any response.
+            //◆ the owner gate serializes admission/cursors. Both finite quotas last for this whole
+            //◆  logical window, including every poll; begin/end marker space is reserved before any response.
             private void StartDiagnosticWindow(string association, ObservationTime observed)
             {
                 if (_windowOrdinal == long.MaxValue) _identityExact = false;
@@ -1958,7 +1958,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 Closed(true);
             }
 
-            // [Constraint] a crash marks the closure as never Mega's own, even when a Close event came first.
+            //◆ a crash marks the closure as never Mega's own, even when a Close event came first.
             private void Closed(bool crash)
             {
                 _owner.EnterCallback();
@@ -1991,9 +1991,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 }
             }
 
-            // [Constraint] Failed only for the SDK's settled negatives (no node for the selector, the page's own
-            //   evaluation error, a navigation the browser refused); any other PuppeteerException, which may follow
-            //   input already dispatched, and every other failure is CompletionUnknown.
+            //◆ Failed only for the SDK's settled negatives (no node for the selector, the page's own
+            //◆  evaluation error, a navigation the browser refused); any other PuppeteerException, which may follow
+            //◆  input already dispatched, and every other failure is CompletionUnknown.
             private ProviderOperationStatus Classify(Exception failure, MonotonicCut cut)
             {
                 Exception inner = Unwrap(failure);
@@ -2025,8 +2025,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 return new ProviderObservation(status, details, entries, collection, code);
             }
 
-            // [Constraint] the entries received since the previous call of this span, and the collection fact over it;
-            //   the next call's span starts here.
+            //◆ the entries received since the previous call of this span, and the collection fact over it;
+            //◆  the next call's span starts here.
             private ImmutableArray<DiagnosticEntry> TakeEntries(out DiagnosticsCollection collection)
             {
                 lock (_owner._gate)

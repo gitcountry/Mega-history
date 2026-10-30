@@ -1,4 +1,4 @@
-// ◆ Inert wiring of execution discovery over the catalog and readiness observation.
+//◆ Inert wiring of execution discovery over the catalog and readiness observation.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -7,8 +7,8 @@ using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
-    // [Constraint] used only by Serves_ReviewReads's box composition (boundary guard MEGA003); each call builds new
-    //   instances and forwards no operation.
+    //◆ used only by Serves_ReviewReads's box composition (boundary guard MEGA003); each call builds new
+    //◆  instances and forwards no operation.
     public static class UnitFactory
     {
         public static ILocateExecutions Create(IInvocationRead invocations, IReadinessObservation readiness, ReviewReadLimits limits)

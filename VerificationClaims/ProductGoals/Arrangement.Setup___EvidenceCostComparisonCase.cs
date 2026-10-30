@@ -1,5 +1,5 @@
-// ◆ Owns one evidence-cost sample: a fresh stock runner and fixed page, post-work public reads, a neutral tail
-//   rendezvous and an actual join. Records raw observations and keeps unknown resource values unchanged.
+//◆ Owns one evidence-cost sample: a fresh stock runner and fixed page, post-work public reads, a neutral tail
+//◆  rendezvous and an actual join. Records raw observations and keeps unknown resource values unchanged.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -61,8 +61,8 @@ namespace Mega.Tests.ProductGoals
             Exception primary = null, cleanup = null;
             try
             {
-                // [Constraint] Only this flushed test report is polled during timed work. Shipping CLI observers start
-                //   after B's final clock mark and Dispose; their cost is outside the measured driver interval.
+                //◆ Only this flushed test report is polled during timed work. Shipping CLI observers start
+                //◆  after B's final clock mark and Dispose; their cost is outside the measured driver interval.
                 string[] report = WaitForReadTail(driver);
                 string[] answers = report.Where(line => line.StartsWith("answer ", StringComparison.Ordinal))
                     .Select(line => ChildText.Decode(line.Substring(7))).ToArray();

@@ -1,4 +1,4 @@
-// ◆ The Pair setup must retain an expired acquisition's primary failure and retire its actual hidden ownership.
+//◆ The Pair setup must retain an expired acquisition's primary failure and retire its actual hidden ownership.
 using System;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -81,8 +81,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
                     }
                     catch (Exception cleanup) { verdict = Combine(verdict, cleanup); }
                 }
-                // [Constraint] Independent emergency owner for the deliberately broken-old-setup control: measure
-                //   the verdict BEFORE this reconciliation. It cannot turn Held into a green assertion by cleanup.
+                //◆ Independent emergency owner for the deliberately broken-old-setup control: measure
+                //◆  the verdict BEFORE this reconciliation. It cannot turn Held into a green assertion by cleanup.
                 if (seen != null && binding != null)
                 {
                     try

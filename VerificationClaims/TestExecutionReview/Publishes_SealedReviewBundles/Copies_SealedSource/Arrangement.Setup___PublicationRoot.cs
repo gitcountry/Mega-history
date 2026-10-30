@@ -1,4 +1,4 @@
-// ◆ One case's own publication root: a fresh directory under the run's temporary path, removed when the case ends.
+//◆ One case's own publication root: a fresh directory under the run's temporary path, removed when the case ends.
 using System;
 using System.IO;
 
@@ -23,7 +23,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
 
         internal string Path { get; }
 
-        // [Constraint] A failed new case retains its complete owned root for the run's evidence binding.
+        //◆ A failed new case retains its complete owned root for the run's evidence binding.
         internal void Preserve()
         {
             _preserved = true;
@@ -34,7 +34,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             return System.IO.Path.Combine(Path, key);
         }
 
-        // [Constraint] every entry beneath the root, as root-relative paths with '/' separators, sorted ordinally.
+        //◆ every entry beneath the root, as root-relative paths with '/' separators, sorted ordinally.
         internal string[] Entries()
         {
             string[] all = Directory.GetFileSystemEntries(Path, "*", SearchOption.AllDirectories);

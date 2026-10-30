@@ -1,4 +1,4 @@
-// ◆ One private exact requested row key; never a public selector or an inventory-sized registry.
+//◆ One private exact requested row key; never a public selector or an inventory-sized registry.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed class InventoryWriteKey

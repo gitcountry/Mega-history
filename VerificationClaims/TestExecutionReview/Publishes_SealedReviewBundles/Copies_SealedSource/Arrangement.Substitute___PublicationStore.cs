@@ -1,4 +1,4 @@
-// ◆ Case-owned interception of bounded admission and reads; unhandled operations reach the same real owner.
+//◆ Case-owned interception of bounded admission and reads; unhandled operations reach the same real owner.
 using System;
 using System.Collections.Generic;
 using System.Threading;

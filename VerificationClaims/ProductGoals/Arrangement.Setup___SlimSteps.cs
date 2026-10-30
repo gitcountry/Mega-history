@@ -1,5 +1,5 @@
-// ◆ The FitNesse-side child: drives the stock FitSharp runner over stdio Slim inside this process's owned Job and
-//   reports each Slim answer and the participants it observed; the case decides what they mean.
+//◆ The FitNesse-side child: drives the stock FitSharp runner over stdio Slim inside this process's owned Job and
+//◆  reports each Slim answer and the participants it observed; the case decides what they mean.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -11,46 +11,46 @@ using System.Threading.Tasks;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Steps, one per line, the action then its fields in ChildText form: make (the pinned fixture type
-    //   becomes the Slim instance "mega"), call <method> <arguments...> (one Slim call on that instance), observe (this
-    //   Job's members and the runner's mapped files), pause <milliseconds> (the script author idles; nothing is
-    //   sent), kill-host <host image> (KillHost; its one report line), kill-observed-browser <browser image> (the
-    //   one exact browser root from the last observation, pinned through subsequent calls). kill-runner terminates
-    //   only the exact already-owned runner handle and retains it through later local marker steps; its "killed"
-    //   and "runner-exit-occurrence" rows retain the native identity and exit UTC ticks. It skips bye. Otherwise,
-    //   after the last step: bye, the runner's exit,
-    //   then the Job drained to this process alone. A transport fault stops the steps (nothing is resent) and skips
-    //   bye.
-    // [Constraint] make-as <instance> and call-as <instance> <method> <arguments...> use ordinary distinct Slim
-    //   instance names. next-release-checkpoint <phase> <report path> performs this REQ017 case's public reads.
-    //   Its sole final next-release-after-runner <workers path> <after path> instruction is armed before any
-    //   exchange: after bye and the actual runner exit it performs the fixed worker cleanup and final public read.
-    //   The same observer and remaining step budget survive through that tail; an earlier fault still attempts safe
-    //   owned cleanup, with failed prerequisites retained. Other runs have no tail.
-    // [Constraint] await-marker <owned marker path> <expected nonce> <bound milliseconds> is a generic bounded
-    //   test-owned file barrier: the script waits until that path holds exactly that nonce, so a case whose own
-    //   observer must arm something before a later step can wait for it instead of guessing a pause. It sends
-    //   nothing, reads no product state and expects no outcome; its bound is clamped to the one remaining step
-    //   budget and a timeout is a reported fault that stops the steps like any other. Every field of its two report
-    //   lines is ChildText, including the two spans, so the report reader decodes them like any other value.
-    // [Constraint] observe-clock <label> sends nothing: it flushes a driver-clock row with four ChildText fields
-    //   (label, lazily created driver domain, Stopwatch timestamp, frequency). It observes this script boundary only;
-    //   it never identifies an internal product instant or shares a clock domain with the parent.
-    // [Constraint] hold-payload <report path> <run> <test> <attempt> and interrupt-held-worker <report path> perform
-    //   this retained-video loss case's two phases (HeldPayloadWorkerInterruption owns both). hold-payload is
-    //   scripted before EndExecution and interrupt-held-worker after it; the hold is released by the second phase and
-    //   again when the run's observer is disposed, so no step, fault or report can leave a product read blocked.
-    // [Constraint] Report, appended and flushed one fact per line as each becomes known, so a run ended from outside
-    //   keeps every line written before: "runner <pid> <creation UTC ticks>", "handshake <text>", per make or call
-    //   "answer <result>", per observe "member <pid> <creation UTC ticks or -1> <image> <command line>" and "mapped
-    //   <device path>" lines between "observe" and "observed", per kill-host its "killed" line, per held-payload step
-    //   its own "held-payload ..." lines, per await-marker its "await-marker matched|timeout ..." line, then "transport
-    //   <reason>" when one occurred, "stderr <text>", "runner-exit <code or none>" and "drained <true|false>
-    //   <members left>". Text fields are ChildText; a value that could not be read is null.
-    // [Constraint] Bound: the handshake and every step share one StepsBudgetMs (each answer also at most
-    //   AnswerBoundMs; a pause or an answer that cannot fit is a transport fault), then the runner's exit, its
-    //   stderr and the drain have their own bounds; the worst case, 300 + 30 + 5 + 60 s, stays inside the 420 s Job
-    //   bound StockRunnerCase sets.
+    //◆ Steps, one per line, the action then its fields in ChildText form: make (the pinned fixture type
+    //◆  becomes the Slim instance "mega"), call <method> <arguments...> (one Slim call on that instance), observe (this
+    //◆  Job's members and the runner's mapped files), pause <milliseconds> (the script author idles; nothing is
+    //◆  sent), kill-host <host image> (KillHost; its one report line), kill-observed-browser <browser image> (the
+    //◆  one exact browser root from the last observation, pinned through subsequent calls). kill-runner terminates
+    //◆  only the exact already-owned runner handle and retains it through later local marker steps; its "killed"
+    //◆  and "runner-exit-occurrence" rows retain the native identity and exit UTC ticks. It skips bye. Otherwise,
+    //◆  after the last step: bye, the runner's exit,
+    //◆  then the Job drained to this process alone. A transport fault stops the steps (nothing is resent) and skips
+    //◆  bye.
+    //◆ make-as <instance> and call-as <instance> <method> <arguments...> use ordinary distinct Slim
+    //◆  instance names. next-release-checkpoint <phase> <report path> performs this REQ017 case's public reads.
+    //◆  Its sole final next-release-after-runner <workers path> <after path> instruction is armed before any
+    //◆  exchange: after bye and the actual runner exit it performs the fixed worker cleanup and final public read.
+    //◆  The same observer and remaining step budget survive through that tail; an earlier fault still attempts safe
+    //◆  owned cleanup, with failed prerequisites retained. Other runs have no tail.
+    //◆ await-marker <owned marker path> <expected nonce> <bound milliseconds> is a generic bounded
+    //◆  test-owned file barrier: the script waits until that path holds exactly that nonce, so a case whose own
+    //◆  observer must arm something before a later step can wait for it instead of guessing a pause. It sends
+    //◆  nothing, reads no product state and expects no outcome; its bound is clamped to the one remaining step
+    //◆  budget and a timeout is a reported fault that stops the steps like any other. Every field of its two report
+    //◆  lines is ChildText, including the two spans, so the report reader decodes them like any other value.
+    //◆ observe-clock <label> sends nothing: it flushes a driver-clock row with four ChildText fields
+    //◆  (label, lazily created driver domain, Stopwatch timestamp, frequency). It observes this script boundary only;
+    //◆  it never identifies an internal product instant or shares a clock domain with the parent.
+    //◆ hold-payload <report path> <run> <test> <attempt> and interrupt-held-worker <report path> perform
+    //◆  this retained-video loss case's two phases (HeldPayloadWorkerInterruption owns both). hold-payload is
+    //◆  scripted before EndExecution and interrupt-held-worker after it; the hold is released by the second phase and
+    //◆  again when the run's observer is disposed, so no step, fault or report can leave a product read blocked.
+    //◆ Report, appended and flushed one fact per line as each becomes known, so a run ended from outside
+    //◆  keeps every line written before: "runner <pid> <creation UTC ticks>", "handshake <text>", per make or call
+    //◆  "answer <result>", per observe "member <pid> <creation UTC ticks or -1> <image> <command line>" and "mapped
+    //◆  <device path>" lines between "observe" and "observed", per kill-host its "killed" line, per held-payload step
+    //◆  its own "held-payload ..." lines, per await-marker its "await-marker matched|timeout ..." line, then "transport
+    //◆  <reason>" when one occurred, "stderr <text>", "runner-exit <code or none>" and "drained <true|false>
+    //◆  <members left>". Text fields are ChildText; a value that could not be read is null.
+    //◆ Bound: the handshake and every step share one StepsBudgetMs (each answer also at most
+    //◆  AnswerBoundMs; a pause or an answer that cannot fit is a transport fault), then the runner's exit, its
+    //◆  stderr and the drain have their own bounds; the worst case, 300 + 30 + 5 + 60 s, stays inside the 420 s Job
+    //◆  bound StockRunnerCase sets.
     internal static class SlimSteps
     {
         private const string Instance = "mega";
@@ -259,18 +259,18 @@ namespace Mega.Tests.ProductGoals
             return FixtureEntryChild.Completed;
         }
 
-        // [Constraint] What remains of StepsBudgetMs, at most cap and never below zero.
+        //◆ What remains of StepsBudgetMs, at most cap and never below zero.
         private static int Left(Stopwatch budget, int cap)
         {
             long left = StepsBudgetMs - budget.ElapsedMilliseconds;
             return (int)Math.Max(0, Math.Min(cap, left));
         }
 
-        // [Constraint] A bounded test-owned file barrier and nothing else: it polls one marker path for the exact
-        //   expected nonce, calls no product member, decides no outcome and reads no product state. Null once the
-        //   marker holds that nonce; otherwise the refusal text, which stops the steps like any other fault. Its
-        //   caller already clamped boundMs to the run's one remaining step budget, so no poll resets or extends the
-        //   budget. Each poll opens and closes the marker, holding nothing of the caller's.
+        //◆ A bounded test-owned file barrier and nothing else: it polls one marker path for the exact
+        //◆  expected nonce, calls no product member, decides no outcome and reads no product state. Null once the
+        //◆  marker holds that nonce; otherwise the refusal text, which stops the steps like any other fault. Its
+        //◆  caller already clamped boundMs to the run's one remaining step budget, so no poll resets or extends the
+        //◆  budget. Each poll opens and closes the marker, holding nothing of the caller's.
         private static string AwaitMarker(string path, string nonce, int boundMs, ReportLines report)
         {
             if (string.IsNullOrEmpty(path) || string.IsNullOrEmpty(nonce)) return "await-marker needs a nonempty marker path and nonce";
@@ -292,9 +292,9 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] The marker's current text, trimmed, or null while it does not exist or cannot be read yet: a
-        //   missing file or a transient sharing refusal is simply "not published yet", because only the exact nonce
-        //   ever satisfies the barrier.
+        //◆ The marker's current text, trimmed, or null while it does not exist or cannot be read yet: a
+        //◆  missing file or a transient sharing refusal is simply "not published yet", because only the exact nonce
+        //◆  ever satisfies the barrier.
         private static string ReadMarker(string path)
         {
             try
@@ -307,7 +307,7 @@ namespace Mega.Tests.ProductGoals
             catch (UnauthorizedAccessException) { return null; }
         }
 
-        // [Constraint] The report file, created new and shared for reading; each line is written and flushed at once.
+        //◆ The report file, created new and shared for reading; each line is written and flushed at once.
         private sealed class ReportLines : IDisposable
         {
             private readonly StreamWriter _writer;
@@ -341,10 +341,10 @@ namespace Mega.Tests.ProductGoals
             return Encoding.UTF8.GetString(line.ToArray());
         }
 
-        // [Constraint] One Slim V0.5 message: six ASCII digits of the UTF-8 byte count, ':', then the instruction list
-        //   holding this one instruction. A list is '[', its six-digit item count and ':', then per item its six-digit
-        //   UTF-16 length, ':', the item and ':', then ']'. The whole message goes out in one write, because the
-        //   stock 2022.11.13 stdio port pads a short read with zero bytes instead of waiting for the rest.
+        //◆ One Slim V0.5 message: six ASCII digits of the UTF-8 byte count, ':', then the instruction list
+        //◆  holding this one instruction. A list is '[', its six-digit item count and ':', then per item its six-digit
+        //◆  UTF-16 length, ':', the item and ':', then ']'. The whole message goes out in one write, because the
+        //◆  stock 2022.11.13 stdio port pads a short read with zero bytes instead of waiting for the rest.
         private static string Exchange(Stream input, Stream output, List<string> instruction)
         {
             Send(input, Encoding.UTF8.GetBytes(List(new List<string> { List(instruction) })));
@@ -405,8 +405,8 @@ namespace Mega.Tests.ProductGoals
             return items;
         }
 
-        // [Constraint] A bounded wait for one blocking stdio exchange: an expiry or fault is reported, never retried;
-        //   the abandoned read ends when the runner exits or the owned Job closes.
+        //◆ A bounded wait for one blocking stdio exchange: an expiry or fault is reported, never retried;
+        //◆  the abandoned read ends when the runner exits or the owned Job closes.
         private static string Bounded(Func<string> exchange, int boundMs, out string fault)
         {
             Task<string> pending = Task.Run(exchange);
@@ -452,13 +452,13 @@ namespace Mega.Tests.ProductGoals
             return observed;
         }
 
-        // [Constraint] A controlled live-scope stimulus: the last actual observation must name exactly one browser
-        //   root with a known image, command line and birth. Unknown images, or unknown browser fields, refuse.
-        //   The terminating handle must still match that exact birth/image and this child's current OWN Job list.
-        //   Only that handle is terminated; its exit is bounded at 30 s and its pin remains held through every later
-        //   Slim call, letting the real runtime observe the exited object before retirement releases its own pins.
-        //   The pin owner closes it even when transport, a step or reporting throws. No process is selected by name
-        //   alone.
+        //◆ A controlled live-scope stimulus: the last actual observation must name exactly one browser
+        //◆  root with a known image, command line and birth. Unknown images, or unknown browser fields, refuse.
+        //◆  The terminating handle must still match that exact birth/image and this child's current OWN Job list.
+        //◆  Only that handle is terminated; its exit is bounded at 30 s and its pin remains held through every later
+        //◆  Slim call, letting the real runtime observe the exited object before retirement releases its own pins.
+        //◆  The pin owner closes it even when transport, a step or reporting throws. No process is selected by name
+        //◆  alone.
         private static string KillObservedBrowser(List<SlimMember> observed, string browserImage, ExitedMemberPin pin)
         {
             if (pin.Handle != IntPtr.Zero) return "killed none " + ChildText.Encode("an exited member is already pinned");
@@ -504,11 +504,11 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] Kills the one private host: the single member of this Job whose image is hostImage (ordinal,
-        //   ignoring case) and whose parent is the runner. Its creation time is read again through the handle that
-        //   terminates it, so a reused pid is never killed; then it waits up to 30 s for the exit. Answers "killed
-        //   <pid> <creation UTC ticks> <exit code or none>", or "killed none <reason>" when no single such host exists
-        //   or its identity changed; nothing else is ever terminated.
+        //◆ Kills the one private host: the single member of this Job whose image is hostImage (ordinal,
+        //◆  ignoring case) and whose parent is the runner. Its creation time is read again through the handle that
+        //◆  terminates it, so a reused pid is never killed; then it waits up to 30 s for the exit. Answers "killed
+        //◆  <pid> <creation UTC ticks> <exit code or none>", or "killed none <reason>" when no single such host exists
+        //◆  or its identity changed; nothing else is ever terminated.
         private static string KillHost(int runnerPid, string hostImage)
         {
             var found = new List<KeyValuePair<int, long>>();
@@ -544,7 +544,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] PROCESS_BASIC_INFORMATION (class 0): six pointer-sized fields, the parent pid the last one.
+        //◆ PROCESS_BASIC_INFORMATION (class 0): six pointer-sized fields, the parent pid the last one.
         private static long Parent(IntPtr process)
         {
             int size = 6 * IntPtr.Size;
@@ -561,10 +561,10 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] Every distinct file the runner process has mapped (image or data views, as the device path
-        //   GetMappedFileName answers), walking its address space once with VirtualQueryEx. The CLR maps IL-only
-        //   assemblies itself, so they appear here although the loader's module list omits them. A 64-bit layout of
-        //   MEMORY_BASIC_INFORMATION; a fault is reported as one null entry followed by its text.
+        //◆ Every distinct file the runner process has mapped (image or data views, as the device path
+        //◆  GetMappedFileName answers), walking its address space once with VirtualQueryEx. The CLR maps IL-only
+        //◆  assemblies itself, so they appear here although the loader's module list omits them. A 64-bit layout of
+        //◆  MEMORY_BASIC_INFORMATION; a fault is reported as one null entry followed by its text.
         private static List<string> MappedFiles(IntPtr process)
         {
             var files = new List<string>();
@@ -607,8 +607,8 @@ namespace Mega.Tests.ProductGoals
             public uint Type;
         }
 
-        // [Constraint] Waits, polling the owned Job's own process list, until this process is its only member or the
-        //   bound passes; answers the member count last seen. It observes; it ends nothing.
+        //◆ Waits, polling the owned Job's own process list, until this process is its only member or the
+        //◆  bound passes; answers the member count last seen. It observes; it ends nothing.
         private static int Drain()
         {
             var watch = Stopwatch.StartNew();
@@ -621,8 +621,8 @@ namespace Mega.Tests.ProductGoals
             return count;
         }
 
-        // [Constraint] The process ids of the Job this process belongs to (a NULL job handle names it), nested Jobs'
-        //   members included.
+        //◆ The process ids of the Job this process belongs to (a NULL job handle names it), nested Jobs'
+        //◆  members included.
         internal static List<int> Members()
         {
             const int Capacity = 4096;
@@ -649,7 +649,7 @@ namespace Mega.Tests.ProductGoals
             return CreatedTicks(process, out exited);
         }
 
-        // [Constraint] Retain the exit field of the same existing exact-handle query; this adds no observer or pin.
+        //◆ Retain the exit field of the same existing exact-handle query; this adds no observer or pin.
         internal static long CreatedTicks(IntPtr process, out long exitTicks)
         {
             long created, exited, kernel, user;
@@ -665,8 +665,8 @@ namespace Mega.Tests.ProductGoals
             return QueryFullProcessImageName(process, 0, name, ref size) ? name.ToString() : null;
         }
 
-        // [Constraint] ProcessCommandLineInformation (60): a UNICODE_STRING (Length, MaximumLength, then a pointer
-        //   aligned to IntPtr.Size) followed by its text in the same buffer.
+        //◆ ProcessCommandLineInformation (60): a UNICODE_STRING (Length, MaximumLength, then a pointer
+        //◆  aligned to IntPtr.Size) followed by its text in the same buffer.
         internal static string CommandLine(IntPtr process)
         {
             const int Size = 65536;

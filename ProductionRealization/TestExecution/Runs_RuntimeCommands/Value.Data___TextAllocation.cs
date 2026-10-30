@@ -1,4 +1,4 @@
-// ◆ Allocation-free measurement of one closed formatter carrier; no tokens, storage or authority.
+//◆ Allocation-free measurement of one closed formatter carrier; no tokens, storage or authority.
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal readonly struct TextAllocation

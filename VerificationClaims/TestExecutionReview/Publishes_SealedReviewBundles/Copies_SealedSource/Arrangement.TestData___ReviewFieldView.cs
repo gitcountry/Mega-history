@@ -1,5 +1,5 @@
-// ◆ Closed field views of published foundations, payload identities and samples, independent of their byte codec.
-//   Assertions compare these views locally; null, missing arrays, empty arrays, offsets and double bits stay distinct.
+//◆ Closed field views of published foundations, payload identities and samples, independent of their byte codec.
+//◆  Assertions compare these views locally; null, missing arrays, empty arrays, offsets and double bits stay distinct.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -15,8 +15,8 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
-    // [Constraint] Every field enumerated here is observation data, never a codec-derived digest or expected verdict.
-    //   New published fields must join this view and its field-fidelity cases before round trips can claim them.
+    //◆ Every field enumerated here is observation data, never a codec-derived digest or expected verdict.
+    //◆  New published fields must join this view and its field-fidelity cases before round trips can claim them.
     internal static class ReviewFieldView
     {
         internal static ImmutableArray<string> Of(ReviewRows value) { var view = new Snapshot(); Foundation(view, value); return view.Finish(); }
@@ -275,8 +275,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Attempts(view, e.Attempts);
         }
 
-        // [Constraint] a null summary and a present one stay distinct, and each attempt's counts, identity, opening
-        //   process pid and birth, state and both instants are recorded independently.
+        //◆ a null summary and a present one stay distinct, and each attempt's counts, identity, opening
+        //◆  process pid and birth, state and both instants are recorded independently.
         private static void Attempts(Snapshot view, AttemptSummary e)
         {
             view.Add("Attempts");

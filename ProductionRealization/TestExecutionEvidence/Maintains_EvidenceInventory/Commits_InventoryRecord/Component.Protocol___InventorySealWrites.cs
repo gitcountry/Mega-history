@@ -1,4 +1,4 @@
-// ◆ Current bounded seal: qualified two-prefix decisions, original ordered row streaming, atomic native publication.
+//◆ Current bounded seal: qualified two-prefix decisions, original ordered row streaming, atomic native publication.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -31,7 +31,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (summary == null || summary.Activation == null || summary.Terminal == null || summary.RecordingClosure == null)
                     return EstablishedSealBounded(request, cancellation) ?? NotReady(SealNotReadyReason.SourceUnread);
                 if (!InventoryFormat.SameBinding(binding, summary.Activation.Binding)) return SealOf(SealStatus.Refused, null, EvidenceRefusal.Conflict);
-                // [Constraint] no ER call under the own gate; see the InventoryCommitter SealEvidenceSource Protocol.
+                //◆ no ER call under the own gate; see the InventoryCommitter SealEvidenceSource Protocol.
                 if (!_gate.Enter(binding, request.Cut, cancellation)) return SealOf(SealStatusOf(Lapse(request.Cut, cancellation)), null, EvidenceRefusal.None);
                 try
                 {

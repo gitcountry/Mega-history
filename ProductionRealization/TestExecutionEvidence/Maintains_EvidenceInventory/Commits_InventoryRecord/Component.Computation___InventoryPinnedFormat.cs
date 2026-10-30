@@ -1,4 +1,4 @@
-// ◆ Frame8 and manifest7 scalar grammar, preserving exact pins, original policy and nullable semantic use knowledge.
+//◆ Frame8 and manifest7 scalar grammar, preserving exact pins, original policy and nullable semantic use knowledge.
 using System;
 using System.IO;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -89,8 +89,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             var pin = new ExecutionHistoryPin(binding, revision, end, digest);
             return new SealedExecution(pin, ReadExecutionSummary(stream, reader));
         }
-        // [Constraint] a new seal carries the exact validated history pin and its bounded original summary.
-        //   Legacy embedded headers stay in their original <=7 frames; they are never upgraded to an invented pin.
+        //◆ a new seal carries the exact validated history pin and its bounded original summary.
+        //◆  Legacy embedded headers stay in their original <=7 frames; they are never upgraded to an invented pin.
         private static void WritePinnedExecution(BinaryWriter writer, SealedExecution execution)
         {
             WriteFlag(writer, execution != null);

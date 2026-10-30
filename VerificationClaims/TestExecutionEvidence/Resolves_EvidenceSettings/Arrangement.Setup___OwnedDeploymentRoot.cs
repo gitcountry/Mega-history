@@ -1,13 +1,13 @@
-// ◆ Owns one unique deployment directory beneath this test assembly's isolated build output and removes it on
-//   disposal, reporting a refused deletion instead of leaving it behind.
+//◆ Owns one unique deployment directory beneath this test assembly's isolated build output and removes it on
+//◆  disposal, reporting a refused deletion instead of leaving it behind.
 using System;
 using System.IO;
 using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
 {
-    // [Constraint] Anything left under the isolated output also fails the acceptance run, which hashes every file
-    //   under out-x\bin before and after; this setup reports it first, against the case that owned the root.
+    //◆ Anything left under the isolated output also fails the acceptance run, which hashes every file
+    //◆  under out-x\bin before and after; this setup reports it first, against the case that owned the root.
     internal sealed class OwnedDeploymentRoot : IDisposable
     {
         private const string Prefix = "deployment-";
@@ -24,7 +24,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
 
         internal string Path { get; }
 
-        // [Constraint] the settings location every case resolves: a file name inside the owned root.
+        //◆ the settings location every case resolves: a file name inside the owned root.
         internal string Settings { get { return System.IO.Path.Combine(Path, "evidence.settings"); } }
 
         internal void Deploy(byte[] bytes)
@@ -32,8 +32,8 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
             File.WriteAllBytes(Settings, bytes);
         }
 
-        // [Workaround] Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //   moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
+        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
         public void Dispose()
         {
             if (_disposed) return;

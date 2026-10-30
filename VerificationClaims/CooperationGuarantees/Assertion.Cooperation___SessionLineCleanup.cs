@@ -1,6 +1,6 @@
-// ◆ Real writer, record and profile roots: a writer release that is not Released, or a held root whose exit the
-//   real host has not established, leaves the owned roots whole and reported beside the primary failure; only a
-//   Released writer and an established exit let cleanup remove them.
+//◆ Real writer, record and profile roots: a writer release that is not Released, or a held root whose exit the
+//◆  real host has not established, leaves the owned roots whole and reported beside the primary failure; only a
+//◆  Released writer and an established exit let cleanup remove them.
 using System;
 using System.IO;
 using System.Linq;
@@ -10,9 +10,9 @@ namespace Mega.Tests.CooperationGuarantees
 {
     public sealed class SessionLineCleanupCooperationTest
     {
-        // [Constraint] The real authority answers Expired for a release whose cut has already lapsed and leaves the
-        //   writer held. The roots still hold that writer's record and must then stay, whole, and be reported beside
-        //   the authored primary failure; the repeated cleanup with a live cut then releases and removes them.
+        //◆ The real authority answers Expired for a release whose cut has already lapsed and leaves the
+        //◆  writer held. The roots still hold that writer's record and must then stay, whole, and be reported beside
+        //◆  the authored primary failure; the repeated cleanup with a live cut then releases and removes them.
         [Fact]
         public void Cleanup_RetainsAndReportsTheOwnedRoots_AndKeepsThePrimaryFailure_WhenTheWriterReleaseIsNotReleased()
         {
@@ -38,10 +38,10 @@ namespace Mega.Tests.CooperationGuarantees
             Assert.False(Directory.Exists(participants.OwnedRoot), "the owned root remained after a Released writer");
         }
 
-        // [Constraint] The held root is a real child of this test (HeldRootChild) that this case ends by killing it.
-        //   While it lives, and while the real host's observation of its exit is withheld as Unavailable after it has
-        //   really exited, the released writer's roots must stay whole and each reason be reported with the exact
-        //   process duty kept; only the real host's later Exited observation lets cleanup remove them.
+        //◆ The held root is a real child of this test (HeldRootChild) that this case ends by killing it.
+        //◆  While it lives, and while the real host's observation of its exit is withheld as Unavailable after it has
+        //◆  really exited, the released writer's roots must stay whole and each reason be reported with the exact
+        //◆  process duty kept; only the real host's later Exited observation lets cleanup remove them.
         [Fact]
         public void Cleanup_RetainsTheOwnedRoots_UntilTheRealHostEstablishesTheHeldRootsExit()
         {

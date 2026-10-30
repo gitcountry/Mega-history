@@ -1,4 +1,4 @@
-// ◆ The processing request and its closed answer.
+//◆ The processing request and its closed answer.
 using System;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -24,9 +24,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
         public EvidenceReference VerifiedOutput { get; }
         public PendingReason Pending { get; }
         public string IrrecoverableReason { get; }
-        // [Constraint] the established outcome of removing this job's scratch after its output was accepted (Removed,
-        //   AlreadyAbsent or Remaining); null when no removal was attempted. The caller records it against the job's
-        //   EncoderScratch duty.
+        //◆ the established outcome of removing this job's scratch after its output was accepted (Removed,
+        //◆  AlreadyAbsent or Remaining); null when no removal was attempted. The caller records it against the job's
+        //◆  EncoderScratch duty.
         public CleanupOutcome? Scratch { get; }
     }
 }

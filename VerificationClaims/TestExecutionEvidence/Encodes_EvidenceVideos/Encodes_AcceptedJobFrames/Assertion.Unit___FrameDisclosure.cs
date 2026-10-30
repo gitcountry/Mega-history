@@ -1,5 +1,5 @@
-// ◆ FrameDisclosure and JpegFrameSize on literal inputs: which card, border and bands an interval carries, and the
-//   size a JPEG frame header declares; the decoded-pixel oracle for the same policy is the encoder's real case.
+//◆ FrameDisclosure and JpegFrameSize on literal inputs: which card, border and bands an interval carries, and the
+//◆  size a JPEG frame header declares; the decoded-pixel oracle for the same policy is the encoder's real case.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

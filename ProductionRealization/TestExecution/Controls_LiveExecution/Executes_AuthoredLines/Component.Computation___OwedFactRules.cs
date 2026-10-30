@@ -1,5 +1,5 @@
-// ◆ Rules over one line's owed facts: the committed command an exact read-back finds, what that read establishes
-//   about the line's own attempt, and what the frozen facts still owe.
+//◆ Rules over one line's owed facts: the committed command an exact read-back finds, what that read establishes
+//◆  about the line's own attempt, and what the frozen facts still owe.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
@@ -7,8 +7,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
     internal static class OwedFactRules
     {
-        // [Constraint] the committed command with the exact full reference (execution id, admission id and sequence as
-        //   the admission answered them) in a Ready exact-reference selection; null for every other read status.
+        //◆ the committed command with the exact full reference (execution id, admission id and sequence as
+        //◆  the admission answered them) in a Ready exact-reference selection; null for every other read status.
         internal static CommandFact Committed(ReadExecutionResult read, CommandReference command)
         {
             if (read == null || read.Status != ReadExecutionStatus.Ready || read.Page == null || read.Page.Selection == null
@@ -18,9 +18,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return fact != null && fact.Admission != null && SameReference(fact.Admission.Reference, command) ? fact : null;
         }
 
-        // [Constraint] a Ready selection decides by Committed: an issuance under originalAttempt is Issued; a command
-        //   still Admitted with no issuance NotIssued; an issuance under another attempt, another stage without
-        //   issuance, or no such command Foreign. Every other read is Owed.
+        //◆ a Ready selection decides by Committed: an issuance under originalAttempt is Issued; a command
+        //◆  still Admitted with no issuance NotIssued; an issuance under another attempt, another stage without
+        //◆  issuance, or no such command Foreign. Every other read is Owed.
         internal static ReadBackVerdict ReadBack(ReadExecutionResult read, CommandReference command, string originalAttempt)
         {
             if (read != null && read.Status == ReadExecutionStatus.SelectionAbsent && read.Conclusion != null
@@ -34,9 +34,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return string.Equals(fact.Issuance.AttemptId, originalAttempt) ? ReadBackVerdict.Issued : ReadBackVerdict.Foreign;
         }
 
-        // [Constraint] Owed while any frozen fact is not yet established; otherwise Refused when the record refused the
-        //   result or uncertainty for good, else RefusedParticipantOnly when a Participant was refused for good (the
-        //   result follows it, so settlement continues), else None: every promised fact is established.
+        //◆ Owed while any frozen fact is not yet established; otherwise Refused when the record refused the
+        //◆  result or uncertainty for good, else RefusedParticipantOnly when a Participant was refused for good (the
+        //◆  result follows it, so settlement continues), else None: every promised fact is established.
         internal static OwedLineFacts Standing(OwedLine line)
         {
             if (line == null) return OwedLineFacts.None;
@@ -57,8 +57,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return participantRefused ? OwedLineFacts.RefusedParticipantOnly : OwedLineFacts.None;
         }
 
-        // [Constraint] whether the line still has a record step: a result, an uncertainty, or an Unanswered line
-        //   whose read-back has not yet settled what is recorded.
+        //◆ whether the line still has a record step: a result, an uncertainty, or an Unanswered line
+        //◆  whose read-back has not yet settled what is recorded.
         internal static bool Records(LineRecording recording)
         {
             return recording == LineRecording.Result || recording == LineRecording.Uncertainty || recording == LineRecording.Unanswered;

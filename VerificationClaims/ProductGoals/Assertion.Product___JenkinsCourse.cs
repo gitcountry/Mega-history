@@ -1,5 +1,5 @@
-// ◆ Independent offline oracles for the repository operator tool. Real three-runner/browser/Jenkins acceptance
-//   remains a separate course and is not established by these controlled public-format inputs.
+//◆ Independent offline oracles for the repository operator tool. Real three-runner/browser/Jenkins acceptance
+//◆  remains a separate course and is not established by these controlled public-format inputs.
 using System;
 using System.IO;
 using System.Linq;

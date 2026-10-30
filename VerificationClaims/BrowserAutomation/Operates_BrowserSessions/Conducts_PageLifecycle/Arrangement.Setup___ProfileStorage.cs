@@ -1,4 +1,4 @@
-// ◆ Owns real profile-storage roots and junction stimuli; the process neighbour refuses before creating any child.
+//◆ Owns real profile-storage roots and junction stimuli; the process neighbour refuses before creating any child.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -13,9 +13,9 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] Filesystem/native-slot cases only. No Chrome or B1 process-creation proof. Each instance owns a
-    //   unique test root; an optional shared profile parent belongs to its supplying arrangement. Subject absence
-    //   assertions precede teardown. Cleanup preserves both primary and cleanup failures and refuses a reparse root.
+    //◆ Filesystem/native-slot cases only. No Chrome or B1 process-creation proof. Each instance owns a
+    //◆  unique test root; an optional shared profile parent belongs to its supplying arrangement. Subject absence
+    //◆  assertions precede teardown. Cleanup preserves both primary and cleanup failures and refuses a reparse root.
     internal sealed class ProfileStorage : IDisposable
     {
         private readonly List<string> _junctions = new List<string>();
@@ -115,8 +115,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
     }
 
-    // [Constraint] Native case stimulus: the next timestamp after actual parent creation lapses the cut or cancels
-    //   the caller. It positively observes that filesystem effect, not an implementation-specific reading count.
+    //◆ Native case stimulus: the next timestamp after actual parent creation lapses the cut or cancels
+    //◆  the caller. It positively observes that filesystem effect, not an implementation-specific reading count.
     internal sealed class ParentCreationClock : TimeProvider
     {
         private string _parent;

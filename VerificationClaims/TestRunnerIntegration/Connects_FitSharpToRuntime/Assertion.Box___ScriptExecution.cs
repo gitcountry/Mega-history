@@ -1,6 +1,6 @@
-// ◆ ScriptExecution box claims over a real named pipe: the box's fixture side and its declared server composition
-//   cooperating through activation (the answer shapes of an unsuccessful first activation, with and without a binding),
-//   a row, the end and the release, healthy and with an undeliverable row answer.
+//◆ ScriptExecution box claims over a real named pipe: the box's fixture side and its declared server composition
+//◆  cooperating through activation (the answer shapes of an unsuccessful first activation, with and without a binding),
+//◆  a row, the end and the release, healthy and with an undeliverable row answer.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -188,8 +188,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return new ScriptActivateRequest(invocation, new ExternalReferences("run-d2", "test-d2", "1"), null, null, budget, releaseBudget);
         }
 
-        // [Constraint] The gate as the runner's next fixture names it: a second pairing on the same runner scope
-        //   activates and the runtime side records the predecessor that request carried.
+        //◆ The gate as the runner's next fixture names it: a second pairing on the same runner scope
+        //◆  activates and the runtime side records the predecessor that request carried.
         private static RunnerPredecessor PredecessorTheNextFixtureNames(ChannelPairings pairings, RunnerScope runner)
         {
             var next = pairings.Create(runner);

@@ -1,4 +1,4 @@
-// ◆ Original frame section order, streaming legacy parent children and source rows without rebuilding ledgers.
+//◆ Original frame section order, streaming legacy parent children and source rows without rebuilding ledgers.
 using System;
 using System.Collections.Generic;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

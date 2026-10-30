@@ -1,4 +1,4 @@
-// ◆ Per-peer observations of real C1 calls and local bind/release order; never changes requests, cuts or replies.
+//◆ Per-peer observations of real C1 calls and local bind/release order; never changes requests, cuts or replies.
 using System.Collections.Generic;
 using System.Threading;
 using Mega.TestExecution.Controls_LiveExecution;

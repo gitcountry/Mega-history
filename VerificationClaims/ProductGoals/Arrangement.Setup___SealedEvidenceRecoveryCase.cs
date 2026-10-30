@@ -1,5 +1,5 @@
-// ◆ Owns the fresh stock still/series corpus and the bounded damaged-head recovery encounter, exact restoration
-//   and diagnostic retention for one preservation case.
+//◆ Owns the fresh stock still/series corpus and the bounded damaged-head recovery encounter, exact restoration
+//◆  and diagnostic retention for one preservation case.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -36,9 +36,9 @@ namespace Mega.Tests.ProductGoals
         internal SealedEvidenceRead FaultedCorpus { get; private set; }
         internal string Journal { get { return _journal.ToString(); } }
 
-        // [Constraint] StockRunnerCase retains the complete case and publication roots. Every partial live gate,
-        //   restored-head duty and worker task belongs here even when setup or the assertion throws. Cleanup errors
-        //   are added to the primary; no failed root is deleted and no timed-out task is reported joined.
+        //◆ StockRunnerCase retains the complete case and publication roots. Every partial live gate,
+        //◆  restored-head duty and worker task belongs here even when setup or the assertion throws. Cleanup errors
+        //◆  are added to the primary; no failed root is deleted and no timed-out task is reported joined.
         internal static void WithCase(Action<SealedEvidenceRecoveryCase> body)
         {
             SealedEvidenceRecoveryCase subject = null;
@@ -118,8 +118,8 @@ namespace Mega.Tests.ProductGoals
             return run;
         }
 
-        // [Constraint] These are real fresh shipped reads. A still must be Present, copied and entirely exported to
-        //   a new file under its exact public reference; a nonempty pinned series must be paged to exhaustion.
+        //◆ These are real fresh shipped reads. A still must be Present, copied and entirely exported to
+        //◆  a new file under its exact public reference; a nonempty pinned series must be paged to exhaustion.
         internal SealedEvidenceRead ReadCorpus(string label)
         {
             Need(_execution != null, "no produced execution");
@@ -227,9 +227,9 @@ namespace Mega.Tests.ProductGoals
             SaveSnapshot("closed-source", _baseline);
         }
 
-        // [Constraint] Establish the worker's actual open and first free authority before starting any public reader.
-        //   The exact bad head remains installed through those readers; sealed publication may serve them but cannot
-        //   make dispatch's inventory census clean. Restore before joining the same worker's healthy idle course.
+        //◆ Establish the worker's actual open and first free authority before starting any public reader.
+        //◆  The exact bad head remains installed through those readers; sealed publication may serve them but cannot
+        //◆  make dispatch's inventory census clean. Restore before joining the same worker's healthy idle course.
         internal CommandRun EncounterCorruptHead()
         {
             Need(_baseline != null, "no closed source baseline");
@@ -293,8 +293,8 @@ namespace Mega.Tests.ProductGoals
             RestoredSnapshotPreserved = true;
         }
 
-        // [Constraint] Calibration is on this exact real lock before the adverse worker: FREE, exact sharing32
-        //   against a known owned exclusive handle, then FREE. Other errors and an absent file never mean HELD.
+        //◆ Calibration is on this exact real lock before the adverse worker: FREE, exact sharing32
+        //◆  against a known owned exclusive handle, then FREE. Other errors and an absent file never mean HELD.
         private void CalibrateAuthority()
         {
             using (OpenAuthority()) { Note("calibration free-before"); }
@@ -357,8 +357,8 @@ namespace Mega.Tests.ProductGoals
             File.WriteAllText(_live.NewFile(label + "-files.txt"), SnapshotText(snapshot), new UTF8Encoding(false));
         }
 
-        // [Constraint] Restore uses exact saved bytes, never decoding/re-encoding a private format or changing a
-        //   source digest. The temporary is uniquely owned, flushed and retained on failure; replacement is atomic.
+        //◆ Restore uses exact saved bytes, never decoding/re-encoding a private format or changing a
+        //◆  source digest. The temporary is uniquely owned, flushed and retained on failure; replacement is atomic.
         private void ReplaceHead(byte[] bytes)
         {
             string temporary = _live.NewFile("head-replacement-" + Guid.NewGuid().ToString("N") + ".bin");
@@ -394,8 +394,8 @@ namespace Mega.Tests.ProductGoals
             _oplock = null;
         }
 
-        // [Constraint] StockRunnerCase keeps the worker's 60 s Job bound. This 90 s wait observes that launch call
-        //   including its independent containment/cleanup tail; it grants the worker no additional execution budget.
+        //◆ StockRunnerCase keeps the worker's 60 s Job bound. This 90 s wait observes that launch call
+        //◆  including its independent containment/cleanup tail; it grants the worker no additional execution budget.
         private CommandRun JoinWorker()
         {
             Need(_worker != null, "no owned worker task");

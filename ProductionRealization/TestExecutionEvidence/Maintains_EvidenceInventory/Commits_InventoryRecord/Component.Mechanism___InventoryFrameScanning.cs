@@ -1,4 +1,4 @@
-// ◆ Incremental frame hashing at a committed end; only fixed control bytes survive between bounded raw reads.
+//◆ Incremental frame hashing at a committed end; only fixed control bytes survive between bounded raw reads.
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -53,8 +53,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 InventoryFrameScanStep answer = null;
                 try
                 {
-                    // [Constraint] native custody is confined to this call, including every failure. The existing
-                    //   context charge already includes these fixed paths and raw buffers; no new read budget is added.
+                    //◆ native custody is confined to this call, including every failure. The existing
+                    //◆  context charge already includes these fixed paths and raw buffers; no new read budget is added.
                     using (var file = new FileStream(_paths.Log, FileMode.Open, FileAccess.Read,
                         FileShare.ReadWrite | FileShare.Delete, 1))
                     {

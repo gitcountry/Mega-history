@@ -1,5 +1,5 @@
-// ◆ Box cases for IReviewRead through the composed box: a live summary with the box rules' readiness, and the
-//   published foundation's final slice.
+//◆ Box cases for IReviewRead through the composed box: a live summary with the box rules' readiness, and the
+//◆  published foundation's final slice.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

@@ -1,4 +1,4 @@
-// ◆ An internal memory hold admitted before a cold policy read; it contains no policy facts or effect authority.
+//◆ An internal memory hold admitted before a cold policy read; it contains no policy facts or effect authority.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord

@@ -1,8 +1,8 @@
-// ◆ Original item/entry prefix and trailer fields, with uses traversed separately in original ordinal order.
+//◆ Original item/entry prefix and trailer fields, with uses traversed separately in original ordinal order.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] UseCount -1 preserves a missing original array; nonnegative is its original encoded row count,
-    //   not qualified matching absence or complete-parent knowledge before every child/trailer/prefix validates.
+    //◆ UseCount -1 preserves a missing original array; nonnegative is its original encoded row count,
+    //◆  not qualified matching absence or complete-parent knowledge before every child/trailer/prefix validates.
     internal sealed class InventoryParentPrefix
     {
         internal InventoryParentPrefix(EvidenceReference item, ProducerRef producer, SourceOccurrence occurrence,

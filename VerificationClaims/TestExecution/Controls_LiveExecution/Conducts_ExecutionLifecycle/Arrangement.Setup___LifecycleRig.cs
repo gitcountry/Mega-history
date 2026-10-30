@@ -1,5 +1,5 @@
-// ◆ The ExecutionLifecycle under test with one scripted substitute per collaborator protocol, the WakeClock, the real
-//   wake Lifetimes, one shared call journal, bounded rendezvous holds and owned case threads with their cleanup.
+//◆ The ExecutionLifecycle under test with one scripted substitute per collaborator protocol, the WakeClock, the real
+//◆  wake Lifetimes, one shared call journal, bounded rendezvous holds and owned case threads with their cleanup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -15,10 +15,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] Logical time only: every reading and wake moves by the case's own Advance and Deliver. Real time is
-    //   used solely by the watchdog that bounds each hold and each case thread, so a lifecycle that parks fails its
-    //   case by name; Dispose releases every hold first and then joins every case thread, preserving the primary
-    //   failure.
+    //◆ Logical time only: every reading and wake moves by the case's own Advance and Deliver. Real time is
+    //◆  used solely by the watchdog that bounds each hold and each case thread, so a lifecycle that parks fails its
+    //◆  case by name; Dispose releases every hold first and then joins every case thread, preserving the primary
+    //◆  failure.
     internal sealed class LifecycleRig : IDisposable
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);
@@ -68,7 +68,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         internal ExecutionReadPageBudget PageBudget { get; } = new ExecutionReadPageBudget(128, 64 * 1024);
         internal ExecutionReadWorkBudget WorkBudget { get; } = new ExecutionReadWorkBudget(1024 * 1024, 64);
 
-        // [Constraint] the binding the scripted record's BindInvocation derives, built here without a journaled call.
+        //◆ the binding the scripted record's BindInvocation derives, built here without a journaled call.
         internal ExecutionBinding Binding { get { return new ExecutionBinding(ScriptedRecord.Root, "exec-" + Invocation, "act-" + Invocation); } }
 
         internal MonotonicCut Cut()
@@ -87,7 +87,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
                 predecessor ?? new RunnerPredecessor(PredecessorStanding.None, null, null, null, false, null), Cut());
         }
 
-        // [Constraint] a healthy startup to Admitting, asserted; the case's own scripts apply from here.
+        //◆ a healthy startup to Admitting, asserted; the case's own scripts apply from here.
         internal RunActivationAnswer Admit()
         {
             RunActivationAnswer answer = Run.Activate(Activation(), Stop, CancellationToken.None);
@@ -111,20 +111,20 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return Run.AwaitRelease(new AwaitReleaseRequest(Binding, terminalIdentity, Cut()), CancellationToken.None);
         }
 
-        // [Constraint] advances logical time and delivers every due wake on the calling thread.
+        //◆ advances logical time and delivers every due wake on the calling thread.
         internal void AdvanceAndDeliver(TimeSpan by)
         {
             Clock.Advance(by);
             Clock.Deliver();
         }
 
-        // [Constraint] the lapse of the held execution cut, delivered: the deadline callback runs here.
+        //◆ the lapse of the held execution cut, delivered: the deadline callback runs here.
         internal void Lapse()
         {
             AdvanceAndDeliver(Duration);
         }
 
-        // [Constraint] one OwedEndingProgress wake-up at its longest backoff, delivered here.
+        //◆ one OwedEndingProgress wake-up at its longest backoff, delivered here.
         internal void Wake()
         {
             AdvanceAndDeliver(TimeSpan.FromSeconds(60));
@@ -150,7 +150,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return thread;
         }
 
-        // [Constraint] a call on its own case thread, joined under the watchdog; its answer is returned.
+        //◆ a call on its own case thread, joined under the watchdog; its answer is returned.
         internal T Watched<T>(Func<T> call)
         {
             T answer = default(T);
@@ -175,7 +175,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
     }
 
-    // [Constraint] every substitute call in arrival order, as "Operation" or "Operation:detail", from any thread.
+    //◆ every substitute call in arrival order, as "Operation" or "Operation:detail", from any thread.
     internal sealed class CallJournal
     {
         private readonly object _gate = new object();
@@ -221,7 +221,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return -1;
         }
 
-        // [Constraint] the calls made from `from` on (an index taken earlier).
+        //◆ the calls made from `from` on (an index taken earlier).
         internal string[] Since(int from)
         {
             string[] calls = Calls();
@@ -230,7 +230,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return since.ToArray();
         }
 
-        // [Constraint] whether `calls` occur in `journal` in this order (other calls may come between).
+        //◆ whether `calls` occur in `journal` in this order (other calls may come between).
         internal static bool InOrder(string[] journal, params string[] calls)
         {
             int at = -1;
@@ -249,8 +249,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
     }
 
-    // [Constraint] a rendezvous on one substitute call: the call announces Entered and parks until Release (or the
-    //   watchdog, which fails the call loudly instead of parking forever). Released holds let every later call pass.
+    //◆ a rendezvous on one substitute call: the call announces Entered and parks until Release (or the
+    //◆  watchdog, which fails the call loudly instead of parking forever). Released holds let every later call pass.
     internal sealed class Hold
     {
         private readonly ManualResetEventSlim _entered = new ManualResetEventSlim(false);
@@ -279,7 +279,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
         }
     }
 
-    // [Constraint] a case thread whose exception is kept and rethrown on its join.
+    //◆ a case thread whose exception is kept and rethrown on its join.
     internal sealed class CaseThread
     {
         private readonly Thread _thread;

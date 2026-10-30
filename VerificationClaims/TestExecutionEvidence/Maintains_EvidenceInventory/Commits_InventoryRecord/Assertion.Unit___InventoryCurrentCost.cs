@@ -1,4 +1,4 @@
-// ◆ Bounded current-store characterization: synthetic file/codec inputs and the actual public per-frame payload loop.
+//◆ Bounded current-store characterization: synthetic file/codec inputs and the actual public per-frame payload loop.
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -20,21 +20,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         private readonly ITestOutputHelper _output;
         public InventoryCurrentCostUnitTest(ITestOutputHelper output) { _output = output; }
 
-        // [Constraint] characterize only this named Fact in a fresh calibrated host. AppDomain allocation is
-        //   cumulative churn, including fixture/oracle/measurement/harness work, not live heap or a physical cap.
-        //   Process endpoints and OS high-water counters include the entire host lifetime, JIT and ordinary competing
-        //   work; before/after endpoints are not a phase peak. No forced collection or quiet-machine assumption.
-        //   Native IO counts are unobserved. Public calls and returned bytes are directly counted. Synthetic bytes
-        //   bypass JPEG/intake/ER/pure readiness, with scripted write authority; actual Store payload/frame/streamed
-        //   seal and public reads are real. The whole job-like sequence runs before seal, matching the encoder's
-        //   whole-frame request pattern; its decoder/extra copy/retained encoder graphs are not measured here.
+        //◆ characterize only this named Fact in a fresh calibrated host. AppDomain allocation is
+        //◆  cumulative churn, including fixture/oracle/measurement/harness work, not live heap or a physical cap.
+        //◆  Process endpoints and OS high-water counters include the entire host lifetime, JIT and ordinary competing
+        //◆  work; before/after endpoints are not a phase peak. No forced collection or quiet-machine assumption.
+        //◆  Native IO counts are unobserved. Public calls and returned bytes are directly counted. Synthetic bytes
+        //◆  bypass JPEG/intake/ER/pure readiness, with scripted write authority; actual Store payload/frame/streamed
+        //◆  seal and public reads are real. The whole job-like sequence runs before seal, matching the encoder's
+        //◆  whole-frame request pattern; its decoder/extra copy/retained encoder graphs are not measured here.
         [Fact]
         public void CurrentOwnedCorpus_CharacterizesWholePerFrameReads_WithBoundedScalingAndExactOracles()
         {
             AppDomain.MonitoringIsEnabled = true;
             var overall = Stopwatch.StartNew();
-            // [Constraint] this is the separately bounded target-only course. The preserved earlier characterization
-            //   used the cubic whole-course predictor for 8/16/32/128/512; its skipped 512 remains unproved.
+            //◆ this is the separately bounded target-only course. The preserved earlier characterization
+            //◆  used the cubic whole-course predictor for 8/16/32/128/512; its skipped 512 remains unproved.
             RunCorpus(512, overall);
             _output.WriteLine("EI_COST completeCases=1; targetOnlyFrames=512; totalWallTicks={0}; stopwatchFrequency={1}; overallBudgetSeconds=90; directSubjectBudgetSeconds=30; directSubjectAllocationBudget=1073741824; nativeIOCounts=unobserved; realER=false; realJPEG=false; shippingProfile=false",
                 overall.ElapsedTicks, Stopwatch.Frequency);
@@ -95,10 +95,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 string log = Path.Combine(root.Path, binding.ExecutionId, "inventory", "log");
                 Report(frames, "native-writes", before, -1, (long)frames * PayloadBytes, new FileInfo(log).Length, writeSubjectTicks, writeSubjectAllocated);
 
-                // [Constraint] experimental admission: one slot, 8 MiB operation plus 768 bytes of current fixed owner
-                //   accounting (256+512*MaxReads) in total, and 1 MiB decoded/output allowance. Actual typed rows are
-                //   small and each returned 128 KiB payload plus native/hash/basis state fits here. The fixture's
-                //   bounded expected-header array is caller input, not owner state or a product cache.
+                //◆ experimental admission: one slot, 8 MiB operation plus 768 bytes of current fixed owner
+                //◆  accounting (256+512*MaxReads) in total, and 1 MiB decoded/output allowance. Actual typed rows are
+                //◆  small and each returned 128 KiB payload plus native/hash/basis state fits here. The fixture's
+                //◆  bounded expected-header array is caller input, not owner state or a product cache.
                 var limits = new SourceReadAdmissionLimits(1, 8L << 20, (8L << 20) + 768, 1L << 20, TimeSpan.FromSeconds(30));
                 var reader = new InventoryCommitter(null, null, null, null, null, null, new InventoryStore(root.Root, tail, clock), clock, limits);
                 before = Sample.Now(); int publicCalls = 0;
@@ -120,8 +120,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 long loopBegan = Stopwatch.GetTimestamp(); MonotonicCut originalJobCut = Cut(clock);
                 for (int i = 0; i < frames; i++)
                 {
-                    // [Constraint] stop at the owning call boundary, with no live output or cursor. An incomplete
-                    //   target is a failed measurement, not a performance pass or a request for forced process cleanup.
+                    //◆ stop at the owning call boundary, with no live output or cursor. An incomplete
+                    //◆  target is a failed measurement, not a performance pass or a request for forced process cleanup.
                     if (subjectTicks > 30L * Stopwatch.Frequency || subjectAllocated > 1L << 30 || overall.Elapsed.TotalSeconds > 90)
                     {
                         Report(frames, "live-whole-job-payload-loop-INCOMPLETE", before, i, returned, new FileInfo(log).Length, subjectTicks, subjectAllocated);
@@ -190,16 +190,16 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                     Assert.Equal(i == 0 ? SourcePageEnd.More : SourcePageEnd.Complete, page.Page.End);
                     if (i == 0) Assert.NotNull(page.Page.Continuation); else Assert.Null(page.Page.Continuation);
                 }
-                // [Constraint] the last page was admitted with maxReads 1 after the earlier More cursor's explicit
-                //   Release.
+                //◆ the last page was admitted with maxReads 1 after the earlier More cursor's explicit
+                //◆  Release.
                 Assert.Equal(0, tail.Held); Report(frames, "sealed-metadata", before, -1, 0, new FileInfo(log).Length);
 
                 before = Sample.Now();
                 foreach (int i in new[] { 0, frames - 1 }) CheckPayload(reader.ReadPayload(new PayloadRequest(binding, headers[i].Item, 0, PayloadBytes, Cut(clock)), CancellationToken.None), headers[i].Item, i);
                 if (frames == 8)
                 {
-                    // [Constraint] establish the actual full-prefix fault after a healthy selected source, then restore
-                    //   exact bytes before the measured job loop. No accepted descriptor/pin alone bypasses integrity.
+                    //◆ establish the actual full-prefix fault after a healthy selected source, then restore
+                    //◆  exact bytes before the measured job loop. No accepted descriptor/pin alone bypasses integrity.
                     byte[] intact = File.ReadAllBytes(log), damaged = (byte[])intact.Clone(); damaged[damaged.Length - 1] ^= 1;
                     try
                     {

@@ -1,4 +1,4 @@
-// ◆ Scripted own-unit catalog store: answers appends and listings as set and records each call in a shared call log.
+//◆ Scripted own-unit catalog store: answers appends and listings as set and records each call in a shared call log.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -20,7 +20,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         internal WriterGrant AppendGrant { get; private set; }
         internal Queue<CatalogRead> Listings { get; } = new Queue<CatalogRead>();
         internal List<string> ListedAfter { get; } = new List<string>();
-        // [Constraint] when set, any call fails the case: the operation under test must not need the catalog.
+        //◆ when set, any call fails the case: the operation under test must not need the catalog.
         internal bool MustNotBeUsed { get; set; }
 
         public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, long maxOwnedBytes, MonotonicCut cut, CancellationToken cancellation)

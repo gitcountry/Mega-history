@@ -1,6 +1,6 @@
-// ◆ Pure translation between the lifecycle's collaborators and its own record: the effective lifecycle settings
-//   (REQ-020/021 defaults and ranges), fact values and identities, observations from frozen readings, the frozen
-//   policy, trigger classes, stop standings and release blockers.
+//◆ Pure translation between the lifecycle's collaborators and its own record: the effective lifecycle settings
+//◆  (REQ-020/021 defaults and ranges), fact values and identities, observations from frozen readings, the frozen
+//◆  policy, trigger classes, stop standings and release blockers.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -19,9 +19,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     internal static class LifecycleTranslation
     {
-        // [Constraint] one identity per fact of this execution's lifecycle, stable across retries (an exact resend is
-        //   ExistingFact): the ending's own facts by name, a loss by its browser sequence, a Cleanup by its change
-        //   count.
+        //◆ one identity per fact of this execution's lifecycle, stable across retries (an exact resend is
+        //◆  ExistingFact): the ending's own facts by name, a loss by its browser sequence, a Cleanup by its change
+        //◆  count.
         internal const string NormalEndIdentity = "normal-end";
         internal const string DeadlineIdentity = "deadline";
         internal const string InterventionIdentity = "intervention";
@@ -37,10 +37,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return "cleanup:" + change.ToString(CultureInfo.InvariantCulture);
         }
 
-        // [Constraint] the exact associated process and neutral kind identify one fact, independently of poll time.
-        //   UTC ticks identify birth; the stored participant retains its original offset. Execution IDs are derived
-        //   ASCII, folded for their existing case-insensitive identity. The six-part tuple is normative on
-        //   IExecutionRecoveryRecord.RecordRecoveredProcessObservation; this owner conforms independently.
+        //◆ the exact associated process and neutral kind identify one fact, independently of poll time.
+        //◆  UTC ticks identify birth; the stored participant retains its original offset. Execution IDs are derived
+        //◆  ASCII, folded for their existing case-insensitive identity. The six-part tuple is normative on
+        //◆  IExecutionRecoveryRecord.RecordRecoveredProcessObservation; this owner conforms independently.
         internal static string ProcessObservationIdentity(ExecutionBinding binding, string role, ProcessRef process, BoundaryObservationKind kind)
         {
             return ValueDigest.Of(ImmutableArray.Create(LowerExecution(binding.ExecutionId), "process-observation", role,
@@ -75,8 +75,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 BoundaryObservationKind.ProcessIdentityObserved, Unavailable(), observed);
         }
 
-        // [Constraint] only an actual exact associated standing is supplied here. NotPresent stays distinct from an
-        //   exit; absence/unknown/alive is never inferred to be a control loss, occurrence or ownership assertion.
+        //◆ only an actual exact associated standing is supplied here. NotPresent stays distinct from an
+        //◆  exit; absence/unknown/alive is never inferred to be a control loss, occurrence or ownership assertion.
         internal static LifecycleFact RunnerObservation(ExecutionBinding binding, ProcessStanding standing)
         {
             if (standing == null || standing.Process == null || standing.Process.Pid <= 0 || standing.Process.StartTime == default(DateTimeOffset)) return null;
@@ -97,10 +97,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
                 OwnClosureScope.None, null, null, null, 0);
         }
 
-        // [Constraint] an observation built from one raw TimeProvider timestamp the lifecycle froze (the normal end's
-        //   receipt, the lapse): its tick converted once to persisted units, the held clock domain kept exactly (null
-        //   or empty stays unestablished; none is invented), no source time, UTC Unavailable, and a precision of one
-        //   timestamp period, never finer than one unit.
+        //◆ an observation built from one raw TimeProvider timestamp the lifecycle froze (the normal end's
+        //◆  receipt, the lapse): its tick converted once to persisted units, the held clock domain kept exactly (null
+        //◆  or empty stays unestablished; none is invented), no source time, UTC Unavailable, and a precision of one
+        //◆  timestamp period, never finer than one unit.
         internal static ObservationTime Reading(long timestamp, long frequency, string domain)
         {
             long units = ObservedDuration.ToPersistedUnits(timestamp, frequency);
@@ -114,15 +114,15 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return new ObservationTime("", false, 0, 0, Disposition.Unavailable, new DateTimeOffset(), new DateTimeOffset(), TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
-        // [Constraint] history only: the cut's entry timestamp in persisted units, the domain of the S2 reading and
-        //   the execution duration; never a live bound.
+        //◆ history only: the cut's entry timestamp in persisted units, the domain of the S2 reading and
+        //◆  the execution duration; never a live bound.
         internal static DeadlineCoordinates Coordinates(MonotonicCut cut, long frequency, string domain, TimeSpan duration)
         {
             return new DeadlineCoordinates(ObservedDuration.ToPersistedUnits(cut.EntryTimestamp, frequency), domain, duration);
         }
 
-        // [Constraint] facts from the execution's own ending use OwnClosureScope Execution with the frozen cutoff as
-        //   the closure's beginning; they name no session, command or participant.
+        //◆ facts from the execution's own ending use OwnClosureScope Execution with the frozen cutoff as
+        //◆  the closure's beginning; they name no session, command or participant.
         internal static LifecycleFact NormalEnd(ObservationTime receipt)
         {
             return Own(NormalEndIdentity, LifecycleFactKind.NormalEnd, ObservedEffect.None, TerminalDeliveryStanding.None, receipt, receipt);
@@ -133,9 +133,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return Own(DeadlineIdentity, LifecycleFactKind.Deadline, ObservedEffect.None, TerminalDeliveryStanding.None, lapse, lapse);
         }
 
-        // [Constraint] the deadline course's intervention as D2's Intervene answered it: its observation when it
-        //   carried one, otherwise the lapse at which the stop was requested; NothingOutstanding records no fact. No
-        //   answer (Intervene threw or answered nothing) is an Unknown effect at the lapse, never "nothing to stop".
+        //◆ the deadline course's intervention as D2's Intervene answered it: its observation when it
+        //◆  carried one, otherwise the lapse at which the stop was requested; NothingOutstanding records no fact. No
+        //◆  answer (Intervene threw or answered nothing) is an Unknown effect at the lapse, never "nothing to stop".
         internal static LifecycleFact Intervention(BrowserInterveneAnswer answer, ObservationTime lapse)
         {
             if (answer == null) return Own(InterventionIdentity, LifecycleFactKind.Intervention, ObservedEffect.Unknown, TerminalDeliveryStanding.None, lapse, lapse);
@@ -153,9 +153,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return Own(DeliveryIdentity, LifecycleFactKind.TerminalDelivery, ObservedEffect.None, delivery, observed, cutoff);
         }
 
-        // [Constraint] one browser loss as the BoundaryObservation that ExecutionLifecycle's Losses declare (kind to
-        //   boundary and observation, its own times, closure and session); Command is the attribution as answered.
-        //   Only MemberExited can name an established process here; BrowserMember claims no specific browser role.
+        //◆ one browser loss as the BoundaryObservation that ExecutionLifecycle's Losses declare (kind to
+        //◆  boundary and observation, its own times, closure and session); Command is the attribution as answered.
+        //◆  Only MemberExited can name an established process here; BrowserMember claims no specific browser role.
         internal static LifecycleFact Loss(BrowserLoss loss, CommandReference command)
         {
             BoundaryKind boundary = loss.Kind == BrowserLossKind.PageClosed ? BoundaryKind.PageLifecycle : BoundaryKind.Chrome;
@@ -173,10 +173,10 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return session == null ? null : new ObservedSession(session.SessionId, session.Occurrence);
         }
 
-        // [Constraint] a loss received at or before the normal end's receipt, by receipt ticks of one clock domain
-        //   (an order of receipts, never of occurrence). Ticks of unestablished or different domains have no order:
-        //   such a loss counts as received before, so it is never moved behind the terminal (a loss with no
-        //   attributed command elects nothing either way).
+        //◆ a loss received at or before the normal end's receipt, by receipt ticks of one clock domain
+        //◆  (an order of receipts, never of occurrence). Ticks of unestablished or different domains have no order:
+        //◆  such a loss counts as received before, so it is never moved behind the terminal (a loss with no
+        //◆  attributed command elects nothing either way).
         internal static bool ReceivedBefore(ObservationTime received, ObservationTime receipt)
         {
             if (received == null || receipt == null) return true;
@@ -184,18 +184,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return received.ReceiptTick <= receipt.ReceiptTick;
         }
 
-        // [Constraint] REQ-021 fixes the whole-execution default and its inclusive override range.
+        //◆ REQ-021 fixes the whole-execution default and its inclusive override range.
         private const long DefaultExecutionTicks = 20 * 60 * TimeSpan.TicksPerSecond;
         private const long ShortestExecutionTicks = 20 * TimeSpan.TicksPerSecond;
         private const long LongestExecutionTicks = DefaultExecutionTicks;
-        // [Constraint] REQ-020 fixes the continuation counter's default soft maximum and its inclusive override range.
+        //◆ REQ-020 fixes the continuation counter's default soft maximum and its inclusive override range.
         private const int DefaultSoftFailureMaximum = 4;
         private const int LargestSoftFailureMaximum = 4;
 
-        // [Constraint] the activation's effective lifecycle settings, the only values the lifecycle stamps, compares
-        //   and freezes: a value not overridden is the default above and the request's carried value is ignored; an
-        //   overridden value is taken exactly when inside its range. Null when any override is outside its range
-        //   (never clamped), so the caller refuses the request.
+        //◆ the activation's effective lifecycle settings, the only values the lifecycle stamps, compares
+        //◆  and freezes: a value not overridden is the default above and the request's carried value is ignored; an
+        //◆  overridden value is taken exactly when inside its range. Null when any override is outside its range
+        //◆  (never clamped), so the caller refuses the request.
         internal static LifecycleSettings Settings(RunActivationRequest request)
         {
             TimeSpan duration = TimeSpan.FromTicks(DefaultExecutionTicks);
@@ -213,8 +213,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return new LifecycleSettings(duration, request.DurationOverridden, softMaximum, request.SoftMaximumOverridden);
         }
 
-        // [Constraint] the resolution exactly as ResolvePolicy answered it; Expired and Cancelled are no resolution
-        //   and are never frozen (the caller answers them).
+        //◆ the resolution exactly as ResolvePolicy answered it; Expired and Cancelled are no resolution
+        //◆  and are never frozen (the caller answers them).
         internal static FrozenPolicyResolution Frozen(PolicyResolutionResult result)
         {
             FrozenPolicyKind kind;
@@ -244,9 +244,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        // [Constraint] Intervene's answer in StopStanding's declared vocabulary (its home: Value.Data___RunControl):
-        //   Observed, Failed or Unknown as answered; Requested for NothingOutstanding; Unknown when there is no answer
-        //   (Intervene threw or answered nothing), since a request was not established.
+        //◆ Intervene's answer in StopStanding's declared vocabulary (its home: Value.Data___RunControl):
+        //◆  Observed, Failed or Unknown as answered; Requested for NothingOutstanding; Unknown when there is no answer
+        //◆  (Intervene threw or answered nothing), since a request was not established.
         internal static StopStanding Stop(BrowserInterveneAnswer answer)
         {
             if (answer == null) return StopStanding.Unknown;
@@ -270,21 +270,21 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             }
         }
 
-        // [Constraint] the TerminalClass (ExecutionLifecycle step 3 owns this translation; the mapping is stated here
-        //   and on LifecycleClass) of the committed command an elected terminal's selected basis names: a translation
-        //   of established record facts, never a fresh classification or election, and not EI's own trigger
-        //   classification. A command classified ContinuationPermitted gives ContinuationThreshold; any other electing
-        //   command (Blocking or Neutral) gives BlockingFailure; no command, no class.
+        //◆ the TerminalClass (ExecutionLifecycle step 3 owns this translation; the mapping is stated here
+        //◆  and on LifecycleClass) of the committed command an elected terminal's selected basis names: a translation
+        //◆  of established record facts, never a fresh classification or election, and not EI's own trigger
+        //◆  classification. A command classified ContinuationPermitted gives ContinuationThreshold; any other electing
+        //◆  command (Blocking or Neutral) gives BlockingFailure; no command, no class.
         internal static TriggerClass? CommandClass(CommandFact command)
         {
             if (command == null || command.Admission == null) return null;
             return command.Admission.Classification == EffectiveClassification.ContinuationPermitted ? TriggerClass.ContinuationThreshold : TriggerClass.BlockingFailure;
         }
 
-        // [Constraint] the TerminalClass of the lifecycle fact an elected terminal's selected basis names (the same
-        //   step 3 translation): a Deadline gives ExecutionTimeout; an electing required-boundary or loss observation
-        //   (an established necessary loss of a required boundary, or a recovery's LiveAuthorityEnded) gives
-        //   InterruptionOrBoundaryLoss; NormalEnd and every other fact give none.
+        //◆ the TerminalClass of the lifecycle fact an elected terminal's selected basis names (the same
+        //◆  step 3 translation): a Deadline gives ExecutionTimeout; an electing required-boundary or loss observation
+        //◆  (an established necessary loss of a required boundary, or a recovery's LiveAuthorityEnded) gives
+        //◆  InterruptionOrBoundaryLoss; NormalEnd and every other fact give none.
         internal static TriggerClass? LifecycleClass(LifecycleFact fact)
         {
             if (fact == null) return null;
@@ -312,8 +312,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return blockers;
         }
 
-        // [Constraint] the handoff's blockers in the release vocabulary, each named once and in a fixed order;
-        //   HandoffOwed is always among them.
+        //◆ the handoff's blockers in the release vocabulary, each named once and in a fixed order;
+        //◆  HandoffOwed is always among them.
         internal static ImmutableArray<ReleaseBlocker> Blockers(ImmutableArray<HandoffBlocker> handoff)
         {
             bool terminal = false, writers = false, cleanup = false, producers = false;
@@ -341,8 +341,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return ImmutableArray.Create(mapped);
         }
 
-        // [Constraint] the held runner's own standing in an ObserveProcesses answer, matched by exact PID and start
-        //   time; null when the reading is not Found or names it not.
+        //◆ the held runner's own standing in an ObserveProcesses answer, matched by exact PID and start
+        //◆  time; null when the reading is not Found or names it not.
         internal static ProcessStanding StandingOf(ObserveProcessesResult result, ProcessRef runner)
         {
             if (result == null || runner == null || result.Status != ReadingStatus.Found || result.Standings.IsDefault) return null;
@@ -355,8 +355,8 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return null;
         }
 
-        // [Constraint] the outcome of a store write that may still have landed: only an established answer counts;
-        //   Uncertain, Unavailable, Expired and Cancelled stay owed and are resent unchanged.
+        //◆ the outcome of a store write that may still have landed: only an established answer counts;
+        //◆  Uncertain, Unavailable, Expired and Cancelled stay owed and are resent unchanged.
         internal static bool Established(LifecycleStatus status)
         {
             return status == LifecycleStatus.Accepted || status == LifecycleStatus.ExistingFact || status == LifecycleStatus.AppendedAfterTerminal;

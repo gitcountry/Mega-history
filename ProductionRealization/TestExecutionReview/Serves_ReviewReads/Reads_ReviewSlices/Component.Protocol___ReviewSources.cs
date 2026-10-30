@@ -1,4 +1,4 @@
-// ◆ Original-cut qualification loops for this review operation; all owner cursors leave in finally.
+//◆ Original-cut qualification loops for this review operation; all owner cursors leave in finally.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

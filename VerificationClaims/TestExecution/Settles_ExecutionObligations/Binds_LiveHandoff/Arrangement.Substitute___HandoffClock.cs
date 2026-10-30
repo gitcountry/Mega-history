@@ -1,4 +1,4 @@
-// ◆ The handoff fixture's monotonic clock, advanced only by the owning case.
+//◆ The handoff fixture's monotonic clock, advanced only by the owning case.
 using System;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff

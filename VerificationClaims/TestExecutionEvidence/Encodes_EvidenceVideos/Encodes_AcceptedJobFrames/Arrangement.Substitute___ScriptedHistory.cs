@@ -1,5 +1,5 @@
-// ◆ A scripted execution history for EncodingAttempt: one activation whose frozen policy carries the case's admission
-//   and capture terms.
+//◆ A scripted execution history for EncodingAttempt: one activation whose frozen policy carries the case's admission
+//◆  and capture terms.
 using System;
 using System.Collections.Immutable;
 using System.Collections.Generic;
@@ -10,8 +10,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] this scripted source offers Summary only, with the asked binding and the case's frozen policy.
-    //   Cases can replace one reply to establish scan/failure boundaries; this is not the real ER decoder or store.
+    //◆ this scripted source offers Summary only, with the asked binding and the case's frozen policy.
+    //◆  Cases can replace one reply to establish scan/failure boundaries; this is not the real ER decoder or store.
     internal sealed class ScriptedHistory : IExecutionRead
     {
         private int _reads;

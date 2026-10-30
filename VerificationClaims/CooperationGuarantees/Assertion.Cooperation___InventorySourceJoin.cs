@@ -1,4 +1,4 @@
-// ◆ Accepted real history and evidence remain the same bounded sealed source after fresh public compositions.
+//◆ Accepted real history and evidence remain the same bounded sealed source after fresh public compositions.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -13,8 +13,8 @@ using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Actual ER/EI/authority/qualifier, including platform JPEG decoding and storage. This is not a
-    //   browser, encoder, worker, SRB, shipping Entry, legacy, frame-scale, B1 or physical-memory qualification.
+    //◆ Actual ER/EI/authority/qualifier, including platform JPEG decoding and storage. This is not a
+    //◆  browser, encoder, worker, SRB, shipping Entry, legacy, frame-scale, B1 or physical-memory qualification.
     public sealed class InventorySourceJoinCooperationTest
     {
         [Fact]
@@ -73,7 +73,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(closed.Page.Summary.RecordingClosure);
                 Assert.Equal(ended.Terminal.Identity, closed.Page.Summary.Terminal.Identity);
 
-                // [Constraint] No capture-removal owner ran. Its auxiliary duty must survive handoff/seal.
+                //◆ No capture-removal owner ran. Its auxiliary duty must survive handoff/seal.
                 HandoffAnswer handoff = inventory.Finalization.BindHandoff(new HandoffRequest(live,
                     ended.Terminal.Identity, false, s.Cut()), CancellationToken.None);
                 Assert.Equal(HandoffStatus.Bound, handoff.Status);

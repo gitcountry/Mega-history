@@ -1,4 +1,4 @@
-// ◆ Alias-FIRST publication over the actual inventory source and writer authority, followed by fresh durable reads.
+//◆ Alias-FIRST publication over the actual inventory source and writer authority, followed by fresh durable reads.
 using System.Collections.Generic;
 using System.IO;
 using System.Threading;
@@ -15,8 +15,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
         private readonly ITestOutputHelper _output;
         public PublicationSourceIdentityPairTest(ITestOutputHelper output) { _output = output; }
 
-        // [Constraint] Actual E1/B7/A1 are the participants; closed empty ER and unused qualification are disclosed
-        //   neighbours. Original source spelling/digest and whole source files stay unchanged; no schema/codec claim.
+        //◆ Actual E1/B7/A1 are the participants; closed empty ER and unused qualification are disclosed
+        //◆  neighbours. Original source spelling/digest and whole source files stay unchanged; no schema/codec claim.
         [Fact]
         public void FirstAliasPublication_UsesTheStoredSealUnchanged_AfterActualAuthorityReacquisition()
         {

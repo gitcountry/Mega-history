@@ -1,4 +1,4 @@
-// ◆ Bounded exact-producer and requested-gap projections for retirement and gap retries.
+//◆ Bounded exact-producer and requested-gap projections for retirement and gap retries.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

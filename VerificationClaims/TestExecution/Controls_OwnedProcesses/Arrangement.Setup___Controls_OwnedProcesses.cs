@@ -1,5 +1,5 @@
-// ◆ Composes Controls_OwnedProcesses through its public factory on the system clock, with the Windows waitfor tool as
-//   the waiting image, and watches the processes a case starts so each ends before the case does.
+//◆ Composes Controls_OwnedProcesses through its public factory on the system clock, with the Windows waitfor tool as
+//◆  the waiting image, and watches the processes a case starts so each ends before the case does.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -13,13 +13,13 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
 {
-    // [Constraint] waitfor /t 60 <signal> waits up to 60 s for a signal nobody sends, starts no other process and
-    //   needs no input, so a killed or retired one is a single owned process. A watched process is held by a test
-    //   handle opened by pid only with an exact start-time match; one still running at disposal is killed through
-    //   that handle and reported as a failure.
-    // [Constraint] The offer's calls that can park on the box's acquisition slot (Launch, Register, LaunchIndependent
-    //   and the acquisition retirement) run on their own thread under an independent real-time watchdog of this
-    //   test, so a hang fails the calling case by name; every other call is the box's own.
+    //◆ waitfor /t 60 <signal> waits up to 60 s for a signal nobody sends, starts no other process and
+    //◆  needs no input, so a killed or retired one is a single owned process. A watched process is held by a test
+    //◆  handle opened by pid only with an exact start-time match; one still running at disposal is killed through
+    //◆  that handle and reported as a failure.
+    //◆ The offer's calls that can park on the box's acquisition slot (Launch, Register, LaunchIndependent
+    //◆  and the acquisition retirement) run on their own thread under an independent real-time watchdog of this
+    //◆  test, so a hang fails the calling case by name; every other call is the box's own.
     internal sealed class ControlsOwnedProcessesSetup : IDisposable
     {
         private static readonly TimeSpan Generous = TimeSpan.FromSeconds(30);
@@ -61,8 +61,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             return watched;
         }
 
-        // [Constraint] Started by the case itself, outside the box, for adoption by Register; through ShellExecute,
-        //   which inherits no handle of this test process into it.
+        //◆ Started by the case itself, outside the box, for adoption by Register; through ShellExecute,
+        //◆  which inherits no handle of this test process into it.
         internal Process StartForeign()
         {
             var start = new ProcessStartInfo(WaitingImage, string.Join(" ", WaitingArguments())) { UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };

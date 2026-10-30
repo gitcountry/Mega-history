@@ -1,4 +1,4 @@
-// ◆ Case-owned original-format byte fixtures and literal index binding; only offered reads decode them.
+//◆ Case-owned original-format byte fixtures and literal index binding; only offered reads decode them.
 using System;
 using System.IO;
 using System.Threading;

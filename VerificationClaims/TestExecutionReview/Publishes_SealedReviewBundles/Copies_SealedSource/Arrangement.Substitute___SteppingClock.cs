@@ -1,5 +1,5 @@
-// ◆ A TimeProvider whose timestamp moves only as a case says: a scripted read can jump it past any cut, and each read
-//   can run the case's hook, so a lapse or a competing effect lands at an exact admission check.
+//◆ A TimeProvider whose timestamp moves only as a case says: a scripted read can jump it past any cut, and each read
+//◆  can run the case's hook, so a lapse or a competing effect lands at an exact admission check.
 using System;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
@@ -8,9 +8,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
     {
         private long _now = 1000;
 
-        // [Constraint] the 1-based timestamp read at which the clock jumps a day ahead; 0 never.
+        //◆ the 1-based timestamp read at which the clock jumps a day ahead; 0 never.
         internal int LapseAtRead;
-        // [Constraint] runs on every timestamp read with its 1-based number, before the read answers.
+        //◆ runs on every timestamp read with its 1-based number, before the read answers.
         internal Action<int> OnRead;
         internal int Reads;
 

@@ -1,5 +1,5 @@
-// ◆ A scripted inventory job port for EncodingAttempt: every RecordWorkProgress request kept in order, answered from
-//   the case's queue or accepted.
+//◆ A scripted inventory job port for EncodingAttempt: every RecordWorkProgress request kept in order, answered from
+//◆  the case's queue or accepted.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -7,9 +7,9 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] A queued answer is used first; otherwise Accepted, with attempt number 1 for Processing and, for
-    //   Completed, the owner-issued reference VerifiedOutput (never the candidate's own locator). AcceptVideoWork and
-    //   RetireInputs are never EncodingAttempt's and fail the case if reached.
+    //◆ A queued answer is used first; otherwise Accepted, with attempt number 1 for Processing and, for
+    //◆  Completed, the owner-issued reference VerifiedOutput (never the candidate's own locator). AcceptVideoWork and
+    //◆  RetireInputs are never EncodingAttempt's and fail the case if reached.
     internal sealed class ScriptedVideoJobs : IVideoJobs
     {
         private readonly object _gate = new object();
@@ -23,7 +23,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal EvidenceReference VerifiedOutput { get; }
         internal Queue<ProgressAnswer> Answers { get; } = new Queue<ProgressAnswer>();
 
-        // [Constraint] Runs inside RecordWorkProgress after the request is kept and before its answer.
+        //◆ Runs inside RecordWorkProgress after the request is kept and before its answer.
         internal Action<ProgressRequest> OnRecord { get; set; }
 
         internal ProgressRequest[] Requests()

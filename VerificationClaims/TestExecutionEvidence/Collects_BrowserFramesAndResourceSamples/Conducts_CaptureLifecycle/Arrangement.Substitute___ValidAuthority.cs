@@ -1,4 +1,4 @@
-// ◆ The capture case's initially valid grant; a known loss can make subsequent observations stale.
+//◆ The capture case's initially valid grant; a known loss can make subsequent observations stale.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

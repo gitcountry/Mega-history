@@ -1,4 +1,4 @@
-// ◆ Inert wiring of this unit's own components.
+//◆ Inert wiring of this unit's own components.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -11,8 +11,8 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    // [Constraint] used only by Settles_ExecutionObligations's box composition (boundary guard MEGA003); each call
-    //   builds new instances and forwards no operation.
+    //◆ used only by Settles_ExecutionObligations's box composition (boundary guard MEGA003); each call
+    //◆  builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static IRecovery Create(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, int activeBindingCapacity)

@@ -1,4 +1,4 @@
-// ◆ Bounded owner-produced coverage reductions, never caller-selected policy or a cause ledger.
+//◆ Bounded owner-produced coverage reductions, never caller-selected policy or a cause ledger.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness
 {
     public sealed class CoverageJobAssessment
@@ -17,8 +17,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         internal CoverageCause Best { get; }
     }
 
-    // [Constraint] null is the initial fold, not an observed missing source. Complete only after every contributed
-    //   job is qualified. A positive exact witness survives unknown alternatives; unknown never becomes false/0.
+    //◆ null is the initial fold, not an observed missing source. Complete only after every contributed
+    //◆  job is qualified. A positive exact witness survives unknown alternatives; unknown never becomes false/0.
     public sealed class CoverageFold
     {
         internal CoverageFold(InventoryReadPin inventory, bool complete, long? jobs, bool? verified, bool? adequate,

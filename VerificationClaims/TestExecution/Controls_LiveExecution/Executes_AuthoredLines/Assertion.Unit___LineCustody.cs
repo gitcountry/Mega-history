@@ -1,5 +1,5 @@
-// ◆ Cases for LineCustody: one line in progress, the returned line's attribution pair, and the one owed line with
-//   its exclusive send claim.
+//◆ Cases for LineCustody: one line in progress, the returned line's attribution pair, and the one owed line with
+//◆  its exclusive send claim.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines;
@@ -16,8 +16,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new OwedLine(LineInputs.Grant, new CommandReference(LineInputs.ExecutionId, "adm-1", 1), 10, EffectiveClassification.Blocking, false, TimeSpan.FromSeconds(10), ImmutableArray<LifecycleFact>.Empty, ImmutableArray<FactStanding>.Empty, conclusion, null, null, false, FactStanding.Owed, null, null, FactStanding.Owed);
         }
 
-        // [Constraint] a second line never begins while one is in progress, nor while an owed line is held; it
-        //   begins again once the owed line is settled.
+        //◆ a second line never begins while one is in progress, nor while an owed line is held; it
+        //◆  begins again once the owed line is settled.
         [Fact]
         public void TryBegin_RefusesWhileALineIsInProgressOrAnOwedLineIsHeld()
         {
@@ -36,8 +36,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.True(custody.TryBegin());
         }
 
-        // [Constraint] the claim is exclusive: Run's own freeze is claimed, a second claimer is Busy and gets no
-        //   ownership, and after Release exactly one later claimer holds it.
+        //◆ the claim is exclusive: Run's own freeze is claimed, a second claimer is Busy and gets no
+        //◆  ownership, and after Release exactly one later claimer holds it.
         [Fact]
         public void TryClaim_IsExclusive_UntilReleased()
         {
@@ -56,9 +56,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(OwedLineClaim.Busy, custody.TryClaim(out seen));
         }
 
-        // [Constraint] an admitted line that ends without a frozen answer leaves its provisional owed line held,
-        //   unclaimed and exactly as Acting gave it: it names no loss and no later line begins, even once it is
-        //   settled. A line that froze its answer, or was never admitted, leaves no such line.
+        //◆ an admitted line that ends without a frozen answer leaves its provisional owed line held,
+        //◆  unclaimed and exactly as Acting gave it: it names no loss and no later line begins, even once it is
+        //◆  settled. A line that froze its answer, or was never admitted, leaves no such line.
         [Fact]
         public void Returned_WithoutAFrozenAnswer_LeavesTheProvisionalLineOwed()
         {
@@ -94,8 +94,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(unanswered.TryBegin());
         }
 
-        // [Constraint] the pair names only the returned line, only for its own sequence, and is cleared as the next
-        //   line begins.
+        //◆ the pair names only the returned line, only for its own sequence, and is cleared as the next
+        //◆  line begins.
         [Fact]
         public void Attributed_NamesOnlyTheReturnedLine_ForItsOwnSequence()
         {

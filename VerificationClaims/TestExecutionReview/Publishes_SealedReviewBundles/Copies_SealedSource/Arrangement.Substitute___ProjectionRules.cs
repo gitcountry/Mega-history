@@ -1,4 +1,4 @@
-// ◆ Case-supplied descriptor and ordering answers; no whole-source derivation or alternate projection body.
+//◆ Case-supplied descriptor and ordering answers; no whole-source derivation or alternate projection body.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;

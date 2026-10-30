@@ -1,16 +1,16 @@
-// ◆ This test executable's one entry: starts a child process in the fixture-steps, recovery-watch or Slim-steps
-//   mode, or runs one GIGA-driven walking course; no case outcome is decided here.
+//◆ This test executable's one entry: starts a child process in the fixture-steps, recovery-watch or Slim-steps
+//◆  mode, or runs one GIGA-driven walking course; no case outcome is decided here.
 using System;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] "fixture <steps file> <report file>" runs FixtureSteps; anything else exits Usage. This is the
-    //   assembly's only Main (its explicit StartupObject).
-    // [Constraint] "recovery-watch <request file> <report file>" runs RecoveryWatch.
-    // [Constraint] "slim <runner image> <fixture assembly> <steps file> <report file>" runs SlimSteps.
-    // [Constraint] GIGA's external-runner mode builds exactly "--giga-application-uri <uri> --giga-run-identity
-    //   <id>"; those four arguments run GigaWalkingCourse, whose own exit signals this entry passes through
-    //   unchanged. No other mode's arguments or exit codes change.
+    //◆ "fixture <steps file> <report file>" runs FixtureSteps; anything else exits Usage. This is the
+    //◆  assembly's only Main (its explicit StartupObject).
+    //◆ "recovery-watch <request file> <report file>" runs RecoveryWatch.
+    //◆ "slim <runner image> <fixture assembly> <steps file> <report file>" runs SlimSteps.
+    //◆ GIGA's external-runner mode builds exactly "--giga-application-uri <uri> --giga-run-identity
+    //◆  <id>"; those four arguments run GigaWalkingCourse, whose own exit signals this entry passes through
+    //◆  unchanged. No other mode's arguments or exit codes change.
     public static class FixtureEntryChild
     {
         public const int Completed = 0;

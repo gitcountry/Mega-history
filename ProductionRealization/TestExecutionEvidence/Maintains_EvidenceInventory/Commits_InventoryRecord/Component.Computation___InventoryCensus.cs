@@ -1,4 +1,4 @@
-// ◆ The inventory's fold laws and row identities, without retaining the inventory ledgers.
+//◆ The inventory's fold laws and row identities, without retaining the inventory ledgers.
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
@@ -160,8 +160,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 headerBytes, before.Head, handoffBasis);
         }
 
-        // [Constraint] the caller presents only the first encounter and its fully probed latest replacement.
-        //   Keyless legacy rows remain visible, but cannot establish complete identity counts or absence.
+        //◆ the caller presents only the first encounter and its fully probed latest replacement.
+        //◆  Keyless legacy rows remain visible, but cannot establish complete identity counts or absence.
         internal static InventoryCensus ObserveLogical(InventoryCensus before, InventoryLogRow row)
         {
             long? producers = before.Producers, items = before.Items, gaps = before.Gaps, jobs = before.Jobs;

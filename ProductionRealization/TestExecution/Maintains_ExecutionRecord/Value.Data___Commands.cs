@@ -1,5 +1,5 @@
-// ◆ Authored command meaning, admission, the actual operation binding and inert issuance facts; no effect right is ever
-//   Data.
+//◆ Authored command meaning, admission, the actual operation binding and inert issuance facts; no effect right is ever
+//◆  Data.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,13 +23,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public string OriginalCommand { get; }
         public string OriginalTarget { get; }
         public string Group { get; }
-        // [Constraint] the session this line acts in, as it was when admitted; empty for an establish-session line,
-        //   because no session exists before its creation (the session its answer names is recorded in its result's
-        //   Session).
+        //◆ the session this line acts in, as it was when admitted; empty for an establish-session line,
+        //◆  because no session exists before its creation (the session its answer names is recorded in its result's
+        //◆  Session).
         public string SessionId { get; }
-        // [Constraint] ValueDigest.Of(the line's value inputs) (SharedPrimitives/Computes_ValueDigests); the record
-        //   keeps this digest for the protected value payload. Required ReadSelection facts and verbatim authored
-        //   trace remain explicit fields; the digest never substitutes for them.
+        //◆ ValueDigest.Of(the line's value inputs) (SharedPrimitives/Computes_ValueDigests); the record
+        //◆  keeps this digest for the protected value payload. Required ReadSelection facts and verbatim authored
+        //◆  trace remain explicit fields; the digest never substitutes for them.
         public string ProtectedInputDigest { get; }
         public WaitIntent WaitIntent { get; }
         public string Page { get; }
@@ -37,15 +37,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public string CollectionRowKey { get; }
         public TimeSpan EffectiveTimeout { get; }
         public string TimeoutSource { get; }
-        // [Constraint] The actual requested observation, independent of raw authored fields and of later results.
-        //   Null means it was not retained by an earlier format; no reader reconstructs it from those fields.
+        //◆ The actual requested observation, independent of raw authored fields and of later results.
+        //◆  Null means it was not retained by an earlier format; no reader reconstructs it from those fields.
         public BrowserReadSelection ReadSelection { get; }
     }
 
-    // [Constraint] a browser session as the record and evidence know it, mapped at the boundary from the browser's own
-    //   session reference: its id within the execution and its occurrence (1 for the first session established, 2 for
-    //   the next, and so on), so two sequential sessions are always distinct. Neutral data: no session lifetime belongs
-    //   to its holder.
+    //◆ a browser session as the record and evidence know it, mapped at the boundary from the browser's own
+    //◆  session reference: its id within the execution and its occurrence (1 for the first session established, 2 for
+    //◆  the next, and so on), so two sequential sessions are always distinct. Neutral data: no session lifetime belongs
+    //◆  to its holder.
     public sealed class ObservedSession
     {
         public ObservedSession(string sessionId, int occurrence) { SessionId = sessionId; Occurrence = occurrence; }
@@ -93,10 +93,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     public enum EffectReason { First, ConclusiveBeforeEffect, ProvenIdempotent }
 
-    // [Constraint] the operation the consumer is about to perform, built from one snapshot of its actual inputs: the
-    //   intent, the session, the authored target and ValueDigest.Of the values in canonical order (Value, then
-    //   ExpectedValues). The record compares it with the admitted command's frozen meaning; the same snapshot is then
-    //   used for the provider call.
+    //◆ the operation the consumer is about to perform, built from one snapshot of its actual inputs: the
+    //◆  intent, the session, the authored target and ValueDigest.Of the values in canonical order (Value, then
+    //◆  ExpectedValues). The record compares it with the admitted command's frozen meaning; the same snapshot is then
+    //◆  used for the provider call.
     public sealed class OperationBinding
     {
         public OperationBinding(CommandIntent intent, string sessionId, string authoredTarget, string protectedInputDigest)
@@ -107,9 +107,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public string ProtectedInputDigest { get; }
     }
 
-    // [Constraint] the inert, durable fact that one attempt was issued. It grants nothing: only a FreshIssued answer
-    //   from IEffectAuthorization, received by the component about to act, permits an effect. Readers and history
-    //   decoding may build it.
+    //◆ the inert, durable fact that one attempt was issued. It grants nothing: only a FreshIssued answer
+    //◆  from IEffectAuthorization, received by the component about to act, permits an effect. Readers and history
+    //◆  decoding may build it.
     public sealed class EffectIssuance
     {
         public EffectIssuance(string attemptId, EffectReason reason, string justification, long issuedRevision) { AttemptId = attemptId; Reason = reason; Justification = justification; IssuedRevision = issuedRevision; }
@@ -132,7 +132,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public MonotonicCut Cut { get; }
     }
 
-    // [Constraint] only FreshIssued permits the asking consumer to act, once, now.
+    //◆ only FreshIssued permits the asking consumer to act, once, now.
     public enum IssueStatus { FreshIssued, ExistingResult, UncertainIssued, Refused, Uncertain, StaleAuthority, Unavailable, Expired, Cancelled }
 
     public sealed class IssueResult

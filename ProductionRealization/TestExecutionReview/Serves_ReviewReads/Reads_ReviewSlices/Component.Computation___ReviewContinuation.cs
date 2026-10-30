@@ -1,4 +1,4 @@
-// ◆ Opaque review continuations bind qualified source prefixes, filter and original sort/ordinal position.
+//◆ Opaque review continuations bind qualified source prefixes, filter and original sort/ordinal position.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -10,10 +10,10 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
-    // [Constraint] rr1 carried no prefix pins: it is refused as an obsolete/malformed continuation, never upgraded
-    //   with current data. rr2 foreign binding/filter/source is Refused; a valid old prefix unavailable at its owner
-    //   stays Unavailable/Expired/Cancelled as read, never current replacement or a completed empty selection.
-    //   These opaque expectations survive CLI restart, not a private source cursor. They confer no effect authority.
+    //◆ rr1 carried no prefix pins: it is refused as an obsolete/malformed continuation, never upgraded
+    //◆  with current data. rr2 foreign binding/filter/source is Refused; a valid old prefix unavailable at its owner
+    //◆  stays Unavailable/Expired/Cancelled as read, never current replacement or a completed empty selection.
+    //◆  These opaque expectations survive CLI restart, not a private source cursor. They confer no effect authority.
     internal static class ReviewContinuation
     {
         internal static string BindingKey(ExecutionBinding binding)

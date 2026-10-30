@@ -1,5 +1,5 @@
-// ◆ Controlled independent launch for the kick: records each request and the token it carried, and holds each call
-//   until the case releases it (bounded), then answers the scripted result or throws.
+//◆ Controlled independent launch for the kick: records each request and the token it carried, and holds each call
+//◆  until the case releases it (bounded), then answers the scripted result or throws.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -22,7 +22,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         internal IReadOnlyList<IndependentLaunchRequest> Requests { get { lock (_gate) return _requests.ToArray(); } }
         internal IReadOnlyList<CancellationToken> Tokens { get { lock (_gate) return _tokens.ToArray(); } }
 
-        // [Constraint] true once a call has entered (and is held); reset with the next release.
+        //◆ true once a call has entered (and is held); reset with the next release.
         internal bool AwaitEntered() { return _entered.Wait(Watchdog); }
 
         internal void ReleaseOne()

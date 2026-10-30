@@ -1,4 +1,4 @@
-// ◆ Exact-job custody and finite charged ownership through protocol calls, settlement and actual native holds.
+//◆ Exact-job custody and finite charged ownership through protocol calls, settlement and actual native holds.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -10,10 +10,10 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 {
     internal enum SlotClaim { Free, SameJob, Settle, InCall, OtherJob, Retiring, Capacity }
 
-    // [Constraint] One bounded custody list, including calls finishing after a logical handoff. A native hold or
-    //   outer caller still owns its charge after a cut/session/cursor ends. Read headroom covers previous+incoming
-    //   R/S from the SAME producer-limit objects; S's actual producer transfer proof remains a receiving obligation.
-    //   State calls no effect. Native gate may briefly enter this gate; no inverse lock/effect call is permitted.
+    //◆ One bounded custody list, including calls finishing after a logical handoff. A native hold or
+    //◆  outer caller still owns its charge after a cut/session/cursor ends. Read headroom covers previous+incoming
+    //◆  R/S from the SAME producer-limit objects; S's actual producer transfer proof remains a receiving obligation.
+    //◆  State calls no effect. Native gate may briefly enter this gate; no inverse lock/effect call is permitted.
     internal sealed class EncodeJobSlot
     {
         private readonly object _gate = new object();
@@ -42,9 +42,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 throw new ArgumentException("finite matched encoder and producer read limits are required");
             _profile = profile; _history = history; _inventory = inventory; _scratchRoot = scratchRoot;
             _readFloor = EncodeMemoryCharge.ReadFloor(history, inventory);
-            // [Constraint] the opaque owner-context reserve is held from construction; no session, cut or Retired
-            //   observation frees it. It is a deployment assumption, not measured provider bytes or a physical heap
-            //   certificate.
+            //◆ the opaque owner-context reserve is held from construction; no session, cut or Retired
+            //◆  observation frees it. It is a deployment assumption, not measured provider bytes or a physical heap
+            //◆  certificate.
             _fixed = EncodeMemoryCharge.Add(EncodeMemoryCharge.FixedOwner,
                 EncodeMemoryCharge.Add(EncodeMemoryCharge.Text(scratchRoot), profile.NativeReserveBytesPerSession));
             long minimum = EncodeMemoryCharge.Add(_fixed, EncodeMemoryCharge.Add(_readFloor,
@@ -77,8 +77,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 long retained = EncodeMemoryCharge.Add(EncodeMemoryCharge.Binding(binding), EncodeMemoryCharge.Job(job));
                 long working = EncodeMemoryCharge.CallFloor(binding, job, _scratchRoot, _readFloor);
                 long addition = EncodeMemoryCharge.Add(EncodeMemoryCharge.Custody, EncodeMemoryCharge.Add(retained, working));
-                // [Constraint] old and new backing arrays overlap while growing; retained owned array capacity remains
-                //   charged after removal.
+                //◆ old and new backing arrays overlap while growing; retained owned array capacity remains
+                //◆  charged after removal.
                 if (_count == _custody.Length)
                 {
                     long next = _custody.Length == 0 ? 4 : 2L * _custody.Length;
@@ -98,7 +98,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return SlotClaim.Free;
             }
         }
-        // [Constraint] Lower-level State challenge seam; production asks Enter with its actual binding.
+        //◆ Lower-level State challenge seam; production asks Enter with its actual binding.
         internal SlotClaim Claim(JobRef job)
         {
             OwedSettlement ignored;
@@ -147,7 +147,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         internal void Abandoning(JobRef job, PendingReason reason) { lock (_gate) { if (Held(job)) _held.Abandoning = reason; } }
         internal void ObserveCandidate(JobRef job, ContentBinding binding)
         { lock (_gate) { if (Held(job) && _held.Candidate == null) _held.Candidate = binding; } }
-        // [Constraint] Keep InCall/charge through the actual outer finally, including after Owe/Settled/Release.
+        //◆ Keep InCall/charge through the actual outer finally, including after Owe/Settled/Release.
         internal void Release(JobRef job)
         {
             lock (_gate)
@@ -204,7 +204,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 return exclusion;
             }
         }
-        // [Constraint] Re-decode only; terminal compact phases never reclaim a native slot.
+        //◆ Re-decode only; terminal compact phases never reclaim a native slot.
         internal bool Reclaim(JobRef job, ExclusionAnswer exclusion)
         {
             lock (_gate)

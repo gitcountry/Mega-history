@@ -1,4 +1,4 @@
-// ◆ Existing job acceptance/progress promises with independently qualified counts and requested-row facts.
+//◆ Existing job acceptance/progress promises with independently qualified counts and requested-row facts.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -21,8 +21,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 read.Census.Handoff != null, cleanup, read.Census.Jobs, read.Census.Items, nextItem, frames);
         }
 
-        // [Constraint] under the own gate, IJobRules.Accept on the current record; with `recordedOnly`, null (not a
-        //   recorded job) unless the record already holds request.JobId.
+        //◆ under the own gate, IJobRules.Accept on the current record; with `recordedOnly`, null (not a
+        //◆  recorded job) unless the record already holds request.JobId.
         private JobAnswer AdmitJobBounded(JobRequest request, ExecutionBinding binding, PolicyTerms terms,
             bool recordedOnly, CancellationToken cancellation)
         {
@@ -97,9 +97,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             finally { _gate.Exit(binding); }
         }
 
-        // [Constraint] under the own gate, IJobRules.Progress on the current record; with `recordedOnly` (Completed
-        //   step 0) only a NoChange answers, anything else is null and the full path continues. Existing carries the
-        //   recorded verified output and, for Processing, the recorded attempt's number.
+        //◆ under the own gate, IJobRules.Progress on the current record; with `recordedOnly` (Completed
+        //◆  step 0) only a NoChange answers, anything else is null and the full path continues. Existing carries the
+        //◆  recorded verified output and, for Processing, the recorded attempt's number.
         private ProgressAnswer ProgressBounded(ProgressRequest request, ExecutionBinding binding,
             QualifiedRepresentation qualified, bool recordedOnly, CancellationToken cancellation)
         {

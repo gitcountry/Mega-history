@@ -1,5 +1,5 @@
-// ◆ Running, TerminalPendingWork, Published, FinalizationFailed, ActivationAbsent (unresolved), or Unavailable with
-//   its reason (read failed, expected record missing, acceptance unknown).
+//◆ Running, TerminalPendingWork, Published, FinalizationFailed, ActivationAbsent (unresolved), or Unavailable with
+//◆  its reason (read failed, expected record missing, acceptance unknown).
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;

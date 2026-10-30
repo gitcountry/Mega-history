@@ -1,4 +1,4 @@
-// ◆ Qualified original coverage, failure-item and same-parent use pages; no reconstructed growing arrays.
+//◆ Qualified original coverage, failure-item and same-parent use pages; no reconstructed growing arrays.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -133,8 +133,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             EvidenceReference parent, ReviewItemSource source, CancellationToken cancellation)
         {
             if (summary == null || !ReviewBindings.Item(summary.Item, parent) || summary.Count < 0) return Uses(ReviewItemUsesStatus.Unavailable);
-            // [Constraint] preserve the original header's Unknown/null knowledge. A separately qualified exact
-            //   use block may still establish actual rows; its enumeration never rewrites that original summary.
+            //◆ preserve the original header's Unknown/null knowledge. A separately qualified exact
+            //◆  use block may still establish actual rows; its enumeration never rewrites that original summary.
             if (summary.Standing != ItemUseSetStanding.Present && summary.Standing != ItemUseSetStanding.Missing &&
                 summary.Standing != ItemUseSetStanding.Unknown) return Uses(ReviewItemUsesStatus.Unavailable);
 

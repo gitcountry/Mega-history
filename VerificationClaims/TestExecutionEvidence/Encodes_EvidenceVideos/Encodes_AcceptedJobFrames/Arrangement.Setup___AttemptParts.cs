@@ -1,5 +1,5 @@
-// ◆ EncodingAttempt over scripted collaborators: one execution's grant, its accepted jobs and frozen terms, the
-//   scripted encoder, inventory, history, machine, admission and host identity, and logical time.
+//◆ EncodingAttempt over scripted collaborators: one execution's grant, its accepted jobs and frozen terms, the
+//◆  scripted encoder, inventory, history, machine, admission and host identity, and logical time.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -13,11 +13,11 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Each instance owns fresh substitutes and its own ManualClock, with the scripted encoder; nothing
-    //   touches the disk (the scratch root is a name only). Given a real encoder, its scratch root and the clock its
-    //   cuts read, the same parts drive that encoder instead (Encoder is then null). A job's default windows are two
-    //   gap-only windows with an established gap between them, so it represents three intervals and reads no frame
-    //   payload.
+    //◆ Each instance owns fresh substitutes and its own ManualClock, with the scripted encoder; nothing
+    //◆  touches the disk (the scratch root is a name only). Given a real encoder, its scratch root and the clock its
+    //◆  cuts read, the same parts drive that encoder instead (Encoder is then null). A job's default windows are two
+    //◆  gap-only windows with an established gap between them, so it represents three intervals and reads no frame
+    //◆  payload.
     internal sealed class AttemptParts
     {
         internal const string ScratchRoot = "C:\\encoder-scratch-root";
@@ -75,8 +75,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new WriterGrant(new ExecutionBinding(new StorageRoot("root"), executionId, "activation-1"), "holder", 1, "fence", GrantPurpose.Live);
         }
 
-        // [Constraint] Registers job's summary in the inventory read: Pending(reason) unless the case gives another
-        //   disposition, with the default windows and this instance's specification.
+        //◆ Registers job's summary in the inventory read: Pending(reason) unless the case gives another
+        //◆  disposition, with the default windows and this instance's specification.
         internal JobSummary Accept(JobRef job, JobDisposition disposition = JobDisposition.Pending, PendingReason pending = PendingReason.NotStarted, EvidenceReference verified = null, JobFailure failure = null, AttemptFact latest = null, ImmutableArray<JobWindow> windows = default(ImmutableArray<JobWindow>))
         {
             if (windows.IsDefault) windows = ImmutableArray.Create(Window("w1", 0, 1000000), Window("w2", 2000000, 3000000));

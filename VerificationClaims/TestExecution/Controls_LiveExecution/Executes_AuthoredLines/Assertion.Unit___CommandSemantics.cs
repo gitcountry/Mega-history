@@ -1,5 +1,5 @@
-// ◆ Cases for CommandSemantics: typed validity, verbatim authored preservation, the digest over the one consumed
-//   value and the timeout set and reset rules. Pure; every expectation is written independently of the subject.
+//◆ Cases for CommandSemantics: typed validity, verbatim authored preservation, the digest over the one consumed
+//◆  value and the timeout set and reset rules. Pure; every expectation is written independently of the subject.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -55,8 +55,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             CommandIntent.VerifyCollection,
         };
 
-        // [Constraint] Each supported intent is well-formed only with its legal wait intent: WaitCondition with Neutral
-        //   or Verification, every other intent with NotAWait; an undefined intent or wait value is refused.
+        //◆ Each supported intent is well-formed only with its legal wait intent: WaitCondition with Neutral
+        //◆  or Verification, every other intent with NotAWait; an undefined intent or wait value is refused.
         [Fact]
         public void IsWellFormed_AcceptsEachIntentOnlyWithItsLegalWaitIntent()
         {
@@ -73,9 +73,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(CommandSemantics.IsWellFormed(Line((CommandIntent)99, WaitIntent.NotAWait, null)));
         }
 
-        // [Constraint] OperationTimeout belongs exactly to a set line, in whole non-negative milliseconds; a set or
-        //   reset line consumes no other value. A setting outside the product range (0 ms, 90 s + 1 ms) is still
-        //   well-formed: the range is decided at execution, not here.
+        //◆ OperationTimeout belongs exactly to a set line, in whole non-negative milliseconds; a set or
+        //◆  reset line consumes no other value. A setting outside the product range (0 ms, 90 s + 1 ms) is still
+        //◆  well-formed: the range is decided at execution, not here.
         [Fact]
         public void IsWellFormed_TypesTheTimeoutSettingExactly_AndLeavesTheRangeToExecution()
         {
@@ -103,8 +103,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.False(CommandSemantics.IsWellFormed(new AuthoredLine("id", 1, "c", CommandIntent.Navigate, WaitIntent.NotAWait, null, "t", "v", ImmutableArray<string>.Empty, "g", "p", default(ImmutableArray<string>), "", BrowserReadSelection.None)));
         }
 
-        // [Constraint] The meaning keeps every authored field verbatim and takes the intent from the typed field only:
-        //   a Command spelled like another operation never changes the intent.
+        //◆ The meaning keeps every authored field verbatim and takes the intent from the typed field only:
+        //◆  a Command spelled like another operation never changes the intent.
         [Fact]
         public void Meaning_KeepsTheAuthoredFieldsVerbatim_AndReadsTheIntentOnlyFromTheTypedField()
         {
@@ -128,8 +128,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("set", meaning.TimeoutSource);
         }
 
-        // [Constraint] The digest is ValueDigest over the consumed values in order (the value, then the expected
-        //   values): order, null and empty stay distinct.
+        //◆ The digest is ValueDigest over the consumed values in order (the value, then the expected
+        //◆  values): order, null and empty stay distinct.
         [Fact]
         public void Meaning_DigestsTheConsumedValuesInOrder()
         {
@@ -149,9 +149,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.NotEqual(nullValue.ProtectedInputDigest, emptyValue.ProtectedInputDigest);
         }
 
-        // [Constraint] A set line's one consumed value is the setting itself, as invariant whole milliseconds, so two
-        //   settings never share a digest while their (empty) ProtectedValue is equal, and the same setting always
-        //   gives the same digest whatever its original field text.
+        //◆ A set line's one consumed value is the setting itself, as invariant whole milliseconds, so two
+        //◆  settings never share a digest while their (empty) ProtectedValue is equal, and the same setting always
+        //◆  gives the same digest whatever its original field text.
         [Fact]
         public void Meaning_OfASetLine_DigestsTheSettingItself()
         {
@@ -165,9 +165,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(new[] { "1500" }, CommandSemantics.ConsumedValues(Setting(TimeSpan.FromMilliseconds(1500))).ToArray());
         }
 
-        // [Constraint] An establish- or end-session line consumes no value payload: its consumed values are the empty
-        //   sequence and its digest ValueDigest.Of([]) even when it carries a nonempty authored value and expected
-        //   values, while the meaning keeps its command, target and fields verbatim.
+        //◆ An establish- or end-session line consumes no value payload: its consumed values are the empty
+        //◆  sequence and its digest ValueDigest.Of([]) even when it carries a nonempty authored value and expected
+        //◆  values, while the meaning keeps its command, target and fields verbatim.
         [Fact]
         public void Meaning_OfASessionLine_DigestsAnEmptyPayload_AndKeepsItsAuthoredTrace()
         {
@@ -186,9 +186,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
-        // [Constraint] Null is malformed for browser/session intents. Empty is valid for the real targetless end and
-        //   viewport; required-target reads/actions/session start need an actual supplied target. Settings remain
-        //   well-formed whatever their unused Target.
+        //◆ Null is malformed for browser/session intents. Empty is valid for the real targetless end and
+        //◆  viewport; required-target reads/actions/session start need an actual supplied target. Settings remain
+        //◆  well-formed whatever their unused Target.
         [Fact]
         public void IsWellFormed_RefusesANullTarget_ForEveryTargetedIntent()
         {
@@ -225,7 +225,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(CommandSemantics.RequestedTimeout(Line(CommandIntent.WaitCondition, WaitIntent.Neutral, null)));
         }
 
-        // [Constraint] 100 ms and 90 s are inclusive; the twins just outside are not.
+        //◆ 100 ms and 90 s are inclusive; the twins just outside are not.
         [Fact]
         public void InSettableRange_IncludesBothEnds_AndNothingOutside()
         {

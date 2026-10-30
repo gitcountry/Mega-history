@@ -1,5 +1,5 @@
-// ◆ Closed review rows for one execution (commands, lifecycle facts, entries, jobs, triggers, gaps) and filters,
-//   each field set only where a case constrains it, so an unknown field is exactly the one a case leaves null.
+//◆ Closed review rows for one execution (commands, lifecycle facts, entries, jobs, triggers, gaps) and filters,
+//◆  each field set only where a case constrains it, so an unknown field is exactly the one a case leaves null.
 using System;
 using System.Collections.Immutable;
 using System.Collections.Generic;
@@ -12,8 +12,8 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
-    // [Constraint] Per-case original use rows are explicit owner input, separate from the compact public header.
-    //   Capture copies only test-owned membership; it does not derive a filter result or production qualification.
+    //◆ Per-case original use rows are explicit owner input, separate from the compact public header.
+    //◆  Capture copies only test-owned membership; it does not derive a filter result or production qualification.
     internal sealed class ReviewItemRows
     {
         private readonly List<KeyValuePair<EvidenceReference, ImmutableArray<ItemUse>>> _rows =
@@ -90,7 +90,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new CommandReference(ExecutionId, "adm-" + sequence, sequence);
         }
 
-        // [Constraint] a completed command at admission revision `revision`; its session is its result's.
+        //◆ a completed command at admission revision `revision`; its session is its result's.
         internal static TimelineEntry Command(long sequence, long revision, string session = null, long? startedTick = 100, string domain = Domain)
         {
             ObservedSession observed = session == null ? null : new ObservedSession(session, 1);

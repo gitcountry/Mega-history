@@ -1,4 +1,4 @@
-// ◆ Literal frame, loss-report, cutoff and binding values for the screencast unit cases, in one local clock domain.
+//◆ Literal frame, loss-report, cutoff and binding values for the screencast unit cases, in one local clock domain.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -11,8 +11,8 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    // [Constraint] Every tick has precision one unit, so two points are ordered only when more than two units apart
-    //   (ObservedOrder); 1000 and 1001 are deliberately unordered.
+    //◆ Every tick has precision one unit, so two points are ordered only when more than two units apart
+    //◆  (ObservedOrder); 1000 and 1001 are deliberately unordered.
     internal static class FrameSamples
     {
         internal const string Domain = "frames-domain";
@@ -27,8 +27,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal static ExecutionBinding Binding(string root, string executionId, string activationId) { return new ExecutionBinding(new StorageRoot(root), executionId, activationId); }
 
-        // [Constraint] a sampled frame: receipt is the local sample point; the image's own production time is a known
-        //   tick with an observed UTC, or unknown when imageTick is null.
+        //◆ a sampled frame: receipt is the local sample point; the image's own production time is a known
+        //◆  tick with an observed UTC, or unknown when imageTick is null.
         internal static ObservationTime Sampled(long receiptTick, long? imageTick)
         {
             bool known = imageTick.HasValue;
@@ -65,21 +65,21 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             return new FrameEvent(FrameEventKind.Degradation, executionId, Session, default(ImmutableArray<byte>), 0, 0, Point(notifiedTick), stage, loss);
         }
 
-        // [Constraint] a provider report of `count` lost frames whose complete source extent is first..last.
+        //◆ a provider report of `count` lost frames whose complete source extent is first..last.
         internal static FrameLoss Reported(long count, long first, long last)
         {
             return new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, count, true, 1, 0, count, true,
                 Point(first), Point(last), null, null, 0);
         }
 
-        // [Constraint] a report with a partially known extent: sources given but SourceComplete false.
+        //◆ a report with a partially known extent: sources given but SourceComplete false.
         internal static FrameLoss PartlyReported(long count, long first, long last)
         {
             return new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, count, true, 1, 0, 1, false,
                 Point(first), Point(last), null, null, 0);
         }
 
-        // [Constraint] a report with no count and no source.
+        //◆ a report with no count and no source.
         internal static FrameLoss Countless()
         {
             return new FrameLoss(FrameLossStage.Provider, FrameLossGroup.Ordinary, FrameLossReason.Provider, 0, false, 1, 1, 0, false,
@@ -95,7 +95,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         internal static RetireFramesRequest Retire(long cutoffTick) { return new RetireFramesRequest(Binding(), Point(cutoffTick)); }
 
-        // [Constraint] every field of a summary as one comparable line, for equality across retries.
+        //◆ every field of a summary as one comparable line, for equality across retries.
         internal static string Describe(FrameLoss loss)
         {
             var text = new StringBuilder();

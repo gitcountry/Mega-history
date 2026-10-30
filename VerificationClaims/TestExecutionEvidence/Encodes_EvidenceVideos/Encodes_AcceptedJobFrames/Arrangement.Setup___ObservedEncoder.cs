@@ -1,4 +1,4 @@
-// ◆ Observes this case's actual Begin result while forwarding the encoder port unchanged; owns no native resources.
+//◆ Observes this case's actual Begin result while forwarding the encoder port unchanged; owns no native resources.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -7,9 +7,9 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] One affected case constructs this nonowning observer around its real encoder. All five methods
-    //   forward exact arguments, cuts and tokens; Begin returns the same outcome and session. No exception is caught,
-    //   no work is replayed, and EncoderScratchSetup remains the sole resource owner.
+    //◆ One affected case constructs this nonowning observer around its real encoder. All five methods
+    //◆  forward exact arguments, cuts and tokens; Begin returns the same outcome and session. No exception is caught,
+    //◆  no work is replayed, and EncoderScratchSetup remains the sole resource owner.
     internal sealed class ObservedEncoder : IEncoder
     {
         private readonly IEncoder _actual;

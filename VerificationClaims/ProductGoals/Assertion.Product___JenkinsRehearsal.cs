@@ -1,5 +1,5 @@
-// ◆ Independent truth for the approved desktop Jenkins course. Green/red differ only in the controlled T10 value;
-//   Report/cleanup complete before this ordinary Fact's aggregate assertion can make Jenkins red.
+//◆ Independent truth for the approved desktop Jenkins course. Green/red differ only in the controlled T10 value;
+//◆  Report/cleanup complete before this ordinary Fact's aggregate assertion can make Jenkins red.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -29,8 +29,8 @@ namespace Mega.Tests.ProductGoals
             Assert.True(course.Occurrences.All(o => o.AssertionFailure == null), "COURSE_ASSERTION_FAILURE: " + string.Join(" | ", course.Occurrences.Where(o => o.AssertionFailure != null).Select(o => o.Name + " " + o.OccurrenceId + ": " + o.AssertionFailure.Message)));
         }
 
-        // [Constraint] Offline reader control only: no runner/browser/server starts. A partial line/block cannot
-        //   satisfy the live course barrier; exact PID/birth and decoded marker labels survive a completed record.
+        //◆ Offline reader control only: no runner/browser/server starts. A partial line/block cannot
+        //◆  satisfy the live course barrier; exact PID/birth and decoded marker labels survive a completed record.
         [Fact]
         public void StockProgress_RequiresCompleteRecords_AndKeepsExactRunnerAndMemberBirths()
         {

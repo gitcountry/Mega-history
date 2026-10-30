@@ -1,5 +1,5 @@
-// ◆ Closed values for the reconciliation unit: one killed host's execution (binding, grants, history facts), its
-//   inventory producers, numbered jobs, frames and duties, and the independently computed ProducerLost gap identities.
+//◆ Closed values for the reconciliation unit: one killed host's execution (binding, grants, history facts), its
+//◆  inventory producers, numbered jobs, frames and duties, and the independently computed ProducerLost gap identities.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -12,8 +12,8 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    // [Constraint] small case inputs only; this is never returned by the received read port. The projection below
-    //   answers one closed selection and an explicit case pin/page cursor, not a synthetic public full snapshot.
+    //◆ small case inputs only; this is never returned by the received read port. The projection below
+    //◆  answers one closed selection and an explicit case pin/page cursor, not a synthetic public full snapshot.
     internal sealed class RecoveryHistoryCase
     {
         internal RecoveryHistoryCase(ActivationSnapshot activation, long revision, ImmutableArray<CommandFact> commands,
@@ -49,9 +49,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal const long LiveEpoch = 5;
         internal const long RecoveryEpoch = 7;
 
-        // [Constraint] ValueDigest.Of(["execution-1", "capture-1", "BrowserFrames", "2" or "3", "producer-lost"]),
-        //   computed outside the product from the digest's published byte layout and calibrated against its own unit
-        //   vectors; never derived from the helper under test.
+        //◆ ValueDigest.Of(["execution-1", "capture-1", "BrowserFrames", "2" or "3", "producer-lost"]),
+        //◆  computed outside the product from the digest's published byte layout and calibrated against its own unit
+        //◆  vectors; never derived from the helper under test.
         internal const string ProducerLostGeneration2 = "44d7fd3e7876ea5b30b8682ad9d1f0a1f6bb0aced23be1ea76a6ef605d3bd550";
         internal const string ProducerLostGeneration3 = "0982b3ebe685c1d9bc95f63af31177dd837e5c93134cc754444f18968bf8a6bf";
 
@@ -86,8 +86,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return new RecoveryHistoryCase(Activation(), 12, ImmutableArray<CommandFact>.Empty, ImmutableArray.Create(events), terminal, closure);
         }
 
-        // [Constraint] a host killed mid-run: no terminal, recording open, the Chrome root recorded twice (one process)
-        //   and the runtime host once, no Cleanup.
+        //◆ a host killed mid-run: no terminal, recording open, the Chrome root recorded twice (one process)
+        //◆  and the runtime host once, no Cleanup.
         internal static RecoveryHistoryCase KilledHost()
         {
             return History(null, null, Participant(ChromeRoot(), 2), Participant(ChromeRoot(), 3), Participant(RuntimeHost(), 4));
@@ -159,14 +159,14 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal static JobSummary JobSummary(JobDisposition disposition) { return JobSummary(1, disposition, "frame-1", "frame-2"); }
 
-        // [Constraint] job number's one window over the named frames (its inputs); a Completed job carries its own
-        //   verified output, output-number.
+        //◆ job number's one window over the named frames (its inputs); a Completed job carries its own
+        //◆  verified output, output-number.
         internal static JobSummary JobSummary(int number, JobDisposition disposition, params string[] frames)
         {
             return JobSummary(Job(number), number, disposition, frames);
         }
 
-        // [Constraint] the same summary over the JobRef the census lists, in whatever spelling it lists it.
+        //◆ the same summary over the JobRef the census lists, in whatever spelling it lists it.
         internal static JobSummary JobSummary(JobRef job, int number, JobDisposition disposition, params string[] frames)
         {
             var window = new JobWindow("window-" + number, null, null, false, frames.Select(f => new JobFrame(Frame(f), null)).ToImmutableArray(), ImmutableArray<EvidenceGap>.Empty);
@@ -174,7 +174,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return new JobSummary(job, Capture(2), TriggerClass.InterruptionOrBoundaryLoss, disposition, PendingReason.None, output, null, ImmutableArray.Create(window), null, null);
         }
 
-        // [Constraint] frame-2's deletion is already established, so only frame-1 is an unretired input.
+        //◆ frame-2's deletion is already established, so only frame-1 is an unretired input.
         internal static ImmutableArray<ItemSummary> Items()
         {
             return ImmutableArray.Create(new ItemSummary(Frame("frame-1"), Capture(2), null, null, false, false), new ItemSummary(Frame("frame-2"), Capture(2), null, null, true, true));

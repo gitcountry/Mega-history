@@ -1,6 +1,6 @@
-// ◆ Controlled neighbours of the dispatch loop (catalog, inventory and publication reads, recovery, lock exclusion)
-//   that answer from scripted functions and record every call in one ordered journal, plus a clock that reports each
-//   wait the loop arms so a case can release it.
+//◆ Controlled neighbours of the dispatch loop (catalog, inventory and publication reads, recovery, lock exclusion)
+//◆  that answer from scripted functions and record every call in one ordered journal, plus a clock that reports each
+//◆  wait the loop arms so a case can release it.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -121,8 +121,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
         public void Close(DispatchHold hold) { _journal.Add("Close " + hold.Which); }
     }
 
-    // [Constraint] every timer the loop arms is reported with its due time before it is armed on the fake clock; the
-    //   case releases a wait by advancing the clock past that due time.
+    //◆ every timer the loop arms is reported with its due time before it is armed on the fake clock; the
+    //◆  case releases a wait by advancing the clock past that due time.
     internal sealed class DelayWatchClock : FakeTimeProvider
     {
         private readonly object _gate = new object();
@@ -143,7 +143,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             return timer;
         }
 
-        // [Constraint] the oldest armed wait not yet taken by the case, if any.
+        //◆ the oldest armed wait not yet taken by the case, if any.
         internal bool TryNextWait(out TimeSpan due)
         {
             lock (_gate)

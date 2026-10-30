@@ -1,4 +1,4 @@
-// ◆ Complete original-series batch lookup with one scalar match; no process-growing batch identity index.
+//◆ Complete original-series batch lookup with one scalar match; no process-growing batch identity index.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

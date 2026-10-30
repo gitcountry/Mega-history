@@ -1,4 +1,4 @@
-// ◆ A single existing inventory row's input extent and decoded allocation admission, without an inventory fold.
+//◆ A single existing inventory row's input extent and decoded allocation admission, without an inventory fold.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal enum InventoryScalarKind
@@ -10,8 +10,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
     }
     internal enum InventoryScalarStatus { NeedMore, Valid, Corrupt, Capacity }
 
-    // [Constraint] one scalar/row only. NeedMore names a minimum input extent; Valid covers the complete original
-    //   row grammar and conservative graph/decoder charges. These values establish no chain, binding or fold fact.
+    //◆ one scalar/row only. NeedMore names a minimum input extent; Valid covers the complete original
+    //◆  row grammar and conservative graph/decoder charges. These values establish no chain, binding or fold fact.
     internal sealed class InventoryScalarShape
     {
         internal InventoryScalarShape(InventoryScalarStatus status, long neededBytes, int encodedBytes,

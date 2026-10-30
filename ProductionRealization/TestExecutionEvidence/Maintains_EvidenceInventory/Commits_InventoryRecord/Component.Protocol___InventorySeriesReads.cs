@@ -1,4 +1,4 @@
-// ◆ Series reads qualify their expected triple in original inventory steps before reading the same pinned series.
+//◆ Series reads qualify their expected triple in original inventory steps before reading the same pinned series.
 using System.Threading;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord

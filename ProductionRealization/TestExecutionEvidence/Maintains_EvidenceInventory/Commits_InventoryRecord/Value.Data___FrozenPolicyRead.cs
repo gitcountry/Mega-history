@@ -1,4 +1,4 @@
-// ◆ An internal policy borrow whose owner retains its graph charge until the operation returns it.
+//◆ An internal policy borrow whose owner retains its graph charge until the operation returns it.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 

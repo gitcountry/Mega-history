@@ -1,4 +1,4 @@
-// ◆ Exact bounded source/instance/census inputs for the evidence-completeness decisions.
+//◆ Exact bounded source/instance/census inputs for the evidence-completeness decisions.
 using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -6,9 +6,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness
 {
-    // [Constraint] The caller qualifies every row at Inventory/History before constructing a complete view. A raw
-    //   null/default field in a qualified row keeps its domain meaning; Complete=false means no qualified fact.
-    //   Exactly the Source arm is populated. Terminal/settings are the same history prefix's frozen header.
+    //◆ The caller qualifies every row at Inventory/History before constructing a complete view. A raw
+    //◆  null/default field in a qualified row keeps its domain meaning; Complete=false means no qualified fact.
+    //◆  Exactly the Source arm is populated. Terminal/settings are the same history prefix's frozen header.
     public sealed class TriggerSourceView
     {
         public TriggerSourceView(InventoryReadPin inventory, ExecutionHistoryPin history, TerminalSnapshot terminal,
@@ -28,9 +28,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         public bool Complete { get; }
     }
 
-    // [Constraint] One final TriggerFact relation row, admitted before materialization: every related original JobRef
-    //   exactly once/in job order, at these pins. Default Jobs or incomplete enumeration is not an empty relation.
-    //   Coverage is the opaque fold of those same jobs; only this unit constructs/reduces it.
+    //◆ One final TriggerFact relation row, admitted before materialization: every related original JobRef
+    //◆  exactly once/in job order, at these pins. Default Jobs or incomplete enumeration is not an empty relation.
+    //◆  Coverage is the opaque fold of those same jobs; only this unit constructs/reduces it.
     public sealed class TriggerRelations
     {
         public TriggerRelations(InventoryReadPin inventory, ExecutionHistoryPin history, ImmutableArray<JobRef> jobs,
@@ -43,9 +43,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         public CoverageFold Coverage { get; }
     }
 
-    // [Constraint] FinalReports has exactly four slots in canonical Provider/Ordinary, Ingress/Ordinary,
-    //   Ingress/Cutoff, TemporaryStorage/Ordinary order for Job.Producer. A null slot means qualified absence only
-    //   when Complete. ProducerPresent=false is qualified absence; null is unestablished, not absent.
+    //◆ FinalReports has exactly four slots in canonical Provider/Ordinary, Ingress/Ordinary,
+    //◆  Ingress/Cutoff, TemporaryStorage/Ordinary order for Job.Producer. A null slot means qualified absence only
+    //◆  when Complete. ProducerPresent=false is qualified absence; null is unestablished, not absent.
     public sealed class JobCoverageView
     {
         public JobCoverageView(InventoryReadPin inventory, JobSummary job, ProducerSummary producer,
@@ -60,10 +60,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         public bool Complete { get; }
     }
 
-    // [Constraint] One original obligation instance: per-run command order; classed diagnostics/stills use first
-    //   qualifying trigger-context order with full-command/class dedup, unassociated-trigger disclosures first.
-    //   Lifecycle/footage are per trigger. Presence is an exact parent/source witness or qualified absence, never
-    //   a rewritten ItemUseSummary. CommandObservations are selected from Command.Stage inside this owner.
+    //◆ One original obligation instance: per-run command order; classed diagnostics/stills use first
+    //◆  qualifying trigger-context order with full-command/class dedup, unassociated-trigger disclosures first.
+    //◆  Lifecycle/footage are per trigger. Presence is an exact parent/source witness or qualified absence, never
+    //◆  a rewritten ItemUseSummary. CommandObservations are selected from Command.Stage inside this owner.
     public sealed class ObligationInstanceView
     {
         public ObligationInstanceView(InventoryReadPin inventory, ExecutionHistoryPin history,
@@ -91,9 +91,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         public SampleSeriesReference Series { get; }
     }
 
-    // [Constraint] JobCount counts ALL accepted jobs at this PRE-handoff pin, not pending jobs. Original nonterminal
-    //   jobs and window/frame pins are subsequently read at this exact basis. The caller authenticates terminal
-    //   identity at History; unknown/overflow/incomplete input cannot bind and never becomes count0.
+    //◆ JobCount counts ALL accepted jobs at this PRE-handoff pin, not pending jobs. Original nonterminal
+    //◆  jobs and window/frame pins are subsequently read at this exact basis. The caller authenticates terminal
+    //◆  identity at History; unknown/overflow/incomplete input cannot bind and never becomes count0.
     public sealed class HandoffCensus
     {
         public HandoffCensus(InventoryReadPin inventory, ExecutionHistoryPin history, long? jobCount,
@@ -126,9 +126,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         public bool? HasCompletedContainingVerifiedOutput { get; }
     }
 
-    // [Constraint] Complete describes qualification, not completeness policy. Each nullable census value comes from
-    //   the complete exact-prefix family; counts are separately established source rows, never a rewrite of the
-    //   stored ExecutionSummary's unknown counts. AnyRequiredGap includes retained and owner-derived duties.
+    //◆ Complete describes qualification, not completeness policy. Each nullable census value comes from
+    //◆  the complete exact-prefix family; counts are separately established source rows, never a rewrite of the
+    //◆  stored ExecutionSummary's unknown counts. AnyRequiredGap includes retained and owner-derived duties.
     public sealed class SealCensus
     {
         public SealCensus(InventoryReadPin inventory, ExecutionHistoryPin history, Handoff handoff,

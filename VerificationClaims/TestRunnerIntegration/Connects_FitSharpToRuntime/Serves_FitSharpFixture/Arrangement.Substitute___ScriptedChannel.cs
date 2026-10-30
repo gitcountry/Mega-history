@@ -1,5 +1,5 @@
-// ◆ A scripted fixture-side channel: records every Connect, Send and Close, and answers each non-Retire Send from the
-//   case's queued replies in order; it performs no I/O.
+//◆ A scripted fixture-side channel: records every Connect, Send and Close, and answers each non-Retire Send from the
+//◆  case's queued replies in order; it performs no I/O.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,8 +10,8 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenticate
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
-    // [Constraint] A Retire frame is one-way, so it is recorded and answered Disconnected without consuming a queued
-    //   reply, as IChannelClient.Send declares. A Send with no queued reply fails the case.
+    //◆ A Retire frame is one-way, so it is recorded and answered Disconnected without consuming a queued
+    //◆  reply, as IChannelClient.Send declares. A Send with no queued reply fails the case.
     internal sealed class ScriptedChannel : IChannelClient
     {
         private readonly Queue<Func<ChannelFrame, ChannelReply>> _replies = new Queue<Func<ChannelFrame, ChannelReply>>();

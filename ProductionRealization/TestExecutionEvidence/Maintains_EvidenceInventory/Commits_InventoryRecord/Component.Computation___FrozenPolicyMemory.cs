@@ -1,4 +1,4 @@
-// ◆ Full retained binding and frozen-policy graph accounting and equality for the one recent policy memo.
+//◆ Full retained binding and frozen-policy graph accounting and equality for the one recent policy memo.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -6,8 +6,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] conservative local Framework graph charges include each object, reference array and UTF-16 string,
-    //   even when inputs share references. They are not encoded lengths or a measured universal managed-heap bound.
+    //◆ conservative local Framework graph charges include each object, reference array and UTF-16 string,
+    //◆  even when inputs share references. They are not encoded lengths or a measured universal managed-heap bound.
     internal static class FrozenPolicyMemory
     {
         internal static long Charge(ExecutionBinding binding, FrozenPolicyResolution policy)

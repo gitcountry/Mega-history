@@ -1,4 +1,4 @@
-// ◆ Actual codec preflight refuses nested allocation pressure and permits the same accepted lossless sample.
+//◆ Actual codec preflight refuses nested allocation pressure and permits the same accepted lossless sample.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -96,7 +96,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         public void Decode_RejectsMalformedNestedCountsEnumsAndMoments_EvenDuringNonmaterializingQualification()
         {
             byte[] encoded = Encoded(Sample(ImmutableArray<OwnProcessSample>.Empty, null));
-            // [Constraint] six measured fields occupy 72 bytes; then the Own-present flag and its four-byte count.
+            //◆ six measured fields occupy 72 bytes; then the Own-present flag and its four-byte count.
             encoded[73] = 0xff; encoded[74] = 0xff; encoded[75] = 0xff; encoded[76] = 0x7f;
             Assert.Equal(SeriesSampleDecodingStatus.Corrupt, InventoryFormat.DecodeSeriesSample(encoded, 0,
                 encoded.Length, encoded.Length, long.MaxValue, false).Status);
@@ -108,8 +108,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 invalidEnum.Length, invalidEnum.Length, 10000, false).Status);
             byte[] invalidMoment = Encoded(Sample(ImmutableArray.Create(Own(new ProcessRef(5,
                 DateTimeOffset.MinValue, null))), null));
-            // [Constraint] Measured(72), Own flag/count(5), non-null own/process(2), pid(4), then the process
-            //   moment's ticks.
+            //◆ Measured(72), Own flag/count(5), non-null own/process(2), pid(4), then the process
+            //◆  moment's ticks.
             for (int i = 83; i < 91; i++) invalidMoment[i] = 0xff;
             Assert.Equal(SeriesSampleDecodingStatus.Corrupt, InventoryFormat.DecodeSeriesSample(invalidMoment, 0,
                 invalidMoment.Length, invalidMoment.Length, 10000, false).Status);
@@ -122,8 +122,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         {
             byte[] body = InventoryFormat.EncodeSeriesBody(new ProducerRef(null, null, (EvidenceSourceKind)0, 0),
                 0, ImmutableArray.Create(sample));
-            // [Constraint] own codec fixture: producer flag, two null text flags, source enum, generation, batch
-            //   sequence/count.
+            //◆ own codec fixture: producer flag, two null text flags, source enum, generation, batch
+            //◆  sequence/count.
             const int prefix = 1 + 1 + 1 + 4 + 8 + 8 + 4;
             byte[] encoded = new byte[body.Length - prefix];
             Array.Copy(body, prefix, encoded, 0, encoded.Length);

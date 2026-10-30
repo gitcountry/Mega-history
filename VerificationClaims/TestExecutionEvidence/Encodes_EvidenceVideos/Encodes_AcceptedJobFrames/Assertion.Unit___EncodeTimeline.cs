@@ -1,5 +1,5 @@
-// ◆ EncodeTimeline on literal inputs: Represented clipping, ReceiptTick order, held frames, explicit gaps, unioned
-//   windows and refused inputs; Compare against rows of the real sink's observed rounding (no owed case here).
+//◆ EncodeTimeline on literal inputs: Represented clipping, ReceiptTick order, held frames, explicit gaps, unioned
+//◆  windows and refused inputs; Compare against rows of the real sink's observed rounding (no owed case here).
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -9,9 +9,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Every expected interval is written out as (window index, window id, segment, frame index or -1,
-    //   start, end, held, UnestablishedBoundary) in persisted units; none is computed from the subject's arithmetic.
-    //   Bounds carry a Precision of one unit unless a case names another.
+    //◆ Every expected interval is written out as (window index, window id, segment, frame index or -1,
+    //◆  start, end, held, UnestablishedBoundary) in persisted units; none is computed from the subject's arithmetic.
+    //◆  Bounds carry a Precision of one unit unless a case names another.
     public sealed class EncodeTimelineUnitTest
     {
         private const string Domain = "mega-clock-timeline";
@@ -61,9 +61,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 F(2, "w2", 1, 300, 500, false), F(1, "w1", 1, 500, 600, false));
         }
 
-        // [Constraint] Literal coordinate-union rows: every requested membership boundary remains, footage is
-        //   represented once, and only established unrequested spans become Between. Touch/precision ambiguity
-        //   is disclosed at the next represented coordinate without inventing its missing duration.
+        //◆ Literal coordinate-union rows: every requested membership boundary remains, footage is
+        //◆  represented once, and only established unrequested spans become Between. Touch/precision ambiguity
+        //◆  is disclosed at the next represented coordinate without inventing its missing duration.
         [Fact]
         public void Represented_PositiveGapBetweenWindows_IsItsOwnSegment_OverlapAddsNothing_TouchingAndUnestablishedAreDisclosed()
         {
@@ -78,9 +78,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 F(2, "c", 0, 1800, 2000, false), F(2, "c", 0, 2000, 2500, false), GU(3, "d", 2500, 2600), GU(4, "e", 2610, 2700), B(5, "f", 2700, 2712), G(5, "f", 2712, 2800));
         }
 
-        // [Constraint] Literal coordinate-union rows: every requested membership boundary remains, footage is
-        //   represented once, and only established unrequested spans become Between. Touch/precision ambiguity
-        //   is disclosed at the next represented coordinate without inventing its missing duration.
+        //◆ Literal coordinate-union rows: every requested membership boundary remains, footage is
+        //◆  represented once, and only established unrequested spans become Between. Touch/precision ambiguity
+        //◆  is disclosed at the next represented coordinate without inventing its missing duration.
         [Fact]
         public void Represented_NestedEarlierWindow_IsSubtractedFromTheNextTransition_NoRequestedTimeBecomesBetween()
         {
@@ -91,9 +91,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 F(0, "a", 0, 0, 100, false), F(1, "b", 0, 100, 200, false), F(0, "a", 0, 200, 1000, false), B(2, "c", 1000, 1100), G(2, "c", 1100, 1500));
         }
 
-        // [Constraint] Literal coordinate-union rows: every requested membership boundary remains, footage is
-        //   represented once, and only established unrequested spans become Between. Touch/precision ambiguity
-        //   is disclosed at the next represented coordinate without inventing its missing duration.
+        //◆ Literal coordinate-union rows: every requested membership boundary remains, footage is
+        //◆  represented once, and only established unrequested spans become Between. Touch/precision ambiguity
+        //◆  is disclosed at the next represented coordinate without inventing its missing duration.
         [Fact]
         public void Represented_BetweenIsTheUnrequestedPartOfTheCoordinateUnionOfAllAcceptedWindows()
         {
@@ -105,9 +105,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "a", 0, 10), GU(2, "c", 10, 20), GU(1, "b", 20, 30));
         }
 
-        // [Constraint] Literal coordinate-union rows: every requested membership boundary remains, footage is
-        //   represented once, and only established unrequested spans become Between. Touch/precision ambiguity
-        //   is disclosed at the next represented coordinate without inventing its missing duration.
+        //◆ Literal coordinate-union rows: every requested membership boundary remains, footage is
+        //◆  represented once, and only established unrequested spans become Between. Touch/precision ambiguity
+        //◆  is disclosed at the next represented coordinate without inventing its missing duration.
         [Fact]
         public void Represented_BoundariesInsideTheUnion_WithinPrecision_AreUnestablished_ClearOnesAreBetweenOrNothing()
         {
@@ -117,8 +117,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "a", 0, 9), G(0, "a", 9, 10), GU(2, "c", 10, 90), B(1, "b", 90, 100), G(1, "b", 100, 110));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 20, 90))),
                 G(0, "a", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 90), B(1, "b", 90, 100), G(1, "b", 100, 110));
-            // [Constraint] With no image, the representative is the first recorded covering-window index: b=1, c=2.
-            //   This is presentation metadata only; BOTH memberships and their Missing facts still control disclosure.
+            //◆ With no image, the representative is the first recorded covering-window index: b=1, c=2.
+            //◆  This is presentation metadata only; BOTH memberships and their Missing facts still control disclosure.
             var overlapping = ImmutableArray.Create(Window("a", 0, 10), Window("b", 100, 110), Window("c", 5, 105));
             ImmutableArray<TimelineInterval> represented = EncodeTimeline.Represented(overlapping);
             Assert.Equal(2, represented[3].Contributors.Length);
@@ -148,9 +148,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "a", 0, 10), B(2, "c", 10, 20), G(2, "c", 20, 100), G(1, "b", 100, 101), GU(1, "b", 101, 110));
         }
 
-        // [Constraint] Literal coordinate-union rows: every requested membership boundary remains, footage is
-        //   represented once, and only established unrequested spans become Between. Touch/precision ambiguity
-        //   is disclosed at the next represented coordinate without inventing its missing duration.
+        //◆ Literal coordinate-union rows: every requested membership boundary remains, footage is
+        //◆  represented once, and only established unrequested spans become Between. Touch/precision ambiguity
+        //◆  is disclosed at the next represented coordinate without inventing its missing duration.
         [Fact]
         public void Represented_UnestablishedBoundaryIsDisclosedAtItsCoordinate_NotRepeatedByPresentationOrder()
         {
@@ -162,9 +162,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 G(0, "a", 0, 10), GU(2, "c", 12, 50), B(3, "d", 50, 60), G(3, "d", 60, 70), B(1, "b", 70, 100), G(1, "b", 100, 110));
         }
 
-        // [Constraint] Literal coordinate-union rows: every requested membership boundary remains, footage is
-        //   represented once, and only established unrequested spans become Between. Touch/precision ambiguity
-        //   is disclosed at the next represented coordinate without inventing its missing duration.
+        //◆ Literal coordinate-union rows: every requested membership boundary remains, footage is
+        //◆  represented once, and only established unrequested spans become Between. Touch/precision ambiguity
+        //◆  is disclosed at the next represented coordinate without inventing its missing duration.
         [Fact]
         public void Represented_CoordinateUnionCanLeaveSeveralUnrequestedParts_InternalGapsStayRequested()
         {
@@ -175,9 +175,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
                 F(0, "a", 0, 0, 10, false), B(2, "c", 10, 40), G(2, "c", 40, 50), B(1, "b", 50, 100), F(1, "b", 0, 100, 110, false));
         }
 
-        // [Constraint] Literal coordinate-union rows: every requested membership boundary remains, footage is
-        //   represented once, and only established unrequested spans become Between. Touch/precision ambiguity
-        //   is disclosed at the next represented coordinate without inventing its missing duration.
+        //◆ Literal coordinate-union rows: every requested membership boundary remains, footage is
+        //◆  represented once, and only established unrequested spans become Between. Touch/precision ambiguity
+        //◆  is disclosed at the next represented coordinate without inventing its missing duration.
         [Fact]
         public void Represented_UnestablishedBoundaries_AreDisclosedOnTheNextDisplayedInterval_NeverAsInventedTime()
         {
@@ -224,11 +224,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Empty(none);
         }
 
-        // [Constraint] Compare's literal rows. Durations 0.25 s, 1/3 s, 1/3 s and 1/6 s at the observed 4000 Hz sink
-        //   give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667. The 30 fps row is a row of
-        //   the observed rule (its per-sample values come from the real 30 fps table; this order was not encoded).
-        //   The recorded real-sink tables (SinkObservationsTestData) match, while the same Tiny input written by plain
-        //   per-sample half-up (1000, 2, 2, 2, ...) or by flooring cumulative starts (1000, 1, 2, 1, ...) does not.
+        //◆ Compare's literal rows. Durations 0.25 s, 1/3 s, 1/3 s and 1/6 s at the observed 4000 Hz sink
+        //◆  give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667. The 30 fps row is a row of
+        //◆  the observed rule (its per-sample values come from the real 30 fps table; this order was not encoded).
+        //◆  The recorded real-sink tables (SinkObservationsTestData) match, while the same Tiny input written by plain
+        //◆  per-sample half-up (1000, 2, 2, 2, ...) or by flooring cumulative starts (1000, 1, 2, 1, ...) does not.
         [Fact]
         public void Compare_TheObservedDriftCorrectedRounding_Matches_AnyOtherTimingDiffers()
         {
@@ -248,14 +248,14 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Tiny), Recorded(4000, new long[] { 1000, 1, 2, 1, 1000, 3, 2, 3, 1000 })));
         }
 
-        // [Constraint] Compare's last-sample rows (EncodeTimeline.Compare: the last sample is never drift-corrected).
-        //   The two recorded product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) match as the
-        //   sink wrote them, while the drift-corrected last sample (1064, 750) or one off the other way (1062, 752)
-        //   differs. Short rows: 2500000 then 3750 x3 is written 1000, 2, 2, 2 (a run-ahead of 1.5 kept) and 2500000
-        //   then 625 x5 is 1000, 0, 0, 0, 0, 0 (a lag of 1.25 kept), the corrected forms differ; one more 3750 makes
-        //   the fourth sample an earlier one, whose drift is still corrected (1000, 2, 2, 1, 2), so leaving every
-        //   sample uncorrected (1000, 2, 2, 2, 2) differs. A last sample of exactly 2.5 units (2500000 then 6250) is
-        //   written 1000, 3: half-up, so the half-to-even 2 differs.
+        //◆ Compare's last-sample rows (EncodeTimeline.Compare: the last sample is never drift-corrected).
+        //◆  The two recorded product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) match as the
+        //◆  sink wrote them, while the drift-corrected last sample (1064, 750) or one off the other way (1062, 752)
+        //◆  differs. Short rows: 2500000 then 3750 x3 is written 1000, 2, 2, 2 (a run-ahead of 1.5 kept) and 2500000
+        //◆  then 625 x5 is 1000, 0, 0, 0, 0, 0 (a lag of 1.25 kept), the corrected forms differ; one more 3750 makes
+        //◆  the fourth sample an earlier one, whose drift is still corrected (1000, 2, 2, 1, 2), so leaving every
+        //◆  sample uncorrected (1000, 2, 2, 2, 2) differs. A last sample of exactly 2.5 units (2500000 then 6250) is
+        //◆  written 1000, 3: half-up, so the half-to-even 2 differs.
         [Fact]
         public void Compare_TheLastSample_KeepsItsPlainRounding_BeyondOneUnitOfDrift_EarlierSamplesAreStillCorrected()
         {
@@ -283,7 +283,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return changed;
         }
 
-        // [Constraint] A decoded outcome whose samples last the given durations and present at their running sum.
+        //◆ A decoded outcome whose samples last the given durations and present at their running sum.
         private static DecodeBackOutcome Recorded(long timescale, long[] durations)
         {
             var samples = new DecodedSample[durations.Length];
@@ -312,8 +312,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.Matches, EncodeTimeline.Compare(represented, Decoded(DecodeBackStatus.Decoded, 2, 4000, S(0, 1000), S(1000, 1000))));
         }
 
-        // [Constraint] A verdict that was never assigned (a defaulted field or array element) reads as Unestablished,
-        //   never as Matches.
+        //◆ A verdict that was never assigned (a defaulted field or array element) reads as Unestablished,
+        //◆  never as Matches.
         [Fact]
         public void Verdict_TheDefaultValue_IsUnestablished_NeverMatches()
         {
@@ -321,10 +321,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.Unestablished, (new TimelineVerdict[1])[0]);
         }
 
-        // [Constraint] Unestablished is kept for what is actually not established: when the conversion's exact
-        //   integer arithmetic cannot represent the running total or the timescale, nothing is verified or
-        //   contradicted. A counted, representable comparison never answers Unestablished (the evidenced rows above
-        //   do not).
+        //◆ Unestablished is kept for what is actually not established: when the conversion's exact
+        //◆  integer arithmetic cannot represent the running total or the timescale, nothing is verified or
+        //◆  contradicted. A counted, representable comparison never answers Unestablished (the evidenced rows above
+        //◆  do not).
         [Fact]
         public void Compare_AConversionItsExactArithmeticCannotRepresent_IsUnestablished_NotTimingDiffers()
         {
@@ -379,7 +379,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static TimelineInterval B(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Between, -1, start, end, false, false); }
 
-        // [Constraint] F, G and B after a boundary whose order or duration is unestablished (UnestablishedBoundary).
+        //◆ F, G and B after a boundary whose order or duration is unestablished (UnestablishedBoundary).
         private static TimelineInterval FU(int window, string id, int frame, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Frame, frame, start, end, false, true); }
 
         private static TimelineInterval GU(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Gap, -1, start, end, false, true); }
@@ -396,8 +396,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new JobWindow(id, Point(Domain, from), Point(Domain, to), false, ImmutableArray.Create(frames), ImmutableArray<EvidenceGap>.Empty);
         }
 
-        // [Constraint] SourceTick differs from ReceiptTick on purpose (as for a held image), so a body that read the
-        //   source time would be caught.
+        //◆ SourceTick differs from ReceiptTick on purpose (as for a held image), so a body that read the
+        //◆  source time would be caught.
         private static JobFrame Frame(long receipt, bool held)
         {
             var captured = new ObservationTime(Domain, true, receipt - 77, receipt, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));

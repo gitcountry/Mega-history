@@ -1,4 +1,4 @@
-// ◆ Draws a fresh producing-clock namespace from the system's random GUID source; decides nothing.
+//◆ Draws a fresh producing-clock namespace from the system's random GUID source; decides nothing.
 using System;
 
 namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock

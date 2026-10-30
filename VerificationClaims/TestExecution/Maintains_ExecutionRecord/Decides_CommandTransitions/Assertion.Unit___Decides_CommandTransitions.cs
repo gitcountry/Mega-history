@@ -1,5 +1,5 @@
-// ◆ Unit cases for the command-stage decisions over closed values: admission, closure, retry, binding, result and
-//   uncertainty.
+//◆ Unit cases for the command-stage decisions over closed values: admission, closure, retry, binding, result and
+//◆  uncertainty.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,10 +10,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions
 {
-    // [Constraint] Expectations come from the ICommandRules Constraints and PRODUCT REQ-021/036/042. A refusal word is
-    //   asserted only where those Constraints state it; otherwise only Kind Refused is asserted. The proposed
-    //   revision (view revision + 1) pins implemented behaviour that is not contractual: the history writer stamps
-    //   the committed revision. No store, gate, clock or ambient service.
+    //◆ Expectations come from the ICommandRules Constraints and PRODUCT REQ-021/036/042. A refusal word is
+    //◆  asserted only where those Constraints state it; otherwise only Kind Refused is asserted. The proposed
+    //◆  revision (view revision + 1) pins implemented behaviour that is not contractual: the history writer stamps
+    //◆  the committed revision. No store, gate, clock or ambient service.
     public sealed class Decides_CommandTransitionsUnitTest
     {
         private readonly ICommandRules rules = new CommandStages();
@@ -424,8 +424,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
                 candidate, candidate == null ? null : candidate.Admission.Reference.AdmissionId, candidate != null);
         }
 
-        // [Constraint] Complete aggregates are independent of the one retained candidate and of high water.
-        //   The fixture declares counts/counter inputs directly; neither is inferred from a fitted array.
+        //◆ Complete aggregates are independent of the one retained candidate and of high water.
+        //◆  The fixture declares counts/counter inputs directly; neither is inferred from a fitted array.
         [Fact]
         public void Admit_UsesTheCompleteDistinctCountAndCounter_WithoutRetainingOtherPayloads()
         {
@@ -805,7 +805,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             }
         }
 
-        // [Constraint] one change per observation field, each making an otherwise equal value differ.
+        //◆ one change per observation field, each making an otherwise equal value differ.
         private static Dictionary<string, Action<RichResult>> ObservationChanges()
         {
             return new Dictionary<string, Action<RichResult>>
@@ -918,8 +918,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             }
         }
 
-        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution, so a
-        //   command reference spelled with the alias names the recorded command; the admission id stays exact.
+        //◆ ExecutionBinding declares ids that differ only in ASCII letter case to be one execution, so a
+        //◆  command reference spelled with the alias names the recorded command; the admission id stays exact.
         [Fact]
         public void Operations_ResolveACommandReferenceUnderAnAliasExecutionId_AsTheSameCommand()
         {
@@ -960,9 +960,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             Assert.Equal("adm-8", decision.Proposal.Replacement.Admission.Reference.AdmissionId);
         }
 
-        // [Constraint] the narrow read-only route: an Admitted verification or wait (WaitCondition, VerifyProperty,
-        //   VerifyCollection) with a null attempt and ProviderLost becomes Uncertain with no issuance and no result;
-        //   the continuation, count and revision stamping follow the other transitions.
+        //◆ the narrow read-only route: an Admitted verification or wait (WaitCondition, VerifyProperty,
+        //◆  VerifyCollection) with a null attempt and ProviderLost becomes Uncertain with no issuance and no result;
+        //◆  the continuation, count and revision stamping follow the other transitions.
         [Fact]
         public void MarkUncertain_ProposesProviderLostWithNoIssuance_ForAnAdmittedReadOnlyBrowserCommand()
         {
@@ -986,8 +986,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             }
         }
 
-        // [Constraint] everything outside that route stays refused: another kind, an attempt, a state-changing
-        //   or local-configuration intent, and a closed recording.
+        //◆ everything outside that route stays refused: another kind, an attempt, a state-changing
+        //◆  or local-configuration intent, and a closed recording.
         [Fact]
         public void MarkUncertain_RefusesTheReadOnlyRoute_ForOtherKindsAttemptsIntentsAndAClosedRecording()
         {
@@ -1011,10 +1011,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             }
         }
 
-        // [Constraint] an established read-only uncertainty: the exact retry is NoChange with the fact, another
-        //   kind is Refused(Conflict), another attempt Refused(Foreign); it gains no result and is never replayed
-        //   (a completion is Refused(Conflict), an issuance Refused(Invalid)), and a first Completed result keeps its
-        //   result against a later uncertainty.
+        //◆ an established read-only uncertainty: the exact retry is NoChange with the fact, another
+        //◆  kind is Refused(Conflict), another attempt Refused(Foreign); it gains no result and is never replayed
+        //◆  (a completion is Refused(Conflict), an issuance Refused(Invalid)), and a first Completed result keeps its
+        //◆  result against a later uncertainty.
         [Fact]
         public void MarkUncertain_KeepsAReadOnlyProviderLost_AsFirstEstablished_WithoutReplayOrResult()
         {
@@ -1030,9 +1030,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.ProviderLost, null), RefusalExplanation.Invalid);
         }
 
-        // [Constraint] REQ-036/022: an issued command's uncertainty keeps the observations its unknown response
-        //   returned, exactly the value given, and no result; a request that returned none keeps none (null, never
-        //   empty-filled).
+        //◆ REQ-036/022: an issued command's uncertainty keeps the observations its unknown response
+        //◆  returned, exactly the value given, and no result; a request that returned none keeps none (null, never
+        //◆  empty-filled).
         [Fact]
         public void MarkUncertain_KeepsTheReturnedObservations_WithAnIssuedUncertainty_AndNoneWhenNoneReturned()
         {
@@ -1051,9 +1051,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             Assert.Null(none.Proposal.Replacement.Observations);
         }
 
-        // [Constraint] exact retry of an established uncertainty compares its observations too: an equal rebuilt value
-        //   (missing arrays included) is NoChange with the existing fact, while any single changed observation, a
-        //   missing array against an observed empty one, or none against some (either way) is Refused(Conflict).
+        //◆ exact retry of an established uncertainty compares its observations too: an equal rebuilt value
+        //◆  (missing arrays included) is NoChange with the existing fact, while any single changed observation, a
+        //◆  missing array against an observed empty one, or none against some (either way) is Refused(Conflict).
         [Fact]
         public void MarkUncertain_AnswersNoChangeForEqualObservations_AndConflictForAnyChangedOne()
         {
@@ -1080,11 +1080,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.MarkUncertain(CommandValues.View(withoutAny), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult().BuildObservations()), RefusalExplanation.Conflict);
         }
 
-        // [Constraint] a read-only browser command's returned unknown or withdrawn response is kept as
-        //   Uncertain(CompletionUnobserved) with no attempt, issuance or result, and claims no loss (not ProviderLost),
-        //   no observability verdict (no Unobservable result) and no success. It is first-established like the other
-        //   uncertainties: exact retry NoChange, a changed payload or kind Conflict, an attempt Foreign, and a later
-        //   completion Conflict.
+        //◆ a read-only browser command's returned unknown or withdrawn response is kept as
+        //◆  Uncertain(CompletionUnobserved) with no attempt, issuance or result, and claims no loss (not ProviderLost),
+        //◆  no observability verdict (no Unobservable result) and no success. It is first-established like the other
+        //◆  uncertainties: exact retry NoChange, a changed payload or kind Conflict, an attempt Foreign, and a later
+        //◆  completion Conflict.
         [Fact]
         public void MarkUncertain_KeepsAReturnedReadOnlyUnknown_AsCompletionUnobserved_WithoutLossIssuanceOrResult()
         {
@@ -1115,10 +1115,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             }
         }
 
-        // [Constraint] the CompletionUnobserved route's limits: an actually absent response is not empty-filled, so
-        //   CompletionUnobserved with no observations stays Refused(Invalid) and the command stays Admitted; a local
-        //   setting is no browser operation (Refused(Invalid) with observations too); a Completed read-only command
-        //   keeps its result.
+        //◆ the CompletionUnobserved route's limits: an actually absent response is not empty-filled, so
+        //◆  CompletionUnobserved with no observations stays Refused(Invalid) and the command stays Admitted; a local
+        //◆  setting is no browser operation (Refused(Invalid) with observations too); a Completed read-only command
+        //◆  keeps its result.
         [Fact]
         public void MarkUncertain_RefusesAReadOnlyCompletionUnobserved_WithNoResponse_ForLocalSettings_AndAfterCompletion()
         {
@@ -1130,11 +1130,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved, returned), RefusalExplanation.Invalid);
         }
 
-        // [Constraint] the narrow pre-issuance route: an Admitted state-changing command (actions and session lines)
-        //   that conclusively failed before issuance completes Failed with a null attempt and no issuance;
-        //   continuation, count and revision follow the other transitions. It is then first-established (exact retry
-        //   NoChange, a changed payload Conflict, an attempt Foreign) and grants no effect permission (Issue is
-        //   Refused(Invalid)).
+        //◆ the narrow pre-issuance route: an Admitted state-changing command (actions and session lines)
+        //◆  that conclusively failed before issuance completes Failed with a null attempt and no issuance;
+        //◆  continuation, count and revision follow the other transitions. It is then first-established (exact retry
+        //◆  NoChange, a changed payload Conflict, an attempt Foreign) and grants no effect permission (Issue is
+        //◆  Refused(Invalid)).
         [Fact]
         public void Complete_RecordsAPreIssuanceFailure_WithNoAttemptOrIssuance_AndGrantsNoEffect()
         {
@@ -1164,10 +1164,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             }
         }
 
-        // [Constraint] the pre-issuance route's guards: success, a wait expiry or an unobservability verdict never
-        //   completes a state-changing command without issuance, and a reported provider start, delivery or completion
-        //   contradicts "before issuance": each is Refused(Invalid) and the command stays Admitted. An attempt on an
-        //   Admitted command is Refused(Invalid) and a closed recording Refused(RecordingClosed).
+        //◆ the pre-issuance route's guards: success, a wait expiry or an unobservability verdict never
+        //◆  completes a state-changing command without issuance, and a reported provider start, delivery or completion
+        //◆  contradicts "before issuance": each is Refused(Invalid) and the command stays Admitted. An attempt on an
+        //◆  Admitted command is Refused(Invalid) and a closed recording Refused(RecordingClosed).
         [Fact]
         public void Complete_RefusesTheNoIssuanceRoute_ForSuccessOrAReportedStartDeliveryOrCompletion()
         {
@@ -1181,10 +1181,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.Complete(CommandValues.View(CommandValues.Fact(CommandIntent.ActivateTarget, CommandStage.Admitted), recordingClosed: true), CommandValues.Reference(), null, CommandValues.PreIssuance(ObjectiveResultKind.Failed)), RefusalExplanation.RecordingClosed);
         }
 
-        // [Constraint] the pre-issuance route's neighbours: a null attempt never settles an issuance that landed
-        //   (Issued), an established result or an uncertainty (each Refused(Foreign), the issued attempt is required);
-        //   the issued attempt still completes its own Failed; ordinary read-only completion with a null attempt is
-        //   unchanged.
+        //◆ the pre-issuance route's neighbours: a null attempt never settles an issuance that landed
+        //◆  (Issued), an established result or an uncertainty (each Refused(Foreign), the issued attempt is required);
+        //◆  the issued attempt still completes its own Failed; ordinary read-only completion with a null attempt is
+        //◆  unchanged.
         [Fact]
         public void Complete_KeepsIssuedCompletedAndUncertainNeighbours_AgainstANullAttempt()
         {
@@ -1200,9 +1200,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             Assert.Equal(DecisionKind.Proposed, rules.Complete(CommandValues.View(CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Admitted)), CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded)).Kind);
         }
 
-        // [Constraint] exact retry is total over every value the codecs keep: a payload with a null element in its
-        //   details, cells, diagnostics and polls is NoChange against an equal rebuilt one (result and uncertainty),
-        //   and the same payload with a real element where the null was is Refused(Conflict), never an exception.
+        //◆ exact retry is total over every value the codecs keep: a payload with a null element in its
+        //◆  details, cells, diagnostics and polls is NoChange against an equal rebuilt one (result and uncertainty),
+        //◆  and the same payload with a real element where the null was is Refused(Conflict), never an exception.
         [Fact]
         public void ExactRetry_IsTotalOverNullElements_AndAChangedNullElementIsAConflict()
         {
@@ -1216,9 +1216,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.MarkUncertain(CommandValues.View(uncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult().BuildObservations()), RefusalExplanation.Conflict);
         }
 
-        // [Constraint] an absent Elapsed (no duration from the retained coordinates) and a measured zero are different
-        //   observations: each retries exactly against itself and conflicts with the other, for a result and for an
-        //   uncertainty alike.
+        //◆ an absent Elapsed (no duration from the retained coordinates) and a measured zero are different
+        //◆  observations: each retries exactly against itself and conflicts with the other, for a result and for an
+        //◆  uncertainty alike.
         [Fact]
         public void ExactRetry_KeepsAnAbsentElapsedDistinctFromAMeasuredZero()
         {
@@ -1234,8 +1234,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
             AssertRefused(rules.MarkUncertain(CommandValues.View(absentUncertain), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.CompletionUnobserved, new RichResult { Elapsed = TimeSpan.Zero }.BuildObservations()), RefusalExplanation.Conflict);
         }
 
-        // [Constraint] a recorded result always carries its observations: one without them is Refused(Invalid) on
-        //   every route (issued, read-only and pre-issuance), never stored.
+        //◆ a recorded result always carries its observations: one without them is Refused(Invalid) on
+        //◆  every route (issued, read-only and pre-issuance), never stored.
         [Fact]
         public void Complete_RefusesInvalid_ForAResultWithoutObservations()
         {

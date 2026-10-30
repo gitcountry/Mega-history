@@ -1,5 +1,5 @@
-// ◆ Consumer-local evidence-inventory neighbour over the world's state: producer retirement, input retirement, the
-//   handoff, seal and cleanup records, and the inventory read, each by the inventory's public Contract and journaled.
+//◆ Consumer-local evidence-inventory neighbour over the world's state: producer retirement, input retirement, the
+//◆  handoff, seal and cleanup records, and the inventory read, each by the inventory's public Contract and journaled.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -123,9 +123,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         public void ReleaseEvidenceRead(EvidenceReadCursor cursor) { lock (_world.Gate) if (cursor != null) _reads.Remove(cursor.Token); }
 
-        // [Constraint] frozen small scenario facts at their actual committed inventory revision. There is no public
-        //   aggregate answer: callers receive one summary, bounded page or qualified exact row. Source byte-format
-        //   integrity is outside these consumer-local substitutes, not certified by constructing this pin.
+        //◆ frozen small scenario facts at their actual committed inventory revision. There is no public
+        //◆  aggregate answer: callers receive one summary, bounded page or qualified exact row. Source byte-format
+        //◆  integrity is outside these consumer-local substitutes, not certified by constructing this pin.
         private sealed class InventoryPrefix
         {
             internal InventoryPrefix(WorldExecution execution)
@@ -194,7 +194,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
                 && a.JobId == b.JobId && a.TriggerId == b.TriggerId && a.AcceptedRevision == b.AcceptedRevision;
         }
 
-        // [Constraint] a registered generation is retired with its final gaps; an already retired one is Existing.
+        //◆ a registered generation is retired with its final gaps; an already retired one is Existing.
         public ProducerAnswer RetireProducer(RetireProducerRequest request, CancellationToken cancellation)
         {
             lock (_world.Gate)
@@ -213,9 +213,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] requires every producer retired and the record's durable terminal; freezes the open job (if
-        //   any), Seal and Publish under the grant's epoch; an unremoved temporary directory becomes a duty. An equal
-        //   retry is Existing; another terminal is a Conflict.
+        //◆ requires every producer retired and the record's durable terminal; freezes the open job (if
+        //◆  any), Seal and Publish under the grant's epoch; an unremoved temporary directory becomes a duty. An equal
+        //◆  retry is Existing; another terminal is a Conflict.
         public HandoffAnswer BindHandoff(HandoffRequest request, CancellationToken cancellation)
         {
             lock (_world.Gate)
@@ -239,7 +239,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] ready once the handoff is bound and every job terminal; an equal retry is Existing.
+        //◆ ready once the handoff is bound and every job terminal; an equal retry is Existing.
         public SealAnswer SealEvidenceSource(SealRequest request, CancellationToken cancellation)
         {
             lock (_world.Gate)
@@ -257,7 +257,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] closes the named duty unless the outcome is Remaining.
+        //◆ closes the named duty unless the outcome is Remaining.
         public CleanupAnswer RecordCleanup(CleanupRequest request, CancellationToken cancellation)
         {
             lock (_world.Gate)
@@ -303,8 +303,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         private static SourceManifest Manifest(WorldExecution execution)
         {
-            // [Constraint] this consumer reads only the committed source reference from SealAnswer. The source-page
-            //   representation is not this fixture's subject: its counts/header stay unestablished, never fake Empty.
+            //◆ this consumer reads only the committed source reference from SealAnswer. The source-page
+            //◆  representation is not this fixture's subject: its counts/header stay unestablished, never fake Empty.
             return new SourceManifest(new SealedSourceReference(execution.Binding, execution.SealedDigest, execution.InventoryRevision, SealedSourceEncoding.PinnedManifest),
                 new SealedSourceCounts(null, null, null, null, null, null),
                 null, null, Completeness.Complete, null);

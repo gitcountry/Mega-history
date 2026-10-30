@@ -1,12 +1,12 @@
-// ◆ Closed internal selections and the header/one selected value established by a complete pinned history scan.
+//◆ Closed internal selections and the header/one selected value established by a complete pinned history scan.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
     internal enum HistorySelectionKind { Header, CommandSequence, FactIdentity }
 
-    // [Constraint] CommandSequence uses the record's replacement key, not an authored ID or an entire reference.
-    //   FactIdentity is exact, case-sensitive text (including a stored null); the last matching appended fact wins.
+    //◆ CommandSequence uses the record's replacement key, not an authored ID or an entire reference.
+    //◆  FactIdentity is exact, case-sensitive text (including a stored null); the last matching appended fact wins.
     internal sealed class HistorySelection
     {
         internal HistorySelection(HistorySelectionKind kind, long sequence, string identity) { Kind = kind; Sequence = sequence; Identity = identity; }
@@ -15,11 +15,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal string Identity { get; }
     }
 
-    // [Constraint] Valid establishes the entire captured head. SelectionEstablished also requires the selected
-    //   key space to be readable: a keyless command leaves exact-sequence lookup unestablished, not absent/corrupt.
-    //   When established, null Command/Fact means no exact match or an unselected kind. No count is inferred.
-    //   This stores no full record, history lists, input bytes, cache or continuation; unselected revisions still
-    //   decode transiently. This internal computation alone is not a bounded-byte production read.
+    //◆ Valid establishes the entire captured head. SelectionEstablished also requires the selected
+    //◆  key space to be readable: a keyless command leaves exact-sequence lookup unestablished, not absent/corrupt.
+    //◆  When established, null Command/Fact means no exact match or an unselected kind. No count is inferred.
+    //◆  This stores no full record, history lists, input bytes, cache or continuation; unselected revisions still
+    //◆  decode transiently. This internal computation alone is not a bounded-byte production read.
     internal sealed class HistorySelected
     {
         internal HistorySelected(HistoryFrameStatus status, HistoryHead head, ExecutionBinding binding, ActivationSnapshot activation,

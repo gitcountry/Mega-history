@@ -1,5 +1,5 @@
-// ◆ Calibrates this box's setup cleanup: a dispatch worker that never returns is reported by Dispose after its bounded
-//   join, never passed over in silence; a healthy setup disposes quietly.
+//◆ Calibrates this box's setup cleanup: a dispatch worker that never returns is reported by Dispose after its bounded
+//◆  join, never passed over in silence; a healthy setup disposes quietly.
 using System;
 using System.Threading;
 using Mega.TestExecution.Settles_ExecutionObligations;
@@ -9,8 +9,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
     public sealed class SettlesExecutionObligationsSetupToolTest
     {
-        // [Constraint] a dispatch that ignores cancellation until the case opens its gate (bounded): Dispose throws
-        //   naming one worker still running; the gate is then opened so the worker ends.
+        //◆ a dispatch that ignores cancellation until the case opens its gate (bounded): Dispose throws
+        //◆  naming one worker still running; the gate is then opened so the worker ends.
         [Fact]
         public void Dispose_ReportsIncompleteCleanup_WhenAWorkerNeverReturns()
         {

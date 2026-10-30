@@ -1,4 +1,4 @@
-// ◆ Owns one execution's autonomous browser retirement from admitted setup through the final profile attempt/join.
+//◆ Owns one execution's autonomous browser retirement from admitted setup through the final profile attempt/join.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -11,12 +11,12 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] Construction is inert. Setup context is retained before effects; the first request closes
-    //   admission and starts one activity, independently of caller cuts/tokens. Root retirement covers admitted
-    //   duties even when no public request succeeded. No memory gate spans a collaborator call. The activity's
-    //   own finite attempts keep driving all five physical joins; then profile removal executes on that activity.
-    //   A stuck call keeps the activity owed and the host alive. A finished refusal is passive disclosed residue.
-    //   Retired requires actual activity Join, not a completion flag. Disk work never enters SDK callback counts.
+    //◆ Construction is inert. Setup context is retained before effects; the first request closes
+    //◆  admission and starts one activity, independently of caller cuts/tokens. Root retirement covers admitted
+    //◆  duties even when no public request succeeded. No memory gate spans a collaborator call. The activity's
+    //◆  own finite attempts keep driving all five physical joins; then profile removal executes on that activity.
+    //◆  A stuck call keeps the activity owed and the host alive. A finished refusal is passive disclosed residue.
+    //◆  Retired requires actual activity Join, not a completion flag. Disk work never enters SDK callback counts.
     internal sealed class BrowserRetirement : IBrowserCleanup, IBrowserRetirement
     {
         private static readonly TimeSpan AttemptBudget = TimeSpan.FromSeconds(5);
@@ -102,7 +102,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 lock (_gate) if (_terminal == null) _outstanding = outstanding;
             }
             catch (Exception fault) { ObserveFault(BrowserRetirementFaultStep.OperationsRetirement, fault, true); }
-            // [Constraint] A failed activity start cannot omit the subsequent original-cut B1 request.
+            //◆ A failed activity start cannot omit the subsequent original-cut B1 request.
             try { Start(); }
             catch (Exception) { }
             WakePause();
@@ -130,8 +130,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             OwnedScope scope;
             lock (_gate) scope = _scope;
-            // [Constraint] Preserve the public caller's original B1 request exactly. Independent activity attempts
-            //   use their own cuts; they never rewrite this call or treat its Expired/Cancelled as retirement proof.
+            //◆ Preserve the public caller's original B1 request exactly. Independent activity attempts
+            //◆  use their own cuts; they never rewrite this call or treat its Expired/Cancelled as retirement proof.
             try
             {
                 RetireOwnedResult owned = _processes.Retire(new RetireOwnedRequest(scope, cut), cancellation);
@@ -183,7 +183,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             BrowserRetirementFaultStep step = BrowserRetirementFaultStep.PreviousActivityJoin;
             try
             {
-                // [Constraint] An exceptional prior activity stays retained through Join before replacement.
+                //◆ An exceptional prior activity stays retained through Join before replacement.
                 if (previous != null) previous.Join();
                 step = BrowserRetirementFaultStep.ActivityStart;
                 var activity = new Thread(Run) { IsBackground = true, Name = "Mega browser retirement" };
@@ -225,8 +225,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                     {
                         lock (_gate)
                         {
-                            // [Constraint] Pass established present-empty ownership and zero uses/operations.
-                            //   Publish that terminal tuple once; an earlier caller snapshot cannot replace it.
+                            //◆ Pass established present-empty ownership and zero uses/operations.
+                            //◆  Publish that terminal tuple once; an earlier caller snapshot cannot replace it.
                             _terminal = new BrowserRetireAnswer(BrowserRetireStatus.Retired,
                                 ImmutableArray<ProcessRef>.Empty, 0, 0, profiles,
                                 new BrowserRetirementObservation(BrowserRetirementPrerequisite.None), _lastFault);
@@ -345,8 +345,8 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (ObjectDisposedException) { }
         }
 
-        // [Constraint] one last recorded catch, separate from the current pass. No release decision follows from
-        //   it. Observe once outside the memory gate; a failed read leaves time unknown and the original kind intact.
+        //◆ one last recorded catch, separate from the current pass. No release decision follows from
+        //◆  it. Observe once outside the memory gate; a failed read leaves time unknown and the original kind intact.
         private void ObserveFault(BrowserRetirementFaultStep step, Exception fault, bool readClock)
         {
             BrowserRetirementFaultCategory category = fault is ArgumentException ? BrowserRetirementFaultCategory.Argument

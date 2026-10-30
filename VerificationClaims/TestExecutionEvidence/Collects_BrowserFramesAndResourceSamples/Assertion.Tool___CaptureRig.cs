@@ -1,5 +1,5 @@
-// ◆ The media arrangement retains real available input bytes and their location on a primary failure while closing
-//   its controlled sources and owned recording gate.
+//◆ The media arrangement retains real available input bytes and their location on a primary failure while closing
+//◆  its controlled sources and owned recording gate.
 using System;
 using System.IO;
 using System.Threading;

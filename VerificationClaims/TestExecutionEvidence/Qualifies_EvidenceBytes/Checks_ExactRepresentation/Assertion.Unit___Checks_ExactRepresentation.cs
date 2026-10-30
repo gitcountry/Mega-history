@@ -1,5 +1,5 @@
-// ◆ Unit cases for RepresentationQualification's protocol over the real CandidateBytes or a scripted read and a
-//   scripted decoder, on controlled time: order, one snapshot, the final elapsed-first answer and retirement.
+//◆ Unit cases for RepresentationQualification's protocol over the real CandidateBytes or a scripted read and a
+//◆  scripted decoder, on controlled time: order, one snapshot, the final elapsed-first answer and retirement.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -46,8 +46,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(0, decoder.Decodes);
         }
 
-        // [Constraint] the decoder receives exactly the bytes of the one read, under the request's own cut, and its
-        //   measured dimensions are the qualified ones.
+        //◆ the decoder receives exactly the bytes of the one read, under the request's own cut, and its
+        //◆  measured dimensions are the qualified ones.
         [Fact]
         public void Qualify_DecodesExactlyTheReadSnapshot_ForJpeg()
         {
@@ -65,7 +65,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(request.Cut.Bound, decoder.LastCut.Bound);
         }
 
-        // [Constraint] a request that RequestShape refuses is answered before any read or decode.
+        //◆ a request that RequestShape refuses is answered before any read or decode.
         [Fact]
         public void Qualify_RefusesBeforeReading_WhenTheRequestShapeFails()
         {
@@ -93,7 +93,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(0, read.Calls);
         }
 
-        // [Constraint] bytes refused by the binding, the declared size or the frame never reach the decoder.
+        //◆ bytes refused by the binding, the declared size or the frame never reach the decoder.
         [Fact]
         public void Qualify_DoesNotDecode_WhenTheSnapshotIsRefusedBeforeDecoding()
         {
@@ -107,8 +107,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(0, decoder.Decodes);
         }
 
-        // [Constraint] the elapsed check after the read: a lapse exactly at the bound once the read returned is
-        //   Expired and submits no decode; one tick less is the exactly sufficient twin.
+        //◆ the elapsed check after the read: a lapse exactly at the bound once the read returned is
+        //◆  Expired and submits no decode; one tick less is the exactly sufficient twin.
         [Fact]
         public void Qualify_AnswersExpired_WhenTheCutLapsesExactlyAfterTheRead()
         {
@@ -127,8 +127,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] the final elapsed check after the decode: a lapse exactly at the bound once the decode returned
-        //   is Expired even with Decoded facts; one tick less qualifies.
+        //◆ the final elapsed check after the decode: a lapse exactly at the bound once the decode returned
+        //◆  is Expired even with Decoded facts; one tick less qualifies.
         [Fact]
         public void Qualify_AnswersExpired_WhenTheCutLapsesExactlyAfterTheDecode()
         {
@@ -145,8 +145,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(QualificationStatus.Qualified, new RepresentationQualification(new CandidateBytes(null, twinClock), twinDecoder, twinClock).QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, twinClock), CancellationToken.None).Status);
         }
 
-        // [Constraint] a withdrawal after the read submits no decode and answers Cancelled; after the decode it answers
-        //   Cancelled over Decoded facts; withdrawn and lapsed together is Expired (elapsed first).
+        //◆ a withdrawal after the read submits no decode and answers Cancelled; after the decode it answers
+        //◆  Cancelled over Decoded facts; withdrawn and lapsed together is Expired (elapsed first).
         [Fact]
         public void Qualify_AnswersCancelled_WhenWithdrawnAfterAStep_AndExpiredWhenAlsoLapsed()
         {
@@ -175,8 +175,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] an Unfinished decode never erases the caller's withdrawal (Cancelled), and Busy (no decode ran)
-        //   is Unavailable, never a defect.
+        //◆ an Unfinished decode never erases the caller's withdrawal (Cancelled), and Busy (no decode ran)
+        //◆  is Unavailable, never a defect.
         [Fact]
         public void Qualify_KeepsCancellation_OverUnfinished_AndAnswersUnavailableForBusy()
         {
@@ -193,7 +193,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, new RepresentationQualification(new CandidateBytes(null, busyClock), busy, busyClock).QualifyRepresentation(Request(RepresentationKind.Jpeg, jpeg, busyClock), CancellationToken.None));
         }
 
-        // [Constraint] a read that did not establish exact bytes is never a qualification or a defect.
+        //◆ a read that did not establish exact bytes is never a qualification or a defect.
         [Fact]
         public void Qualify_CarriesTheReadOutcome_WhenTheReadEstablishedNoBytes()
         {
@@ -204,8 +204,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.OverBound, Scripted(CandidateReadStatus.OverBound, clock));
         }
 
-        // [Constraint] from the first Retire nothing is read or decoded (Unavailable); Retire passes its cut to the
-        //   decoder and maps Retired, Owed and Expired; Owed then Retired is the healthy progression.
+        //◆ from the first Retire nothing is read or decoded (Unavailable); Retire passes its cut to the
+        //◆  decoder and maps Retired, Owed and Expired; Owed then Retired is the healthy progression.
         [Fact]
         public void Retire_StopsQualification_AndMapsTheDecoderRetirement()
         {
@@ -225,8 +225,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(QualificationRetirement.Expired, new RepresentationQualification(read, new ScriptedDecodedImage(Decoded(1, 1), DecodeRetirement.Expired), clock).Retire(retireCut, CancellationToken.None));
         }
 
-        // [Constraint] a Retire that lands after the read and before the decode: the real decoder refuses the decode
-        //   it would have started (Unavailable, never Qualified), and since none started it retired at once.
+        //◆ a Retire that lands after the read and before the decode: the real decoder refuses the decode
+        //◆  it would have started (Unavailable, never Qualified), and since none started it retired at once.
         [Fact]
         public void Qualify_AnswersUnavailable_WhenRetireLandsBetweenTheReadAndTheDecode()
         {
@@ -279,8 +279,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return new QualificationRequest(source, kind, version, rule, binding, bounds, Cut(clock));
         }
 
-        // [Constraint] SOI, one baseline frame header declaring width x height, SOS with one scan byte, EOI;
-        //   hand-built, not decodable: the scripted decoder supplies the facts.
+        //◆ SOI, one baseline frame header declaring width x height, SOS with one scan byte, EOI;
+        //◆  hand-built, not decodable: the scripted decoder supplies the facts.
         private static byte[] Jpeg(int width, int height)
         {
             return QualificationSpecimen.Bytes(

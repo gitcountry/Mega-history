@@ -1,5 +1,5 @@
-// ◆ Composes this box through its public factory over a test-owned storage root, a controlled clock, a scripted write
-//   authority, a scripted execution read and a scripted qualification; owns the root's cleanup.
+//◆ Composes this box through its public factory over a test-owned storage root, a controlled clock, a scripted write
+//◆  authority, a scripted execution read and a scripted qualification; owns the root's cleanup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -15,10 +15,10 @@ using Mega.Tests.TestFacilities.Controls_TestTime;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] controlled box evidence, not the M2 join: the real units and store, with scripted stand-ins for
-    //   Enforces_SingleExecutionWriter, Maintains_ExecutionRecord and Qualifies_EvidenceBytes. Compose may be called
-    //   again for a fresh box instance over the same root (reconstruction). It names only the box's on-disk file names
-    //   (inventory\log, inventory\head, inventory\payloads\<generation>), never their layout.
+    //◆ controlled box evidence, not the M2 join: the real units and store, with scripted stand-ins for
+    //◆  Enforces_SingleExecutionWriter, Maintains_ExecutionRecord and Qualifies_EvidenceBytes. Compose may be called
+    //◆  again for a fresh box instance over the same root (reconstruction). It names only the box's on-disk file names
+    //◆  (inventory\log, inventory\head, inventory\payloads\<generation>), never their layout.
     internal sealed class MaintainsEvidenceInventorySetup : IDisposable
     {
         internal const string ExecutionId = "exec-1";
@@ -42,7 +42,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal ScriptedWriteTail Tail { get; } = new ScriptedWriteTail();
         internal ScriptedExecutionRead History { get; }
         internal ScriptedQualification Qualification { get; } = new ScriptedQualification();
-        // [Constraint] Finite experimental fixture admission, shared by every reconstruction; not a shipping profile.
+        //◆ Finite experimental fixture admission, shared by every reconstruction; not a shipping profile.
         internal SourceReadAdmissionLimits ReadLimits { get; } = new SourceReadAdmissionLimits(4,
             8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
 
@@ -51,8 +51,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock, ReadLimits), History, Tail, Qualification);
         }
 
-        // [Constraint] Pumps one named public selection under its original cut. No selected list is reconstructed;
-        //   every issued cursor is captured before inspection and released independently on every exit.
+        //◆ Pumps one named public selection under its original cut. No selected list is reconstructed;
+        //◆  every issued cursor is captured before inspection and released independently on every exit.
         internal static EvidenceAnswer ReadSelection(IEvidenceRead read, ExecutionBinding binding,
             EvidenceReadSelection selection, int maxItems, MonotonicCut cut,
             InventoryReadExpectation expected = null, long from = 0, CancellationToken cancellation = default(CancellationToken))
@@ -202,7 +202,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         internal ProducerRef Producer(long generation = 1) { return new ProducerRef(ExecutionId, "capture", EvidenceSourceKind.BrowserFrames, generation); }
 
-        // [Constraint] the candidate's binding is computed here from its own bytes, as a producer would.
+        //◆ the candidate's binding is computed here from its own bytes, as a producer would.
         internal CandidateRequest Candidate(byte[] bytes, string occurrenceId = "frame-1", string windowId = "w-1", CandidateKind kind = CandidateKind.Jpeg, MonotonicCut? cut = null, ProducerRef producer = null)
         {
             var occurrence = new SourceOccurrence(occurrenceId, new ObservedSession("s-1", 1), Time(10), false, new ContentBinding(bytes.Length, Sha(bytes)));

@@ -1,5 +1,5 @@
-// ◆ The execution's temporary pool: reservations, ring order, bounded protection claims and standing, displaced
-//   protections awaiting hand-back and physical completion of native calls (disk I/O happens outside it).
+//◆ The execution's temporary pool: reservations, ring order, bounded protection claims and standing, displaced
+//◆  protections awaiting hand-back and physical completion of native calls (disk I/O happens outside it).
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -12,60 +12,60 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Pool (IFrameProtection's Bound): every reservation counts against terms.EvidenceByteBound and
-    //   terms.MaxExecutionFrames: a frame being written, stored or deleted, a failed write's possible file, a call
-    //   still acting and a residual file whose deletion failed. A reservation is released only after an established
-    //   deletion (Done or AlreadyAbsent) or when its write was never submitted (Expired, Cancelled, NotAdmitted).
-    // [Constraint] Claims: a protection claims the frames in its span (Open: From..From+Cap; Windowed: its window,
-    //   Sequence at/below its mark) at their admission, at most terms.MaxFramesPerWindow; a frame beyond that bound is
-    //   not its member and folds into its own storage envelope as OverBound. A frame is covered while an un-ended
-    //   protection that claimed it still spans it; covered frames, and frames a read pins, are never evicted.
-    // [Constraint] Arrival priority: a frame some un-ended Required protection would claim may fill the whole pool; any
-    //   other may not spend terms.RequiredReserveBytes. Room is made by eviction in ring order: first a failed write's
-    //   file, then the oldest uncovered, unpinned stored frame, but only once evicting every such reservation is known
-    //   to admit the arrival in bytes and frames; only when that does not suffice and the arrival is Required, Open
-    //   Optional protections that claim no pinned frame are displaced, newest first, only as many as make the combined
-    //   reclaim suffice and only when it does; they are ended Abandoned and held for TakeDisplaced. When neither route
-    //   can admit it the arrival is OverBound and nothing is deleted or displaced. Bound: one offer makes at most one
-    //   deletion attempt that fails, does not return or is not submitted; after it the arrival is a storage loss
-    //   (Unestablished, cause WriteFailed), not a capacity refusal. Displacement ends its protections on the
-    //   predicted room; when an eviction then fails, the arrival is lost and the displacement stands (handed back).
-    // [Constraint] Physical completion: a call that answered Unfinished stays Acting with its reservation (or its read
-    //   pin) until the store reports its actual return (Completed): a late write's file is the store's own cleanup,
-    //   so the reservation is released once its absence is established and stays Residual otherwise. A returned failed
-    //   deletion is Residual, the later writer's cleanup (FailedDeferred at Finish), never retried by eviction; a late
-    //   deletion that was never submitted is Dead again, deletable by a later eviction.
-    // [Constraint] Owns: the memory of the unit's temporary frames: reservations, protection standing and eviction
-    //   order (the files themselves are TemporaryFrames' native work). Temporary cleanup of its own files is this
-    //   unit's duty; deleting accepted evidence is never (that is Maintains_EvidenceInventory's retention).
-    // [Constraint] Invariants:
-    //   - Arrival: Arrive maps the offer's SessionRef to ObservedSession (its SessionId and Occurrence; no browser
-    //     type is kept) and assigns the next FrameId. An offer without a session keeps a null Session: an unknown link
-    //     that a session filter excludes and counts, never a guessed one. Each BufferedFrame keeps FrameOffer.Sequence,
-    //     in its temporary index and read too, with the original image and sample observation unchanged.
-    //   - Time: window membership, the leading missing extent, ReadStill's nearest-before and inline TemporaryStorage
-    //     loss use FrameOffer.Source's represented sample point, never the image's older source timestamp; unknown
-    //     image provenance does not make the local sample point unknown.
-    //   - Standing: every delivered Sequence advances processed standing once its own store or refusal settles,
-    //     OverBound and WriteFailed included. Read and ReadStill stay Pending until every sequence through
-    //     admittedThrough, their finite mark, has settled, needing no newer screenshot; greater sequences are excluded
-    //     from membership and still selection even when they carry an older or held source timestamp. Narrowing
-    //     remembers admittedThrough, not a snapshot of frame membership.
-    //   - Losses: one fixed TemporaryStorage loss summary (count, source, receipt, causes), never a growing reason
-    //     list and no per-window loss ledger; foreign and pre-Begin offers affect neither it nor this run. Losses is
-    //     final after frame retirement and before Finish.
-    //   - Freezing: a window's first established Read freezes its actual membership and existing missing extents, so
-    //     a retry is identical. Later source-loss disclosure is independent and never silently mutates an accepted
-    //     job.
-    //   - JobWindow.Missing needs constant-size facts only, never per-failure, per-run or frame-attached history: the
-    //     actual local Begin reading with its established mapping to the represented sample clock (start is never
-    //     inferred from the first sample); a fixed eviction extent and receipt bracket snapshotted at Protect; and
-    //     one TemporaryStorage extent and receipt aggregate per un-ended protection, seeded from the current fixed
-    //     loss summary and folded with later possible member losses. The eviction bracket and each aggregate keep
-    //     their original source endpoints, completeness and greatest folded Sequence, so a crossing, unordered or
-    //     possible non-member contribution never becomes a known member loss. Protected and pending snapshots use the
-    //     existing MaxWindows budget; final run-loss counts and causes stay in the unchanged fixed summaries.
-    // [Constraint] Begin's reading and its domain: BeginReading.
+    //◆ Pool (IFrameProtection's Bound): every reservation counts against terms.EvidenceByteBound and
+    //◆  terms.MaxExecutionFrames: a frame being written, stored or deleted, a failed write's possible file, a call
+    //◆  still acting and a residual file whose deletion failed. A reservation is released only after an established
+    //◆  deletion (Done or AlreadyAbsent) or when its write was never submitted (Expired, Cancelled, NotAdmitted).
+    //◆ Claims: a protection claims the frames in its span (Open: From..From+Cap; Windowed: its window,
+    //◆  Sequence at/below its mark) at their admission, at most terms.MaxFramesPerWindow; a frame beyond that bound is
+    //◆  not its member and folds into its own storage envelope as OverBound. A frame is covered while an un-ended
+    //◆  protection that claimed it still spans it; covered frames, and frames a read pins, are never evicted.
+    //◆ Arrival priority: a frame some un-ended Required protection would claim may fill the whole pool; any
+    //◆  other may not spend terms.RequiredReserveBytes. Room is made by eviction in ring order: first a failed write's
+    //◆  file, then the oldest uncovered, unpinned stored frame, but only once evicting every such reservation is known
+    //◆  to admit the arrival in bytes and frames; only when that does not suffice and the arrival is Required, Open
+    //◆  Optional protections that claim no pinned frame are displaced, newest first, only as many as make the combined
+    //◆  reclaim suffice and only when it does; they are ended Abandoned and held for TakeDisplaced. When neither route
+    //◆  can admit it the arrival is OverBound and nothing is deleted or displaced. Bound: one offer makes at most one
+    //◆  deletion attempt that fails, does not return or is not submitted; after it the arrival is a storage loss
+    //◆  (Unestablished, cause WriteFailed), not a capacity refusal. Displacement ends its protections on the
+    //◆  predicted room; when an eviction then fails, the arrival is lost and the displacement stands (handed back).
+    //◆ Physical completion: a call that answered Unfinished stays Acting with its reservation (or its read
+    //◆  pin) until the store reports its actual return (Completed): a late write's file is the store's own cleanup,
+    //◆  so the reservation is released once its absence is established and stays Residual otherwise. A returned failed
+    //◆  deletion is Residual, the later writer's cleanup (FailedDeferred at Finish), never retried by eviction; a late
+    //◆  deletion that was never submitted is Dead again, deletable by a later eviction.
+    //◆ Owns: the memory of the unit's temporary frames: reservations, protection standing and eviction
+    //◆  order (the files themselves are TemporaryFrames' native work). Temporary cleanup of its own files is this
+    //◆  unit's duty; deleting accepted evidence is never (that is Maintains_EvidenceInventory's retention).
+    //◆ Invariants:
+    //◆  - Arrival: Arrive maps the offer's SessionRef to ObservedSession (its SessionId and Occurrence; no browser
+    //◆    type is kept) and assigns the next FrameId. An offer without a session keeps a null Session: an unknown link
+    //◆    that a session filter excludes and counts, never a guessed one. Each BufferedFrame keeps FrameOffer.Sequence,
+    //◆    in its temporary index and read too, with the original image and sample observation unchanged.
+    //◆  - Time: window membership, the leading missing extent, ReadStill's nearest-before and inline TemporaryStorage
+    //◆    loss use FrameOffer.Source's represented sample point, never the image's older source timestamp; unknown
+    //◆    image provenance does not make the local sample point unknown.
+    //◆  - Standing: every delivered Sequence advances processed standing once its own store or refusal settles,
+    //◆    OverBound and WriteFailed included. Read and ReadStill stay Pending until every sequence through
+    //◆    admittedThrough, their finite mark, has settled, needing no newer screenshot; greater sequences are excluded
+    //◆    from membership and still selection even when they carry an older or held source timestamp. Narrowing
+    //◆    remembers admittedThrough, not a snapshot of frame membership.
+    //◆  - Losses: one fixed TemporaryStorage loss summary (count, source, receipt, causes), never a growing reason
+    //◆    list and no per-window loss ledger; foreign and pre-Begin offers affect neither it nor this run. Losses is
+    //◆    final after frame retirement and before Finish.
+    //◆  - Freezing: a window's first established Read freezes its actual membership and existing missing extents, so
+    //◆    a retry is identical. Later source-loss disclosure is independent and never silently mutates an accepted
+    //◆    job.
+    //◆  - JobWindow.Missing needs constant-size facts only, never per-failure, per-run or frame-attached history: the
+    //◆    actual local Begin reading with its established mapping to the represented sample clock (start is never
+    //◆    inferred from the first sample); a fixed eviction extent and receipt bracket snapshotted at Protect; and
+    //◆    one TemporaryStorage extent and receipt aggregate per un-ended protection, seeded from the current fixed
+    //◆    loss summary and folded with later possible member losses. The eviction bracket and each aggregate keep
+    //◆    their original source endpoints, completeness and greatest folded Sequence, so a crossing, unordered or
+    //◆    possible non-member contribution never becomes a known member loss. Protected and pending snapshots use the
+    //◆    existing MaxWindows budget; final run-loss counts and causes stay in the unchanged fixed summaries.
+    //◆ Begin's reading and its domain: BeginReading.
     internal sealed class TemporaryFramePool
     {
         private readonly object _gate = new object();
@@ -87,8 +87,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
         private LossEnvelope _unstored;
         private LossEnvelope _evicted;
 
-        // [Constraint] Dead: a failed write or a deletion never submitted, deletable by eviction. Acting: a write or
-        //   deletion whose native call has not returned. Residual: a file whose deletion returned failure.
+        //◆ Dead: a failed write or a deletion never submitted, deletable by eviction. Acting: a write or
+        //◆  deletion whose native call has not returned. Residual: a file whose deletion returned failure.
         private enum Phase { Arriving, Writing, Stored, Evicting, Dead, Acting, Residual }
 
         private sealed class Entry
@@ -129,10 +129,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             internal ImmutableArray<FrameWindow> Missing;
         }
 
-        // [Constraint] Unavailable: a scope that is incomplete, names a grant of another execution binding or a
-        //   non-Live grant, or terms that bound nothing (a non-positive byte, frame, window or per-window frame bound,
-        //   or a negative reserve); also a first Begin after Finish closed the buffer, and a repeat for the same
-        //   binding whose grant or frozen terms differ or are missing, which changes nothing.
+        //◆ Unavailable: a scope that is incomplete, names a grant of another execution binding or a
+        //◆  non-Live grant, or terms that bound nothing (a non-positive byte, frame, window or per-window frame bound,
+        //◆  or a negative reserve); also a first Begin after Finish closed the buffer, and a repeat for the same
+        //◆  binding whose grant or frozen terms differ or are missing, which changes nothing.
         internal BufferBeginStatus Begin(CaptureScope scope, long units, long precisionUnits)
         {
             lock (_gate)
@@ -236,9 +236,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        // [Constraint] the store's report that a call it answered Unfinished has physically returned: a read releases
-        //   its pin; a write or deletion reports whether its file's absence is now established (Done or AlreadyAbsent)
-        //   or not. A report that arrives before the caller recorded Unfinished is kept and applied then.
+        //◆ the store's report that a call it answered Unfinished has physically returned: a read releases
+        //◆  its pin; a write or deletion reports whether its file's absence is now established (Done or AlreadyAbsent)
+        //◆  or not. A report that arrives before the caller recorded Unfinished is kept and applied then.
         internal void Completed(string frameId, CompletionKind kind, TemporaryStatus status)
         {
             lock (_gate)
@@ -316,8 +316,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        // [Constraint] the protections displaced at arrivals since the last call, each once, in displacement order; an
-        //   untaken one keeps occupying a terms.MaxWindows slot, so the held set stays bounded.
+        //◆ the protections displaced at arrivals since the last call, each once, in displacement order; an
+        //◆  untaken one keeps occupying a terms.MaxWindows slot, so the held set stays bounded.
         internal ImmutableArray<FrameProtection> TakeDisplaced()
         {
             lock (_gate)
@@ -329,8 +329,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        // [Constraint] Windowed only for a same-domain known window inside From..From+Cap; anything else leaves the
-        //   protection Open and unchanged. The first narrowing holds; a later call answers Windowed, changing nothing.
+        //◆ Windowed only for a same-domain known window inside From..From+Cap; anything else leaves the
+        //◆  protection Open and unchanged. The first narrowing holds; a later call answers Windowed, changing nothing.
         internal ProtectionAnswer Narrow(FrameProtection protection, FrameWindow window, long admittedThrough)
         {
             lock (_gate)
@@ -348,8 +348,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        // [Constraint] DeletionsOwed: the stored frames this end released, that no other un-ended protection covers;
-        //   they are deleted by later eviction or by Finish.
+        //◆ DeletionsOwed: the stored frames this end released, that no other un-ended protection covers;
+        //◆  they are deleted by later eviction or by Finish.
         internal ProtectionEndAnswer End(FrameProtection protection)
         {
             lock (_gate)
@@ -399,9 +399,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        // [Constraint] Unavailable when `at` has no known point or any stored frame at/below the mark is not
-        //   comparable with it, so a selection or absence is never claimed across unmatched clocks. Ties at one
-        //   sample point select the greater Sequence.
+        //◆ Unavailable when `at` has no known point or any stored frame at/below the mark is not
+        //◆  comparable with it, so a selection or absence is never claimed across unmatched clocks. Ties at one
+        //◆  sample point select the greater Sequence.
         internal ReadPlan BeginStillRead(FrameProtection protection, ObservationTime at, long admittedThrough)
         {
             lock (_gate)
@@ -426,8 +426,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        // [Constraint] Lifetime: releases the read's pins except `acting`, a frame whose native read answered
-        //   Unfinished: that pin stays until the store reports the read's physical return (Completed).
+        //◆ Lifetime: releases the read's pins except `acting`, a frame whose native read answered
+        //◆  Unfinished: that pin stays until the store reports the read's physical return (Completed).
         internal void ReadEnded(ImmutableArray<StoredFrame> frames, string acting)
         {
             lock (_gate)
@@ -442,8 +442,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        // [Constraint] Unavailable, closing nothing, while any protection is un-ended; otherwise the sink closes and
-        //   the directory's removal proceeds. Never begun: nothing was written, Removed.
+        //◆ Unavailable, closing nothing, while any protection is un-ended; otherwise the sink closes and
+        //◆  the directory's removal proceeds. Never begun: nothing was written, Removed.
         internal FinishPlan BeginFinish()
         {
             lock (_gate)
@@ -528,8 +528,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new OfferPlan(OfferStep.Evict, Retention.Retained, _scope.Grant, arriving.FrameId, victim.FrameId);
         }
 
-        // [Constraint] feasibility before any deletion: whether evicting every reservation Victim may choose (with
-        //   protections marked Excluded counted as ended) would admit the arrival within `limit` and the frame bound.
+        //◆ feasibility before any deletion: whether evicting every reservation Victim may choose (with
+        //◆  protections marked Excluded counted as ended) would admit the arrival within `limit` and the frame bound.
         private bool Reclaimable(Entry arriving, long limit)
         {
             long bytes = 0;
@@ -544,9 +544,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return _reservedBytes - bytes + arriving.Bytes <= limit && _reservedFiles - files < _scope.Terms.MaxExecutionFrames;
         }
 
-        // [Constraint] displaces the fewest Open Optional protections, newest first, whose end makes the arrival
-        //   reclaimable within `limit` (the same Victim reservations, failed writes' files included); displaces none
-        //   when even all of them would not.
+        //◆ displaces the fewest Open Optional protections, newest first, whose end makes the arrival
+        //◆  reclaimable within `limit` (the same Victim reservations, failed writes' files included); displaces none
+        //◆  when even all of them would not.
         private bool DisplaceFor(Entry arriving, long limit)
         {
             bool enough = false;
@@ -630,8 +630,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return null;
         }
 
-        // [Constraint] the one eviction predicate of Victim and Reclaimable: a failed write's file, or a stored frame
-        //   no un-ended, non-Excluded protection covers; never one a read pins.
+        //◆ the one eviction predicate of Victim and Reclaimable: a failed write's file, or a stored frame
+        //◆  no un-ended, non-Excluded protection covers; never one a read pins.
         private bool Evictable(Entry entry)
         {
             if (entry.Readers > 0) return false;
@@ -664,8 +664,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             _byId.Remove(entry.FrameId);
         }
 
-        // [Constraint] folds a member never stored into the run's fixed summary and into each un-ended protection it
-        //   may belong to: above a Windowed mark it cannot; an incomparable point may.
+        //◆ folds a member never stored into the run's fixed summary and into each un-ended protection it
+        //◆  may belong to: above a Windowed mark it cannot; an incomparable point may.
         private void Lose(ObservationTime point, ObservationTime receipt, long sequence, FrameLossReason reason)
         {
             _unstored = SampleWindows.Fold(_unstored, point, receipt, sequence, reason);
@@ -712,9 +712,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return SampleWindows.Reading(domain, units, _begin.PrecisionUnits, false);
         }
 
-        // [Constraint] Protect's admission: un-ended protections plus untaken displaced ones, the candidate included,
-        //   at most terms.MaxWindows; covered frames plus the candidate's prospective claims at most
-        //   terms.MaxExecutionFrames and terms.EvidenceByteBound bytes, less terms.RequiredReserveBytes if Optional.
+        //◆ Protect's admission: un-ended protections plus untaken displaced ones, the candidate included,
+        //◆  at most terms.MaxWindows; covered frames plus the candidate's prospective claims at most
+        //◆  terms.MaxExecutionFrames and terms.EvidenceByteBound bytes, less terms.RequiredReserveBytes if Optional.
         private bool Fits(Guard candidate)
         {
             int windows = 1 + _displaced.Count;
@@ -774,8 +774,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return SampleWindows.InsideSpan(window.To, from, guard.Cap);
         }
 
-        // [Constraint] a received handle is this buffer's only when it is the very object this buffer issued; its
-        //   Identity is a per-buffer ordinal that another buffer's handle can share.
+        //◆ a received handle is this buffer's only when it is the very object this buffer issued; its
+        //◆  Identity is a per-buffer ordinal that another buffer's handle can share.
         private Guard Find(FrameProtection protection)
         {
             if (protection == null) return null;

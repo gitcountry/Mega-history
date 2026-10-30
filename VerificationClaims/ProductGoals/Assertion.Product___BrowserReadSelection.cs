@@ -1,4 +1,4 @@
-// ◆ Actual stock FitSharp → channel 2 → C → B → owned Chrome reads, recorded and read through the shipping rows view.
+//◆ Actual stock FitSharp → channel 2 → C → B → owned Chrome reads, recorded and read through the shipping rows view.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -167,9 +167,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal("Succeeded", commands[14].Fact["result"]["kind"].Value);
             Assert.Equal("Succeeded", commands[15].Fact["result"]["kind"].Value);
 
-            // [Constraint] The unsupported qualifier stopped its fixture. Reach the malformed required Target on a
-            //   fresh one; it creates no command fact or invented objective failure, and still releases its owned host
-            //   normally.
+            //◆ The unsupported qualifier stopped its fixture. Reach the malformed required Target on a
+            //◆  fresh one; it creates no command fact or invented objective failure, and still releases its owned host
+            //◆  normally.
             SlimRun target = live.Run(
                 StockRunnerCase.Step("make"),
                 StockRunnerCase.Step("call", "BeginExecution", "attempt-target", "", "invocation-target", "runner-target", "script-target", "", "", ""),
@@ -187,9 +187,9 @@ namespace Mega.Tests.ProductGoals
             Assert.Empty(TimelineText.Commands(targetRows.Output));
         }
 
-        // [Constraint] The real entry throws ArgumentException unless the typed row status is Passed or Neutral. Stock
-        //   Slim wraps that in its exception answer. Require both layers and preserve the exact message, including
-        //   trailing spaces.
+        //◆ The real entry throws ArgumentException unless the typed row status is Passed or Neutral. Stock
+        //◆  Slim wraps that in its exception answer. Require both layers and preserve the exact message, including
+        //◆  trailing spaces.
         private static string ArgumentMessage(string answer)
         {
             Assert.StartsWith("__EXCEPTION__:", answer);

@@ -1,5 +1,5 @@
-// ◆ Consumer-local neighbours for the RR<->EI Pair: the history read, the catalog, an absent publication, an
-//   admitting write tail and a switchable qualification; each counts what the Pair asserts about it.
+//◆ Consumer-local neighbours for the RR<->EI Pair: the history read, the catalog, an absent publication, an
+//◆  admitting write tail and a switchable qualification; each counts what the Pair asserts about it.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -11,8 +11,8 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
-    // [Constraint] not Maintains_ExecutionRecord: one activation with its frozen policy, and the terminal and recording
-    //   closure the case sets; read by both the inventory and the review reads.
+    //◆ not Maintains_ExecutionRecord: one activation with its frozen policy, and the terminal and recording
+    //◆  closure the case sets; read by both the inventory and the review reads.
     internal sealed class PairHistory : IExecutionRead
     {
         private readonly ExecutionBinding _binding;
@@ -44,7 +44,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         public void ReleaseRead(ExecutionReadCursor cursor) { }
     }
 
-    // [Constraint] not the record's catalog: one complete clean page listing the one binding.
+    //◆ not the record's catalog: one complete clean page listing the one binding.
     internal sealed class PairCatalog : IInvocationRead
     {
         private readonly ExecutionBinding _binding;
@@ -59,8 +59,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         public ReadActivationResult ReadActivation(ReadActivationRequest request, CancellationToken cancellation) { throw new InvalidOperationException("the final wait never reads an activation"); }
     }
 
-    // [Constraint] the real publication reads are owed in another lane: nothing was published, so ReadPublication
-    //   answers Absent and every other publication read throws.
+    //◆ the real publication reads are owed in another lane: nothing was published, so ReadPublication
+    //◆  answers Absent and every other publication read throws.
     internal sealed class AbsentPublication : IPublicationRead
     {
         public PublicationAnswer ReadPublication(ReadPublicationRequest request, CancellationToken cancellation)
@@ -73,8 +73,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         public PayloadAnswer ReadPublishedPayload(PayloadRequest request, CancellationToken cancellation) { throw new InvalidOperationException("nothing was published"); }
     }
 
-    // [Constraint] not the real authority: admits exactly the one grant and counts every tail begun, so a write
-    //   attempted on the observer path is visible.
+    //◆ not the real authority: admits exactly the one grant and counts every tail begun, so a write
+    //◆  attempted on the observer path is visible.
     internal sealed class AdmittingWriteTail : IExecutionWriteTail
     {
         private readonly WriterGrant _grant;
@@ -99,8 +99,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         }
     }
 
-    // [Constraint] not Qualifies_EvidenceBytes: while Allow is set it echoes the request as qualified (the setup's
-    //   frames); otherwise it fails every call (Unavailable). Every call is counted either way.
+    //◆ not Qualifies_EvidenceBytes: while Allow is set it echoes the request as qualified (the setup's
+    //◆  frames); otherwise it fails every call (Unavailable). Every call is counted either way.
     internal sealed class SwitchedQualification : IRepresentationQualification
     {
         private int _calls;

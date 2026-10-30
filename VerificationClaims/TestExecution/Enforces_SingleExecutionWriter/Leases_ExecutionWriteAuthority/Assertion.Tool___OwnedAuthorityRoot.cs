@@ -1,5 +1,5 @@
-// ◆ Calibrates the owned authority root: unique creation beneath the isolated output, a refused removal reported
-//   while a handle holds part of it, and removal once released.
+//◆ Calibrates the owned authority root: unique creation beneath the isolated output, a refused removal reported
+//◆  while a handle holds part of it, and removal once released.
 using System;
 using System.IO;
 using Xunit;

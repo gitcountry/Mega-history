@@ -1,4 +1,4 @@
-// ◆ Public read entry points and owner-memory release, joined through the same bounded inventory read owner.
+//◆ Public read entry points and owner-memory release, joined through the same bounded inventory read owner.
 using System.Threading;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord

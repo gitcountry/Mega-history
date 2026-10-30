@@ -1,5 +1,5 @@
-// ◆ Reads one named live or sealed ledger through the public offer, retaining its original pin, order and cut.
-//   The case owns the returned selected rows; every issued traversal cursor is released before return or failure.
+//◆ Reads one named live or sealed ledger through the public offer, retaining its original pin, order and cut.
+//◆  The case owns the returned selected rows; every issued traversal cursor is released before return or failure.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

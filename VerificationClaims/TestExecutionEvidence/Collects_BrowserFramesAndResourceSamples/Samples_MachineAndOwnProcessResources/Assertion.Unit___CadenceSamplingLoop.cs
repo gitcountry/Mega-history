@@ -1,5 +1,5 @@
-// ◆ Unit cases for the cadence sampling loop over controlled time, scripted host and owned-process readers and a
-//   recording submission: schedule, missed-tick and missing-observation facts, cut bounds and the stop/join course.
+//◆ Unit cases for the cadence sampling loop over controlled time, scripted host and owned-process readers and a
+//◆  recording submission: schedule, missed-tick and missing-observation facts, cut bounds and the stop/join course.
 using System;
 using System.Linq;
 using System.Threading;
@@ -16,8 +16,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
     {
         private static readonly TimeSpan Cadence = TimeSpan.FromSeconds(1);
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
-        // [Constraint] a joined loop returns from Dispose at once here (no held read); the bound only turns a loop that
-        //   never joins into a failed case instead of a hung host.
+        //◆ a joined loop returns from Dispose at once here (no held read); the bound only turns a loop that
+        //◆  never joins into a failed case instead of a hung host.
         private static readonly TimeSpan JoinBound = TimeSpan.FromSeconds(10);
         private const string Root = @"C:\mega temp\frames";
         private readonly ArmCountingClock _clock = new ArmCountingClock(new DateTimeOffset(2026, 10, 25, 10, 0, 0, TimeSpan.Zero));
@@ -31,8 +31,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             _loop = new CadenceSamplingLoop(_host, _submission, _owned, _clock);
         }
 
-        // [Constraint] cleanup releases any held read, then joins the loop (bounded) before the readers go, so a case
-        //   ends only with its loop quiescent; a loop that does not join fails the case.
+        //◆ cleanup releases any held read, then joins the loop (bounded) before the readers go, so a case
+        //◆  ends only with its loop quiescent; a loop that does not join fails the case.
         public void Dispose()
         {
             _clock.ThrowBeforeTimerDispose = false;
@@ -48,7 +48,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(quiescent, "the sampling loop did not join at cleanup");
         }
 
-        // [Constraint] the loop's Dispose, bounded: it must have joined, or the case fails.
+        //◆ the loop's Dispose, bounded: it must have joined, or the case fails.
         private void Join()
         {
             var joined = new ManualResetEventSlim(false);
@@ -71,9 +71,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         private static ObservationTime ObservedOf(MachineSample sample) { return sample == null ? null : sample.Observed; }
 
-        // [Constraint] a healthy cadence: tick k at t0 + k x cadence hands over each sample in order, each read gets
-        //   the previous sample as Previous (none first) and Self then the member; the first sample's CPU Unavailable
-        //   and a member counter Unavailable inside a sample are no gap, and the counter stays Unavailable.
+        //◆ a healthy cadence: tick k at t0 + k x cadence hands over each sample in order, each read gets
+        //◆  the previous sample as Previous (none first) and Self then the member; the first sample's CPU Unavailable
+        //◆  and a member counter Unavailable inside a sample are no gap, and the counter stays Unavailable.
         [Fact]
         public void HealthyCadence_HandsOverEachSampleInOrder_WithNoGap()
         {
@@ -98,8 +98,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
         }
 
-        // [Constraint] a late wake that passes two due times hands over exactly one missed interval covering both
-        //   (FirstDue 1, DueCount 2), never one gap per due time.
+        //◆ a late wake that passes two due times hands over exactly one missed interval covering both
+        //◆  (FirstDue 1, DueCount 2), never one gap per due time.
         [Fact]
         public void LateWakeAcrossTwoDueTimes_HandsOverOneIntervalCoveringBoth()
         {
@@ -114,9 +114,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(2, _submission.Samples.Count);
         }
 
-        // [Constraint] a late tick whose owned-process read throws still takes the machine sample with no claimed
-        //   process and hands it over, then the missed interval and SelfUnestablished (both with that sample as
-        //   finding), never SampleReadUnestablished; that sample is the next read's Previous.
+        //◆ a late tick whose owned-process read throws still takes the machine sample with no claimed
+        //◆  process and hands it over, then the missed interval and SelfUnestablished (both with that sample as
+        //◆  finding), never SampleReadUnestablished; that sample is the next read's Previous.
         [Fact]
         public void LateTickWithAFailedMembersRead_KeepsTheMachineSample_AndDisclosesSelfUnestablished()
         {
@@ -138,8 +138,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(answered[1], _host.Requests[2].Previous);
         }
 
-        // [Constraint] a present Self whose counters are Unavailable keeps them Unavailable inside the handed-over
-        //   sample and is no gap: Self's identity was established.
+        //◆ a present Self whose counters are Unavailable keeps them Unavailable inside the handed-over
+        //◆  sample and is no gap: Self's identity was established.
         [Fact]
         public void PresentSelfWithUnavailableCounters_KeepsThemInTheSample_WithNoGap()
         {
@@ -155,8 +155,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_submission.Gaps);
         }
 
-        // [Constraint] Stop while the loop waits for its next due time ends the loop by itself: no read follows even
-        //   when time passes that due time and the timer is delivered, and no gap is handed over.
+        //◆ Stop while the loop waits for its next due time ends the loop by itself: no read follows even
+        //◆  when time passes that due time and the timer is delivered, and no gap is handed over.
         [Fact]
         public void StopWhileWaiting_EndsTheLoop_WithNoFurtherReadOrGap()
         {
@@ -171,8 +171,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_submission.Gaps);
         }
 
-        // [Constraint] due time 2 arrives while tick 1 is held and before Stop: the loop's exit hands it over as one
-        //   final missed interval (FirstDue 2, no finding) once the held tick returned; due times after Stop are none.
+        //◆ due time 2 arrives while tick 1 is held and before Stop: the loop's exit hands it over as one
+        //◆  final missed interval (FirstDue 2, no finding) once the held tick returned; due times after Stop are none.
         [Fact]
         public void ExitAfterAHeldTick_HandsOverTheDueTimesThatArrivedBeforeStop()
         {
@@ -196,10 +196,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
         }
 
-        // [Constraint] a hand-off that throws (an intake fault the submission propagates) never leaves the sampling
-        //   thread: ticking ends at that tick and nothing more is read, even when due times pass and the timer is
-        //   delivered; once Stop closes admission the loop itself hands over one MissedScheduledInterval from the
-        //   faulted tick's due time to the close (no finding), joins, and answers Faulted.
+        //◆ a hand-off that throws (an intake fault the submission propagates) never leaves the sampling
+        //◆  thread: ticking ends at that tick and nothing more is read, even when due times pass and the timer is
+        //◆  delivered; once Stop closes admission the loop itself hands over one MissedScheduledInterval from the
+        //◆  faulted tick's due time to the close (no finding), joins, and answers Faulted.
         [Fact]
         public void HandOffFault_EndsTicking_AndTheLoopHandsOverTheMissedIntervalToTheClose()
         {
@@ -223,9 +223,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SeriesStopAnswer.Faulted, _loop.Stop());
         }
 
-        // [Constraint] a timer that cannot be armed after the healthy first tick ends the ticking: the loop then waits
-        //   for Stop alone and still hands over the missed interval from the first unhandled due time to the close,
-        //   then answers Faulted; the healthy tick's sample stands.
+        //◆ a timer that cannot be armed after the healthy first tick ends the ticking: the loop then waits
+        //◆  for Stop alone and still hands over the missed interval from the first unhandled due time to the close,
+        //◆  then answers Faulted; the healthy tick's sample stands.
         [Fact]
         public void TimerArmingFault_AfterAHealthyTick_StillHandsOverTheMissedIntervalToTheClose()
         {
@@ -243,8 +243,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Single(_host.Requests);
         }
 
-        // [Constraint] a timer disposal that removed its timer before throwing is still unestablished to its owner:
-        //   a later disposal must return normally before the completed normal sampling can answer Stopped.
+        //◆ a timer disposal that removed its timer before throwing is still unestablished to its owner:
+        //◆  a later disposal must return normally before the completed normal sampling can answer Stopped.
         [Fact]
         public void TimerDisposalFault_AfterANormalEnd_StillAnswersStopped()
         {
@@ -260,8 +260,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_submission.Gaps);
         }
 
-        // [Constraint] a genuine failure before disposal leaves a live timer and an unended sampling Thread. A later
-        //   Stop is one cleanup progress signal; it never waits for disposal, and the same activity retries once.
+        //◆ a genuine failure before disposal leaves a live timer and an unended sampling Thread. A later
+        //◆  Stop is one cleanup progress signal; it never waits for disposal, and the same activity retries once.
         [Fact]
         public void Stop_KeepsTheLiveTimerOwedUntilALaterCleanupSignal_AndThenJoinsTheExactThread()
         {
@@ -290,8 +290,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_submission.Gaps);
         }
 
-        // [Constraint] a Stop arriving inside an admitted disposal attempt returns while that disposal is held. Its
-        //   progress signal survives the ensuing failure and admits exactly one successful retry on the same thread.
+        //◆ a Stop arriving inside an admitted disposal attempt returns while that disposal is held. Its
+        //◆  progress signal survives the ensuing failure and admits exactly one successful retry on the same thread.
         [Fact]
         public void Stop_DoesNotLoseTheCleanupSignal_WhenItArrivesDuringAFailingDisposal()
         {
@@ -334,8 +334,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(SeriesStopAnswer.Stopped, _loop.Stop());
         }
 
-        // [Constraint] the actual first start fails before admission, then the same original cut lapses. The retry
-        //   answers Closed rather than certifying a thread, admits no work, and never reopens under a later cut.
+        //◆ the actual first start fails before admission, then the same original cut lapses. The retry
+        //◆  answers Closed rather than certifying a thread, admits no work, and never reopens under a later cut.
         [Fact]
         public void Start_AnswersClosedWithoutActivity_WhenTheOriginalCutLapsesAfterAFailedStart()
         {
@@ -353,8 +353,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(0, _clock.LiveTimers);
         }
 
-        // [Constraint] a members read answering no member list (not a throw) also keeps the machine sample with no
-        //   claimed process and discloses SelfUnestablished for that due time.
+        //◆ a members read answering no member list (not a throw) also keeps the machine sample with no
+        //◆  claimed process and discloses SelfUnestablished for that due time.
         [Fact]
         public void MembersReadWithNoList_KeepsTheMachineSample_AndDisclosesSelfUnestablished()
         {
@@ -370,9 +370,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(gap.Cause == SamplingGapCause.SelfUnestablished && gap.FirstDue == 1 && gap.Finding == _host.Answered[1].Observed, gap.Cause + " " + gap.FirstDue);
         }
 
-        // [Constraint] a late wake that reaches due time 2 after due time 1 passed: due time 1 is one
-        //   MissedScheduledInterval gap (FirstDue 1, DueCount 1) from the last sample to the late one, and that late
-        //   sample is still handed over, before its gap; due time 1 is never sampled late.
+        //◆ a late wake that reaches due time 2 after due time 1 passed: due time 1 is one
+        //◆  MissedScheduledInterval gap (FirstDue 1, DueCount 1) from the last sample to the late one, and that late
+        //◆  sample is still handed over, before its gap; due time 1 is never sampled late.
         [Fact]
         public void LateWake_HandsOverOneMissedInterval_AndKeepsTheLateSample()
         {
@@ -392,8 +392,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(new[] { "sample", "sample", "MissedScheduledInterval" }, _submission.Order.ToArray());
         }
 
-        // [Constraint] a due time that arrives while the previous tick is still held is a gap, never a late sample:
-        //   tick 1 held across due time 2 is followed by tick 3, and due time 2 is one missed interval.
+        //◆ a due time that arrives while the previous tick is still held is a gap, never a late sample:
+        //◆  tick 1 held across due time 2 is followed by tick 3, and due time 2 is one missed interval.
         [Fact]
         public void HeldTick_TurnsTheDueTimeThatArrivedMeanwhileIntoAGap()
         {
@@ -418,8 +418,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(3, _submission.Samples.Count);
         }
 
-        // [Constraint] an unreadable sample hands over SampleReadUnestablished for its own due time with no sample and
-        //   no finding; it changes nothing, so the next read still gets the last successful sample as Previous.
+        //◆ an unreadable sample hands over SampleReadUnestablished for its own due time with no sample and
+        //◆  no finding; it changes nothing, so the next read still gets the last successful sample as Previous.
         [Fact]
         public void UnreadableSample_HandsOverSampleReadUnestablished_AndKeepsThePreviousSample()
         {
@@ -440,8 +440,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Null(gap.Finding);
         }
 
-        // [Constraint] an absent Self samples the member alone (no fabricated Self entry), hands that sample over with
-        //   its machine facts and one SelfUnestablished gap for that due time.
+        //◆ an absent Self samples the member alone (no fabricated Self entry), hands that sample over with
+        //◆  its machine facts and one SelfUnestablished gap for that due time.
         [Fact]
         public void AbsentSelf_HandsOverTheMemberSampleAndSelfUnestablished_WithoutFabricatingSelf()
         {
@@ -461,9 +461,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(answered[1].Observed, gap.Finding);
         }
 
-        // [Constraint] Stop closes admission at once and answers Owed while the tick's read is held; Dispose returns
-        //   only after that read returned and its late sample was handed over; afterwards Stop answers Stopped, no
-        //   tick runs after Stop and the due times after Stop are no gap.
+        //◆ Stop closes admission at once and answers Owed while the tick's read is held; Dispose returns
+        //◆  only after that read returned and its late sample was handed over; afterwards Stop answers Stopped, no
+        //◆  tick runs after Stop and the due times after Stop are no gap.
         [Fact]
         public void StopAndDispose_JoinTheActingTick_AndAdmitNoTickAfterStop()
         {
@@ -492,9 +492,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_submission.Gaps);
         }
 
-        // [Constraint] a Start that throws before its loop runs (here its t0 reading fails) has started nothing: it is
-        //   never reported as started, and the retry with the same execution cut starts the one series, whose first
-        //   tick hands over its sample; the joined series then answers Stopped.
+        //◆ a Start that throws before its loop runs (here its t0 reading fails) has started nothing: it is
+        //◆  never reported as started, and the retry with the same execution cut starts the one series, whose first
+        //◆  tick hands over its sample; the joined series then answers Stopped.
         [Fact]
         public void Start_ThatThrowsBeforeItsLoopRuns_StartsTheOneSeriesOnItsRetry()
         {
@@ -515,9 +515,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Single(_host.Requests);
         }
 
-        // [Constraint] a Start that threw before its loop ran leaves nothing acting: a Stop then answers Stopped at
-        //   once (never Owed for an activity that does not exist), Dispose returns, and a Start after that Stop starts
-        //   no series.
+        //◆ a Start that threw before its loop ran leaves nothing acting: a Stop then answers Stopped at
+        //◆  once (never Owed for an activity that does not exist), Dispose returns, and a Start after that Stop starts
+        //◆  no series.
         [Fact]
         public void Stop_AfterAStartThatThrewBeforeItsLoopRan_AnswersStopped_AndALaterStartStartsNothing()
         {
@@ -535,7 +535,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(0, _clock.Arms);
         }
 
-        // [Constraint] a Stop before Start leaves nothing to join (Stopped), and the later Start starts no series.
+        //◆ a Stop before Start leaves nothing to join (Stopped), and the later Start starts no series.
         [Fact]
         public void StopBeforeStart_AnswersStopped_AndStartStartsNothing()
         {
@@ -547,9 +547,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(0, _clock.Arms);
         }
 
-        // [Constraint] preemption between admission and the read does not move a cut: the tick's cut keeps its
-        //   admission timestamp, is bounded by one cadence and by what remains of executionCut; ticks stop at the
-        //   cut's lapse, the loop then ends by itself (Stopped) and the never-admitted due times are no gap.
+        //◆ preemption between admission and the read does not move a cut: the tick's cut keeps its
+        //◆  admission timestamp, is bounded by one cadence and by what remains of executionCut; ticks stop at the
+        //◆  cut's lapse, the loop then ends by itself (Stopped) and the never-admitted due times are no gap.
         [Fact]
         public void TickCut_KeepsItsAdmissionReading_AndAdmissionClosesAtTheExecutionCut()
         {

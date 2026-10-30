@@ -1,5 +1,5 @@
-// ◆ Conservative logical charges for this owner's closed input, plan, returned and compose graphs; no allocation or
-//   effect.
+//◆ Conservative logical charges for this owner's closed input, plan, returned and compose graphs; no allocation or
+//◆  effect.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -10,8 +10,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
 {
     internal static class EncodeMemoryCharge
     {
-        // [Constraint] Logical carrier convention: 32-byte base, 8-byte references; duplicates may be conservatively
-        //   charged per retained edge, not claimed to be physical copies. Saturation means capacity unavailable.
+        //◆ Logical carrier convention: 32-byte base, 8-byte references; duplicates may be conservatively
+        //◆  charged per retained edge, not claimed to be physical copies. Saturation means capacity unavailable.
         internal const long FixedOwner = 2048;
         internal const long Custody = 512;
         internal static long Add(long a, long b) { return a < 0 || b < 0 || a > long.MaxValue - b ? long.MaxValue : a + b; }
@@ -69,8 +69,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         { return Add(16384, Add(Times(2, history.MaxRetainedBytesPerScan), Times(2, inventory.MaxStateBytesPerRead))); }
         internal static long KeyPeak(ExecutionBinding binding, JobRef job, string path)
         {
-            // [Constraint] charges the Fixed8 framed identity fields, their concatenation and fold, and the path and
-            //   hex intermediates, all at source lengths.
+            //◆ charges the Fixed8 framed identity fields, their concatenation and fold, and the path and
+            //◆  hex intermediates, all at source lengths.
             return Add(4096, Times(16, Add(Binding(binding), Add(Job(job), Text(path)))));
         }
         internal static long CallFloor(ExecutionBinding binding, JobRef job, string scratchRoot, long readFloor)
@@ -90,9 +90,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             if (value != null && !value.Windows.IsDefault)
                 foreach (JobWindow window in value.Windows) if (window != null && !window.Frames.IsDefault) alternatives = Add(alternatives, window.Frames.Length);
             long cells = events == 0 ? 0 : events - 1;
-            // [Constraint] charges two arrangement workspaces, exact and immutable interval and reference arrays,
-            //   interval objects, contributor arrays with immutable copies, and membership bool arrays. K<=E-1;
-            //   C<=K*(W+F), including tied alternatives.
+            //◆ charges two arrangement workspaces, exact and immutable interval and reference arrays,
+            //◆  interval objects, contributor arrays with immutable copies, and membership bool arrays. K<=E-1;
+            //◆  C<=K*(W+F), including tied alternatives.
             return Add(2048, Add(Times(2, Add(Array(events, 8), Array(windows, 1))),
                 Add(Times(2, Array(cells, 8)), Add(Times(cells, 160),
                     Add(Times(2, Array(Times(cells, alternatives), 8)), Times(2, Array(cells, 1)))))));
@@ -101,8 +101,8 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         {
             long n = Add(expectedFrames, 1);
             long moov = Add(1L << 20, Times(64, n));
-            // [Constraint] charges the hash chunk and moov overlap, sample objects, List capacity with old-new growth,
-            //   and exact and immutable copies.
+            //◆ charges the hash chunk and moov overlap, sample objects, List capacity with old-new growth,
+            //◆  and exact and immutable copies.
             long samples = Add(Times(n, 48), Array(Add(Times(4, n), 4), 8));
             return Add(nativeReserve, Add(16384, Add(1L << 20, Add(moov, samples))));
         }
@@ -114,9 +114,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 compose = Times(11, Times(value.Specification.Width, value.Specification.Height));
             if (value != null && value.Capture != null)
                 compose = Add(compose, Add(Times(4, Times(value.Capture.FrameWidth, value.Capture.FrameHeight)), Times(2, value.Capture.MaxJpegBytes)));
-            // [Constraint] a closed session can still be on the caller stack during a second Represented or decode, so
-            //   both plans and the managed compose and returned graphs stay reserved until that caller's ownership
-            //   ends, not merely native exit.
+            //◆ a closed session can still be on the caller stack during a second Represented or decode, so
+            //◆  both plans and the managed compose and returned graphs stay reserved until that caller's ownership
+            //◆  ends, not merely native exit.
             return Add(readFloor, Add(value == null ? 4096 : KeyPeak(value.Binding, value.Job, value.ScratchLocator),
                 Add(Times(2, Plan(value, events)), Add(compose, Decode(events == 0 ? 0 : events - 1, nativeReserve)))));
         }

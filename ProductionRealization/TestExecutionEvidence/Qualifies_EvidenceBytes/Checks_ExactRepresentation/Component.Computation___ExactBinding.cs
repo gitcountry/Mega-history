@@ -1,4 +1,4 @@
-// ◆ Establishes that one read produced the exact bound bytes: read outcome, byte bound, producer length and digest.
+//◆ Establishes that one read produced the exact bound bytes: read outcome, byte bound, producer length and digest.
 using System.Security.Cryptography;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
@@ -6,12 +6,12 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
 {
     internal static class ExactBinding
     {
-        // [Constraint] null when the read is Read, within Bounds.MaxBytes, and its length and SHA-256 equal the
-        //   producer binding; otherwise the answer, in this order:
-        //   - read OverBound: Refused OverBound; Changed: Unavailable with Changed; Expired: Expired; Unavailable, a
-        //     missing read or bytes disagreeing with the reported length: Unavailable (never a representation defect);
-        //   - no Bounds, or more bytes than MaxBytes: Refused OverBound;
-        //   - no Binding, another length, or a digest that is not the bytes' lowercase-hex SHA-256: BindingMismatch.
+        //◆ null when the read is Read, within Bounds.MaxBytes, and its length and SHA-256 equal the
+        //◆  producer binding; otherwise the answer, in this order:
+        //◆  - read OverBound: Refused OverBound; Changed: Unavailable with Changed; Expired: Expired; Unavailable, a
+        //◆    missing read or bytes disagreeing with the reported length: Unavailable (never a representation defect);
+        //◆  - no Bounds, or more bytes than MaxBytes: Refused OverBound;
+        //◆  - no Binding, another length, or a digest that is not the bytes' lowercase-hex SHA-256: BindingMismatch.
         internal static QualificationResult Check(CandidateRead read, QualificationRequest request)
         {
             if (read == null) return QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None);

@@ -1,4 +1,4 @@
-// ◆ Fresh authority-head observation and finite owner admission before a retained read capability is created.
+//◆ Fresh authority-head observation and finite owner admission before a retained read capability is created.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
@@ -6,16 +6,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 {
     internal sealed partial class InventoryCommitter
     {
-        // [Constraint] a head is bounded by the existing MaxHeadBytes. Reserve its raw read, hash and scalar
-        //   interpretation as three full passes before submitting that indivisible control observation.
+        //◆ a head is bounded by the existing MaxHeadBytes. Reserve its raw read, hash and scalar
+        //◆  interpretation as three full passes before submitting that indivisible control observation.
         private const long HeadReadWork = 3L * InventoryFormat.MaxHeadBytes;
 
         private InventoryCursorStart StartCursor(InventoryCursorQuery template, long work,
             MonotonicCut cut, CancellationToken cancellation)
         {
-            // [Constraint] private writer censuses may be called under the own gate. Their public entry already joins
-            //   expired foreign progress outside it; do not call ER.ReleaseRead from inside that gate during a nested
-            //   scan.
+            //◆ private writer censuses may be called under the own gate. Their public entry already joins
+            //◆  expired foreign progress outside it; do not call ER.ReleaseRead from inside that gate during a nested
+            //◆  scan.
             DrainReadMemory(!template.RetainEmpty);
             Outcome end = Late(cut, cancellation);
             if (end != Outcome.Done) return StartStopped(end);

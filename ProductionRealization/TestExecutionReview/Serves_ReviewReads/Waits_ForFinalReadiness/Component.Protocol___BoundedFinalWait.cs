@@ -1,4 +1,4 @@
-// ◆ Bounded polling of readiness for a selection; never mutates anything.
+//◆ Bounded polling of readiness for a selection; never mutates anything.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -11,23 +11,23 @@ using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
 {
-    // [Constraint] Protocol: one MonotonicCut, stamped at entry from Budget, bounds every read and pause. Each round
-    //   observes every unsettled binding in selection order, checking the cut first: catalog membership until
-    //   established (then kept), then the qualified readiness acquisition. Its separate pure rule derives the acquired
-    //   facts. A Published or FinalizationFailed readiness is kept and never re-read, so a later failed read cannot
-    //   degrade it. The wait ends after a round in which every binding is settled or one is NotIndexed (the exit is
-    //   then 2 whatever else happens), or when the cut lapses or the caller withdraws; otherwise it pauses
-    //   min(Poll, remainder).
-    // [Constraint] a binding not yet observed when the wait ends keeps Unavailable(ReadFailed); so a zero Budget reads
-    //   nothing and a non-empty selection answers 3. A caller withdrawal ends the wait like the cut: unresolved, never
-    //   Ready. A request outside PRODUCT's accepted final-wait range (Budget 0 to 86400 s, Poll 50 to 10000 ms), with a
-    //   default selection, or with a binding lacking its root, execution id or activation id is exit 2, nothing read.
-    // [Constraint] membership: EnumerateExecutions on the binding's root selected by its execution id, paged until an
-    //   item has this exact binding (Listed) or a clean Page ends the traversal TraversalComplete without one
-    //   (NotIndexed). Any other end (Partial to the end, a page with no continuation that is not complete, Refused,
-    //   Unavailable, Expired, Cancelled) is unestablished: Unavailable(ReadFailed), retried next round, never
-    //   NotIndexed. PageBytes is at least the catalog's minimum page budget (one maximal entry), below which it
-    //   refuses.
+    //◆ Protocol: one MonotonicCut, stamped at entry from Budget, bounds every read and pause. Each round
+    //◆  observes every unsettled binding in selection order, checking the cut first: catalog membership until
+    //◆  established (then kept), then the qualified readiness acquisition. Its separate pure rule derives the acquired
+    //◆  facts. A Published or FinalizationFailed readiness is kept and never re-read, so a later failed read cannot
+    //◆  degrade it. The wait ends after a round in which every binding is settled or one is NotIndexed (the exit is
+    //◆  then 2 whatever else happens), or when the cut lapses or the caller withdraws; otherwise it pauses
+    //◆  min(Poll, remainder).
+    //◆ a binding not yet observed when the wait ends keeps Unavailable(ReadFailed); so a zero Budget reads
+    //◆  nothing and a non-empty selection answers 3. A caller withdrawal ends the wait like the cut: unresolved, never
+    //◆  Ready. A request outside PRODUCT's accepted final-wait range (Budget 0 to 86400 s, Poll 50 to 10000 ms), with a
+    //◆  default selection, or with a binding lacking its root, execution id or activation id is exit 2, nothing read.
+    //◆ membership: EnumerateExecutions on the binding's root selected by its execution id, paged until an
+    //◆  item has this exact binding (Listed) or a clean Page ends the traversal TraversalComplete without one
+    //◆  (NotIndexed). Any other end (Partial to the end, a page with no continuation that is not complete, Refused,
+    //◆  Unavailable, Expired, Cancelled) is unestablished: Unavailable(ReadFailed), retried next round, never
+    //◆  NotIndexed. PageBytes is at least the catalog's minimum page budget (one maximal entry), below which it
+    //◆  refuses.
     internal sealed class BoundedFinalWait : IFinalWait
     {
         private static readonly TimeSpan MaxBudget = TimeSpan.FromSeconds(86400);
@@ -66,8 +66,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
             finally { _admission.Leave(); }
         }
 
-        // [Constraint] charge retained settled/unsettled readiness, a replacement observation, current catalog page
-        //   and both answer-array copies. Caller references remain owned after this operation's reservation ends.
+        //◆ charge retained settled/unsettled readiness, a replacement observation, current catalog page
+        //◆  and both answer-array copies. Caller references remain owned after this operation's reservation ends.
         private bool Fits(int count)
         {
             long remaining = _limits.MaxRetainedBytesPerRead - 8192;

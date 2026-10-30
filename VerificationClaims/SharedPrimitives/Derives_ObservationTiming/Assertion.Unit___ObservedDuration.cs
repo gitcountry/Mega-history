@@ -1,12 +1,12 @@
-// ◆ Unit cases for ObservedDuration: exact tick-to-unit conversion, and the duration between two observations.
+//◆ Unit cases for ObservedDuration: exact tick-to-unit conversion, and the duration between two observations.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Xunit;
 
 namespace Mega.Tests.SharedPrimitives.Derives_ObservationTiming
 {
-    // [Constraint] Every expected conversion is a literal computed outside Mega with arbitrary-precision integers
-    //   (floor of timestamp * 10^7 / frequency).
+    //◆ Every expected conversion is a literal computed outside Mega with arbitrary-precision integers
+    //◆  (floor of timestamp * 10^7 / frequency).
     public sealed class ObservedDurationUnitTest
     {
         private const long Max = long.MaxValue;

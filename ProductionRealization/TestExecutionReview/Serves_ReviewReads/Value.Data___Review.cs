@@ -1,4 +1,4 @@
-// ◆ Location, review and final-wait requests and answers.
+//◆ Location, review and final-wait requests and answers.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -36,7 +36,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public LocateAnswer(LocateStatus status, ImmutableArray<LocatedExecution> items, bool traversalComplete, CatalogContinuation continuation) { Status = status; Items = items; TraversalComplete = traversalComplete; Continuation = continuation; }
         public LocateStatus Status { get; }
         public ImmutableArray<LocatedExecution> Items { get; }
-        // [Constraint] as EnumerateResult.TraversalComplete; not membership at any instant.
+        //◆ as EnumerateResult.TraversalComplete; not membership at any instant.
         public bool TraversalComplete { get; }
         public CatalogContinuation Continuation { get; }
     }
@@ -48,8 +48,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public MonotonicCut Cut { get; }
     }
 
-    // [Constraint] a summary of the live record before the seal, never final. Counts.Triggers is 0 here because the
-    //   ledger does not exist yet (it is derived once, at the seal), not because the execution has no triggers.
+    //◆ a summary of the live record before the seal, never final. Counts.Triggers is 0 here because the
+    //◆  ledger does not exist yet (it is derived once, at the seal), not because the execution has no triggers.
     public sealed class LiveSummary
     {
         public LiveSummary(string executionId, TerminalSnapshot terminal, Completeness completeness, ReviewCounts counts)
@@ -60,8 +60,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public ReviewCounts Counts { get; }
     }
 
-    // [Constraint] how many rows each qualified list holds, so a reader pages them with ReadReview; never the rows
-    //   themselves. Null preserves missing or unestablished legacy knowledge, never an invented zero.
+    //◆ how many rows each qualified list holds, so a reader pages them with ReadReview; never the rows
+    //◆  themselves. Null preserves missing or unestablished legacy knowledge, never an invented zero.
     public sealed class ReviewCounts
     {
         public ReviewCounts(long? timeline, long? index, long? jobs, long? triggers, long? gaps) { Timeline = timeline; Index = index; Jobs = jobs; Triggers = triggers; Gaps = gaps; }
@@ -72,8 +72,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public long? Gaps { get; }
     }
 
-    // [Constraint] the compact published overview: the spine (terminal and its typed basis, policy, completeness,
-    //   coverage limits, series reference), the counts and the digests that bind it; the rows are read by ReadReview.
+    //◆ the compact published overview: the spine (terminal and its typed basis, policy, completeness,
+    //◆  coverage limits, series reference), the counts and the digests that bind it; the rows are read by ReadReview.
     public sealed class ReviewOverview
     {
         public ReviewOverview(ExecutionSpine spine, ReviewCounts counts, string sourceManifestDigest, string foundationDigest) { Spine = spine; Counts = counts; SourceManifestDigest = sourceManifestDigest; FoundationDigest = foundationDigest; }
@@ -95,21 +95,21 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public bool Final { get; }
     }
 
-    // [Constraint] a conjunction of optional constraints over the REQ-038 index fields; a null or empty list or a null
-    //   time constrains nothing, and the sequence range 0 to long.MaxValue constrains nothing. Not a query language and
-    //   not a fixed matrix of mandatory filters (REQ-013 O74). A row whose constrained field is unknown is excluded and
-    //   counted in UnknownExcluded, never silent; a known non-match is excluded silently. Per list:
-    //     Sequence range: timeline command by its Sequence; lifecycle fact and trigger by their Command; index entry by
-    //       any use's Command; a row with no command context (every gap) is excluded and counted.
-    //     Session: command by its result's (or Uncertain observations') Session; lifecycle fact by its Session;
-    //       entry by its occurrence's Session; none known (every trigger and gap) is excluded and counted.
-    //     Represented time: command Admission.Started, lifecycle Observed, entry Occurrence.Captured, trigger Observed,
-    //       gap From..To overlapping the bounds; no time, another or an unestablished domain is excluded and counted.
-    //     Roles, producer, availability, window: index entries only; when any is set, timeline and gaps are empty and
-    //       triggers and jobs come only by relation to returned rows.
-    //     Trigger ids: those triggers; the entries their jobs pin (window frames, verified output); their jobs; the
-    //       timeline commands they name; the gaps named by their FootageGapId or CoverageGapId.
-    //     Gaps only: returns the matching Gaps only (a gap names no entry).
+    //◆ a conjunction of optional constraints over the REQ-038 index fields; a null or empty list or a null
+    //◆  time constrains nothing, and the sequence range 0 to long.MaxValue constrains nothing. Not a query language and
+    //◆  not a fixed matrix of mandatory filters (REQ-013 O74). A row whose constrained field is unknown is excluded and
+    //◆  counted in UnknownExcluded, never silent; a known non-match is excluded silently. Per list:
+    //◆    Sequence range: timeline command by its Sequence; lifecycle fact and trigger by their Command; index entry by
+    //◆      any use's Command; a row with no command context (every gap) is excluded and counted.
+    //◆    Session: command by its result's (or Uncertain observations') Session; lifecycle fact by its Session;
+    //◆      entry by its occurrence's Session; none known (every trigger and gap) is excluded and counted.
+    //◆    Represented time: command Admission.Started, lifecycle Observed, entry Occurrence.Captured, trigger Observed,
+    //◆      gap From..To overlapping the bounds; no time, another or an unestablished domain is excluded and counted.
+    //◆    Roles, producer, availability, window: index entries only; when any is set, timeline and gaps are empty and
+    //◆      triggers and jobs come only by relation to returned rows.
+    //◆    Trigger ids: those triggers; the entries their jobs pin (window frames, verified output); their jobs; the
+    //◆      timeline commands they name; the gaps named by their FootageGapId or CoverageGapId.
+    //◆    Gaps only: returns the matching Gaps only (a gap names no entry).
     public sealed class ReviewFilter
     {
         public ReviewFilter(long fromSequence, long toSequence, ImmutableArray<ItemRole> roles, bool gapsOnly, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime capturedFrom, Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime capturedTo, ImmutableArray<string> producerIds, ImmutableArray<SealedPayload> availability, ImmutableArray<string> windowIds, ImmutableArray<string> triggerIds, ImmutableArray<string> sessionIds)
@@ -118,19 +118,19 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public long ToSequence { get; }
         public ImmutableArray<ItemRole> Roles { get; }
         public bool GapsOnly { get; }
-        // [Constraint] the bounds address the stored producing clock domain and its coordinate units, taken from the
-        //   data being queried: a stored observation, or a known stored anchor plus an offset in its units. The reading
-        //   process's own clock is not an anchor (its domain differs). An entry of another domain, or under a bound
-        //   with an unestablished domain, is excluded and counted in UnknownExcluded; no UTC-to-monotonic guess is
-        //   made. Bound and row compare on ReceiptTick (the represented point), within one non-empty ClockDomain.
+        //◆ the bounds address the stored producing clock domain and its coordinate units, taken from the
+        //◆  data being queried: a stored observation, or a known stored anchor plus an offset in its units. The reading
+        //◆  process's own clock is not an anchor (its domain differs). An entry of another domain, or under a bound
+        //◆  with an unestablished domain, is excluded and counted in UnknownExcluded; no UTC-to-monotonic guess is
+        //◆  made. Bound and row compare on ReceiptTick (the represented point), within one non-empty ClockDomain.
         public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime CapturedFrom { get; }
         public Mega.SharedPrimitives.Derives_ObservationTiming.ObservationTime CapturedTo { get; }
         public ImmutableArray<string> ProducerIds { get; }
         public ImmutableArray<SealedPayload> Availability { get; }
         public ImmutableArray<string> WindowIds { get; }
         public ImmutableArray<string> TriggerIds { get; }
-        // [Constraint] the occurrence's session (Occurrence.Session.SessionId); an entry with no known session is
-        //   excluded and counted in UnknownExcluded when this is set.
+        //◆ the occurrence's session (Occurrence.Session.SessionId); an entry with no known session is
+        //◆  excluded and counted in UnknownExcluded when this is set.
         public ImmutableArray<string> SessionIds { get; }
     }
 
@@ -155,33 +155,33 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             Triggers = triggers; Gaps = gaps; UnknownExcluded = unknownExcluded; Continuation = continuation;
             ItemSource = itemSource; }
         public ReviewStatus Status { get; }
-        // [Constraint] the selection actually applied, echoed as data (the disclosed selection); with Continuation it
-        //   says this is a bounded slice, never the whole case.
+        //◆ the selection actually applied, echoed as data (the disclosed selection); with Continuation it
+        //◆  says this is a bounded slice, never the whole case.
         public ReviewFilter Applied { get; }
-        // [Constraint] true when served from the published foundation; false for a live read before publication (not
-        //   final).
+        //◆ true when served from the published foundation; false for a live read before publication (not
+        //◆  final).
         public bool Final { get; }
         public ImmutableArray<TimelineEntry> Timeline { get; }
         public ImmutableArray<IndexEntry> Index { get; }
-        // [Constraint] for usable index headers, the exact source their complete parent/use summaries came from;
-        //   follow-up uses must use this context. It is retrieval context, not another V1 wire field or authority.
+        //◆ for usable index headers, the exact source their complete parent/use summaries came from;
+        //◆  follow-up uses must use this context. It is retrieval context, not another V1 wire field or authority.
         public ReviewItemSource ItemSource { get; }
-        // [Constraint] the sealed jobs that pin any returned index entry (or match a trigger constraint), so job,
-        //   trigger, window and frame links are traversable from the slice.
+        //◆ the sealed jobs that pin any returned index entry (or match a trigger constraint), so job,
+        //◆  trigger, window and frame links are traversable from the slice.
         public ImmutableArray<SealedJob> Jobs { get; }
-        // [Constraint] the ledger triggers matching the trigger constraint, or relating to a returned command or job; a
-        //   trigger with no footage is returned with its FootageGapId, never omitted.
+        //◆ the ledger triggers matching the trigger constraint, or relating to a returned command or job; a
+        //◆  trigger with no footage is returned with its FootageGapId, never omitted.
         public ImmutableArray<TriggerFact> Triggers { get; }
-        // [Constraint] the gaps matching the filter (all of them for GapsOnly), each with its source, requirement and
-        //   interval.
+        //◆ the gaps matching the filter (all of them for GapsOnly), each with its source, requirement and
+        //◆  interval.
         public ImmutableArray<EvidenceGap> Gaps { get; }
-        // [Constraint] entries left out only because a constrained field was unknown for them (no capture time, another
-        //   clock domain); counted, never silently treated as matching or as absent.
+        //◆ entries left out only because a constrained field was unknown for them (no capture time, another
+        //◆  clock domain); counted, never silently treated as matching or as absent.
         public int UnknownExcluded { get; }
-        // [Constraint] null when the selection has no further row; it resumes only under the same filter and the same
-        //   source: the exact captured immutable ER/EI prefixes or the same qualified publication. Later appends need
-        //   a fresh traversal. Another filter/source or obsolete token without those pins is Refused; an unavailable
-        //   original prefix stays non-success, never a newer replacement or a falsely complete empty selection.
+        //◆ null when the selection has no further row; it resumes only under the same filter and the same
+        //◆  source: the exact captured immutable ER/EI prefixes or the same qualified publication. Later appends need
+        //◆  a fresh traversal. Another filter/source or obsolete token without those pins is Refused; an unavailable
+        //◆  original prefix stays non-success, never a newer replacement or a falsely complete empty selection.
         public string Continuation { get; }
     }
 

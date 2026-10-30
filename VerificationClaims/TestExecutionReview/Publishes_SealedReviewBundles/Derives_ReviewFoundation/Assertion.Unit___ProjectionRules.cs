@@ -1,4 +1,4 @@
-// ◆ Pure projections of admitted ordering keys and the sealed descriptor; ledger streaming belongs to its copier.
+//◆ Pure projections of admitted ordering keys and the sealed descriptor; ledger streaming belongs to its copier.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;

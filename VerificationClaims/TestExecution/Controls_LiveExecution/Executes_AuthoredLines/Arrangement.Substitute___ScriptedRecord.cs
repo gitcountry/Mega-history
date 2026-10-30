@@ -1,5 +1,5 @@
-// ◆ A scripted execution record: history writes and the execution read, answering as each case scripts them and
-//   keeping every request it received, in order.
+//◆ A scripted execution record: history writes and the execution read, answering as each case scripts them and
+//◆  keeping every request it received, in order.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,13 +9,13 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    // [Constraint] Contract-valid by default: an admission is Accepted with the next sequence (adm-N, revision 10N)
-    //   and a classification by intent (a verification ContinuationPermitted, a Neutral wait Neutral, every other line
-    //   Blocking); a result is Accepted with no terminal, continuing unless Stops says otherwise; an uncertainty
-    //   and a lifecycle fact are Accepted; a read is Unavailable. A case replaces any answer. It never issues, so it
-    //   holds no effect authorization. ResultHold, when set, is entered inside RecordCommandResult before it answers.
-    //   HonorsToken, when set, makes RecordCommandResult answer Cancelled for a token already cancelled (as the real
-    //   committer does) before any scripted answer.
+    //◆ Contract-valid by default: an admission is Accepted with the next sequence (adm-N, revision 10N)
+    //◆  and a classification by intent (a verification ContinuationPermitted, a Neutral wait Neutral, every other line
+    //◆  Blocking); a result is Accepted with no terminal, continuing unless Stops says otherwise; an uncertainty
+    //◆  and a lifecycle fact are Accepted; a read is Unavailable. A case replaces any answer. It never issues, so it
+    //◆  holds no effect authorization. ResultHold, when set, is entered inside RecordCommandResult before it answers.
+    //◆  HonorsToken, when set, makes RecordCommandResult answer Cancelled for a token already cancelled (as the real
+    //◆  committer does) before any scripted answer.
     internal sealed class ScriptedRecord : IExecutionHistoryRecord, IExecutionRead
     {
         private readonly object _gate = new object();
@@ -97,8 +97,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 
         public void ReleaseRead(ExecutionReadCursor cursor) { lock (_gate) ReleasedReads.Add(cursor); }
 
-        // [Constraint] the default continuation: a Blocking failure or WaitExpired, and a Neutral failure, stop; every
-        //   other result continues. No terminal is elected by default.
+        //◆ the default continuation: a Blocking failure or WaitExpired, and a Neutral failure, stop; every
+        //◆  other result continues. No terminal is elected by default.
         private bool Stops(ResultRequest request)
         {
             EffectiveClassification classification;
@@ -136,8 +136,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return new ResultAnswer(status, null, RefusalExplanation.None);
         }
 
-        // [Constraint] one closed selection over the scripted command and terminal; no fallback to an all-history
-        //   response. A reference that does not name the stored command is established exact selection absence.
+        //◆ one closed selection over the scripted command and terminal; no fallback to an all-history
+        //◆  response. A reference that does not name the stored command is established exact selection absence.
         internal static ReadExecutionResult Holding(ReadExecutionRequest request, CommandAdmission admission, CommandStage stage, string attempt)
         {
             EffectIssuance issuance = attempt == null ? null : new EffectIssuance(attempt, EffectReason.First, null, admission.Revision + 1);

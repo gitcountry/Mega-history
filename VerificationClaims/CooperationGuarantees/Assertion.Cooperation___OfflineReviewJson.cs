@@ -1,4 +1,4 @@
-// ◆ Actual public producers/stores and the shipping read entry preserve fixed JSON facts without a private seam.
+//◆ Actual public producers/stores and the shipping read entry preserve fixed JSON facts without a private seam.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -69,8 +69,8 @@ namespace Mega.Tests.CooperationGuarantees
                 ReviewCommand baseline = owner.Read(arguments);
                 using (JsonDocument document = Json(baseline))
                     Assert.Equal("Page", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
-                // [Constraint] The entire encoded document is additional owned stage storage, not a replacement for the
-                //   separately reserved decoded caller graph. Its public baseline bytes establish this exact course.
+                //◆ The entire encoded document is additional owned stage storage, not a replacement for the
+                //◆  separately reserved decoded caller graph. Its public baseline bytes establish this exact course.
                 long exact = checked(owner.MinimumOutputBytes("locate") + baseline.RawOutput.LongLength);
                 ReviewCommand refused = owner.ReadWithSettings(new Dictionary<string, string>
                 {
@@ -104,8 +104,8 @@ namespace Mega.Tests.CooperationGuarantees
             OfflineReviewJsonCase.WithCase(owner =>
             {
                 WriterGrant grant = owner.Seed("evidence-floor", new ExternalReferences("evidence", "caller ceiling", "attempt"));
-                // [Constraint] An unrecorded item keeps this course free of image intake; its completed non-Bytes read
-                //   is the progress.
+                //◆ An unrecorded item keeps this course free of image intake; its completed non-Bytes read
+                //◆  is the progress.
                 var item = new EvidenceReference(grant.Binding.ExecutionId, "unrecorded-item", 1, "unrecorded-generation", 1, new string('0', 64));
                 string file = Path.Combine(owner.Root, "evidence.out");
                 string[] arguments = EvidenceArguments(grant, item, file, 0);
@@ -119,8 +119,8 @@ namespace Mega.Tests.CooperationGuarantees
                 ReviewCommand baseline = owner.Read(arguments);
                 using (JsonDocument document = Json(baseline, 1))
                     Assert.NotEqual("Bytes", document.RootElement.GetProperty("answer").GetProperty("status").GetString());
-                // [Constraint] Answer plus byte copy are caller state; the encoded document is additional owned stage
-                //   storage.
+                //◆ Answer plus byte copy are caller state; the encoded document is additional owned stage
+                //◆  storage.
                 long exact = checked(owner.MinimumOutputBytes("evidence") + baseline.RawOutput.LongLength);
                 ReviewCommand refused = owner.ReadWithSettings(new Dictionary<string, string>
                 {
@@ -427,8 +427,8 @@ namespace Mega.Tests.CooperationGuarantees
                         new SourceReadPageBudget(1, 1024 * 1024), new SourceReadWorkBudget(1024 * 1024), null, owner.Cut()), page =>
                     {
                         Assert.False(page.Cleanup.IsDefault);
-                        // [Constraint] A filtered cleanup cursor owns its physical position; returned count is not a
-                        //   next request.
+                        //◆ A filtered cleanup cursor owns its physical position; returned count is not a
+                        //◆  next request.
                         Assert.True(page.FromIndex >= cleanupAt);
                         cleanupAt = page.FromIndex;
                         foreach (CleanupDuty duty in page.Cleanup)

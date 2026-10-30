@@ -1,5 +1,5 @@
-// ◆ Owns one real EvidenceInventoryBox on a test-owned storage root, drives it through its public offers to a bound
-//   handoff (with or without accepted video work), and composes the review reads box over its real read.
+//◆ Owns one real EvidenceInventoryBox on a test-owned storage root, drives it through its public offers to a bound
+//◆  handoff (with or without accepted video work), and composes the review reads box over its real read.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -14,9 +14,9 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
-    // [Constraint] the Pair's real participants are this box and the inventory box; every other neighbour is a
-    //   consumer-local substitute (PairNeighbours). Setup validates its own preconditions (an answer that is not the
-    //   expected one throws); the assertions keep the oracle. Dispose removes the owned root or reports it left.
+    //◆ the Pair's real participants are this box and the inventory box; every other neighbour is a
+    //◆  consumer-local substitute (PairNeighbours). Setup validates its own preconditions (an answer that is not the
+    //◆  expected one throws); the assertions keep the oracle. Dispose removes the owned root or reports it left.
     internal sealed class InventoryPairSetup : IDisposable
     {
         internal const string ExecutionId = "exec-pair";
@@ -112,8 +112,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             get { string log = Path.Combine(RootPath, ExecutionId, "inventory", "log"); return File.Exists(log) ? new FileInfo(log).Length : -1; }
         }
 
-        // [Constraint] a producer that registered and retired with nothing accepted, then the handoff bound for the
-        //   terminal: no job, the seal and the publication owed.
+        //◆ a producer that registered and retired with nothing accepted, then the handoff bound for the
+        //◆  terminal: no job, the seal and the publication owed.
         internal void BindWithoutJobs()
         {
             Register();
@@ -121,8 +121,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             Bind();
         }
 
-        // [Constraint] one accepted frame, one accepted video job over it (Pending), the producer retired and the
-        //   handoff bound: the job, the seal and the publication owed. Qualification is allowed only for the frame.
+        //◆ one accepted frame, one accepted video job over it (Pending), the producer retired and the
+        //◆  handoff bound: the job, the seal and the publication owed. Qualification is allowed only for the frame.
         internal JobRef BindWithPendingVideo()
         {
             Register();

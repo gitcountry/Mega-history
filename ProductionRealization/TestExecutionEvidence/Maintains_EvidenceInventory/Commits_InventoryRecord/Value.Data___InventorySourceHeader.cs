@@ -1,13 +1,13 @@
-// ◆ Original source header and physical ledger markers, before logical row/census qualification by the committer.
+//◆ Original source header and physical ledger markers, before logical row/census qualification by the committer.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] these are original encoded array counts (-1 missing), not a logical command replacement census.
-    //   They never manufacture known empty from missing. The authenticated public descriptor is created only after
-    //   complete source/fold qualification and known-key first/latest command handling.
+    //◆ these are original encoded array counts (-1 missing), not a logical command replacement census.
+    //◆  They never manufacture known empty from missing. The authenticated public descriptor is created only after
+    //◆  complete source/fold qualification and known-key first/latest command handling.
     internal sealed class InventorySourceLedgerCounts
     {
         internal InventorySourceLedgerCounts(long commands, long lifecycle, long entries, long jobs, long triggers, long gaps)

@@ -1,5 +1,5 @@
-// ◆ Box cases for ExecutionRead through the public box factory over real storage: controlled box evidence with the
-//   scripted write authority, not the M1 join.
+//◆ Box cases for ExecutionRead through the public box factory over real storage: controlled box evidence with the
+//◆  scripted write authority, not the M1 join.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -24,11 +24,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         public void Dispose() { _setup.Dispose(); }
 
-        // [Constraint] characterization of one publicly admitted near-bound row, not a browser-generated payload,
-        //   universal memory certificate or shipping profile. All nested fields belong to the same frozen command.
-        //   The narrower experimental allowance is reported independently; the wider fixture must finish complete
-        //   selections under one real ten-second cut. Process/domain counters include harness and transient overlap;
-        //   no forced GC, profiler or quiet-machine assumption makes them an object-size oracle.
+        //◆ characterization of one publicly admitted near-bound row, not a browser-generated payload,
+        //◆  universal memory certificate or shipping profile. All nested fields belong to the same frozen command.
+        //◆  The narrower experimental allowance is reported independently; the wider fixture must finish complete
+        //◆  selections under one real ten-second cut. Process/domain counters include harness and transient overlap;
+        //◆  no forced GC, profiler or quiet-machine assumption makes them an object-size oracle.
         [Fact]
         public void PublicNearBoundCommand_ProgressesWithinOneOriginalCut_WithMeasuredFixtureAdmission()
         {
@@ -69,8 +69,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
                 TimeProvider.System), _setup.Authority).Read;
             ReadExecutionResult narrowAnswer = ReadMeasured(narrow, binding, ExecutionReadSelection.ForCommandReference(reference), null, Cut());
             _output.WriteLine("narrowActual={0}; unavailable={1}; refusal={2}", narrowAnswer.Status, narrowAnswer.Unavailable, narrowAnswer.Refusal);
-            // [Constraint] capacity is observed here, never relabelled as complete compatibility. A future smaller
-            //   representation may fit; if it does, it must preserve the same full admitted row.
+            //◆ capacity is observed here, never relabelled as complete compatibility. A future smaller
+            //◆  representation may fit; if it does, it must preserve the same full admitted row.
             if (narrowAnswer.Status == ReadExecutionStatus.Ready) AssertNearBoundRow(narrowAnswer, reference, fields, meaning);
             else
             {
@@ -147,8 +147,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             }
         }
 
-        // [Constraint] one settled revision survives reconstruction; pins the record cannot satisfy answer
-        //   Unavailable(ExpectedRecordMissing), never an invented or older record; an unknown binding is Absent.
+        //◆ one settled revision survives reconstruction; pins the record cannot satisfy answer
+        //◆  Unavailable(ExpectedRecordMissing), never an invented or older record; an unknown binding is Absent.
         [Fact]
         public void ReadExecution_ReturnsSettledRevision_AfterReconstruction_AndHonoursPins()
         {
@@ -169,12 +169,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(ReadExecutionStatus.ExecutionAbsent, _setup.Read(fresh, offer.Activation.BindInvocation("inv-2"), ExecutionReadSelection.ForSummary()).Status);
         }
 
-        // [Constraint] a stored record keeps its producing clock coordinates in another process: a child process reads
-        //   the activation's deadline (tick and domain) and two commands' Started observations exactly as written, each
-        //   in its original domain (literal fixture domains). Two Started observations of different domains with
-        //   overlapping UTC are Unordered by time (the same coordinates in one domain order by ticks), and the record
-        //   still orders them by sequence. Representative of stored observations only; frame and video selection is not
-        //   exercised here.
+        //◆ a stored record keeps its producing clock coordinates in another process: a child process reads
+        //◆  the activation's deadline (tick and domain) and two commands' Started observations exactly as written, each
+        //◆  in its original domain (literal fixture domains). Two Started observations of different domains with
+        //◆  overlapping UTC are Unordered by time (the same coordinates in one domain order by ticks), and the record
+        //◆  still orders them by sequence. Representative of stored observations only; frame and video selection is not
+        //◆  exercised here.
         [Fact]
         public void ReadExecution_InAnotherProcess_KeepsTheStoredClockCoordinates_AndTheirOriginalDomains()
         {

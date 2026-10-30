@@ -1,5 +1,5 @@
-// ◆ Real-file unit cases for HistoryStore on an owned root: chunked commits published by the head, restart reads,
-//   unpublished and damaged bytes, genesis states, absence pairs, the failed-rename re-read and native stalls.
+//◆ Real-file unit cases for HistoryStore on an owned root: chunked commits published by the head, restart reads,
+//◆  unpublished and damaged bytes, genesis states, absence pairs, the failed-rename re-read and native stalls.
 using System;
 using System.IO;
 using System.Threading;
@@ -13,13 +13,13 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] the history folder's file names (log, head, head.tmp) are this unit's private layout, named only
-    //   here, in the unit's own cases, to place damage and crash leftovers; they change with the format. The write
-    //   tail is a scripted admission (the real authority join is M1). Fixture watchdogs bound waits; only the
-    //   controlled clock moves the cut. Commits are bounded by an explicit test value.
-    // [Constraint] restart states that recover automatically: a head temporary file without a head (crash before
-    //   head(0) was published) and head(0) without a log. Refused and preserved, never repaired: a log without a head,
-    //   a log shorter than the published end, and damaged committed chunks.
+    //◆ the history folder's file names (log, head, head.tmp) are this unit's private layout, named only
+    //◆  here, in the unit's own cases, to place damage and crash leftovers; they change with the format. The write
+    //◆  tail is a scripted admission (the real authority join is M1). Fixture watchdogs bound waits; only the
+    //◆  controlled clock moves the cut. Commits are bounded by an explicit test value.
+    //◆ restart states that recover automatically: a head temporary file without a head (crash before
+    //◆  head(0) was published) and head(0) without a log. Refused and preserved, never repaired: a log without a head,
+    //◆  a log shorter than the published end, and damaged committed chunks.
     public sealed class HistoryStoreUnitTest : IDisposable
     {
         private const long TestCommitBytes = 1024 * 1024;
@@ -181,8 +181,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Empty(_root.Files());
         }
 
-        // [Constraint] bytes past the published end are not history: reads ignore and keep them; only the next admitted
-        //   commit retires them before appending.
+        //◆ bytes past the published end are not history: reads ignore and keep them; only the next admitted
+        //◆  commit retires them before appending.
         [Fact]
         public void UnpublishedBytesPastTheHead_AreIgnoredByReads_AndRetiredOnlyByTheNextCommit()
         {
@@ -199,8 +199,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryFrameStatus.Valid, ReadAll(NewStore(), binding, next.Head).Status);
         }
 
-        // [Constraint] a damaged committed final chunk is Corrupt for readers, never truncated or rewritten; a log
-        //   shorter than the published end is refused by the commit with nothing changed, never extended.
+        //◆ a damaged committed final chunk is Corrupt for readers, never truncated or rewritten; a log
+        //◆  shorter than the published end is refused by the commit with nothing changed, never extended.
         [Fact]
         public void DamagedOrLostCommittedBytes_AreCorrupt_AndNeverRepaired()
         {
@@ -222,9 +222,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(0, _tail.Held);
         }
 
-        // [Constraint] genesis: a head temporary file left before head(0) was published is not history (Absent, and the
-        //   next commit starts over); head(0) without a log is Absent to readers and committed on; a log without a head
-        //   is Corrupt, refused and kept.
+        //◆ genesis: a head temporary file left before head(0) was published is not history (Absent, and the
+        //◆  next commit starts over); head(0) without a log is Absent to readers and committed on; a log without a head
+        //◆  is Corrupt, refused and kept.
         [Fact]
         public void GenesisCrashStates_RecoverOrAreRefused_NeverBecomingAnOlderExecution()
         {
@@ -255,8 +255,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.False(File.Exists(HeadPath(logOnly)));
         }
 
-        // [Constraint] absence pair: an execution never written under a reachable root is Absent; under a root that is
-        //   missing the answer is Unavailable, and a commit never creates that root.
+        //◆ absence pair: an execution never written under a reachable root is Absent; under a root that is
+        //◆  missing the answer is Unavailable, and a commit never creates that root.
         [Fact]
         public void ReadHead_AnswersAbsentUnderReachableRoot_AndUnavailableUnderMissingRoot()
         {
@@ -282,8 +282,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Empty(_root.Files());
         }
 
-        // [Constraint] a refused rename is decided by re-reading the published head: still the prior head, so
-        //   NotPublished, with the head unchanged; the unpublished chunks are retired by the next commit.
+        //◆ a refused rename is decided by re-reading the published head: still the prior head, so
+        //◆  NotPublished, with the head unchanged; the unpublished chunks are retired by the next commit.
         [Fact]
         public void FailedRename_IsDecidedByReReadingTheHead_NotByTemporaryFiles()
         {
@@ -306,8 +306,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(0, _tail.Held);
         }
 
-        // [Constraint] A32: a read held in its native open by an unacknowledged oplock break returns only after the
-        //   break ends, answering Expired, while another execution progresses on the same store.
+        //◆ A32: a read held in its native open by an unacknowledged oplock break returns only after the
+        //◆  break ends, answering Expired, while another execution progresses on the same store.
         [Fact]
         public void ReadHead_ReturnsOnlyAfterStalledOpenReturns_AnsweringExpired_WhileOtherExecutionProgresses()
         {
@@ -330,8 +330,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
-        // [Constraint] the admitted tail is held through a stalled native call; then the lapsed cut stops the
-        //   commit before any further native submission: NotPublished, head unchanged, tail given back.
+        //◆ the admitted tail is held through a stalled native call; then the lapsed cut stops the
+        //◆  commit before any further native submission: NotPublished, head unchanged, tail given back.
         [Fact]
         public void Commit_HoldsTailThroughStalledNativeCall_ThenStopsUnpublishedAtTheLapsedCut()
         {
@@ -363,11 +363,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return store.Commit(HistorySpecimen.Grant(binding, 3), binding, expected, chunks, new MonotonicCut(0, TimeSpan.FromSeconds(30)), CancellationToken.None);
         }
 
-        // [Constraint] the store reads the clock once per elapsed check, in this order for a 3-chunk revision at a
-        //   published head: 1 entry, 2 under the tail, 3 head probe, 4 log open, 5-7 each chunk, 8 flush, 9 temporary
-        //   head, 10 its flush, 11 rename. A lapse at reading k+1 stops before that step, after exactly k+1 readings;
-        //   at k = 11 nothing lapses and the commit publishes after 11 readings. Each row pins what exists at that
-        //   stop.
+        //◆ the store reads the clock once per elapsed check, in this order for a 3-chunk revision at a
+        //◆  published head: 1 entry, 2 under the tail, 3 head probe, 4 log open, 5-7 each chunk, 8 flush, 9 temporary
+        //◆  head, 10 its flush, 11 rename. A lapse at reading k+1 stops before that step, after exactly k+1 readings;
+        //◆  at k = 11 nothing lapses and the commit publishes after 11 readings. Each row pins what exists at that
+        //◆  stop.
         [Fact]
         public void Commit_StopsBeforeTheNextNativeStep_AtEachPinnedReading()
         {
@@ -404,11 +404,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
-        // [Constraint] genesis reads the clock: 1 entry, 2 under the tail, 3-6 the head probes (head, log, head
-        //   temporary file, root), 7 history folder, 8-10 head(0) temporary head, flush and rename, 11 log open,
-        //   12 the chunk, 13 flush, 14-16 revision 1's temporary head, flush and rename. A lapse at reading k+1 leaves
-        //   exactly the pinned state: no history folder before step 7; head(0) published only from k = 10; no
-        //   revision 1 before k = 16.
+        //◆ genesis reads the clock: 1 entry, 2 under the tail, 3-6 the head probes (head, log, head
+        //◆  temporary file, root), 7 history folder, 8-10 head(0) temporary head, flush and rename, 11 log open,
+        //◆  12 the chunk, 13 flush, 14-16 revision 1's temporary head, flush and rename. A lapse at reading k+1 leaves
+        //◆  exactly the pinned state: no history folder before step 7; head(0) published only from k = 10; no
+        //◆  revision 1 before k = 16.
         [Fact]
         public void Genesis_StopsBeforeEachStep_AtEachPinnedReading()
         {
@@ -455,8 +455,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return ends.ToArray();
         }
 
-        // [Constraint] a lapse found right after a refused rename starts no re-read; the outcome stays
-        //   EndedUnestablished; with the cut still open the re-read decides NotPublished; never Committed.
+        //◆ a lapse found right after a refused rename starts no re-read; the outcome stays
+        //◆  EndedUnestablished; with the cut still open the re-read decides NotPublished; never Committed.
         [Fact]
         public void FailedRename_StaysUnestablished_WhenTheCutLapsesBeforeTheReRead()
         {
@@ -492,8 +492,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Empty(_root.Files());
         }
 
-        // [Constraint] format-private: a whole head of another format version (its version field changed and its own
-        //   digest recomputed) is Incompatible, not Corrupt.
+        //◆ format-private: a whole head of another format version (its version field changed and its own
+        //◆  digest recomputed) is Incompatible, not Corrupt.
         [Fact]
         public void ReadHead_AnswersIncompatible_ForAWholeHeadOfAnotherVersion()
         {
@@ -508,8 +508,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryHeadStatus.Incompatible, NewStore().ReadHead(binding, Cut(), CancellationToken.None).Status);
         }
 
-        // [Constraint] a leftover head temporary file that validates as a head of revision 1 or more, with head and log
-        //   missing, is evidence that history existed: Corrupt, refused and kept, never Absent.
+        //◆ a leftover head temporary file that validates as a head of revision 1 or more, with head and log
+        //◆  missing, is evidence that history existed: Corrupt, refused and kept, never Absent.
         [Fact]
         public void LeftoverTemporaryHeadOfACommittedRevision_IsCorrupt_AndKept()
         {
@@ -526,9 +526,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.False(File.Exists(HeadPath(binding)));
         }
 
-        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: an
-        //   alias binding reads, folds and extends the one real history directory named by the lower spelling, and the
-        //   stored bytes keep the committed spelling. The activation id stays exact.
+        //◆ ExecutionBinding declares ids that differ only in ASCII letter case to be one execution: an
+        //◆  alias binding reads, folds and extends the one real history directory named by the lower spelling, and the
+        //◆  stored bytes keep the committed spelling. The activation id stays exact.
         [Fact]
         public void ReadAndCommit_UnderAnAliasSpelling_UseTheSameRealDirectory_AndKeepTheStoredSpelling()
         {
@@ -581,8 +581,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(new[] { "exec-alias" }, Array.ConvertAll(Directory.GetDirectories(_root.Path), Path.GetFileName));
         }
 
-        // [Constraint] the fold's edge letters: 'A' and 'Z' are folded, so every spelling of one id names one directory
-        //   and reads the same head.
+        //◆ the fold's edge letters: 'A' and 'Z' are folded, so every spelling of one id names one directory
+        //◆  and reads the same head.
         [Fact]
         public void ReadHead_FoldsTheEdgeLettersAAndZ_ToOneDirectoryPerExecution()
         {
@@ -601,8 +601,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(2, Directory.GetDirectories(_root.Path).Length);
         }
 
-        // [Constraint] a grant for another activation id that differs only in case submits nothing and creates no
-        //   directory; a record for a root that differs only in case is Foreign, the exact root is Valid.
+        //◆ a grant for another activation id that differs only in case submits nothing and creates no
+        //◆  directory; a record for a root that differs only in case is Foreign, the exact root is Valid.
         [Fact]
         public void Commit_AndFold_KeepActivationIdAndRootCaseExact()
         {
@@ -617,9 +617,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryFrameStatus.Valid, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, chunks, binding).Status);
         }
 
-        // [Constraint] LifecycleFact.Session survives real storage: committed through the store as a current-version
-        //   revision and read back by a fresh store and fold with its exact id and occurrence, distinct from the
-        //   closure target; a fact with no Session stays null. The log's frames and head carry the written Version.
+        //◆ LifecycleFact.Session survives real storage: committed through the store as a current-version
+        //◆  revision and read back by a fresh store and fold with its exact id and occurrence, distinct from the
+        //◆  closure target; a fact with no Session stays null. The log's frames and head carry the written Version.
         [Fact]
         public void ReadAll_KeepsAFactsSession_ThroughRealStorageAndAFreshStore()
         {

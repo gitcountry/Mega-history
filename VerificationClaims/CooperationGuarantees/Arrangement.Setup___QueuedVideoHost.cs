@@ -1,5 +1,5 @@
-// ◆ One host's worth of real public boxes over the shared data root, composed the way the shipping live host and the
-//   shared worker root compose them, with a browserless frame source and a recording kick; owns its checked retirement.
+//◆ One host's worth of real public boxes over the shared data root, composed the way the shipping live host and the
+//◆  shared worker root compose them, with a browserless frame source and a recording kick; owns its checked retirement.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,23 +23,23 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Real boxes, through their public factories and offers: the owned-process, host, settings, writer,
-    //   record, byte-qualifier, inventory, publication, capture, video, obligations (handoff, recovery, dispatch) and
-    //   live-execution boxes, each constructed once for this host as a shipping process root would. Disclosed
-    //   stand-ins: the browser box is constructed but never launches (its image names no browser, and no authored line
-    //   runs), its frame stream is ScriptedFrameSource, and the obligations offer the live control receives carries a
-    //   RecordingWorkKick in place of the shipping kick, so no worker process is launched; the shipping worker is
-    //   replaced by an in-process call of the real RunDispatch on another QueuedVideoHost. A case may wrap the
-    //   video-job port the encoder receives (HoldingVideoJobs); every other owner receives the real inventory.
-    //   Construction acquires nothing; Cleanup returns every failure for the assertion to combine with its primary
-    //   failure.
+    //◆ Real boxes, through their public factories and offers: the owned-process, host, settings, writer,
+    //◆  record, byte-qualifier, inventory, publication, capture, video, obligations (handoff, recovery, dispatch) and
+    //◆  live-execution boxes, each constructed once for this host as a shipping process root would. Disclosed
+    //◆  stand-ins: the browser box is constructed but never launches (its image names no browser, and no authored line
+    //◆  runs), its frame stream is ScriptedFrameSource, and the obligations offer the live control receives carries a
+    //◆  RecordingWorkKick in place of the shipping kick, so no worker process is launched; the shipping worker is
+    //◆  replaced by an in-process call of the real RunDispatch on another QueuedVideoHost. A case may wrap the
+    //◆  video-job port the encoder receives (HoldingVideoJobs); every other owner receives the real inventory.
+    //◆  Construction acquires nothing; Cleanup returns every failure for the assertion to combine with its primary
+    //◆  failure.
     internal sealed class QueuedVideoHost
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(30);
         private readonly QueuedVideoParticipants _participants;
         private readonly string _holder;
-        // [Constraint] Explicit finite TEST profile; same producer-limit objects reach ER/EI and the encoder.
-        //   Opaque native reserve is an assumption to qualify, not a measured heap or shipping allowance.
+        //◆ Explicit finite TEST profile; same producer-limit objects reach ER/EI and the encoder.
+        //◆  Opaque native reserve is an assumption to qualify, not a measured heap or shipping allowance.
         private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
             1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
         private readonly SourceReadAdmissionLimits _inventoryReadLimits = new SourceReadAdmissionLimits(4,
@@ -116,8 +116,8 @@ namespace Mega.Tests.CooperationGuarantees
             return new MonotonicCut(TimeProvider.System.GetTimestamp(), bound);
         }
 
-        // [Constraint] This test process, identified by the real owned-process reader, is the runner whose liveness the
-        //   live control observes (it stays alive for the whole case).
+        //◆ This test process, identified by the real owned-process reader, is the runner whose liveness the
+        //◆  live control observes (it stays alive for the whole case).
         internal ProcessRef Runner()
         {
             OwnedMembers members = Owned.Read.ReadMembers(new OwnedScope("queued-video-runner", OwnedScopeKind.Execution));
@@ -130,10 +130,10 @@ namespace Mega.Tests.CooperationGuarantees
             return new RunActivationRequest(invocation, new ExternalReferences("run-" + invocation, "test-" + invocation, "attempt-1"), true, duration, false, 4, Runner(), predecessor, Cut(TimeSpan.FromSeconds(30)));
         }
 
-        // [Constraint] Retires what this host's boxes own, each once established: the live control (until it owns
-        //   nothing), the browser box, the owned-process activity, the video encoder's native tail, the byte
-        //   qualifier's and the kick's. A failure is returned, never swallowed, and a repeated call re-attempts only
-        //   what is not yet established.
+        //◆ Retires what this host's boxes own, each once established: the live control (until it owns
+        //◆  nothing), the browser box, the owned-process activity, the video encoder's native tail, the byte
+        //◆  qualifier's and the kick's. A failure is returned, never swallowed, and a repeated call re-attempts only
+        //◆  what is not yet established.
         internal Exception Cleanup()
         {
             var failures = new List<Exception>();
@@ -197,16 +197,16 @@ namespace Mega.Tests.CooperationGuarantees
             return failures.Count == 0 ? null : new AggregateException("queued-video host cleanup failed", failures);
         }
 
-        // [Constraint] the binding of the one execution this host activated (set by the case when Activate answered).
+        //◆ the binding of the one execution this host activated (set by the case when Activate answered).
         internal ExecutionBinding Binding { get; set; }
 
-        // [Constraint] set by the case when its execution's release was answered Released.
+        //◆ set by the case when its execution's release was answered Released.
         internal bool Released { get; set; }
 
-        // [Constraint] A case that failed before releasing its execution leaves the live control owning it. Cleanup
-        //   then ends that execution through the same public course a runner would (End until it reports its terminal,
-        //   then AwaitRelease) within bounds, so the arrangement's collaborators are released even after a primary
-        //   failure; anything that does not release stays reported by the retirement that follows.
+        //◆ A case that failed before releasing its execution leaves the live control owning it. Cleanup
+        //◆  then ends that execution through the same public course a runner would (End until it reports its terminal,
+        //◆  then AwaitRelease) within bounds, so the arrangement's collaborators are released even after a primary
+        //◆  failure; anything that does not release stays reported by the retirement that follows.
         private void EndAndRelease()
         {
             DateTime end = DateTime.UtcNow + Watchdog;

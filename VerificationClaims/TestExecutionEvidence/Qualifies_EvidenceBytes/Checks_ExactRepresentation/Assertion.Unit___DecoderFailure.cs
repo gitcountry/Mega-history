@@ -1,4 +1,4 @@
-// ◆ Unit cases for DecoderFailure: which failed platform statuses are defects of the bytes; pure, literal statuses.
+//◆ Unit cases for DecoderFailure: which failed platform statuses are defects of the bytes; pure, literal statuses.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 using Xunit;
 
@@ -6,8 +6,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     public sealed class DecoderFailureUnitTest
     {
-        // [Constraint] the GDI+ status values (GdiPlusTypes.h) written out: only InvalidParameter (2) is a data
-        //   defect; every other failure status, and an unexpected exception, says nothing about the bytes.
+        //◆ the GDI+ status values (GdiPlusTypes.h) written out: only InvalidParameter (2) is a data
+        //◆  defect; every other failure status, and an unexpected exception, says nothing about the bytes.
         [Fact]
         public void OfStatus_IsUndecodable_OnlyForInvalidParameter()
         {

@@ -1,4 +1,4 @@
-// ◆ Pure per-row predicates, exact relations and the canonical filter digest; no source acquisition.
+//◆ Pure per-row predicates, exact relations and the canonical filter digest; no source acquisition.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -11,8 +11,8 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
-    // [Constraint] conjunction: any known non-match wins, otherwise any unknown excludes/counts the row once.
-    //   Use predicates accumulate over the complete same-parent set; relations are supplied by same-source paging.
+    //◆ conjunction: any known non-match wins, otherwise any unknown excludes/counts the row once.
+    //◆  Use predicates accumulate over the complete same-parent set; relations are supplied by same-source paging.
     internal static class SliceRules
     {
         internal const int Match = 0, NoMatch = 1, Unknown = 2;
@@ -22,9 +22,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             return new UseSelection(false, unknown, false, unknown, false, false);
         }
 
-        // [Constraint] each constrained predicate is existential over the COMPLETE same-parent set, independently
-        //   of the other predicates. Missing/unknown or malformed role/window knowledge is not a known negative;
-        //   one later known match suffices. Empty has no role/window, while no command context remains Unknown.
+        //◆ each constrained predicate is existential over the COMPLETE same-parent set, independently
+        //◆  of the other predicates. Missing/unknown or malformed role/window knowledge is not a known negative;
+        //◆  one later known match suffices. Empty has no role/window, while no command context remains Unknown.
         internal static UseSelection AccumulateUses(ReviewFilter filter, UseSelection previous,
             ImmutableArray<ItemUse> page)
         {

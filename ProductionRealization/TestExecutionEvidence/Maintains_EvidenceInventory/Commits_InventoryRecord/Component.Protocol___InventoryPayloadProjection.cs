@@ -1,4 +1,4 @@
-// ◆ Positive selected facts are reused only after fresh authority and complete actual-prefix verification.
+//◆ Positive selected facts are reused only after fresh authority and complete actual-prefix verification.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -7,9 +7,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 {
     internal sealed partial class InventoryCommitter
     {
-        // [Constraint] null chooses the original complete semantic census. A failed actual verification never chooses
-        //   it as a fallback which might conceal corruption. The operation retains its whole projection/native/output
-        //   allowance through the final payload call; no returned basis points back to the table.
+        //◆ null chooses the original complete semantic census. A failed actual verification never chooses
+        //◆  it as a fallback which might conceal corruption. The operation retains its whole projection/native/output
+        //◆  allowance through the final payload call; no returned basis points back to the table.
         private InventoryPayloadBasis ReusedPayloadBasis(ExecutionBinding binding, EvidenceReference requested,
             MonotonicCut cut, CancellationToken cancellation)
         {

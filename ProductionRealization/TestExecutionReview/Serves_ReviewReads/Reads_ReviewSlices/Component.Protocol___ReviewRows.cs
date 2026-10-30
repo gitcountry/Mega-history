@@ -1,4 +1,4 @@
-// ◆ Bounded same-source row traversal; source order is retained and legacy timeline keys are never assumed sorted.
+//◆ Bounded same-source row traversal; source order is retained and legacy timeline keys are never assumed sorted.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -51,8 +51,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private void CloseRows(ReviewTraversal traversal)
         { if (traversal != null && traversal.Held != null) _history.ReleaseRead(traversal.Held); }
 
-        // [Constraint] one immutable local position is advanced by this Protocol. No delegate, generic iterator,
-        //   retained selector or new capability owns traversal. Its caller closes the latest held ER cursor in finally.
+        //◆ one immutable local position is advanced by this Protocol. No delegate, generic iterator,
+        //◆  retained selector or new capability owns traversal. Its caller closes the latest held ER cursor in finally.
         private ReviewStatus NextRow(ref ReviewTraversal traversal, MonotonicCut cut,
             CancellationToken cancellation, out ReviewRow row)
         {
@@ -134,7 +134,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                     new ExecutionReadPageBudget(1, _limits.MaxPagePayloadBytes),
                     new ExecutionReadWorkBudget(_limits.SourceQuantumBytes, _limits.SourceQuantumRevisions), traversal.Cursor, cut), cancellation);
                 if (answer == null) return ReviewStatus.Unavailable;
-                // [Constraint] retain the returned page's cleanup token even if this very call outlasted Cut.
+                //◆ retain the returned page's cleanup token even if this very call outlasted Cut.
                 ExecutionReadCursor returned = answer.Page == null ? null : answer.Page.Commands != null ?
                     answer.Page.Commands.Continuation : answer.Page.Lifecycle == null ? null : answer.Page.Lifecycle.Continuation;
                 if (returned != null) traversal = new ReviewTraversal(source, 0, traversal.Events, traversal.Ordinal,

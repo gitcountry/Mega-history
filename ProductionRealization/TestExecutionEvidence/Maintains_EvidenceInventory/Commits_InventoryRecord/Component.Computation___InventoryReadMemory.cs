@@ -1,4 +1,4 @@
-// ◆ Conservative retained cursor/request and native-context graphs, independent of encoded page budgets.
+//◆ Conservative retained cursor/request and native-context graphs, independent of encoded page budgets.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
@@ -34,8 +34,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 12L * Text(binding == null ? null : binding.ExecutionId) +
                 4L * Text(binding == null ? null : binding.ActivationId);
         }
-        // [Constraint] the exact payload output/native overlap law is shared by optional-fact admission and the
-        //   actual native allocation. MaxBytes is only a request ceiling; the remaining item bytes determine length.
+        //◆ the exact payload output/native overlap law is shared by optional-fact admission and the
+        //◆  actual native allocation. MaxBytes is only a request ceiling; the remaining item bytes determine length.
         internal static bool PayloadFits(ExecutionBinding binding, EvidenceReference item, long offset,
             long maxBytes, long maxStateBytes, long maxDecodedRowBytes)
         {

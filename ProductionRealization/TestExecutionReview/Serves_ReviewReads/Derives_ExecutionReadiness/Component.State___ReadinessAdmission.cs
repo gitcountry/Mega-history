@@ -1,4 +1,4 @@
-// ◆ This unit's nonblocking concurrent-call reservation; no writer lock or retained caller values.
+//◆ This unit's nonblocking concurrent-call reservation; no writer lock or retained caller values.
 using System.Threading;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness

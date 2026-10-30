@@ -1,4 +1,4 @@
-// ◆ The private live-host startup helper; ordinary arguments are input, never guessed product facts.
+//◆ The private live-host startup helper; ordinary arguments are input, never guessed product facts.
 using System;
 using System.Threading;
 using Mega.TestExecution.Controls_OwnedProcesses;
@@ -8,16 +8,16 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static partial class RuntimeCommandEntry
     {
-        // [Constraint] Protocol: parse exactly LaunchBootstrap's named positions, preserve endpoint/runner identity
-        //   and digest, and form ServeRequest from them. Main supplied this process's one clock; acquire its producing
-        //   context once through the own-composition source, never deployment. Build the existing LiveHostOptions
-        //   with that pair throughout; Holder is this unique endpoint. Call Server.StartServing once.
-        //   Failed initial serving still enters its arranged ProcessExit owner. A serving host follows its own
-        //   lifecycle and peer-loss course; Server.Retire closes nothing while the authenticated peer remains.
-        //   Process exit follows RuntimeHostComposition's Server, Browser, Kick, Processes, Video, Qualification
-        //   order; physical Owed tails keep the process alive. Neither this helper nor a fixture kills a healthy host.
-        // [Constraint] Exit code, after retirement: 0 when StartServing answered Serving, 1 when it answered Refused or
-        //   Unavailable or threw; no exit code reports a test or channel outcome.
+        //◆ Protocol: parse exactly LaunchBootstrap's named positions, preserve endpoint/runner identity
+        //◆  and digest, and form ServeRequest from them. Main supplied this process's one clock; acquire its producing
+        //◆  context once through the own-composition source, never deployment. Build the existing LiveHostOptions
+        //◆  with that pair throughout; Holder is this unique endpoint. Call Server.StartServing once.
+        //◆  Failed initial serving still enters its arranged ProcessExit owner. A serving host follows its own
+        //◆  lifecycle and peer-loss course; Server.Retire closes nothing while the authenticated peer remains.
+        //◆  Process exit follows RuntimeHostComposition's Server, Browser, Kick, Processes, Video, Qualification
+        //◆  order; physical Owed tails keep the process alive. Neither this helper nor a fixture kills a healthy host.
+        //◆ Exit code, after retirement: 0 when StartServing answered Serving, 1 when it answered Refused or
+        //◆  Unavailable or threw; no exit code reports a test or channel outcome.
         private static class LiveRuntimeEntry
         {
             internal static int Run(string[] arguments, RuntimeDeployment deployment, TimeProvider time)
@@ -55,8 +55,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 return served == ServeAnswer.Serving ? 0 : 1;
             }
 
-            // [Constraint] Invariant unsigned decimal as the producer writes it: digits only, no leading zero except
-            //   "0" itself.
+            //◆ Invariant unsigned decimal as the producer writes it: digits only, no leading zero except
+            //◆  "0" itself.
             private static bool Unsigned(string text, out long value)
             {
                 value = 0;

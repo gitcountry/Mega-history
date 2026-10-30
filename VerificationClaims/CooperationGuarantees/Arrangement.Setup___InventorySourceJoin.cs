@@ -1,4 +1,4 @@
-// ◆ One owned root for the real ER→EI source join; owns every authority grant, qualifier and cursor's cleanup.
+//◆ One owned root for the real ER→EI source join; owns every authority grant, qualifier and cursor's cleanup.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -14,9 +14,9 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] No product neighbour is substituted: public authority, ER, EI and qualification are real.
-    //   No browser/capture/encoder/worker/publication is started. One System clock drives all compositions/cuts;
-    //   platform JPEG qualification and actual storage remain native effects, not logical-time simulation.
+    //◆ No product neighbour is substituted: public authority, ER, EI and qualification are real.
+    //◆  No browser/capture/encoder/worker/publication is started. One System clock drives all compositions/cuts;
+    //◆  platform JPEG qualification and actual storage remain native effects, not logical-time simulation.
     internal sealed class InventorySourceJoin
     {
         private readonly List<Acquisition> _acquisitions = new List<Acquisition>();
@@ -34,8 +34,8 @@ namespace Mega.Tests.CooperationGuarantees
 
         internal StorageRoot Root { get; }
         internal TimeProvider Time { get { return _time; } }
-        // [Constraint] Finite TEST profile; R=D=1MiB is a source-charge envelope, not encoded bytes or a shipping/heap
-        //   adequacy claim.
+        //◆ Finite TEST profile; R=D=1MiB is a source-charge envelope, not encoded bytes or a shipping/heap
+        //◆  adequacy claim.
         internal SourceReadAdmissionLimits EvidenceLimits { get; } = new SourceReadAdmissionLimits(4,
             16L * 1024 * 1024, 64L * 1024 * 1024, 1024 * 1024, TimeSpan.FromMinutes(2));
         internal ExecutionReadAdmissionLimits HistoryLimits { get; } = new ExecutionReadAdmissionLimits(2,
@@ -73,7 +73,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal WriterGrant Acquire(SingleExecutionWriterOffer writer, ExecutionBinding binding)
         {
             var pending = new Acquisition { Writer = writer, Binding = binding, Holder = "source-join-holder" };
-            // [Constraint] Custody precedes a reply that can be lost or throw.
+            //◆ Custody precedes a reply that can be lost or throw.
             _acquisitions.Add(pending);
             AcquireResult acquired = writer.Authority.Acquire(new AcquireRequest(binding, pending.Holder,
                 GrantPurpose.Live, Cut()), CancellationToken.None);
@@ -171,8 +171,8 @@ namespace Mega.Tests.CooperationGuarantees
             finally { ReleaseAll(issued, reader.ReleaseSourceRead, primary); }
         }
 
-        // [Constraint] Assert each actual bounded page before proceeding; never reconstruct an aggregate source.
-        //   Original query FromIndex remains 0 while its cursor advances. Callback failure still releases all tokens.
+        //◆ Assert each actual bounded page before proceeding; never reconstruct an aggregate source.
+        //◆  Original query FromIndex remains 0 while its cursor advances. Callback failure still releases all tokens.
         internal void SourcePages(IEvidenceRead reader, SourceManifest manifest, SealedSourceList list,
             Action<SealedSourcePage> observe, EvidenceReference parent = null)
         {

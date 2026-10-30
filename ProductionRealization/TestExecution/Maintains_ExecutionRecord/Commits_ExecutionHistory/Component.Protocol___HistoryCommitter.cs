@@ -1,5 +1,5 @@
-// ◆ The single serialized writer of the history record; calls pure rules, commits their proposals, commits fresh effect
-//   issuance for the asking consumer, settles its own uncertain commits.
+//◆ The single serialized writer of the history record; calls pure rules, commits their proposals, commits fresh effect
+//◆  issuance for the asking consumer, settles its own uncertain commits.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -11,30 +11,30 @@ using Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecut
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] Owns: the history record (Activation, Commands, Ending sections and the command-recording closure)
-    //   and its commits; settles its own uncertain commits; holds the history gate across each store call
-    //   (IHistoryStore Guarantee).
-    // [Constraint] Excludes: decide command stages, classification, continuation or terminal election
-    //   (Decides_CommandTransitions, Decides_ContinuationAndExecutionOutcome); it applies their typed proposals and
-    //   makes no business-rule decision of its own. Branching on a rule's closed result kind is the only decision it
-    //   takes.
-    // [Constraint] Protocol: RecordBoundaryLoss: under the gate settle own uncertain commits and read the committed
-    //   record (a read asserts no authority); no frozen activation, or an unreadable record: Refused(UnsupportedLoss)
-    //   or Unavailable, nothing written. Build LiveTenureView from the activation's LiveEpoch and the presented grant's
-    //   epoch and purpose (speculative: not yet admitted) and request.Observed; IOutcomeRules.OnLiveAuthorityEnded.
-    //   NoChange: ExistingTerminal, the already stored terminal, no new authority claim. Refused: Refused, nothing
-    //   written. Proposed: commit with that same grant; only the store Adapter validates it, through BeginTail inside
-    //   Commit. Committed: Elected. Stale or Closed: StaleAuthority, nothing committed, nothing elected.
-    //   EndedUnestablished: Uncertain until a later read-back settles it; a settled read-back that shows the proposal
-    //   answers Elected on the retry. A presented grant that is forged, copied or relabelled therefore never commits
-    //   and is never answered Elected.
-    // [Constraint] one commit is one logical revision: the delta of one decision, published by the store at one head.
-    //   The writer's own head and folded record (HistoryHeads) are used only while the durable head still equals it,
-    //   under the same grant; every reader traverses the durable committed region and never the writer's memory.
+    //◆ Owns: the history record (Activation, Commands, Ending sections and the command-recording closure)
+    //◆  and its commits; settles its own uncertain commits; holds the history gate across each store call
+    //◆  (IHistoryStore Guarantee).
+    //◆ Excludes: decide command stages, classification, continuation or terminal election
+    //◆  (Decides_CommandTransitions, Decides_ContinuationAndExecutionOutcome); it applies their typed proposals and
+    //◆  makes no business-rule decision of its own. Branching on a rule's closed result kind is the only decision it
+    //◆  takes.
+    //◆ Protocol: RecordBoundaryLoss: under the gate settle own uncertain commits and read the committed
+    //◆  record (a read asserts no authority); no frozen activation, or an unreadable record: Refused(UnsupportedLoss)
+    //◆  or Unavailable, nothing written. Build LiveTenureView from the activation's LiveEpoch and the presented grant's
+    //◆  epoch and purpose (speculative: not yet admitted) and request.Observed; IOutcomeRules.OnLiveAuthorityEnded.
+    //◆  NoChange: ExistingTerminal, the already stored terminal, no new authority claim. Refused: Refused, nothing
+    //◆  written. Proposed: commit with that same grant; only the store Adapter validates it, through BeginTail inside
+    //◆  Commit. Committed: Elected. Stale or Closed: StaleAuthority, nothing committed, nothing elected.
+    //◆  EndedUnestablished: Uncertain until a later read-back settles it; a settled read-back that shows the proposal
+    //◆  answers Elected on the retry. A presented grant that is forged, copied or relabelled therefore never commits
+    //◆  and is never answered Elected.
+    //◆ one commit is one logical revision: the delta of one decision, published by the store at one head.
+    //◆  The writer's own head and folded record (HistoryHeads) are used only while the durable head still equals it,
+    //◆  under the same grant; every reader traverses the durable committed region and never the writer's memory.
     internal sealed class HistoryCommitter : IExecutionHistoryRecord, IEffectAuthorization, IExecutionRecoveryRecord, IExecutionRead, IActivationCommit
     {
-        // [Constraint] the byte budget of one committed-region page while folding; a revision larger than it is read
-        //   whole on its own.
+        //◆ the byte budget of one committed-region page while folding; a revision larger than it is read
+        //◆  whole on its own.
         private const long TraversalPageBytes = 1024 * 1024;
 
         private readonly ICommandRules _commands;
@@ -54,8 +54,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private readonly HistoryDecisionState[] _readDecisions, _writerDecisions;
         private readonly HistoryReadSession[] _readSessions;
 
-        // [Constraint] maxCommitBytes is the admitted body size of one revision (see HistoryStore); a larger delta is
-        //   refused before anything is encoded or submitted.
+        //◆ maxCommitBytes is the admitted body size of one revision (see HistoryStore); a larger delta is
+        //◆  refused before anything is encoded or submitted.
         internal HistoryCommitter(ICommandRules commands, IClassification classification, IOutcomeRules outcome, IHistoryStore store, TimeProvider time, long maxCommitBytes, HistoryMemoryLimits limits)
         {
             _commands = commands;
@@ -90,13 +90,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        // [Constraint] Protocol, each mutating operation: enter the execution's gate within the cut; read the published
-        //   head and the committed record (that read settles an own unestablished commit); build the rule views from
-        //   it; call the rule; on Proposed stamp the committing revision and commit the decision's delta with the
-        //   presented grant (only the store's BeginTail validates it); exit the gate. NoChange answers the existing
-        //   fact; if the read settled this process's own commit of exactly that fact, it answers as the first commit
-        //   would have. A commit that is unestablished or published after the cut answers Uncertain. No record (no
-        //   frozen activation) is Refused(Invalid).
+        //◆ Protocol, each mutating operation: enter the execution's gate within the cut; read the published
+        //◆  head and the committed record (that read settles an own unestablished commit); build the rule views from
+        //◆  it; call the rule; on Proposed stamp the committing revision and commit the decision's delta with the
+        //◆  presented grant (only the store's BeginTail validates it); exit the gate. NoChange answers the existing
+        //◆  fact; if the read settled this process's own commit of exactly that fact, it answers as the first commit
+        //◆  would have. A commit that is unestablished or published after the cut answers Uncertain. No record (no
+        //◆  frozen activation) is Refused(Invalid).
         public AdmitResult AdmitCommand(AdmitRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Meaning == null) return new AdmitResult(AdmitStatus.Refused, null, RefusalExplanation.Invalid);
@@ -125,10 +125,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             finally { Leave(binding); }
         }
 
-        // [Constraint] FreshIssued only for a committed issuance of this attempt; an existing result is ExistingResult,
-        //   an issuance committed earlier (or an uncertainty) is UncertainIssued, never a second permission. The
-        //   read-back of this process's own unestablished issuance of exactly this attempt, still without result or
-        //   uncertainty, answers FreshIssued: no FreshIssued was answered for it before.
+        //◆ FreshIssued only for a committed issuance of this attempt; an existing result is ExistingResult,
+        //◆  an issuance committed earlier (or an uncertainty) is UncertainIssued, never a second permission. The
+        //◆  read-back of this process's own unestablished issuance of exactly this attempt, still without result or
+        //◆  uncertainty, answers FreshIssued: no FreshIssued was answered for it before.
         public IssueResult AuthorizeEffect(IssueRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Command == null) return new IssueResult(IssueStatus.Refused, null, null, RefusalExplanation.Invalid);
@@ -147,15 +147,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     if (existing.Result != null) return new IssueResult(IssueStatus.ExistingResult, existing.Issuance, existing, RefusalExplanation.None);
                     bool ownIssuance = Settles(loaded, existing.Revision) && existing.Issuance != null && string.Equals(existing.Issuance.AttemptId, request.AttemptId) && existing.Uncertainty == UncertaintyKind.None;
                     if (!ownIssuance) return new IssueResult(IssueStatus.UncertainIssued, existing.Issuance, existing, RefusalExplanation.None);
-                    // [Constraint] a new effect permission from a settlement: the presented grant is admitted by the
-                    //   real write tail, then the original cut and withdrawal decide, and only then is the entry
-                    //   consumed. A refused grant or an ended cut leaves the entry for the legitimate holder.
-                    // [Constraint] disclosed limits: the tail is given back right after admission, so a Release that
-                    //   completes before this answer still sees FreshIssued returned (the Commit route has the same
-                    //   window: its tail ends before its answer). A landed settlement is lost, safely, if the same
-                    //   holder commits something else before retrying. The other own answers (Accepted, Committed,
-                    //   Elected, AppendedAfterTerminal) acknowledge a durable fact without asking the authority: a
-                    //   read without authority, never a permission.
+                    //◆ a new effect permission from a settlement: the presented grant is admitted by the
+                    //◆  real write tail, then the original cut and withdrawal decide, and only then is the entry
+                    //◆  consumed. A refused grant or an ended cut leaves the entry for the legitimate holder.
+                    //◆ disclosed limits: the tail is given back right after admission, so a Release that
+                    //◆  completes before this answer still sees FreshIssued returned (the Commit route has the same
+                    //◆  window: its tail ends before its answer). A landed settlement is lost, safely, if the same
+                    //◆  holder commits something else before retrying. The other own answers (Accepted, Committed,
+                    //◆  Elected, AppendedAfterTerminal) acknowledge a durable fact without asking the authority: a
+                    //◆  read without authority, never a permission.
                     if (_store.AdmitGrant(request.Grant) != BeginTailStatus.Admitted) return new IssueResult(IssueStatus.StaleAuthority, null, null, RefusalExplanation.None);
                     CutEnd end = End(request.Cut, cancellation);
                     if (end != CutEnd.None) return new IssueResult(end == CutEnd.Withdrawn ? IssueStatus.Cancelled : IssueStatus.Expired, null, null, RefusalExplanation.None);
@@ -174,10 +174,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             finally { Leave(binding); }
         }
 
-        // [Constraint] the command change and its ending are one revision: Complete keeps the existing continuation and
-        //   soft-failure count, and the committed fact takes both from IOutcomeRules.OnResult (applied, not decided
-        //   here); an appended fact or elected terminal from that decision commits with it. A Refused ending writes
-        //   nothing.
+        //◆ the command change and its ending are one revision: Complete keeps the existing continuation and
+        //◆  soft-failure count, and the committed fact takes both from IOutcomeRules.OnResult (applied, not decided
+        //◆  here); an appended fact or elected terminal from that decision commits with it. A Refused ending writes
+        //◆  nothing.
         public ResultAnswer RecordCommandResult(ResultRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Command == null || request.Result == null) return new ResultAnswer(ResultStatus.Refused, null, RefusalExplanation.Invalid);
@@ -211,8 +211,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             finally { Leave(binding); }
         }
 
-        // [Constraint] a storage fault is never acknowledged as uncertainty: only a committed MarkUncertain proposal
-        //   answers Accepted.
+        //◆ a storage fault is never acknowledged as uncertainty: only a committed MarkUncertain proposal
+        //◆  answers Accepted.
         public UncertaintyAnswer RecordCommandUncertainty(UncertaintyRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Command == null) return new UncertaintyAnswer(ResultStatus.Refused, null, RefusalExplanation.Invalid);
@@ -238,21 +238,21 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             finally { Leave(binding); }
         }
 
-        // [Constraint] closure context (OwnClosureScope and its target and time) is preserved with the fact. Retry
-        //   equality, closure context included, is IOutcomeRules.OnLifecycle's: its NoChange answers ExistingFact and
-        //   its Refused(Conflict) answers Refused(Conflict); the committer only maps the result kind.
+        //◆ closure context (OwnClosureScope and its target and time) is preserved with the fact. Retry
+        //◆  equality, closure context included, is IOutcomeRules.OnLifecycle's: its NoChange answers ExistingFact and
+        //◆  its Refused(Conflict) answers Refused(Conflict); the committer only maps the result kind.
         public LifecycleAnswer RecordLifecycle(LifecycleRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Fact == null) return Lifecycle(LifecycleStatus.Refused, RefusalExplanation.Invalid);
             return RecordFact(request, false, cancellation);
         }
 
-        // [Constraint] Live and Recovery grants alike (IExecutionRecoveryRecord.CloseCommandRecording): the closure is
-        //   IOutcomeRules.OnRecordingClosed's proposal; NoChange answers Closed with the recorded closure; the read
-        //   that precedes it settles this process's own unestablished commits first.
-        // [Constraint] vocabulary limit: CloseRecordingAnswer has no refusal field, so a closure delta over the
-        //   admitted bound and committed-region damage found while loading or committing both answer a bare Refused
-        //   here, where the operations whose answers carry a refusal give Refused(Invalid) and Refused(Corrupt).
+        //◆ Live and Recovery grants alike (IExecutionRecoveryRecord.CloseCommandRecording): the closure is
+        //◆  IOutcomeRules.OnRecordingClosed's proposal; NoChange answers Closed with the recorded closure; the read
+        //◆  that precedes it settles this process's own unestablished commits first.
+        //◆ vocabulary limit: CloseRecordingAnswer has no refusal field, so a closure delta over the
+        //◆  admitted bound and committed-region damage found while loading or committing both answer a bare Refused
+        //◆  here, where the operations whose answers carry a refusal give Refused(Invalid) and Refused(Corrupt).
         public CloseRecordingAnswer CloseCommandRecording(CloseRecordingRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null) return new CloseRecordingAnswer(CloseRecordingStatus.Refused, null);
@@ -303,9 +303,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             finally { Leave(binding); }
         }
 
-        // [Constraint] the offered precondition is checked from the committed record before the rule is asked: only a
-        //   Cleanup fact, under a Recovery grant with epoch above the frozen LiveEpoch, after the terminal; anything
-        //   else is Refused(Invalid). Equal effect to the last Cleanup is OnLifecycle's NoChange (ExistingFact).
+        //◆ the offered precondition is checked from the committed record before the rule is asked: only a
+        //◆  Cleanup fact, under a Recovery grant with epoch above the frozen LiveEpoch, after the terminal; anything
+        //◆  else is Refused(Invalid). Equal effect to the last Cleanup is OnLifecycle's NoChange (ExistingFact).
         public LifecycleAnswer RecordRecoveredCleanup(LifecycleRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Fact == null || request.Fact.Kind != LifecycleFactKind.Cleanup || request.Grant.Purpose != GrantPurpose.Recovery)
@@ -313,8 +313,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return RecordFact(request, true, cancellation);
         }
 
-        // [Constraint] this port admits only neutral process observation shape. The producing owner establishes its
-        //   association/OS reading; the shared record path verifies the current grant, terminal and LiveEpoch.
+        //◆ this port admits only neutral process observation shape. The producing owner establishes its
+        //◆  association/OS reading; the shared record path verifies the current grant, terminal and LiveEpoch.
         public LifecycleAnswer RecordRecoveredProcessObservation(LifecycleRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null || request.Grant.Purpose != GrantPurpose.Recovery || !ProcessObservation(request.Fact))
@@ -337,9 +337,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return fact.Observation != BoundaryObservationKind.ProcessNotPresent || (!fact.Source.SourceKnown && fact.Source.UtcDisposition == Disposition.Unavailable);
         }
 
-        // [Constraint] independent finite read admission; no writer-gate wait, snapshot cache or complete record.
-        //   A cursor retains a qualified immutable-prefix scan, its compact metadata and one bounded current page.
-        //   Each call spends its own work quantum and original cut. Only complete-prefix validation permits facts.
+        //◆ independent finite read admission; no writer-gate wait, snapshot cache or complete record.
+        //◆  A cursor retains a qualified immutable-prefix scan, its compact metadata and one bounded current page.
+        //◆  Each call spends its own work quantum and original cut. Only complete-prefix validation permits facts.
         public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
         {
             if (!HistoryReadShape.Valid(request)) return ReadFailure(ReadExecutionStatus.Refused, ReadUnavailableReason.None, RefusalExplanation.Invalid);
@@ -626,18 +626,18 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 status == HistoryHeadStatus.Expired ? ReadUnavailableReason.None : ReadUnavailableReason.Storage, RefusalExplanation.None);
         }
 
-        // [Constraint] Protocol: under the gate, read the published head and the committed record (that read settles an
-        //   own uncertain commit). A frozen activation is answered Existing when its MeaningDigest equals the presented
-        //   one, else Conflict, both with the stored activation; the catalog decides what an existing activation means.
-        //   No head, or head(0): commit revision 1 holding only the presented activation, stamped with that revision
-        //   (the store publishes head(0) first where none exists). A commit whose publication is unestablished, or
-        //   which was published after the cut lapsed, answers Uncertain (PRODUCT invariant 7: a late commit is never
-        //   reported as success); the retry that reads back exactly that head answers Committed. A grant for another
-        //   binding answers StaleAuthority; an unreadable record answers Unavailable and nothing is written.
-        // [Constraint] vocabulary limit: ActivationCommitStatus has no Refused, so an activation over the admitted body
-        //   bound and committed-region damage found while committing both answer Unavailable here, where the other
-        //   operations answer Refused(Invalid) and Refused(Corrupt); the catalog's own prior history read normally
-        //   surfaces Refused(Corrupt) first.
+        //◆ Protocol: under the gate, read the published head and the committed record (that read settles an
+        //◆  own uncertain commit). A frozen activation is answered Existing when its MeaningDigest equals the presented
+        //◆  one, else Conflict, both with the stored activation; the catalog decides what an existing activation means.
+        //◆  No head, or head(0): commit revision 1 holding only the presented activation, stamped with that revision
+        //◆  (the store publishes head(0) first where none exists). A commit whose publication is unestablished, or
+        //◆  which was published after the cut lapsed, answers Uncertain (PRODUCT invariant 7: a late commit is never
+        //◆  reported as success); the retry that reads back exactly that head answers Committed. A grant for another
+        //◆  binding answers StaleAuthority; an unreadable record answers Unavailable and nothing is written.
+        //◆ vocabulary limit: ActivationCommitStatus has no Refused, so an activation over the admitted body
+        //◆  bound and committed-region damage found while committing both answer Unavailable here, where the other
+        //◆  operations answer Refused(Invalid) and Refused(Corrupt); the catalog's own prior history read normally
+        //◆  surfaces Refused(Corrupt) first.
         public ActivationCommitAnswer Freeze(ActivationFreeze freeze, CancellationToken cancellation)
         {
             if (freeze == null || freeze.Activation == null || freeze.Activation.Binding == null || freeze.Grant == null) throw new ArgumentNullException(nameof(freeze));
@@ -653,7 +653,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 {
                     ActivationSnapshot existing = loaded.Record.Activation;
                     bool same = string.Equals(existing.MeaningDigest, presented.MeaningDigest);
-                    // [Constraint] the read-back of this process's own unestablished freeze settles it as committed.
+                    //◆ the read-back of this process's own unestablished freeze settles it as committed.
                     if (same && Own(loaded, existing.Revision)) return new ActivationCommitAnswer(ActivationCommitStatus.Committed, existing);
                     return new ActivationCommitAnswer(same ? ActivationCommitStatus.Existing : ActivationCommitStatus.Conflict, existing);
                 }
@@ -720,9 +720,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         private enum Common { Committed, Refused, Uncertain, StaleAuthority, Unavailable, Expired, Cancelled }
 
-        // [Constraint] Record is the committed record at Head, or null with Failure/Refusal saying why: no head or
-        //   head(0) is Refused(Invalid) with Head the published head(0) or null; an unreadable record a typed refusal;
-        //   storage faults Unavailable.
+        //◆ Record is the committed record at Head, or null with Failure/Refusal saying why: no head or
+        //◆  head(0) is Refused(Invalid) with Head the published head(0) or null; an unreadable record a typed refusal;
+        //◆  storage faults Unavailable.
         private sealed class Loaded
         {
             internal ExecutionBinding Binding;
@@ -793,9 +793,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 view.SelectedCompleted, view.SupportedFailure, view.UnresolvedWithoutProviderLoss, view.Prevented, view.ResolvedCommand, view.MatchingEndedSession);
         }
 
-        // [Constraint] read a durable head first. Derived progress is reusable only for the same head/grant/probe
-        //   within its original lease. Expiry/eviction discards only derivation, never an uncertain-publication proof.
-        //   A short attempt retains its next raw frame position; later legitimate retries do not restart that work.
+        //◆ read a durable head first. Derived progress is reusable only for the same head/grant/probe
+        //◆  within its original lease. Expiry/eviction discards only derivation, never an uncertain-publication proof.
+        //◆  A short attempt retains its next raw frame position; later legitimate retries do not restart that work.
         private Loaded Load(ExecutionBinding binding, WriterGrant grant, HistoryDecisionProbe probe, MonotonicCut cut, CancellationToken cancellation)
         {
             UnsettledCommit unsettled = _unsettled.Find(binding);
@@ -938,8 +938,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        // [Constraint] A byte reservation does not reserve a head slot. Only idle derived graphs may be reclaimed;
-        //   the caller keeps its own byte loan until Start succeeds or its finally returns it, under the original cut.
+        //◆ A byte reservation does not reserve a head slot. Only idle derived graphs may be reclaimed;
+        //◆  the caller keeps its own byte loan until Start succeeds or its finally returns it, under the original cut.
         private bool StartWriterHead(ExecutionBinding binding, WriterGrant grant, HistoryHead head, HistoryDecisionProbe probe,
             MonotonicCut cut, CancellationToken cancellation)
         {
@@ -974,15 +974,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        // [Constraint] one logical revision: the delta's size is admitted before anything is encoded (over the admitted
-        //   body bound: Refused(Invalid), a producer exceeding its bounds), then its chunks are committed at the loaded
-        //   head (none: genesis) with the presented grant. A publication after the cut, or one left unestablished, is
-        //   remembered (revision, tail digest) and answered Uncertain, as is a Conflict. Every other outcome is
-        //   classified elapsed-first at the actual end (Expired, then Cancelled, before Unavailable, StaleAuthority or
-        //   Refused(Corrupt)), so a call that stalled past the cut and then failed answers Expired. The writer's memory
-        //   follows only a known publication and is dropped on conflict, damage or unknown publication. A
-        //   revision written after the first, and the head that publishes it, keep the committed record's ExecutionId
-        //   spelling, whatever case the request used.
+        //◆ one logical revision: the delta's size is admitted before anything is encoded (over the admitted
+        //◆  body bound: Refused(Invalid), a producer exceeding its bounds), then its chunks are committed at the loaded
+        //◆  head (none: genesis) with the presented grant. A publication after the cut, or one left unestablished, is
+        //◆  remembered (revision, tail digest) and answered Uncertain, as is a Conflict. Every other outcome is
+        //◆  classified elapsed-first at the actual end (Expired, then Cancelled, before Unavailable, StaleAuthority or
+        //◆  Refused(Corrupt)), so a call that stalled past the cut and then failed answers Expired. The writer's memory
+        //◆  follows only a known publication and is dropped on conflict, damage or unknown publication. A
+        //◆  revision written after the first, and the head that publishes it, keep the committed record's ExecutionId
+        //◆  spelling, whatever case the request used.
         private Common Commit(WriterGrant grant, ExecutionBinding binding, Loaded loaded, HistoryDelta delta, MonotonicCut cut, CancellationToken cancellation, out HistoryHeader next, out RefusalExplanation refusal)
         {
             long revision = loaded.Record == null ? 1 : loaded.Record.Revision + 1;
@@ -997,8 +997,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 Math.Max(loaded.Record == null ? 0 : loaded.Record.CommandHighWater, delta.HighWater),
                 loaded.Record == null || loaded.Record.Terminal == null ? delta.Terminal : loaded.Record.Terminal,
                 loaded.Record == null || loaded.Record.RecordingClosure == null ? delta.Closure : loaded.Record.RecordingClosure);
-            // [Constraint] Load validated the prior prefix, so its old proof is now established; a new proposal
-            //   reserves its own exact receipt before the store can submit anything. Unknown proof is never evicted.
+            //◆ Load validated the prior prefix, so its old proof is now established; a new proposal
+            //◆  reserves its own exact receipt before the store can submit anything. Unknown proof is never evicted.
             if (loaded.Record != null) _unsettled.Take(binding);
             string proposedDigest = HistoryFormat.InspectChunks(chunks, revision, previous).TailDigest;
             if (!_unsettled.Reserve(binding, new UnsettledCommit(revision, proposedDigest, grant), HistoryProbe.ProofBytes(grant)))
@@ -1042,9 +1042,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        // [Constraint] publication-derived memory is optional and separately admitted before the store acts. It
-        //   contains compact metadata and this probe's candidates, never a full record. Capacity pressure drops only
-        //   the cache. An uncertain-publication proof is reserved independently and cannot be evicted here.
+        //◆ publication-derived memory is optional and separately admitted before the store acts. It
+        //◆  contains compact metadata and this probe's candidates, never a full record. Capacity pressure drops only
+        //◆  the cache. An uncertain-publication proof is reserved independently and cannot be evicted here.
         private void PrepareEmptyWriterCache(ExecutionBinding binding, WriterGrant grant, Loaded loaded, MonotonicCut cut, CancellationToken cancellation)
         {
             if (loaded.Decision != null) return;
@@ -1071,8 +1071,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private void AdvanceWriterCache(ExecutionBinding binding, Loaded loaded, HistoryDelta delta, ExecutionBinding recorded, HistoryHead head, string previous)
         {
             if (loaded.Decision == null) return;
-            // [Constraint] a conservative optional-cache charge over the already admitted typed delta. This is not
-            //   decoder admission or a peak-memory certificate; oversized derived candidates are simply not cached.
+            //◆ a conservative optional-cache charge over the already admitted typed delta. This is not
+            //◆  decoder admission or a peak-memory certificate; oversized derived candidates are simply not cached.
             long charge = 16 * HistoryFormat.MeasureRevision(recorded, delta) + 4096;
             if (loaded.Decision.Overflowed) { ForgetHead(binding); return; }
             var decoded = new HistoryDecodedRevision(HistoryFrameStatus.Valid, recorded, head.Revision, head.TailDigest, delta, 0, charge, charge,
@@ -1087,14 +1087,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             _heads.Advance(binding, head);
         }
 
-        // [Constraint] true when the read settled this process's own unestablished commit and the fact was committed
-        //   by exactly that revision; nothing is consumed.
+        //◆ true when the read settled this process's own unestablished commit and the fact was committed
+        //◆  by exactly that revision; nothing is consumed.
         private static bool Settles(Loaded loaded, long factRevision)
         {
             return loaded.SettledOwn && loaded.Record != null && factRevision == loaded.Record.Revision;
         }
 
-        // [Constraint] Settles, and then this answer consumes the unsettled entry: it is the settled decision.
+        //◆ Settles, and then this answer consumes the unsettled entry: it is the settled decision.
         private bool Own(Loaded loaded, long factRevision)
         {
             if (!Settles(loaded, factRevision)) return false;

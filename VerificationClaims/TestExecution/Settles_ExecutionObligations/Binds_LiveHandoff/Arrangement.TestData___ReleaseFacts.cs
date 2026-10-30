@@ -1,5 +1,5 @@
-// ◆ Closed release-fact values for the live-handoff unit: one execution's binding and grant, history revisions with
-//   their terminal, closure and lifecycle facts, and inventory handoffs, built from production Data constructors.
+//◆ Closed release-fact values for the live-handoff unit: one execution's binding and grant, history revisions with
+//◆  their terminal, closure and lifecycle facts, and inventory handoffs, built from production Data constructors.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -46,7 +46,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             return new ExecutionSummary(activation, terminal, closure, 0, 0, events.Length, latest == null ? (ObservedEffect?)null : latest.Effect, delivery);
         }
 
-        // [Constraint] every release fact durable: terminal, recording closure, Cleanup Observed, delivery Delivered.
+        //◆ every release fact durable: terminal, recording closure, Cleanup Observed, delivery Delivered.
         internal static ExecutionSummary Releasable()
         {
             return Summary(Activation(), Terminal(TerminalId), Closure(), Cleanup(ObservedEffect.Observed, 9), Delivery(TerminalDeliveryStanding.Delivered, 10));
@@ -60,7 +60,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Binds_LiveHandof
             return new ReadExecutionResult(status, unavailable, status == ReadExecutionStatus.Refused ? RefusalExplanation.Corrupt : RefusalExplanation.None);
         }
 
-        // [Constraint] a zero-video handoff: no frozen job, finite Seal and Publish work.
+        //◆ a zero-video handoff: no frozen job, finite Seal and Publish work.
         internal static Handoff ZeroVideoHandoff(string terminal, long boundEpoch)
         {
             return new Handoff(terminal, 0, 4, boundEpoch);

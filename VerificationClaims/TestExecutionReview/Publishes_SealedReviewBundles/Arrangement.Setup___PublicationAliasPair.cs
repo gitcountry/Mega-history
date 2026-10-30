@@ -1,4 +1,4 @@
-// ◆ Real publication, inventory and writer authority on one case-owned root; empty frozen history is a neighbour.
+//◆ Real publication, inventory and writer authority on one case-owned root; empty frozen history is a neighbour.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -16,13 +16,13 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
 {
-    // [Constraint] Fresh actual E1/B7/A1 public compositions; no foreign unit fixture or serialization knowledge.
-    //   The frozen history is explicitly a neighbour stand-in; no payload is submitted, so qualification must not run.
-    //   Every acquisition identity is tracked before the call: elapsed-first may hide an installed grant. Finally
-    //   reconciles an unknown result through the same-holder protocol on a fresh cleanup cut, then independently
-    //   releases the actual returned grant. A primary failure and cleanup failures remain visible; cleanup never
-    //   turns the original failed acquisition into successful progress.
-    //   Failed cases retain the entire owned data/publication root. Success removes it after authority release.
+    //◆ Fresh actual E1/B7/A1 public compositions; no foreign unit fixture or serialization knowledge.
+    //◆  The frozen history is explicitly a neighbour stand-in; no payload is submitted, so qualification must not run.
+    //◆  Every acquisition identity is tracked before the call: elapsed-first may hide an installed grant. Finally
+    //◆  reconciles an unknown result through the same-holder protocol on a fresh cleanup cut, then independently
+    //◆  releases the actual returned grant. A primary failure and cleanup failures remain visible; cleanup never
+    //◆  turns the original failed acquisition into successful progress.
+    //◆  Failed cases retain the entire owned data/publication root. Success removes it after authority release.
     internal sealed class PublicationAliasPairSetup
     {
         private readonly List<Acquisition> _acquisitions = new List<Acquisition>();
@@ -92,8 +92,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             AcquireResult result = Writer.Authority.Acquire(new AcquireRequest(binding, holder, purpose, Cut()), CancellationToken.None);
             LastAcquisition = result;
             acquisition.Grant = result == null ? null : result.Grant;
-            // [Constraint] These definitive refusals install no tenure. Expired/Cancelled/Unavailable or a thrown
-            //   call remain tracked: a missing grant is not proof that no exclusion was acquired.
+            //◆ These definitive refusals install no tenure. Expired/Cancelled/Unavailable or a thrown
+            //◆  call remain tracked: a missing grant is not proof that no exclusion was acquired.
             if (result != null && result.Grant == null && (result.Status == AcquireStatus.Refused || result.Status == AcquireStatus.Busy))
                 _acquisitions.Remove(acquisition);
             if (result == null) throw new InvalidOperationException("Actual authority acquire answered null");
@@ -107,8 +107,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             if (!_acquisitions.Contains(acquisition)) return;
             if (acquisition.Grant == null)
             {
-                // [Constraint] One bounded idempotent reconciliation for this exact attempted identity. A fresh
-                //   cleanup cut owns closing the resource; it neither extends nor retries the original effect.
+                //◆ One bounded idempotent reconciliation for this exact attempted identity. A fresh
+                //◆  cleanup cut owns closing the resource; it neither extends nor retries the original effect.
                 AcquireResult retrieved = Writer.Authority.Acquire(new AcquireRequest(acquisition.Binding, acquisition.Holder, acquisition.Purpose, Cut()), CancellationToken.None);
                 _reconciliations.Add(retrieved);
                 if (retrieved == null || (retrieved.Status != AcquireStatus.Existing && retrieved.Status != AcquireStatus.Acquired) || retrieved.Grant == null)
@@ -146,9 +146,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             return SealedReviewBundlesBox.Create(new SealedReviewBundlesOptions(PublicationRoot, _time), evidence, Writer.WriteTail);
         }
 
-        // [Constraint] Whole actual source-root files, with no knowledge of inventory framing or private filenames.
-        //   Positively zero-length files have known empty bytes without opening the held exclusion file. No read
-        //   failure becomes empty; every nonempty file must actually be read. This case has no concurrent writer.
+        //◆ Whole actual source-root files, with no knowledge of inventory framing or private filenames.
+        //◆  Positively zero-length files have known empty bytes without opening the held exclusion file. No read
+        //◆  failure becomes empty; every nonempty file must actually be read. This case has no concurrent writer.
         internal SortedDictionary<string, byte[]> SourceFiles()
         {
             var files = new SortedDictionary<string, byte[]>(StringComparer.Ordinal);
@@ -165,8 +165,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles
             }
         }
 
-        // [Constraint] Supplies only this named closed empty history. It is not the execution-record implementation
-        //   and proves no ER/qualification join; the actual inventory owns and persists its seal unchanged.
+        //◆ Supplies only this named closed empty history. It is not the execution-record implementation
+        //◆  and proves no ER/qualification join; the actual inventory owns and persists its seal unchanged.
         private sealed class FrozenEmptyHistory : IExecutionRead
         {
             private readonly ExecutionSnapshot _snapshot;

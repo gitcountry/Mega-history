@@ -1,5 +1,5 @@
-// ◆ Unit cases for the intake decisions over closed values: producer registration and retirement, candidate identity,
-//   frozen requirement, qualification binding and bounds, and gap recording.
+//◆ Unit cases for the intake decisions over closed values: producer registration and retirement, candidate identity,
+//◆  frozen requirement, qualification binding and bounds, and gap recording.
 using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -10,9 +10,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake
 {
-    // [Constraint] Expectations come from the IIntakeRules Constraints (identity by occurrence, owner-frozen
-    //   requirement, fence by retirement, the admitted JPEG uses and bounds, REQ-045 reserve priority) and the box
-    //   Constraints. No store, gate, clock or ambient service.
+    //◆ Expectations come from the IIntakeRules Constraints (identity by occurrence, owner-frozen
+    //◆  requirement, fence by retirement, the admitted JPEG uses and bounds, REQ-045 reserve priority) and the box
+    //◆  Constraints. No store, gate, clock or ambient service.
     public sealed class Decides_EvidenceIntakeUnitTest
     {
         private readonly IntakeCalls rules = new IntakeCalls();

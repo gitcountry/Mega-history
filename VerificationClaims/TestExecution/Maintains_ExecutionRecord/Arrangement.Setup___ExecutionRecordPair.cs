@@ -1,6 +1,6 @@
-// ◆ Composes the actual ExecutionRecord box over the actual SingleExecutionWriter box on one owned storage root and one
-//   logical clock (PublicationLapseClock); each Compose is a fresh instance with no in-memory carryover. Releases its
-//   grants and removes the root.
+//◆ Composes the actual ExecutionRecord box over the actual SingleExecutionWriter box on one owned storage root and one
+//◆  logical clock (PublicationLapseClock); each Compose is a fresh instance with no in-memory carryover. Releases its
+//◆  grants and removes the root.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -11,10 +11,10 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 {
-    // [Constraint] both principals are real: SingleExecutionWriterBox.Create and ExecutionRecordBox.Create, the record
-    //   receiving the writer's own IExecutionWriteTail. Nothing here answers for either box. The clock is logical
-    //   (time moves only when a case moves it). A case that stalls a native call bounds each wait on it with a
-    //   real-time watchdog; every other call is synchronous and a hang there is bounded by the acceptance launcher.
+    //◆ both principals are real: SingleExecutionWriterBox.Create and ExecutionRecordBox.Create, the record
+    //◆  receiving the writer's own IExecutionWriteTail. Nothing here answers for either box. The clock is logical
+    //◆  (time moves only when a case moves it). A case that stalls a native call bounds each wait on it with a
+    //◆  real-time watchdog; every other call is synchronous and a hang there is bounded by the acceptance launcher.
     internal sealed class ExecutionRecordPairSetup : IDisposable
     {
         private readonly List<KeyValuePair<IExecutionRead, ExecutionReadCursor>> _reads = new List<KeyValuePair<IExecutionRead, ExecutionReadCursor>>();
@@ -35,12 +35,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal ExecutionRecordOffer ComposeRecord(SingleExecutionWriterOffer writer) { return ExecutionRecordBox.Create(MaintainsExecutionRecordSetup.Options(Root, Clock), writer.WriteTail); }
 
-        // [Constraint] a record over a decorated tail that forwards to the real writer (controlled delivery only).
+        //◆ a record over a decorated tail that forwards to the real writer (controlled delivery only).
         internal ExecutionRecordOffer ComposeRecord(IExecutionWriteTail tail, long writerScratchBytes = 128L * 1024 * 1024)
         { return ExecutionRecordBox.Create(MaintainsExecutionRecordSetup.Options(Root, Clock, 32L * 1024 * 1024, writerScratchBytes), tail); }
 
-        // [Constraint] finish only scan quanta under one original cut. Return the actual status and one selected
-        //   page without merging payloads; callers assert completion for their known small fixture pages.
+        //◆ finish only scan quanta under one original cut. Return the actual status and one selected
+        //◆  page without merging payloads; callers assert completion for their known small fixture pages.
         internal ReadExecutionResult Read(IExecutionRead reader, ExecutionBinding binding, ExecutionReadSelection selection,
             long minimum = 0, string terminal = "", ExecutionHistoryPin pin = null, MonotonicCut? cut = null)
         {
@@ -64,11 +64,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal MonotonicCut Cut() { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
-        // [Constraint] a history file of one execution by its on-disk name (head, head.tmp, log); no field layout.
+        //◆ a history file of one execution by its on-disk name (head, head.tmp, log); no field layout.
         internal string HistoryFile(ExecutionBinding binding, string name) { return Path.Combine(RootPath, binding.ExecutionId, "history", name); }
 
-        // [Constraint] acquires through the real authority and records the grant for release at disposal; the case
-        //   asserts the status it expects.
+        //◆ acquires through the real authority and records the grant for release at disposal; the case
+        //◆  asserts the status it expects.
         internal AcquireResult Acquire(SingleExecutionWriterOffer writer, ExecutionBinding binding, string holder, GrantPurpose purpose)
         {
             AcquireResult result = writer.Authority.Acquire(new AcquireRequest(binding, holder, purpose, Cut()), CancellationToken.None);
@@ -81,8 +81,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             return writer.Authority.Release(new ReleaseRequest(grant, Cut()), CancellationToken.None);
         }
 
-        // [Constraint] a recorded grant must answer Released (again) or StaleAuthority (superseded) at disposal; Owed
-        //   or Retained, or a root that cannot be removed, fails the case.
+        //◆ a recorded grant must answer Released (again) or StaleAuthority (superseded) at disposal; Owed
+        //◆  or Retained, or a root that cannot be removed, fails the case.
         public void Dispose()
         {
             foreach (KeyValuePair<IExecutionRead, ExecutionReadCursor> read in _reads) read.Key.ReleaseRead(read.Value);

@@ -1,5 +1,5 @@
-// ◆ Characterizes one fixed failing execution followed by a healthy successor on the same real runner, with and
-//   without required failure video. Every attempted sample is retained; functional qualification is no numeric budget.
+//◆ Characterizes one fixed failing execution followed by a healthy successor on the same real runner, with and
+//◆  without required failure video. Every attempted sample is retained; functional qualification is no numeric budget.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -15,7 +15,7 @@ namespace Mega.Tests.ProductGoals
         {
             string root = Path.Combine(Path.GetTempPath(), "mega-cost-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
-            // [Constraint] One warmup per treatment, then four counterbalanced pairs; preserve noise and failures.
+            //◆ One warmup per treatment, then four counterbalanced pairs; preserve noise and failures.
             bool[] treatments = { false, true, false, true, true, false, true, false, false, true };
             var failures = new List<Exception>();
             string pageHash = null;
@@ -70,8 +70,8 @@ namespace Mega.Tests.ProductGoals
                 {
                     File.WriteAllText(Path.Combine(root, "failed-sample-" + i + ".txt"), error.ToString());
                     failures.Add(error);
-                    // [Constraint] A functional red may continue only after actual owned cleanup; never overlap an
-                    //   unjoined sample with the next treatment and call that a comparable measurement.
+                    //◆ A functional red may continue only after actual owned cleanup; never overlap an
+                    //◆  unjoined sample with the next treatment and call that a comparable measurement.
                     if (sample != null && !sample.OwnedCleanupEstablished) break;
                 }
             }

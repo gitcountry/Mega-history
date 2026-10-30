@@ -1,4 +1,4 @@
-// ◆ The owned raw staging boundary, independently of the qualified evidence reader's returned-byte promise.
+//◆ The owned raw staging boundary, independently of the qualified evidence reader's returned-byte promise.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

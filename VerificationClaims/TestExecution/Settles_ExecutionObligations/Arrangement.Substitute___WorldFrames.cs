@@ -1,5 +1,5 @@
-// ◆ Consumer-local temporary-frame neighbour over the world's state: RemoveExecutionFrames under the current grant
-//   removes the execution's frames once (AlreadyAbsent after), by its public Contract; journaled.
+//◆ Consumer-local temporary-frame neighbour over the world's state: RemoveExecutionFrames under the current grant
+//◆  removes the execution's frames once (AlreadyAbsent after), by its public Contract; journaled.
 using System.Threading;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 

@@ -1,4 +1,4 @@
-// ◆ Original-cut qualification, pinned pending details, no-progress refusal and owner exits with healthy twins.
+//◆ Original-cut qualification, pinned pending details, no-progress refusal and owner exits with healthy twins.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

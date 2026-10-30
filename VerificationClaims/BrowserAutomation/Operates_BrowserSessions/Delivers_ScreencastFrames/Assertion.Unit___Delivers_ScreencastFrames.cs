@@ -1,5 +1,5 @@
-// ◆ Unit cases for the composed screencast unit (its own UnitFactory: stream, queue and real delivery thread) through
-//   its offered ingress, subscription and frame-stream control, with a recording sink and a controlled clock.
+//◆ Unit cases for the composed screencast unit (its own UnitFactory: stream, queue and real delivery thread) through
+//◆  its offered ingress, subscription and frame-stream control, with a recording sink and a controlled clock.
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -12,8 +12,8 @@ using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
-    // [Constraint] Proof limit: provider callbacks are driven by the test; real Chrome source/cutoff ordering and the
-    //   page lifecycle's subscription are commissioning, not substituted here.
+    //◆ Proof limit: provider callbacks are driven by the test; real Chrome source/cutoff ordering and the
+    //◆  page lifecycle's subscription are commissioning, not substituted here.
     public sealed class Delivers_ScreencastFramesUnitTest : IDisposable
     {
         private static readonly TimeSpan WaitBound = TimeSpan.FromSeconds(10);
@@ -30,9 +30,9 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         private int _reservations;
 
-        // [Constraint] cleanup whatever the case did: release any held sink call, end the reservations the case still
-        //   holds, retire the stream and confirm Retired (delivery thread joined) within the bound; otherwise the case
-        //   fails visibly.
+        //◆ cleanup whatever the case did: release any held sink call, end the reservations the case still
+        //◆  holds, retire the stream and confirm Retired (delivery thread joined) within the bound; otherwise the case
+        //◆  fails visibly.
         public void Dispose()
         {
             _sink.Dispose();
@@ -54,7 +54,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             _ingress.EndSubscription();
         }
 
-        // [Constraint] bounded polling of RetireFrames, a nonblocking and repeatable status read, until `reached`.
+        //◆ bounded polling of RetireFrames, a nonblocking and repeatable status read, until `reached`.
         private FrameRetireAnswer RetireUntil(long cutoff, Func<FrameRetireAnswer, bool> reached)
         {
             var elapsed = Stopwatch.StartNew();
@@ -68,10 +68,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
 
         private FrameRetireAnswer RetireUntilRetired(long cutoff) { return RetireUntil(cutoff, a => a.Status == FrameRetireStatus.Retired); }
 
-        // [Constraint] healthy stream: Active subscription, each admitted frame delivered once in Sequence,
-        //   Owed(Callbacks) with both counted as delivered while the reservation is held, then (after EndSubscription
-        //   alone) Retired with all delivered, observed-empty summaries, the final mark retained and identical answers
-        //   on retry.
+        //◆ healthy stream: Active subscription, each admitted frame delivered once in Sequence,
+        //◆  Owed(Callbacks) with both counted as delivered while the reservation is held, then (after EndSubscription
+        //◆  alone) Retired with all delivered, observed-empty summaries, the final mark retained and identical answers
+        //◆  on retry.
         [Fact]
         public void Stream_DeliversEveryAdmittedFrame_AndRetiresWithEmptySummaries_WhenHealthy()
         {
@@ -103,10 +103,10 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Delivers_Screenc
             Assert.False(_ingress.BeginSubscription());
         }
 
-        // [Constraint] with the sink held inside an offer: RetireFrames returns at once as Owed(Delivery) once the
-        //   last reservation ended. Every sequence admitted before the past-dated latch, the one sampled after the
-        //   cutoff (3000) included, drains once inside the mark already published (3), which never shrinks; no loss
-        //   is invented, and Retired follows the sink's return. Trailing exclusion is the consumer's window membership.
+        //◆ with the sink held inside an offer: RetireFrames returns at once as Owed(Delivery) once the
+        //◆  last reservation ended. Every sequence admitted before the past-dated latch, the one sampled after the
+        //◆  cutoff (3000) included, drains once inside the mark already published (3), which never shrinks; no loss
+        //◆  is invented, and Retired follows the sink's return. Trailing exclusion is the consumer's window membership.
         [Fact]
         public void Stream_IsOwedDeliveryWhileTheSinkIsHeld_AndDrainsEveryAdmittedSequenceOfThePublishedMark()
         {

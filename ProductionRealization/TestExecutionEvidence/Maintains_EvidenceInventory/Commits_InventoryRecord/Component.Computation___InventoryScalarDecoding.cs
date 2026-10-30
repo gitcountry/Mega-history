@@ -1,4 +1,4 @@
-// ◆ Immutable allocation preflight and typed lossless decoding of the existing inventory scalar row grammars.
+//◆ Immutable allocation preflight and typed lossless decoding of the existing inventory scalar row grammars.
 using System;
 using System.IO;
 using System.Text;
@@ -445,7 +445,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ProducerRef producer = ReadProducer(stream, reader);
             SourceOccurrence occurrence = ReadOccurrence(stream, reader);
             int count = ReadFlag(reader) ? reader.ReadInt32() : -1;
-            // [Constraint] preflight admits the count against the remaining body; this fragment has no child array.
+            //◆ preflight admits the count against the remaining body; this fragment has no child array.
             return new InventoryParentPrefix(item, producer, occurrence, count);
         }
 

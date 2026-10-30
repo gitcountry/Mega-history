@@ -1,4 +1,4 @@
-// ◆ Complete verified files become one namespace by rename; source loss and transient/unknown effects stay distinct.
+//◆ Complete verified files become one namespace by rename; source loss and transient/unknown effects stay distinct.
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -153,10 +153,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 if (!Continue()) return;
             }
 
-            // [Constraint] durable files were flushed and read back before this one no-replacement rename. There is
-            //   no directory-flush promise; rename metadata durability follows the declared filesystem profile. An
-            //   unobserved or cut-crossing commit is Uncertain. A known publication remains a positive fact; cleanup
-            //   alone ending after the cut still follows the caller's final cut gate.
+            //◆ durable files were flushed and read back before this one no-replacement rename. There is
+            //◆  no directory-flush promise; rename metadata durability follows the declared filesystem profile. An
+            //◆  unobserved or cut-crossing commit is Uncertain. A known publication remains a positive fact; cleanup
+            //◆  alone ending after the cut still follows the caller's final cut gate.
             private PublicationResult RenameNamespace(PublicationRef publication, PublicationFailure failure)
             {
                 if (!Continue()) return null;

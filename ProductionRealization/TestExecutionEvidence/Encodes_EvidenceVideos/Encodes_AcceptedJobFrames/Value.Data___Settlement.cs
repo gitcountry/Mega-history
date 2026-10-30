@@ -1,17 +1,17 @@
-// ◆ One job's owed settlement after native encode joined; terminal bookkeeping retains compact facts only.
+//◆ One job's owed settlement after native encode joined; terminal bookkeeping retains compact facts only.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Decode/Unverified re-inspect the same output against original immutable encode inputs.
-    //   Complete retries its verified Completed commit; Fail retries its observed Irrecoverable finding.
+    //◆ Decode/Unverified re-inspect the same output against original immutable encode inputs.
+    //◆  Complete retries its verified Completed commit; Fail retries its observed Irrecoverable finding.
     internal enum SettlementPhase { Decode, Unverified, Complete, Fail }
 
-    // [Constraint] OriginalBinding, Job and ScratchLocator keep the exact original target. Binding is the first
-    //   observed candidate when present. Only Decode/Unverified need Encode (the full accepted windows/spec/capture).
-    //   Complete/Fail retain no Encode graph. A Complete->Fail transition preserves the compact target/candidate;
-    //   Reason is bounded at its observer and Failure is frozen once a clock reading exists, then resent unchanged.
+    //◆ OriginalBinding, Job and ScratchLocator keep the exact original target. Binding is the first
+    //◆  observed candidate when present. Only Decode/Unverified need Encode (the full accepted windows/spec/capture).
+    //◆  Complete/Fail retain no Encode graph. A Complete->Fail transition preserves the compact target/candidate;
+    //◆  Reason is bounded at its observer and Failure is frozen once a clock reading exists, then resent unchanged.
     internal sealed class OwedSettlement
     {
         internal OwedSettlement(EncodeJob encode, SettlementPhase phase, ContentBinding binding, string reason, JobFailure failure)
@@ -23,7 +23,7 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
             Phase = phase; Binding = binding; Reason = reason; Failure = failure;
         }
 
-        // [Constraint] A terminal finding or first finding-time projection of an already compact settlement.
+        //◆ A terminal finding or first finding-time projection of an already compact settlement.
         internal OwedSettlement(OwedSettlement basis, ContentBinding binding, string reason, JobFailure failure)
         {
             OriginalBinding = basis == null ? null : basis.OriginalBinding;

@@ -1,4 +1,4 @@
-// ◆ A real admitted ER history continuation excludes replacement authority until its owned native tail ends.
+//◆ A real admitted ER history continuation excludes replacement authority until its owned native tail ends.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Xunit;
@@ -11,8 +11,8 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly ITestOutputHelper _output;
         public WriterHandoffCooperationTest(ITestOutputHelper output) { _output = output; }
 
-        // [Constraint] Actual A1+ER public compositions; controlled admitted pre-native boundary, not held kernel I/O,
-        //   process death or cross-process replacement. No unused B1 participant is constructed.
+        //◆ Actual A1+ER public compositions; controlled admitted pre-native boundary, not held kernel I/O,
+        //◆  process death or cross-process replacement. No unused B1 participant is constructed.
         [Fact]
         public void WriterHandoff_NeverGrantsReplacement_WhenOldWriteCanStillAct()
         {

@@ -1,4 +1,4 @@
-// ◆ Verified read pins, bounded pages and owner-issued scan continuations; inert values confer no authority.
+//◆ Verified read pins, bounded pages and owner-issued scan continuations; inert values confer no authority.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -16,8 +16,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public string TailDigest { get; }
     }
 
-    // [Constraint] all supplied expectations apply together. ExactPin is optional; MinimumRevision=0 and empty
-    //   TerminalIdentity impose no such expectation. An exact pin reads that immutable prefix, not a newer substitute.
+    //◆ all supplied expectations apply together. ExactPin is optional; MinimumRevision=0 and empty
+    //◆  TerminalIdentity impose no such expectation. An exact pin reads that immutable prefix, not a newer substitute.
     public sealed class ExecutionReadExpectation
     {
         public ExecutionReadExpectation(ExecutionHistoryPin exactPin, long minimumRevision, string terminalIdentity)
@@ -27,9 +27,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public string TerminalIdentity { get; }
     }
 
-    // [Constraint] positive page bounds on full rows and their encoded payload bytes, measured by the owning format.
-    //   These do not bound CLR overhead; owner decoded-state admission remains independently binding. No partial row
-    //   or silent truncation fits a quota: a required row that cannot fit yields Unavailable(PageBudget).
+    //◆ positive page bounds on full rows and their encoded payload bytes, measured by the owning format.
+    //◆  These do not bound CLR overhead; owner decoded-state admission remains independently binding. No partial row
+    //◆  or silent truncation fits a quota: a required row that cannot fit yields Unavailable(PageBudget).
     public sealed class ExecutionReadPageBudget
     {
         public ExecutionReadPageBudget(int maxItems, long maxPayloadBytes)
@@ -38,8 +38,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public long MaxPayloadBytes { get; }
     }
 
-    // [Constraint] positive per-call quantum of encoded input bytes and revisions examined, including repeated passes;
-    //   never an extension of Cut. A quantum too small for admitted progress is Unavailable(WorkBudget).
+    //◆ positive per-call quantum of encoded input bytes and revisions examined, including repeated passes;
+    //◆  never an extension of Cut. A quantum too small for admitted progress is Unavailable(WorkBudget).
     public sealed class ExecutionReadWorkBudget
     {
         public ExecutionReadWorkBudget(long maxInputBytes, int maxRevisions)
@@ -48,10 +48,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public int MaxRevisions { get; }
     }
 
-    // [Constraint] owner configuration, never request authority: positive bounds; lifetime starts at admission on the
-    //   owner's monotonic clock and polling never renews it. Retained bytes include output/compact decision state.
-    //   Encoded limits alone establish no peak-memory bound. Caller limits only narrow these capacities, never
-    //   enlarge them.
+    //◆ owner configuration, never request authority: positive bounds; lifetime starts at admission on the
+    //◆  owner's monotonic clock and polling never renews it. Retained bytes include output/compact decision state.
+    //◆  Encoded limits alone establish no peak-memory bound. Caller limits only narrow these capacities, never
+    //◆  enlarge them.
     public sealed class ExecutionReadAdmissionLimits
     {
         public ExecutionReadAdmissionLimits(int maxScans, long maxRetainedBytesPerScan, long maxRetainedBytesTotal,
@@ -69,17 +69,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public TimeSpan ScanLifetime { get; }
     }
 
-    // [Constraint] token for this owner's trusted state, bound to pin/selection/expectation/page limits/position.
-    //   Copying/forging it establishes no facts/effects; unknown/foreign tokens are stale. It holds no native/file
-    //   handle. The owner's finite lease ends an abandoned hold without a later caller or native retirement.
+    //◆ token for this owner's trusted state, bound to pin/selection/expectation/page limits/position.
+    //◆  Copying/forging it establishes no facts/effects; unknown/foreign tokens are stale. It holds no native/file
+    //◆  handle. The owner's finite lease ends an abandoned hold without a later caller or native retirement.
     public sealed class ExecutionReadCursor
     {
         public ExecutionReadCursor(string token) { Token = token; }
         public string Token { get; }
     }
 
-    // [Constraint] null Continuation begins a read; otherwise its bound fields must match. WorkBudget/Cut are per-call.
-    //   Missing required values/invalid bounds are Refused(Invalid); constructors never validate or grant authority.
+    //◆ null Continuation begins a read; otherwise its bound fields must match. WorkBudget/Cut are per-call.
+    //◆  Missing required values/invalid bounds are Refused(Invalid); constructors never validate or grant authority.
     public sealed class ReadExecutionRequest
     {
         public ReadExecutionRequest(ExecutionBinding binding, ExecutionReadExpectation expectation,
@@ -90,7 +90,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
             WorkBudget = workBudget; Continuation = continuation; Cut = cut;
         }
         public ExecutionBinding Binding { get; }
-        // [Constraint] null imposes no expectation; its presence never authenticates a write or effect.
+        //◆ null imposes no expectation; its presence never authenticates a write or effect.
         public ExecutionReadExpectation Expectation { get; }
         public ExecutionReadSelection Selection { get; }
         public ExecutionReadPageBudget PageBudget { get; }
@@ -99,8 +99,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public MonotonicCut Cut { get; }
     }
 
-    // [Constraint] admitted work advances: offset increases within a pass; CompletedPasses increases before offset
-    //   restarts. CapturedPin is an unvalidated target, never facts/authority; no selected payload is carried here.
+    //◆ admitted work advances: offset increases within a pass; CompletedPasses increases before offset
+    //◆  restarts. CapturedPin is an unvalidated target, never facts/authority; no selected payload is carried here.
     public sealed class ExecutionReadProgress
     {
         public ExecutionReadProgress(ExecutionHistoryPin capturedPin, long completedPasses, long nextOffset,
@@ -115,11 +115,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     public enum ExecutionPageEnd { More, Complete }
 
-    // [Constraint] default Items means missing, never empty. Exact command selections have one full latest fact and
-    //   Complete; pages preserve fold order, with no loss or duplication across a continuation. More requires the
-    //   owner-issued next-page cursor; Complete has none. Limits never cut a fact into fragments.
-    //   Known sequences keep first-encounter position and latest-content replacement. Keyless legacy paths whose
-    //   fold/selection meaning is unestablished answer SelectionUnknown; no invented merge key/order or compatibility.
+    //◆ default Items means missing, never empty. Exact command selections have one full latest fact and
+    //◆  Complete; pages preserve fold order, with no loss or duplication across a continuation. More requires the
+    //◆  owner-issued next-page cursor; Complete has none. Limits never cut a fact into fragments.
+    //◆  Known sequences keep first-encounter position and latest-content replacement. Keyless legacy paths whose
+    //◆  fold/selection meaning is unestablished answer SelectionUnknown; no invented merge key/order or compatibility.
     public sealed class CommandReadPage
     {
         public CommandReadPage(ImmutableArray<CommandFact> items, ExecutionPageEnd end, ExecutionReadCursor continuation)
@@ -129,10 +129,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public ExecutionReadCursor Continuation { get; }
     }
 
-    // [Constraint] LifecycleIdentity selects the full LAST exact Identity match in committed append order; repetition
-    //   alone never causes AmbiguousKey/SelectionUnknown. Pages retain committed append order. ParticipantsPage is
-    //   limited to Kind=Participant and keeps its full ownership provenance; neutral associations use LifecyclePage.
-    //   Empty is present and empty, default is missing; End/Continuation obey CommandReadPage's completion meaning.
+    //◆ LifecycleIdentity selects the full LAST exact Identity match in committed append order; repetition
+    //◆  alone never causes AmbiguousKey/SelectionUnknown. Pages retain committed append order. ParticipantsPage is
+    //◆  limited to Kind=Participant and keeps its full ownership provenance; neutral associations use LifecyclePage.
+    //◆  Empty is present and empty, default is missing; End/Continuation obey CommandReadPage's completion meaning.
     public sealed class LifecycleReadPage
     {
         public LifecycleReadPage(ImmutableArray<LifecycleFact> items, ExecutionPageEnd end,
@@ -143,8 +143,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
         public ExecutionReadCursor Continuation { get; }
     }
 
-    // [Constraint] exactly the selected payload arm is present, with the validated pin and admitted selection echoed.
-    //   Summary has no list; exact/page Commands and Lifecycle never masquerade as a complete execution snapshot.
+    //◆ exactly the selected payload arm is present, with the validated pin and admitted selection echoed.
+    //◆  Summary has no list; exact/page Commands and Lifecycle never masquerade as a complete execution snapshot.
     public sealed class ExecutionReadPage
     {
         public ExecutionReadPage(ExecutionHistoryPin pin, ExecutionReadSelection selection, ExecutionSummary summary)
@@ -162,10 +162,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
 
     public enum ReadSelectionIssue { None, KeyUnavailable, AmbiguousKey }
 
-    // [Constraint] a fully validated selection conclusion without selected facts: None means established absence
-    //   for an exact selector. A page with zero matches is Ready with present Empty and Complete, not execution
-    //   absence.
-    //   A missing or ambiguous semantic key means unknown, never empty/success, corruption or invented absence.
+    //◆ a fully validated selection conclusion without selected facts: None means established absence
+    //◆  for an exact selector. A page with zero matches is Ready with present Empty and Complete, not execution
+    //◆  absence.
+    //◆  A missing or ambiguous semantic key means unknown, never empty/success, corruption or invented absence.
     public sealed class ExecutionSelectionConclusion
     {
         public ExecutionSelectionConclusion(ExecutionHistoryPin pin, ExecutionReadSelection selection,
@@ -183,9 +183,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord
     }
     public enum ReadUnavailableReason { None, Storage, ExpectedRecordMissing, ReaderCapacity, PageBudget, WorkBudget }
 
-    // [Constraint] Page only for Ready; Conclusion only for SelectionAbsent/SelectionUnknown; Progress only for
-    //   Scanning or retained progress on Expired/Cancelled. Other statuses carry no selected facts. Refusal retains
-    //   the existing explanation vocabulary. Invalid construction never itself establishes a source fact.
+    //◆ Page only for Ready; Conclusion only for SelectionAbsent/SelectionUnknown; Progress only for
+    //◆  Scanning or retained progress on Expired/Cancelled. Other statuses carry no selected facts. Refusal retains
+    //◆  the existing explanation vocabulary. Invalid construction never itself establishes a source fact.
     public sealed class ReadExecutionResult
     {
         public ReadExecutionResult(ExecutionReadPage page) { Status = ReadExecutionStatus.Ready; Page = page; }

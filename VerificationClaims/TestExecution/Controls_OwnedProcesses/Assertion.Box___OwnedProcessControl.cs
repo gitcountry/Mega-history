@@ -1,5 +1,5 @@
-// ◆ Box cases for IOwnedProcessControl and IIndependentLaunch through the public factory, on real Windows processes
-//   of the waitfor tool: owned launch and retirement, adoption and intervention, refusals, and the unowned launch.
+//◆ Box cases for IOwnedProcessControl and IIndependentLaunch through the public factory, on real Windows processes
+//◆  of the waitfor tool: owned launch and retirement, adoption and intervention, refusals, and the unowned launch.
 using System;
 using System.Diagnostics;
 using System.Linq;
@@ -31,8 +31,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             Assert.Empty(_box.Offer.Read.ReadMembers(_box.Scope).Members);
         }
 
-        // [Constraint] A process started outside the box is adopted by pid and exact start time, killed through the
-        //   handle Register retained, and released by retirement after its observed exit.
+        //◆ A process started outside the box is adopted by pid and exact start time, killed through the
+        //◆  handle Register retained, and released by retirement after its observed exit.
         [Fact]
         public void Register_ThenIntervene_KillsTheAdoptedProcess_AndRetireReleasesIt()
         {
@@ -49,8 +49,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             Assert.Equal(RetireOwnedStatus.Retired, _box.Offer.Control.Retire(new RetireOwnedRequest(_box.Scope, ControlsOwnedProcessesSetup.Cut()), CancellationToken.None).Status);
         }
 
-        // [Constraint] The owed Stop and OwnedPipes are refused Unsupported before any process starts or is touched;
-        //   the same member then retires normally, and Disabled stdio is the exactly permitted launch.
+        //◆ The owed Stop and OwnedPipes are refused Unsupported before any process starts or is touched;
+        //◆  the same member then retires normally, and Disabled stdio is the exactly permitted launch.
         [Fact]
         public void Stop_AndOwnedPipes_AreRefusedUnsupported_BeforeAnyNativeCall()
         {
@@ -71,8 +71,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             Assert.True(ControlsOwnedProcessesSetup.Ends(watched));
         }
 
-        // [Constraint] The independent launch starts the configured image, holds no pin and admits it to no scope;
-        //   the box never ends it, so this case ends it itself through its own test handle.
+        //◆ The independent launch starts the configured image, holds no pin and admits it to no scope;
+        //◆  the box never ends it, so this case ends it itself through its own test handle.
         [Fact]
         public void LaunchIndependent_StartsTheConfiguredImageUnowned_AndNoScopeHoldsIt()
         {
@@ -90,9 +90,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses
             Assert.True(ControlsOwnedProcessesSetup.Ends(watched));
         }
 
-        // [Constraint] The root's acquisition retirement through the box offer: after a healthy launch it joins the
-        //   box's acquisition activity without touching the launched member, which stays with its scope; from then on
-        //   launches are refused AcquisitionClosed with nothing submitted. A box never used retires the same way.
+        //◆ The root's acquisition retirement through the box offer: after a healthy launch it joins the
+        //◆  box's acquisition activity without touching the launched member, which stays with its scope; from then on
+        //◆  launches are refused AcquisitionClosed with nothing submitted. A box never used retires the same way.
         [Fact]
         public void Retirement_JoinsTheAcquisitionActivity_LeavesTheMemberToItsScope_AndClosesLaunches()
         {

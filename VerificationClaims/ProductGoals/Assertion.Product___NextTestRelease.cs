@@ -1,5 +1,5 @@
-// ◆ The stock-runner release path with retained Pending video, real channel loss during startup or ending, and
-//   the exact killed runner's independently observed exit while its private host ends by its existing deadline.
+//◆ The stock-runner release path with retained Pending video, real channel loss during startup or ending, and
+//◆  the exact killed runner's independently observed exit while its private host ends by its existing deadline.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -21,9 +21,9 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class NextTestReleaseProductTest
     {
-        // [Constraint] Local stock2022.11.13/Slim and shipping Entry, with real Chrome and a fixed zero-start CPU
-        //   admission profile. Pending workers are deliberately ended only after the bracketed temporal proof and
-        //   ordinary fixture/browser cleanup; this does not prove natural worker exit or completed encoding.
+        //◆ Local stock2022.11.13/Slim and shipping Entry, with real Chrome and a fixed zero-start CPU
+        //◆  admission profile. Pending workers are deliberately ended only after the bracketed temporal proof and
+        //◆  ordinary fixture/browser cleanup; this does not prove natural worker exit or completed encoding.
         [global::Xunit.Fact]
         public void NextTestRelease_StartsNextTestOnlyAfterPredecessorReleased()
         {
@@ -158,29 +158,29 @@ namespace Mega.Tests.ProductGoals
             return fields;
         }
 
-        // [Constraint] Two real runs in one isolated root. The BOOTSTRAP run makes this invocation's own
-        //   authority.epoch durable through an actual abandoned admission: a public 20 s duration override is the
-        //   shortest the runtime accepts, and holding the evidence-settings file (the calibrated third mode, and
-        //   ResolvePolicy's single production reader) past that duration makes the deadline course begin while
-        //   ResolvePolicy runs, so TryHoldInputs refuses, no Activate is sent and the answer is Failed. Acquire has
-        //   already committed the epoch by then, so the root is left with an execution directory and an epoch and
-        //   NO published history. Nothing is fabricated: no factory, reflection, forged epoch, grant or identity,
-        //   and the execution identity is discovered from the directory the product itself created.
-        // [Constraint] The SUBJECT run is then a genuinely fresh S1 of that same invocation with no accepted
-        //   activation anywhere: the calibrated epoch-read hold blocks S1's own ReadEpoch, the client's 10 s
-        //   activation budget ends while it is blocked, and the startup-failure exit sends a DECLARED Retire frame
-        //   under its own fresh release cut before closing. The server's 30 s request cut is unchanged. No process is
-        //   killed. Under the early latch the continued startup answers Failed without activating, so this case
-        //   claims NO durable execution, delivery or timestamp witness for S1: that limit is the honest one and the
-        //   immediate-latch claim stays owned by source and the controlled Unit cases.
-        // [Constraint] Healthy progress is required, not dropped. While the hold still blocks S1, the subject's host
-        //   is certainly alive, so a distinct successor must be refused PredecessorUnsettled: that is
-        //   ILiveHandoff.ReadSettlement reaching NeverActivated and answering Owed(OriginalHostMayStillWrite). After
-        //   the subject's exact original host is established unable to write further (Exited or NotPresent) and a
-        //   second definitive absence is read, NeverActivated settles, so a second distinct successor must actually
-        //   activate on the SAME runner, run real rows and release. No lost-reply marker is involved: the subject's own
-        //   activation began on an open gate, so HoldAfterLostActivation is never reached, and a decoded
-        //   PredecessorUnsettled records nothing either.
+        //◆ Two real runs in one isolated root. The BOOTSTRAP run makes this invocation's own
+        //◆  authority.epoch durable through an actual abandoned admission: a public 20 s duration override is the
+        //◆  shortest the runtime accepts, and holding the evidence-settings file (the calibrated third mode, and
+        //◆  ResolvePolicy's single production reader) past that duration makes the deadline course begin while
+        //◆  ResolvePolicy runs, so TryHoldInputs refuses, no Activate is sent and the answer is Failed. Acquire has
+        //◆  already committed the epoch by then, so the root is left with an execution directory and an epoch and
+        //◆  NO published history. Nothing is fabricated: no factory, reflection, forged epoch, grant or identity,
+        //◆  and the execution identity is discovered from the directory the product itself created.
+        //◆ The SUBJECT run is then a genuinely fresh S1 of that same invocation with no accepted
+        //◆  activation anywhere: the calibrated epoch-read hold blocks S1's own ReadEpoch, the client's 10 s
+        //◆  activation budget ends while it is blocked, and the startup-failure exit sends a DECLARED Retire frame
+        //◆  under its own fresh release cut before closing. The server's 30 s request cut is unchanged. No process is
+        //◆  killed. Under the early latch the continued startup answers Failed without activating, so this case
+        //◆  claims NO durable execution, delivery or timestamp witness for S1: that limit is the honest one and the
+        //◆  immediate-latch claim stays owned by source and the controlled Unit cases.
+        //◆ Healthy progress is required, not dropped. While the hold still blocks S1, the subject's host
+        //◆  is certainly alive, so a distinct successor must be refused PredecessorUnsettled: that is
+        //◆  ILiveHandoff.ReadSettlement reaching NeverActivated and answering Owed(OriginalHostMayStillWrite). After
+        //◆  the subject's exact original host is established unable to write further (Exited or NotPresent) and a
+        //◆  second definitive absence is read, NeverActivated settles, so a second distinct successor must actually
+        //◆  activate on the SAME runner, run real rows and release. No lost-reply marker is involved: the subject's own
+        //◆  activation began on an open gate, so HoldAfterLostActivation is never reached, and a decoded
+        //◆  PredecessorUnsettled records nothing either.
         [global::Xunit.Fact]
         public void NextTestRelease_KeepsGateClosedUntilAbandonedActivationSettles_WhenRunnerRetiresDuringTheEpochRead()
         {
@@ -217,9 +217,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(NextTestChannelLossCase.TryRunner(started, out bootPid, out bootBirth), string.Join(" | ", started));
                 settingsBroke = settings.WaitBreak(TimeSpan.FromSeconds(60));
                 aliveWhileSettingsHeld = NextTestChannelLossCase.ObserveExact(bootPid, bootBirth);
-                // [Constraint] Held strictly longer than the 20 s execution duration the override requested, so the
-                //   deadline course certainly begins while ResolvePolicy is still blocked. This is a bounded hold,
-                //   never a claim by itself: the proof is the actual break and the runtime's own Failed answer.
+                //◆ Held strictly longer than the 20 s execution duration the override requested, so the
+                //◆  deadline course certainly begins while ResolvePolicy is still blocked. This is a bounded hold,
+                //◆  never a claim by itself: the proof is the actual break and the runtime's own Failed answer.
                 Assert.True(settingsBroke, "the evidence-settings read never broke the hold, so no admission was held at ResolvePolicy");
                 NextTestChannelLossCase.WaitPastExecutionDuration();
                 settings.Close();
@@ -244,8 +244,8 @@ namespace Mega.Tests.ProductGoals
             Assert.True(bootstrap.Drained, bootstrap.Describe());
             Assert.True(bootstrap.Launch.NormalCompletion && bootstrap.Launch.ExitCode == FixtureEntryChild.Completed, bootstrap.Describe());
 
-            // [Constraint] The bootstrap's actual outcome: a real epoch for a real execution directory the product
-            //   created, with NO published history anywhere, and a definitive public absence for that identity.
+            //◆ The bootstrap's actual outcome: a real epoch for a real execution directory the product
+            //◆  created, with NO published history anywhere, and a definitive public absence for that identity.
             string executionDirectory;
             string epochFile = live.DiscoveredEpochFile(out executionDirectory);
             live.RequireNoPublishedHistory(executionDirectory);
@@ -259,15 +259,15 @@ namespace Mega.Tests.ProductGoals
             string[] steps =
             {
                 NextTestChannelLossCase.Make("A1"),
-                // [Constraint] The subject declares the shortest public execution duration the runtime accepts, so
-                //   the abandoned startup it leaves behind ends by its OWN declared deadline course rather than the
-                //   20-minute default. Nothing about the loss is changed: only how long the host it strands holds
-                //   the gate before it abandons and exits, which is what the settlement window must cover.
+                //◆ The subject declares the shortest public execution duration the runtime accepts, so
+                //◆  the abandoned startup it leaves behind ends by its OWN declared deadline course rather than the
+                //◆  20-minute default. Nothing about the loss is changed: only how long the host it strands holds
+                //◆  the gate before it abandons and exits, which is what the settlement window must cover.
                 NextTestChannelLossCase.BeginWithDuration("A1", NextTestChannelLossCase.ActivationAttempt,
                     NextTestChannelLossCase.ActivationInvocation, NextTestChannelLossCase.ActivationTest,
                     NextTestChannelLossCase.ShortestExecutionSeconds),
-                // [Constraint] Asked while the hold still blocks S1, so the subject's host is certainly alive and
-                //   the refusal can only be Owed(OriginalHostMayStillWrite) relayed as PredecessorUnsettled.
+                //◆ Asked while the hold still blocks S1, so the subject's host is certainly alive and
+                //◆  the refusal can only be Owed(OriginalHostMayStillWrite) relayed as PredecessorUnsettled.
                 NextTestChannelLossCase.Make("B1"),
                 NextTestChannelLossCase.Begin("B1", NextTestChannelLossCase.ActivationRefusedAttempt,
                     NextTestChannelLossCase.ActivationRefusedInvocation, NextTestChannelLossCase.ActivationRefusedTest),
@@ -329,9 +329,9 @@ namespace Mega.Tests.ProductGoals
                 Assert.StartsWith("__EXCEPTION__:", refusedAnswer);
                 Assert.Contains("Mega activation PredecessorUnsettled", refusedAnswer);
 
-                // [Constraint] Only after the subject's exact original host exits and a second definitive absence is
-                //   read may a distinct successor activate on the SAME runner. A refusal here is a reported
-                //   unresolved duty, never a pass.
+                //◆ Only after the subject's exact original host exits and a second definitive absence is
+                //◆  read may a distinct successor activate on the SAME runner. A refusal here is a reported
+                //◆  unresolved duty, never a pass.
                 string successor = Answer(live.AwaitReport(lines => NextTestChannelLossCase.Answered(lines, "C1", BeginMember),
                     TimeSpan.FromSeconds(240), "the healthy successor's activation after settlement"), "C1", BeginMember);
                 Assert.StartsWith("Mega ", successor);
@@ -340,9 +340,9 @@ namespace Mega.Tests.ProductGoals
             }
             catch (Exception failure) { primary = failure; }
 
-            // [Constraint] The hold is released FIRST on every path, then the possibly started Slim activity and its
-            //   owned processes are joined independently; the primary failure and every cleanup failure are preserved
-            //   together, and a forced or unknown cleanup is never read as healthy product progress.
+            //◆ The hold is released FIRST on every path, then the possibly started Slim activity and its
+            //◆  owned processes are joined independently; the primary failure and every cleanup failure are preserved
+            //◆  together, and a forced or unknown cleanup is never read as healthy product progress.
             if (!released)
             {
                 try { hold.Close(); released = true; } catch (Exception failure) { cleanup.Add(failure); }
@@ -361,46 +361,46 @@ namespace Mega.Tests.ProductGoals
             Assert.True(run.Drained, run.Describe());
             Assert.True(run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed, run.Describe());
 
-            // [Constraint] The subject invocation still has no accepted execution after the whole course: the early
-            //   latch let no later startup stage activate it. This is the gate-closed consequence for this Fact, read
-            //   publicly after the owned runners exited ordinarily; it is not a NeverActivated settlement claim of
-            //   this case's own, which the product itself made when it admitted the healthy successor.
+            //◆ The subject invocation still has no accepted execution after the whole course: the early
+            //◆  latch let no later startup stage activate it. This is the gate-closed consequence for this Fact, read
+            //◆  publicly after the owned runners exited ordinarily; it is not a NeverActivated settlement claim of
+            //◆  this case's own, which the product itself made when it admitted the healthy successor.
             CommandRun absentAtEnd = live.Review("--mega-review", "locate", "--execution", executionDirectory, "--max-items", "20", "--max-bytes", "1048576");
             Assert.True(absentAtEnd.Launch.NormalCompletion, absentAtEnd.Launch.Describe() + " " + absentAtEnd.Error);
             Assert.Contains("items: 0", absentAtEnd.Output);
         }
 
-        // [Constraint] The injected fault is a real PHYSICAL channel end during an ending store commit that holds the
-        //   lifecycle attempt slot. End freezes its normal-end receipt and stops sources first, then its ending
-        //   attempt takes the slot and publishes; the held head temporary blocks that publication inside the slot
-        //   until the release budget of End's ONE cut ends. Because the Retire frame would then use that same already
-        //   ended cut, the transport refuses to submit it and only Close ends the pipe, so the host reads an actual
-        //   transport loss rather than a declared Retire. No process is killed and no committed history byte is
-        //   altered: the hold is on this case's own empty stale head.tmp candidate, which the store's own
-        //   FileMode.Create overwrites.
-        // [Constraint] The gate is proved by the runtime's own offered answers, not by a client budget ending. While
-        //   the hold still blocks the subject's ending publication, so the subject is certainly unsettled, a real
-        //   successor fixture asks the public BeginExecution and must be refused PredecessorUnsettled: that is
-        //   ILiveHandoff.ReadSettlement answering other than Settled for the named predecessor, relayed by the
-        //   runtime. Only after the hold is released and the subject settles safely may a second, distinct successor
-        //   activate on the SAME runner, run real rows and reach an actual durable release. So the gate half claims
-        //   exactly this: no successor was admitted while the subject was unsafe, and exactly-permitted progress
-        //   followed settlement. Settlement, not OpenAfterRelease, is what admits a successor here.
-        // [Constraint] Proof limits this case does NOT claim. The oplock break is generic competing-open
-        //   notification: it names no pid and no product callback, so the blocked opener is attributed only by this
-        //   case owning the sole other open of a candidate it created itself. The established bracket shows that the
-        //   host's loss callback sampled its own clock while the hold existed; it does NOT show that ObserveBoundary
-        //   returned Recorded, or finished its latch, before the release, which source and the existing controlled
-        //   Unit proofs own. The subject's own End reports only a client-cut expiry, so this case does NOT establish
-        //   a declared Refused or Owed release answer for the subject: no public read at this scope expresses one,
-        //   and that stays a Unit-scope obligation. The first terminal's normal-end basis is established by the
-        //   record's own vocabulary, a published NormalEnd fact with no Deadline fact, because the offline review
-        //   text renders a terminal's identity and outcome but not its typed basis; this case claims no timestamp
-        //   ordering of normal end against the loss. A lost activation reply for the refused successor is an
-        //   unestablished prerequisite and never proof: the refusal must carry the runtime's relayed settlement
-        //   message, and a wedged runner would fail the healthy successor's release instead. This is the End slot,
-        //   not the Unit's Execute-entry browser-loss store call: that joined product course stays separately
-        //   unproved here.
+        //◆ The injected fault is a real PHYSICAL channel end during an ending store commit that holds the
+        //◆  lifecycle attempt slot. End freezes its normal-end receipt and stops sources first, then its ending
+        //◆  attempt takes the slot and publishes; the held head temporary blocks that publication inside the slot
+        //◆  until the release budget of End's ONE cut ends. Because the Retire frame would then use that same already
+        //◆  ended cut, the transport refuses to submit it and only Close ends the pipe, so the host reads an actual
+        //◆  transport loss rather than a declared Retire. No process is killed and no committed history byte is
+        //◆  altered: the hold is on this case's own empty stale head.tmp candidate, which the store's own
+        //◆  FileMode.Create overwrites.
+        //◆ The gate is proved by the runtime's own offered answers, not by a client budget ending. While
+        //◆  the hold still blocks the subject's ending publication, so the subject is certainly unsettled, a real
+        //◆  successor fixture asks the public BeginExecution and must be refused PredecessorUnsettled: that is
+        //◆  ILiveHandoff.ReadSettlement answering other than Settled for the named predecessor, relayed by the
+        //◆  runtime. Only after the hold is released and the subject settles safely may a second, distinct successor
+        //◆  activate on the SAME runner, run real rows and reach an actual durable release. So the gate half claims
+        //◆  exactly this: no successor was admitted while the subject was unsafe, and exactly-permitted progress
+        //◆  followed settlement. Settlement, not OpenAfterRelease, is what admits a successor here.
+        //◆ Proof limits this case does NOT claim. The oplock break is generic competing-open
+        //◆  notification: it names no pid and no product callback, so the blocked opener is attributed only by this
+        //◆  case owning the sole other open of a candidate it created itself. The established bracket shows that the
+        //◆  host's loss callback sampled its own clock while the hold existed; it does NOT show that ObserveBoundary
+        //◆  returned Recorded, or finished its latch, before the release, which source and the existing controlled
+        //◆  Unit proofs own. The subject's own End reports only a client-cut expiry, so this case does NOT establish
+        //◆  a declared Refused or Owed release answer for the subject: no public read at this scope expresses one,
+        //◆  and that stays a Unit-scope obligation. The first terminal's normal-end basis is established by the
+        //◆  record's own vocabulary, a published NormalEnd fact with no Deadline fact, because the offline review
+        //◆  text renders a terminal's identity and outcome but not its typed basis; this case claims no timestamp
+        //◆  ordering of normal end against the loss. A lost activation reply for the refused successor is an
+        //◆  unestablished prerequisite and never proof: the refusal must carry the runtime's relayed settlement
+        //◆  message, and a wedged runner would fail the healthy successor's release instead. This is the End slot,
+        //◆  not the Unit's Execute-entry browser-loss store call: that joined product course stays separately
+        //◆  unproved here.
         [global::Xunit.Fact]
         public void NextTestRelease_LatchesChannelLossAndKeepsGateClosed_WhenRunnerChannelLostWhileStoreCallHoldsLifecycleSlot()
         {
@@ -419,12 +419,12 @@ namespace Mega.Tests.ProductGoals
                 StockRunnerCase.Step("observe"),
                 NextTestChannelLossCase.Pause(6000),
                 NextTestChannelLossCase.Call("C", EndMember),
-                // [Constraint] D asks the public Begin while the hold still blocks the subject's ending publication,
-                //   so the subject is certainly unsettled and the refusal is the runtime's own answer.
+                //◆ D asks the public Begin while the hold still blocks the subject's ending publication,
+                //◆  so the subject is certainly unsettled and the refusal is the runtime's own answer.
                 NextTestChannelLossCase.Make("D"),
                 NextTestChannelLossCase.Begin("D", NextTestChannelLossCase.EndRefusedAttempt, NextTestChannelLossCase.EndRefusedInvocation, NextTestChannelLossCase.EndRefusedTest),
-                // [Constraint] The parent releases the hold once D has been refused; this bound window is the
-                //   subject's own opportunity to settle, never evidence that it did.
+                //◆ The parent releases the hold once D has been refused; this bound window is the
+                //◆  subject's own opportunity to settle, never evidence that it did.
                 NextTestChannelLossCase.Pause(60000),
                 NextTestChannelLossCase.Make("E"),
                 NextTestChannelLossCase.Begin("E", NextTestChannelLossCase.EndSuccessorAttempt, NextTestChannelLossCase.EndSuccessorInvocation, NextTestChannelLossCase.EndSuccessorTest),
@@ -463,9 +463,9 @@ namespace Mega.Tests.ProductGoals
                     TimeSpan.FromSeconds(150), "C's activation"), "C", BeginMember);
                 Assert.StartsWith("Mega ", activated);
 
-                // [Constraint] The child's own flushed observation marks the rendezvous; the bounded pause that
-                //   follows is opportunity to arm only, never evidence that the ending store call occurred. The
-                //   subject's identities come from the shipping locate view, never from a binding derived here.
+                //◆ The child's own flushed observation marks the rendezvous; the bounded pause that
+                //◆  follows is opportunity to arm only, never evidence that the ending store call occurred. The
+                //◆  subject's identities come from the shipping locate view, never from a binding derived here.
                 live.AwaitReport(lines => lines.Any(line => line == "observed"), TimeSpan.FromSeconds(150), "C's pre-end observation");
                 LocatedExecution subject = live.Located(live.Locate(), NextTestChannelLossCase.EndTest, NextTestChannelLossCase.EndAttempt);
                 Assert.Equal("Mega " + subject.ExecutionId, activated);
@@ -479,11 +479,11 @@ namespace Mega.Tests.ProductGoals
                 string ending = Answer(live.AwaitReport(lines => NextTestChannelLossCase.Answered(lines, "C", EndMember),
                     TimeSpan.FromSeconds(25), "C's EndExecution answer"), "C", EndMember);
 
-                // [Constraint] Still holding, so the subject's ending publication has certainly not completed and the
-                //   subject is certainly unsettled: the successor's refusal here can only be the runtime's own
-                //   PredecessorUnsettled answer for the named predecessor, never a client budget ending. The wait is
-                //   bounded by what is LEFT of the conservative window, so the hold can never outlive that bound to
-                //   report a refusal; an exhausted window fails as an unestablished prerequisite instead.
+                //◆ Still holding, so the subject's ending publication has certainly not completed and the
+                //◆  subject is certainly unsettled: the successor's refusal here can only be the runtime's own
+                //◆  PredecessorUnsettled answer for the named predecessor, never a client budget ending. The wait is
+                //◆  bounded by what is LEFT of the conservative window, so the hold can never outlive that bound to
+                //◆  report a refusal; an exhausted window fails as an unestablished prerequisite instead.
                 TimeSpan leftOfWindow = TimeSpan.FromMilliseconds(NextTestChannelLossCase.ServerExchangeBoundMs) - window.Elapsed;
                 Assert.True(leftOfWindow > TimeSpan.Zero,
                     "the conservative window was already spent before the refused successor answered; elapsed " + window.Elapsed);
@@ -505,16 +505,16 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("Mega end did not release: Expired", ending);
                 Assert.StartsWith("__EXCEPTION__:", refused);
                 Assert.Contains("Mega activation PredecessorUnsettled", refused);
-                // [Constraint] The refusal must carry the RUNTIME's relayed settlement message, which is what
-                //   ILiveHandoff.ReadSettlement answering other than Settled produces. The fixture's own local
-                //   lost-reply refusal carries different text, so a lost activation reply can never satisfy this
-                //   oracle: it is an unestablished prerequisite, never proof of a closed gate.
+                //◆ The refusal must carry the RUNTIME's relayed settlement message, which is what
+                //◆  ILiveHandoff.ReadSettlement answering other than Settled produces. The fixture's own local
+                //◆  lost-reply refusal carries different text, so a lost activation reply can never satisfy this
+                //◆  oracle: it is an unestablished prerequisite, never proof of a closed gate.
                 Assert.Contains("the runner's earlier execution is not settled", refused);
                 Assert.Equal("live", aliveAtRefusal);
 
-                // [Constraint] The public read runs while the exact same runner is still alive, which excludes the
-                //   delivery step's alternative observed-runner-exit producer and leaves the retained channel-loss
-                //   observation as the only basis of Undeliverable.
+                //◆ The public read runs while the exact same runner is still alive, which excludes the
+                //◆  delivery step's alternative observed-runner-exit producer and leaves the retained channel-loss
+                //◆  observation as the only basis of Undeliverable.
                 CommandRun rows = live.Review("--mega-review", "rows", "--execution", subject.ExecutionId, subject.ActivationId, "--max-items", "4368");
                 aliveAtRead = NextTestChannelLossCase.ObserveExact(runnerPid, runnerBirth);
                 Assert.True(rows.Launch.NormalCompletion && rows.Launch.ExitCode == 0, rows.Launch.Describe() + " " + rows.Error);
@@ -531,12 +531,12 @@ namespace Mega.Tests.ProductGoals
                 bracket = NextTestChannelLossObservation.Bracket(
                     NextTestChannelLossCase.Bracket(breakAfter, breakAfter), observed,
                     NextTestChannelLossCase.Bracket(releaseBefore, releaseBefore));
-                // [Constraint] This receipt-only normal-end sample is explicitly SourceKnown false with UTC
-                //   Unavailable, and receipt ticks are never occurrence time, so the shipping ObservedOrder's
-                //   declared answer against the loss observation is Unordered. That is asserted as the contract's
-                //   own answer; no ordering is forced, no receipt tick is compared and no public UTC is invented.
-                //   First-terminal election and ordering stay owned by Assertion.Unit___ExecutionLifecycleEnding.cs:441
-                //   Losses_ReceivedBeforeTheReceiptPrecedeNormalEnd_AndTheEndingsOwnExitsAppendAfterIt.
+                //◆ This receipt-only normal-end sample is explicitly SourceKnown false with UTC
+                //◆  Unavailable, and receipt ticks are never occurrence time, so the shipping ObservedOrder's
+                //◆  declared answer against the loss observation is Unordered. That is asserted as the contract's
+                //◆  own answer; no ordering is forced, no receipt tick is compared and no public UTC is invented.
+                //◆  First-terminal election and ordering stay owned by Assertion.Unit___ExecutionLifecycleEnding.cs:441
+                //◆  Losses_ReceivedBeforeTheReceiptPrecedeNormalEnd_AndTheEndingsOwnExitsAppendAfterIt.
                 OccurrenceOrder normalEndAgainstLoss = ObservedOrder.Compare(NextTestChannelLossObservation.Observation(normalEnd), observed);
                 order = "" + normalEndAgainstLoss;
                 Assert.Equal(OccurrenceOrder.Unordered, normalEndAgainstLoss);
@@ -551,10 +551,10 @@ namespace Mega.Tests.ProductGoals
                 Assert.Contains("live summary (not final): execution ", overview.Output);
                 Assert.DoesNotContain(", terminal none", overview.Output);
 
-                // [Constraint] Only after the hold is released and the subject settles safely may a second, distinct
-                //   successor activate on the SAME runner, run real rows and reach an actual durable release. A
-                //   refusal here is a reported unresolved duty, never a pass, and it is a different invocation from
-                //   the refused one, so permitted progress can never be confused with the refusal above.
+                //◆ Only after the hold is released and the subject settles safely may a second, distinct
+                //◆  successor activate on the SAME runner, run real rows and reach an actual durable release. A
+                //◆  refusal here is a reported unresolved duty, never a pass, and it is a different invocation from
+                //◆  the refused one, so permitted progress can never be confused with the refusal above.
                 string successor = Answer(live.AwaitReport(lines => NextTestChannelLossCase.Answered(lines, "E", BeginMember),
                     TimeSpan.FromSeconds(240), "the healthy successor's activation after settlement"), "E", BeginMember);
                 Assert.StartsWith("Mega ", successor);
@@ -564,9 +564,9 @@ namespace Mega.Tests.ProductGoals
             }
             catch (Exception failure) { primary = failure; }
 
-            // [Constraint] The hold is released FIRST on every path, then the possibly started Slim activity and its
-            //   owned processes are joined independently; the primary failure and every cleanup failure are preserved
-            //   together, and a forced or unknown cleanup is never read as healthy product progress.
+            //◆ The hold is released FIRST on every path, then the possibly started Slim activity and its
+            //◆  owned processes are joined independently; the primary failure and every cleanup failure are preserved
+            //◆  together, and a forced or unknown cleanup is never read as healthy product progress.
             if (hold != null && !released)
             {
                 try { hold.Close(); released = true; } catch (Exception failure) { cleanup.Add(failure); }
@@ -578,13 +578,13 @@ namespace Mega.Tests.ProductGoals
 
             Assert.True(released, "the neutral hold was not released");
             Assert.Null(run.Transport);
-            // [Constraint] The runner's ordinary exit is established by its OWNING process, not by a later lookup.
-            //   SlimSteps starts the runner as its own Process, reports pid and creation ticks through that same
-            //   owned handle, and only writes runner-exit after that handle's own WaitForExit returns, with the code
-            //   read from it ("none" when the wait did not establish an exit). Binding that receipt's exact pid and
-            //   birth to the identity observed live throughout the fault closes the lifetime without ever reopening
-            //   the pid: a fresh post-exit lookup cannot prove exit and must stay Unknown, so absence is never read
-            //   as success.
+            //◆ The runner's ordinary exit is established by its OWNING process, not by a later lookup.
+            //◆  SlimSteps starts the runner as its own Process, reports pid and creation ticks through that same
+            //◆  owned handle, and only writes runner-exit after that handle's own WaitForExit returns, with the code
+            //◆  read from it ("none" when the wait did not establish an exit). Binding that receipt's exact pid and
+            //◆  birth to the identity observed live throughout the fault closes the lifetime without ever reopening
+            //◆  the pid: a fresh post-exit lookup cannot prove exit and must stay Unknown, so absence is never read
+            //◆  as success.
             Assert.Equal(runnerPid, run.RunnerPid);
             Assert.Equal(runnerBirth, run.RunnerCreatedTicks);
             Assert.Equal("0", run.RunnerExit);
@@ -596,11 +596,11 @@ namespace Mega.Tests.ProductGoals
             Assert.Contains("Mega activation PredecessorUnsettled", refused);
         }
 
-        // [Constraint] The driver retains its existing runner Process handle at the marker, so the live private
-        //   host can independently find that exact exited process. PrivateHostLaunch uses ProcessContainment.None;
-        //   the surviving driver's outer Job still owns the host. No dead owner is asked to write its own finding.
-        //   The existing 20-second duration elects Deadline; channel loss remains Undeliverable independently of the
-        //   neutral OS finding. Releasing the marker precedes joining the script and its ordinary Job drain.
+        //◆ The driver retains its existing runner Process handle at the marker, so the live private
+        //◆  host can independently find that exact exited process. PrivateHostLaunch uses ProcessContainment.None;
+        //◆  the surviving driver's outer Job still owns the host. No dead owner is asked to write its own finding.
+        //◆  The existing 20-second duration elects Deadline; channel loss remains Undeliverable independently of the
+        //◆  neutral OS finding. Releasing the marker precedes joining the script and its ordinary Job drain.
         [global::Xunit.Fact]
         public void RunnerProcessLoss_PersistsExactExit_WhileItsLiveHostEndsByTheExistingDeadline()
         {
@@ -698,8 +698,8 @@ namespace Mega.Tests.ProductGoals
                 });
             }
             catch (Exception failure) { primary = failure; }
-            // [Constraint] Release first, then join even when a prerequisite failed. Neither task completion nor a
-            //   forced Job cleanup substitutes for the positive artifact and native-exit checks below.
+            //◆ Release first, then join even when a prerequisite failed. Neither task completion nor a
+            //◆  forced Job cleanup substitutes for the positive artifact and native-exit checks below.
             try { File.WriteAllText(marker, nonce, new UTF8Encoding(false)); } catch (Exception failure) { failures.Add(failure); }
             try
             {
@@ -731,17 +731,17 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(exited.Line, TimelineText.Lifecycles(repeated.Output).Single(fact => fact.Identity == exited.Identity).Line);
         }
 
-        // [Constraint] The public fixture members these cases drive, resolved from the shipping type instead of
-        //   spelled again at each reader. A reader that names a member the script never called would wait for an
-        //   announcement that cannot arrive and fail as a timeout, so resolving the name here makes a renamed or
-        //   swapped member a compile error at the consumer rather than a run-time wait.
+        //◆ The public fixture members these cases drive, resolved from the shipping type instead of
+        //◆  spelled again at each reader. A reader that names a member the script never called would wait for an
+        //◆  announcement that cannot arrive and fail as a timeout, so resolving the name here makes a renamed or
+        //◆  swapped member a compile error at the consumer rather than a run-time wait.
         private const string BeginMember = nameof(global::Mega.Automation.RunnerIntegration.Mega.BeginExecution);
         private const string BeginWithDurationMember = nameof(global::Mega.Automation.RunnerIntegration.Mega.BeginExecutionWithDuration);
         private const string EndMember = nameof(global::Mega.Automation.RunnerIntegration.Mega.EndExecution);
 
-        // [Constraint] The child's reported answer for a call it had already announced on that exact instance and
-        //   method. The announcement must exist and must be followed by an answer, so no other instance's or
-        //   method's answer is ever read in its place.
+        //◆ The child's reported answer for a call it had already announced on that exact instance and
+        //◆  method. The announcement must exist and must be followed by an answer, so no other instance's or
+        //◆  method's answer is ever read in its place.
         private static string Answer(string[] lines, string instance, string method)
         {
             int call = Array.IndexOf(lines, "next-call " + ChildText.Encode(instance) + " " + ChildText.Encode(method));
@@ -751,8 +751,8 @@ namespace Mega.Tests.ProductGoals
             throw new InvalidDataException("the child announced " + instance + "." + method + " but reported no answer: " + string.Join(" | ", lines));
         }
 
-        // [Constraint] Preserves the primary failure together with every cleanup failure and this case's attempted
-        //   ownership, so no uncertainty is dropped and no cleanup failure silently replaces the real one.
+        //◆ Preserves the primary failure together with every cleanup failure and this case's attempted
+        //◆  ownership, so no uncertainty is dropped and no cleanup failure silently replaces the real one.
         private static void Preserve(Exception primary, List<Exception> cleanup, NextTestChannelLossCase live)
         {
             if (primary == null && cleanup.Count == 0) return;

@@ -1,4 +1,4 @@
-// ◆ Bounded selected rows, kept privately until full source qualification and copied into one returned page.
+//◆ Bounded selected rows, kept privately until full source qualification and copied into one returned page.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -48,8 +48,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     default: throw new ArgumentException("Unknown publication list.");
                 }
             }
-            // [Constraint] includes the temporary maximum-size slot array and its eventual immutable copy before
-            //   either allocation; promoted decoded values are added conservatively, never inferred from wire size.
+            //◆ includes the temporary maximum-size slot array and its eventual immutable copy before
+            //◆  either allocation; promoted decoded values are added conservatively, never inferred from wire size.
             internal static long SlotReservation(int maxItems) { return checked((long)maxItems * 16 + 128); }
             internal long Reserved { get { return checked(SlotReservation(_request.PageBudget.MaxItems) + _decodedBytes); } }
             internal int Count { get { return _count; } }
@@ -73,8 +73,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 _parentFound = true;
                 _decodedBytes += retain; _actualParent = actualItem;
                 _parentUseCount = scan.CurrentUseCount; _parentUseSetKnown = scan.CurrentUseSetKnown;
-                // [Constraint] exact complete-parent match was checked against the original row first. Retain only
-                //   the ORIGINAL parent (including spelling), not the discarded index row or a rewritten summary.
+                //◆ exact complete-parent match was checked against the original row first. Retain only
+                //◆  the ORIGINAL parent (including spelling), not the discarded index row or a rewritten summary.
             }
 
             internal bool Wants(FoundationScan scan)
@@ -145,8 +145,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             }
         }
 
-        // [Constraint] size the exact bounded returned binary row arm, including only its header rather than a
-        //   parent's growing uses. Entry/JSON has its separate output-encoding budget; this is SRB's row encoding.
+        //◆ size the exact bounded returned binary row arm, including only its header rather than a
+        //◆  parent's growing uses. Entry/JSON has its separate output-encoding budget; this is SRB's row encoding.
         private long SelectedEncodedBytes(FoundationScan scan, MonotonicCut cut, CancellationToken cancellation)
         {
             using (var counter = new BundleSizingStream())

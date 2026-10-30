@@ -1,4 +1,4 @@
-// ◆ The operator text of one stored ObservationTime: nine exact fields, no clock, culture or UTC conversion guess.
+//◆ The operator text of one stored ObservationTime: nine exact fields, no clock, culture or UTC conversion guess.
 using System;
 using System.Globalization;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -10,10 +10,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal const int FieldCount = 9;
         private const long MaxUtcTicks = 3155378975999999999L;
 
-        // [Constraint] Fields in order: ClockDomain (nonempty), SourceKnown (true|false), SourceTick and ReceiptTick
-        //   (signed Int64 decimal), UtcDisposition and Shape (exact enum names), UtcBefore and UtcAfter (round-trip
-        //   text yyyy-MM-ddTHH:mm:ss.fffffff+HH:mm, the offset kept as written), Precision as signed Int64 ticks. Any
-        //   other text is null, never a default.
+        //◆ Fields in order: ClockDomain (nonempty), SourceKnown (true|false), SourceTick and ReceiptTick
+        //◆  (signed Int64 decimal), UtcDisposition and Shape (exact enum names), UtcBefore and UtcAfter (round-trip
+        //◆  text yyyy-MM-ddTHH:mm:ss.fffffff+HH:mm, the offset kept as written), Precision as signed Int64 ticks. Any
+        //◆  other text is null, never a default.
         internal static ObservationTime Parse(string[] fields, int start)
         {
             if (fields == null || start < 0 || fields.Length - start < FieldCount) return null;
@@ -30,13 +30,13 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 before.Value, after.Value, shape == "Point" ? TimeShape.Point : TimeShape.Interval, new TimeSpan(precision.Value));
         }
 
-        // [Constraint] The same nine fields, space separated, that Parse accepts back.
+        //◆ The same nine fields, space separated, that Parse accepts back.
         internal static string Format(ObservationTime time)
         {
             return time == null ? "none" : Format(time, time.ClockDomain);
         }
 
-        // [Constraint] The same nine fields with the first written as the supplied text, for a caller that quotes it.
+        //◆ The same nine fields with the first written as the supplied text, for a caller that quotes it.
         internal static string Format(ObservationTime time, string domainText)
         {
             if (time == null) return "none";
@@ -45,8 +45,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Instant(time.UtcAfter) + " " + time.Shape + " " + time.Precision.Ticks.ToString(CultureInfo.InvariantCulture);
         }
 
-        // [Constraint] one stored instant in the same exact spelling the nine fields use, for a caller that prints a
-        //   recorded moment of its own; it converts nothing and reads no clock.
+        //◆ one stored instant in the same exact spelling the nine fields use, for a caller that prints a
+        //◆  recorded moment of its own; it converts nothing and reads no clock.
         internal static string Instant(DateTimeOffset value)
         {
             long ticks = value.Ticks;
@@ -73,7 +73,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new DateTimeOffset(ticks, new TimeSpan(offset));
         }
 
-        // [Constraint] -1 when any character is not an ASCII digit.
+        //◆ -1 when any character is not an ASCII digit.
         private static long Number(string text, int start, int length)
         {
             long value = 0;
@@ -98,7 +98,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return month == 4 || month == 6 || month == 9 || month == 11 ? 30 : 31;
         }
 
-        // [Constraint] Days from 1970-01-01 in the proleptic Gregorian calendar (the civil-days algorithm).
+        //◆ Days from 1970-01-01 in the proleptic Gregorian calendar (the civil-days algorithm).
         private static long Days(long year, long month, long day)
         {
             long y = year - (month <= 2 ? 1 : 0);
@@ -109,7 +109,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return era * 146097 + dayOfEra - 719468;
         }
 
-        // [Constraint] The inverse of Days, packed as year * 10000 + month * 100 + day.
+        //◆ The inverse of Days, packed as year * 10000 + month * 100 + day.
         private static long Civil(long days)
         {
             long shifted = days + 719468;

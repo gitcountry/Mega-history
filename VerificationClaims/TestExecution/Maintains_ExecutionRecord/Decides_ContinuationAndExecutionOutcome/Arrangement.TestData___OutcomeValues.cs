@@ -1,4 +1,4 @@
-// ◆ Closed ending and command-outcome values for the continuation and election cases.
+//◆ Closed ending and command-outcome values for the continuation and election cases.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -29,11 +29,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
                 "page", ImmutableArray<string>.Empty, "", TimeSpan.FromSeconds(10), "default", intent == CommandIntent.VerifyCollection ? new BrowserReadSelection(BrowserReadKind.TableRow, "Key", "", ImmutableArray.Create("Column")) : intent == CommandIntent.WaitCondition ? new BrowserReadSelection(BrowserReadKind.Visibility, null, null, ImmutableArray<string>.Empty) : intent == CommandIntent.VerifyProperty ? new BrowserReadSelection(BrowserReadKind.TextContent, null, null, ImmutableArray<string>.Empty) : BrowserReadSelection.None);
         }
 
-        // [Constraint] the committed projection of one line: its reference is the stored one (execution exec-1 and
-        //   admission adm-<sequence> unless a case gives its own), and endedSession and uncertainty are explicit
-        //   arguments to the CommandOutcome constructor, null and None by default only in this arrangement. A Completed
-        //   line's result kind is Succeeded unless a case gives one; a line at any other stage has none unless a case
-        //   gives one.
+        //◆ the committed projection of one line: its reference is the stored one (execution exec-1 and
+        //◆  admission adm-<sequence> unless a case gives its own), and endedSession and uncertainty are explicit
+        //◆  arguments to the CommandOutcome constructor, null and None by default only in this arrangement. A Completed
+        //◆  line's result kind is Succeeded unless a case gives one; a line at any other stage has none unless a case
+        //◆  gives one.
         internal static CommandOutcome Command(long sequence, EffectiveClassification classification, CommandStage stage, ObjectiveResultKind? result = null, int softFailureCount = 0, ObservedSession endedSession = null, UncertaintyKind uncertainty = UncertaintyKind.None, string executionId = "exec-1", string admissionId = null)
         {
             return new CommandOutcome(new CommandReference(executionId, admissionId ?? "adm-" + sequence.ToString(System.Globalization.CultureInfo.InvariantCulture), sequence), classification, stage,

@@ -1,4 +1,4 @@
-// ◆ Public pinned source command/lifecycle pages: fresh source qualification, one charged ER quantum, exact pin.
+//◆ Public pinned source command/lifecycle pages: fresh source qualification, one charged ER quantum, exact pin.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -31,9 +31,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             long incoming = _readLimits.MaxDecodedRowBytes;
             if (own > _readLimits.MaxStateBytesPerRead || incoming > _readLimits.MaxStateBytesPerRead - own)
                 return SourceStopped(InventoryCursorRunStatus.Unavailable, SourceReadIssue.ReaderCapacity, null);
-            // [Constraint] source work remains encoded input examined, including inventory rescans. WalkCursor debits
-            //   its actual input through ref remainingWork. This call submits at most ONE ER quantum from what remains;
-            //   D independently preadmits the entire returned graph under the matched H<=D construction law.
+            //◆ source work remains encoded input examined, including inventory rescans. WalkCursor debits
+            //◆  its actual input through ref remainingWork. This call submits at most ONE ER quantum from what remains;
+            //◆  D independently preadmits the entire returned graph under the matched H<=D construction law.
             if (remainingWork < 1) return SourceStopped(InventoryCursorRunStatus.Unavailable, SourceReadIssue.WorkBudget, null);
             bool commands = query.List == SealedSourceList.Commands;
             ExecutionReadSelection selection = commands ? ExecutionReadSelection.ForCommands() : ExecutionReadSelection.ForLifecycle(null);
@@ -75,9 +75,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 _terms.ReplaceCursorHistory(id, new InventoryHistoryPageState(returned, ordinal, false,
                     progress.CompletedPasses, progress.NextOffset));
                 _terms.UpdateCursor(id, HistoryCursorPosition(state, wanted));
-                // [Constraint] this is the actual newly completed inventory qualification pass. Foreign progress is
-                //   validated independently above; no selected fact, fabricated offset or assumed history count
-                //   escapes.
+                //◆ this is the actual newly completed inventory qualification pass. Foreign progress is
+                //◆  validated independently above; no selected fact, fabricated offset or assumed history count
+                //◆  escapes.
                 return SourceStopped(InventoryCursorRunStatus.Scanning, SourceReadIssue.None, SourceProgress(state, token));
             }
             if (read.Status != ReadExecutionStatus.Ready)

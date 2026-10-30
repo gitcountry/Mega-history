@@ -1,12 +1,12 @@
-// ◆ Scripted native-work admission for the store's own tests: answers as set, and counts admitted tails still held.
+//◆ Scripted native-work admission for the store's own tests: answers as set, and counts admitted tails still held.
 using System.Collections.Generic;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] not the real authority (that join is M1): it admits or refuses by script and records each presented
-    //   grant, so a test can see whether and when the store asked and when it gave the tail back.
+    //◆ not the real authority (that join is M1): it admits or refuses by script and records each presented
+    //◆  grant, so a test can see whether and when the store asked and when it gave the tail back.
     internal sealed class ScriptedWriteTail : IExecutionWriteTail
     {
         private readonly object _sync = new object();

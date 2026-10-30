@@ -1,5 +1,5 @@
-// ◆ Scripted IEvidenceRead for the source copy: each read answers from its case's script and is recorded in order;
-//   an unscripted read throws, so a case never passes on a read it did not arrange.
+//◆ Scripted IEvidenceRead for the source copy: each read answers from its case's script and is recorded in order;
+//◆  an unscripted read throws, so a case never passes on a read it did not arrange.
 using System;
 using System.Collections.Generic;
 using System.Threading;

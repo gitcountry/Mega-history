@@ -1,4 +1,4 @@
-// ◆ Derives complete bounded inputs from test-owned committed values, then calls the actual fold and outcome rules.
+//◆ Derives complete bounded inputs from test-owned committed values, then calls the actual fold and outcome rules.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

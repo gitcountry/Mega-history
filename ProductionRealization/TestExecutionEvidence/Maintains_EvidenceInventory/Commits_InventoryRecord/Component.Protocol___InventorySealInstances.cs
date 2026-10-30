@@ -1,4 +1,4 @@
-// ◆ Original obligation-instance order and single parent/source witnesses; no command registry or use ledger copy.
+//◆ Original obligation-instance order and single parent/source witnesses; no command registry or use ledger copy.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -47,12 +47,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                             wanted, ref seen, out gap, out gapBytes);
                         if (outcome != Outcome.Done || gap != null) return outcome;
                     }
-                    // [Constraint] BrowserFrames has no supported duty scope; FailureVideo is class-scoped only. Keep
-                    //   the original frozen terms but do not manufacture an instance the original rule never named.
+                    //◆ BrowserFrames has no supported duty scope; FailureVideo is class-scoped only. Keep
+                    //◆  the original frozen terms but do not manufacture an instance the original rule never named.
                     continue;
                 }
-                // [Constraint] classed diagnostics/stills disclose all unassociated triggers before
-                //   associated-command instances. Both passes retain original first qualifying trigger-context order.
+                //◆ classed diagnostics/stills disclose all unassociated triggers before
+                //◆  associated-command instances. Both passes retain original first qualifying trigger-context order.
                 int passes = commands ? 2 : 1;
                 for (int pass = 0; pass < passes; pass++)
                     for (long i = 0; i < SealSourceCount(basis); i++)

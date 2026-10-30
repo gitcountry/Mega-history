@@ -1,5 +1,5 @@
-// ◆ The execution record's history read for the inventory in the capture Pair: one current snapshot of the case's
-//   frozen activation and terms, with no command, fact, terminal or closure.
+//◆ The execution record's history read for the inventory in the capture Pair: one current snapshot of the case's
+//◆  frozen activation and terms, with no command, fact, terminal or closure.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -9,8 +9,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    // [Constraint] not Maintains_ExecutionRecord: the Pair proves capture's edge to the inventory, and the inventory
-    //   reads its frozen terms through this disclosed neighbour stand-in; it never interprets the request's pins.
+    //◆ not Maintains_ExecutionRecord: the Pair proves capture's edge to the inventory, and the inventory
+    //◆  reads its frozen terms through this disclosed neighbour stand-in; it never interprets the request's pins.
     internal sealed class FrozenExecutionHistory : IExecutionRead
     {
         private readonly ExecutionBinding _binding;

@@ -1,4 +1,4 @@
-// ◆ One recent policy memo, with still-borrowed graphs retained in admission after eviction and returned on every exit.
+//◆ One recent policy memo, with still-borrowed graphs retained in admission after eviction and returned on every exit.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;

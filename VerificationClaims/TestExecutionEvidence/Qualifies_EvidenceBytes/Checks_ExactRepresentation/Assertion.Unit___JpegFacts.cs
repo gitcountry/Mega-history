@@ -1,5 +1,5 @@
-// ◆ Unit cases for JpegFacts: the SOI/EOI frame, every decoder answer and the dimension bounds over supplied facts;
-//   pure, no decoder runs here.
+//◆ Unit cases for JpegFacts: the SOI/EOI frame, every decoder answer and the dimension bounds over supplied facts;
+//◆  pure, no decoder runs here.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 using Xunit;
@@ -24,7 +24,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal("jpeg-decoded-facts-v1", result.Qualified.RuleId);
         }
 
-        // [Constraint] the bounds are inclusive maxima; one pixel more on either side is OverBound.
+        //◆ the bounds are inclusive maxima; one pixel more on either side is OverBound.
         [Fact]
         public void Decide_RefusesOverBound_OnlyAboveEitherMaximum()
         {
@@ -46,7 +46,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.Malformed, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Undecodable, 0, 0, null), request));
         }
 
-        // [Constraint] a lenient decoder renders a JPEG without its EOI; the frame refuses it whatever the facts say.
+        //◆ a lenient decoder renders a JPEG without its EOI; the frame refuses it whatever the facts say.
         [Fact]
         public void Decide_RefusesTheFrame_EvenWhenTheDecoderReportsAnImage()
         {
@@ -61,7 +61,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Equal(QualificationStatus.Qualified, Frame(0xFF, 0xD8, 0xFF, 0xD9).Status);
         }
 
-        // [Constraint] answers that did not measure the image claim no defect and no qualification.
+        //◆ answers that did not measure the image claim no defect and no qualification.
         [Fact]
         public void Decide_ClaimsNoDefect_WhenTheDecoderEstablishedNoFacts()
         {
@@ -83,7 +83,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.UnsupportedLayout, JpegFacts.Decide(QualificationSpecimen.Read(Framed), new ImageDecodeFacts(ImageDecodeStatus.Decoded, 960, 600, null), request));
         }
 
-        // [Constraint] decoder facts never override the producer binding or the rule.
+        //◆ decoder facts never override the producer binding or the rule.
         [Fact]
         public void Decide_JudgesRuleAndBindingBeforeDecoderFacts()
         {
@@ -96,9 +96,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.UnsupportedRule, JpegFacts.Decide(QualificationSpecimen.Read(Framed), image, QualificationSpecimen.Request(RepresentationKind.Jpeg, "0", "jpeg-decoded-facts-v1", binding, QualificationSpecimen.Roomy)));
         }
 
-        // [Constraint] a frame header that declares more pixels than the bounds is refused before any decode, even
-        //   when the facts handed to Decide claim a small image; a header within bounds, or none, defers to the
-        //   decoder.
+        //◆ a frame header that declares more pixels than the bounds is refused before any decode, even
+        //◆  when the facts handed to Decide claim a small image; a header within bounds, or none, defers to the
+        //◆  decoder.
         [Fact]
         public void BeforeDecode_RefusesOverBound_FromTheDeclaredFrameHeader()
         {
@@ -125,9 +125,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.Truncated, JpegFacts.BeforeDecode(QualificationSpecimen.Read(open), QualificationSpecimen.Request(RepresentationKind.Jpeg, open)));
         }
 
-        // [Constraint] JpegFacts.BeforeDecode's frame-header set and segment walk, marker by marker: SOF0-SOF15 bound
-        //   the size except DHT (C4), JPG (C8) and DAC (CC); fill bytes and the standalone TEM and RST markers are
-        //   stepped over; the walk stops at SOS; the frame needs both SOI bytes.
+        //◆ JpegFacts.BeforeDecode's frame-header set and segment walk, marker by marker: SOF0-SOF15 bound
+        //◆  the size except DHT (C4), JPG (C8) and DAC (CC); fill bytes and the standalone TEM and RST markers are
+        //◆  stepped over; the walk stops at SOS; the frame needs both SOI bytes.
         [Fact]
         public void BeforeDecode_ReadsTheDeclaredSize_FromEveryFrameHeaderMarkerOnly()
         {
@@ -153,7 +153,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertRefused(QualificationRefusal.Malformed, JpegFacts.BeforeDecode(QualificationSpecimen.Read(noSoi), QualificationSpecimen.Request(RepresentationKind.Jpeg, noSoi)));
         }
 
-        // [Constraint] SOI, the given byte groups in order, EOI; overBound says whether BeforeDecode refuses OverBound.
+        //◆ SOI, the given byte groups in order, EOI; overBound says whether BeforeDecode refuses OverBound.
         private static void AssertDeclaredOverBound(bool overBound, RepresentationBounds bounds, params int[][] groups)
         {
             var values = new System.Collections.Generic.List<int> { 0xFF, 0xD8 };
@@ -166,8 +166,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             else Assert.Null(answer);
         }
 
-        // [Constraint] SOI, an APP0 segment, one frame header (marker, length 17, precision 8, height, width, three
-        //   components), SOS with one scan byte, EOI. Hand-built, not decodable; only the declared size matters.
+        //◆ SOI, an APP0 segment, one frame header (marker, length 17, precision 8, height, width, three
+        //◆  components), SOS with one scan byte, EOI. Hand-built, not decodable; only the declared size matters.
         private static byte[] Declaring(int marker, int width, int height)
         {
             return QualificationSpecimen.Bytes(

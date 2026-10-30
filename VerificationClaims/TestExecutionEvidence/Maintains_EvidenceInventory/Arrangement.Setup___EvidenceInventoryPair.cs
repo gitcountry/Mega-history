@@ -1,6 +1,6 @@
-// ◆ Composes the actual inventory box over the actual Qualifies_EvidenceBytes box and the actual SingleExecutionWriter
-//   box on one owned storage root and one logical clock; releases its grants, retires the qualification boxes and
-//   removes the root.
+//◆ Composes the actual inventory box over the actual Qualifies_EvidenceBytes box and the actual SingleExecutionWriter
+//◆  box on one owned storage root and one logical clock; releases its grants, retires the qualification boxes and
+//◆  removes the root.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,11 +13,11 @@ using Mega.Tests.TestFacilities.Controls_TestTime;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] the edge's two principals and the authority are real: EvidenceInventoryBox.Create receives the
-    //   EvidenceBytesBox qualification and the SingleExecutionWriterBox write tail (or a forwarding tail over it that
-    //   only moves logical time after the real tail is given back). The one neighbour stand-in is the execution read,
-    //   which supplies the activation's frozen policy and answers nothing on the proven edge. Every Compose builds new
-    //   instances (no in-memory carryover). The clock is logical; real decodes and real files run in real time.
+    //◆ the edge's two principals and the authority are real: EvidenceInventoryBox.Create receives the
+    //◆  EvidenceBytesBox qualification and the SingleExecutionWriterBox write tail (or a forwarding tail over it that
+    //◆  only moves logical time after the real tail is given back). The one neighbour stand-in is the execution read,
+    //◆  which supplies the activation's frozen policy and answers nothing on the proven edge. Every Compose builds new
+    //◆  instances (no in-memory carryover). The clock is logical; real decodes and real files run in real time.
     internal sealed class EvidenceInventoryPairSetup : IDisposable
     {
         private readonly List<Acquisition> _grants = new List<Acquisition>();
@@ -40,8 +40,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         internal SingleExecutionWriterOffer ComposeWriter() { return SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Root, Clock)); }
 
-        // [Constraint] `configure` sets what the stand-in's current snapshot carries (a terminal and closure for the
-        //   handoff and the seal); it never answers on the proven edge.
+        //◆ `configure` sets what the stand-in's current snapshot carries (a terminal and closure for the
+        //◆  handoff and the seal); it never answers on the proven edge.
         internal EvidenceInventoryOffer ComposeInventory(ExecutionBinding binding, IExecutionWriteTail tail, Action<ScriptedExecutionRead> configure = null)
         {
             var qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(RootPath, Clock));
@@ -53,8 +53,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         internal MonotonicCut Cut(double seconds = 30) { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
 
-        // [Constraint] retires the most recently composed real qualification box: from then on it answers Unavailable
-        //   by its own contract (no new decode starts). Disposal retires it again, which is safe.
+        //◆ retires the most recently composed real qualification box: from then on it answers Unavailable
+        //◆  by its own contract (no new decode starts). Disposal retires it again, which is safe.
         internal QualificationRetirement RetireLastQualifier()
         {
             return _qualifiers[_qualifiers.Count - 1].Retirement.Retire(Cut(), CancellationToken.None);
@@ -62,8 +62,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         internal string Folder(ExecutionBinding binding) { return Path.Combine(RootPath, binding.ExecutionId, "inventory"); }
 
-        // [Constraint] Return one public selected page, not an aggregate snapshot. Helpers own all issued cursors;
-        //   these closed fixtures require Complete for the selected arm rather than silently dropping More rows.
+        //◆ Return one public selected page, not an aggregate snapshot. Helpers own all issued cursors;
+        //◆  these closed fixtures require Complete for the selected arm rather than silently dropping More rows.
         internal EvidenceReadPage Page(EvidenceInventoryOffer inventory, ExecutionBinding binding,
             EvidenceReadSelection selection, int maxItems, InventoryReadExpectation expected = null, long from = 0)
         {
@@ -90,8 +90,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return Directory.Exists(payloads) ? Directory.GetFiles(payloads).Length : 0;
         }
 
-        // [Constraint] custody precedes the real acquisition call; a lost/throwing reply is reconciled by the same
-        //   binding/holder/purpose at cleanup, never by inventing a grant or reporting unknown ownership released.
+        //◆ custody precedes the real acquisition call; a lost/throwing reply is reconciled by the same
+        //◆  binding/holder/purpose at cleanup, never by inventing a grant or reporting unknown ownership released.
         internal WriterGrant Acquire(SingleExecutionWriterOffer writer, ExecutionBinding binding, string holder = "live-holder", GrantPurpose purpose = GrantPurpose.Live)
         {
             var pending = new Acquisition { Writer = writer, Binding = binding, Holder = holder, Purpose = purpose };
@@ -112,9 +112,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             return writer.Authority.Release(new ReleaseRequest(grant, Cut()), CancellationToken.None).Status;
         }
 
-        // [Constraint] attempt every owned cleanup independently. The actual consumer is the xUnit test class's
-        //   IDisposable; its pinned runner aggregates this exception beside the primary assertion. Unknown resource
-        //   cleanup retains this exact owned root; a returned Retired/Released never substitutes for a thrown call.
+        //◆ attempt every owned cleanup independently. The actual consumer is the xUnit test class's
+        //◆  IDisposable; its pinned runner aggregates this exception beside the primary assertion. Unknown resource
+        //◆  cleanup retains this exact owned root; a returned Retired/Released never substitutes for a thrown call.
         public void Dispose()
         {
             var problems = new List<Exception>();

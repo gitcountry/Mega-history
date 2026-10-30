@@ -1,5 +1,5 @@
-// ◆ Unit cases for CandidateBytes over real files on an owned root and inline values: containment, the ceiling
-//   before any buffer, writer exclusion, admission before each step, and the handle closed after every answer.
+//◆ Unit cases for CandidateBytes over real files on an owned root and inline values: containment, the ceiling
+//◆  before any buffer, writer exclusion, admission before each step, and the handle closed after every answer.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -17,8 +17,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     {
         private static readonly MonotonicCut Cut = new MonotonicCut(0, TimeSpan.FromSeconds(5));
 
-        // [Constraint] 200 KiB is four read steps of CandidateBytes.StepBytes (64, 64, 64, 8 KiB), so a locator read
-        //   takes six clock readings: before opening, before each step and before the end-of-file read.
+        //◆ 200 KiB is four read steps of CandidateBytes.StepBytes (64, 64, 64, 8 KiB), so a locator read
+        //◆  takes six clock readings: before opening, before each step and before the end-of-file read.
         private const int Large = 200 * 1024;
         private const long LargeReadings = 6;
 
@@ -51,8 +51,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] the ceiling is compared with the open handle's length before any read step: one byte over is
-        //   OverBound after the single admission reading, and exactly the ceiling is read.
+        //◆ the ceiling is compared with the open handle's length before any read step: one byte over is
+        //◆  OverBound after the single admission reading, and exactly the ceiling is read.
         [Fact]
         public void Read_AnswersOverBound_BeforeAnyReadStep_OnlyAboveTheCeiling()
         {
@@ -69,8 +69,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] a read that fails after the open (a sharing reader holds a lock on the bytes) is Unavailable
-        //   with no bytes, never empty or partial bytes, and the handle is closed.
+        //◆ a read that fails after the open (a sharing reader holds a lock on the bytes) is Unavailable
+        //◆  with no bytes, never empty or partial bytes, and the handle is closed.
         [Fact]
         public void Read_AnswersUnavailable_WhenTheReadFailsOnALockedRange()
         {
@@ -91,9 +91,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] only a fully qualified path strictly beneath the allowed root is read; the same bytes in a
-        //   sibling whose name extends the root's, a path that climbs out, a relative path, the root itself, a
-        //   missing file, a directory, no locator or no root are Unavailable, never read.
+        //◆ only a fully qualified path strictly beneath the allowed root is read; the same bytes in a
+        //◆  sibling whose name extends the root's, a path that climbs out, a relative path, the root itself, a
+        //◆  missing file, a directory, no locator or no root are Unavailable, never read.
         [Fact]
         public void Read_AnswersUnavailable_ForLocatorsOutsideTheRootOrUnreadable()
         {
@@ -129,8 +129,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] a holder whose access excludes a stable read is Changed: a writer already open, or a writable
-        //   mapped view whose file handle was already closed; a reader that shares read access does not stop the read.
+        //◆ a holder whose access excludes a stable read is Changed: a writer already open, or a writable
+        //◆  mapped view whose file handle was already closed; a reader that shares read access does not stop the read.
         [Fact]
         public void Read_AnswersChanged_WhileAWriterOrAWritableViewHoldsTheFile_AndReadsBesideAReader()
         {
@@ -163,9 +163,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] between two read steps an outside party tries to open the file for write, truncate it, map it
-        //   writable, delete it and rename it: each is refused for the read's sharing, and the read returns the
-        //   original bytes, still at their path.
+        //◆ between two read steps an outside party tries to open the file for write, truncate it, map it
+        //◆  writable, delete it and rename it: each is refused for the read's sharing, and the read returns the
+        //◆  original bytes, still at their path.
         [Fact]
         public void Read_ExcludesWritersDeletionAndRenaming_WhileItReads()
         {
@@ -204,8 +204,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] admission precedes the open: with the cut lapsed at the first reading the answer is Expired even
-        //   while an exclusive holder would make the open answer Changed, which the unlapsed twin shows.
+        //◆ admission precedes the open: with the cut lapsed at the first reading the answer is Expired even
+        //◆  while an exclusive holder would make the open answer Changed, which the unlapsed twin shows.
         [Fact]
         public void Read_AnswersExpired_WithoutOpening_WhenTheCutHasLapsed()
         {
@@ -220,8 +220,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] a lapse found after any read step, the last one included, ends the read Expired with no bytes
-        //   and the file closed; one reading more is the exactly sufficient twin and reads the file.
+        //◆ a lapse found after any read step, the last one included, ends the read Expired with no bytes
+        //◆  and the file closed; one reading more is the exactly sufficient twin and reads the file.
         [Fact]
         public void Read_AnswersExpired_AndCloses_WhenTheCutLapsesAfterAnyReadStep()
         {
@@ -238,8 +238,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] cancellation is checked with the cut, elapsed first: withdrawn before or between steps is
-        //   Unavailable with the file closed; lapsed and cancelled together is Expired.
+        //◆ cancellation is checked with the cut, elapsed first: withdrawn before or between steps is
+        //◆  Unavailable with the file closed; lapsed and cancelled together is Expired.
         [Fact]
         public void Read_AnswersUnavailable_WhenWithdrawn_AndExpiredWhenAlsoLapsed()
         {
@@ -278,8 +278,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Empty(empty.Bytes);
         }
 
-        // [Constraint] inline bytes above the ceiling are OverBound without a reading; a missing (default) array is
-        //   Unavailable, never empty bytes.
+        //◆ inline bytes above the ceiling are OverBound without a reading; a missing (default) array is
+        //◆  Unavailable, never empty bytes.
         [Fact]
         public void Read_RefusesInlineBytes_AboveTheCeilingOrMissing()
         {
@@ -293,7 +293,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             Assert.Null(missing.Bytes);
         }
 
-        // [Constraint] the controlled clock lapses the cut between two inline copy steps: Expired, no bytes.
+        //◆ the controlled clock lapses the cut between two inline copy steps: Expired, no bytes.
         [Fact]
         public void Read_AnswersExpired_WhenTheCutLapsesDuringAnInlineCopy()
         {
@@ -324,7 +324,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
     }
 
-    // [Constraint] cases that measure this application domain's allocations run alone, never beside another case.
+    //◆ cases that measure this application domain's allocations run alone, never beside another case.
     [CollectionDefinition(Name, DisableParallelization = true)]
     public sealed class CandidateAllocationCollection
     {
@@ -334,11 +334,11 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     [Collection(CandidateAllocationCollection.Name)]
     public sealed class CandidateBytesAllocationUnitTest
     {
-        // [Constraint] a sparse candidate declaring 1.5 GiB against a 1 KiB ceiling is OverBound after the admission
-        //   reading alone, and the read allocates less than 1 MiB: no buffer for the declared length, nor a capped
-        //   first part of it, exists before the comparison. A warm-up read of the same path keeps one-time costs out
-        //   of the measurement. Allocation monitoring is a diagnostic of this test host's domain and changes nothing
-        //   the reader does.
+        //◆ a sparse candidate declaring 1.5 GiB against a 1 KiB ceiling is OverBound after the admission
+        //◆  reading alone, and the read allocates less than 1 MiB: no buffer for the declared length, nor a capped
+        //◆  first part of it, exists before the comparison. A warm-up read of the same path keeps one-time costs out
+        //◆  of the measurement. Allocation monitoring is a diagnostic of this test host's domain and changes nothing
+        //◆  the reader does.
         [Fact]
         public void Read_AnswersOverBound_ForALargeFile_WithoutAllocatingItsLength()
         {

@@ -1,4 +1,4 @@
-// ◆ A complete bounded census and its still-held accounting ticket, or an unestablished read outcome.
+//◆ A complete bounded census and its still-held accounting ticket, or an unestablished read outcome.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed class InventoryCensusRead

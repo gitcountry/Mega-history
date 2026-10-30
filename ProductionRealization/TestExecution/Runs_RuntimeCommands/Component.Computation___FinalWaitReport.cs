@@ -1,4 +1,4 @@
-// ◆ The operator final-wait report text: each selected execution's actual readiness, jobs, reasons and failure.
+//◆ The operator final-wait report text: each selected execution's actual readiness, jobs, reasons and failure.
 using System.Collections.Immutable;
 using System.Globalization;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -8,8 +8,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static class FinalWaitReport
     {
-        // [Constraint] Readiness is reported against the selection by position. A missing answer, a missing readiness
-        //   row or a count that differs from the selection is written as such, never as a readiness.
+        //◆ Readiness is reported against the selection by position. A missing answer, a missing readiness
+        //◆  row or a count that differs from the selection is written as such, never as a readiness.
         internal static string Render(ImmutableArray<ExecutionBinding> selection, FinalWaitAnswer answer)
         {
             string text = "mega final wait\r\n";
@@ -26,7 +26,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return text;
         }
 
-        // [Constraint] UTF-8 without a byte order mark; an unpaired surrogate is written as U+FFFD.
+        //◆ UTF-8 without a byte order mark; an unpaired surrogate is written as U+FFFD.
         internal static byte[] Utf8(string text)
         {
             int length = 0;

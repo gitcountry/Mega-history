@@ -1,4 +1,4 @@
-// ◆ Exact candidate, producer binding, admitted layout bounds and the qualified answer.
+//◆ Exact candidate, producer binding, admitted layout bounds and the qualified answer.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -8,9 +8,9 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
     public enum RepresentationKind { Jpeg, Mp4, Utf8Text }
 
-    // [Constraint] The only admitted (Version, RuleId) per RepresentationKind; any other pair, missing included, is
-    //   refused UnsupportedRule before the candidate is read or decoded. Each id names one immutable rule: a changed
-    //   rule gets a new id, never new semantics under a recorded one. Declaring an id does not certify its rule.
+    //◆ The only admitted (Version, RuleId) per RepresentationKind; any other pair, missing included, is
+    //◆  refused UnsupportedRule before the candidate is read or decoded. Each id names one immutable rule: a changed
+    //◆  rule gets a new id, never new semantics under a recorded one. Declaring an id does not certify its rule.
     public sealed class RepresentationRules
     {
         private RepresentationRules() { }
@@ -31,8 +31,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes
         public string Locator { get; }
     }
 
-    // [Constraint] The producer's own integrity binding: the length and digest of the bytes it encoded (JPEG) or
-    //   decoded back (MP4).
+    //◆ The producer's own integrity binding: the length and digest of the bytes it encoded (JPEG) or
+    //◆  decoded back (MP4).
     public sealed class ProducerBinding
     {
         public ProducerBinding(long length, string sha256) { Length = length; Sha256 = sha256; }

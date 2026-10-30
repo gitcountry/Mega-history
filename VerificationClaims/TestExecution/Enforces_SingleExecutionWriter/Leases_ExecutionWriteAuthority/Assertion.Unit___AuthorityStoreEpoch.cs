@@ -1,5 +1,5 @@
-// ◆ Real-effects Unit composition: actual AuthorityStore epoch and fence persistence on owned roots, under damaged
-//   records, a competing writer, restart and an owned child killed mid-advance. Kept apart from the exclusion cases.
+//◆ Real-effects Unit composition: actual AuthorityStore epoch and fence persistence on owned roots, under damaged
+//◆  records, a competing writer, restart and an owned child killed mid-advance. Kept apart from the exclusion cases.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -16,10 +16,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    // [Constraint] No private file name or record format is asserted: the record is discovered as the one file an
-    //   epoch write adds to the execution directory, which is itself the one directory a take adds to a fresh root.
-    //   Damage is applied to those discovered bytes. A power loss is not simulated; a process killed mid-advance is.
-    // [Constraint] Runs JobLaunch children, so it shares the InheritableHandles collection (AuthorityStoreUnitTest).
+    //◆ No private file name or record format is asserted: the record is discovered as the one file an
+    //◆  epoch write adds to the execution directory, which is itself the one directory a take adds to a fresh root.
+    //◆  Damage is applied to those discovered bytes. A power loss is not simulated; a process killed mid-advance is.
+    //◆ Runs JobLaunch children, so it shares the InheritableHandles collection (AuthorityStoreUnitTest).
     [Collection("InheritableHandles")]
     public sealed class AuthorityStoreEpochUnitTest : IDisposable
     {
@@ -115,9 +115,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             AssertFound(Read(holder, binding), 3, "competitor-three");
         }
 
-        // [Constraint] A reader that opened the record before a write, sharing read and delete but not write, keeps
-        //   reading the previous record whole after the write commits: the record is replaced as a file, never
-        //   rewritten in place (an in-place writer could not even open it for writing).
+        //◆ A reader that opened the record before a write, sharing read and delete but not write, keeps
+        //◆  reading the previous record whole after the write commits: the record is replaced as a file, never
+        //◆  rewritten in place (an in-place writer could not even open it for writing).
         [Fact]
         public void WriteEpoch_ReplacesTheRecordWhole_SoAnEarlierReaderStillReadsThePreviousRecordIntact()
         {
@@ -233,9 +233,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(EpochWriteStatus.Committed, Write(writer, binding, 1, "healthy", 0));
         }
 
-        // [Constraint] A first write takes its eight admission checks (AuthorityStore's order) on reads n + 1 to n + 8
-        //   after the cut is stamped at n; the cut lapses from read n + 9, which only a classification taken after the
-        //   replacement would read.
+        //◆ A first write takes its eight admission checks (AuthorityStore's order) on reads n + 1 to n + 8
+        //◆  after the cut is stamped at n; the cut lapses from read n + 9, which only a classification taken after the
+        //◆  replacement would read.
         [Fact]
         public void WriteEpoch_ReplacedBeforeItsCutLapses_AnswersCommitted_NeverHidingTheDurableAdvance()
         {
@@ -255,8 +255,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.Equal(stamp + 9, clock.Reads);
             AssertFound(Read(Store(_root), binding), 1, "just-in-time");
 
-            // [Constraint] The next read fires the scripted one-day lapse. Cleanup must stamp its own fresh cut in
-            //   this writer's domain, not the class's System domain or the operation's earlier cut.
+            //◆ The next read fires the scripted one-day lapse. Cleanup must stamp its own fresh cut in
+            //◆  this writer's domain, not the class's System domain or the operation's earlier cut.
             MonotonicCut cleanup;
             Assert.Equal(ExclusionStatus.Released, ReleaseHeld(held, out cleanup));
             Assert.Equal(TimeSpan.FromDays(1).Ticks, cleanup.EntryTimestamp);
@@ -327,8 +327,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             AssertFound(Read(near, nearBinding), 1, "near-one");
         }
 
-        // [Constraint] WriteAuthority over the real store on controlled time: the stimulus lands inside the real epoch
-        //   step, and another store's take then shows whether the failed acquisition left the lock held.
+        //◆ WriteAuthority over the real store on controlled time: the stimulus lands inside the real epoch
+        //◆  step, and another store's take then shows whether the failed acquisition left the lock held.
         [Fact]
         public void Acquire_LapsedOrWithdrawnInsideTheRealEpochStep_LeavesNoOrphanedLock()
         {
@@ -377,8 +377,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             Assert.False(Directory.Exists(missing));
         }
 
-        // [Constraint] The file count of an execution directory after one take and one committed write, measured on
-        //   a separate fresh root rather than named.
+        //◆ The file count of an execution directory after one take and one committed write, measured on
+        //◆  a separate fresh root rather than named.
         private int CleanLayoutFileCount()
         {
             AuthorityRootSetup reference = NewRoot();

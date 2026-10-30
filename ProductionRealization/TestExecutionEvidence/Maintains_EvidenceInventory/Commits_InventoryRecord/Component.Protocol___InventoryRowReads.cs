@@ -1,4 +1,4 @@
-// ◆ Bounded full-prefix qualification and first-encounter/latest-row rescans at one observed inventory head.
+//◆ Bounded full-prefix qualification and first-encounter/latest-row rescans at one observed inventory head.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -55,9 +55,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 _readLimits.MaxDecodedRowBytes, cut, cancellation);
         }
 
-        // [Constraint] each identity search/probe finishes its whole prefix before the next pass starts. Only one
-        //   native context acts, so progress offsets never jump backwards without a completed pass. Rescans replace
-        //   an unbounded identity registry; staged output remains at most one whole row and never escapes early.
+        //◆ each identity search/probe finishes its whole prefix before the next pass starts. Only one
+        //◆  native context acts, so progress offsets never jump backwards without a completed pass. Rescans replace
+        //◆  an unbounded identity registry; staged output remains at most one whole row and never escapes early.
         private InventoryCursorRun WalkCursor(long id, ref InventoryCursorQuery query, InventoryCursorState state,
             ref long work, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -150,9 +150,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         if (!_terms.ObserveCensusFold(id, row, query.WriteKey == null ? null : query.WriteKey.CandidateUse,
                             SealPlus(InventoryReadMemoryCharge.Rows(query, handled.State), nativeHeld), out bad))
                             _terms.ClearCensusFold(id);
-                        // [Constraint] derived semantic failures are decided only after the native whole-prefix
-                        //   status. This preserves checksum/unsupported-layout precedence of the original first
-                        //   reading pass.
+                        //◆ derived semantic failures are decided only after the native whole-prefix
+                        //◆  status. This preserves checksum/unsupported-layout precedence of the original first
+                        //◆  reading pass.
                     }
                     row = null;
                     if (handled.Status != InventoryCursorRunStatus.Scanning) return handled;

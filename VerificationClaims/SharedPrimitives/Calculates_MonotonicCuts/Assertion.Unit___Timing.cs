@@ -1,5 +1,5 @@
-// ◆ Unit cases for MonotonicCut: lapse at the bound, remaining time, elapsed-first end precedence and the timer wake
-//   interval, with elapsed time read from a controlled TimeProvider.
+//◆ Unit cases for MonotonicCut: lapse at the bound, remaining time, elapsed-first end precedence and the timer wake
+//◆  interval, with elapsed time read from a controlled TimeProvider.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -118,7 +118,7 @@ namespace Mega.Tests.SharedPrimitives.Calculates_MonotonicCuts
             Assert.Equal(TimeSpan.Zero, new MonotonicCut(0, TimeSpan.MinValue).Remaining(TimeSpan.MinValue));
         }
 
-        // [Constraint] Both happened: the lapse is reported, whatever the token says.
+        //◆ Both happened: the lapse is reported, whatever the token says.
         [Fact]
         public void End_ReadsElapsedTimeBeforeCancellation()
         {

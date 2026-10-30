@@ -1,4 +1,4 @@
-// ◆ Codec, digests and bounds of the history log, its chunks and its published head; decides no outcome.
+//◆ Codec, digests and bounds of the history log, its chunks and its published head; decides no outcome.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -10,45 +10,45 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] lifecycle closure scope, exact neutral session target and original source/receipt/closure times
-    //   survive encode/decode unchanged with the fact. No scope or temporal order is inferred during decoding.
-    // [Constraint] lossless: every field is kept exactly, null distinct from empty text and a missing (default) array
-    //   distinct from an empty one; text is raw UTF-16 code units, so unpaired surrogates survive. The layout is
-    //   private to this unit.
-    // [Constraint] one logical revision is its body (binding, revision, high water and the delta's parts) split into
-    //   1..k chunk frames of at most ChunkPayloadMax payload bytes. Each chunk carries its revision, index and count,
-    //   the SHA-256 of the previous chunk frame (zeros before the first) and of its own payload, so the committed
-    //   region is one chain. The head names the last committed revision, the committed region's end and its last
-    //   chunk digest, with its binding and its own digest.
+    //◆ lifecycle closure scope, exact neutral session target and original source/receipt/closure times
+    //◆  survive encode/decode unchanged with the fact. No scope or temporal order is inferred during decoding.
+    //◆ lossless: every field is kept exactly, null distinct from empty text and a missing (default) array
+    //◆  distinct from an empty one; text is raw UTF-16 code units, so unpaired surrogates survive. The layout is
+    //◆  private to this unit.
+    //◆ one logical revision is its body (binding, revision, high water and the delta's parts) split into
+    //◆  1..k chunk frames of at most ChunkPayloadMax payload bytes. Each chunk carries its revision, index and count,
+    //◆  the SHA-256 of the previous chunk frame (zeros before the first) and of its own payload, so the committed
+    //◆  region is one chain. The head names the last committed revision, the committed region's end and its last
+    //◆  chunk digest, with its binding and its own digest.
     internal static class HistoryFormat
     {
-        // [Constraint] the format version this unit writes: chunk frames and heads carry it. Version 2 adds
-        //   LifecycleFact.Session to the lifecycle-fact frame, after the closure target; version 3 adds
-        //   CommandFact.Observations (an Uncertain command's retained observations) to the command frame, after the
-        //   uncertainty, and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
-        //   follow only when present), every other field keeping its order, and lets each command's stage govern its
-        //   payload (Canonical). Versions 1 and 2 are still read: a fact read from a version 1 frame has Session null,
-        //   a command read from a version 1 or 2 frame has Observations null (absent, never inferred from any other
-        //   field), and their scalar Elapsed reads as the value stored.
-        //   Frames and heads already written are never rewritten, and their bytes and chain digests stay as written;
-        //   one log may hold earlier-version revisions followed by later ones.
-        // [Constraint] Version 4 appends requested ReadSelection to command meaning. Earlier meanings read with
-        //   unestablished selection (null), never reconstructed from authored fields or filled as None.
+        //◆ the format version this unit writes: chunk frames and heads carry it. Version 2 adds
+        //◆  LifecycleFact.Session to the lifecycle-fact frame, after the closure target; version 3 adds
+        //◆  CommandFact.Observations (an Uncertain command's retained observations) to the command frame, after the
+        //◆  uncertainty, and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
+        //◆  follow only when present), every other field keeping its order, and lets each command's stage govern its
+        //◆  payload (Canonical). Versions 1 and 2 are still read: a fact read from a version 1 frame has Session null,
+        //◆  a command read from a version 1 or 2 frame has Observations null (absent, never inferred from any other
+        //◆  field), and their scalar Elapsed reads as the value stored.
+        //◆  Frames and heads already written are never rewritten, and their bytes and chain digests stay as written;
+        //◆  one log may hold earlier-version revisions followed by later ones.
+        //◆ Version 4 appends requested ReadSelection to command meaning. Earlier meanings read with
+        //◆  unestablished selection (null), never reconstructed from authored fields or filled as None.
         internal const int Version = 4;
         internal const int FirstVersion = 1;
-        // [Constraint] a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
+        //◆ a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
         internal const int ChunkPayloadMax = 256 * 1024;
         internal const int ChunkHeaderBytes = 8 + 4 + 8 + 4 + 4 + 4 + DigestBytes + DigestBytes;
         internal const int MaxHeadBytes = 4096;
-        // [Constraint] provisional composition value for one revision's admitted body until the producer bounds (P1,
-        //   P3) fix the shipping value; not a product limit and not a whole-history cap.
+        //◆ provisional composition value for one revision's admitted body until the producer bounds (P1,
+        //◆  P3) fix the shipping value; not a product limit and not a whole-history cap.
         internal const long ProvisionalCommitBytes = 4 * 1024 * 1024;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
         private const long ChunkMagic = 0x4B4E484354534948;
         private const long HeadMagic = 0x4441454854534948;
         private const int DigestBytes = 32;
 
-        // [Constraint] the exact encoded body size, computed before anything is allocated.
+        //◆ the exact encoded body size, computed before anything is allocated.
         internal static long MeasureRevision(ExecutionBinding binding, HistoryDelta delta)
         {
             return MBinding(binding) + 8 + 8 + MActivation(delta.Activation) + MCommand(delta.Command) + MEvent(delta.Appended) + MTerminal(delta.Terminal) + MClosure(delta.Closure);
@@ -57,10 +57,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal static long MeasureCommand(CommandFact command) { return MCommand(command); }
         internal static long MeasureLifecycle(LifecycleFact fact) { return MEvent(fact); }
 
-        // [Constraint] optional writer-cache admission over already typed, size-admitted input. A reference-array
-        //   entry consumes at least one encoded byte; text is UTF16; every fixed object is below the per-arm 512-byte
-        //   allowance. Sixteen bytes per encoded byte overcharges the nested reference/object layouts on the
-        //   supported CLR. This is not the decoder's preallocation ledger or a process-peak promise.
+        //◆ optional writer-cache admission over already typed, size-admitted input. A reference-array
+        //◆  entry consumes at least one encoded byte; text is UTF16; every fixed object is below the per-arm 512-byte
+        //◆  allowance. Sixteen bytes per encoded byte overcharges the nested reference/object layouts on the
+        //◆  supported CLR. This is not the decoder's preallocation ledger or a process-peak promise.
         internal static HistoryRetainedParts CacheRetainedParts(ExecutionBinding binding, HistoryDelta delta)
         {
             return new HistoryRetainedParts(RetainedBindingBytes(binding), delta.Activation == null ? 0 : 16 * MActivation(delta.Activation) + 512,
@@ -77,7 +77,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         private static long RetainedTextBytes(string text) { return text == null ? 0 : 32 + 2L * text.Length; }
 
-        // [Constraint] the chunk frames of one revision, chained to prevDigest; the caller admitted its size first.
+        //◆ the chunk frames of one revision, chained to prevDigest; the caller admitted its size first.
         internal static byte[] EncodeRevision(ExecutionBinding binding, long revision, HistoryDelta delta, string prevDigest)
         {
             byte[] body;
@@ -113,8 +113,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        // [Constraint] one fully assembled bounded revision uses the same decoder as Fold/Select. Capacity is not
-        //   damage. The input buffer has already been admitted by the incremental traversal before allocation.
+        //◆ one fully assembled bounded revision uses the same decoder as Fold/Select. Capacity is not
+        //◆  damage. The input buffer has already been admitted by the incremental traversal before allocation.
         internal static HistoryDecodedRevision DecodeBoundedRevision(byte[] content, long priorRevision, string previous,
             ExecutionBinding binding, bool hasRecord, bool hasTerminal, bool hasClosure, long maxEncodedBytes, long maxDecodedBytes)
         {
@@ -163,8 +163,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        // [Constraint] valid only when the bytes are exactly the whole chunk sequence of one revision chained to
-        //   prevDigest, with consistent index, count and payload digests.
+        //◆ valid only when the bytes are exactly the whole chunk sequence of one revision chained to
+        //◆  prevDigest, with consistent index, count and payload digests.
         internal static ChunkScan InspectChunks(byte[] chunks, long revision, string prevDigest)
         {
             if (chunks == null) return new ChunkScan(false, null);
@@ -188,10 +188,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return expectedIndex > 0 && expectedIndex == count ? new ChunkScan(true, previous) : new ChunkScan(false, null);
         }
 
-        // [Constraint] folds the whole revisions in content (whole chunk frames, as the store returns them) onto prior,
-        //   which ends at priorRevision with priorDigest. Corrupt for any broken frame, chain, index, count or revision
-        //   step, a partial trailing revision, an activation anywhere but revision 1, a revision 1 without one, or a
-        //   terminal or closure in a revision when one is already committed: such bytes are damage, never ignored.
+        //◆ folds the whole revisions in content (whole chunk frames, as the store returns them) onto prior,
+        //◆  which ends at priorRevision with priorDigest. Corrupt for any broken frame, chain, index, count or revision
+        //◆  step, a partial trailing revision, an activation anywhere but revision 1, a revision 1 without one, or a
+        //◆  terminal or closure in a revision when one is already committed: such bytes are damage, never ignored.
         internal static HistoryFold Fold(HistoryRecord prior, long priorRevision, string priorDigest, byte[] content, ExecutionBinding binding)
         {
             HistoryRecord record = prior;
@@ -211,11 +211,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new HistoryFold(HistoryFrameStatus.Valid, record, revision, previous);
         }
 
-        // [Constraint] scans exactly the captured committed prefix, from genesis. A match never ends validation;
-        //   only after end-offset, revision and tail digest agree, and the required keys are readable, may a null
-        //   selected value establish absence. A codec-admitted keyless command leaves sequence lookup unestablished.
-        //   Header retains scalars, CommandSequence the latest replacement, FactIdentity the last exact append.
-        //   No record arrays or counts are built. It receives whole bytes and decodes each whole revision.
+        //◆ scans exactly the captured committed prefix, from genesis. A match never ends validation;
+        //◆  only after end-offset, revision and tail digest agree, and the required keys are readable, may a null
+        //◆  selected value establish absence. A codec-admitted keyless command leaves sequence lookup unestablished.
+        //◆  Header retains scalars, CommandSequence the latest replacement, FactIdentity the last exact append.
+        //◆  No record arrays or counts are built. It receives whole bytes and decodes each whole revision.
         internal static HistorySelected Select(byte[] content, ExecutionBinding binding, HistoryHead head, HistorySelection selection)
         {
             if (selection == null || selection.Kind < HistorySelectionKind.Header || selection.Kind > HistorySelectionKind.FactIdentity)
@@ -258,8 +258,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 selectionEstablished ? command : null, fact, selectionEstablished);
         }
 
-        // [Constraint] the sole chunk/revision/body decoder shared by Fold and Select. The three seen flags retain
-        //   the original fold's cross-revision checks without requiring any command or lifecycle arrays.
+        //◆ the sole chunk/revision/body decoder shared by Fold and Select. The three seen flags retain
+        //◆  the original fold's cross-revision checks without requiring any command or lifecycle arrays.
         private static HistoryDecodedRevision ReadRevision(byte[] content, int offset, long revision, string previous,
             ExecutionBinding binding, bool hasRecord, bool hasTerminal, bool hasClosure, long maxDecodedBytes = long.MaxValue)
         {
@@ -374,7 +374,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             }
         }
 
-        // [Constraint] the head establishes the binding and the format version before any log byte is trusted.
+        //◆ the head establishes the binding and the format version before any log byte is trusted.
         internal static HeadDecoding DecodeHead(byte[] bytes, ExecutionBinding binding)
         {
             if (bytes == null || bytes.Length < 8 + 4 + DigestBytes || bytes.Length > MaxHeadBytes) return new HeadDecoding(HistoryFrameStatus.Corrupt, null);
@@ -416,7 +416,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return first.Revision == second.Revision && first.EndOffset == second.EndOffset && string.Equals(first.TailDigest, second.TailDigest);
         }
 
-        // [Constraint] SHA-256 of the exact bytes, lowercase hex.
+        //◆ SHA-256 of the exact bytes, lowercase hex.
         internal static string Digest(byte[] bytes)
         {
             byte[] hash;
@@ -446,7 +446,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             throw new ArgumentException("digest");
         }
 
-        // [Constraint] the whole chunk frame starting at offset, or null when it does not fit in the bytes.
+        //◆ the whole chunk frame starting at offset, or null when it does not fit in the bytes.
         private static byte[] Frame(byte[] bytes, int offset)
         {
             if (bytes.Length - offset < ChunkHeaderBytes) return null;
@@ -462,7 +462,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return slice;
         }
 
-        // [Constraint] the frame's recorded predecessor equals previous and its payload digest matches its payload.
+        //◆ the frame's recorded predecessor equals previous and its payload digest matches its payload.
         private static bool Chained(byte[] frame, string previous)
         {
             byte[] expected = Bytes(previous);
@@ -475,16 +475,16 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         private static HistoryFold Broken(HistoryFrameStatus status) { return new HistoryFold(status, null, 0, null); }
 
-        // [Constraint] only the ExecutionId ignores ASCII case (its declared identity); Root, ActivationId and
-        //   the stored bytes stay exact.
+        //◆ only the ExecutionId ignores ASCII case (its declared identity); Root, ActivationId and
+        //◆  the stored bytes stay exact.
         private static bool SameBinding(ExecutionBinding stored, ExecutionBinding expected)
         {
             if (stored == null || expected == null || stored.Root == null || expected.Root == null) return false;
             return string.Equals(stored.Root.Identity, expected.Root.Identity) && string.Equals(stored.ExecutionId, expected.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(stored.ActivationId, expected.ActivationId);
         }
 
-        // [Constraint] the ASCII-lower spelling of an ExecutionId: the name of its history directory, and the
-        //   ExecutionId part of every in-memory key of one execution. Non-ASCII text is left as it is.
+        //◆ the ASCII-lower spelling of an ExecutionId: the name of its history directory, and the
+        //◆  ExecutionId part of every in-memory key of one execution. Non-ASCII text is left as it is.
         internal static string Folded(string executionId)
         {
             if (executionId == null) return null;
@@ -497,14 +497,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new string(folded);
         }
 
-        // [Constraint] the in-memory key of one binding: its root, folded ExecutionId and activation id, each exact
-        //   apart from the ExecutionId folding.
+        //◆ the in-memory key of one binding: its root, folded ExecutionId and activation id, each exact
+        //◆  apart from the ExecutionId folding.
         internal static string Key(ExecutionBinding binding)
         {
             return (binding.Root == null ? "" : binding.Root.Identity) + "\u0000" + Folded(binding.ExecutionId) + "\u0000" + binding.ActivationId;
         }
 
-        // [Constraint] each measure mirrors its writer field by field, so the measured size is the exact encoded size.
+        //◆ each measure mirrors its writer field by field, so the measured size is the exact encoded size.
         private static long MText(string value) { return value == null ? 1 : 1 + 4 + 2L * value.Length; }
         private static long MTime(ObservationTime t) { return t == null ? 1 : 1 + MText(t.ClockDomain) + 1 + 8 + 8 + 4 + 16 + 16 + 4 + 8; }
         private static long MSession(ObservedSession s) { return s == null ? 1 : 1 + MText(s.SessionId) + 4; }
@@ -657,7 +657,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         {
             byte value = r.ReadByte();
             if (value > 1) throw new ArgumentException("flag");
-            // [Constraint] flags allocate nothing. Each owning reader reserves its actual typed object separately.
+            //◆ flags allocate nothing. Each owning reader reserves its actual typed object separately.
             return new HistoryField<bool>(value == 1, budget);
         }
 
@@ -1035,11 +1035,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new HistoryField<PolicyTerms>(new PolicyTerms(schema.Value, obligations, capture, video, admission), budget);
         }
 
-        // [Constraint] version 3's command shape: the stage governs the payload. Completed carries its Result and no
-        //   Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted and
-        //   Issued carry neither; any other value names no stage. A contradictory command or an unknown stage is
-        //   invalid input to the writer (ArgumentException) and a Corrupt version 3 frame to the reader; versions 1
-        //   and 2 are read as written, whatever shape they hold.
+        //◆ version 3's command shape: the stage governs the payload. Completed carries its Result and no
+        //◆  Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted and
+        //◆  Issued carry neither; any other value names no stage. A contradictory command or an unknown stage is
+        //◆  invalid input to the writer (ArgumentException) and a Corrupt version 3 frame to the reader; versions 1
+        //◆  and 2 are read as written, whatever shape they hold.
         private static bool Canonical(CommandStage stage, ObjectiveResult result, CommandObservations observations)
         {
             if (stage == CommandStage.Completed) return result != null && observations == null;
@@ -1073,9 +1073,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write(value.Revision);
         }
 
-        // [Constraint] a command fact is read under its frame's version: version 3 carries the fact's own
-        //   observations (presence flag, then the result's observation sequence) after the uncertainty; versions 1
-        //   and 2 do not, and yield Observations null (absent, never empty-filled).
+        //◆ a command fact is read under its frame's version: version 3 carries the fact's own
+        //◆  observations (presence flag, then the result's observation sequence) after the uncertainty; versions 1
+        //◆  and 2 do not, and yield Observations null (absent, never empty-filled).
         private static HistoryField<CommandFact> ReadCommand(MemoryStream s, BinaryReader r, int version, HistoryDecodeBudget budget)
         {
             HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;
@@ -1278,8 +1278,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return budget.Exceeded ? HistoryField<ObservedSession>.Stop(budget) : new HistoryField<ObservedSession>(new ObservedSession(identity.Value, r.ReadInt32()), budget);
         }
 
-        // [Constraint] a result is its presence flag, its kind, then its observations in their field sequence (no
-        //   presence flag of their own: a recorded result always carries them); only Elapsed's encoding is versioned.
+        //◆ a result is its presence flag, its kind, then its observations in their field sequence (no
+        //◆  presence flag of their own: a recorded result always carries them); only Elapsed's encoding is versioned.
         private static void WriteResult(BinaryWriter w, ObjectiveResult result)
         {
             WriteFlag(w, result != null);
@@ -1574,9 +1574,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write(value.Revision);
         }
 
-        // [Constraint] a lifecycle fact is read under its frame's version: version 2 carries Session after the closure
-        //   target, version 1 does not and yields Session null (unknown), so no stored byte or chain digest of an
-        //   earlier version changes and nothing is guessed from other fields.
+        //◆ a lifecycle fact is read under its frame's version: version 2 carries Session after the closure
+        //◆  target, version 1 does not and yields Session null (unknown), so no stored byte or chain digest of an
+        //◆  earlier version changes and nothing is guessed from other fields.
         private static HistoryField<LifecycleFact> ReadEvent(MemoryStream s, BinaryReader r, int version, HistoryDecodeBudget budget)
         {
             HistoryField<bool> present = ReadFlag(r, budget); budget = present.Budget;

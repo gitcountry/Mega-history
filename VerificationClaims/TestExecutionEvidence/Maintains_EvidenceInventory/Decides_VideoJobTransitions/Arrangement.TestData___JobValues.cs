@@ -1,5 +1,5 @@
-// ◆ Closed job values: frozen terms, a producer, recorded window frames, window Missing extents, job requests, progress
-//   requests and the record view for the job-rule cases.
+//◆ Closed job values: frozen terms, a producer, recorded window frames, window Missing extents, job requests, progress
+//◆  requests and the record view for the job-rule cases.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -20,14 +20,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
         internal const long OutputLength = 4096;
         internal const string Locator = @"D:\scratch\exec-1\job-1";
 
-        // [Constraint] a known source point at `tick` (precision one unit) in the one clock domain of these cases.
+        //◆ a known source point at `tick` (precision one unit) in the one clock domain of these cases.
         internal static ObservationTime Time(long tick)
         {
             DateTimeOffset utc = new DateTimeOffset(2026, 10, 24, 12, 0, 0, TimeSpan.Zero);
             return new ObservationTime("boot-1", true, tick, tick, Disposition.Observed, utc, utc, TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
-        // [Constraint] only the receipt is known: the source coordinate stays unestablished.
+        //◆ only the receipt is known: the source coordinate stays unestablished.
         internal static ObservationTime Unknown(long receipt)
         {
             return new ObservationTime("boot-1", false, 0, receipt, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
@@ -43,8 +43,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             return new VideoSpecification(width, 600, 4, 700000, 100663296, 60, 11796480, maxVideoJobs);
         }
 
-        // [Constraint] BlockingFailure footage Required, ContinuedFailure footage Optional, a per-run Required still
-        //   and no footage obligation for ExecutionTimeout.
+        //◆ BlockingFailure footage Required, ContinuedFailure footage Optional, a per-run Required still
+        //◆  and no footage obligation for ExecutionTimeout.
         internal static PolicyTerms Terms(int maxWindows = 8, int maxFramesPerWindow = 404, int maxVideoJobs = 16)
         {
             ImmutableArray<EvidenceObligation> obligations = ImmutableArray.Create(
@@ -78,7 +78,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             return new ItemUse(ItemRole.AdmittedStill, EvidenceRequirement.Required, new CommandReference(ExecutionId, "adm-3", 3), "", null);
         }
 
-        // [Constraint] a recorded frame of `producer` (the default capture producer) with the given uses.
+        //◆ a recorded frame of `producer` (the default capture producer) with the given uses.
         internal static JobItem Item(int ordinal, ProducerRef producer = null, bool marked = false, bool deleted = false, params ItemUse[] uses)
         {
             ImmutableArray<ItemUse> recorded = uses.Length == 0 ? ImmutableArray.Create(WindowUse("w-1")) : ImmutableArray.Create(uses);
@@ -98,7 +98,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             return new EvidenceGap(id ?? GapId(windowId, ordinal), new EvidenceObligation(EvidenceSourceKind.FailureVideo, requirement, triggerClass), requirement, kind, "Ingress", from, to, null);
         }
 
-        // [Constraint] a decided window From..To over ticks 0..1000.
+        //◆ a decided window From..To over ticks 0..1000.
         internal static JobWindow Window(string windowId, ImmutableArray<JobFrame> frames, ImmutableArray<EvidenceGap> missing, bool clamped = false)
         {
             return new JobWindow(windowId, Time(0), Time(1000), clamped, frames, missing);
@@ -132,7 +132,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
                 gaps.IsDefault ? ImmutableArray<EvidenceGap>.Empty : gaps, handoff, cleanup.IsDefault ? ImmutableArray<CleanupDuty>.Empty : cleanup);
         }
 
-        // [Constraint] a recorded job with the given disposition and attempt facts over one window "w-1" of `items`.
+        //◆ a recorded job with the given disposition and attempt facts over one window "w-1" of `items`.
         internal static JobSummary Job(string jobId, JobDisposition disposition, AttemptSummary attempts = null, EvidenceReference output = null, JobFailure failure = null, params JobItem[] items)
         {
             return new JobSummary(new JobRef(ExecutionId, jobId, "trigger-1", 5), Producer(), TriggerClass.BlockingFailure, disposition,

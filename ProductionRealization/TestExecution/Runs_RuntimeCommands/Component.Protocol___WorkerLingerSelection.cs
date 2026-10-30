@@ -1,4 +1,4 @@
-// ◆ One exact kicked binding's bounded frozen-policy selection and cursor-release obligations.
+//◆ One exact kicked binding's bounded frozen-policy selection and cursor-release obligations.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -7,9 +7,9 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Uses the received clock and original reconciliation cut to qualify the exact kicked Summary and
-    //   progress. An established frozen WorkerIdleBound survives a failed memory-only release call; release-call
-    //   observations are returned separately. Entry owns reporting and the worker's physical process exit.
+    //◆ Uses the received clock and original reconciliation cut to qualify the exact kicked Summary and
+    //◆  progress. An established frozen WorkerIdleBound survives a failed memory-only release call; release-call
+    //◆  observations are returned separately. Entry owns reporting and the worker's physical process exit.
     internal sealed class WorkerLingerSelectionProtocol : IWorkerLingerSelection
     {
         private readonly IExecutionRead _execution;

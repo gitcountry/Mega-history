@@ -1,4 +1,4 @@
-// ◆ Pages the catalog and attaches each execution's derived readiness.
+//◆ Pages the catalog and attaches each execution's derived readiness.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -10,13 +10,13 @@ using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
-    // [Constraint] Protocol: one EnumerateExecutions page with the request's root, selector, limits, continuation and
-    //   cut, answered with the catalog's own status, TraversalComplete and continuation unchanged, so a Partial page is
-    //   disclosed and an empty page claims no absence unless the catalog says TraversalComplete. Each listed item then
-    //   gets its own qualified readiness observation under the same cut through IReadinessObservation, in listing
-    //   order. Its acquisition honors that cut and withdrawal, and its Expired or Cancelled answer is never read as a
-    //   fact it did not establish (a failed history read derives Unavailable(ReadFailed)). An item without a binding,
-    //   or a missing readiness observation, is Unavailable(ReadFailed).
+    //◆ Protocol: one EnumerateExecutions page with the request's root, selector, limits, continuation and
+    //◆  cut, answered with the catalog's own status, TraversalComplete and continuation unchanged, so a Partial page is
+    //◆  disclosed and an empty page claims no absence unless the catalog says TraversalComplete. Each listed item then
+    //◆  gets its own qualified readiness observation under the same cut through IReadinessObservation, in listing
+    //◆  order. Its acquisition honors that cut and withdrawal, and its Expired or Cancelled answer is never read as a
+    //◆  fact it did not establish (a failed history read derives Unavailable(ReadFailed)). An item without a binding,
+    //◆  or a missing readiness observation, is Unavailable(ReadFailed).
     internal sealed class ExecutionDiscovery : ILocateExecutions
     {
         private readonly IInvocationRead _invocations;
@@ -41,8 +41,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             finally { _admission.Leave(); }
         }
 
-        // [Constraint] keep the complete catalog page and all returned readiness graphs, plus both output-array
-        //   copies/wrappers. Reservation exit transfers caller ownership; it does not reclaim those immutable graphs.
+        //◆ keep the complete catalog page and all returned readiness graphs, plus both output-array
+        //◆  copies/wrappers. Reservation exit transfers caller ownership; it does not reclaim those immutable graphs.
         private bool Fits(int count)
         {
             if (count < 1) return true;

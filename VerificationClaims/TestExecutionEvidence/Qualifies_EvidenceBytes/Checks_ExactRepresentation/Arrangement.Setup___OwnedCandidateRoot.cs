@@ -1,5 +1,5 @@
-// ◆ Owns one unique candidate directory beneath this test assembly's isolated build output and removes it on
-//   disposal, reporting a refused deletion instead of leaving it behind.
+//◆ Owns one unique candidate directory beneath this test assembly's isolated build output and removes it on
+//◆  disposal, reporting a refused deletion instead of leaving it behind.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;
@@ -8,8 +8,8 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    // [Constraint] Anything left under the isolated output also fails the acceptance run, which hashes every file
-    //   under out-x\bin before and after; this setup reports it first, against the case that owned the root.
+    //◆ Anything left under the isolated output also fails the acceptance run, which hashes every file
+    //◆  under out-x\bin before and after; this setup reports it first, against the case that owned the root.
     internal sealed class OwnedCandidateRoot : IDisposable
     {
         private const string Prefix = "candidates-";
@@ -26,8 +26,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 
         internal string Path { get; }
 
-        // [Constraint] the beside-the-root sibling whose name extends the root's, for the prefix-containment case;
-        //   created under the same isolated output and removed with this root.
+        //◆ the beside-the-root sibling whose name extends the root's, for the prefix-containment case;
+        //◆  created under the same isolated output and removed with this root.
         internal string Sibling { get { return Path + "x"; } }
 
         internal string Write(string name, byte[] bytes)
@@ -37,14 +37,14 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return file;
         }
 
-        // [Constraint] A successful exclusive open establishes that no earlier file handle remains.
+        //◆ A successful exclusive open establishes that no earlier file handle remains.
         internal void RequireExclusiveOpen(string file)
         {
             using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) { }
         }
 
-        // [Constraint] a sparse file whose declared length is `length` with no allocated data, so a case can offer a
-        //   multi-gigabyte candidate without writing it.
+        //◆ a sparse file whose declared length is `length` with no allocated data, so a case can offer a
+        //◆  multi-gigabyte candidate without writing it.
         internal string WriteSparse(string name, long length)
         {
             string file = System.IO.Path.Combine(Path, name);
@@ -70,8 +70,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             return file;
         }
 
-        // [Workaround] Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
-        //   moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
+        //◇ Windows finishes deleting a file only when its last handle closes (a scanner can hold one for a
+        //◇  moment), so removal is retried for at most 2 s; a hold that outlasts it is reported, never ignored.
         public void Dispose()
         {
             if (_disposed) return;

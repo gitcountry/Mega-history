@@ -1,5 +1,5 @@
-// ◆ Controlled host readings for the sampling loop: numbered samples with their own observation times, scripted
-//   unreadable answers, and a held call the case releases (bounded); records every request.
+//◆ Controlled host readings for the sampling loop: numbered samples with their own observation times, scripted
+//◆  unreadable answers, and a held call the case releases (bounded); records every request.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,19 +23,19 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         private bool _heldEntered;
         private int _returned;
 
-        // [Constraint] call `call` (0-based) answers Unavailable with no sample.
+        //◆ call `call` (0-based) answers Unavailable with no sample.
         internal void Unreadable(int call) { lock (_gate) _unreadable.Add(call); }
 
-        // [Constraint] call `call` answers the first requested process's counters (Self when present) Unavailable.
+        //◆ call `call` answers the first requested process's counters (Self when present) Unavailable.
         internal void SelfCountersUnavailable(int call) { lock (_gate) _selfUnavailable.Add(call); }
 
-        // [Constraint] call `call` waits, after recording its request, until Release (bounded).
+        //◆ call `call` waits, after recording its request, until Release (bounded).
         internal void Hold(int call) { lock (_gate) _held = call; }
 
         internal void Release() { _released.Release(); }
 
         internal IReadOnlyList<MachineSampleRequest> Requests { get { lock (_gate) return _requests.ToArray(); } }
-        // [Constraint] the sample each call answered, null for an unreadable one.
+        //◆ the sample each call answered, null for an unreadable one.
         internal IReadOnlyList<MachineSample> Answered { get { lock (_gate) return _answered.ToArray(); } }
         internal int Returned { get { lock (_gate) return _returned; } }
 
@@ -82,8 +82,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation) { throw new InvalidOperationException("the sampling loop observes no process standing"); }
         public ClockReading ReadClock() { throw new InvalidOperationException("the sampling loop stamps from its own TimeProvider"); }
 
-        // [Constraint] a sample for every requested process, CPU Unavailable without Previous (as the real reader
-        //   answers the first sample), and a member's private bytes Unavailable, so a counter gap stays inside it.
+        //◆ a sample for every requested process, CPU Unavailable without Previous (as the real reader
+        //◆  answers the first sample), and a member's private bytes Unavailable, so a counter gap stays inside it.
         private static MachineSample Sample(int call, MachineSampleRequest request, bool firstUnavailable)
         {
             var own = new OwnProcessSample[request.OwnProcesses.Length];

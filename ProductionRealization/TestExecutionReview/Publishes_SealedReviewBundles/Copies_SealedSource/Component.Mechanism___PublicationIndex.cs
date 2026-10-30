@@ -1,4 +1,4 @@
-// ◆ One original publication file-table line at a time; no whole index string, split lines or retained table.
+//◆ One original publication file-table line at a time; no whole index string, split lines or retained table.
 using System;
 using System.Globalization;
 using System.IO;
@@ -12,8 +12,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     {
         private const int MaxIndexLineCharacters = 64 + 1 + 19 + 1 + MaxPathLength;
 
-        // [Constraint] the original ASCII grammar, including its terminating newline. A caller admits a whole
-        //   maximum line before starting; EOF after a prefix, non-ASCII and a longer line are corrupt, not Empty.
+        //◆ the original ASCII grammar, including its terminating newline. A caller admits a whole
+        //◆  maximum line before starting; EOF after a prefix, non-ASCII and a longer line are corrupt, not Empty.
         private static string ReadIndexLine(Stream source)
         {
             var line = new char[MaxIndexLineCharacters];
@@ -69,8 +69,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             return true;
         }
 
-        // [Constraint] comparison only: original ASCII spelling is retained in every returned file reference. A
-        //   monotone strict table proves uniqueness in one pass; unsorted legacy tables need bounded prior passes.
+        //◆ comparison only: original ASCII spelling is retained in every returned file reference. A
+        //◆  monotone strict table proves uniqueness in one pass; unsorted legacy tables need bounded prior passes.
         private static int CompareIndexPaths(string first, string second)
         {
             int length = Math.Min(first.Length, second.Length);

@@ -1,6 +1,6 @@
-// ◆ Owns settling an execution's obligations after its terminal: the live release conditions and the runner gate's
-//   settlement read, later-writer reconciliation, the caller-side kick with its own retirement, and dispatch of owed
-//   work. Hides the reconciliation order and the two-lock dispatch protocol.
+//◆ Owns settling an execution's obligations after its terminal: the live release conditions and the runner gate's
+//◆  settlement read, later-writer reconciliation, the caller-side kick with its own retirement, and dispatch of owed
+//◆  work. Hides the reconciliation order and the two-lock dispatch protocol.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -14,8 +14,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
 {
     public sealed class ExecutionObligationsOptions
     {
-        // [Constraint] The data root reaches dispatch through RunDispatchRequest and the worker launch terms, not
-        //   through construction.
+        //◆ The data root reaches dispatch through RunDispatchRequest and the worker launch terms, not
+        //◆  through construction.
         public ExecutionObligationsOptions(WorkerLaunchTerms worker, string dispatchExclusionDirectory, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget, int dispatchWindowItems, int activeBindingCapacity)
         { Worker = worker; DispatchExclusionDirectory = dispatchExclusionDirectory; Time = time; ReadPageBudget = readPageBudget; ReadWorkBudget = readWorkBudget; InventoryPageBudget = inventoryPageBudget; InventoryWorkBudget = inventoryWorkBudget; PublicationWorkBudget = publicationWorkBudget; DispatchWindowItems = dispatchWindowItems; ActiveBindingCapacity = activeBindingCapacity; }
         public WorkerLaunchTerms Worker { get; }
@@ -26,16 +26,16 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public SourceReadPageBudget InventoryPageBudget { get; }
         public SourceReadWorkBudget InventoryWorkBudget { get; }
         public PublicationReadWorkBudget PublicationWorkBudget { get; }
-        // [Constraint] mandatory positive finite number of catalog items retained in one dispatcher window; no
-        //   membership limit and no default shipping profile.
+        //◆ mandatory positive finite number of catalog items retained in one dispatcher window; no
+        //◆  membership limit and no default shipping profile.
         public int DispatchWindowItems { get; }
-        // [Constraint] mandatory positive finite capacity over this recovery owner's union of retained grant/scope,
-        //   job continuation and frozen process-finding bindings, admitted before acquisition or new effects.
+        //◆ mandatory positive finite capacity over this recovery owner's union of retained grant/scope,
+        //◆  job continuation and frozen process-finding bindings, admitted before acquisition or new effects.
         public int ActiveBindingCapacity { get; }
     }
 
-    // [Constraint] Kick goes to the live control and the operator entry; KickRetirement only to the entry that called
-    //   the root; Dispatch only to the shared worker entry.
+    //◆ Kick goes to the live control and the operator entry; KickRetirement only to the entry that called
+    //◆  the root; Dispatch only to the shared worker entry.
     public sealed class ExecutionObligationsOffer
     {
         public ExecutionObligationsOffer(ILiveHandoff handoff, IRecovery recovery, IWorkKick kick, IKickRetirement kickRetirement, IWorkDispatch dispatch) { Handoff = handoff; Recovery = recovery; Kick = kick; KickRetirement = kickRetirement; Dispatch = dispatch; }
@@ -46,9 +46,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations
         public IWorkDispatch Dispatch { get; }
     }
 
-    // [Constraint] Changes for release or recovery rules or dispatch mechanics. Writes only through the records'
-    //   owners; never encodes; does not decide when the live host releases (Controls_LiveExecution). Construction is
-    //   inert.
+    //◆ Changes for release or recovery rules or dispatch mechanics. Writes only through the records'
+    //◆  owners; never encodes; does not decide when the live host releases (Controls_LiveExecution). Construction is
+    //◆  inert.
     public static class ExecutionObligationsBox
     {
         public static ExecutionObligationsOffer Create(ExecutionObligationsOptions options, ExecutionRecordOffer record, SingleExecutionWriterOffer writer, EvidenceInventoryOffer evidence, IVideoProcessing video, SealedReviewBundlesOffer publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IIndependentLaunch independentLaunch, Mega.TestExecution.Observes_HostMachine.IHostObservation observation)

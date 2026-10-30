@@ -1,4 +1,4 @@
-// ◆ One local zero-command record for a Pair host; accepts only its actual activation and normal-ending facts.
+//◆ One local zero-command record for a Pair host; accepts only its actual activation and normal-ending facts.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

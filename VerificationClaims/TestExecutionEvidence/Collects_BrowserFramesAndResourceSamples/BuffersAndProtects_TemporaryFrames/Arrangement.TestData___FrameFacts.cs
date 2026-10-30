@@ -1,4 +1,4 @@
-// ◆ Closed values for this unit's cases: offers, sample times, scopes, terms, grants, commands and windows.
+//◆ Closed values for this unit's cases: offers, sample times, scopes, terms, grants, commands and windows.
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -11,8 +11,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Ticks are persisted units (100 ns) of the one composed clock: cases place samples relative to the
-    //   test clock's own reading, as the composition's single TimeProvider would.
+    //◆ Ticks are persisted units (100 ns) of the one composed clock: cases place samples relative to the
+    //◆  test clock's own reading, as the composition's single TimeProvider would.
     internal static class FrameFacts
     {
         internal const string Domain = "host-clock-a";
@@ -21,8 +21,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal const string StorageIdentity = "storage-root";
         internal const long Second = TimeSpan.TicksPerSecond;
 
-        // [Constraint] the declared temporary directory key of Binding(execution), computed here from the declared
-        //   tuple with the shared digest, not by the subject's own helper.
+        //◆ the declared temporary directory key of Binding(execution), computed here from the declared
+        //◆  tuple with the shared digest, not by the subject's own helper.
         internal static string Key(string execution = Execution, string activation = "activation-1", string root = StorageIdentity)
         {
             return ValueDigest.Of(ImmutableArray.Create("temporary-frames", root, execution.ToUpperInvariant(), activation));
@@ -33,8 +33,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new ObservationTime(domain, true, tick, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, new TimeSpan(1));
         }
 
-        // [Constraint] a FrameOffer.Source tuple: image provenance (known or not, possibly older) and the local sample
-        //   receipt, plus a UTC that must survive unchanged.
+        //◆ a FrameOffer.Source tuple: image provenance (known or not, possibly older) and the local sample
+        //◆  receipt, plus a UTC that must survive unchanged.
         internal static ObservationTime Source(long sampleTick, bool imageKnown, long imageTick, string domain = Domain)
         {
             var utc = new DateTimeOffset(2026, 10, 25, 12, 0, 0, TimeSpan.Zero);

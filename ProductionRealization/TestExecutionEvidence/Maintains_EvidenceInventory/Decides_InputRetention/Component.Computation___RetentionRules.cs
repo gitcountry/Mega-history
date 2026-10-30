@@ -1,4 +1,4 @@
-// ◆ Marks verified encoding inputs for removal; keeps stills, other uses, live producers and unfinished pins.
+//◆ Marks verified encoding inputs for removal; keeps stills, other uses, live producers and unfinished pins.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -144,7 +144,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRe
                 && a.Length == b.Length && string.Equals(a.Sha256, b.Sha256);
         }
 
-        // [Constraint] execution ids differing only in ASCII case name one execution; item and job ids stay exact.
+        //◆ execution ids differing only in ASCII case name one execution; item and job ids stay exact.
         private static bool SameExecution(string a, string b)
         {
             if (a == null || b == null) return a == null && b == null;

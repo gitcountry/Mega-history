@@ -1,4 +1,4 @@
-// ◆ Explicit private decision, proof and scratch limits alongside the reviewed public read-admission limits.
+//◆ Explicit private decision, proof and scratch limits alongside the reviewed public read-admission limits.
 using System;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
@@ -28,8 +28,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 && UnsettledBindings > 0 && UnsettledBytes > 4096 && ReadScratchBytes > 0
                 && WriterScratchBytes > 4096L * UnsettledBindings; }
         }
-        // [Constraint] conservative simultaneous decode, assembled input, body, frame/copy and local fixed overhead.
-        //   Retained selected values/index and caller-owned output are charged independently, not subtracted here.
+        //◆ conservative simultaneous decode, assembled input, body, frame/copy and local fixed overhead.
+        //◆  Retained selected values/index and caller-owned output are charged independently, not subtracted here.
         internal long DecodeScratchBytes { get { return checked(Read.MaxDecodedRevisionBytes + 3 * Read.MaxEncodedRevisionBytes
             + 2L * (HistoryFormat.ChunkPayloadMax + HistoryFormat.ChunkHeaderBytes) + 16384); } }
     }

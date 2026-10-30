@@ -1,6 +1,6 @@
-// ◆ Controlled clock for the sampling loop: FakeTimeProvider readings the case moves, and timers whose callbacks run
-//   only when the case delivers them, after it has set the time; each finite arming (the loop's last step before it
-//   waits) is counted, so a case moves time only once the loop waits.
+//◆ Controlled clock for the sampling loop: FakeTimeProvider readings the case moves, and timers whose callbacks run
+//◆  only when the case delivers them, after it has set the time; each finite arming (the loop's last step before it
+//◆  waits) is counted, so a case moves time only once the loop waits.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -25,7 +25,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal int Arms { get { lock (_gate) return _arms; } }
 
-        // [Constraint] when set, disposing a timer (after it is removed) throws, as a faulting timer disposal would.
+        //◆ when set, disposing a timer (after it is removed) throws, as a faulting timer disposal would.
         internal bool ThrowOnTimerDispose { get { lock (_gate) return _throwOnTimerDispose; } set { lock (_gate) _throwOnTimerDispose = value; } }
         internal bool ThrowBeforeTimerDispose { get { lock (_gate) return _throwBeforeTimerDispose; } set { lock (_gate) _throwBeforeTimerDispose = value; } }
         internal int LiveTimers { get { lock (_gate) return _timers.Count; } }
@@ -100,11 +100,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        // [Constraint] when set, arming a timer with a finite due time throws, as a faulting timer would.
+        //◆ when set, arming a timer with a finite due time throws, as a faulting timer would.
         internal bool ThrowOnArm { get; set; }
 
-        // [Constraint] true once every timer created on this clock is disposed (the loop disposes its one timer as its
-        //   activity ends); a reading only, it closes nothing. False at the watchdog.
+        //◆ true once every timer created on this clock is disposed (the loop disposes its one timer as its
+        //◆  activity ends); a reading only, it closes nothing. False at the watchdog.
         internal bool AwaitNoTimers()
         {
             DateTime limit = DateTime.UtcNow + Watchdog;
@@ -120,7 +120,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        // [Constraint] true once at least `count` finite armings happened; false at the watchdog.
+        //◆ true once at least `count` finite armings happened; false at the watchdog.
         internal bool AwaitArms(int count)
         {
             DateTime limit = DateTime.UtcNow + Watchdog;
@@ -136,8 +136,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        // [Constraint] moves the readings by `by`, then delivers every armed timer's callback once (a late timer when
-        //   `by` passes more than one due time).
+        //◆ moves the readings by `by`, then delivers every armed timer's callback once (a late timer when
+        //◆  `by` passes more than one due time).
         internal void AdvanceAndDeliver(TimeSpan by)
         {
             Advance(by);
@@ -146,8 +146,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             foreach (ManualTimer timer in armed) timer.Deliver();
         }
 
-        // [Constraint] when set, the next timestamp reading throws once (then the flag clears), as a faulting clock
-        //   read would.
+        //◆ when set, the next timestamp reading throws once (then the flag clears), as a faulting clock
+        //◆  read would.
         internal bool ThrowOnNextTimestamp
         {
             get { lock (_gate) return _throwOnNextTimestamp; }

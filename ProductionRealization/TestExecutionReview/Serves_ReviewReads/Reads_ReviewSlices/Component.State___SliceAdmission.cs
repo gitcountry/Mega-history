@@ -1,4 +1,4 @@
-// ◆ This unit's nonblocking concurrent-call reservation; returned immutable graphs belong to the caller.
+//◆ This unit's nonblocking concurrent-call reservation; returned immutable graphs belong to the caller.
 using System.Threading;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices

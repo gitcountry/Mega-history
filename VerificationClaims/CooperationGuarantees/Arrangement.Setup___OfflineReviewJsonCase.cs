@@ -1,4 +1,4 @@
-// ◆ Public record/inventory/publication producers and a bounded shipping offline-review process over owned storage.
+//◆ Public record/inventory/publication producers and a bounded shipping offline-review process over owned storage.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -27,16 +27,16 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Every instance owns fresh roots, exact acquisition contexts and child Jobs. A failed assertion or
-    //   setup retains its inputs/output, while cleanup still reconciles and releases every attempted writer tenure.
-    //   The Entry is a sibling runtime asset from the same two-root verified build, never a compile dependency.
+    //◆ Every instance owns fresh roots, exact acquisition contexts and child Jobs. A failed assertion or
+    //◆  setup retains its inputs/output, while cleanup still reconciles and releases every attempted writer tenure.
+    //◆  The Entry is a sibling runtime asset from the same two-root verified build, never a compile dependency.
     internal sealed class OfflineReviewJsonCase
     {
         private readonly TimeProvider _time = TimeProvider.System;
         private readonly string _parent;
         private readonly List<Acquisition> _acquisitions = new List<Acquisition>();
-        // [Constraint] Finite TEST corpus limits, shared by every actual producer in this fixture. Eleven live
-        //   bindings are not eleven uncertain store commits. The longest command's four text copies fit M64KiB.
+        //◆ Finite TEST corpus limits, shared by every actual producer in this fixture. Eleven live
+        //◆  bindings are not eleven uncertain store commits. The longest command's four text copies fit M64KiB.
         private readonly ExecutionReadAdmissionLimits _historyReadLimits;
         private readonly SourceReadAdmissionLimits _inventoryReadLimits;
         private readonly PublicationReadAdmissionLimits _publicationReadLimits;
@@ -52,8 +52,8 @@ namespace Mega.Tests.CooperationGuarantees
         private OfflineReviewJsonCase(Action<string> trace)
         {
             _trace = trace;
-            // [Constraint] One source-held launch DATA asset, declared by this whole test project. Runtime still
-            //   receives its existing explicit environment; it never reads/parses this test/launch profile file.
+            //◆ One source-held launch DATA asset, declared by this whole test project. Runtime still
+            //◆  receives its existing explicit environment; it never reads/parses this test/launch profile file.
             byte[] profile = File.ReadAllBytes(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "managed-review-small-v1.json"));
             _profileHash = Hash(profile);
             using (JsonDocument document = JsonDocument.Parse(profile))
@@ -183,8 +183,8 @@ namespace Mega.Tests.CooperationGuarantees
                 resolvedPolicy ? Policy : new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None),
                 new DeadlineCoordinates(BaseTick, "export-corpus-clock", duration), At(BaseTick), Cut()), CancellationToken.None);
             if (activated.Status != ActivateStatus.Accepted) throw new InvalidOperationException("public activation failed: " + activated.Status);
-            // [Constraint] A live review needs an actual inventory record as well as activated history. This public
-            //   zero-observation producer is already retired; absent inventory is never relabelled empty success.
+            //◆ A live review needs an actual inventory record as well as activated history. This public
+            //◆  zero-observation producer is already retired; absent inventory is never relabelled empty success.
             ProducerRef empty = Producer(acquired.Grant, "zero-lifecycle", EvidenceSourceKind.LifecycleObservations);
             ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(acquired.Grant, empty,
                 ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
@@ -198,8 +198,8 @@ namespace Mega.Tests.CooperationGuarantees
             return acquired.Grant;
         }
 
-        // [Constraint] These are explicit public producer input vectors. They establish record/read/format fidelity,
-        //   not a claim that a browser or encoder performed the supplied observations.
+        //◆ These are explicit public producer input vectors. They establish record/read/format fidelity,
+        //◆  not a claim that a browser or encoder performed the supplied observations.
         internal CommandReceipt Command(WriterGrant grant, string text, bool failed = false, bool missing = false, bool uncertain = false, bool notCollected = false)
         {
             var fields = missing ? ImmutableArray<string>.Empty : ImmutableArray.Create("", text, (string)null);
@@ -327,8 +327,8 @@ namespace Mega.Tests.CooperationGuarantees
             ProgressAnswer deferred = Inventory.Jobs.RecordWorkProgress(new ProgressRequest(grant, accepted.Job, ProgressKind.Pending,
                 PendingReason.CpuBusy, null, null, null, null, Cut()), CancellationToken.None);
             if (deferred.Status != AcceptStatus.Accepted) throw new InvalidOperationException("public pre-attempt deferral failed: " + deferred.Status);
-            // [Constraint] The corpus deliberately ends its owned work before any encoder submit; it reports that
-            //   control as irrecoverable. It never invents an attempt opening, worker identity, stop time or output.
+            //◆ The corpus deliberately ends its owned work before any encoder submit; it reports that
+            //◆  control as irrecoverable. It never invents an attempt opening, worker identity, stop time or output.
             ProgressAnswer failed = Inventory.Jobs.RecordWorkProgress(new ProgressRequest(grant, accepted.Job, ProgressKind.Irrecoverable,
                 PendingReason.None, new JobFailure("deliberate corpus pre-submit failure", 23, At(BaseTick + 7100000)),
                 null, null, null, Cut()), CancellationToken.None);
@@ -346,8 +346,8 @@ namespace Mega.Tests.CooperationGuarantees
                 throw new InvalidOperationException("public normal end did not retain terminal");
             CloseRecordingAnswer closed = Record.History.CloseCommandRecording(new CloseRecordingRequest(grant, At(BaseTick + 40000001), Cut()), CancellationToken.None);
             if (closed.Status != CloseRecordingStatus.Closed) throw new InvalidOperationException("public command closure failed: " + closed.Status);
-            // [Constraint] Collect only the at-most-five actual producer references at one pin, then release the
-            //   read course before retiring anything. Missing/incomplete producers never become an empty ledger.
+            //◆ Collect only the at-most-five actual producer references at one pin, then release the
+            //◆  read course before retiring anything. Missing/incomplete producers never become an empty ledger.
             var producers = new List<ProducerRef>();
             EvidenceAnswer producerRead = BoundedCooperationReads.Evidence(Inventory.Read,
                 new ReadEvidenceRequest(grant.Binding, null, EvidenceReadSelection.ForProducers(), 0,
@@ -368,8 +368,8 @@ namespace Mega.Tests.CooperationGuarantees
                 ProducerAnswer retired = Inventory.Intake.RetireProducer(new RetireProducerRequest(grant, producer, ImmutableArray<EvidenceGap>.Empty, Cut()), CancellationToken.None);
                 if (retired.Status != ProducerStatus.Retired) throw new InvalidOperationException("public producer retirement failed: " + retired.Status);
             }
-            // [Constraint] No capture-removal owner ran in this public producer fixture. Keep the auxiliary duty;
-            //   never claim Finish/RemoveExecutionFrames established removal merely because no capture was started.
+            //◆ No capture-removal owner ran in this public producer fixture. Keep the auxiliary duty;
+            //◆  never claim Finish/RemoveExecutionFrames established removal merely because no capture was started.
             HandoffAnswer handoff = Inventory.Finalization.BindHandoff(new HandoffRequest(grant, ended.Terminal.Identity, false, Cut()), CancellationToken.None);
             if (handoff.Status != HandoffStatus.Bound) throw new InvalidOperationException("public handoff failed: " + handoff.Status);
             SealAnswer sealedSource = Inventory.Finalization.SealEvidenceSource(new SealRequest(grant, Cut()), CancellationToken.None);
@@ -388,9 +388,9 @@ namespace Mega.Tests.CooperationGuarantees
         private int ProfileCount(string name) { return checked((int)ProfileBytes(name)); }
         private TimeSpan ProfileLifetime(string name) { return new TimeSpan(checked(ProfileBytes(name) * TimeSpan.TicksPerMillisecond)); }
 
-        // [Constraint] Independent boundary oracle for this controlled N1024/B4096 fixture and its selected Windows
-        //   temp directory. Fixed bytes are versioned profile DATA; prospective caller ceilings follow the declared
-        //   route. The known path-copy law includes the child GetTempPath trailing separator, not guessed native bytes.
+        //◆ Independent boundary oracle for this controlled N1024/B4096 fixture and its selected Windows
+        //◆  temp directory. Fixed bytes are versioned profile DATA; prospective caller ceilings follow the declared
+        //◆  route. The known path-copy law includes the child GetTempPath trailing separator, not guessed native bytes.
         internal long MinimumOutputBytes(string view)
         {
             long directory = Root.Length + 1;
@@ -438,8 +438,8 @@ namespace Mega.Tests.CooperationGuarantees
             }
             string profileDescription = _profileName + " sha256=" + _profileHash +
                 (overrides == null ? " (unchanged)" : " overrides=" + changes);
-            // [Constraint] Standard per-test output, not global console capture. Record the actual selected environment
-            //   and explicit overrides before launch; this exact DATA profile/hash is common to the whole course.
+            //◆ Standard per-test output, not global console capture. Record the actual selected environment
+            //◆  and explicit overrides before launch; this exact DATA profile/hash is common to the whole course.
             var keys = new List<string>(environment.Keys); keys.Sort(StringComparer.Ordinal);
             var resolved = new StringBuilder(profileDescription);
             foreach (string key in keys) resolved.Append('\n').Append(key).Append('=').Append(environment[key]);

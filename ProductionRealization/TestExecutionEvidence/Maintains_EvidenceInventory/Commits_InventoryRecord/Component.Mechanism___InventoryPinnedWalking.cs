@@ -1,4 +1,4 @@
-// ◆ Frame8 streams header replacements, individual uses and pinned manifest7 rows in their canonical order.
+//◆ Frame8 streams header replacements, individual uses and pinned manifest7 rows in their canonical order.
 using System.Collections.Generic;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 

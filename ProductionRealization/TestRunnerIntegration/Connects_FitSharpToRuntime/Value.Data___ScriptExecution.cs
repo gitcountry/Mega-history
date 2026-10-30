@@ -1,6 +1,6 @@
-// ◆ Fixture and server requests and answers. Each TimeSpan here is a configured duration of a fixture-side (or host
-//   retirement) operation that begins at this box's entry, which stamps it once; it is never a remaining span of
-//   another operation's MonotonicCut.
+//◆ Fixture and server requests and answers. Each TimeSpan here is a configured duration of a fixture-side (or host
+//◆  retirement) operation that begins at this box's entry, which stamps it once; it is never a remaining span of
+//◆  another operation's MonotonicCut.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,16 +9,16 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    // [Constraint] immutable per-launch input acquired once by the FitSharp Entry. Private bootstrap data, never
-    //   evidence, a command result, log or public StartRuntimeAnswer. The host receives only the matching digest, not
-    //   the credential.
-    // [Constraint] the private live host's one logical launch-argument vector, owned here for producer
-    //   (PrivateHostLaunch) and consumer (LiveRuntimeEntry): exactly ArgumentCount positional values:
-    //   [ArgumentEndpoint] this Endpoint; [ArgumentRunnerPid] the launching runner's actual PID and
-    //   [ArgumentRunnerStartUtcTicks] its actual start time as UTC ticks, both invariant decimal integers
-    //   (ToString/Parse with CultureInfo.InvariantCulture, no sign or grouping for these non-negative values);
-    //   [ArgumentAuthenticationDigest] this AuthenticationDigest. The Credential is never an argument. A missing, extra
-    //   or malformed value is a visible startup refusal, never a guessed identity.
+    //◆ immutable per-launch input acquired once by the FitSharp Entry. Private bootstrap data, never
+    //◆  evidence, a command result, log or public StartRuntimeAnswer. The host receives only the matching digest, not
+    //◆  the credential.
+    //◆ the private live host's one logical launch-argument vector, owned here for producer
+    //◆  (PrivateHostLaunch) and consumer (LiveRuntimeEntry): exactly ArgumentCount positional values:
+    //◆  [ArgumentEndpoint] this Endpoint; [ArgumentRunnerPid] the launching runner's actual PID and
+    //◆  [ArgumentRunnerStartUtcTicks] its actual start time as UTC ticks, both invariant decimal integers
+    //◆  (ToString/Parse with CultureInfo.InvariantCulture, no sign or grouping for these non-negative values);
+    //◆  [ArgumentAuthenticationDigest] this AuthenticationDigest. The Credential is never an argument. A missing, extra
+    //◆  or malformed value is a visible startup refusal, never a guessed identity.
     public sealed class LaunchBootstrap
     {
         public const int ArgumentEndpoint = 0;
@@ -29,10 +29,10 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public LaunchBootstrap(string endpoint, string credential, string authenticationDigest) { Endpoint = endpoint; Credential = credential; AuthenticationDigest = authenticationDigest; }
         public string Endpoint { get; }
         public string Credential { get; }
-        // [Constraint] matching digest computed once at the Entry along with this launch's credential, not an ambient
-        //   lookup: exactly ValueDigest.Of over the one-element list [Credential], case-sensitive. The Credential is
-        //   fresh per launch from a cryptographic random source with at least 128 bits of entropy (its text form is
-        //   representation only). The host recomputes that primitive over the credential its exact peer presents.
+        //◆ matching digest computed once at the Entry along with this launch's credential, not an ambient
+        //◆  lookup: exactly ValueDigest.Of over the one-element list [Credential], case-sensitive. The Credential is
+        //◆  fresh per launch from a cryptographic random source with at least 128 bits of entropy (its text form is
+        //◆  representation only). The host recomputes that primitive over the credential its exact peer presents.
         public string AuthenticationDigest { get; }
     }
 
@@ -71,8 +71,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
         public string DurationOverride { get; }
         public string SoftMaximumOverride { get; }
         public TimeSpan Budget { get; }
-        // [Constraint] the configured duration of the startup-failure delivery exit (End, then AwaitRelease), a
-        //   separate operation stamped when that exit begins; it is the same release bound EndExecution uses.
+        //◆ the configured duration of the startup-failure delivery exit (End, then AwaitRelease), a
+        //◆  separate operation stamped when that exit begins; it is the same release bound EndExecution uses.
         public TimeSpan ReleaseBudget { get; }
     }
 
@@ -98,8 +98,8 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 
     public enum ScriptRowStatus { Unestablished, Passed, FailedContinue, FailedStop, Neutral, Terminal, Refused, Expired, Cancelled }
 
-    // [Constraint] Status is the boundary's closed row result, independent of diagnostic text. Default, unknown and
-    //   explicit Unestablished stop; Passed is derived only from Passed, never from Neutral or continuation.
+    //◆ Status is the boundary's closed row result, independent of diagnostic text. Default, unknown and
+    //◆  explicit Unestablished stop; Passed is derived only from Passed, never from Neutral or continuation.
     public sealed class ScriptRowAnswer
     {
         public ScriptRowAnswer(ScriptRowStatus status, bool continueScript, string message)

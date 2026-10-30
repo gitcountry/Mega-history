@@ -1,4 +1,4 @@
-// ◆ Real owned files through the fixed staged workflow and bounded qualified reads; no aggregate store shim.
+//◆ Real owned files through the fixed staged workflow and bounded qualified reads; no aggregate store shim.
 using System;
 using System.Collections.Immutable;
 using System.IO;

@@ -1,5 +1,5 @@
-// ◆ Unit cases for later-writer reconciliation over controlled record, inventory, encoding, publication, frame and
-//   process neighbours: the course, what it never repeats or replays, where it stops, and the ProducerLost gap content.
+//◆ Unit cases for later-writer reconciliation over controlled record, inventory, encoding, publication, frame and
+//◆  process neighbours: the course, what it never repeats or replays, where it stops, and the ProducerLost gap content.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -151,9 +151,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.False(world.Closing);
         }
 
-        // [Constraint] the approved v1 ProducerLost content, field by field, against literal expectations: the
-        //   independently computed GapId, the producer's source with an Optional per-run obligation, Optional, kind
-        //   ProducerLost, stage "producer-lost", no times and the fixed diagnostic text.
+        //◆ the approved v1 ProducerLost content, field by field, against literal expectations: the
+        //◆  independently computed GapId, the producer's source with an Optional per-run obligation, Optional, kind
+        //◆  ProducerLost, stage "producer-lost", no times and the fixed diagnostic text.
         private static void AssertProducerLostGap(EvidenceGap gap, string expectedGapId, string at)
         {
             Assert.True(gap != null, at + ": no gap");
@@ -163,11 +163,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(gap.Stage == "producer-lost" && gap.From == null && gap.To == null && gap.Diagnostics == "final producer reports unavailable", at + " stage/times/diagnostics");
         }
 
-        // [Constraint] a killed host's execution runs the whole declared course once, in order, under the one Recovery
-        //   grant this unit acquired with its own Holder: elect from established loss, close recording, adopt the one
-        //   live Chrome root (recorded twice, adopted once) and retire the scope, record Cleanup Observed, retire the
-        //   registered producer generation only, remove the frames, bind the handoff, process the job and record its
-        //   scratch, retire only the unretired input, seal, publish, clean up, release; Settled with the publication.
+        //◆ a killed host's execution runs the whole declared course once, in order, under the one Recovery
+        //◆  grant this unit acquired with its own Holder: elect from established loss, close recording, adopt the one
+        //◆  live Chrome root (recorded twice, adopted once) and retire the scope, record Cleanup Observed, retire the
+        //◆  registered producer generation only, remove the frames, bind the handoff, process the job and record its
+        //◆  scratch, retire only the unretired input, seal, publish, clean up, release; Settled with the publication.
         [Fact]
         public void ReconcileExecution_RunsTheWholeLaterWriterCourseInOrder_ForAKilledHost()
         {
@@ -216,9 +216,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        // [Constraint] an execution whose record, producers, handoff and seal are already established repeats none of
-        //   those writes and touches no process: only the reads, the Completed job's one input retirement (sent before
-        //   any job processing), the idempotent publication and the release.
+        //◆ an execution whose record, producers, handoff and seal are already established repeats none of
+        //◆  those writes and touches no process: only the reads, the Completed job's one input retirement (sent before
+        //◆  any job processing), the idempotent publication and the release.
         [Fact]
         public void ReconcileExecution_RepeatsNoEstablishedStep_WhenOnlyPublicationRemains()
         {
@@ -238,10 +238,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("Acquire,RetireInputs,PublishReview,Release", Course(world));
         }
 
-        // [Constraint] the consumer course of the approved ProducerLost gap: a lost reply after the retirement was sent
-        //   (Uncertain, the inventory still listing the producer Registered) stops the attempt owed; a new later writer
-        //   (another instance and Recovery epoch) resends exactly the same single gap, the inventory answers Existing,
-        //   and the course continues to the handoff; another generation of the producer gets a distinct gap.
+        //◆ the consumer course of the approved ProducerLost gap: a lost reply after the retirement was sent
+        //◆  (Uncertain, the inventory still listing the producer Registered) stops the attempt owed; a new later writer
+        //◆  (another instance and Recovery epoch) resends exactly the same single gap, the inventory answers Existing,
+        //◆  and the course continues to the handoff; another generation of the producer gets a distinct gap.
         [Fact]
         public void RetireProducer_PresentsTheSameProducerLostGap_AcrossALostReplyAndALaterWriter()
         {
@@ -278,12 +278,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.NotEqual(RecoveryFacts.ProducerLostGeneration2, other.FinalGaps[0].GapId);
         }
 
-        // [Constraint] the first step that does not establish its fact stops the attempt with its mapped answer; the
-        //   grant is still released, and nothing after that step runs (a lapse, a lost reply, a stale grant, a refusal,
-        //   an owed handoff, a seal not ready, an incomplete publication); a pending job still lets the RetireInputs
-        //   step read the inventory (no job is Completed, so none retires) and stops before the seal. A Failed
-        //   publication is the durable finalization outcome and discharges; an unconfirmed release makes a finished
-        //   attempt Pending.
+        //◆ the first step that does not establish its fact stops the attempt with its mapped answer; the
+        //◆  grant is still released, and nothing after that step runs (a lapse, a lost reply, a stale grant, a refusal,
+        //◆  an owed handoff, a seal not ready, an incomplete publication); a pending job still lets the RetireInputs
+        //◆  step read the inventory (no job is Completed, so none retires) and stops before the seal. A Failed
+        //◆  publication is the durable finalization outcome and discharges; an unconfirmed release makes a finished
+        //◆  attempt Pending.
         [Fact]
         public void ReconcileExecution_StopsAtTheFirstUnestablishedStep_AndStillReleases()
         {
@@ -334,11 +334,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         private static string Describe(ReconcileAnswer answer) { return answer.Status + ": " + string.Join(",", answer.Pending); }
 
-        // [Constraint] ProcessJobs: a job-local answer of the first job (Uncertain, Refused, Unavailable, Pending or
-        //   Busy) never stops the job pass: both later healthy jobs are processed once each, in list order, complete,
-        //   get their scratch recorded right after their answers and their inputs retired; the attempt then stops
-        //   before the seal with the aggregate (an Uncertain job is JobsPending, never UncertainCommit). The twin with
-        //   three healthy jobs settles and publishes.
+        //◆ ProcessJobs: a job-local answer of the first job (Uncertain, Refused, Unavailable, Pending or
+        //◆  Busy) never stops the job pass: both later healthy jobs are processed once each, in list order, complete,
+        //◆  get their scratch recorded right after their answers and their inputs retired; the attempt then stops
+        //◆  before the seal with the aggregate (an Uncertain job is JobsPending, never UncertainCommit). The twin with
+        //◆  three healthy jobs settles and publishes.
         [Fact]
         public void ReconcileExecution_ProcessesEveryLaterJob_AfterAnEarlierJobAnswersJobLocally()
         {
@@ -372,12 +372,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("RetireInputs,SealEvidenceSource,PublishReview", Course(healthy));
         }
 
-        // [Constraint] ProcessJobs: every scratch outcome a Completed or Irrecoverable answer returned is recorded
-        //   right after that answer, by a read made after its processing and before the next job's call, whatever an
-        //   earlier or later job answered (Uncertain, Refused, Unavailable); a job-local answer that carries none
-        //   records nothing. Unresolved: Pending while any job waits, else Unavailable, else Refused; JobsPending is
-        //   owed whenever a job waits. A RecordCleanup the inventory refuses leaves only that duty owed (CleanupOwed):
-        //   the next job's outcome is still recorded.
+        //◆ ProcessJobs: every scratch outcome a Completed or Irrecoverable answer returned is recorded
+        //◆  right after that answer, by a read made after its processing and before the next job's call, whatever an
+        //◆  earlier or later job answered (Uncertain, Refused, Unavailable); a job-local answer that carries none
+        //◆  records nothing. Unresolved: Pending while any job waits, else Unavailable, else Refused; JobsPending is
+        //◆  owed whenever a job waits. A RecordCleanup the inventory refuses leaves only that duty owed (CleanupOwed):
+        //◆  the next job's outcome is still recorded.
         [Fact]
         public void ReconcileExecution_RecordsEveryReturnedScratchOutcome_WhateverAnotherJobAnswered()
         {
@@ -423,10 +423,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "job-1", "job-3" }, RetiredJobs(refusedRecord));
         }
 
-        // [Constraint] Unresolved: a refused job never ends a waiting sibling's work. With job 1 refused and job 2
-        //   pending (CPU-paused), the attempt answers Pending(JobsPending), which keeps the shared worker
-        //   (DispatchLoop: Pending with product work); the next attempt offers both again, job 2 completes and only
-        //   then, with nothing waiting, the answer is Refused.
+        //◆ Unresolved: a refused job never ends a waiting sibling's work. With job 1 refused and job 2
+        //◆  pending (CPU-paused), the attempt answers Pending(JobsPending), which keeps the shared worker
+        //◆  (DispatchLoop: Pending with product work); the next attempt offers both again, job 2 completes and only
+        //◆  then, with nothing waiting, the answer is Refused.
         [Fact]
         public void ReconcileExecution_KeepsAWaitingSiblingOwed_WhenAnotherJobIsRefused()
         {
@@ -446,10 +446,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "job-2" }, RetiredJobs(world));
         }
 
-        // [Constraint] RetireCompletedInputs: one Completed job's refused or uncertain retirement is its own: before
-        //   the pass it neither blocks the next Completed job's retirement nor the pending job's processing, and after
-        //   the pass the step is tried again and reported (Refused when nothing waits; Uncertain owes UncertainCommit
-        //   and waits), never sealing.
+        //◆ RetireCompletedInputs: one Completed job's refused or uncertain retirement is its own: before
+        //◆  the pass it neither blocks the next Completed job's retirement nor the pending job's processing, and after
+        //◆  the pass the step is tried again and reported (Refused when nothing waits; Uncertain owes UncertainCommit
+        //◆  and waits), never sealing.
         [Fact]
         public void ReconcileExecution_RetiresAndProcessesTheOtherJobs_WhenOneJobsRetirementIsNotEstablished()
         {
@@ -474,11 +474,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        // [Constraint] ProcessJobs: a global answer stops the job pass at once with no further effect, while a scratch
-        //   outcome an earlier job returned before the stop is already recorded: StaleAuthority (Busy), Expired or
-        //   Cancelled from job 2 (job 1's outcome recorded); the cut lapsing or the caller withdrawing while job 1
-        //   acted (its outcome and job 2 then never reached); a stale grant at job 1's RecordCleanup (Busy); and an
-        //   unread or unusable job census (before any job) or recording read.
+        //◆ ProcessJobs: a global answer stops the job pass at once with no further effect, while a scratch
+        //◆  outcome an earlier job returned before the stop is already recorded: StaleAuthority (Busy), Expired or
+        //◆  Cancelled from job 2 (job 1's outcome recorded); the cut lapsing or the caller withdrawing while job 1
+        //◆  acted (its outcome and job 2 then never reached); a stale grant at job 1's RecordCleanup (Busy); and an
+        //◆  unread or unusable job census (before any job) or recording read.
         [Fact]
         public void ReconcileExecution_StopsTheJobPassWithNoFurtherEffect_OnAGlobalAnswer()
         {
@@ -543,9 +543,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.EndsWith("ProcessVideo,RecordCleanup,Release", Course(staleRecord));
         }
 
-        // [Constraint] ProcessJobs: an exception from a job's processing (a call that may still be acting) propagates
-        //   unchanged and no later job is called, the grant is still released; the next attempt starts its job pass at
-        //   that job, so it is resumed before the jobs listed ahead of it.
+        //◆ ProcessJobs: an exception from a job's processing (a call that may still be acting) propagates
+        //◆  unchanged and no later job is called, the grant is still released; the next attempt starts its job pass at
+        //◆  that job, so it is resumed before the jobs listed ahead of it.
         [Fact]
         public void ReconcileExecution_PropagatesAnActingJobsException_AndResumesThatJobFirst()
         {
@@ -572,12 +572,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "job-2", "job-3", "job-1" }, ProcessedJobs(world));
         }
 
-        // [Constraint] ProcessJobs Bound: a first job whose call spends the attempt's whole 30 s budget (and stays
-        //   Uncertain) ends every pass before the next job; without a continuation each later attempt would spend its
-        //   budget on that same job again. The next attempt, under its own cut, starts at the job the stopped pass
-        //   reached, so the later jobs complete, and their scratch outcomes are recorded, before the budget-long job is
-        //   tried again and spends that cut too. The attempt after that retires their inputs before calling the
-        //   budget-long job, so it never keeps finished jobs' inputs on disk.
+        //◆ ProcessJobs Bound: a first job whose call spends the attempt's whole 30 s budget (and stays
+        //◆  Uncertain) ends every pass before the next job; without a continuation each later attempt would spend its
+        //◆  budget on that same job again. The next attempt, under its own cut, starts at the job the stopped pass
+        //◆  reached, so the later jobs complete, and their scratch outcomes are recorded, before the budget-long job is
+        //◆  tried again and spends that cut too. The attempt after that retires their inputs before calling the
+        //◆  budget-long job, so it never keeps finished jobs' inputs on disk.
         [Fact]
         public void ReconcileExecution_ResumesAtTheJobItsLastPassStoppedAt_WhenTheFirstJobSpendsTheWholeBudget()
         {
@@ -610,13 +610,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(new[] { "job-1" }, ProcessedJobs(world));
         }
 
-        // [Constraint] ProcessJobs Bound across censuses: the held job keeps its position when a later census lists it
-        //   under an alias spelling of its ExecutionId (ASCII case: the same execution as ExecutionBinding names it).
-        //   The first job spends the whole budget and the held job is second, so the next pass starts at the held job
-        //   (its siblings complete before the first job spends that cut) and every call carries the spelling the census
-        //   listed. The match folds ASCII case of the ExecutionId only and keeps JobId exact: a job listed under
-        //   another JobId spelling, or an ExecutionId differing only in non-ASCII case, is another job, so the pass
-        //   starts again at the first job.
+        //◆ ProcessJobs Bound across censuses: the held job keeps its position when a later census lists it
+        //◆  under an alias spelling of its ExecutionId (ASCII case: the same execution as ExecutionBinding names it).
+        //◆  The first job spends the whole budget and the held job is second, so the next pass starts at the held job
+        //◆  (its siblings complete before the first job spends that cut) and every call carries the spelling the census
+        //◆  listed. The match folds ASCII case of the ExecutionId only and keeps JobId exact: a job listed under
+        //◆  another JobId spelling, or an ExecutionId differing only in non-ASCII case, is another job, so the pass
+        //◆  starts again at the first job.
         [Fact]
         public void ReconcileExecution_KeepsTheHeldJobsPosition_WhenALaterCensusRespellsItsExecutionId()
         {
@@ -652,10 +652,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        // [Constraint] RetireCompletedInputs: an answer that is global (StaleAuthority: Busy, Expired, Cancelled) stops
-        //   the attempt at once, with the grant released: ahead of the job pass (jobs 1 and 2 already Completed, so no
-        //   job is called, nothing is recorded and job 2's inputs are not sent) and after it (the pass completed both
-        //   jobs, the seal never reached).
+        //◆ RetireCompletedInputs: an answer that is global (StaleAuthority: Busy, Expired, Cancelled) stops
+        //◆  the attempt at once, with the grant released: ahead of the job pass (jobs 1 and 2 already Completed, so no
+        //◆  job is called, nothing is recorded and job 2's inputs are not sent) and after it (the pass completed both
+        //◆  jobs, the seal never reached).
         [Fact]
         public void ReconcileExecution_StopsAtOnce_WhenARetirementAnswersGlobally()
         {
@@ -690,10 +690,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        // [Constraint] RetireCompletedInputs ahead of the pass: its job-local answers are discarded and recomputed from
-        //   a fresh read after the pass. Job 1 is already Completed and its retirement before the pass answers
-        //   Uncertain, although the deletion landed; the later read lists its input deleted, so it is neither sent
-        //   again nor reported as an UncertainCommit, and the attempt seals.
+        //◆ RetireCompletedInputs ahead of the pass: its job-local answers are discarded and recomputed from
+        //◆  a fresh read after the pass. Job 1 is already Completed and its retirement before the pass answers
+        //◆  Uncertain, although the deletion landed; the later read lists its input deleted, so it is neither sent
+        //◆  again nor reported as an UncertainCommit, and the attempt seals.
         [Fact]
         public void ReconcileExecution_ReportsNoLostRetirementReply_WhoseDeletionLanded()
         {
@@ -711,10 +711,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Contains("RetireInputs,SealEvidenceSource,PublishReview", Course(world));
         }
 
-        // [Constraint] AuxiliaryCleanup after the seal: a stale grant is Busy, never CleanupOwed, and no call follows
-        //   under the lost grant: a frame removal refused for a stale grant, and a scratch duty's ProcessVideo that
-        //   answers StaleAuthority. Twins: any other refusal or an unavailable encoder still leaves only that duty
-        //   Pending(CleanupOwed).
+        //◆ AuxiliaryCleanup after the seal: a stale grant is Busy, never CleanupOwed, and no call follows
+        //◆  under the lost grant: a frame removal refused for a stale grant, and a scratch duty's ProcessVideo that
+        //◆  answers StaleAuthority. Twins: any other refusal or an unavailable encoder still leaves only that duty
+        //◆  Pending(CleanupOwed).
         [Fact]
         public void ReconcileExecution_AnswersBusyAfterTheSeal_WhenAuxiliaryCleanupFindsTheGrantStale()
         {
@@ -744,11 +744,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(owedScratch.Status == ReconcileStatus.Pending && owedScratch.Pending.SequenceEqual(new[] { ReconcilePending.CleanupOwed }), "unavailable scratch: " + Describe(owedScratch));
         }
 
-        // [Constraint] RetireInputs after the job pass: a Completed job's inputs are sent for retirement while its
-        //   sibling stays unresolved (Uncertain), then the attempt stops before the seal. Which inputs go is the
-        //   inventory's retention decision, scripted here by its rule (an input a non-terminal job still references is
-        //   kept, PinnedByNonTerminalJob): over distinct inputs the input is retired; over an input shared with the
-        //   pending sibling the caller still sends it unfiltered and accepts the Partial answer, the input kept.
+        //◆ RetireInputs after the job pass: a Completed job's inputs are sent for retirement while its
+        //◆  sibling stays unresolved (Uncertain), then the attempt stops before the seal. Which inputs go is the
+        //◆  inventory's retention decision, scripted here by its rule (an input a non-terminal job still references is
+        //◆  kept, PinnedByNonTerminalJob): over distinct inputs the input is retired; over an input shared with the
+        //◆  pending sibling the caller still sends it unfiltered and accepts the Partial answer, the input kept.
         [Fact]
         public void ReconcileExecution_RetiresACompletedJobsInputs_WhileAStuckSiblingStaysUnresolved()
         {
@@ -772,11 +772,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        // [Constraint] repeated censuses against the encoder's declared course: job 1 is encoded once, its finalized
-        //   candidate retained, and later calls only recheck its unfinished qualification (Uncertain twice, then
-        //   Completed); job 2's output is positively over its bound and recorded Irrecoverable by the encoder, so it is
-        //   never processed again; job 3 completes at once. Each attempt hands job 1 the exact listed job, and only its
-        //   completion records its scratch, so the third census settles and publishes.
+        //◆ repeated censuses against the encoder's declared course: job 1 is encoded once, its finalized
+        //◆  candidate retained, and later calls only recheck its unfinished qualification (Uncertain twice, then
+        //◆  Completed); job 2's output is positively over its bound and recorded Irrecoverable by the encoder, so it is
+        //◆  never processed again; job 3 completes at once. Each attempt hands job 1 the exact listed job, and only its
+        //◆  completion records its scratch, so the third census settles and publishes.
         [Fact]
         public void ReconcileExecution_SettlesAcrossCensuses_WithoutReencodingARetainedCandidate()
         {
@@ -815,10 +815,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(JobDisposition.Irrecoverable, world.DispositionOf(2));
         }
 
-        // [Constraint] Cleanup is recorded Observed only when every recorded participant was established exited; a
-        //   refused adoption or a retirement still owed records Unknown and stops owed before any inventory step (an
-        //   owed retirement is retried on exit under its own cut); no recorded participant records Observed without
-        //   adopting anything; a reused PID with another start time is a different participant.
+        //◆ Cleanup is recorded Observed only when every recorded participant was established exited; a
+        //◆  refused adoption or a retirement still owed records Unknown and stops owed before any inventory step (an
+        //◆  owed retirement is retried on exit under its own cut); no recorded participant records Observed without
+        //◆  adopting anything; a reused PID with another start time is a different participant.
         [Fact]
         public void ReconcileExecution_RecordsCleanupObserved_OnlyWhenEveryParticipantIsEstablishedExited()
         {
@@ -866,9 +866,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ObservedEffect.Observed, world.Calls.Requests<LifecycleRequest>("RecordRecoveredCleanup").Single().Fact.Effect);
         }
 
-        // [Constraint] a Register refused because the adoption scope is already retired (a retry under a reused grant)
-        //   is never counted exited: Unknown is recorded and the attempt stops Pending(ReleaseOwed), but Retire is
-        //   still called on that same scope so its earlier retirement keeps terminating and releasing.
+        //◆ a Register refused because the adoption scope is already retired (a retry under a reused grant)
+        //◆  is never counted exited: Unknown is recorded and the attempt stops Pending(ReleaseOwed), but Retire is
+        //◆  still called on that same scope so its earlier retirement keeps terminating and releasing.
         [Fact]
         public void ReconcileExecution_RetiresARetiredScopeAgain_WithoutCountingItsParticipantExited()
         {
@@ -884,8 +884,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.EndsWith("Register,Register,Retire,RecordRecoveredCleanup,Release", Course(world));
         }
 
-        // [Constraint] an observation time whose second UTC reading is earlier than its first is recorded Unavailable,
-        //   never as an Observed interval.
+        //◆ an observation time whose second UTC reading is earlier than its first is recorded Unavailable,
+        //◆  never as an Observed interval.
         [Fact]
         public void ReconcileExecution_RecordsAnInvertedUtcBracket_AsUnavailable()
         {
@@ -902,8 +902,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             public override DateTimeOffset GetUtcNow() { DateTimeOffset now = _next; _next = _next.AddSeconds(-1); return now; }
         }
 
-        // [Constraint] auxiliary cleanup never stops the course: an open temporary-frame duty whose removal is
-        //   Incomplete is recorded Remaining and reported Pending(CleanupOwed); removal Removed closes it and settles.
+        //◆ auxiliary cleanup never stops the course: an open temporary-frame duty whose removal is
+        //◆  Incomplete is recorded Remaining and reported Pending(CleanupOwed); removal Removed closes it and settles.
         [Fact]
         public void ReconcileExecution_KeepsAuxiliaryCleanupOwed_WithoutStoppingTheCourse()
         {
@@ -923,9 +923,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(CleanupOutcome.Removed, removed.Calls.Requests<CleanupRequest>("RecordCleanup").Single(c => c.DutyId == "duty-frames-1").Outcome);
         }
 
-        // [Constraint] temporary frames never block the handoff: removal Incomplete, Unfinished or Unavailable binds it
-        //   with TemporaryFramesRemoved false (so the inventory records the duty) and the course continues; only
-        //   Removed or AlreadyAbsent binds with true.
+        //◆ temporary frames never block the handoff: removal Incomplete, Unfinished or Unavailable binds it
+        //◆  with TemporaryFramesRemoved false (so the inventory records the duty) and the course continues; only
+        //◆  Removed or AlreadyAbsent binds with true.
         [Fact]
         public void ReconcileExecution_BindsTheHandoff_WithFramesRemovedOnlyWhenRemovalWasEstablished()
         {
@@ -947,9 +947,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        // [Constraint] no activation to reconcile (the record reads Absent) settles with nothing written: only the
-        //   acquisition, the read and the release; a revision with no activation that holds a terminal is inconsistent
-        //   and Unavailable, also with nothing written.
+        //◆ no activation to reconcile (the record reads Absent) settles with nothing written: only the
+        //◆  acquisition, the read and the release; a revision with no activation that holds a terminal is inconsistent
+        //◆  and Unavailable, also with nothing written.
         [Fact]
         public void ReconcileExecution_SettlesWithNothingWritten_WhenTheRecordIsAbsent()
         {
@@ -975,8 +975,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         }
 
-        // [Constraint] every neighbour call of the attempt carries the caller's own token and the request's cut; the
-        //   release, owned cleanup, instead gets its own fresh 5 s cut stamped when it starts and no caller token.
+        //◆ every neighbour call of the attempt carries the caller's own token and the request's cut; the
+        //◆  release, owned cleanup, instead gets its own fresh 5 s cut stamped when it starts and no caller token.
         [Fact]
         public void ReconcileExecution_ForwardsTheCallersTokenAndCut_ToEveryNeighbourCall()
         {
@@ -998,9 +998,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        // [Constraint] release is owned cleanup: after an attempt whose cut lapsed (the clock passes the request's 30 s
-        //   while the history read acts, which answers Expired), the release still runs under its own fresh cut and the
-        //   scripted authority, which refuses a lapsed cut as the real one does, answers Released; nothing is owed.
+        //◆ release is owned cleanup: after an attempt whose cut lapsed (the clock passes the request's 30 s
+        //◆  while the history read acts, which answers Expired), the release still runs under its own fresh cut and the
+        //◆  scripted authority, which refuses a lapsed cut as the real one does, answers Released; nothing is owed.
         [Fact]
         public void ReconcileExecution_StillReleases_AfterTheAttemptsCutLapsed()
         {
@@ -1012,8 +1012,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(world.RequestCut.Lapsed(world.Clock.GetElapsedTime(world.RequestCut.EntryTimestamp)), "the attempt's cut did not lapse");
         }
 
-        // [Constraint] a withdrawal mid-attempt (the history read answers Cancelled after the caller withdrew) still
-        //   releases, under a token the caller cannot withdraw; the public answer stays Cancelled with nothing owed.
+        //◆ a withdrawal mid-attempt (the history read answers Cancelled after the caller withdrew) still
+        //◆  releases, under a token the caller cannot withdraw; the public answer stays Cancelled with nothing owed.
         [Fact]
         public void ReconcileExecution_StillReleases_AfterTheCallerWithdrew()
         {
@@ -1029,9 +1029,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        // [Constraint] an unconfirmed release keeps the exact grant: the next attempt releases that same grant again
-        //   before acquiring (the authority answers Busy while a release closes), stays Pending(ReleaseOwed) and
-        //   acquires nothing while it is still unconfirmed, and acquires anew only after Released.
+        //◆ an unconfirmed release keeps the exact grant: the next attempt releases that same grant again
+        //◆  before acquiring (the authority answers Busy while a release closes), stays Pending(ReleaseOwed) and
+        //◆  acquires nothing while it is still unconfirmed, and acquires anew only after Released.
         [Fact]
         public void ReconcileExecution_ReleasesTheRetainedGrant_BeforeAcquiringAgain()
         {
@@ -1054,8 +1054,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Same(held, world.Calls.Requests<ReleaseRequest>("Release").Skip(1).First().Grant);
         }
 
-        // [Constraint] an absent history settles nothing while the grant's release is unconfirmed:
-        //   Pending(ReleaseOwed).
+        //◆ an absent history settles nothing while the grant's release is unconfirmed:
+        //◆  Pending(ReleaseOwed).
         [Fact]
         public void ReconcileExecution_IsNeverSettled_WhileTheReleaseIsOwed()
         {
@@ -1065,8 +1065,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(answer.Status == ReconcileStatus.Pending && answer.Pending.SequenceEqual(new[] { ReconcilePending.ReleaseOwed }), answer.Status + ": " + string.Join(",", answer.Pending));
         }
 
-        // [Constraint] an exceptional exit still retires the retained scope and releases the grant, under their own
-        //   cuts, and the primary failure propagates unchanged.
+        //◆ an exceptional exit still retires the retained scope and releases the grant, under their own
+        //◆  cuts, and the primary failure propagates unchanged.
         [Fact]
         public void ReconcileExecution_CleansUpRetainedOwnership_OnAnExceptionalExit()
         {
@@ -1083,9 +1083,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(world.Held == null, "the grant was not released");
         }
 
-        // [Constraint] an adoption interrupted with its retirement owed keeps that scope: a later writer (epoch 8)
-        //   first drains the old cohort to Retired, then acquires and adopts into a new scope, never reopening the old
-        //   one.
+        //◆ an adoption interrupted with its retirement owed keeps that scope: a later writer (epoch 8)
+        //◆  first drains the old cohort to Retired, then acquires and adopts into a new scope, never reopening the old
+        //◆  one.
         [Fact]
         public void ReconcileExecution_DrainsAnInterruptedAdoption_BeforeANewCohortUnderALaterEpoch()
         {
@@ -1107,7 +1107,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal(ObservedEffect.Observed, world.Calls.Requests<LifecycleRequest>("RecordRecoveredCleanup").Single().Fact.Effect);
         }
 
-        // [Constraint] healthy progress leaves nothing retained: the next attempt starts with its acquisition.
+        //◆ healthy progress leaves nothing retained: the next attempt starts with its acquisition.
         [Fact]
         public void ReconcileExecution_RetainsNothing_AfterHealthyProgress()
         {
@@ -1119,11 +1119,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.Equal("Acquire", world.Calls.Operations.First());
         }
 
-        // [Constraint] a cleanup fault on a normal exit never replaces the attempt's answer: the history read answered
-        //   Expired and the owned Release then throws, so the attempt still answers Expired, with ReleaseOwed, and the
-        //   grant stays retained (still live at the authority); the next attempt drains it first (Release, then
-        //   Acquire). A fault in the drain before an acquisition likewise answers Pending(ReleaseOwed) and acquires
-        //   nothing.
+        //◆ a cleanup fault on a normal exit never replaces the attempt's answer: the history read answered
+        //◆  Expired and the owned Release then throws, so the attempt still answers Expired, with ReleaseOwed, and the
+        //◆  grant stays retained (still live at the authority); the next attempt drains it first (Release, then
+        //◆  Acquire). A fault in the drain before an acquisition likewise answers Pending(ReleaseOwed) and acquires
+        //◆  nothing.
         [Fact]
         public void ReconcileExecution_KeepsItsAnswer_AndRetainsTheGrant_WhenItsReleaseFaultsOnANormalExit()
         {
@@ -1148,8 +1148,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.StartsWith("Release,Acquire", Course(world));
         }
 
-        // [Constraint] on an exceptional exit whose own Release also faults, the primary failure propagates unchanged
-        //   and the grant stays retained, so the next attempt drains it before acquiring.
+        //◆ on an exceptional exit whose own Release also faults, the primary failure propagates unchanged
+        //◆  and the grant stays retained, so the next attempt drains it before acquiring.
         [Fact]
         public void ReconcileExecution_PropagatesThePrimaryFailure_AndRetainsTheGrant_WhenItsReleaseAlsoFaults()
         {
@@ -1170,8 +1170,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(Course(world).StartsWith("Release,Acquire"), "course: " + Course(world) + " " + next.Status);
         }
 
-        // [Constraint] a fault in the scope retirement never skips the grant's release: the primary failure propagates
-        //   and the grant is released.
+        //◆ a fault in the scope retirement never skips the grant's release: the primary failure propagates
+        //◆  and the grant is released.
         [Fact]
         public void ReconcileExecution_StillReleasesTheGrant_WhenTheScopeRetireFaults()
         {
@@ -1185,8 +1185,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(world.Held == null, "grant not released after a scope retire fault");
         }
 
-        // [Constraint] a Release answered StaleAuthority (a later writer holds a newer epoch) clears the retained
-        //   grant: nothing is owed, and the next attempt starts with its own acquisition.
+        //◆ a Release answered StaleAuthority (a later writer holds a newer epoch) clears the retained
+        //◆  grant: nothing is owed, and the next attempt starts with its own acquisition.
         [Fact]
         public void ReconcileExecution_ClearsTheGrant_WhenItsReleaseAnswersStaleAuthority()
         {
@@ -1200,9 +1200,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             Assert.True(Course(world).StartsWith("Acquire"), Course(world));
         }
 
-        // [Constraint] after the attempt's cut lapsed and its caller withdrew during adoption, the adoption scope is
-        //   still retired under its own 5 s cut and with no caller token, the grant is released, and the attempt
-        //   answers Cancelled (Register's answer).
+        //◆ after the attempt's cut lapsed and its caller withdrew during adoption, the adoption scope is
+        //◆  still retired under its own 5 s cut and with no caller token, the grant is released, and the attempt
+        //◆  answers Cancelled (Register's answer).
         [Fact]
         public void ReconcileExecution_RetiresTheScopeUnderItsOwnCutAndNoToken_AfterLapseAndWithdrawal()
         {
@@ -1220,9 +1220,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             }
         }
 
-        // [Constraint] retained ownership is kept per binding: with a release owed for one binding, a binding that
-        //   differs from it only in its execution id, or only in its activation id, has no retained entry and goes
-        //   straight to its own Acquire; the first binding's entry stays and its next attempt drains it first.
+        //◆ retained ownership is kept per binding: with a release owed for one binding, a binding that
+        //◆  differs from it only in its execution id, or only in its activation id, has no retained entry and goes
+        //◆  straight to its own Acquire; the first binding's entry stays and its next attempt drains it first.
         [Fact]
         public void ReconcileExecution_KeepsRetainedOwnershipPerBinding_ForBindingsDifferingOnlyInExecutionOrActivation()
         {

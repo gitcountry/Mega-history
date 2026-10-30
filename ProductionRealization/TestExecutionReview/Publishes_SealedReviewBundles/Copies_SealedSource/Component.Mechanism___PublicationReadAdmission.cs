@@ -1,4 +1,4 @@
-// ◆ Passive finite publication-read admissions; tokens hold only bounded managed state and expire on the owner clock.
+//◆ Passive finite publication-read admissions; tokens hold only bounded managed state and expire on the owner clock.
 using System;
 using System.Collections.Generic;
 using System.Security.Cryptography;
@@ -13,10 +13,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         private enum PublicationReadOperation { Publication, Foundation, Page, Proportional }
         private enum PublicationReadPart { Inspect, Table, Uniqueness, Foundation, Failure, Complete }
 
-        // [Constraint] this cache owns no stream, native handle or write authority. Reserved is an owner capacity
-        //   reservation, not a claim that Release frees the caller's returned graph or that physical GC is immediate.
-        //   The bounded selected page and compact header are accounted within it before allocation. Busy expired/
-        //   released work stays charged until its operation joins; idle expiry is reclaimed before new admission.
+        //◆ this cache owns no stream, native handle or write authority. Reserved is an owner capacity
+        //◆  reservation, not a claim that Release frees the caller's returned graph or that physical GC is immediate.
+        //◆  The bounded selected page and compact header are accounted within it before allocation. Busy expired/
+        //◆  released work stays charged until its operation joins; idle expiry is reclaimed before new admission.
         private sealed class PublicationReadHold
         {
             internal string Token;

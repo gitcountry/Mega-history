@@ -1,4 +1,4 @@
-// ◆ One actual accepted retirement-time job outlives its lost reply, remains owed through handoff, then completes.
+//◆ One actual accepted retirement-time job outlives its lost reply, remains owed through handoff, then completes.
 using System.Linq;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -15,9 +15,9 @@ namespace Mega.Tests.CooperationGuarantees
         private readonly ITestOutputHelper _output;
         public PendingJobAttributionCooperationTest(ITestOutputHelper output) { _output = output; }
 
-        // [Constraint] C supplies the real deadline/retirement/terminal and release; capture and inventory are real.
-        //   The frame/line/kick stand-ins are explicit in the owned Setup. Replay here means duplicate window/job or
-        //   false outcome after unknown acceptance, not replaying an authored browser operation.
+        //◆ C supplies the real deadline/retirement/terminal and release; capture and inventory are real.
+        //◆  The frame/line/kick stand-ins are explicit in the owned Setup. Replay here means duplicate window/job or
+        //◆  false outcome after unknown acceptance, not replaying an authored browser operation.
         [Fact]
         public void PendingJobAttribution_NeverRefusesOrReplays_WhenAcceptReplyLostAtCaptureRetirement()
         {
@@ -81,9 +81,9 @@ namespace Mega.Tests.CooperationGuarantees
                 JobFrame[] submitted = c.AcceptedRequest.Windows.SelectMany(window => window.Frames).ToArray();
                 Assert.Equal(submitted.Length, inputs.Length);
                 Assert.Equal(submitted.Length, c.HandoffInputs.Length);
-                // [Constraint] At the actual returned handoff pin the sole submitted job keeps these complete
-                //   VideoInput uses; an admitted still or unrelated window must not mask premature retirement of its
-                //   accepted inputs.
+                //◆ At the actual returned handoff pin the sole submitted job keeps these complete
+                //◆  VideoInput uses; an admitted still or unrelated window must not mask premature retirement of its
+                //◆  accepted inputs.
                 for (int i = 0; i < submitted.Length; i++)
                 {
                     var observed = c.HandoffInputs[i];
@@ -157,8 +157,8 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.False(c.CompletedForbiddenGap);
                 Assert.Equal(1, c.JobCalls);
 
-                // [Constraint] Pending bytes were proved above. Completed encoding-only inputs may be lawfully
-                //   retired; their immutable references remain and the actual retirement is distinguished.
+                //◆ Pending bytes were proved above. Completed encoding-only inputs may be lawfully
+                //◆  retired; their immutable references remain and the actual retirement is distinguished.
                 foreach (JobFrame input in inputs)
                 {
                     ItemSummary item = c.ReadCompletedInput(input.Item);

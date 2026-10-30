@@ -1,4 +1,4 @@
-// ◆ One finite inventory read allowance, including its recent exact-binding policy and acting native reads.
+//◆ One finite inventory read allowance, including its recent exact-binding policy and acting native reads.
 using System;
 using System.Collections.Generic;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -6,8 +6,8 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] a fact cache, never permission/current settings. Failed/unestablished reads are not remembered;
-    //   a known same-binding contradiction is not overwritten. The operation returns its borrow in finally.
+    //◆ a fact cache, never permission/current settings. Failed/unestablished reads are not remembered;
+    //◆  a known same-binding contradiction is not overwritten. The operation returns its borrow in finally.
     internal sealed partial class InventoryReadMemory
     {
         private readonly object _sync = new object();
@@ -35,8 +35,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             _maxReads = limits == null ? 0 : limits.MaxReads;
             _time = time;
             _lifetime = limits == null ? TimeSpan.Zero : limits.Lifetime;
-            // [Constraint] reserve the bounded dictionary/borrow carriers as well as each complete policy graph.
-            //   These local-profile charges require the selected-runtime measurement before body acceptance.
+            //◆ reserve the bounded dictionary/borrow carriers as well as each complete policy graph.
+            //◆  These local-profile charges require the selected-runtime measurement before body acceptance.
             _infrastructure = 256 + 512L * (_maxReads > 0 ? _maxReads : 0);
             if (limits == null || _maxReads < 1 || _perRead < 1 || _decoded < 1 ||
                 _lifetime <= TimeSpan.Zero || _capacity < _infrastructure ||
@@ -70,8 +70,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        // [Constraint] one synchronous read keeps its full allowance until its actual work and output assembly
-        //   have joined. This shares slots and bytes with incoming policies, outstanding borrows and the one memo.
+        //◆ one synchronous read keeps its full allowance until its actual work and output assembly
+        //◆  have joined. This shares slots and bytes with incoming policies, outstanding borrows and the one memo.
         internal InventoryReadAdmission BeginOperation(ExecutionBinding binding)
         { return BeginOperationCore(binding, false); }
 
@@ -114,8 +114,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private long Reserve(ExecutionBinding binding, bool payload = false)
         {
-            // [Constraint] an idle graph is either transferred into this full reservation or evicted before any
-            //   admission.
+            //◆ an idle graph is either transferred into this full reservation or evicted before any
+            //◆  admission.
             if (_payload != null && (_payload.Borrowers == 0 && (!payload ||
                 !InventoryFormat.SameBinding(binding, _payload.Binding)) || ProjectionExpired(_payload))) ForgetPayloadProjection();
             if (binding == null || _perRead < 1 || _maxReads < 1 || _borrowed.Count >= _maxReads ||
@@ -150,8 +150,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     _policy = policy;
                     _memoBytes = graph;
                 }
-                // [Constraint] retain the full incoming-reply allowance through the operation's final release;
-                //   returning a policy subset does not prove the provider's other reply fields have died already.
+                //◆ retain the full incoming-reply allowance through the operation's final release;
+                //◆  returning a policy subset does not prove the provider's other reply fields have died already.
                 return read;
             }
         }

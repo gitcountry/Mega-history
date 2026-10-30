@@ -1,4 +1,4 @@
-// ◆ Original-pin handoff census, without copying the original outstanding jobs and frame pins into the handoff.
+//◆ Original-pin handoff census, without copying the original outstanding jobs and frame pins into the handoff.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -77,8 +77,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             finally { _terms.EndOperation(historyHold); }
         }
 
-        // [Constraint] unknown/partial producer enumeration never establishes all retired. Each row is selected at
-        //   the same original pin and full-prefix qualified; a positive live producer may disprove retirement early.
+        //◆ unknown/partial producer enumeration never establishes all retired. Each row is selected at
+        //◆  the same original pin and full-prefix qualified; a positive live producer may disprove retirement early.
         private Outcome AllProducersRetired(ExecutionBinding binding, InventoryReadPin pin, long? count,
             long otherHeld, MonotonicCut cut, CancellationToken cancellation, out bool? retired)
         {

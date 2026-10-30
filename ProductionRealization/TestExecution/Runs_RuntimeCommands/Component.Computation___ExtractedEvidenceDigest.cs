@@ -1,4 +1,4 @@
-// ◆ The SHA-256 check of evidence bytes a review read returned, before they may be handed to an operator output.
+//◆ The SHA-256 check of evidence bytes a review read returned, before they may be handed to an operator output.
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 
@@ -6,8 +6,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static class ExtractedEvidenceDigest
     {
-        // [Constraint] True only when these bytes' lowercase SHA-256 is exactly expected; missing (default)
-        //   bytes never match.
+        //◆ True only when these bytes' lowercase SHA-256 is exactly expected; missing (default)
+        //◆  bytes never match.
         internal static bool Matches(ImmutableArray<byte> bytes, string expected)
         {
             if (bytes.IsDefault || expected == null) return false;

@@ -1,5 +1,5 @@
-// ◆ Holds this victim execution's committed frame payload open, witnesses the durable Processing attempt and the
-//   exact own shared worker it blocks, interrupts only that worker and releases the hold; the case owns every oracle.
+//◆ Holds this victim execution's committed frame payload open, witnesses the durable Processing attempt and the
+//◆  exact own shared worker it blocks, interrupts only that worker and releases the hold; the case owns every oracle.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -14,22 +14,22 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] One inert instance per Slim run; only Hold and Interrupt acquire anything. Hold is armed before the
-    //   scripted EndExecution, so the hold already stands when the victim's own release kicks the shared worker.
-    //   Interrupt releases the hold in its own finally and Dispose releases it again at the end of the run, so a
-    //   faulted step, report or assertion never leaves a product read blocked.
-    // [Constraint] Every read here is a shipping offline review over this child's own configured roots: locate with
-    //   the case's own run/test/attempt labels, rows, and rows filtered by the accepted window. None of those views
-    //   reads a payload (only the evidence view does), so selecting and witnessing cannot break this hold or qualify
-    //   the held bytes. No product API, private unit, digest recomputation, test hook or fake grant is used.
-    // [Constraint] The payload path is composed from this child's own MEGA_DATA_ROOT, the located execution folded by
-    //   the single-writer authority's rule, the current InventoryStore segments inventory/payloads, and the generation
-    //   the rows index line publishes. That layout is a stimulus dependency on the current file adapter, cited to
-    //   InventoryStore, and is neither a public product contract nor an oracle: a different adapter or layout is an
-    //   unsupported prerequisite, and every decisive answer below is a shipping read or an exact process observation.
-    // [Constraint] Bound: both phases share the Slim run's original remaining step budget; the break wait is at most
-    //   HoldBoundMs and the interrupted worker's exit at most ExitBoundMs, each clamped to what remains. There is no
-    //   polling of a product state and no second process-control primitive: the rendezvous is the oplock break.
+    //◆ One inert instance per Slim run; only Hold and Interrupt acquire anything. Hold is armed before the
+    //◆  scripted EndExecution, so the hold already stands when the victim's own release kicks the shared worker.
+    //◆  Interrupt releases the hold in its own finally and Dispose releases it again at the end of the run, so a
+    //◆  faulted step, report or assertion never leaves a product read blocked.
+    //◆ Every read here is a shipping offline review over this child's own configured roots: locate with
+    //◆  the case's own run/test/attempt labels, rows, and rows filtered by the accepted window. None of those views
+    //◆  reads a payload (only the evidence view does), so selecting and witnessing cannot break this hold or qualify
+    //◆  the held bytes. No product API, private unit, digest recomputation, test hook or fake grant is used.
+    //◆ The payload path is composed from this child's own MEGA_DATA_ROOT, the located execution folded by
+    //◆  the single-writer authority's rule, the current InventoryStore segments inventory/payloads, and the generation
+    //◆  the rows index line publishes. That layout is a stimulus dependency on the current file adapter, cited to
+    //◆  InventoryStore, and is neither a public product contract nor an oracle: a different adapter or layout is an
+    //◆  unsupported prerequisite, and every decisive answer below is a shipping read or an exact process observation.
+    //◆ Bound: both phases share the Slim run's original remaining step budget; the break wait is at most
+    //◆  HoldBoundMs and the interrupted worker's exit at most ExitBoundMs, each clamped to what remains. There is no
+    //◆  polling of a product state and no second process-control primitive: the rendezvous is the oplock break.
     internal sealed class HeldPayloadWorkerInterruption : IDisposable
     {
         private const string WorkerMode = "--mega-shared-worker";
@@ -59,13 +59,13 @@ namespace Mega.Tests.ProductGoals
             _report = report;
         }
 
-        // [Constraint] Phase one, before EndExecution: locate exactly the execution the case's own labels name, read
-        //   its rows, select one published accepted VideoInput reference among the window's candidates (Accepted),
-        //   and hold that one payload. Exactly one job pinned to the selected frame's window, Pending with no output,
-        //   is required; an absent file, a published length the file does not have, or a disposition past Pending
-        //   refuses the arrangement instead of guessing. How many frames the product accepted is not a precondition:
-        //   every other accepted input is left untouched. The length is read from the directory entry, never by
-        //   opening the file, so nothing here consumes the grant the oplock then takes.
+        //◆ Phase one, before EndExecution: locate exactly the execution the case's own labels name, read
+        //◆  its rows, select one published accepted VideoInput reference among the window's candidates (Accepted),
+        //◆  and hold that one payload. Exactly one job pinned to the selected frame's window, Pending with no output,
+        //◆  is required; an absent file, a published length the file does not have, or a disposition past Pending
+        //◆  refuses the arrangement instead of guessing. How many frames the product accepted is not a precondition:
+        //◆  every other accepted input is left untouched. The length is read from the directory entry, never by
+        //◆  opening the file, so nothing here consumes the grant the oplock then takes.
         internal void Hold(string reportPath, string run, string test, string attempt)
         {
             var fields = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -104,19 +104,19 @@ namespace Mega.Tests.ProductGoals
             Record(reportPath, fields, "hold");
         }
 
-        // [Constraint] Phase two, after the victim's own EndExecution answered: wait for the break, which is the
-        //   positive sign that a real open of this exact payload has arrived and is held. Only then read the durable
-        //   rows once (the attempt's own Processing commit precedes its first frame read) and census this child's own
-        //   Job for exactly one member whose argument vector is exactly this runtime image, WorkerMode, this data
-        //   root and this located binding. A break alone names no phase and no process, so all three are required
-        //   before anything is terminated; no break, an unknown identity, a worker that is not established live, or
-        //   anything other than one exact candidate interrupts nothing and keeps the arrangement failed.
-        // [Constraint] The census runs first, before the witness read, so the worker's handle pins its identity
-        //   against pid reuse and no read child of this phase is exiting while the Job list is read; the private
-        //   host's own retirement can still overlap it, and a member whose identity cannot be established is unknown
-        //   and fails the phase rather than being passed over.
-        // [Constraint] The hold is released in the finally, before the case reads any durable evidence, whether the
-        //   witness, the interruption or the report threw. Release never replaces the primary failure.
+        //◆ Phase two, after the victim's own EndExecution answered: wait for the break, which is the
+        //◆  positive sign that a real open of this exact payload has arrived and is held. Only then read the durable
+        //◆  rows once (the attempt's own Processing commit precedes its first frame read) and census this child's own
+        //◆  Job for exactly one member whose argument vector is exactly this runtime image, WorkerMode, this data
+        //◆  root and this located binding. A break alone names no phase and no process, so all three are required
+        //◆  before anything is terminated; no break, an unknown identity, a worker that is not established live, or
+        //◆  anything other than one exact candidate interrupts nothing and keeps the arrangement failed.
+        //◆ The census runs first, before the witness read, so the worker's handle pins its identity
+        //◆  against pid reuse and no read child of this phase is exiting while the Job list is read; the private
+        //◆  host's own retirement can still overlap it, and a member whose identity cannot be established is unknown
+        //◆  and fails the phase rather than being passed over.
+        //◆ The hold is released in the finally, before the case reads any durable evidence, whether the
+        //◆  witness, the interruption or the report threw. Release never replaces the primary failure.
         internal void Interrupt(string reportPath)
         {
             var fields = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -154,8 +154,8 @@ namespace Mega.Tests.ProductGoals
             Record(reportPath, fields, "interrupt");
         }
 
-        // [Constraint] The phase's own observations are written once, and a report that cannot be written is itself
-        //   reported on the run's report line rather than lost; the case then sees a phase with no retained fields.
+        //◆ The phase's own observations are written once, and a report that cannot be written is itself
+        //◆  reported on the run's report line rather than lost; the case then sees a phase with no retained fields.
         private void Record(string reportPath, Dictionary<string, string> fields, string phase)
         {
             try { Write(reportPath, fields); }
@@ -163,9 +163,9 @@ namespace Mega.Tests.ProductGoals
             _report("held-payload " + phase + " " + ChildText.Encode(reportPath));
         }
 
-        // [Constraint] Terminates only the handle whose birth, image, vector and current own Job membership were
-        //   revalidated through that same handle, so a reused pid is never ended, and then observes its actual exit.
-        //   An exit that is not observed within the bound is reported as unestablished, never as a completed loss.
+        //◆ Terminates only the handle whose birth, image, vector and current own Job membership were
+        //◆  revalidated through that same handle, so a reused pid is never ended, and then observes its actual exit.
+        //◆  An exit that is not observed within the bound is reported as unestablished, never as a completed loss.
         private void Interrupted(Dictionary<string, string> fields)
         {
             Validate();
@@ -186,8 +186,8 @@ namespace Mega.Tests.ProductGoals
             _report("held-payload interrupted " + Number(_workerPid) + " " + Number(_workerBirth) + " " + Number(code));
         }
 
-        // [Constraint] Closing the oplock handle completes the break, releasing the held open. Release is idempotent
-        //   and records that it ran after the interruption, which is the order this arrangement promises.
+        //◆ Closing the oplock handle completes the break, releasing the held open. Release is idempotent
+        //◆  and records that it ran after the interruption, which is the order this arrangement promises.
         private void Release(Dictionary<string, string> fields)
         {
             if (_released) return;
@@ -198,10 +198,10 @@ namespace Mega.Tests.ProductGoals
             _report("held-payload released " + ChildText.Encode(_payloadPath));
         }
 
-        // [Constraint] Membership comes only from this child's actual Job. The stock runner, this child and the
-        //   pinned browser are skipped; a runtime member whose second argument names a fixture endpoint is the private
-        //   host, still retiring after its own release. Every other contained role is recorded as an untargeted
-        //   observation. A member whose identity cannot be established fails the census rather than being passed over.
+        //◆ Membership comes only from this child's actual Job. The stock runner, this child and the
+        //◆  pinned browser are skipped; a runtime member whose second argument names a fixture endpoint is the private
+        //◆  host, still retiring after its own release. Every other contained role is recorded as an untargeted
+        //◆  observation. A member whose identity cannot be established fails the census rather than being passed over.
         private void Census(Dictionary<string, string> fields)
         {
             int self;
@@ -244,8 +244,8 @@ namespace Mega.Tests.ProductGoals
             if (candidates.Count != 1) throw new InvalidOperationException("the census did not name exactly one own worker holding this binding");
         }
 
-        // [Constraint] Revalidated through the terminating handle itself: the same birth and image, the same exact
-        //   vector, and current membership of this child's own Job.
+        //◆ Revalidated through the terminating handle itself: the same birth and image, the same exact
+        //◆  vector, and current membership of this child's own Job.
         private void Validate()
         {
             if (SlimSteps.CreatedTicks(_worker) != _workerBirth) throw new InvalidOperationException("the pinned worker's birth changed");
@@ -254,17 +254,17 @@ namespace Mega.Tests.ProductGoals
             if (!SlimSteps.Members().Contains(_workerPid)) throw new InvalidOperationException("the pinned worker left this child's own Job");
         }
 
-        // [Constraint] Exactly five tokens: this runtime image, WorkerMode, this data root and the located execution
-        //   and activation ids. The data root and activation id are exact text (the worker start refuses a root that
-        //   differs at all); execution ids differing only in ASCII case name one execution.
+        //◆ Exactly five tokens: this runtime image, WorkerMode, this data root and the located execution
+        //◆  and activation ids. The data root and activation id are exact text (the worker start refuses a root that
+        //◆  differs at all); execution ids differing only in ASCII case name one execution.
         private bool ExactWorker(string[] arguments)
         {
             return arguments.Length == 5 && SameImage(arguments[0], _runtimeImage) && arguments[1] == WorkerMode &&
                 arguments[2] == _dataRoot && string.Equals(arguments[3], _executionId, StringComparison.OrdinalIgnoreCase) && arguments[4] == _activationId;
         }
 
-        // [Constraint] Exactly one listed execution answers the case's own run/test/attempt conjunction; a page that
-        //   lists none or several is refused, never narrowed by this fixture.
+        //◆ Exactly one listed execution answers the case's own run/test/attempt conjunction; a page that
+        //◆  lists none or several is refused, never narrowed by this fixture.
         private void Binding(string output)
         {
             var listed = new List<string[]>();
@@ -278,25 +278,25 @@ namespace Mega.Tests.ProductGoals
             _activationId = listed[0][2];
         }
 
-        // [Constraint] The published accepted frames of this execution: every index line whose payload is Present
-        //   and which carries a VideoInput use with its window. Their reference and occurrence fields keep the
-        //   evidence view's own spelling (EvidenceReference, then ObservationTime's nine fields after "captured"),
-        //   so their positions are the review grammar's, not this fixture's invention. Each candidate is recorded
-        //   before any judgement, so a refusal retains what was actually published.
-        // [Constraint] One frame is selected, not required to be the only one: the candidate with the strictly
-        //   smallest ReceiptTick. The encoder represents a window's frames ordered by ReceiptTick and compares them
-        //   at that tick, never at SourceTick (EncodeTimeline.Represented), so this is the frame its first payload
-        //   read reaches. Selection is a deterministic choice of which committed input to hold; it is not proof that
-        //   the encoder read it, which only the actual oplock break establishes.
-        // [Constraint] Membership of the selected frame in the target job rests on the producer path, not on the
-        //   window label alone: EvidenceSubmissionFromRegistrationToRetirement.SubmitWindow accepts each frame it
-        //   read with a VideoInput use naming that window and then submits exactly those frames as the one job's
-        //   window, and JobRules.Admit refuses any job frame whose item does not serve that window. The window is
-        //   then pinned to exactly one Pending job by the caller's own window-filtered read.
-        // [Constraint] Refusals, never a guess: no candidate; candidates naming more than one window, so the target
-        //   job would be ambiguous; candidates not sharing one nonempty clock domain, which the encoder's timeline
-        //   refuses outright; two candidates tied on the smallest ReceiptTick, where an equal next tick is an empty
-        //   clipped interval the encoder does not show; or a candidate whose published shape is unexpected.
+        //◆ The published accepted frames of this execution: every index line whose payload is Present
+        //◆  and which carries a VideoInput use with its window. Their reference and occurrence fields keep the
+        //◆  evidence view's own spelling (EvidenceReference, then ObservationTime's nine fields after "captured"),
+        //◆  so their positions are the review grammar's, not this fixture's invention. Each candidate is recorded
+        //◆  before any judgement, so a refusal retains what was actually published.
+        //◆ One frame is selected, not required to be the only one: the candidate with the strictly
+        //◆  smallest ReceiptTick. The encoder represents a window's frames ordered by ReceiptTick and compares them
+        //◆  at that tick, never at SourceTick (EncodeTimeline.Represented), so this is the frame its first payload
+        //◆  read reaches. Selection is a deterministic choice of which committed input to hold; it is not proof that
+        //◆  the encoder read it, which only the actual oplock break establishes.
+        //◆ Membership of the selected frame in the target job rests on the producer path, not on the
+        //◆  window label alone: EvidenceSubmissionFromRegistrationToRetirement.SubmitWindow accepts each frame it
+        //◆  read with a VideoInput use naming that window and then submits exactly those frames as the one job's
+        //◆  window, and JobRules.Admit refuses any job frame whose item does not serve that window. The window is
+        //◆  then pinned to exactly one Pending job by the caller's own window-filtered read.
+        //◆ Refusals, never a guess: no candidate; candidates naming more than one window, so the target
+        //◆  job would be ambiguous; candidates not sharing one nonempty clock domain, which the encoder's timeline
+        //◆  refuses outright; two candidates tied on the smallest ReceiptTick, where an equal next tick is an empty
+        //◆  clipped interval the encoder does not show; or a candidate whose published shape is unexpected.
         private void Accepted(string output, Dictionary<string, string> fields)
         {
             var candidates = new List<string[]>();
@@ -344,8 +344,8 @@ namespace Mega.Tests.ProductGoals
             fields.Add("clock-domain", domain);
         }
 
-        // [Constraint] Exactly one job line in the window-filtered rows, of the expected disposition and with no
-        //   output: the accepted frame this hold takes is pinned to that one retained obligation.
+        //◆ Exactly one job line in the window-filtered rows, of the expected disposition and with no
+        //◆  output: the accepted frame this hold takes is pinned to that one retained obligation.
         private static string Job(string output, string disposition)
         {
             var found = new List<string>();
@@ -364,8 +364,8 @@ namespace Mega.Tests.ProductGoals
             return a[1] == b[1] && a[3] == b[3] && a[4] == b[4];
         }
 
-        // [Constraint] The single-writer authority's folding rule for an execution's directory segment (ASCII letters
-        //   lowered, every other character kept), as InventoryStore locates its own folder.
+        //◆ The single-writer authority's folding rule for an execution's directory segment (ASCII letters
+        //◆  lowered, every other character kept), as InventoryStore locates its own folder.
         private static string Folded(string executionId)
         {
             var folded = new char[executionId.Length];
@@ -377,9 +377,9 @@ namespace Mega.Tests.ProductGoals
             return new string(folded);
         }
 
-        // [Constraint] One shipping read in its own owned Job, under this child's own inherited environment and the
-        //   original remaining step budget; its exact command, output and launch facts are retained in the report,
-        //   and a read that did not complete normally with exit 0 fails the phase.
+        //◆ One shipping read in its own owned Job, under this child's own inherited environment and the
+        //◆  original remaining step budget; its exact command, output and launch facts are retained in the report,
+        //◆  and a read that did not complete normally with exit 0 fails the phase.
         private CommandRun Read(string root, string prefix, Dictionary<string, string> fields, string name, params string[] arguments)
         {
             int remaining = _remaining();
@@ -430,8 +430,8 @@ namespace Mega.Tests.ProductGoals
                 foreach (KeyValuePair<string, string> field in fields) writer.WriteLine(field.Key + " " + ChildText.Encode(field.Value));
         }
 
-        // [Constraint] A child's output file read while a contained descendant may still hold an inherited handle to
-        //   it; empty when absent.
+        //◆ A child's output file read while a contained descendant may still hold an inherited handle to
+        //◆  it; empty when absent.
         private static string Text(string path)
         {
             if (!File.Exists(path)) return "";

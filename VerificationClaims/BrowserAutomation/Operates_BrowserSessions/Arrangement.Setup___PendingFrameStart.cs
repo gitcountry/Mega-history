@@ -1,4 +1,4 @@
-// ◆ Owns one fresh public Box and its fixed start/retire callers for the before-binding retirement cases.
+//◆ Owns one fresh public Box and its fixed start/retire callers for the before-binding retirement cases.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -11,7 +11,7 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    // [Constraint] Real queue/protocol/delivery through the public composition; browser neighbours remain uncalled.
+    //◆ Real queue/protocol/delivery through the public composition; browser neighbours remain uncalled.
     internal sealed class PendingFrameStartCase
     {
         internal static readonly TimeSpan CallBudget = TimeSpan.FromSeconds(30);
@@ -109,7 +109,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
             return _startAnswer;
         }
 
-        // [Constraint] request at least once; status rereads observe the real delivery's end, not a delay or flag.
+        //◆ request at least once; status rereads observe the real delivery's end, not a delay or flag.
         internal FrameRetireAnswer RetireToEnd()
         {
             var elapsed = Stopwatch.StartNew();

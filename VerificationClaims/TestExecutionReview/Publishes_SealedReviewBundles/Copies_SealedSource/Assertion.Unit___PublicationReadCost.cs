@@ -1,4 +1,4 @@
-// ◆ Public progress and actual elapsed observations for finite file-read fixtures; no aggregate-byte telemetry claim.
+//◆ Public progress and actual elapsed observations for finite file-read fixtures; no aggregate-byte telemetry claim.
 using System;
 using System.Collections.Generic;
 using System.Threading;

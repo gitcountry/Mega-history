@@ -1,5 +1,5 @@
-// ◆ SampleWindows' pure extent rules at the boundaries the buffer cases do not reach: wholly after, clipped to To,
-//   an incomparable contribution and a saturated count.
+//◆ SampleWindows' pure extent rules at the boundaries the buffer cases do not reach: wholly after, clipped to To,
+//◆  an incomparable contribution and a saturated count.
 using System;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Derives_ObservationTiming;

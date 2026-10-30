@@ -1,5 +1,5 @@
-// ◆ The system clock with one explicitly armed timestamp failure, used to fail the sampler's first start without
-//   replacing its time domain, cadence origin, timers or original execution cut.
+//◆ The system clock with one explicitly armed timestamp failure, used to fail the sampler's first start without
+//◆  replacing its time domain, cadence origin, timers or original execution cut.
 using System;
 using System.Threading;
 

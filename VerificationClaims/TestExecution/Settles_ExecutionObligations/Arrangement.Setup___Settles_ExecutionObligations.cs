@@ -1,5 +1,5 @@
-// ◆ Composes this box through its public factory over the consumer-local neighbour substitutes, one controlled clock
-//   and an owned dispatch-exclusion directory, and removes that directory afterwards.
+//◆ Composes this box through its public factory over the consumer-local neighbour substitutes, one controlled clock
+//◆  and an owned dispatch-exclusion directory, and removes that directory afterwards.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -13,18 +13,18 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
-    // [Constraint] every port the box receives is a substitute over one ObligationsWorld; the ports the box must never
-    //   reach are absent (null): the record's activation, command history and effect authorization, the authority's
-    //   write tail. Each Compose builds a new box instance over the same world, clock and exclusion directory, as two
-    //   processes on one data root are. Every worker started here runs on its own thread under this setup's token;
-    //   Dispose cancels it and joins them (bounded) before removing the directory, so a failed case leaves no worker
-    //   parked on the controlled clock, and reports any cleanup it could not complete.
+    //◆ every port the box receives is a substitute over one ObligationsWorld; the ports the box must never
+    //◆  reach are absent (null): the record's activation, command history and effect authorization, the authority's
+    //◆  write tail. Each Compose builds a new box instance over the same world, clock and exclusion directory, as two
+    //◆  processes on one data root are. Every worker started here runs on its own thread under this setup's token;
+    //◆  Dispose cancels it and joins them (bounded) before removing the directory, so a failed case leaves no worker
+    //◆  parked on the controlled clock, and reports any cleanup it could not complete.
     internal sealed class SettlesExecutionObligationsSetup : IDisposable
     {
         internal static readonly TimeSpan LaunchBudget = TimeSpan.FromSeconds(5);
 
-        // [Constraint] explicit small TEST profile for this finite corpus, not a deployment default. One full row
-        //   per history/inventory page exercises continuation; two active bindings cover this box's scenarios.
+        //◆ explicit small TEST profile for this finite corpus, not a deployment default. One full row
+        //◆  per history/inventory page exercises continuation; two active bindings cover this box's scenarios.
         internal static ExecutionObligationsOptions Options(string directory, TimeProvider clock)
         {
             return new ExecutionObligationsOptions(new WorkerLaunchTerms(LaunchBudget), directory, clock,
@@ -82,9 +82,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return ExecutionObligationsBox.Create(options, record, writer, evidence, Video, publication, Frames, Processes, Processes, Observation);
         }
 
-        // [Constraint] cancels and joins every started worker (bounded, 10 s), releases held launches and removes the
-        //   directory, then reports incomplete cleanup (a worker still running, or the directory left) by throwing;
-        //   the owning test class disposes this through xUnit, which reports that alongside any primary failure.
+        //◆ cancels and joins every started worker (bounded, 10 s), releases held launches and removes the
+        //◆  directory, then reports incomplete cleanup (a worker still running, or the directory left) by throwing;
+        //◆  the owning test class disposes this through xUnit, which reports that alongside any primary failure.
         public void Dispose()
         {
             _stop.Cancel();

@@ -1,5 +1,5 @@
-// ◆ The execution record's invocation read for capture: answers the case's frozen activation (its given terms); no
-//   catalog.
+//◆ The execution record's invocation read for capture: answers the case's frozen activation (its given terms); no
+//◆  catalog.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

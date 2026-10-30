@@ -1,12 +1,12 @@
-// ◆ The clock the box receives through EvidenceBytesOptions.Time: readings are counted, timestamp 0 until a chosen
-//   reading and a lapsed timestamp after it, with an optional stimulus at one reading.
+//◆ The clock the box receives through EvidenceBytesOptions.Time: readings are counted, timestamp 0 until a chosen
+//◆  reading and a lapsed timestamp after it, with an optional stimulus at one reading.
 using System;
 using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
 {
-    // [Constraint] reading n (1-based) is lapsed when n > LapseAfter; the lapsed timestamp is one hour past 0, beyond
-    //   any cut a case stamps at 0. The stimulus runs once, inside reading StimulusAt, before it returns.
+    //◆ reading n (1-based) is lapsed when n > LapseAfter; the lapsed timestamp is one hour past 0, beyond
+    //◆  any cut a case stamps at 0. The stimulus runs once, inside reading StimulusAt, before it returns.
     internal sealed class SteppedClock : TimeProvider
     {
         internal const long Never = long.MaxValue;

@@ -1,5 +1,5 @@
-// ◆ Real-effects arrangement for MediaFoundationEncoder: an owned scratch root, the actual encoder over a scripted
-//   payload read, real JPEG frames written by System.Drawing, and jobs built from them; retired, with files retained.
+//◆ Real-effects arrangement for MediaFoundationEncoder: an owned scratch root, the actual encoder over a scripted
+//◆  payload read, real JPEG frames written by System.Drawing, and jobs built from them; retired, with files retained.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -19,17 +19,17 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] The scratch root is a fresh GUID directory under the process TEMP. Dispose releases any held read,
-    //   retires the encoder (its owner thread tears Media Foundation down) and requires Retired. Every root is printed
-    //   before creation and retained, including unexpected assertion failures; failed retirement is reported.
+    //◆ The scratch root is a fresh GUID directory under the process TEMP. Dispose releases any held read,
+    //◆  retires the encoder (its owner thread tears Media Foundation down) and requires Retired. Every root is printed
+    //◆  before creation and retained, including unexpected assertion failures; failed retirement is reported.
     internal sealed class EncoderScratchSetup : IDisposable
     {
         internal const string Domain = "mega-clock-encoder";
         internal const string Execution = "exec-encoder";
         private static readonly TimeSpan RetireBound = TimeSpan.FromSeconds(60);
         private readonly List<byte[]> _frames = new List<byte[]>();
-        // [Constraint] Rooted-relative challenge paths resolve inside this setup under the present current drive.
-        //   Both CWD and TEMP must be on that drive; no process-global current directory is changed.
+        //◆ Rooted-relative challenge paths resolve inside this setup under the present current drive.
+        //◆  Both CWD and TEMP must be on that drive; no process-global current directory is changed.
         internal string DriveRelativeLeaf(string leaf)
         {
             string current = Path.GetFullPath(Environment.CurrentDirectory).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
@@ -59,8 +59,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         internal static VideoSpecification Video() { return new VideoSpecification(320, 200, 4, 300000, 50000000, 64, 64000000, 4); }
 
-        // [Constraint] Writes a real JPEG of a solid colour at the given size, stores it under `itemId` and returns its
-        //   reference (length and SHA-256 of the exact bytes).
+        //◆ Writes a real JPEG of a solid colour at the given size, stores it under `itemId` and returns its
+        //◆  reference (length and SHA-256 of the exact bytes).
         internal EvidenceReference Image(string itemId, int width, int height, Color color)
         {
             byte[] bytes = Jpeg(width, height, color);
@@ -97,7 +97,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new JobWindow(id, Point(from), Point(to), false, ImmutableArray.Create(frames), ImmutableArray<EvidenceGap>.Empty);
         }
 
-        // [Constraint] A window whose two bounds carry the given Precision (100 ns units) and no Missing extent.
+        //◆ A window whose two bounds carry the given Precision (100 ns units) and no Missing extent.
         internal static JobWindow WindowWithPrecision(string id, long from, long to, long precision, params JobFrame[] frames)
         {
             var start = new ObservationTime(Domain, true, from, from, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(precision));
@@ -110,7 +110,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new JobWindow(id, Point(from), Point(to), false, ImmutableArray.Create(frames), missing);
         }
 
-        // [Constraint] One missing-footage extent of a window: known (both ends SourceKnown) or unestablished.
+        //◆ One missing-footage extent of a window: known (both ends SourceKnown) or unestablished.
         internal static EvidenceGap Missing(string gapId, long from, long to, bool known)
         {
             var obligation = new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure);
@@ -134,19 +134,19 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return new EncodeJob(Binding, new JobRef(Execution, jobId, "trigger-" + jobId, 7), ImmutableArray.Create(windows), video, capture, Locator(jobId));
         }
 
-        // [Constraint] A frozen capture profile whose frame size and JPEG byte bound are the given ones; the other
-        //   terms are the product profile's and are not read by the encoder.
+        //◆ A frozen capture profile whose frame size and JPEG byte bound are the given ones; the other
+        //◆  terms are the product profile's and are not read by the encoder.
         internal static CaptureTerms Capture(int frameWidth, int frameHeight, long maxJpegBytes)
         {
             return new CaptureTerms(TimeSpan.FromMilliseconds(250), frameWidth, frameHeight, 55, maxJpegBytes, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 1616, 50000000, 0, TimeSpan.FromSeconds(1), 64);
         }
 
-        // [Constraint] The product size/bitrate (960x600, 700000 bit/s), default 4 fps or a case's accepted rate
-        //   override.
+        //◆ The product size/bitrate (960x600, 700000 bit/s), default 4 fps or a case's accepted rate
+        //◆  override.
         internal static VideoSpecification ProductVideo(int fps = 4) { return new VideoSpecification(960, 600, fps, 700000, 100663296, 64, 64000000, 4); }
 
-        // [Constraint] Gap-only windows of the given durations (100 ns), each starting where the previous ended, so
-        //   no Between segment is added and each window is exactly one sample.
+        //◆ Gap-only windows of the given durations (100 ns), each starting where the previous ended, so
+        //◆  no Between segment is added and each window is exactly one sample.
         internal static JobWindow[] Durations(params long[] durations)
         {
             var windows = new JobWindow[durations.Length];
@@ -166,8 +166,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         internal static MonotonicCut Cut(TimeSpan bound) { return new MonotonicCut(TimeProvider.System.GetTimestamp(), bound); }
 
-        // [Constraint] Begins, writes every interval in slices of at most a second, and finalizes, each under its own
-        //   generous cut; returns the session's last outcome.
+        //◆ Begins, writes every interval in slices of at most a second, and finalizes, each under its own
+        //◆  generous cut; returns the session's last outcome.
         internal EncodeOutcome EncodeWhole(EncodeJob job)
         {
             IEncodeSession session;
@@ -182,9 +182,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             throw new InvalidOperationException("the encode did not finish in 1000 slices");
         }
 
-        // [Constraint] This host's actual free-disk call (GetDiskFreeSpaceExW, the call the real host reader makes)
-        //   for a directory: Observed bytes free to the caller when it succeeds, Unavailable when it fails (a
-        //   directory that does not exist answers ERROR_PATH_NOT_FOUND).
+        //◆ This host's actual free-disk call (GetDiskFreeSpaceExW, the call the real host reader makes)
+        //◆  for a directory: Observed bytes free to the caller when it succeeds, Unavailable when it fails (a
+        //◆  directory that does not exist answers ERROR_PATH_NOT_FOUND).
         internal static Measured<long> FreeDisk(string directory)
         {
             ulong free, total, totalFree;

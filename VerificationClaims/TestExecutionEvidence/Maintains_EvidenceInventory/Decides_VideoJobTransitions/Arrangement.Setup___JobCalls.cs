@@ -1,4 +1,4 @@
-// ◆ Present test-owned complete rows as request-qualified facts to the actual job rules.
+//◆ Present test-owned complete rows as request-qualified facts to the actual job rules.
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJobTransitions;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;

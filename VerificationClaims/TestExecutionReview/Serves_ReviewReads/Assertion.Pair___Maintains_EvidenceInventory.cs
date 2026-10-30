@@ -1,5 +1,5 @@
-// ◆ Pair cases on the Serves_ReviewReads -> Maintains_EvidenceInventory edge: the final wait over the real inventory
-//   box's read returns at its budget reporting the owed work, and never qualifies, writes or upgrades anything.
+//◆ Pair cases on the Serves_ReviewReads -> Maintains_EvidenceInventory edge: the final wait over the real inventory
+//◆  box's read returns at its budget reporting the owed work, and never qualifies, writes or upgrades anything.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -9,9 +9,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
 {
-    // [Constraint] real participants: the composed review reads box and the inventory box on an owned root. The
-    //   publication read is a consumer-local Absent because the real publication reads are owed in another lane; the
-    //   history, catalog, write tail and qualification are consumer-local too (PairNeighbours).
+    //◆ real participants: the composed review reads box and the inventory box on an owned root. The
+    //◆  publication read is a consumer-local Absent because the real publication reads are owed in another lane; the
+    //◆  history, catalog, write tail and qualification are consumer-local too (PairNeighbours).
     public sealed class Maintains_EvidenceInventoryPairTest
     {
         private static FinalWaitAnswer Wait(InventoryPairSetup pair, TimeSpan budget)
@@ -45,9 +45,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             }
         }
 
-        // [Constraint] the inventory read is the one the encoder's acceptance wrote: the pending job and its own
-        //   reason are reported as read, unchanged, after the budget; qualification ran for the frame during setup
-        //   only.
+        //◆ the inventory read is the one the encoder's acceptance wrote: the pending job and its own
+        //◆  reason are reported as read, unchanged, after the budget; qualification ran for the frame during setup
+        //◆  only.
         [Fact]
         public void WaitForFinalization_ReturnsAtTheBudgetReportingThePendingVideoJob_OverAcceptedVideoWork()
         {

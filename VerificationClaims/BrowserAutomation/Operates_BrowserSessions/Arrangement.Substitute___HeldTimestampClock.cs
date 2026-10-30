@@ -1,10 +1,10 @@
-// ◆ Holds one real elapsed-time read so the Box case can retire a stream before its pending start binds.
+//◆ Holds one real elapsed-time read so the Box case can retire a stream before its pending start binds.
 using System;
 using System.Threading;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    // [Constraint] Controlled test time only. A held read returns the CURRENT tick after release; no timer runs.
+    //◆ Controlled test time only. A held read returns the CURRENT tick after release; no timer runs.
     internal sealed class HeldTimestampClock : TimeProvider, IDisposable
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);

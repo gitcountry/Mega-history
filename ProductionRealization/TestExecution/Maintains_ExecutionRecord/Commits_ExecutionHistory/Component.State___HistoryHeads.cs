@@ -1,4 +1,4 @@
-// ◆ Finite evictable derived writer progress, scoped to exact grant/head/probe; never an uncertain-publication proof.
+//◆ Finite evictable derived writer progress, scoped to exact grant/head/probe; never an uncertain-publication proof.
 using System;
 using System.Collections.Generic;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

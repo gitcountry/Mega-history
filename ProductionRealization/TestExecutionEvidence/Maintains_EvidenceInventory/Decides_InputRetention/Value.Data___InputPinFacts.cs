@@ -1,4 +1,4 @@
-// ◆ One requested input's qualified current nonterminal-pin fact.
+//◆ One requested input's qualified current nonterminal-pin fact.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRetention
 {
     public sealed class InputPinFacts

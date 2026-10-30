@@ -1,4 +1,4 @@
-// ◆ Pure typed text fragments for the offline views; Entry coordinates reads and the output owner stages bytes.
+//◆ Pure typed text fragments for the offline views; Entry coordinates reads and the output owner stages bytes.
 using System.IO;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -10,9 +10,9 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Preserve the existing text grammar, order and none/empty distinctions. Fragments are pure data
-    //   formatting with no I/O, source reads, callbacks or retained global state. Closed carriers cover one record/page without
-    //   a whole-history collection. An allocation-free value pass admits child/carrier copies before allocation; the consumer owns the caller reservation, finite encoding buffers and stage.
+    //◆ Preserve the existing text grammar, order and none/empty distinctions. Fragments are pure data
+    //◆  formatting with no I/O, source reads, callbacks or retained global state. Closed carriers cover one record/page without
+    //◆  a whole-history collection. An allocation-free value pass admits child/carrier copies before allocation; the consumer owns the caller reservation, finite encoding buffers and stage.
     internal static class ReviewText
     {
         private const string Line = "\r\n";
@@ -1172,7 +1172,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        // [Constraint] Preserve separate own-processes/own-process rows, ordinals, identity and raw dispositions.
+        //◆ Preserve separate own-processes/own-process rows, ordinals, identity and raw dispositions.
         private static ImmutableArray<string> OwnProcesses(Mega.TestExecution.Observes_HostMachine.MachineSample sample, long index, long maxBytes)
         {
             TextAllocation allocation = MeasureOwnProcesses(sample, index);
@@ -1683,7 +1683,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        // [Constraint] Keep the raw timeline prefix and the owning fact formatter's exact suffix and anchor.
+        //◆ Keep the raw timeline prefix and the owning fact formatter's exact suffix and anchor.
         private static ImmutableArray<string> Timeline(TimelineEntry entry, long maxBytes)
         {
             TextAllocation allocation = MeasureTimeline(entry);
@@ -1952,7 +1952,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new TextAllocation(fragmentCount, checked(allocationBytes + 2 * FactValueText.ArrayBytes(fragmentCount)));
         }
 
-        // [Constraint] FoundUnclosed remains a durable attempt observation, never a process exit/stop/cause.
+        //◆ FoundUnclosed remains a durable attempt observation, never a process exit/stop/cause.
         private static ImmutableArray<string> Attempts(AttemptSummary attempts, long maxBytes)
         {
             TextAllocation allocation = MeasureAttempts(attempts);

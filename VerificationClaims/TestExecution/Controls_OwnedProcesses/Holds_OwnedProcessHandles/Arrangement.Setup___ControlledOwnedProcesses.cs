@@ -1,5 +1,5 @@
-// ◆ One controlled composition per case: the actual OwnedProcesses, its registry and its acquisition slot over
-//   ScriptedProcessHost and the ControlledClock, with request builders. Nothing here answers for the unit.
+//◆ One controlled composition per case: the actual OwnedProcesses, its registry and its acquisition slot over
+//◆  ScriptedProcessHost and the ControlledClock, with request builders. Nothing here answers for the unit.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -9,10 +9,10 @@ using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    // [Constraint] Every cut is 10 s from a fresh reading; Lapse moves the clock 11 s, so every cut stamped before it
-    //   has lapsed and every cut stamped after it is live. No timer is delivered unless the case calls Deliver.
-    //   Native calls run on the slot's activity, so a case reads what the slot settles after a lapse or withdrawal
-    //   only after Quiesce joined it. Processes bounds each call that can park by the test's watchdog.
+    //◆ Every cut is 10 s from a fresh reading; Lapse moves the clock 11 s, so every cut stamped before it
+    //◆  has lapsed and every cut stamped after it is live. No timer is delivered unless the case calls Deliver.
+    //◆  Native calls run on the slot's activity, so a case reads what the slot settles after a lapse or withdrawal
+    //◆  only after Quiesce joined it. Processes bounds each call that can park by the test's watchdog.
     internal sealed class ControlledOwnedProcesses
     {
         internal const string Image = "C:\\Images\\worker.exe";
@@ -81,8 +81,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return Processes.Launch(Launch(Cut()), CancellationToken.None);
         }
 
-        // [Constraint] Launches again while the slot answers AcquisitionBusy (an earlier settlement still acting), up
-        //   to a watchdog of this test; each refused attempt submitted nothing.
+        //◆ Launches again while the slot answers AcquisitionBusy (an earlier settlement still acting), up
+        //◆  to a watchdog of this test; each refused attempt submitted nothing.
         internal LaunchResult LaunchWhenIdle()
         {
             DateTime deadline = DateTime.UtcNow + TimeSpan.FromSeconds(30);
@@ -110,7 +110,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return new ProcessRef(process.Pid, process.StartTime.Value, scope);
         }
 
-        // [Constraint] ProcessRef has reference equality; an exact identity is the same pid, start time and scope.
+        //◆ ProcessRef has reference equality; an exact identity is the same pid, start time and scope.
         internal static bool Same(ProcessRef left, ProcessRef right)
         {
             return left != null && right != null && left.Pid == right.Pid && left.StartTime.UtcTicks == right.StartTime.UtcTicks && left.Scope != null && right.Scope != null && left.Scope.Kind == right.Scope.Kind && left.Scope.ScopeId == right.Scope.ScopeId;

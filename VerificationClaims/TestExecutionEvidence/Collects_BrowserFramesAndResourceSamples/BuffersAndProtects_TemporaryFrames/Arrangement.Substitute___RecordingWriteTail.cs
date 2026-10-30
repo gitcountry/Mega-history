@@ -1,5 +1,5 @@
-// ◆ Scripted write-tail admission that records every BeginTail and every disposal, so a case can see which tails
-//   are still registered while a native call acts.
+//◆ Scripted write-tail admission that records every BeginTail and every disposal, so a case can see which tails
+//◆  are still registered while a native call acts.
 using System;
 using System.Collections.Generic;
 using System.Threading;
@@ -7,8 +7,8 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Answer applies to every later BeginTail; a tail disposed twice counts once, so Active is the number
-    //   of admitted tails not yet disposed.
+    //◆ Answer applies to every later BeginTail; a tail disposed twice counts once, so Active is the number
+    //◆  of admitted tails not yet disposed.
     internal sealed class RecordingWriteTail : IExecutionWriteTail
     {
         private readonly object _gate = new object();
@@ -33,7 +33,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             get { lock (_gate) return _presented.Count == 0 ? null : _presented[_presented.Count - 1]; }
         }
 
-        // [Constraint] polls the recorded count only; true once no admitted tail remains, false at the bound.
+        //◆ polls the recorded count only; true once no admitted tail remains, false at the bound.
         internal bool WaitQuiet(TimeSpan bound)
         {
             DateTime until = DateTime.UtcNow + bound;

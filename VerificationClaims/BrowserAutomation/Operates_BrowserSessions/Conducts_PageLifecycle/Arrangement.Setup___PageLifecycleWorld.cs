@@ -1,5 +1,5 @@
-// ◆ Composes the real PageLifecycle Protocol with its unit's real OutstandingOperations over scripted neighbours and
-//   one controlled clock, plus held calls and bounded background runs; a Unit arrangement, never Box or Pair proof.
+//◆ Composes the real PageLifecycle Protocol with its unit's real OutstandingOperations over scripted neighbours and
+//◆  one controlled clock, plus held calls and bounded background runs; a Unit arrangement, never Box or Pair proof.
 using System;
 using System.Collections.Immutable;
 using System.Collections.Generic;
@@ -16,7 +16,7 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] each case builds its own world: no state is shared between cases.
+    //◆ each case builds its own world: no state is shared between cases.
     internal sealed class PageLifecycleWorld : IDisposable
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(30);
@@ -116,8 +116,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
     }
 
-    // [Constraint] One arrangement list per xUnit case instance. This owns teardown only; no assertion reuse,
-    //   shared mutable world or fixture deletion can satisfy a retirement assertion.
+    //◆ One arrangement list per xUnit case instance. This owns teardown only; no assertion reuse,
+    //◆  shared mutable world or fixture deletion can satisfy a retirement assertion.
     internal sealed class PageLifecycleCaseResources : IDisposable
     {
         private readonly List<PageLifecycleWorld> _worlds = new List<PageLifecycleWorld>();
@@ -139,15 +139,15 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
     }
 
-    // [Constraint] a held call: Enter signals entry and blocks until Release or, when allowed, its token's
-    //   cancellation; every wait is bounded by the real-time watchdog so a broken subject fails, never hangs.
+    //◆ a held call: Enter signals entry and blocks until Release or, when allowed, its token's
+    //◆  cancellation; every wait is bounded by the real-time watchdog so a broken subject fails, never hangs.
     internal sealed class Hold
     {
         private readonly ManualResetEventSlim _entered = new ManualResetEventSlim(false);
         private readonly ManualResetEventSlim _released = new ManualResetEventSlim(false);
         private int _enteredOn;
 
-        // [Constraint] true when the call was let go by its token's cancellation rather than by Release.
+        //◆ true when the call was let go by its token's cancellation rather than by Release.
         internal bool Enter(CancellationToken token, bool endOnCancellation)
         {
             Interlocked.Exchange(ref _enteredOn, Thread.CurrentThread.ManagedThreadId);
@@ -162,11 +162,11 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
             return false;
         }
 
-        // [Constraint] waits at most the watchdog. On timeout the failure names the real elapsed wait and, when the
-        //   case supplies it, what the case saw at that moment (for a real-Chrome case: the frames and degradations
-        //   that reached ingress, the navigation's state and the provider's connection and page state), so a timeout
-        //   distinguishes a browser that sent nothing from a callback that dropped what it received. The description
-        //   never changes the wait and never throws out of the failure.
+        //◆ waits at most the watchdog. On timeout the failure names the real elapsed wait and, when the
+        //◆  case supplies it, what the case saw at that moment (for a real-Chrome case: the frames and degradations
+        //◆  that reached ingress, the navigation's state and the provider's connection and page state), so a timeout
+        //◆  distinguishes a browser that sent nothing from a callback that dropped what it received. The description
+        //◆  never changes the wait and never throws out of the failure.
         internal void AwaitEntered(Func<string> seen = null)
         {
             var elapsed = Stopwatch.StartNew();
@@ -195,8 +195,8 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
         }
     }
 
-    // [Constraint] runs one subject call on its own thread; Result waits at most the watchdog and rethrows the call's
-    //   own exception, so a stalled subject fails its case.
+    //◆ runs one subject call on its own thread; Result waits at most the watchdog and rethrows the call's
+    //◆  own exception, so a stalled subject fails its case.
     internal sealed class Background<T>
     {
         private readonly Thread _thread;

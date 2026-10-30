@@ -1,4 +1,4 @@
-// ◆ One exact-source ER continuation and its actual ordinal/progress; no selected fact or whole history is cached.
+//◆ One exact-source ER continuation and its actual ordinal/progress; no selected fact or whole history is cached.
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord

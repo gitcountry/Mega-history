@@ -1,5 +1,5 @@
-// ◆ One line per field of a history record, written independently of the codec, so two records compare field by
-//   field; text is shown as its UTF-16 code units.
+//◆ One line per field of a history record, written independently of the codec, so two records compare field by
+//◆  field; text is shown as its UTF-16 code units.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -13,8 +13,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] covers every public field of every shape the record holds; null, a missing array and an empty array
-    //   each print differently. A field added to a shape must be added here too, or the round trip does not cover it.
+    //◆ covers every public field of every shape the record holds; null, a missing array and an empty array
+    //◆  each print differently. A field added to a shape must be added here too, or the round trip does not cover it.
     internal static class HistoryFieldView
     {
         internal static List<string> Of(HistoryRecord record)

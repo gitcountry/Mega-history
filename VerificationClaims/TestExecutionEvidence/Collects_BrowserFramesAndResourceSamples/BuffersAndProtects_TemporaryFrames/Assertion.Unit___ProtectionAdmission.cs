@@ -1,6 +1,6 @@
-// ◆ ProtectedFrameBuffer's admission answers over a scripted store: Refused for input it does not admit, the exact
-//   issued handle across two buffers and against a constructed equal value, and Begin's same-scope Existing, each
-//   beside its healthy neighbor.
+//◆ ProtectedFrameBuffer's admission answers over a scripted store: Refused for input it does not admit, the exact
+//◆  issued handle across two buffers and against a constructed equal value, and Begin's same-scope Existing, each
+//◆  beside its healthy neighbor.
 using System;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -53,8 +53,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(ProtectionStatus.Refused, buffer.Protect(Request(1, t0, Span)).Status);
         }
 
-        // [Constraint] two buffers each issue Identity 1 first: the ordinals collide, the objects do not. Neither
-        //   buffer narrows, ends or reads the other's handle, while its own handle and a genuine Protect retry work.
+        //◆ two buffers each issue Identity 1 first: the ordinals collide, the objects do not. Neither
+        //◆  buffer narrows, ends or reads the other's handle, while its own handle and a genuine Protect retry work.
         [Fact]
         public void Handles_FromAnotherBufferWithACollidingIdentity_AreNeverThisBuffersOwn()
         {
@@ -86,10 +86,10 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Same(mine, ended.Protection);
         }
 
-        // [Constraint] a value constructed with every field of the issued handle (FrameProtection's public data
-        //   constructor) is not the issued protection: it neither narrows, ends nor reads it, and leaves it unchanged
-        //   (a Protect retry still answers the same Open handle, unnarrowed and unended), while the issued handle
-        //   itself still narrows and ends.
+        //◆ a value constructed with every field of the issued handle (FrameProtection's public data
+        //◆  constructor) is not the issued protection: it neither narrows, ends nor reads it, and leaves it unchanged
+        //◆  (a Protect retry still answers the same Open handle, unnarrowed and unended), while the issued handle
+        //◆  itself still narrows and ends.
         [Fact]
         public void Handles_ConstructedWithTheIssuedFields_AreNeverTheIssuedProtection_AndLeaveItUnchanged()
         {
@@ -119,8 +119,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(ProtectionStatus.AlreadyEnded, buffer.Protect(Request(1, t0, Span)).Status);
         }
 
-        // [Constraint] the changed scopes carry a one-frame pool; after them two frames are still accepted with no
-        //   deletion, so none of them changed the fixed scope.
+        //◆ the changed scopes carry a one-frame pool; after them two frames are still accepted with no
+        //◆  deletion, so none of them changed the fixed scope.
         [Fact]
         public void Begin_RepeatedWithTheSameFixedScope_IsExisting_WhileAChangedScopeIsUnavailable_AndChangesNothing()
         {

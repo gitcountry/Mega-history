@@ -1,6 +1,6 @@
-// ◆ Five concurrent stock-runner executions with genuine accepted FailureVideo jobs, on one shared data root AND one
-//   shared publication root, all reach verified published output BEFORE any sixth execution starts or kicks a
-//   worker; a healthy sixth execution admitted afterward is a separate isolation check, never a rescue.
+//◆ Five concurrent stock-runner executions with genuine accepted FailureVideo jobs, on one shared data root AND one
+//◆  shared publication root, all reach verified published output BEFORE any sixth execution starts or kicks a
+//◆  worker; a healthy sixth execution admitted afterward is a separate isolation check, never a rescue.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -11,19 +11,19 @@ using Xunit;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Composition: five stock FitSharp runners whose own private hosts each accept one real
-    //   ContinuedFailure FailureVideo job (RescueFreeCohortProgressSettings/Scripts). ConcurrentRunnerIsolationCase
-    //   (6, sharedPublicationRoot: true) replaces both MEGA_DATA_ROOT and MEGA_PUBLICATION_ROOT in each runner's
-    //   own copy of its environment; every other root (case, TEMP, settings file bytes, page, browser profile,
-    //   owned Job) stays each runner's own. The sixth runner is started only after every cohort oracle below has
-    //   already passed.
-    // [Constraint] No step in this Fact ever runs --mega-recover or launches the shared-worker executable itself:
-    //   every settlement this Fact credits is reached only by the worker ExecutionLifecycle's own release step
-    //   kicks (step 9) of the FIVE cohort hosts themselves, observed through ordinary read-only --mega-review and
-    //   --mega-final-wait calls taken before the sixth runner exists. A later execution's own ordinary kick could
-    //   coalesce onto earlier owed work (a real, separately supported product behavior), so that kick is never
-    //   issued until after the cohort's own settlement is independently read; crediting a later kick as the
-    //   cohort's own automatic progress is exactly the claim this ordering forecloses, not merely disclaims.
+    //◆ Composition: five stock FitSharp runners whose own private hosts each accept one real
+    //◆  ContinuedFailure FailureVideo job (RescueFreeCohortProgressSettings/Scripts). ConcurrentRunnerIsolationCase
+    //◆  (6, sharedPublicationRoot: true) replaces both MEGA_DATA_ROOT and MEGA_PUBLICATION_ROOT in each runner's
+    //◆  own copy of its environment; every other root (case, TEMP, settings file bytes, page, browser profile,
+    //◆  owned Job) stays each runner's own. The sixth runner is started only after every cohort oracle below has
+    //◆  already passed.
+    //◆ No step in this Fact ever runs --mega-recover or launches the shared-worker executable itself:
+    //◆  every settlement this Fact credits is reached only by the worker ExecutionLifecycle's own release step
+    //◆  kicks (step 9) of the FIVE cohort hosts themselves, observed through ordinary read-only --mega-review and
+    //◆  --mega-final-wait calls taken before the sixth runner exists. A later execution's own ordinary kick could
+    //◆  coalesce onto earlier owed work (a real, separately supported product behavior), so that kick is never
+    //◆  issued until after the cohort's own settlement is independently read; crediting a later kick as the
+    //◆  cohort's own automatic progress is exactly the claim this ordering forecloses, not merely disclaims.
     public sealed class RescueFreeCohortProgressProductTest
     {
         private const int VideoRunners = 5;
@@ -56,10 +56,10 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(VideoRunners, located.Select(l => l.ActivationId).Distinct(StringComparer.Ordinal).Count());
             AssertOwnBrowserAndProcesses(campaign, runs);
 
-            // [Constraint] The sole no-rescue settlement oracle, read before anything sixth exists: one real public
-            //   --mega-final-wait over exactly the five cohort tuples. ObligationRules.SealReadiness requires every
-            //   job terminal before Seal, and Seal precedes Publish, so a Published row here already implies every
-            //   one of this execution's jobs is terminal; this is not weakened to a directory or Pending check.
+            //◆ The sole no-rescue settlement oracle, read before anything sixth exists: one real public
+            //◆  --mega-final-wait over exactly the five cohort tuples. ObligationRules.SealReadiness requires every
+            //◆  job terminal before Seal, and Seal precedes Publish, so a Published row here already implies every
+            //◆  one of this execution's jobs is terminal; this is not weakened to a directory or Pending check.
             string preNextReport = campaign.Runner(0).NewFile("pre-next-final-wait.txt");
             CommandRun preNextWait = RunFinalWait(campaign, preNextReport, executions, located, "5", "500");
             FinalWaitRows preNext = FinalWaitRows.Parse(File.Exists(preNextReport) ? File.ReadAllText(preNextReport) : "(no report)",
@@ -71,14 +71,14 @@ namespace Mega.Tests.ProductGoals
                 Assert.True(preNext.ReadinessAt(i) == Published, "execution " + executions[i] + " did not reach Published before any later execution existed: " + preNext.Describe());
             Assert.True(preNextWait.Launch.ExitCode == 0, "pre-next final wait did not confirm every cohort execution published with no sixth execution and no recovery call: " + preNext.Describe());
 
-            // [Constraint] Every full immutable frame/window/job/output join, per execution, still before any sixth
-            //   execution: the scenario's own exact job set (exactly one ContinuedFailure job — a second would be a
-            //   real finding, never silently dropped), its trigger ledger row, the index's own independent record of
-            //   that same output item under its own VideoOutput use (cross-checked field for field against the job's
-            //   claim), the job's own real admitted input frames pinned back through a real shipping --window read
-            //   (SliceRules.JobStates/Pins), and one shipping evidence export whose returned bytes' length and
-            //   SHA-256 equal the published reference. Exported-byte digest equality is established; independently
-            //   decoding or playing the MP4 is a distinct, unmade claim.
+            //◆ Every full immutable frame/window/job/output join, per execution, still before any sixth
+            //◆  execution: the scenario's own exact job set (exactly one ContinuedFailure job — a second would be a
+            //◆  real finding, never silently dropped), its trigger ledger row, the index's own independent record of
+            //◆  that same output item under its own VideoOutput use (cross-checked field for field against the job's
+            //◆  claim), the job's own real admitted input frames pinned back through a real shipping --window read
+            //◆  (SliceRules.JobStates/Pins), and one shipping evidence export whose returned bytes' length and
+            //◆  SHA-256 equal the published reference. Exported-byte digest equality is established; independently
+            //◆  decoding or playing the MP4 is a distinct, unmade claim.
             var beforeRows = new string[VideoRunners];
             var qualifiedJobIds = new string[VideoRunners];
             var qualifiedItemIds = new string[VideoRunners];
@@ -111,12 +111,12 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(job.Length, output.Length);
                 Assert.Equal(job.Sha256, output.Sha256);
 
-                // [Constraint] The output item's own VideoOutput use carries no window id (JobRules.Completion:189 —
-                //   no capture produced the output item itself), so the real frame/window relation is read from the
-                //   job's own admitted VideoInput frames instead, then confirmed through the one public --window
-                //   filter: SliceRules.JobStates relates a job to the filtered index only via Pins, which walks the
-                //   job's own Windows/Frames, not the output item's empty WindowId. A job genuinely pinned by its
-                //   own real window must appear in that filtered read's own job list.
+                //◆ The output item's own VideoOutput use carries no window id (JobRules.Completion:189 —
+                //◆  no capture produced the output item itself), so the real frame/window relation is read from the
+                //◆  job's own admitted VideoInput frames instead, then confirmed through the one public --window
+                //◆  filter: SliceRules.JobStates relates a job to the filtered index only via Pins, which walks the
+                //◆  job's own Windows/Frames, not the output item's empty WindowId. A job genuinely pinned by its
+                //◆  own real window must appear in that filtered read's own job list.
                 List<IndexItemRow> inputFrames = IndexItemRow.Parse(rowsRun.Output).Where(x => x.IsVideoInputUse && x.Windows.Count > 0).ToList();
                 Assert.True(inputFrames.Count > 0, "execution " + executions[i] + " admits no VideoInput frame with a real window id: " + rowsRun.Output);
                 List<string> candidateWindows = inputFrames.SelectMany(x => x.Windows).Distinct(StringComparer.Ordinal).ToList();
@@ -146,32 +146,32 @@ namespace Mega.Tests.ProductGoals
                 Assert.Equal(long.Parse(job.Length, CultureInfo.InvariantCulture), bytes.LongLength);
                 Assert.Equal(job.Sha256, Sha256Hex(bytes), StringComparer.OrdinalIgnoreCase);
             }
-            // [Constraint] Own chains stay their own: each execution's job and output identity is read qualified by
-            //   its own ExecutionId (bare item/job names are execution-scoped per JobRules and are never compared
-            //   across executions), and the five qualified identities are pairwise distinct.
+            //◆ Own chains stay their own: each execution's job and output identity is read qualified by
+            //◆  its own ExecutionId (bare item/job names are execution-scoped per JobRules and are never compared
+            //◆  across executions), and the five qualified identities are pairwise distinct.
             Assert.Equal(VideoRunners, qualifiedJobIds.Distinct(StringComparer.Ordinal).Count());
             Assert.Equal(VideoRunners, qualifiedItemIds.Distinct(StringComparer.Ordinal).Count());
 
-            // [Constraint] Only after settlement is independently established above is the publication side's own
-            //   execution-unique namespace worth recording: a directory appearing here is structural (one rename,
-            //   never replacing another execution's namespace) and is not itself a success oracle — PublicationStore
-            //   can hold a failure record, and ObligationRules.SealReadiness alone already decided readiness above.
+            //◆ Only after settlement is independently established above is the publication side's own
+            //◆  execution-unique namespace worth recording: a directory appearing here is structural (one rename,
+            //◆  never replacing another execution's namespace) and is not itself a success oracle — PublicationStore
+            //◆  can hold a failure record, and ObligationRules.SealReadiness alone already decided readiness above.
             for (int i = 0; i < VideoRunners; i++)
                 Assert.True(Directory.Exists(Path.Combine(campaign.SharedPublicationRoot, executions[i].ToLowerInvariant())), campaign.SharedPublicationRoot);
 
-            // [Constraint] Post-settlement isolation check only: a healthy sixth execution is admitted on the same
-            //   shared root after every cohort job is already Published. This is finite release and ordinary
-            //   isolation, not a claim that a next test progressed while evidence was owed — that overlap belongs to
-            //   the NextTestRelease Fact's own separate, genuinely-Pending-video course.
+            //◆ Post-settlement isolation check only: a healthy sixth execution is admitted on the same
+            //◆  shared root after every cohort job is already Published. This is finite release and ordinary
+            //◆  isolation, not a claim that a next test progressed while evidence was owed — that overlap belongs to
+            //◆  the NextTestRelease Fact's own separate, genuinely-Pending-video course.
             ConcurrentRun next = campaign.RunLater(VideoRunners, RescueFreeCohortProgressScripts.HealthyNextScript(campaign, VideoRunners));
             AssertHealthyNextRunner(next);
             string nextExecution = Execution(next);
             Assert.DoesNotContain(nextExecution, executions);
             Assert.True(Directory.Exists(Path.Combine(campaign.SharedPublicationRoot, nextExecution.ToLowerInvariant())), campaign.SharedPublicationRoot);
 
-            // [Constraint] No contamination from the sixth execution: every cohort execution's own sealed rows read
-            //   back byte for byte identical to the snapshot already taken above, before the sixth execution ever
-            //   started.
+            //◆ No contamination from the sixth execution: every cohort execution's own sealed rows read
+            //◆  back byte for byte identical to the snapshot already taken above, before the sixth execution ever
+            //◆  started.
             for (int i = 0; i < VideoRunners; i++)
             {
                 CommandRun rowsAfter = campaign.Read(i, "--mega-review", "rows", "--execution", executions[i], located[i].ActivationId, "--max-items", "500");
@@ -202,16 +202,16 @@ namespace Mega.Tests.ProductGoals
             return campaign.Read(0, arguments.ToArray());
         }
 
-        // [Constraint] Oracle, per video runner from its own result only: its Slim child completed normally; its
-        //   runner exited 0 and no transport faulted; nine answers, the fourth authored row (WaitCondition over a
-        //   condition the fixed local page can never satisfy) answers a thrown FailedContinue (REQ-020/023's
-        //   continuation-permitted classification), the fifth (EndSession) still Passes, and End returns
-        //   Released: Failed (REQ-042: an observed supported-operation failure is failed even when continuation
-        //   was permitted) with Dispose returning. Drained (the owned Job returning to this process alone within
-        //   SlimSteps' own 60 s bound) is asserted here too, as an ordinary independent inner-cleanup fact distinct
-        //   from settlement — it is required to be true, not skipped, because cleanup and settlement are different
-        //   checks; it still establishes nothing about whether the video published, which is proved separately
-        //   below.
+        //◆ Oracle, per video runner from its own result only: its Slim child completed normally; its
+        //◆  runner exited 0 and no transport faulted; nine answers, the fourth authored row (WaitCondition over a
+        //◆  condition the fixed local page can never satisfy) answers a thrown FailedContinue (REQ-020/023's
+        //◆  continuation-permitted classification), the fifth (EndSession) still Passes, and End returns
+        //◆  Released: Failed (REQ-042: an observed supported-operation failure is failed even when continuation
+        //◆  was permitted) with Dispose returning. Drained (the owned Job returning to this process alone within
+        //◆  SlimSteps' own 60 s bound) is asserted here too, as an ordinary independent inner-cleanup fact distinct
+        //◆  from settlement — it is required to be true, not skipped, because cleanup and settlement are different
+        //◆  checks; it still establishes nothing about whether the video published, which is proved separately
+        //◆  below.
         private static void AssertFailedWithAcceptedVideo(ConcurrentRun run)
         {
             Assert.True(run.Failure == null, run.Describe());
@@ -243,10 +243,10 @@ namespace Mega.Tests.ProductGoals
             Assert.Equal(Void, slim.Answers[7]);
         }
 
-        // [Constraint] Each runner's own observation names its own private host and exactly one Chrome root (the
-        //   member of its own Job with the pinned browser image and no --type= child role), its profile read from
-        //   that root's own raw command line. Mirrors AssertOwnBrowserAndProcesses in
-        //   Assertion.Product___ConcurrentRunnerIsolation.cs for this scenario's own five runs.
+        //◆ Each runner's own observation names its own private host and exactly one Chrome root (the
+        //◆  member of its own Job with the pinned browser image and no --type= child role), its profile read from
+        //◆  that root's own raw command line. Mirrors AssertOwnBrowserAndProcesses in
+        //◆  Assertion.Product___ConcurrentRunnerIsolation.cs for this scenario's own five runs.
         private static void AssertOwnBrowserAndProcesses(ConcurrentRunnerIsolationCase campaign, ConcurrentRun[] runs)
         {
             var profiles = new string[runs.Length];

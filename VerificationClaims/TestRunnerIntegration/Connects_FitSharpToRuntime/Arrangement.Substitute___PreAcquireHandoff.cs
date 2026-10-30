@@ -1,4 +1,4 @@
-// ◆ Local handoff availability and exact normal discharge; acknowledgment/host are not vetoes over known records.
+//◆ Local handoff availability and exact normal discharge; acknowledgment/host are not vetoes over known records.
 using System;
 using System.Collections.Immutable;
 using System.Collections.Generic;

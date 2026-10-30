@@ -1,4 +1,4 @@
-// ◆ Cursor leases share the policy/native-read owner allowance until actual close is acknowledged.
+//◆ Cursor leases share the policy/native-read owner allowance until actual close is acknowledged.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed partial class InventoryReadMemory

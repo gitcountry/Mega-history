@@ -1,4 +1,4 @@
-// ◆ One bounded native seal body, canonical digest and atomic publication; no manifest ledger is allocated.
+//◆ One bounded native seal body, canonical digest and atomic publication; no manifest ledger is allocated.
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -19,7 +19,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (!ValidStoreBinding(binding) || grant == null || !InventoryFormat.SameBinding(grant.Binding, binding) ||
                 !InventoryFormat.ValidHead(expected) || expected.Revision < 1 || expected.Revision == long.MaxValue || retirementHeaders < 0)
                 return null;
-            // [Constraint] admission precedes variable path construction, encoding, file handles and control buffers.
+            //◆ admission precedes variable path construction, encoding, file handles and control buffers.
             if (InventorySealMemory.Control(binding) > maxStateBytes)
             { failure = InventoryCommitStatus.Unavailable; return null; }
             if (End(cut, cancellation) != CutEnd.None)
@@ -151,7 +151,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
             private InventoryCommit CompleteUnderTail()
             {
-                // [Constraint] the live cleanup section, written outside the manifest hash.
+                //◆ the live cleanup section, written outside the manifest hash.
                 InventoryCommitStatus status = Write(InventoryFormat.EncodeSourceCount(0));
                 if (status != InventoryCommitStatus.Committed) return Answer(status);
                 try

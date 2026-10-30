@@ -1,4 +1,4 @@
-// ◆ Live evidence selections expose only fully qualified bounded rows or complete header knowledge.
+//◆ Live evidence selections expose only fully qualified bounded rows or complete header knowledge.
 using System.Collections.Immutable;
 using System.Threading;
 

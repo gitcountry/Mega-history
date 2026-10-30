@@ -1,4 +1,4 @@
-// ◆ Present complete test-owned rows as candidate-specific intake facts to the actual intake rules.
+//◆ Present complete test-owned rows as candidate-specific intake facts to the actual intake rules.
 using System.Collections.Immutable;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake;

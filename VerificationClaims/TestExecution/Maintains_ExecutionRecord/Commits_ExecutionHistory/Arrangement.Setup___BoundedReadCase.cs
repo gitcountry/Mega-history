@@ -1,4 +1,4 @@
-// ◆ Owned in-memory store, received controlled time and actual history reader; every issued cursor is reclaimed.
+//◆ Owned in-memory store, received controlled time and actual history reader; every issued cursor is reclaimed.
 using System;
 using System.Collections.Generic;
 using System.Threading;

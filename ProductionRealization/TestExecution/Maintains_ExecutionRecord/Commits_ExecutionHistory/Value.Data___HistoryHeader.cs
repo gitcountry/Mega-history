@@ -1,4 +1,4 @@
-// ◆ Validated scalar history state and closed derivation probes; no complete command/event record.
+//◆ Validated scalar history state and closed derivation probes; no complete command/event record.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
@@ -30,8 +30,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal long? ExcludedSequence { get; }
     }
 
-    // [Constraint] a latest command revision's authenticated location, derived during whole-prefix validation;
-    //   not a command/reference reconstruction. The decoder rechecks the actual predecessor, chain and row bytes.
+    //◆ a latest command revision's authenticated location, derived during whole-prefix validation;
+    //◆  not a command/reference reconstruction. The decoder rechecks the actual predecessor, chain and row bytes.
     internal sealed class HistoryCommandLocation
     {
         internal HistoryCommandLocation(long sequence, long firstOffset, long revision, long startOffset, long endOffset, string previousDigest,

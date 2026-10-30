@@ -1,5 +1,5 @@
-// ◆ Box arrangement: owns a unique storage root beneath this test assembly's isolated output and composes the
-//   actual box over it through SingleExecutionWriterBox.Create; every grant a case obtained is released at disposal.
+//◆ Box arrangement: owns a unique storage root beneath this test assembly's isolated output and composes the
+//◆  actual box over it through SingleExecutionWriterBox.Create; every grant a case obtained is released at disposal.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -9,10 +9,10 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter
 {
-    // [Constraint] Each Compose is a separate box composition with its own authority and store over the same root, as
-    //   a second process would be; only the operating system's exclusion and the durable epoch connect them.
-    // [Constraint] The isolated root is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\; the acceptance
-    //   route hashes everything under it before and after the run, so a root left behind also fails the run.
+    //◆ Each Compose is a separate box composition with its own authority and store over the same root, as
+    //◆  a second process would be; only the operating system's exclusion and the durable epoch connect them.
+    //◆ The isolated root is <root>\out-x\bin\ (shared bin) or <root>\out-x\bin\<project>\; the acceptance
+    //◆  route hashes everything under it before and after the run, so a root left behind also fails the run.
     internal sealed class EnforcesSingleExecutionWriterSetup : IDisposable
     {
         private const string Prefix = "writer-";
@@ -49,7 +49,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter
             return new ExecutionBinding(Root, execution, activation);
         }
 
-        // [Constraint] Acquires through the offer and records any grant for release at disposal.
+        //◆ Acquires through the offer and records any grant for release at disposal.
         internal AcquireResult Acquire(SingleExecutionWriterOffer box, ExecutionBinding binding, string holder, GrantPurpose purpose)
         {
             AcquireResult result = box.Authority.Acquire(new AcquireRequest(binding, holder, purpose, Cut()), CancellationToken.None);
@@ -62,9 +62,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter
             return box.Authority.Release(new ReleaseRequest(grant, Cut()), CancellationToken.None);
         }
 
-        // [Constraint] Releases every recorded grant (a grant already released answers Released again, a superseded one
-        //   StaleAuthority), then removes the root; an Owed or Retained release or a refused removal fails the case.
-        //   Removal is retried for at most 2 s because Windows finishes a delete only when the last handle closes.
+        //◆ Releases every recorded grant (a grant already released answers Released again, a superseded one
+        //◆  StaleAuthority), then removes the root; an Owed or Retained release or a refused removal fails the case.
+        //◆  Removal is retried for at most 2 s because Windows finishes a delete only when the last handle closes.
         public void Dispose()
         {
             if (_disposed) return;

@@ -1,4 +1,4 @@
-// ◆ Per-case catalog pages and qualified readiness observations, with each received cut and token recorded.
+//◆ Per-case catalog pages and qualified readiness observations, with each received cut and token recorded.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -21,8 +21,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         internal CancellationToken Token { get; }
     }
 
-    // [Constraint] The observation belongs to the exact requested binding. Source acquisition/qualification and
-    //   pure derivation are covered by their own unit; this substitute does not recreate that workflow.
+    //◆ The observation belongs to the exact requested binding. Source acquisition/qualification and
+    //◆  pure derivation are covered by their own unit; this substitute does not recreate that workflow.
     internal sealed class ListedRecordReads : IInvocationRead, IReadinessObservation
     {
         private readonly Dictionary<string, OwnerAnswers> _answers = new Dictionary<string, OwnerAnswers>(StringComparer.OrdinalIgnoreCase);

@@ -1,5 +1,5 @@
-// ◆ Real-effects arrangement: this assembly's own compiled entry holds one execution's exclusion through the actual
-//   AuthorityStore in a child process inside the Controls_TestProcesses owned Job; no runtime discovery or script.
+//◆ Real-effects arrangement: this assembly's own compiled entry holds one execution's exclusion through the actual
+//◆  AuthorityStore in a child process inside the Controls_TestProcesses owned Job; no runtime discovery or script.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -12,10 +12,10 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    // [Constraint] Child protocol over files in a control directory the case owns, each appearing whole (written
-    //   beside, then renamed): the child takes, publishes "held <pid> <creation filetime>" (or "refused <status>") to
-    //   the ready file, waits for the release order, releases through the store, publishes "released <status>", waits
-    //   for the exit order and exits. Each wait is bounded by a 60 s watchdog that releases and exits Abandoned.
+    //◆ Child protocol over files in a control directory the case owns, each appearing whole (written
+    //◆  beside, then renamed): the child takes, publishes "held <pid> <creation filetime>" (or "refused <status>") to
+    //◆  the ready file, waits for the release order, releases through the store, publishes "released <status>", waits
+    //◆  for the exit order and exits. Each wait is bounded by a 60 s watchdog that releases and exits Abandoned.
     public static class AuthorityStoreChildSetup
     {
         public const int Released = 0;
@@ -46,7 +46,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             }
         }
 
-        // [Constraint] Nothing here releases before the release order; an abrupt end is the case's external kill.
+        //◆ Nothing here releases before the release order; an abrupt end is the case's external kill.
         public static int Hold(string root, string execution, string control)
         {
             TimeProvider clock = TimeProvider.System;
@@ -69,16 +69,16 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return released == ExclusionStatus.Released ? Released : ReleaseFailed;
         }
 
-        // [Constraint] Touches no store: publishes "idle" and waits for the exit order, holding whatever handles it
-        //   inherited until it exits.
+        //◆ Touches no store: publishes "idle" and waits for the exit order, holding whatever handles it
+        //◆  inherited until it exits.
         public static int Idle(string control)
         {
             Publish(ReadyFile(control), "idle");
             return AwaitFile(ExitOrder(control)) ? Released : Abandoned;
         }
 
-        // [Constraint] xUnit supplies this assembly's generated config in its own AppDomain. Use that bound output, not
-        //   a shadow-copy image.
+        //◆ xUnit supplies this assembly's generated config in its own AppDomain. Use that bound output, not
+        //◆  a shadow-copy image.
         internal static string BoundEntry()
         {
             string configuration = AppDomain.CurrentDomain.SetupInformation.ConfigurationFile;
@@ -95,9 +95,9 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return "\"" + argument + "\"";
         }
 
-        // [Constraint] Takes the exclusion, then advances the epoch by one in a tight loop (fence "child-<epoch>"),
-        //   publishing "advanced <epoch>" once AdvanceReport advances committed; it never stops on its own before the
-        //   watchdog, so the case's external kill lands at an arbitrary point of a read, write or rename.
+        //◆ Takes the exclusion, then advances the epoch by one in a tight loop (fence "child-<epoch>"),
+        //◆  publishing "advanced <epoch>" once AdvanceReport advances committed; it never stops on its own before the
+        //◆  watchdog, so the case's external kill lands at an arbitrary point of a read, write or rename.
         public static int Advance(string root, string execution, string control)
         {
             TimeProvider clock = TimeProvider.System;
@@ -135,8 +135,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         internal static string ReleasedFile(string control) { return Path.Combine(control, "released.txt"); }
         internal static string ExitOrder(string control) { return Path.Combine(control, "exit.order"); }
 
-        // [Workaround] A scanner can hold a just-renamed control file for a moment, so a read shares everything and
-        //   retries a sharing failure for at most 1 s before failing.
+        //◇ A scanner can hold a just-renamed control file for a moment, so a read shares everything and
+        //◇  retries a sharing failure for at most 1 s before failing.
         internal static string ReadControl(string path)
         {
             IOException last = null;
@@ -186,8 +186,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         private static extern bool GetProcessTimes(IntPtr process, out long created, out long exited, out long kernel, out long user);
     }
 
-    // [Constraint] Runs one child through JobLaunch on a dedicated thread so the case can act while the child holds;
-    //   JobLaunch's own bound and kill-on-close Job contain the child whatever the case does.
+    //◆ Runs one child through JobLaunch on a dedicated thread so the case can act while the child holds;
+    //◆  JobLaunch's own bound and kill-on-close Job contain the child whatever the case does.
     internal sealed class AuthorityChildRunSetup : IDisposable
     {
         private const int ChildBoundMilliseconds = 90000;
@@ -204,8 +204,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
         private int _pid;
         private long _created;
 
-        // [Constraint] Use the original bound test output. WinExe gives this file-only child no console-helper
-        //   lifetime.
+        //◆ Use the original bound test output. WinExe gives this file-only child no console-helper
+        //◆  lifetime.
         internal AuthorityChildRunSetup(string root, string execution, string control, bool advance = false)
         {
             string entry = AuthorityStoreChildSetup.BoundEntry();
@@ -223,8 +223,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             _launcher.Start();
         }
 
-        // [Constraint] True only once the child published "held" with its identity; false if it refused, ended first or
-        //   never got ready.
+        //◆ True only once the child published "held" with its identity; false if it refused, ended first or
+        //◆  never got ready.
         internal bool WaitReady()
         {
             string ready = AuthorityStoreChildSetup.ReadyFile(_control);
@@ -245,7 +245,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return false;
         }
 
-        // [Constraint] The epoch an advancing child reported after AdvanceReport committed advances, or -1.
+        //◆ The epoch an advancing child reported after AdvanceReport committed advances, or -1.
         internal long WaitAdvanced()
         {
             string advanced = AuthorityStoreChildSetup.AdvancedFile(_control);
@@ -259,7 +259,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return -1;
         }
 
-        // [Constraint] Orders the child's own release and returns the store's answer the child published, or null.
+        //◆ Orders the child's own release and returns the store's answer the child published, or null.
         internal string RequestRelease()
         {
             AuthorityStoreChildSetup.Publish(AuthorityStoreChildSetup.ReleaseOrder(_control), "release");
@@ -276,7 +276,7 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
 
         internal bool ReleaseStarted { get { return File.Exists(AuthorityStoreChildSetup.ReleaseOrder(_control)) || File.Exists(AuthorityStoreChildSetup.ReleasedFile(_control)); } }
 
-        // [Constraint] The exact child (its pid and creation time) is still running now.
+        //◆ The exact child (its pid and creation time) is still running now.
         internal bool ChildAlive()
         {
             IntPtr process = OpenChild(Synchronize | ProcessQueryLimitedInformation);
@@ -284,16 +284,16 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             finally { CloseHandle(process); }
         }
 
-        // [Constraint] JobLaunch keeps the child's output files open for writing until it returns, so they are read
-        //   with shared access.
+        //◆ JobLaunch keeps the child's output files open for writing until it returns, so they are read
+        //◆  with shared access.
         internal string Diagnostics()
         {
             return "ready=" + Shared(AuthorityStoreChildSetup.ReadyFile(_control)) + " stderr=" + Shared(Path.Combine(_control, "child.stderr.txt")) + " result=" + (_result == null ? "pending" : _result.Describe());
         }
 
-        // [Constraint] One-child arrangement: the facility's normal completion of exactly one process; anything else is
-        //   preserved and fails. `crash` kills the exact child from outside while it still holds (no managed code of
-        //   the child runs again); otherwise the child is ordered to exit after its own release.
+        //◆ One-child arrangement: the facility's normal completion of exactly one process; anything else is
+        //◆  preserved and fails. `crash` kills the exact child from outside while it still holds (no managed code of
+        //◆  the child runs again); otherwise the child is ordered to exit after its own release.
         internal JobLaunchResult Complete(bool crash)
         {
             if (crash) Kill();
@@ -303,8 +303,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             return _result;
         }
 
-        // [Constraint] Orders a release and an exit if the case did not (an advancing child, which obeys no order, is
-        //   killed), then requires the launcher to have returned with its cleanup confirmed.
+        //◆ Orders a release and an exit if the case did not (an advancing child, which obeys no order, is
+        //◆  killed), then requires the launcher to have returned with its cleanup confirmed.
         public void Dispose()
         {
             if (_completed) return;
@@ -330,8 +330,8 @@ namespace Mega.Tests.TestExecution.Enforces_SingleExecutionWriter.Leases_Executi
             finally { CloseHandle(process); }
         }
 
-        // [Constraint] Opens the published pid only while the launcher still holds the child's handle (so the pid
-        //   cannot have been reused), and only if its creation time equals the one the child published.
+        //◆ Opens the published pid only while the launcher still holds the child's handle (so the pid
+        //◆  cannot have been reused), and only if its creation time equals the one the child published.
         private IntPtr OpenChild(uint access)
         {
             if (_pid == 0 || !_launcher.IsAlive) throw new InvalidOperationException("the child's identity is not established or its launcher has returned");

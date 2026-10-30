@@ -1,4 +1,4 @@
-// ◆ Closed requests, reads and producer bindings for the pure qualification rules; no read, decode or clock.
+//◆ Closed requests, reads and producer bindings for the pure qualification rules; no read, decode or clock.
 using System;
 using System.Collections.Immutable;
 using System.Security.Cryptography;
@@ -10,7 +10,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     internal static class QualificationSpecimen
     {
-        // [Constraint] literal identities, independent of the unit's own constants, so a renamed rule is caught.
+        //◆ literal identities, independent of the unit's own constants, so a renamed rule is caught.
         internal const string Version = "1";
         internal const string JpegRule = "jpeg-decoded-facts-v1";
         internal const string Mp4Rule = "mp4-mega-encoder-layout-v1";
@@ -28,7 +28,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] the producer's binding for exactly these bytes: their length and lowercase-hex SHA-256.
+        //◆ the producer's binding for exactly these bytes: their length and lowercase-hex SHA-256.
         internal static ProducerBinding BindingOf(byte[] bytes)
         {
             return new ProducerBinding(bytes.Length, Sha256Hex(bytes));

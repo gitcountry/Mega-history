@@ -1,5 +1,5 @@
-// ◆ Checks the optional reply-side clock observation through the real Slim driver, without making a Mega instance,
-//   and rejects durations assembled from incompatible clock domains or readings.
+//◆ Checks the optional reply-side clock observation through the real Slim driver, without making a Mega instance,
+//◆  and rejects durations assembled from incompatible clock domains or readings.
 using System;
 using System.Globalization;
 using System.IO;

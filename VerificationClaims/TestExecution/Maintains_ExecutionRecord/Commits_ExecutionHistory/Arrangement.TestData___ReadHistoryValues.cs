@@ -1,4 +1,4 @@
-// ◆ Small and large closed input rows for selection/progress controls; typed values pass the actual history codec.
+//◆ Small and large closed input rows for selection/progress controls; typed values pass the actual history codec.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;

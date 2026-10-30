@@ -1,4 +1,4 @@
-// ◆ Mark-before-delete and same-revision confirmation from bounded requested-input projections.
+//◆ Mark-before-delete and same-revision confirmation from bounded requested-input projections.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -15,8 +15,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             ExecutionBinding binding = request.Grant.Binding;
             Outcome outcome = Late(request.Cut, cancellation);
             if (outcome != Outcome.Done) return RetireOf(RetireStatusOf(outcome), EvidenceRefusal.None);
-            // [Constraint] this reservation remains held across closing/replacing native census tickets: the decision
-            //   and requested rows still exist while the mark is re-read and deletion observations are assembled.
+            //◆ this reservation remains held across closing/replacing native census tickets: the decision
+            //◆  and requested rows still exist while the mark is re-read and deletion observations are assembled.
             InventoryReadAdmission operation = _terms.BeginOperation(binding);
             if (operation == null) return RetireOf(RetireInputsStatus.Unavailable, EvidenceRefusal.None);
             try
@@ -30,9 +30,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     long held;
                     outcome = RetentionProjection(request, cancellation, out master, out view, out held);
                     if (outcome != Outcome.Done) return RetireOf(RetireStatusOf(outcome), EvidenceRefusal.None);
-                    // [Constraint] request/result reference arrays, both original/reloaded views, the pure owner's
-                    //   bounded decision arrays and the mark/confirmation delta may overlap. Charge before creating
-                    //   them.
+                    //◆ request/result reference arrays, both original/reloaded views, the pure owner's
+                    //◆  bounded decision arrays and the mark/confirmation delta may overlap. Charge before creating
+                    //◆  them.
                     long arrays = 8192 + 512L * request.Inputs.Length + InventoryDeltaMemory.GrantInput(request.Grant) +
                         InventoryReadMemoryCharge.Job(request.Job) + InventoryReadMemoryCharge.Item(request.VerifiedOutput);
                     if (held > _readLimits.MaxStateBytesPerRead || arrays > _readLimits.MaxStateBytesPerRead - held)
@@ -64,8 +64,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         if (outcome != Outcome.Done) return RetireOf(RetireStatusOf(outcome), EvidenceRefusal.None);
                         if (!ProjectionFits(master, held)) return RetireOf(RetireInputsStatus.Unavailable, EvidenceRefusal.None);
                     }
-                    // [Constraint] ConfirmDeletion needs only these marked parents at this one revision. It does not
-                    //   need a second global pin/job census and does not turn an incomplete census into a caller error.
+                    //◆ ConfirmDeletion needs only these marked parents at this one revision. It does not
+                    //◆  need a second global pin/job census and does not turn an incomplete census into a caller error.
                     var marked = new ItemSummary[eligible.Length];
                     InventoryReadPin pin = WritePin(binding, master);
                     for (int i = 0; i < eligible.Length; i++)

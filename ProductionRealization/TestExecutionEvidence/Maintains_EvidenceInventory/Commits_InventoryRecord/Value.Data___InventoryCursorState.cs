@@ -1,4 +1,4 @@
-// ◆ Bounded traversal position, one identity probe and only the admitted output page.
+//◆ Bounded traversal position, one identity probe and only the admitted output page.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord

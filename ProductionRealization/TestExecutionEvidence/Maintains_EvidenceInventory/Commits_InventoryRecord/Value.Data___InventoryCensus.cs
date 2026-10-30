@@ -1,4 +1,4 @@
-// ◆ Qualified header and complete counts, separate from bounded row projections and original unknown use summaries.
+//◆ Qualified header and complete counts, separate from bounded row projections and original unknown use summaries.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed class InventoryCensus

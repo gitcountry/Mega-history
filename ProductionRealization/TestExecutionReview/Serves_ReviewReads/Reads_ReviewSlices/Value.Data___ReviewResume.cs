@@ -1,4 +1,4 @@
-// ◆ Parsed opaque review position and inert exact-prefix expectations; no retained owner cursor or authority.
+//◆ Parsed opaque review position and inert exact-prefix expectations; no retained owner cursor or authority.
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 

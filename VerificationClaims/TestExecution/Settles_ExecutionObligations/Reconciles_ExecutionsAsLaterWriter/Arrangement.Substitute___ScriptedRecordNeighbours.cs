@@ -1,5 +1,5 @@
-// ◆ Controlled history, recovery-record and authority neighbours for the reconciliation unit: each operation answers
-//   from its scripted function and records its call.
+//◆ Controlled history, recovery-record and authority neighbours for the reconciliation unit: each operation answers
+//◆  from its scripted function and records its call.
 using System;
 using System.Collections.Generic;
 using System.Threading;

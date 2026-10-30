@@ -1,4 +1,4 @@
-// ◆ One full original ER row at an exact pin, without copying the command/lifecycle ledgers.
+//◆ One full original ER row at an exact pin, without copying the command/lifecycle ledgers.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -8,9 +8,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 {
     internal sealed partial class InventoryCommitter
     {
-        // [Constraint] The enclosing operation retains its owner allowance through all uses of the returned row.
-        //   D preadmits the provider's complete reply, not an encoded page estimate. Releasing the provider cursor
-        //   joins that capability; it does not release our charge for a row still held by the seal traversal.
+        //◆ The enclosing operation retains its owner allowance through all uses of the returned row.
+        //◆  D preadmits the provider's complete reply, not an encoded page estimate. Releasing the provider cursor
+        //◆  joins that capability; it does not release our charge for a row still held by the seal traversal.
         private Outcome HistoryRow(ExecutionHistoryPin pin, ExecutionReadSelection selection, long ordinal,
             long callerHeld, MonotonicCut cut, CancellationToken cancellation, out CommandFact command,
             out LifecycleFact lifecycle, out bool knownLedger)
@@ -99,7 +99,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     else return Outcome.Unavailable;
                     if (!more) return cursor == null ? Outcome.Done : Outcome.Unavailable;
                     if (cursor == null) return Outcome.Unavailable;
-                    // [Constraint] a new page may begin a new scan quantum; the exact immutable pin remains unchanged.
+                    //◆ a new page may begin a new scan quantum; the exact immutable pin remains unchanged.
                     passes = -1; offset = -1;
                 }
             }

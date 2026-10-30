@@ -1,4 +1,4 @@
-// ◆ Retained allocation charges of each decoded arm, derived by the sole codec, not a second data projection.
+//◆ Retained allocation charges of each decoded arm, derived by the sole codec, not a second data projection.
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
     internal struct HistoryRetainedParts

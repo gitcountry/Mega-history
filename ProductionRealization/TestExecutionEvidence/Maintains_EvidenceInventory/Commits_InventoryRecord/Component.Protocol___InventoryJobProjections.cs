@@ -1,4 +1,4 @@
-// ◆ Requested window/frame and cleanup facts at one complete original inventory pin, without parent use copies.
+//◆ Requested window/frame and cleanup facts at one complete original inventory pin, without parent use copies.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -26,7 +26,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         if (window.Frames.Length > int.MaxValue - slots) return Outcome.Unavailable;
                         slots += window.Frames.Length;
                     }
-            // [Constraint] three item reference extents (scratch/exact/immutable), two fact extents and fact carriers.
+            //◆ three item reference extents (scratch/exact/immutable), two fact extents and fact carriers.
             if (held > long.MaxValue - 2048 - slots * 128) return Outcome.Unavailable;
             held += 2048 + slots * 128;
             if (!ProjectionFits(master, held)) return Outcome.Unavailable;

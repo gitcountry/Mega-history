@@ -1,5 +1,5 @@
-// ◆ Controlled delivery at the real admission boundary: forwards every BeginTail to the actual writer's tail and, once
-//   armed, runs one action after the next real admission has returned.
+//◆ Controlled delivery at the real admission boundary: forwards every BeginTail to the actual writer's tail and, once
+//◆  armed, runs one action after the next real admission has returned.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -7,9 +7,9 @@ using Mega.Tests.TestFacilities.Controls_FileOplocks;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 {
-    // [Constraint] it never answers for the authority: the status and tail are exactly the real writer's. The armed
-    //   action only moves logical time (or another case-owned control) between the real admission and the caller's
-    //   next step, then disarms.
+    //◆ it never answers for the authority: the status and tail are exactly the real writer's. The armed
+    //◆  action only moves logical time (or another case-owned control) between the real admission and the caller's
+    //◆  next step, then disarms.
     internal sealed class AdmissionDeliveryTail : IExecutionWriteTail, IDisposable
     {
         private readonly IExecutionWriteTail _real;
@@ -22,9 +22,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         internal void ArmAfterNextAdmission(Action action) { _afterNextAdmission = action; }
 
-        // [Constraint] the new bounded derivation may read the log before any write tail. This hold is installed
-        //   only after the real authority admits the mutating call, so its break witnesses that call's native open.
-        //   The case closes it and joins the issuing task before disposing this arrangement.
+        //◆ the new bounded derivation may read the log before any write tail. This hold is installed
+        //◆  only after the real authority admits the mutating call, so its break witnesses that call's native open.
+        //◆  The case closes it and joins the issuing task before disposing this arrangement.
         internal void ArmOplockAfterNextAdmission(string path)
         { _oplockPath = path; _oplockReady = new ManualResetEventSlim(false); }
 

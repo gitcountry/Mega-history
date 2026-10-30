@@ -1,4 +1,4 @@
-// ◆ Original resource-series grammar with one complete frozen sample at a time.
+//◆ Original resource-series grammar with one complete frozen sample at a time.
 using System;
 using Mega.TestExecution.Observes_HostMachine;
 using static Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource.ReviewBundleFormat;
@@ -9,9 +9,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     {
         private enum SeriesPart { Header, Samples, Complete }
 
-        // [Constraint] original sample values/ordinals survive, including own identities and raw dispositions/timing.
-        //   No sample array or native reader is retained. A selected sample is not usable until complete SAME-byte
-        //   grammar/digest qualification; a missing encoded array is not an observed series with zero samples.
+        //◆ original sample values/ordinals survive, including own identities and raw dispositions/timing.
+        //◆  No sample array or native reader is retained. A selected sample is not usable until complete SAME-byte
+        //◆  grammar/digest qualification; a missing encoded array is not an observed series with zero samples.
         private sealed class SeriesScan
         {
             private SeriesPart _part;

@@ -1,5 +1,5 @@
-// ◆ Box cases for ExecutionRecoveryRecord through the public box factory with the real decision units: controlled box
-//   evidence with the scripted write authority, not the M1 join.
+//◆ Box cases for ExecutionRecoveryRecord through the public box factory with the real decision units: controlled box
+//◆  evidence with the scripted write authority, not the M1 join.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -19,10 +19,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         public void Dispose() { _setup.Dispose(); }
 
-        // [Constraint] REQ-010/042/034: a live run left with an issued, unestablished command; a Recovery grant at the
-        //   live epoch establishes nothing; one above it elects Interrupted (no supported failure is established)
-        //   with a LiveAuthorityEnded fact holding both epochs; a retry finds that terminal; then the closure and one
-        //   Cleanup fact per change, and nothing but Cleanup.
+        //◆ REQ-010/042/034: a live run left with an issued, unestablished command; a Recovery grant at the
+        //◆  live epoch establishes nothing; one above it elects Interrupted (no supported failure is established)
+        //◆  with a LiveAuthorityEnded fact holding both epochs; a retry finds that terminal; then the closure and one
+        //◆  Cleanup fact per change, and nothing but Cleanup.
         [Fact]
         public void RecoveryRecord_ElectsFromEndedLiveAuthority_ThenClosesAndRecordsCleanup()
         {
@@ -67,8 +67,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.NotNull(header.Page.Summary.RecordingClosure);
         }
 
-        // [Constraint] neutral observations append after the already durable terminal, preserve exact association
-        //   and both independent times, and resend by identity without changing that terminal or claiming ownership.
+        //◆ neutral observations append after the already durable terminal, preserve exact association
+        //◆  and both independent times, and resend by identity without changing that terminal or claiming ownership.
         [Fact]
         public void RecoveryRecord_AppendsNeutralProcessFacts_WithoutChangingTheTerminal()
         {
@@ -105,8 +105,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(terminal.Basis.FactId, header.Page.Summary.Terminal.Basis.FactId);
         }
 
-        // [Constraint] no live/same-epoch/stale grant, missing terminal, control-loss or mismatched neutral shape is
-        //   admitted through the narrow operation; an existing identity with changed finding conflicts.
+        //◆ no live/same-epoch/stale grant, missing terminal, control-loss or mismatched neutral shape is
+        //◆  admitted through the narrow operation; an existing identity with changed finding conflicts.
         [Fact]
         public void RecoveryRecord_RefusesAnInvalidProcessObservation_AndNeverElectsItsTerminal()
         {
@@ -140,8 +140,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(RefusalExplanation.Conflict, conflict.Refusal);
         }
 
-        // [Constraint] independently known identity/exit survives an unavailable clock. Unknown occurrence is not
-        //   substituted with the finding, and an unavailable finding object is retained rather than dropping state.
+        //◆ independently known identity/exit survives an unavailable clock. Unknown occurrence is not
+        //◆  substituted with the finding, and an unavailable finding object is retained rather than dropping state.
         [Fact]
         public void RecoveryRecord_KeepsKnownProcessState_WithUnavailableTimeObjects()
         {

@@ -1,16 +1,16 @@
-// ◆ The exact, machine-readable text of one recorded command fact: meaning, timing, result and uncertainty.
+//◆ The exact, machine-readable text of one recorded command fact: meaning, timing, result and uncertainty.
 using System.IO;
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] The review rows timeline appends this after its unchanged display prefix, in FactValueText's token
-    //   grammar and this fixed key order: execution, admission, meaning, classification, started, admission-revision,
-    //   issuance, result, uncertainty, fact-observations, soft-failures. The keys started, effect-started and
-    //   observed (in the fact, details, diagnostics, polls and observations) hold a time, and no other key does.
-    //   Meaning text version 2 carries the actual requested ReadSelection. Prior stored meanings print
-    //   UNESTABLISHED; None is an explicit kind, never a fill for historical absence. Input digests are not printed.
+    //◆ The review rows timeline appends this after its unchanged display prefix, in FactValueText's token
+    //◆  grammar and this fixed key order: execution, admission, meaning, classification, started, admission-revision,
+    //◆  issuance, result, uncertainty, fact-observations, soft-failures. The keys started, effect-started and
+    //◆  observed (in the fact, details, diagnostics, polls and observations) hold a time, and no other key does.
+    //◆  Meaning text version 2 carries the actual requested ReadSelection. Prior stored meanings print
+    //◆  UNESTABLISHED; None is an explicit kind, never a fill for historical absence. Input digests are not printed.
     internal static class CommandFactText
     {
         internal static ImmutableArray<string> Parts(CommandFact fact, long maxBytes)

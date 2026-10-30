@@ -1,4 +1,4 @@
-// ◆ A closed typed result of one scalar grammar; only the named payload arm is populated, never a ledger.
+//◆ A closed typed result of one scalar grammar; only the named payload arm is populated, never a ledger.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -7,7 +7,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 {
     internal sealed class InventoryScalarDecoding
     {
-        // [Constraint] the packet's typed references and shape object fit this local conservative envelope charge.
+        //◆ the packet's typed references and shape object fit this local conservative envelope charge.
         internal const long EnvelopeBytes = 384;
         internal InventoryScalarShape Shape { get; }
         internal ExecutionBinding Binding { get; }

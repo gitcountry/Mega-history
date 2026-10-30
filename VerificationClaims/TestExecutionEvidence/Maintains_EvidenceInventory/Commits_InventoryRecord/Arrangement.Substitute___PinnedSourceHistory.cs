@@ -1,4 +1,4 @@
-// ◆ Declared ER neighbor for EI's own caller protocol; real history authentication belongs to the Box join.
+//◆ Declared ER neighbor for EI's own caller protocol; real history authentication belongs to the Box join.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

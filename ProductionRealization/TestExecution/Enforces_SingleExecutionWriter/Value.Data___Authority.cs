@@ -1,14 +1,14 @@
-// ◆ Acquire, release, standing and the write-tail request; the tail itself is a capability, never Data.
+//◆ Acquire, release, standing and the write-tail request; the tail itself is a capability, never Data.
 using System;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Enforces_SingleExecutionWriter
 {
-    // [Constraint] Holder is the acquiring owner's stable caller key, not a process or OS identity: equal across that
-    //   owner's retries (an unknown reply re-acquires and answers Existing, "the same live holder reuses its grant")
-    //   and distinct among the owners that acquire one execution in one process. Processes and generations are
-    //   separated by the process-held exclusion and the conditional epoch write, never by Holder, and Holder is
-    //   persisted nowhere beyond the grant. It needs no randomness.
+    //◆ Holder is the acquiring owner's stable caller key, not a process or OS identity: equal across that
+    //◆  owner's retries (an unknown reply re-acquires and answers Existing, "the same live holder reuses its grant")
+    //◆  and distinct among the owners that acquire one execution in one process. Processes and generations are
+    //◆  separated by the process-held exclusion and the conditional epoch write, never by Holder, and Holder is
+    //◆  persisted nowhere beyond the grant. It needs no randomness.
     public sealed class AcquireRequest
     {
         public AcquireRequest(ExecutionBinding binding, string holder, GrantPurpose purpose, MonotonicCut cut) { Binding = binding; Holder = holder; Purpose = purpose; Cut = cut; }
@@ -89,7 +89,7 @@ namespace Mega.TestExecution.Enforces_SingleExecutionWriter
 
     public enum BeginTailStatus { Admitted, Stale, Closed }
 
-    // [Constraint] why an authority request was refused: Invalid (malformed), Foreign (another execution's scope).
+    //◆ why an authority request was refused: Invalid (malformed), Foreign (another execution's scope).
     public enum AuthorityRefusal { None, Invalid, Foreign }
 
 }

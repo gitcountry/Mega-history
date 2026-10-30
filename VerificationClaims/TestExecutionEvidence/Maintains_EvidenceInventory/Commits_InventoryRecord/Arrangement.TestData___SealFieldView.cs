@@ -1,5 +1,5 @@
-// ◆ Every field of the job, handoff and sealed-manifest sections as ordered text, nested history facts included, so
-//   two values compare field by field with presence kept.
+//◆ Every field of the job, handoff and sealed-manifest sections as ordered text, nested history facts included, so
+//◆  two values compare field by field with presence kept.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -9,8 +9,8 @@ using static Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commit
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] lists every constructor field of each value in constructor order, with InventoryFieldView's
-    //   conventions: null, empty, default and present stay distinct and text is shown by code unit.
+    //◆ lists every constructor field of each value in constructor order, with InventoryFieldView's
+    //◆  conventions: null, empty, default and present stay distinct and text is shown by code unit.
     internal static class SealFieldView
     {
         internal static List<string> Of(ImmutableArray<JobSummary> jobs) { var f = new List<string>(); Jobs(f, "jobs", jobs); return f; }

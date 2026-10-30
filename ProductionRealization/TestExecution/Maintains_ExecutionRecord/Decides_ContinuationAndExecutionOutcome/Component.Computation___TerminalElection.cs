@@ -1,5 +1,5 @@
-// ◆ Soft counter, N+1 stop, blocking, normal end with unestablished command, necessary-boundary loss and recovery
-//   election.
+//◆ Soft counter, N+1 stop, blocking, normal end with unestablished command, necessary-boundary loss and recovery
+//◆  election.
 using System;
 using System.Globalization;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -99,8 +99,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return commands.PriorSoftFailureCount;
         }
 
-        // [Constraint] the NormalEnd election of IOutcomeRules.OnLifecycle (its home); a prevented command here is
-        //   Prevented without an attribution, and a recorded loss event is not an input.
+        //◆ the NormalEnd election of IOutcomeRules.OnLifecycle (its home); a prevented command here is
+        //◆  Prevented without an attribution, and a recorded loss event is not an input.
         private static EndingDecision ElectAtNormalEnd(EndingView ending, CommandOutcomeView commands, LifecycleFact fact)
         {
             if (HasSupportedFailure(ending, commands)) return Elect(ending, fact, TerminalOutcome.Failed);
@@ -108,11 +108,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return Elect(ending, fact, commands.Prevented ? TerminalOutcome.Interrupted : TerminalOutcome.Succeeded);
         }
 
-        // [Constraint] the one pure prevention definition, for the loss-time and the NormalEnd decisions: a command is
-        //   prevented when a non-Neutral command completed Unobservable (a required observation lost), or when it is
-        //   unfinished (Admitted, Issued or Uncertain) and either the owning box attributed the loss to it
-        //   (attributed) or its own stored fact is the positive ProviderLost. No chronology, member role or session
-        //   spelling enters, and an unfinished command with any other uncertainty is not prevented.
+        //◆ the one pure prevention definition, for the loss-time and the NormalEnd decisions: a command is
+        //◆  prevented when a non-Neutral command completed Unobservable (a required observation lost), or when it is
+        //◆  unfinished (Admitted, Issued or Uncertain) and either the owning box attributed the loss to it
+        //◆  (attributed) or its own stored fact is the positive ProviderLost. No chronology, member role or session
+        //◆  spelling enters, and an unfinished command with any other uncertainty is not prevented.
         private static bool Prevented(CommandOutcome command, bool attributed)
         {
             return RequiredObservationLost(command) || (Unresolved(command) && (attributed || ProviderLost(command)));
@@ -133,9 +133,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return command.Stage == CommandStage.Completed && Kind(command, ObjectiveResultKind.Unobservable) && command.Classification != EffectiveClassification.Neutral;
         }
 
-        // [Constraint] a loss's Command names a committed command only by its whole reference: the ExecutionId by the
-        //   ASCII-case rule, the AdmissionId and the Sequence exactly. A foreign execution, a wrong admission or an
-        //   unknown sequence resolves to nothing and borrows no local command.
+        //◆ a loss's Command names a committed command only by its whole reference: the ExecutionId by the
+        //◆  ASCII-case rule, the AdmissionId and the Sequence exactly. A foreign execution, a wrong admission or an
+        //◆  unknown sequence resolves to nothing and borrows no local command.
         private static CommandOutcome Resolve(CommandOutcomeView commands, CommandReference reference)
         {
             if (reference == null) return null;
@@ -143,8 +143,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return command != null && command.Reference != null && SameCommand(command.Reference, reference) ? command : null;
         }
 
-        // [Constraint] an expected stop: the fact's Session is exactly (session id and occurrence) the EndedSession of
-        //   a committed Succeeded EndSession, on a boundary other than the runtime host.
+        //◆ an expected stop: the fact's Session is exactly (session id and occurrence) the EndedSession of
+        //◆  a committed Succeeded EndSession, on a boundary other than the runtime host.
         private static bool IsExpectedStop(CommandOutcomeView commands, LifecycleFact fact)
         {
             if (fact.Session == null || fact.Boundary == BoundaryKind.RuntimeHost) return false;
@@ -152,7 +152,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return ended != null && string.Equals(ended.SessionId, fact.Session.SessionId) && ended.Occurrence == fact.Session.Occurrence;
         }
 
-        // [Constraint] the command's stored result has exactly this kind; a command without a result has no kind.
+        //◆ the command's stored result has exactly this kind; a command without a result has no kind.
         private static bool Kind(CommandOutcome command, ObjectiveResultKind kind)
         {
             return command.ResultKind.HasValue && command.ResultKind.Value == kind;
@@ -203,15 +203,15 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return same ? EqualContent : ChangedContent;
         }
 
-        // [Constraint] the same command: the ExecutionId ignores ASCII case, the admission id and sequence stay exact.
+        //◆ the same command: the ExecutionId ignores ASCII case, the admission id and sequence stay exact.
         private static bool SameCommand(CommandReference a, CommandReference b)
         {
             if (a == null || b == null) return a == null && b == null;
             return string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
         }
 
-        // [Constraint] the terminal identity of an execution is derived from its ASCII-lower ExecutionId, so every case
-        //   spelling of one execution elects the same terminal.
+        //◆ the terminal identity of an execution is derived from its ASCII-lower ExecutionId, so every case
+        //◆  spelling of one execution elects the same terminal.
         private static string TerminalName(string executionId)
         {
             char[] folded = new char[executionId.Length];

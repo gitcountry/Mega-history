@@ -1,4 +1,4 @@
-// ◆ Same-source bounded selection in public list/key order, including legacy irregular timeline revision keys.
+//◆ Same-source bounded selection in public list/key order, including legacy irregular timeline revision keys.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -12,9 +12,9 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
     internal sealed partial class ReviewRetrieval
     {
-        // [Constraint] keep only the next matching rows and first omitted KEY. A second qualified pass counts
-        //   unknown exclusions before that key. Original ordinal breaks revision/kind ties, including codec-valid
-        //   irregular legacy revisions. A lapsed/failed pass exposes no rows; no complete ledger or key table exists.
+        //◆ keep only the next matching rows and first omitted KEY. A second qualified pass counts
+        //◆  unknown exclusions before that key. Original ordinal breaks revision/kind ties, including codec-valid
+        //◆  irregular legacy revisions. A lapsed/failed pass exposes no rows; no complete ledger or key table exists.
         public ReviewSlice ReadReview(ReadReviewRequest request, CancellationToken cancellation)
         {
             if (request == null || !HasBinding(request.Binding) || request.Filter == null || request.MaxItems < 1)
@@ -308,8 +308,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private static bool HasBinding(ExecutionBinding binding)
         { return binding != null && binding.Root != null && !string.IsNullOrEmpty(binding.ExecutionId) && !string.IsNullOrEmpty(binding.ActivationId); }
 
-        // [Constraint] account the actual query's copied/sorted references and canonical text before constructing
-        //   it. This is caller scratch admission, not an accepted-data/filter-count cap or a CLR measurement claim.
+        //◆ account the actual query's copied/sorted references and canonical text before constructing
+        //◆  it. This is caller scratch admission, not an accepted-data/filter-count cap or a CLR measurement claim.
         private static long FilterInputBytes(ReviewFilter filter, string continuation, long room)
         {
             try

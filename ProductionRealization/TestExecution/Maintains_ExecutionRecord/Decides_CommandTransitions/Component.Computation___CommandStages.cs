@@ -1,4 +1,4 @@
-// ◆ Admitted, Issued, Completed or Uncertain; fresh issuance only; first result wins; exact retry by meaning.
+//◆ Admitted, Issued, Completed or Uncertain; fresh issuance only; first result wins; exact retry by meaning.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -124,23 +124,23 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             return Replace(commands, new CommandFact(fact.Admission, CommandStage.Uncertain, fact.Issuance, null, kind, observations, fact.Continuation, fact.SoftFailureCount, commands.Revision + 1));
         }
 
-        // [Constraint] the narrow pre-issuance route's result: Failed, and its observations report no provider start,
-        //   delivery or completion (consistency conditions, not evidence of no effect; the Admitted stage decides).
+        //◆ the narrow pre-issuance route's result: Failed, and its observations report no provider start,
+        //◆  delivery or completion (consistency conditions, not evidence of no effect; the Admitted stage decides).
         private static bool FailedBeforeIssuance(ObjectiveResult result)
         {
             CommandObservations observed = result.Observations;
             return result.Kind == ObjectiveResultKind.Failed && observed.EffectStarted == null && !observed.EffectObserved && !observed.CompletionObserved;
         }
 
-        // [Constraint] the read-only browser intents: a verification or wait performs no effect, so it has no attempt
-        //   and no issuance; local configuration (SetOperationTimeout, ResetOperationTimeout) is not a provider
-        //   operation and is not among them.
+        //◆ the read-only browser intents: a verification or wait performs no effect, so it has no attempt
+        //◆  and no issuance; local configuration (SetOperationTimeout, ResetOperationTimeout) is not a provider
+        //◆  operation and is not among them.
         private static bool IsReadOnlyBrowser(CommandIntent intent)
         {
             return intent == CommandIntent.WaitCondition || intent == CommandIntent.VerifyProperty || intent == CommandIntent.VerifyCollection;
         }
 
-        // [Constraint] execution, sequence and admission must all name the recorded command.
+        //◆ execution, sequence and admission must all name the recorded command.
         private static CommandFact Find(CommandsView commands, CommandReference command)
         {
             if (command == null || !string.Equals(command.ExecutionId, commands.ExecutionId, StringComparison.OrdinalIgnoreCase)) return null;
@@ -151,8 +151,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
             return null;
         }
 
-        // [Constraint] a reference naming another execution or another sequence of a known admission is Foreign; an
-        //   unknown admission or a missing reference is Invalid.
+        //◆ a reference naming another execution or another sequence of a known admission is Foreign; an
+        //◆  unknown admission or a missing reference is Invalid.
         private static RefusalExplanation Unmatched(CommandsView commands, CommandReference command)
         {
             if (command == null) return RefusalExplanation.Invalid;
@@ -250,7 +250,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 && SamePolls(a.Polls, b.Polls);
         }
 
-        // [Constraint] an absent duration equals only an absent one; a known zero is a value, not an absence.
+        //◆ an absent duration equals only an absent one; a known zero is a value, not an absence.
         private static bool SameSpan(TimeSpan? a, TimeSpan? b)
         {
             if (!a.HasValue || !b.HasValue) return a.HasValue == b.HasValue;
@@ -271,8 +271,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransition
                 && a.UtcAfter.UtcTicks == b.UtcAfter.UtcTicks && a.Shape == b.Shape && a.Precision.Ticks == b.Precision.Ticks;
         }
 
-        // [Constraint] total over every admitted value: a missing (default) array equals only a missing one, and a null
-        //   element (which the codecs keep) equals only a null element at the same position.
+        //◆ total over every admitted value: a missing (default) array equals only a missing one, and a null
+        //◆  element (which the codecs keep) equals only a null element at the same position.
         private static bool SameDetails(ImmutableArray<CommandDetail> a, ImmutableArray<CommandDetail> b)
         {
             if (a.IsDefault || b.IsDefault) return a.IsDefault && b.IsDefault;

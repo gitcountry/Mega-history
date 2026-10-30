@@ -1,4 +1,4 @@
-// ◆ Explicit V1 encoding and exclusive complete-document staging; retrieval stays with Entry.
+//◆ Explicit V1 encoding and exclusive complete-document staging; retrieval stays with Entry.
 using System;
 using System.Buffers;
 using System.Collections.Immutable;
@@ -14,12 +14,12 @@ using Mega.TestExecutionReview.Serves_ReviewReads;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] FORMAT-JSON-V1 is written from the original typed values, without object discovery or a
-    //   document-sized string/array. One instance owns at most one measurement or one fresh exclusive stage.
-    //   The same encoding establishes the exact stage length/digest, rather than a separate size estimator.
-    //   Buffer sizes are explicit composition inputs; source DTOs retained by Entry are additional caller state.
-    //   The default BCL JavaScript encoder receives bounded spans only. ASCII escapes preserve JSON under inherited
-    //   Windows console encodings; malformed UTF16 keeps the whole original value's exact LE base64 representation.
+    //◆ FORMAT-JSON-V1 is written from the original typed values, without object discovery or a
+    //◆  document-sized string/array. One instance owns at most one measurement or one fresh exclusive stage.
+    //◆  The same encoding establishes the exact stage length/digest, rather than a separate size estimator.
+    //◆  Buffer sizes are explicit composition inputs; source DTOs retained by Entry are additional caller state.
+    //◆  The default BCL JavaScript encoder receives bounded spans only. ASCII escapes preserve JSON under inherited
+    //◆  Windows console encodings; malformed UTF16 keeps the whole original value's exact LE base64 representation.
     internal sealed class ReviewOutput : IReviewOutput
     {
         private readonly int _segmentCharacters;
@@ -43,15 +43,15 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         internal ReviewOutput(bool json, int segmentCharacters, int copyBufferBytes, long maximumTransientBytes)
         {
-            // [Constraint] segmentCharacters>=3 keeps base64 parts nonempty; copyBufferBytes>=4 lets surrogate
-            //   backoff advance. The 6*segment buffers cover escaped text and UTF16LE/base64 parts.
+            //◆ segmentCharacters>=3 keeps base64 parts nonempty; copyBufferBytes>=4 lets surrogate
+            //◆  backoff advance. The 6*segment buffers cover escaped text and UTF16LE/base64 parts.
             if (segmentCharacters < 3 || copyBufferBytes < 4)
                 throw new ArgumentException("positive fixed output buffers required");
             int escaped = checked(segmentCharacters * 6);
-            // [Constraint] Logical source-derived managed storage: this owner's152-byte carrier, explicit encoding
-            //   arrays, FileStream's configured buffer, JsonTokens'72-byte carrier/three64-element arrays, visible
-            //   digest conversion workspace and one scalar time/enum workspace. No opaque provider/native size is
-            //   invented. SHA256/FileStream/path-provider physical qualification remains separately owed.
+            //◆ Logical source-derived managed storage: this owner's152-byte carrier, explicit encoding
+            //◆  arrays, FileStream's configured buffer, JsonTokens'72-byte carrier/three64-element arrays, visible
+            //◆  digest conversion workspace and one scalar time/enum workspace. No opaque provider/native size is
+            //◆  invented. SHA256/FileStream/path-provider physical qualification remains separately owed.
             _fixedBytes = checked(152 + FactValueText.TextBytes(escaped) + ByteArrayBytes(Math.Max(escaped, copyBufferBytes))
                 + ByteArrayBytes(copyBufferBytes) + 72 + 3 * ByteArrayBytes(64)
                 + 2 * (ByteArrayBytes(0) + ByteArrayBytes(32) + FactValueText.TextBytes(95) + 2 * FactValueText.TextBytes(64))
@@ -97,14 +97,14 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 if (measuredBytes.HasValue)
                 {
                     string directory = Path.GetTempPath();
-                    // [Constraint] The supplied provider directory is an incoming value, not a derived encoded-byte
-                    //   ceiling. Admit every known new name/path copy before constructing it; retain the conservative
-                    //   charge through actual stage disposal. The provider's incoming/opaque allocation is not claimed.
+                    //◆ The supplied provider directory is an incoming value, not a derived encoded-byte
+                    //◆  ceiling. Admit every known new name/path copy before constructing it; retain the conservative
+                    //◆  charge through actual stage disposal. The provider's incoming/opaque allocation is not claimed.
                     long pathBytes = checked(FactValueText.TextBytes(directory.Length) + FactValueText.TextBytes(32)
                         + FactValueText.TextBytes(49) + FactValueText.TextBytes(checked(directory.Length + 50)) + FactValueText.ArrayBytes(3));
-                    // [Constraint] Encoded stage storage is charged ADDITIONALLY at its measured length; it is not
-                    //   a decoded graph/heap bound. The one allowance covers both managed transients and owned stage
-                    //   bytes, and no create-new stage starts until the whole expected document can be reserved.
+                    //◆ Encoded stage storage is charged ADDITIONALLY at its measured length; it is not
+                    //◆  a decoded graph/heap bound. The one allowance covers both managed transients and owned stage
+                    //◆  bytes, and no create-new stage starts until the whole expected document can be reserved.
                     long stageBytes = checked(pathBytes + measuredBytes.Value);
                     FactValueText.Require(stageBytes, FormatterBytes);
                     _stageBytes = stageBytes;
@@ -155,7 +155,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             int read;
             while ((read = _stage.Read(_bytes, 0, _copyBufferBytes)) != 0)
             {
-                // [Constraint] Write may publish a prefix before throwing. Set this before the first attempt.
+                //◆ Write may publish a prefix before throwing. Set this before the first attempt.
                 _outputAttempted = true;
                 output.Write(_bytes, 0, read);
             }
@@ -1757,8 +1757,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         private static void WriteLong(JsonTokens writer, long? value)
         { if (value.HasValue) WriteLong(writer, value.Value); else writer.WriteNullValue(); }
         private static void WriteText(JsonTokens writer, string value) { writer.WriteStringValue(value); }
-        // [Constraint] Fixed V1 token syntax only. BCL encoding receives bounded spans, never a whole scalar-sized
-        //   TextWriter overload. The fixed nesting stack is larger than the schema's static maximum depth.
+        //◆ Fixed V1 token syntax only. BCL encoding receives bounded spans, never a whole scalar-sized
+        //◆  TextWriter overload. The fixed nesting stack is larger than the schema's static maximum depth.
         private sealed class JsonTokens
         {
             private readonly ReviewOutput _owner;
@@ -1858,7 +1858,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 int unitsPerPart = _owner._segmentCharacters - _owner._segmentCharacters % 3;
                 for (int from = 0; from < value.Length;)
                 {
-                    // [Constraint] every nonfinal part has 2*3*n bytes, so base64 padding appears only at the end.
+                    //◆ every nonfinal part has 2*3*n bytes, so base64 padding appears only at the end.
                     int count = Math.Min(unitsPerPart, value.Length - from);
                     for (int i = 0; i < count; i++)
                     { char c = value[from + i]; _owner._bytes[2 * i] = (byte)c; _owner._bytes[2 * i + 1] = (byte)(c >> 8); }

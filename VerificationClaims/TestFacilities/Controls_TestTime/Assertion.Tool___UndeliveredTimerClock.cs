@@ -1,5 +1,5 @@
-// ◆ Calibrates the neutral test clock and its deliberately undelivered callbacks.
-//   These assertions establish test infrastructure behavior only.
+//◆ Calibrates the neutral test clock and its deliberately undelivered callbacks.
+//◆  These assertions establish test infrastructure behavior only.
 using System;
 using System.Threading;
 using Microsoft.Extensions.Time.Testing;
@@ -34,8 +34,8 @@ namespace Mega.Tests.TestFacilities.Controls_TestTime
             Assert.Equal(utc + TimeSpan.FromMilliseconds(1500), clock.GetUtcNow());
         }
 
-        // [Constraint] Control: the same arming on a plain FakeTimeProvider does fire once its due time is reached, so
-        //   the facility's silence is its own behavior, not an arming that never happened.
+        //◆ Control: the same arming on a plain FakeTimeProvider does fire once its due time is reached, so
+        //◆  the facility's silence is its own behavior, not an arming that never happened.
         [Fact]
         public void FakeTimeProvider_FiresTheSameArming_WhenDueTimeIsReached()
         {

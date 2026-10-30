@@ -1,6 +1,6 @@
-// ◆ Unit cases for CaptureLifecycle's resource-series start over controlled neighbours: a failed series Start that a
-//   later attempt starts is disclosed once by its late-start ResourceSeries gap, never twice or under a new id, stays
-//   owed here until handed to submission (through retirement), and is never recorded for a series that never started.
+//◆ Unit cases for CaptureLifecycle's resource-series start over controlled neighbours: a failed series Start that a
+//◆  later attempt starts is disclosed once by its late-start ResourceSeries gap, never twice or under a new id, stays
+//◆  owed here until handed to submission (through retirement), and is never recorded for a series that never started.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -19,8 +19,8 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    // [Constraint] no media is requested (the terms hold only the per-run ResourceSeries obligation), so only the
-    //   submission, the series and the read-only neighbours act; every collaborator answer is controlled.
+    //◆ no media is requested (the terms hold only the per-run ResourceSeries obligation), so only the
+    //◆  submission, the series and the read-only neighbours act; every collaborator answer is controlled.
     public sealed class CaptureSeriesStartUnitTest
     {
         private static readonly PolicyTerms SeriesOnly = Terms(Obligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null));
@@ -44,8 +44,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         private static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
-        // [Constraint] the late-start gap's declared identity, recomputed here: ValueDigest.Of([the execution id with
-        //   ASCII letters lowered, "capture-series", "start-late"]).
+        //◆ the late-start gap's declared identity, recomputed here: ValueDigest.Of([the execution id with
+        //◆  ASCII letters lowered, "capture-series", "start-late"]).
         private static readonly string LateStartId = ValueDigest.Of(ImmutableArray.Create("exec-life-1", "capture-series", "start-late"));
 
         private ImmutableArray<KeyValuePair<ProducerRef, EvidenceGap>> LateStartCalls()
@@ -53,11 +53,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return ImmutableArray.CreateRange(_submission.Gaps.Where(g => g.Value.GapId == LateStartId));
         }
 
-        // [Constraint] the series' first Start throws (its loop never ran), so StartCapture answers Degraded with no
-        //   gap yet; the retried StartCapture starts it with the same held execution cut and hands one late-start gap
-        //   to RecordGap under ResourceProducer: Degraded, of the per-run ResourceSeries obligation at its frozen
-        //   requirement, stage series-start-late, its extent unestablished (From and To null, never an observed
-        //   interval).
+        //◆ the series' first Start throws (its loop never ran), so StartCapture answers Degraded with no
+        //◆  gap yet; the retried StartCapture starts it with the same held execution cut and hands one late-start gap
+        //◆  to RecordGap under ResourceProducer: Degraded, of the per-run ResourceSeries obligation at its frozen
+        //◆  requirement, stage series-start-late, its extent unestablished (From and To null, never an observed
+        //◆  interval).
         [Fact]
         public void StartCapture_HandsOneLateStartGap_WhenTheSeriesStartsOnARetryAfterAFailedStart()
         {
@@ -86,8 +86,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Null(gap.To);
         }
 
-        // [Constraint] repeated failed attempts, then a start, then further StartCapture calls and retirement: the
-        //   late-start gap is handed exactly once, with its one id.
+        //◆ repeated failed attempts, then a start, then further StartCapture calls and retirement: the
+        //◆  late-start gap is handed exactly once, with its one id.
         [Fact]
         public void StartCapture_NeverHandsTheLateStartGapAgain_WhenRetriedAfterItWasHanded()
         {
@@ -102,9 +102,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(LateStartId, Assert.Single(_submission.Gaps).Value.GapId);
         }
 
-        // [Constraint] a hand-off that throws leaves the gap owed by capture: each later StartCapture tries again with
-        //   the same frozen gap, and retirement's delivery hands it on before Flush; once a call returns it is never
-        //   handed again.
+        //◆ a hand-off that throws leaves the gap owed by capture: each later StartCapture tries again with
+        //◆  the same frozen gap, and retirement's delivery hands it on before Flush; once a call returns it is never
+        //◆  handed again.
         [Fact]
         public void RetireCapture_HandsTheLateStartGapOnBeforeFlush_WhenEveryEarlierHandOffThrew()
         {
@@ -126,9 +126,9 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.True(_submission.Flushes >= 1);
         }
 
-        // [Constraint] retirement's own hand-off can fail before submission owns the gap. No producer is fenced and
-        //   no Flush runs until a later retirement hands over that same frozen gap; after hand-off, further
-        //   retirements never submit it again. The controlled producer's uncertain fence remains owed separately.
+        //◆ retirement's own hand-off can fail before submission owns the gap. No producer is fenced and
+        //◆  no Flush runs until a later retirement hands over that same frozen gap; after hand-off, further
+        //◆  retirements never submit it again. The controlled producer's uncertain fence remains owed separately.
         [Fact]
         public void RetireCapture_RetriesTheSameLateStartGapBeforeFencing_WhenRetirementsOwnHandOffThrew()
         {
@@ -159,8 +159,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(4, LateStartCalls().Length);
         }
 
-        // [Constraint] definitive producer closure after a failed start resolves that step without claiming activity:
-        //   no late-start gap is formed and no later call retries it. Producer fencing remains deliberately uncertain.
+        //◆ definitive producer closure after a failed start resolves that step without claiming activity:
+        //◆  no late-start gap is formed and no later call retries it. Producer fencing remains deliberately uncertain.
         [Fact]
         public void StartCapture_ResolvesClosedAdmissionWithoutALateStartGap_AndNeverRetriesThatStep()
         {
@@ -179,8 +179,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_submission.Gaps);
         }
 
-        // [Constraint] an unestablished/in-flight answer is not closure or a failed-start fact. The later admitted
-        //   answer makes healthy startup progress, and no missing-start gap is invented for a mere pending reply.
+        //◆ an unestablished/in-flight answer is not closure or a failed-start fact. The later admitted
+        //◆  answer makes healthy startup progress, and no missing-start gap is invented for a mere pending reply.
         [Fact]
         public void StartCapture_RetriesOwedAdmissionToStarted_WithoutInventingAFailedStartGap()
         {
@@ -195,8 +195,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_submission.Gaps);
         }
 
-        // [Constraint] activity was admitted but its successful return is still held while Stop latches cutoff. All
-        //   other startup steps genuinely answer Done, so Degraded(cutoff) cannot be hidden by an unrelated owed step.
+        //◆ activity was admitted but its successful return is still held while Stop latches cutoff. All
+        //◆  other startup steps genuinely answer Done, so Degraded(cutoff) cannot be hidden by an unrelated owed step.
         [Fact]
         public void StartCapture_NeverPublishesStarted_WhenItsAdmittedSeriesReturnCrossesTheSourceCutoff()
         {
@@ -240,8 +240,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Retire(lifecycle);
         }
 
-        // [Constraint] a Stop before any retry: the cutoff is latched, so no later attempt starts the series and no
-        //   late-start gap is ever handed (the never-started series is the seal's SourceNeverStarted, not this gap).
+        //◆ a Stop before any retry: the cutoff is latched, so no later attempt starts the series and no
+        //◆  late-start gap is ever handed (the never-started series is the seal's SourceNeverStarted, not this gap).
         [Fact]
         public void StopCaptureSources_BeforeARetry_LeavesTheSeriesUnstarted_AndHandsNoLateStartGap()
         {
@@ -258,7 +258,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_submission.Gaps);
         }
 
-        // [Constraint] the healthy neighbour: a series started by its first attempt never has a late-start gap.
+        //◆ the healthy neighbour: a series started by its first attempt never has a late-start gap.
         [Fact]
         public void StartCapture_HandsNoLateStartGap_WhenTheFirstSeriesStartSucceeds()
         {

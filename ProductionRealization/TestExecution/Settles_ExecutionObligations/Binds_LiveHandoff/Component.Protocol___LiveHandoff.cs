@@ -1,5 +1,5 @@
-// ◆ Reads the durable release facts, binds the handoff and answers an earlier execution's settlement; owns no durable
-//   truth.
+//◆ Reads the durable release facts, binds the handoff and answers an earlier execution's settlement; owns no durable
+//◆  truth.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -12,20 +12,20 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
 {
-    // [Constraint] Owns: the live release conditions, read from durable facts: binding the live handoff, and reading an
-    //   earlier execution's settlement for the runner gate. An advanced epoch is one piece of evidence that the binding
-    //   tenure ended; every other settlement fact is still required. Does not: hold durable truth or release authority.
-    // [Constraint] Protocol: both operations read one unpinned Summary (a fully validated settled prefix), and
-    //   judge that revision's facts explicitly, so a different terminal is observed rather than read as missing:
-    //   - terminal durable: the revision holds a terminal;
-    //   - writers retired: the revision holds the command-recording closure. A recorded closure is not a returned
-    //     write tail: Discharged also needs the end of the binding tenure, and the live release waits for its own
-    //     tails before Release;
-    //   - cleanup observed: the Cleanup fact of the highest revision has effect Observed, whoever recorded it;
-    //   - delivery settled: a TerminalDelivery fact is Delivered or Undeliverable.
-    //   A read that is Absent where a record is expected, Changing, Unavailable or Refused never yields a binding or
-    //   Settled; Expired and Cancelled stay their own answers. Every call passes the request's own cut unchanged; each
-    //   callee checks it before acting, so nothing is submitted after it lapsed.
+    //◆ Owns: the live release conditions, read from durable facts: binding the live handoff, and reading an
+    //◆  earlier execution's settlement for the runner gate. An advanced epoch is one piece of evidence that the binding
+    //◆  tenure ended; every other settlement fact is still required. Does not: hold durable truth or release authority.
+    //◆ Protocol: both operations read one unpinned Summary (a fully validated settled prefix), and
+    //◆  judge that revision's facts explicitly, so a different terminal is observed rather than read as missing:
+    //◆  - terminal durable: the revision holds a terminal;
+    //◆  - writers retired: the revision holds the command-recording closure. A recorded closure is not a returned
+    //◆    write tail: Discharged also needs the end of the binding tenure, and the live release waits for its own
+    //◆    tails before Release;
+    //◆  - cleanup observed: the Cleanup fact of the highest revision has effect Observed, whoever recorded it;
+    //◆  - delivery settled: a TerminalDelivery fact is Delivered or Undeliverable.
+    //◆  A read that is Absent where a record is expected, Changing, Unavailable or Refused never yields a binding or
+    //◆  Settled; Expired and Cancelled stay their own answers. Every call passes the request's own cut unchanged; each
+    //◆  callee checks it before acting, so nothing is submitted after it lapsed.
     internal sealed class LiveHandoff : ILiveHandoff
     {
         private readonly IExecutionRead _history;
@@ -53,20 +53,20 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             _inventoryWorkBudget = inventoryWorkBudget;
         }
 
-        // [Constraint] Protocol: Absent, or Found without an activation and without any other fact, is an absent
-        //   activation (a revision with no activation that holds other facts is inconsistent: Unavailable). With an
-        //   expected activation (ActivationAcknowledged, or a reported terminal) that is expected truth missing:
-        //   Unavailable, never NeverActivated. Otherwise the exact OriginalHost (same PID and start time) must first be
-        //   established unable to write further, by being observed Exited or NotPresent (Alive, Unknown, a standing
-        //   naming another identity, an unreadable observation or no host named is Owed(OriginalHostMayStillWrite)),
-        //   and only then is history read again: that later read, made after the host can no longer write, decides. An
-        //   absent activation there is Settled(NeverActivated); an activation found there is judged as below, never
-        //   from the earlier absence; a failed, refused or inconsistent later read is Unavailable. For an activated
-        //   revision the blockers are TerminalNotDurable, TerminalMismatch (a named expected terminal differs),
-        //   WritersNotRetired, CleanupNotObserved. Only for a durable terminal that matches is the inventory read: a
-        //   handoff absent or bound for another terminal, or an inventory the read positively finds absent, is
-        //   HandoffNotBound; only then is ReadTenure asked about the handoff's BoundEpoch, Held being
-        //   BindingTenureActive. Settled(Discharged) needs no blocker; an unread fact is Unavailable, never Settled.
+        //◆ Protocol: Absent, or Found without an activation and without any other fact, is an absent
+        //◆  activation (a revision with no activation that holds other facts is inconsistent: Unavailable). With an
+        //◆  expected activation (ActivationAcknowledged, or a reported terminal) that is expected truth missing:
+        //◆  Unavailable, never NeverActivated. Otherwise the exact OriginalHost (same PID and start time) must first be
+        //◆  established unable to write further, by being observed Exited or NotPresent (Alive, Unknown, a standing
+        //◆  naming another identity, an unreadable observation or no host named is Owed(OriginalHostMayStillWrite)),
+        //◆  and only then is history read again: that later read, made after the host can no longer write, decides. An
+        //◆  absent activation there is Settled(NeverActivated); an activation found there is judged as below, never
+        //◆  from the earlier absence; a failed, refused or inconsistent later read is Unavailable. For an activated
+        //◆  revision the blockers are TerminalNotDurable, TerminalMismatch (a named expected terminal differs),
+        //◆  WritersNotRetired, CleanupNotObserved. Only for a durable terminal that matches is the inventory read: a
+        //◆  handoff absent or bound for another terminal, or an inventory the read positively finds absent, is
+        //◆  HandoffNotBound; only then is ReadTenure asked about the handoff's BoundEpoch, Held being
+        //◆  BindingTenureActive. Settled(Discharged) needs no blocker; an unread fact is Unavailable, never Settled.
         public SettlementAnswer ReadSettlement(SettlementRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Execution == null) return Settlement(SettlementStatus.Unavailable, SettlementBasis.None);
@@ -126,11 +126,11 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             return new SettlementAnswer(SettlementStatus.Owed, SettlementBasis.None, ImmutableArray.Create(blockers));
         }
 
-        // [Constraint] Protocol: any blocker answers Owed with every blocker found and binds nothing. Otherwise
-        //   BindHandoff(grant, that revision's terminal, TemporaryFramesRemoved, the same cut): Bound or Existing
-        //   answers HandoffBound with the bound handoff; Owed carries the inventory's reason (ProducersNotRetired or
-        //   TerminalNotDurable); Refused, Uncertain, StaleAuthority, Unavailable, Expired and Cancelled are answered as
-        //   given. An absent record here is Unavailable: a live grant's execution is expected to exist.
+        //◆ Protocol: any blocker answers Owed with every blocker found and binds nothing. Otherwise
+        //◆  BindHandoff(grant, that revision's terminal, TemporaryFramesRemoved, the same cut): Bound or Existing
+        //◆  answers HandoffBound with the bound handoff; Owed carries the inventory's reason (ProducersNotRetired or
+        //◆  TerminalNotDurable); Refused, Uncertain, StaleAuthority, Unavailable, Expired and Cancelled are answered as
+        //◆  given. An absent record here is Unavailable: a live grant's execution is expected to exist.
         public LiveHandoffAnswer OfferLiveHandoff(LiveHandoffRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Grant == null || request.Grant.Binding == null) return Handoff(LiveHandoffStatus.Refused, null);
@@ -174,10 +174,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             }
         }
 
-        // [Constraint] only a standing naming this exact host (same PID and start time) counts, and only Exited or
-        //   NotPresent, which establish just one thing: that writer can write nothing further. NotPresent is not read
-        //   as an exit and contributes no code, time or cause. A host not named, Alive, Unknown, a standing naming a
-        //   different requested identity, and a reading that is not Found all stay Owed(OriginalHostMayStillWrite).
+        //◆ only a standing naming this exact host (same PID and start time) counts, and only Exited or
+        //◆  NotPresent, which establish just one thing: that writer can write nothing further. NotPresent is not read
+        //◆  as an exit and contributes no code, time or cause. A host not named, Alive, Unknown, a standing naming a
+        //◆  different requested identity, and a reading that is not Found all stay Owed(OriginalHostMayStillWrite).
         private SettlementAnswer NeverActivated(SettlementRequest request, CancellationToken cancellation)
         {
             ProcessRef host = request.OriginalHost;
@@ -197,7 +197,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             return Owed(SettlementBlocker.OriginalHostMayStillWrite);
         }
 
-        // [Constraint] the same required second history read as before: the earlier absence decides nothing by itself.
+        //◆ the same required second history read as before: the earlier absence decides nothing by itself.
         private SettlementAnswer AfterOriginalHostCannotWrite(SettlementRequest request, CancellationToken cancellation)
         {
             ReadExecutionResult again = ReadSummary(request.Execution, request.Cut, cancellation);
@@ -209,8 +209,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
             return Activated(request, again.Page.Summary, cancellation);
         }
 
-        // [Constraint] scanning one unpinned Summary stays within this operation's original cut. The separate read
-        //   after observing the original host unable to write starts fresh and cannot reuse an earlier captured pin.
+        //◆ scanning one unpinned Summary stays within this operation's original cut. The separate read
+        //◆  after observing the original host unable to write starts fresh and cannot reuse an earlier captured pin.
         private ReadExecutionResult ReadSummary(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             ExecutionReadCursor cursor = null;
@@ -267,8 +267,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
         private static bool SamePin(ExecutionHistoryPin a, ExecutionHistoryPin b)
         { return PinFor(a, b == null ? null : b.Binding) && a.Revision == b.Revision && a.CommittedEndOffset == b.CommittedEndOffset && string.Equals(a.TailDigest, b.TailDigest); }
 
-        // [Constraint] only the qualified inventory header is needed for the terminal-bound handoff/tenure. An
-        //   incomplete/pressured inventory read cannot discharge anything, and holds no cursor across this call.
+        //◆ only the qualified inventory header is needed for the terminal-bound handoff/tenure. An
+        //◆  incomplete/pressured inventory read cannot discharge anything, and holds no cursor across this call.
         private EvidenceAnswer ReadInventorySummary(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             EvidenceReadCursor cursor = null;
@@ -337,8 +337,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Binds_LiveHandoff
                 && read.Page != null && read.Page.Summary != null && read.Page.Summary.Activation == null && Empty(read.Page.Summary);
         }
 
-        // [Constraint] unknown command cardinality cannot establish an empty activation. Other known facts without
-        //   activation are inconsistent; either case remains unavailable, never NeverActivated.
+        //◆ unknown command cardinality cannot establish an empty activation. Other known facts without
+        //◆  activation are inconsistent; either case remains unavailable, never NeverActivated.
         private static bool Inconsistent(ReadExecutionResult read)
         {
             return read.Status == ReadExecutionStatus.Ready && read.Page != null && read.Page.Summary != null

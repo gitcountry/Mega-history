@@ -1,11 +1,11 @@
-// ◆ A clock whose first readings stay at zero and whose later readings are an hour on, so a case can place a cut's
-//   lapse at one exact elapsed check of the code under test.
+//◆ A clock whose first readings stay at zero and whose later readings are an hour on, so a case can place a cut's
+//◆  lapse at one exact elapsed check of the code under test.
 using System;
 using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] reading n (1-based) is lapsed when n > LapseAfter; each elapsed check of the store reads once.
+    //◆ reading n (1-based) is lapsed when n > LapseAfter; each elapsed check of the store reads once.
     internal sealed class LapsingClock : TimeProvider
     {
         private readonly long _lapseAfter;

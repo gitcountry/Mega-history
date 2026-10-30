@@ -1,4 +1,4 @@
-// ◆ Closed public values for this box's cases: activation requests, one authored command and its objective results.
+//◆ Closed public values for this box's cases: activation requests, one authored command and its objective results.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -27,14 +27,14 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
                 new FrozenPolicyResolution(FrozenPolicyKind.NoConfiguredCoverage, null, null, InvalidSettingsReason.None), deadline, Time(1000), cut);
         }
 
-        // [Constraint] one authored Navigate line in session s1; Operation is its matching actual binding.
+        //◆ one authored Navigate line in session s1; Operation is its matching actual binding.
         internal static ProtectedCommandMeaning Navigate(string authoredId, int row)
         {
             return new ProtectedCommandMeaning(authoredId, row, CommandIntent.Navigate, "navigate", "https://example.test/page", "group-1", "s1", "input-digest-" + authoredId, WaitIntent.NotAWait, "page-1", ImmutableArray.Create("target"), null, TimeSpan.FromSeconds(10), "default", BrowserReadSelection.None);
         }
 
-        // [Constraint] one authored line of the given intent in session s1: a verification or wait is read-only (no
-        //   effect, no attempt), and SetOperationTimeout is local configuration, not a provider operation.
+        //◆ one authored line of the given intent in session s1: a verification or wait is read-only (no
+        //◆  effect, no attempt), and SetOperationTimeout is local configuration, not a provider operation.
         internal static ProtectedCommandMeaning Line(string authoredId, int row, CommandIntent intent, WaitIntent wait)
         {
             string rowKey = intent == CommandIntent.VerifyCollection ? "" : null;
@@ -51,17 +51,17 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             return new OperationBinding(meaning.Intent, meaning.SessionId, meaning.OriginalTarget, meaning.ProtectedInputDigest);
         }
 
-        // [Constraint] what one operation's unknown response returned; tick separates two values. A missing details
-        //   array beside observed-empty diagnostics, so absence and emptiness both travel, and a null poll element.
+        //◆ what one operation's unknown response returned; tick separates two values. A missing details
+        //◆  array beside observed-empty diagnostics, so absence and emptiness both travel, and a null poll element.
         internal static CommandObservations Observations(string providerCode, long tick)
         {
             return new CommandObservations(providerCode, default(ImmutableArray<CommandDetail>), ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Interrupted,
                 ImmutableArray.Create(new ResultPoll(0, false, Time(tick)), null, new ResultPoll(1, true, Time(tick + 1))), new ObservedSession("s1", 1), Time(tick - 1), true, false, TimeSpan.FromMilliseconds(tick), Time(tick + 2));
         }
 
-        // [Constraint] a returned unknown response with full diagnostics, provider code, start and flags: closed (a
-        //   closing observation and a measured Elapsed, zero allowed) or unclosed (no closing observation, so no
-        //   duration: Observed and Elapsed null).
+        //◆ a returned unknown response with full diagnostics, provider code, start and flags: closed (a
+        //◆  closing observation and a measured Elapsed, zero allowed) or unclosed (no closing observation, so no
+        //◆  duration: Observed and Elapsed null).
         internal static CommandObservations Returned(long tick, bool closed, TimeSpan elapsed)
         {
             return new CommandObservations("reply-" + tick.ToString(System.Globalization.CultureInfo.InvariantCulture), ImmutableArray<CommandDetail>.Empty,
@@ -69,8 +69,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
                 ImmutableArray<ResultPoll>.Empty, null, Time(tick), true, true, closed ? elapsed : (TimeSpan?)null, closed ? Time(tick + 2) : null);
         }
 
-        // [Constraint] a state-changing line's Failed result as its operation reports a lapse before issuance: no
-        //   provider start (unless started), delivery or completion.
+        //◆ a state-changing line's Failed result as its operation reports a lapse before issuance: no
+        //◆  provider start (unless started), delivery or completion.
         internal static ObjectiveResult PreIssuanceFailure(long tick, bool started)
         {
             return new ObjectiveResult(ObjectiveResultKind.Failed, new CommandObservations("budget-lapsed", ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,

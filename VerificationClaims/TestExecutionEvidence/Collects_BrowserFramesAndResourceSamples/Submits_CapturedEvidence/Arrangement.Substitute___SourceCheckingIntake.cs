@@ -1,6 +1,6 @@
-// ◆ Controlled evidence intake for submission: keeps producers, batches and gaps as the real intake's public rules
-//   state them (samples only from a registered ResourceSeries producer, exact-identity retries, retirement fence), and
-//   answers one scripted fault per call when told to; records every request it received.
+//◆ Controlled evidence intake for submission: keeps producers, batches and gaps as the real intake's public rules
+//◆  state them (samples only from a registered ResourceSeries producer, exact-identity retries, retirement fence), and
+//◆  answers one scripted fault per call when told to; records every request it received.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,12 +11,12 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence
 {
-    // [Constraint] LoseReply applies the request and answers Uncertain (the reply is lost); Unavailable applies
-    //   nothing; Refuse applies nothing and answers Refused(Conflict).
+    //◆ LoseReply applies the request and answers Uncertain (the reply is lost); Unavailable applies
+    //◆  nothing; Refuse applies nothing and answers Refused(Conflict).
     internal enum IntakeFault { None, LoseReply, Unavailable, Refuse }
 
-    // [Constraint] a model of the intake's public rules, not the intake: convergence by exact identity is shown
-    //   against this model only; the real Submits-to-Maintains_EvidenceInventory Pair stays owed.
+    //◆ a model of the intake's public rules, not the intake: convergence by exact identity is shown
+    //◆  against this model only; the real Submits-to-Maintains_EvidenceInventory Pair stays owed.
     internal sealed class SourceCheckingIntake : IEvidenceIntake
     {
         private readonly object _gate = new object();
@@ -31,8 +31,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal SourceCheckingIntake(long liveEpoch) { LiveEpoch = liveEpoch; }
 
-        // [Constraint] the epoch of the live write grant; another epoch is StaleAuthority, as the authority store
-        //   answers.
+        //◆ the epoch of the live write grant; another epoch is StaleAuthority, as the authority store
+        //◆  answers.
         internal long LiveEpoch { get; set; }
 
         internal List<RegisterProducerRequest> Registrations { get; } = new List<RegisterProducerRequest>();
@@ -45,7 +45,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal void FaultNextGap(IntakeFault fault) { lock (_gate) _gapFaults.Enqueue(fault); }
         internal void FaultNextRetire(IntakeFault fault) { lock (_gate) _retireFaults.Enqueue(fault); }
 
-        // [Constraint] the batches the intake holds for `producer`, by BatchSequence.
+        //◆ the batches the intake holds for `producer`, by BatchSequence.
         internal SamplesRequest StoredBatch(ProducerRef producer, long sequence)
         {
             lock (_gate)
@@ -75,11 +75,11 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        // [Constraint] the next RecordSamples throws before it applies anything, as a faulted intake call would.
+        //◆ the next RecordSamples throws before it applies anything, as a faulted intake call would.
         internal void ThrowNextSamples() { lock (_gate) _throwSamples = true; }
 
-        // [Constraint] the next RecordSamples records its request, then waits (bounded) until ReleaseSamples before it
-        //   applies and answers; AwaitSamplesHeld reports that it is waiting.
+        //◆ the next RecordSamples records its request, then waits (bounded) until ReleaseSamples before it
+        //◆  applies and answers; AwaitSamplesHeld reports that it is waiting.
         internal void HoldNextSamples() { lock (_gate) _holdSamples = true; }
         internal bool AwaitSamplesHeld() { return _samplesHeld.Wait(Watchdog); }
         internal void ReleaseSamples() { _samplesReleased.Release(); }
@@ -134,12 +134,12 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             }
         }
 
-        // [Constraint] the next RecordGap throws before it applies anything.
+        //◆ the next RecordGap throws before it applies anything.
         internal void ThrowNextGap() { lock (_gate) _throwGap = true; }
         private bool _throwGap;
 
-        // [Constraint] the next RecordGap first runs `act` on the calling thread, outside this intake's lock and before
-        //   it applies anything: a deterministic interleaving point inside an attempt.
+        //◆ the next RecordGap first runs `act` on the calling thread, outside this intake's lock and before
+        //◆  it applies anything: a deterministic interleaving point inside an attempt.
         internal void ActOnNextGap(Action act) { lock (_gate) _gapAct = act; }
         private Action _gapAct;
 
@@ -214,7 +214,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal static bool Same(ProducerRef a, ProducerRef b) { return Key(a) == Key(b); }
 
-        // [Constraint] equal content as the intake compares it: every gap field, endpoints by identity.
+        //◆ equal content as the intake compares it: every gap field, endpoints by identity.
         internal static bool SameGap(EvidenceGap a, EvidenceGap b)
         {
             return a.GapId == b.GapId && a.Kind == b.Kind && a.Requirement == b.Requirement && a.Stage == b.Stage && a.Diagnostics == b.Diagnostics

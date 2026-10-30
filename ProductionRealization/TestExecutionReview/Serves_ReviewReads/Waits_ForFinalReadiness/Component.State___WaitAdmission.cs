@@ -1,4 +1,4 @@
-// ◆ This unit's nonblocking concurrent-call reservations; no shared writer or reader gate.
+//◆ This unit's nonblocking concurrent-call reservations; no shared writer or reader gate.
 using System.Threading;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness

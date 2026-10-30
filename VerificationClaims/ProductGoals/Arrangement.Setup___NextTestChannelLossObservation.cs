@@ -1,6 +1,6 @@
-// ◆ Reads one U06 channel-loss case's lifecycle facts out of the shipping offline review text and judges the
-//   conservative loss-observation bracket under the shipping ObservedOrder, keeping every unresolved ordering
-//   unresolved.
+//◆ Reads one U06 channel-loss case's lifecycle facts out of the shipping offline review text and judges the
+//◆  conservative loss-observation bracket under the shipping ObservedOrder, keeping every unresolved ordering
+//◆  unresolved.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -9,18 +9,18 @@ using Mega.SharedPrimitives.Derives_ObservationTiming;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Public durable reads only, as the shipping offline review command renders them. This reads the
-    //   record's own published text; it repairs nothing, retries nothing into a different answer and never reads a
-    //   fact into existence: a missing fact stays missing and an unestablished ordering stays unestablished. It makes
-    //   no claim about what a private latch returned or when it returned, which source and the existing controlled
-    //   Unit proofs own.
-    // [Constraint] The rows view writes every timeline entry with its own "timeline " prefix and then the entry's own
-    //   kind prefix, so a lifecycle entry's line begins "timeline lifecycle " and continues IDENTITY KIND revision N
-    //   observed NINE-OBSERVATION-FIELDS, then the lifecycle fact's own fields beginning at " identity ". The
-    //   identity in the prefix is written raw and the quoted one belongs to those later fields. The clock domain is
-    //   the first observation field and is also written raw, so it may hold spaces; every later field cannot. A
-    //   reader therefore anchors on " observed " and " identity " and takes the LAST eight tokens between them as the
-    //   fields after the domain, exactly as that rendering declares.
+    //◆ Public durable reads only, as the shipping offline review command renders them. This reads the
+    //◆  record's own published text; it repairs nothing, retries nothing into a different answer and never reads a
+    //◆  fact into existence: a missing fact stays missing and an unestablished ordering stays unestablished. It makes
+    //◆  no claim about what a private latch returned or when it returned, which source and the existing controlled
+    //◆  Unit proofs own.
+    //◆ The rows view writes every timeline entry with its own "timeline " prefix and then the entry's own
+    //◆  kind prefix, so a lifecycle entry's line begins "timeline lifecycle " and continues IDENTITY KIND revision N
+    //◆  observed NINE-OBSERVATION-FIELDS, then the lifecycle fact's own fields beginning at " identity ". The
+    //◆  identity in the prefix is written raw and the quoted one belongs to those later fields. The clock domain is
+    //◆  the first observation field and is also written raw, so it may hold spaces; every later field cannot. A
+    //◆  reader therefore anchors on " observed " and " identity " and takes the LAST eight tokens between them as the
+    //◆  fields after the domain, exactly as that rendering declares.
     internal static class NextTestChannelLossObservation
     {
         internal const string Established = "established";
@@ -29,8 +29,8 @@ namespace Mega.Tests.ProductGoals
         private const string IdentityAt = " identity ";
         private const int InstantLength = 33;
 
-        // [Constraint] The one published lifecycle line of this kind, or null. Two lines of a kind refuse rather than
-        //   letting a caller pick one, and a line that does not carry the rendering's own prefix is not read at all.
+        //◆ The one published lifecycle line of this kind, or null. Two lines of a kind refuse rather than
+        //◆  letting a caller pick one, and a line that does not carry the rendering's own prefix is not read at all.
         internal static string LifecycleLine(string rows, string kind)
         {
             string marker = " " + kind + " revision ";
@@ -44,7 +44,7 @@ namespace Mega.Tests.ProductGoals
             return found;
         }
 
-        // [Constraint] The value of one single-token field of a rendered lifecycle line, by its exact name.
+        //◆ The value of one single-token field of a rendered lifecycle line, by its exact name.
         internal static string Field(string line, string name)
         {
             string marker = " " + name + " ";
@@ -55,9 +55,9 @@ namespace Mega.Tests.ProductGoals
             return end < 0 ? line.Substring(start) : line.Substring(start, end - start);
         }
 
-        // [Constraint] The rendered observation of a lifecycle line, rebuilt into the shipping ObservationTime so
-        //   the shipping ObservedOrder can judge it. "none" stays null, and any field the rendering did not write
-        //   exactly refuses rather than defaulting.
+        //◆ The rendered observation of a lifecycle line, rebuilt into the shipping ObservationTime so
+        //◆  the shipping ObservedOrder can judge it. "none" stays null, and any field the rendering did not write
+        //◆  exactly refuses rather than defaulting.
         internal static ObservationTime Observation(string line)
         {
             int start = line.IndexOf(ObservedAt, StringComparison.Ordinal);
@@ -86,13 +86,13 @@ namespace Mega.Tests.ProductGoals
             return new ObservationTime(domain, known, sourceTick, receiptTick, disposition, before, after, shape, new TimeSpan(precision));
         }
 
-        // [Constraint] Strictly post-break < retained loss observation < pre-native-release, judged only by the
-        //   shipping ObservedOrder over valid disjoint source UTC intervals, as its existing semantics define them.
-        //   Any Unordered leg, an observation that is not Observed, an invalid interval, or intervals that touch or
-        //   overlap leaves the bracket unresolved with its exact reason. Unresolved is never read as a pass, and no
-        //   raw cross-domain tick is ever compared to close the gap. An established bracket says that the host's loss
-        //   callback sampled its own clock while this parent's hold existed; it does NOT say that ObserveBoundary
-        //   returned Recorded, or finished its latch, before the release.
+        //◆ Strictly post-break < retained loss observation < pre-native-release, judged only by the
+        //◆  shipping ObservedOrder over valid disjoint source UTC intervals, as its existing semantics define them.
+        //◆  Any Unordered leg, an observation that is not Observed, an invalid interval, or intervals that touch or
+        //◆  overlap leaves the bracket unresolved with its exact reason. Unresolved is never read as a pass, and no
+        //◆  raw cross-domain tick is ever compared to close the gap. An established bracket says that the host's loss
+        //◆  callback sampled its own clock while this parent's hold existed; it does NOT say that ObserveBoundary
+        //◆  returned Recorded, or finished its latch, before the release.
         internal static string Bracket(ObservationTime postBreak, ObservationTime observed, ObservationTime preRelease)
         {
             if (observed == null) return "unresolved: the published delivery fact carries no observation";
@@ -131,9 +131,9 @@ namespace Mega.Tests.ProductGoals
             return value;
         }
 
-        // [Constraint] Exactly the fixed instant layout the review text writes, read back by position:
-        //   yyyy-MM-ddTHH:mm:ss.fffffff then a signed HH:mm offset, 33 characters, no culture or format provider in
-        //   play. Any other text refuses rather than being coerced.
+        //◆ Exactly the fixed instant layout the review text writes, read back by position:
+        //◆  yyyy-MM-ddTHH:mm:ss.fffffff then a signed HH:mm offset, 33 characters, no culture or format provider in
+        //◆  play. Any other text refuses rather than being coerced.
         private static DateTimeOffset Instant(string text)
         {
             if (text == null || text.Length != InstantLength || text[4] != '-' || text[7] != '-' || text[10] != 'T'
@@ -158,8 +158,8 @@ namespace Mega.Tests.ProductGoals
             return value;
         }
 
-        // [Constraint] Every rendered lifecycle line, so a failure message carries the whole published timeline
-        //   rather than only the fact the assertion looked for.
+        //◆ Every rendered lifecycle line, so a failure message carries the whole published timeline
+        //◆  rather than only the fact the assertion looked for.
         internal static string DescribeLifecycle(string rows)
         {
             var lines = new List<string>();

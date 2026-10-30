@@ -1,13 +1,13 @@
-// ◆ A clock whose readings lapse the cut only for the calling test thread, while the store's worker thread stays
-//   admitted and can be held at an exact admission step: a late call that genuinely completes.
+//◆ A clock whose readings lapse the cut only for the calling test thread, while the store's worker thread stays
+//◆  admitted and can be held at an exact admission step: a late call that genuinely completes.
 using System;
 using System.Threading;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Worker readings are always 0 (admitted). At the worker's `holdAt` admission step the clock marks
-    //   the caller lapsed and holds that worker until Release, at most 20 s (then HoldTimedOut). Caller readings are 0
-    //   until marked, then one hour; the caller's bounded wait wakes on its own interval and answers Unfinished.
+    //◆ Worker readings are always 0 (admitted). At the worker's `holdAt` admission step the clock marks
+    //◆  the caller lapsed and holds that worker until Release, at most 20 s (then HoldTimedOut). Caller readings are 0
+    //◆  until marked, then one hour; the caller's bounded wait wakes on its own interval and answers Unfinished.
     internal sealed class CallerLapseClock : TimeProvider
     {
         private static readonly TimeSpan HoldBound = TimeSpan.FromSeconds(20);

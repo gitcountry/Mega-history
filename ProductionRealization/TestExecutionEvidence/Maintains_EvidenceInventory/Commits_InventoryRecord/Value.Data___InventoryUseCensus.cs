@@ -1,4 +1,4 @@
-// ◆ Complete physical ordinal progress for one exact current parent, independent of its original semantic summary.
+//◆ Complete physical ordinal progress for one exact current parent, independent of its original semantic summary.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed class InventoryUseCensus

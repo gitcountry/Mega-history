@@ -1,6 +1,6 @@
-// ◆ Controlled host observation for the live-handoff unit: answers one scripted ObserveProcesses result and records
-//   each request with its token, running an optional probe as it observes; machine samples and clock reads are
-//   never reached.
+//◆ Controlled host observation for the live-handoff unit: answers one scripted ObserveProcesses result and records
+//◆  each request with its token, running an optional probe as it observes; machine samples and clock reads are
+//◆  never reached.
 using System;
 using System.Collections.Generic;
 using System.Threading;

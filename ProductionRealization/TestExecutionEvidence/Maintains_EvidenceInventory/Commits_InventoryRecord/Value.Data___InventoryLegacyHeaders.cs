@@ -1,4 +1,4 @@
-// ◆ Original legacy handoff/seal fields with their child ledgers retained only as streamed row counts.
+//◆ Original legacy handoff/seal fields with their child ledgers retained only as streamed row counts.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed class InventoryHandoffPrefix

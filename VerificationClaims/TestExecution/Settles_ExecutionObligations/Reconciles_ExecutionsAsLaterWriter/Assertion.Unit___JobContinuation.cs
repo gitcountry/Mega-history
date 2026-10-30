@@ -1,5 +1,5 @@
-// ◆ Unit cases for the reconciliation's job continuation: one held job per binding, replaced by the next hold and
-//   removed by a clear.
+//◆ Unit cases for the reconciliation's job continuation: one held job per binding, replaced by the next hold and
+//◆  removed by a clear.
 using Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter;
 using Xunit;
 
@@ -7,8 +7,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 {
     public sealed class JobContinuationUnitTest
     {
-        // [Constraint] a binding holds only its latest job; another binding's hold or clear never touches it; a clear
-        //   leaves nothing held, so that binding's next pass starts from the first listed job.
+        //◆ a binding holds only its latest job; another binding's hold or clear never touches it; a clear
+        //◆  leaves nothing held, so that binding's next pass starts from the first listed job.
         [Fact]
         public void Hold_KeepsOnlyTheLatestJobPerBinding_UntilCleared()
         {

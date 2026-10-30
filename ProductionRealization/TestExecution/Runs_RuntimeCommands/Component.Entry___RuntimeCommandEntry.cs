@@ -1,4 +1,4 @@
-// ◆ The shipping process entry: selects one runtime mode and supplies its one clock to private startup helpers.
+//◆ The shipping process entry: selects one runtime mode and supplies its one clock to private startup helpers.
 using System;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -19,56 +19,56 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Main: one console executable, with this assembly's existing identity. Select TimeProvider.System
-    //   once and call Run with that instance; no deployment field supplies a clock or producing context.
-    // [Constraint] Grammar: recognized --mega-* mode tokens precede the live positional route; unknown tokens,
-    //   missing/extra arguments, duplicate singleton flags, empty required fields and NUL refuse visibly with exit 2
-    //   before root construction. Bootstrap producers never choose a reserved --mega-* endpoint token.
-    //   Live: exactly LaunchBootstrap.ArgumentCount values at its named positions, unchanged; runner PID positive
-    //   Int32 and runner UTC ticks representable DateTime ticks, both invariant unsigned decimal. Digest is exactly
-    //   64 lowercase hex characters from ValueDigest.Of([Credential]); this entry never receives the credential.
-    //   Worker: exactly WorkerLaunchTerms' vector, including its unchanged root and refusal rule.
-    //   Recovery: --mega-recover EXECUTION ACTIVATION. Review: --mega-review VIEW followed by that view's fields.
-    //   Final wait: --mega-final-wait --report-file ABS (--empty | --execution EXECUTION ACTIVATION repeated), with
-    //   optional --timeout-seconds N and --poll-ms N under OperatorEntry's contract.
-    // [Constraint] Deployment: read the RuntimeDeployment setting names once from the process environment, never a
-    //   file, registry, PATH, current directory or a CLI override. Only fields required by the selected mode are
-    //   mandatory. DataRoot and PublicationRoot are common; RuntimeExecutable, WorkerLaunchBudget and retirement
-    //   terms are required where the root can kick. Live additionally requires browser image/positive viewport,
-    //   frame limit and exchange budget. Worker requires reconciliation/waiter budgets. Review requires its finite
-    //   read budget; final wait requires output/retirement budgets and no read budget, since its request carries only
-    //   its own overall --timeout-seconds and poll. Review evidence extraction additionally needs the output and
-    //   retirement budgets, which its other views leave optional. All requested budgets are positive finite ASCII
-    //   decimal milliseconds, overflow checked; no sentinel or absent-value default.
-    //   The channel frame value is positive and at most 65536 bytes, agreed with the separate FitSharp producer.
-    //   EvidenceSettings is a location only: missing/unreadable settings remain the policy owner's resolution result,
-    //   never Entry-provided terms or a fabricated profile. No operation/deadline/evidence policy default moves here.
-    //   Resource capacities use the same explicit environment boundary: ER/EI/SRB inputs are common, encoder and
-    //   dispatch inputs are required only for Live/SharedWorker/Recovery, RR only for Review/FinalWait, and review
-    //   output buffers only for Review. Counts/bytes are positive ASCII decimal Int32/Int64 respectively; lifetimes
-    //   use the existing finite-millisecond grammar. Absent, malformed or overflowing required inputs refuse before
-    //   any selected-root launch. Source-matched objects are shared within that root; owner-specific admission and
-    //   receiving/physical adequacy remain separate from parsing these configured values.
-    // [Constraint] Root coherence: use one configured canonical DataRoot identity for writer/history/evidence and
-    //   every binding; compare the worker's received root ordinally before construction, never normalize it to match.
-    //   PublicationRoot is a separate physical location; portable read modes preserve the original logical source
-    //   identity without requiring its directory to exist. RuntimeExecutable is the same installed shipping image
-    //   for private live and independent worker launches. The child inherits the provisioned unchanged environment.
-    //   Derive frames, video scratch, profiles and video/dispatch exclusions as distinct fixed DataRoot children;
-    //   live and worker use the same frame root and exclusions. No root is discovered, repaired or silently created.
-    // [Constraint] Run: mode helpers are private parts of this same Entry component. Before constructing a producing
-    //   root, acquire its context once from the own-composition clock-context source and pass that context and this
-    //   clock to HostMachineOptions; read roots have no producing-context consumer. Composition stays inert.
-    //   Arrange each root's process-exit owner, and operator-output retirement before any CreateNew. Normal/error
-    //   exits preserve the primary answer but do not let the process exit while a constructed owner remains Owed.
-    //   Read roots have no native box retirement; their actual operator-output I/O has its own physical-tail course.
-    // [Constraint] Throws: pre-admission deployment/root construction failures visibly refuse with 2. Each helper
-    //   catches its primary operation's failure and then runs its arranged physical exit; retirement is never caught
-    //   as a completed exit. Console reporting is best effort and cannot interrupt an owned retirement.
+    //◆ Main: one console executable, with this assembly's existing identity. Select TimeProvider.System
+    //◆  once and call Run with that instance; no deployment field supplies a clock or producing context.
+    //◆ Grammar: recognized --mega-* mode tokens precede the live positional route; unknown tokens,
+    //◆  missing/extra arguments, duplicate singleton flags, empty required fields and NUL refuse visibly with exit 2
+    //◆  before root construction. Bootstrap producers never choose a reserved --mega-* endpoint token.
+    //◆  Live: exactly LaunchBootstrap.ArgumentCount values at its named positions, unchanged; runner PID positive
+    //◆  Int32 and runner UTC ticks representable DateTime ticks, both invariant unsigned decimal. Digest is exactly
+    //◆  64 lowercase hex characters from ValueDigest.Of([Credential]); this entry never receives the credential.
+    //◆  Worker: exactly WorkerLaunchTerms' vector, including its unchanged root and refusal rule.
+    //◆  Recovery: --mega-recover EXECUTION ACTIVATION. Review: --mega-review VIEW followed by that view's fields.
+    //◆  Final wait: --mega-final-wait --report-file ABS (--empty | --execution EXECUTION ACTIVATION repeated), with
+    //◆  optional --timeout-seconds N and --poll-ms N under OperatorEntry's contract.
+    //◆ Deployment: read the RuntimeDeployment setting names once from the process environment, never a
+    //◆  file, registry, PATH, current directory or a CLI override. Only fields required by the selected mode are
+    //◆  mandatory. DataRoot and PublicationRoot are common; RuntimeExecutable, WorkerLaunchBudget and retirement
+    //◆  terms are required where the root can kick. Live additionally requires browser image/positive viewport,
+    //◆  frame limit and exchange budget. Worker requires reconciliation/waiter budgets. Review requires its finite
+    //◆  read budget; final wait requires output/retirement budgets and no read budget, since its request carries only
+    //◆  its own overall --timeout-seconds and poll. Review evidence extraction additionally needs the output and
+    //◆  retirement budgets, which its other views leave optional. All requested budgets are positive finite ASCII
+    //◆  decimal milliseconds, overflow checked; no sentinel or absent-value default.
+    //◆  The channel frame value is positive and at most 65536 bytes, agreed with the separate FitSharp producer.
+    //◆  EvidenceSettings is a location only: missing/unreadable settings remain the policy owner's resolution result,
+    //◆  never Entry-provided terms or a fabricated profile. No operation/deadline/evidence policy default moves here.
+    //◆  Resource capacities use the same explicit environment boundary: ER/EI/SRB inputs are common, encoder and
+    //◆  dispatch inputs are required only for Live/SharedWorker/Recovery, RR only for Review/FinalWait, and review
+    //◆  output buffers only for Review. Counts/bytes are positive ASCII decimal Int32/Int64 respectively; lifetimes
+    //◆  use the existing finite-millisecond grammar. Absent, malformed or overflowing required inputs refuse before
+    //◆  any selected-root launch. Source-matched objects are shared within that root; owner-specific admission and
+    //◆  receiving/physical adequacy remain separate from parsing these configured values.
+    //◆ Root coherence: use one configured canonical DataRoot identity for writer/history/evidence and
+    //◆  every binding; compare the worker's received root ordinally before construction, never normalize it to match.
+    //◆  PublicationRoot is a separate physical location; portable read modes preserve the original logical source
+    //◆  identity without requiring its directory to exist. RuntimeExecutable is the same installed shipping image
+    //◆  for private live and independent worker launches. The child inherits the provisioned unchanged environment.
+    //◆  Derive frames, video scratch, profiles and video/dispatch exclusions as distinct fixed DataRoot children;
+    //◆  live and worker use the same frame root and exclusions. No root is discovered, repaired or silently created.
+    //◆ Run: mode helpers are private parts of this same Entry component. Before constructing a producing
+    //◆  root, acquire its context once from the own-composition clock-context source and pass that context and this
+    //◆  clock to HostMachineOptions; read roots have no producing-context consumer. Composition stays inert.
+    //◆  Arrange each root's process-exit owner, and operator-output retirement before any CreateNew. Normal/error
+    //◆  exits preserve the primary answer but do not let the process exit while a constructed owner remains Owed.
+    //◆  Read roots have no native box retirement; their actual operator-output I/O has its own physical-tail course.
+    //◆ Throws: pre-admission deployment/root construction failures visibly refuse with 2. Each helper
+    //◆  catches its primary operation's failure and then runs its arranged physical exit; retirement is never caught
+    //◆  as a completed exit. Console reporting is best effort and cannot interrupt an owned retirement.
     internal static partial class RuntimeCommandEntry
     {
-        // [Constraint] Private filesystem-admission budget; admitted storage can overrun under A32. This is neither
-        //   a missing deployment-value default nor a PRODUCT operation timeout.
+        //◆ Private filesystem-admission budget; admitted storage can overrun under A32. This is neither
+        //◆  a missing deployment-value default nor a PRODUCT operation timeout.
         internal const int StartupPathBudgetMilliseconds = 10000;
         private const int Refused = 2;
         private const string RecoverMode = "--mega-recover";
@@ -214,10 +214,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return new BrowserFramesAndResourceSamplesOptions(DataRootLayout.Child(deployment.DataRoot, DataRootLayout.FramesChild), time);
         }
 
-        // [Constraint] Read every selected resource dimension once, using the same strict existing decimal/budget
-        //   grammar as deployment. No missing-value fallback; ignored groups never read their environment strings.
-        //   The values are not a receiving/shipping qualification. Existing owner constructors validate their laws;
-        //   the ER-to-EI relationship is checked once, in ResourceProfileRefusal.
+        //◆ Read every selected resource dimension once, using the same strict existing decimal/budget
+        //◆  grammar as deployment. No missing-value fallback; ignored groups never read their environment strings.
+        //◆  The values are not a receiving/shipping qualification. Existing owner constructors validate their laws;
+        //◆  the ER-to-EI relationship is checked once, in ResourceProfileRefusal.
         private static RuntimeResourceProfile ReadResources(RuntimeMode mode, ref string refusal)
         {
             bool producing = mode == RuntimeMode.Live || mode == RuntimeMode.SharedWorker || mode == RuntimeMode.Recovery;
@@ -285,8 +285,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 Bytes(RuntimeDeployment.OutputTransientBytesSetting, mode == RuntimeMode.Review, ref refusal));
         }
 
-        // [Constraint] Explicit positive Int64 byte counts, not encoded-to-decoded conversions or capacity defaults.
-        //   Int64 is the representation ceiling only; the owning checked arithmetic/admission remains binding.
+        //◆ Explicit positive Int64 byte counts, not encoded-to-decoded conversions or capacity defaults.
+        //◆  Int64 is the representation ceiling only; the owning checked arithmetic/admission remains binding.
         private static long Bytes(string setting, bool required, ref string refusal)
         {
             if (!required) return 0;
@@ -305,8 +305,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return value;
         }
 
-        // [Constraint] Entry inspects actual closed values before root construction. No owner validation is
-        //   duplicated; this is only the ER-to-EI incoming graph relation, which neither owner can establish alone.
+        //◆ Entry inspects actual closed values before root construction. No owner validation is
+        //◆  duplicated; this is only the ER-to-EI incoming graph relation, which neither owner can establish alone.
         private static string ResourceProfileRefusal(RuntimeResourceProfile resources)
         {
             return resources.Execution.MaxRetainedBytesPerScan > resources.Inventory.MaxDecodedRowBytes
@@ -358,7 +358,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return Milliseconds(value);
         }
 
-        // [Constraint] ASCII digits only, no sign, space or grouping; a value beyond Int64 is refused, never wrapped.
+        //◆ ASCII digits only, no sign, space or grouping; a value beyond Int64 is refused, never wrapped.
         private static bool Decimal(string text, out long value)
         {
             value = 0;
@@ -374,8 +374,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             return true;
         }
 
-        // [Constraint] The one place this component stamps a cut: an operation's own start on the clock Main selected,
-        //   from that operation's configured or private budget.
+        //◆ The one place this component stamps a cut: an operation's own start on the clock Main selected,
+        //◆  from that operation's configured or private budget.
         internal static MonotonicCut Stamp(TimeProvider time, TimeSpan bound)
         {
             return new MonotonicCut(time.GetTimestamp(), bound);

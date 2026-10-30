@@ -1,4 +1,4 @@
-// ◆ This Entry's one exact-kick selection; a result reports cleanup observations separately from policy facts.
+//◆ This Entry's one exact-kick selection; a result reports cleanup observations separately from policy facts.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;

@@ -1,5 +1,5 @@
-// ◆ Unit cases for the caller-side kick over a controlled independent launch and clock: the exact startup vector, one
-//   attempt at a time off the caller's path, and its own retirement.
+//◆ Unit cases for the caller-side kick over a controlled independent launch and clock: the exact startup vector, one
+//◆  attempt at a time off the caller's path, and its own retirement.
 using System;
 using System.Linq;
 using System.Threading;
@@ -31,10 +31,10 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
         private MonotonicCut Lapsed() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.Zero); }
 
-        // [Constraint] an admitted kick answers Enqueued while its launch is still held, and the launch receives
-        //   exactly ["--mega-shared-worker", root, execution id, activation id] with the root's spaces and backslashes
-        //   intact (literal expectation, not the producer's formatter), a cut stamped at admission with the
-        //   LaunchBudget, and no caller token; once it returns, Retire answers Retired with that one result.
+        //◆ an admitted kick answers Enqueued while its launch is still held, and the launch receives
+        //◆  exactly ["--mega-shared-worker", root, execution id, activation id] with the root's spaces and backslashes
+        //◆  intact (literal expectation, not the producer's formatter), a cut stamped at admission with the
+        //◆  LaunchBudget, and no caller token; once it returns, Retire answers Retired with that one result.
         [Fact]
         public void Kick_LaunchesExactlyTheStartupVector_OffTheCallersPath()
         {
@@ -51,8 +51,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(retired.Status == KickRetireStatus.Retired && retired.Finished == 1 && retired.Last == _launch.Answer, retired.Status + " finished " + retired.Finished);
         }
 
-        // [Constraint] one attempt slot: a kick while it acts is Busy and launches nothing; after it returns the next
-        //   kick is admitted; after Retire every kick is Closed and nothing more launches.
+        //◆ one attempt slot: a kick while it acts is Busy and launches nothing; after it returns the next
+        //◆  kick is admitted; after Retire every kick is Closed and nothing more launches.
         [Fact]
         public void Kick_IsBusyWhileItsAttemptActs_AndClosedOnceRetired()
         {
@@ -78,9 +78,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(2, _launch.Requests.Count);
         }
 
-        // [Constraint] Retire never waits beyond its cut or token: with the attempt still held it answers Owed (no
-        //   result yet) and closes admission; once the attempt returns, a later Retire answers Retired. A launch that
-        //   throws ends the attempt with an Unknown result and frees the slot.
+        //◆ Retire never waits beyond its cut or token: with the attempt still held it answers Owed (no
+        //◆  result yet) and closes admission; once the attempt returns, a later Retire answers Retired. A launch that
+        //◆  throws ends the attempt with an Unknown result and frees the slot.
         [Fact]
         public void Retire_IsOwedWhileTheAttemptActs_AndRetiredOnceItReturned()
         {
@@ -101,8 +101,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(retired.Last.Disposition == IndependentLaunchDisposition.Unknown && retired.Last.Creation == IndependentCreation.Unknown, "a fault became " + retired.Last.Disposition);
         }
 
-        // [Constraint] Retire waiting on a running cut with the attempt still acting answers Owed once the clock passes
-        //   the cut (its timer wakes it), not before.
+        //◆ Retire waiting on a running cut with the attempt still acting answers Owed once the clock passes
+        //◆  the cut (its timer wakes it), not before.
         [Fact]
         public void Retire_AnswersOwed_WhenTheClockPassesItsCutWhileItWaits()
         {
@@ -110,8 +110,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.True(answer.Status == KickRetireStatus.Owed && answer.Finished == 0, answer.Status + " " + answer.Finished);
         }
 
-        // [Constraint] Retire waiting on a running cut answers Owed once its caller withdraws mid-wait (its token
-        //   registration wakes it).
+        //◆ Retire waiting on a running cut answers Owed once its caller withdraws mid-wait (its token
+        //◆  registration wakes it).
         [Fact]
         public void Retire_AnswersOwed_WhenItsCallerWithdrawsWhileItWaits()
         {
@@ -122,8 +122,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             }
         }
 
-        // [Constraint] Retire waiting on a running cut answers Retired, with the one finished result, once the attempt
-        //   returns during the wait.
+        //◆ Retire waiting on a running cut answers Retired, with the one finished result, once the attempt
+        //◆  returns during the wait.
         [Fact]
         public void Retire_AnswersRetired_WhenTheAttemptReturnsWhileItWaits()
         {
@@ -132,9 +132,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             Assert.Equal(IndependentLaunchDisposition.Launched, answer.Last.Disposition);
         }
 
-        // [Constraint] admits one held attempt, starts Retire under a 30 s cut on its own thread, and applies the
-        //   stimulus only after Retire armed its wake timer (the step before it waits); Retire still running before the
-        //   stimulus, and its return within a bounded real time, are both required.
+        //◆ admits one held attempt, starts Retire under a 30 s cut on its own thread, and applies the
+        //◆  stimulus only after Retire armed its wake timer (the step before it waits); Retire still running before the
+        //◆  stimulus, and its return within a bounded real time, are both required.
         private KickRetireAnswer RetireWhileWaiting(CancellationToken token, Action stimulus)
         {
             Assert.Equal(KickAnswer.Enqueued, _tenure.Kick(Kick("root-1", "execution-1", "activation-1")));

@@ -1,4 +1,4 @@
-// ◆ Composes this box through its public factory on the process's real clock; the box owns no resource to clean up.
+//◆ Composes this box through its public factory on the process's real clock; the box owns no resource to clean up.
 using System;
 using System.Diagnostics;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -7,9 +7,9 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine
 {
-    // [Constraint] Options acquires one producing clock context through the box's own acquisition path, as a process
-    //   entry does, with TimeProvider.System; each Compose is a fresh box over a fresh context. Own names the test
-    //   process by its exact PID and start time as .NET reads them, an oracle independent of the box.
+    //◆ Options acquires one producing clock context through the box's own acquisition path, as a process
+    //◆  entry does, with TimeProvider.System; each Compose is a fresh box over a fresh context. Own names the test
+    //◆  process by its exact PID and start time as .NET reads them, an oracle independent of the box.
     internal static class ObservesHostMachineSetup
     {
         internal static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);

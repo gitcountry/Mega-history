@@ -1,4 +1,4 @@
-// ◆ Exact retained references and read pins; only execution keys fold ASCII case.
+//◆ Exact retained references and read pins; only execution keys fold ASCII case.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -65,8 +65,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
         internal static bool Failure(PublicationFailure a, PublicationFailure b)
         {
-            // [Constraint] count is qualified knowledge, not identity: a caller's unknown or invented zero cannot
-            //   replace it.
+            //◆ count is qualified knowledge, not identity: a caller's unknown or invented zero cannot
+            //◆  replace it.
             return a != null && b != null && a.Reason == b.Reason && Text(a.ManifestDigest, b.ManifestDigest) &&
                 File(a.Record, b.Record) && a.FormatVersion == b.FormatVersion;
         }

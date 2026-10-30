@@ -1,12 +1,12 @@
-// ◆ Genuine prior new-Mega bytes from aff68192/out-n26-s-r1/n26-s-r1-green, also bound by R2 bef3/out-j1.
-//   These are unchanged bytes, never a new encoding with a substituted old version tag.
+//◆ Genuine prior new-Mega bytes from aff68192/out-n26-s-r1/n26-s-r1-green, also bound by R2 bef3/out-j1.
+//◆  These are unchanged bytes, never a new encoding with a substituted old version tag.
 using System;
 
 namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
     internal static class PriorReadSelectionBytes
     {
-        // [Constraint] publication/foundation SHA256 45b69c5d404d6e94dbbc579c11c8a8e3f6fc9b139a5c334a663f1420a50fa225.
+        //◆ publication/foundation SHA256 45b69c5d404d6e94dbbc579c11c8a8e3f6fc9b139a5c334a663f1420a50fa225.
         internal static byte[] Foundation() { return Convert.FromBase64String(
             "TUJORAEBAAAAAQAAAAABAUAAAABjADkAOAA5AGQAZgAzAGYAYQBjADMAMQBlADgAMQAwADQAYgBiAGMAMAAzAGUAMgA3AGQAYgAzAGQANQA0ADYAZgBjADAA" +
             "NgA1AGQANwA3ADIAYQBkAGMAYwAxAGYAYwA2AGMAMgBjADAAYgBlAGMAZAAzADYAOAAwADMANABlAAEBCAAAAHIAdQBuAG4AZQByAC0ASgABCAAAAHMAYwBy" +
@@ -97,7 +97,7 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             "ZQA4ADIAZABiAGQAZQAwAGIAZQAyAGQANQBkADcAZgBlADgANABiADkAOQA2AGEAYgAzADUANgAyADcAZABiAGQAOQAxADUANABiADcANQA3ADgAYwAyADUA" +
             "MAA5AGYAYgAzAGUAOAA="); }
 
-        // [Constraint] publication/series SHA256 e866b3bc74d02d2b39c2dc70866120cfaaadc059b12cad97d7329c354856d4e4.
+        //◆ publication/series SHA256 e866b3bc74d02d2b39c2dc70866120cfaaadc059b12cad97d7329c354856d4e4.
         internal static byte[] Series() { return Convert.FromBase64String(
             "TUJORAIBAAAAAQIAAAABAgAAAAAAAAAAAAAAAAAAAD6Fe2c7AAAAAAAAAGKbjQzgAAAAAAAAAACgLrIFAAAAAAAAAABgrUgGAAAAAAAAAACgePqlAAAAAQEA" +
             "AAABAfRmAABUircJwTPfCAAAAAAAAAAAAQFAAAAAYwA5ADgAOQBkAGYAMwBmAGEAYwAzADEAZQA4ADEAMAA0AGIAYgBjADAAMwBlADIANwBkAGIAMwBkADUA" +

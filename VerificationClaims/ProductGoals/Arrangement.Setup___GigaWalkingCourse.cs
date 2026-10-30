@@ -1,6 +1,6 @@
-// ◆ One GIGA-driven walking course: owns the stock-runner case, drives the transcribed walking-green path through the
-//   shipping entry, records every observation in the retained case root, and answers the external-runner's exit
-//   signal. Assertion.Product___GigaWalkingCourse keeps the decisive oracles.
+//◆ One GIGA-driven walking course: owns the stock-runner case, drives the transcribed walking-green path through the
+//◆  shipping entry, records every observation in the retained case root, and answers the external-runner's exit
+//◆  signal. Assertion.Product___GigaWalkingCourse keeps the decisive oracles.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,19 +10,19 @@ using System.Text.RegularExpressions;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Owns: this process's whole course when GIGA's external-runner mode starts this executable with the
-    //   four GIGA arguments. It builds its own complete child environment through StockRunnerCase, because GIGA's
-    //   bounded child environment forwards no MEGA_* name. Excludes: any read of the sealed oracle record, of GIGA's
-    //   expected truth or of any GIGA path; the record's consumer policy admits only the post-run proving assertion
-    //   and an independent reviewer. Excludes every expected business outcome: no expected row status, release
-    //   outcome, retirement answer or application state is compared anywhere in this file.
-    // [Constraint] Lifetime: the case root and publication root StockRunnerCase creates stay as retained diagnostic
-    //   evidence (it owns that retention); the run owner removes them after inspection. Every process this course
-    //   starts lives and ends inside the case's owned Job, which is itself nested inside GIGA's Job.
-    // [Constraint] Bound: GIGA ends this process at its own fixed 200 s and 1 MiB combined output limits, which are
-    //   below StockRunnerCase's 420 s Job bound. The course is authored to finish far inside 200 s and writes its
-    //   bulky reads to files in the case root, never to stdout. An outer end therefore leaves a transcript without
-    //   its "end complete" line; that is inconclusive, never a Mega course failure.
+    //◆ Owns: this process's whole course when GIGA's external-runner mode starts this executable with the
+    //◆  four GIGA arguments. It builds its own complete child environment through StockRunnerCase, because GIGA's
+    //◆  bounded child environment forwards no MEGA_* name. Excludes: any read of the sealed oracle record, of GIGA's
+    //◆  expected truth or of any GIGA path; the record's consumer policy admits only the post-run proving assertion
+    //◆  and an independent reviewer. Excludes every expected business outcome: no expected row status, release
+    //◆  outcome, retirement answer or application state is compared anywhere in this file.
+    //◆ Lifetime: the case root and publication root StockRunnerCase creates stay as retained diagnostic
+    //◆  evidence (it owns that retention); the run owner removes them after inspection. Every process this course
+    //◆  starts lives and ends inside the case's owned Job, which is itself nested inside GIGA's Job.
+    //◆ Bound: GIGA ends this process at its own fixed 200 s and 1 MiB combined output limits, which are
+    //◆  below StockRunnerCase's 420 s Job bound. The course is authored to finish far inside 200 s and writes its
+    //◆  bulky reads to files in the case root, never to stdout. An outer end therefore leaves a transcript without
+    //◆  its "end complete" line; that is inconclusive, never a Mega course failure.
     internal static class GigaWalkingCourse
     {
         internal const string Schema = "mega-giga-walking-course/v1";
@@ -33,38 +33,38 @@ namespace Mega.Tests.ProductGoals
         internal const string Page = "GigaWalkingGreen";
         internal const string Group = "Walking";
 
-        // [Constraint] This course's one own exit signal, distinct from FixtureEntryChild's Completed/Usage/Faulted:
-        //   NotEstablished when the arrangement, the Slim transport, the owned child's exit, the actual owned cleanup
-        //   or the recorded observation set was not established. There is deliberately no signal for an expected
-        //   business outcome: this exit certifies driver and envelope completion only, never the course's verdict.
+        //◆ This course's one own exit signal, distinct from FixtureEntryChild's Completed/Usage/Faulted:
+        //◆  NotEstablished when the arrangement, the Slim transport, the owned child's exit, the actual owned cleanup
+        //◆  or the recorded observation set was not established. There is deliberately no signal for an expected
+        //◆  business outcome: this exit certifies driver and envelope completion only, never the course's verdict.
         internal const int NotEstablished = 7;
 
         private const int SessionBoundMs = 45000;
         private const int RowBoundMs = 8000;
 
-        // [Workaround] Two arrangement idles, not conditions. The shipped vocabulary reads only
-        //   BrowserReadKind.TextContent, ControlValue (native INPUT/SELECT/TEXTAREA value), Visibility (connected,
-        //   display, visibility and a positive box) and TableRow, and WaitCondition admits only visible/v1 and
-        //   text_equals/v1: no attribute, property or enabled/disabled state is observable. The walking fixture
-        //   distinguishes "observation acknowledged" from "not yet" only by the disabled attribute, and neither its
-        //   baseline acknowledgement nor its 100 ms hours debounce changes any text, value or visibility. No exact
-        //   bounded condition therefore exists, and extending the vocabulary for GIGA alone is not authorized.
-        // [Workaround] These are explicit timing assumptions, not evidence. Their only honest outcomes are a pass or
-        //   a failure at the post-run oracle: if an idle is short, the click lands on a disabled control, no effect
-        //   follows and a later row fails. Nothing here may be read as wait-until-interactive support.
+        //◇ Two arrangement idles, not conditions. The shipped vocabulary reads only
+        //◇  BrowserReadKind.TextContent, ControlValue (native INPUT/SELECT/TEXTAREA value), Visibility (connected,
+        //◇  display, visibility and a positive box) and TableRow, and WaitCondition admits only visible/v1 and
+        //◇  text_equals/v1: no attribute, property or enabled/disabled state is observable. The walking fixture
+        //◇  distinguishes "observation acknowledged" from "not yet" only by the disabled attribute, and neither its
+        //◇  baseline acknowledgement nor its 100 ms hours debounce changes any text, value or visibility. No exact
+        //◇  bounded condition therefore exists, and extending the vocabulary for GIGA alone is not authorized.
+        //◇ These are explicit timing assumptions, not evidence. Their only honest outcomes are a pass or
+        //◇  a failure at the post-run oracle: if an idle is short, the click lands on a disabled control, no effect
+        //◇  follows and a later row fails. Nothing here may be read as wait-until-interactive support.
         private const int AcknowledgementIdleMs = 1500;
         private const int DraftIdleMs = 1500;
         private static readonly Regex RunIdentity = new Regex("^[A-Za-z0-9_-]{1,40}$", RegexOptions.CultureInvariant);
 
-        // [Constraint] Drives one course and answers its exit signal. The two arguments are GIGA's own: the per-run
-        //   application URI and the proving run identity. Preconditions are validated here; every observation is
-        //   recorded, line by line and flushed, so a course ended from outside keeps what it had already established.
+        //◆ Drives one course and answers its exit signal. The two arguments are GIGA's own: the per-run
+        //◆  application URI and the proving run identity. Preconditions are validated here; every observation is
+        //◆  recorded, line by line and flushed, so a course ended from outside keeps what it had already established.
         internal static int Run(string applicationUri, string runIdentity)
         {
-            // [Constraint] GIGA reads this process's two inherited pipes as UTF-8 and bounds their combined bytes, so
-            //   the echo writes UTF-8 explicitly instead of a console code page, stays compact, and is deliberately
-            //   not disposed: this process owns its standard output for its whole lifetime, and closing it early
-            //   would show GIGA an end of output before the course ends.
+            //◆ GIGA reads this process's two inherited pipes as UTF-8 and bounds their combined bytes, so
+            //◆  the echo writes UTF-8 explicitly instead of a console code page, stays compact, and is deliberately
+            //◆  not disposed: this process owns its standard output for its whole lifetime, and closing it early
+            //◆  would show GIGA an end of output before the course ends.
             var echo = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false));
             echo.AutoFlush = true;
             string refusal = Refusal(applicationUri, runIdentity);
@@ -145,14 +145,14 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] The exit signal GIGA sees, and the whole of what it certifies: the arrangement and Slim
-        //   transport held, the owned child's exit was established at Completed, the owned Job's own cleanup was
-        //   actually confirmed with no live member and the Job drained, and every observation this course was
-        //   arranged to record was recorded. Unknown or unjoined cleanup is NotEstablished, never Completed.
-        // [Constraint] Excludes: every expected business outcome. No authored row's status, no release outcome and no
-        //   retirement answer is compared here. GigaWalkingCourseProductTest is the sole decisive Mega verdict, and a
-        //   zero exit here means driver and envelope completion only. Duplicating the oracle so an external tool's
-        //   green looks meaningful would defeat that boundary.
+        //◆ The exit signal GIGA sees, and the whole of what it certifies: the arrangement and Slim
+        //◆  transport held, the owned child's exit was established at Completed, the owned Job's own cleanup was
+        //◆  actually confirmed with no live member and the Job drained, and every observation this course was
+        //◆  arranged to record was recorded. Unknown or unjoined cleanup is NotEstablished, never Completed.
+        //◆ Excludes: every expected business outcome. No authored row's status, no release outcome and no
+        //◆  retirement answer is compared here. GigaWalkingCourseProductTest is the sole decisive Mega verdict, and a
+        //◆  zero exit here means driver and envelope completion only. Duplicating the oracle so an external tool's
+        //◆  green looks meaningful would defeat that boundary.
         private static int Signal(CourseScript script, SlimRun run, CommandRun locate, LocatedExecution execution, CommandRun rows, CommandRun overview)
         {
             bool arranged = run.Launch.NormalCompletion && run.Launch.ExitCode == FixtureEntryChild.Completed
@@ -162,25 +162,25 @@ namespace Mega.Tests.ProductGoals
             return arranged && recorded ? FixtureEntryChild.Completed : NotEstablished;
         }
 
-        // [Constraint] One recording command actually ran to its own normal completion; a command the course never
-        //   reached is not completed, so an unreached read never counts as a recorded observation.
+        //◆ One recording command actually ran to its own normal completion; a command the course never
+        //◆  reached is not completed, so an unreached read never counts as a recorded observation.
         private static bool Completed(CommandRun run)
         {
             return run != null && run.Launch.NormalCompletion && run.Launch.ExitCode == 0;
         }
 
-        // [Constraint] The compact echo of the two end answers this course recorded, each verbatim and unclassified,
-        //   so GIGA's captured output carries what was observed without this file judging it.
+        //◆ The compact echo of the two end answers this course recorded, each verbatim and unclassified,
+        //◆  so GIGA's captured output carries what was observed without this file judging it.
         private static string Summary(SlimRun run, int rows)
         {
             if (run.Answers.Length < rows + 4) return "unreached (" + Number(run.Answers.Length) + " recorded answers)";
             return run.Answers[rows + 2].Split('\r', '\n')[0] + " | retirement answer " + run.Answers[rows + 3];
         }
 
-        // [Constraint] Precondition: GIGA's two arguments are this course's own application. The run identity is
-        //   GIGA's own pattern, and the URI is exactly the walking-green application URI its launcher builds for this
-        //   identity, so a changed profile mapping or delay refuses here instead of driving a path this truth was not
-        //   transcribed from. null when both are accepted.
+        //◆ Precondition: GIGA's two arguments are this course's own application. The run identity is
+        //◆  GIGA's own pattern, and the URI is exactly the walking-green application URI its launcher builds for this
+        //◆  identity, so a changed profile mapping or delay refuses here instead of driving a path this truth was not
+        //◆  transcribed from. null when both are accepted.
         private static string Refusal(string applicationUri, string runIdentity)
         {
             if (runIdentity == null || !RunIdentity.IsMatch(runIdentity)) return "the run identity is not GIGA's own [A-Za-z0-9_-]{1,40}";
@@ -194,28 +194,28 @@ namespace Mega.Tests.ProductGoals
                 : "the application URI is not this transcription's walking-green query: " + applicationUri;
         }
 
-        // [Constraint] The query GIGA's launcher builds for walking-green and this proving run: its mapped runtime
-        //   profile, the run identity it was given and that mapping's own zero ready delay, in that order.
+        //◆ The query GIGA's launcher builds for walking-green and this proving run: its mapped runtime
+        //◆  profile, the run identity it was given and that mapping's own zero ready delay, in that order.
         internal static string ApplicationQuery(string runIdentity)
         {
             return "?profile=" + GigaWalkingTruth.RuntimeProfile + "&runIdentity=" + runIdentity + "&readyDelayMs=0";
         }
 
-        // [Constraint] The transcribed walking-green path as Mega rows, in the wiki's order. Mega targets are plain
-        //   CSS selectors, so HSAC's "css=" prefix is dropped; every element the wiki checks with "value of" is an
-        //   h1, p, div, strong or td, so each check reads text, never a native control value.
-        // [Constraint] Row count convention: 28 business rows, exactly one per script row of the pinned
-        //   WalkingGreen.wiki and carrying all of its expected values, plus 11 arrangement rows that carry no
-        //   expected application value of their own (2 SetOperationTimeout, 8 synchronisation WaitCondition, 1
-        //   EndSession) = 39 authored rows. All 39 answer, and the deciding assertion requires every one Passed; only
-        //   the 28 business rows transcribe truth.
-        // [Constraint] Three authored adaptations the wiki's HSAC form does not need, each from a named Mega or
-        //   fixture fact and none inventing an expected result:
-        //     ConfigureViewport follows EstablishSession, because a viewport is configured on an open page;
-        //     each row the fixture reaches only after a committed observation is preceded by one WaitCondition
-        //       arrangement row on the surface that commit renders, which is an exact bounded condition because the
-        //       fixture sets interactionsReady before render() and the new DOM is observable only after it returns;
-        //     EndSession closes the session the wiki leaves to its own suite teardown.
+        //◆ The transcribed walking-green path as Mega rows, in the wiki's order. Mega targets are plain
+        //◆  CSS selectors, so HSAC's "css=" prefix is dropped; every element the wiki checks with "value of" is an
+        //◆  h1, p, div, strong or td, so each check reads text, never a native control value.
+        //◆ Row count convention: 28 business rows, exactly one per script row of the pinned
+        //◆  WalkingGreen.wiki and carrying all of its expected values, plus 11 arrangement rows that carry no
+        //◆  expected application value of their own (2 SetOperationTimeout, 8 synchronisation WaitCondition, 1
+        //◆  EndSession) = 39 authored rows. All 39 answer, and the deciding assertion requires every one Passed; only
+        //◆  the 28 business rows transcribe truth.
+        //◆ Three authored adaptations the wiki's HSAC form does not need, each from a named Mega or
+        //◆  fixture fact and none inventing an expected result:
+        //◆    ConfigureViewport follows EstablishSession, because a viewport is configured on an open page;
+        //◆    each row the fixture reaches only after a committed observation is preceded by one WaitCondition
+        //◆      arrangement row on the surface that commit renders, which is an exact bounded condition because the
+        //◆      fixture sets interactionsReady before render() and the new DOM is observable only after it returns;
+        //◆    EndSession closes the session the wiki leaves to its own suite teardown.
         internal static CourseScript Script(string applicationUri, string runIdentity)
         {
             var build = new Builder();
@@ -269,7 +269,7 @@ namespace Mega.Tests.ProductGoals
             return new CourseScript(build.Rows, build.Steps, build.Calls, References(runIdentity));
         }
 
-        // [Constraint] The references text the shipping locate prints for this course's own execution.
+        //◆ The references text the shipping locate prints for this course's own execution.
         internal static string References(string runIdentity)
         {
             return "run giga-runner-" + runIdentity + ", test giga-script-" + runIdentity + ", attempt giga-attempt-" + runIdentity;
@@ -305,8 +305,8 @@ namespace Mega.Tests.ProductGoals
             return value.ToString(CultureInfo.InvariantCulture);
         }
 
-        // [Constraint] The transcript file, created new and shared for reading; every line is written and flushed at
-        //   once, so an outer end keeps each fact established before it.
+        //◆ The transcript file, created new and shared for reading; every line is written and flushed at
+        //◆  once, so an outer end keeps each fact established before it.
         private sealed class CourseRecord : IDisposable
         {
             private readonly StreamWriter _writer;
@@ -363,9 +363,9 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One authored course as both of its forms: the rows as written (each its command then its cells,
-    //   Target first), the Slim steps that carry them, how many of those steps answer, and the references the
-    //   shipping locate prints. Rows and Calls are what an assertion needs to index the recorded answers.
+    //◆ One authored course as both of its forms: the rows as written (each its command then its cells,
+    //◆  Target first), the Slim steps that carry them, how many of those steps answer, and the references the
+    //◆  shipping locate prints. Rows and Calls are what an assertion needs to index the recorded answers.
     internal sealed class CourseScript
     {
         internal CourseScript(List<string[]> rows, List<string> steps, int calls, string references)
@@ -382,11 +382,11 @@ namespace Mega.Tests.ProductGoals
         internal string References { get; }
     }
 
-    // [Constraint] Reads one retained course transcript and the reads beside it, by the grammar GigaWalkingCourse
-    //   writes: one fact per line, its key then the rest of the line; a text fact is ChildText, a count or truth
-    //   value is its plain token; "answer <index> <text>" and "observed-member <pid> <ticks> <image>" repeat. A
-    //   missing key, a duplicate single-valued key or an answer out of index order throws, so a damaged transcript
-    //   never reads as a fact. It decides nothing; the assertion owns every oracle.
+    //◆ Reads one retained course transcript and the reads beside it, by the grammar GigaWalkingCourse
+    //◆  writes: one fact per line, its key then the rest of the line; a text fact is ChildText, a count or truth
+    //◆  value is its plain token; "answer <index> <text>" and "observed-member <pid> <ticks> <image>" repeat. A
+    //◆  missing key, a duplicate single-valued key or an answer out of index order throws, so a damaged transcript
+    //◆  never reads as a fact. It decides nothing; the assertion owns every oracle.
     internal sealed class CourseTranscript
     {
         private readonly Dictionary<string, string> _facts = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -397,8 +397,8 @@ namespace Mega.Tests.ProductGoals
         {
         }
 
-        // [Constraint] The course root holds the transcript; the three shipping reads are retained beside it and are
-        //   empty text only when the course did not reach them.
+        //◆ The course root holds the transcript; the three shipping reads are retained beside it and are
+        //◆  empty text only when the course did not reach them.
         internal static CourseTranscript Read(string caseRoot)
         {
             var transcript = new CourseTranscript();
@@ -440,8 +440,8 @@ namespace Mega.Tests.ProductGoals
         internal List<string> Answers { get { return _answers; } }
         internal List<string> MemberImages { get { return _memberImages; } }
 
-        // [Constraint] "complete" when the course recorded its own end, the faulted text when it recorded a primary
-        //   failure, and null when it recorded no end at all, which is the outer-end case.
+        //◆ "complete" when the course recorded its own end, the faulted text when it recorded a primary
+        //◆  failure, and null when it recorded no end at all, which is the outer-end case.
         internal string End
         {
             get
@@ -452,7 +452,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] The one listed execution's identities, or null when the course recorded none.
+        //◆ The one listed execution's identities, or null when the course recorded none.
         internal string[] Execution
         {
             get

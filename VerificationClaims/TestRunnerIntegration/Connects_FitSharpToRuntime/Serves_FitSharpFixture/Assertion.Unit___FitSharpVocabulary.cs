@@ -1,5 +1,5 @@
-// ◆ FitSharpVocabulary unit claims over independently written outward rows: each provisional row shape's typed line,
-//   its missing, extra and malformed twins, the exact authored trace, and the row answer mapping.
+//◆ FitSharpVocabulary unit claims over independently written outward rows: each provisional row shape's typed line,
+//◆  its missing, extra and malformed twins, the exact authored trace, and the row answer mapping.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

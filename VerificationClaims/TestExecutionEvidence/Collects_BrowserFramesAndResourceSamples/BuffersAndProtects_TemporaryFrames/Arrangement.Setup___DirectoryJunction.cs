@@ -1,13 +1,13 @@
-// ◆ Owns one real NTFS directory junction inside an owned root, made by the system's mklink, and removes only the
-//   link (never its target) on disposal.
+//◆ Owns one real NTFS directory junction inside an owned root, made by the system's mklink, and removes only the
+//◆  link (never its target) on disposal.
 using System;
 using System.Diagnostics;
 using System.IO;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] The junction is established positively (mklink exits 0 and the link carries
-    //   FILE_ATTRIBUTE_REPARSE_POINT) before the subject runs; the child is bounded to 10 s and killed if it overruns.
+    //◆ The junction is established positively (mklink exits 0 and the link carries
+    //◆  FILE_ATTRIBUTE_REPARSE_POINT) before the subject runs; the child is bounded to 10 s and killed if it overruns.
     internal sealed class DirectoryJunction : IDisposable
     {
         private bool _removed;

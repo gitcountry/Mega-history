@@ -1,4 +1,4 @@
-// ◆ Complete request bindings for the existing bounded read selections and their issued memory tokens.
+//◆ Complete request bindings for the existing bounded read selections and their issued memory tokens.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord

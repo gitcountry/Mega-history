@@ -1,6 +1,6 @@
-// ◆ The scripted neighbours of one reconciliation over a killed host's execution, answering contract-valid healthy
-//   replies from a small scenario state (producer retired, handoff bound, each job settled, scratch recorded,
-//   sealed) that a case overrides one reply at a time.
+//◆ The scripted neighbours of one reconciliation over a killed host's execution, answering contract-valid healthy
+//◆  replies from a small scenario state (producer retired, handoff bound, each job settled, scratch recorded,
+//◆  sealed) that a case overrides one reply at a time.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -84,8 +84,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal ScriptedOwnedProcesses Processes { get; }
         internal ScriptedHostObservation Observation { get; }
 
-        // [Constraint] the request's cut, stamped on this world's clock; the scripted release answers Expired once a
-        //   cut it receives has lapsed on that clock, as the real authority does, and Released otherwise.
+        //◆ the request's cut, stamped on this world's clock; the scripted release answers Expired once a
+        //◆  cut it receives has lapsed on that clock, as the real authority does, and Released otherwise.
         internal MonotonicCut RequestCut { get; set; }
         internal TimeProvider SubjectClock { get; set; }
         internal long Epoch { get; set; }
@@ -96,20 +96,20 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal RecoveryHistoryCase Snapshot { get; set; }
         internal bool ProducerRetired { get; set; }
         internal bool HandoffBound { get; set; }
-        // [Constraint] JobDone and ScratchRecorded are job 1's; JobCount numbered jobs are listed (1 by default), each
-        //   over FramesOf(number), job 1 over frame-1 and frame-2 and every other job over its own input-number.
+        //◆ JobDone and ScratchRecorded are job 1's; JobCount numbered jobs are listed (1 by default), each
+        //◆  over FramesOf(number), job 1 over frame-1 and frame-2 and every other job over its own input-number.
         internal bool JobDone { get { return DispositionOf(1) == JobDisposition.Completed; } set { Settle(1, value ? JobDisposition.Completed : JobDisposition.Pending); } }
         internal bool ScratchRecorded { get { return _scratchRecorded.Contains(1); } set { if (value) _scratchRecorded.Add(1); else _scratchRecorded.Remove(1); } }
         internal int JobCount { get; set; } = 1;
-        // [Constraint] the JobRef the census lists for a job number, in the spelling the inventory holds it; a case
-        //   changes it between attempts to show a later census re-spelling a job.
+        //◆ the JobRef the census lists for a job number, in the spelling the inventory holds it; a case
+        //◆  changes it between attempts to show a later census re-spelling a job.
         internal Func<int, JobRef> Listed { get; set; } = RecoveryFacts.Job;
         internal Func<int, string[]> FramesOf { get; set; } = n => n == 1 ? new[] { "frame-1", "frame-2" } : new[] { "input-" + n };
         internal Func<JobSummary, JobSummary> DescribeJob { get; set; } = job => job;
         private readonly Dictionary<int, JobDisposition> _dispositions = new Dictionary<int, JobDisposition>();
         private readonly HashSet<int> _scratchRecorded = new HashSet<int>();
-        // [Constraint] inputs whose deletion the default RetireInputs established; frame-2's is established from the
-        //   start, so job 1's only unretired input is frame-1.
+        //◆ inputs whose deletion the default RetireInputs established; frame-2's is established from the
+        //◆  start, so job 1's only unretired input is frame-1.
         private readonly HashSet<string> _deleted = new HashSet<string>();
 
         internal static int Number(JobRef job) { return int.Parse(job.JobId.Substring("job-".Length), CultureInfo.InvariantCulture); }
@@ -124,8 +124,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         internal bool ScratchRecordedFor(int number) { return _scratchRecorded.Contains(number); }
 
-        // [Constraint] the healthy encoder by its Contract: the job becomes Completed with its own verified output and
-        //   its scratch, removed after acceptance, is answered Removed.
+        //◆ the healthy encoder by its Contract: the job becomes Completed with its own verified output and
+        //◆  its scratch, removed after acceptance, is answered Removed.
         internal VideoProcessingAnswer Complete(JobRef job)
         {
             int number = Number(job);
@@ -133,7 +133,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return new VideoProcessingAnswer(VideoProcessingStatus.Completed, RecoveryFacts.Frame("output-" + number), PendingReason.None, null, CleanupOutcome.Removed);
         }
 
-        // [Constraint] a recorded outcome other than Remaining closes that job's scratch duty.
+        //◆ a recorded outcome other than Remaining closes that job's scratch duty.
         internal void RecordScratch(CleanupRequest request)
         {
             for (int number = 1; number <= JobCount; number++)
@@ -144,13 +144,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal bool Sealed { get; set; }
         internal bool FramesDutyOpen { get; set; }
 
-        // [Constraint] the authority as IExecutionAuthority declares it, for this world's one binding and one holder: a
-        //   free binding is Acquired under at least Epoch, strictly later than its previous grant; while a grant is
-        //   live, Acquire is Existing for any request (the real IExecutionAuthority answers Existing only for the same
-        //   binding, holder and purpose; these cases have only one of each); while a release is closing (it answered
-        //   Owed or Retained) Acquire is Busy, never Existing. Release answers Expired, leaving the grant live, for a
-        //   cut already lapsed on this clock; otherwise NextRelease (Released by default), and Released frees the
-        //   binding.
+        //◆ the authority as IExecutionAuthority declares it, for this world's one binding and one holder: a
+        //◆  free binding is Acquired under at least Epoch, strictly later than its previous grant; while a grant is
+        //◆  live, Acquire is Existing for any request (the real IExecutionAuthority answers Existing only for the same
+        //◆  binding, holder and purpose; these cases have only one of each); while a release is closing (it answered
+        //◆  Owed or Retained) Acquire is Busy, never Existing. Release answers Expired, leaving the grant live, for a
+        //◆  cut already lapsed on this clock; otherwise NextRelease (Released by default), and Released frees the
+        //◆  binding.
         internal AcquireResult AcquireAnswer(AcquireRequest request)
         {
             if (Closing) return new AcquireResult(AcquireStatus.Busy, null, AuthorityRefusal.None);
@@ -183,8 +183,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         internal SourceReadPageBudget InventoryPageBudget { get; } = new SourceReadPageBudget(1, 64 * 1024);
         internal SourceReadWorkBudget InventoryWorkBudget { get; } = new SourceReadWorkBudget(1024 * 1024);
 
-        // [Constraint] per-case immutable prefixes, not product caches: pinned reads keep the case inputs captured by
-        //   that fresh header even when an effect changes the scenario before later pages are read.
+        //◆ per-case immutable prefixes, not product caches: pinned reads keep the case inputs captured by
+        //◆  that fresh header even when an effect changes the scenario before later pages are read.
         internal ReadExecutionResult CurrentHistory(ReadExecutionRequest request)
         {
             RecoveryHistoryCase data = Snapshot;
@@ -195,9 +195,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
             return RecoveryFacts.ReadHistory(request, data);
         }
 
-        // [Constraint] the inventory as the scenario state makes it: the producer generation Registered until retired
-        //   (another, older generation already Retired), each job Pending until settled, a settled job's scratch duty
-        //   open until recorded, and the handoff and seal once established.
+        //◆ the inventory as the scenario state makes it: the producer generation Registered until retired
+        //◆  (another, older generation already Retired), each job Pending until settled, a settled job's scratch duty
+        //◆  open until recorded, and the handoff and seal once established.
         internal EvidenceAnswer CurrentInventory(ReadEvidenceRequest request)
         {
             InventoryReadPin expected = request.Expected == null ? null : request.Expected.ExactPin;

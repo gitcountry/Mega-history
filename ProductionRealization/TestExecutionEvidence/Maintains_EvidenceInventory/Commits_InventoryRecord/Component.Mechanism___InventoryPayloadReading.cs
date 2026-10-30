@@ -1,4 +1,4 @@
-// ◆ Payload verification hashes the whole immutable handle while retaining only the admitted requested byte page.
+//◆ Payload verification hashes the whole immutable handle while retaining only the admitted requested byte page.
 using System;
 using System.Collections.Immutable;
 using System.IO;

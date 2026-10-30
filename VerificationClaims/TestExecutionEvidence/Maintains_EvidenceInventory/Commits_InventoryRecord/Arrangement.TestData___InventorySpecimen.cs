@@ -1,4 +1,4 @@
-// ◆ Closed inventory row/delta values for codec and store cases; distinctive original fields and ordered use appends.
+//◆ Closed inventory row/delta values for codec and store cases; distinctive original fields and ordered use appends.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -10,8 +10,8 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] values exercise the lossless promises: null and empty text, an unpaired surrogate, a default and an
-    //   empty array, the last member of every enum, a non-zero UTC offset, and present and absent optional values.
+    //◆ values exercise the lossless promises: null and empty text, an unpaired surrogate, a default and an
+    //◆  empty array, the last member of every enum, a non-zero UTC offset, and present and absent optional values.
     internal static class InventorySpecimen
     {
         internal static ExecutionBinding Binding(string root, string id = "exec-1", string activation = "act-1")
@@ -81,14 +81,14 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             return new InventoryDelta(Or(producers), Or(items), Or(qualifications), Or(gaps), samples, ImmutableArray<JobSummary>.Empty, null, null, Or(cleanup), series);
         }
 
-        // [Constraint] a series step ending at `end`, with a digest made of that end (a fold checks only its form).
+        //◆ a series step ending at `end`, with a digest made of that end (a fold checks only its form).
         internal static SeriesStep Step(long end) { return new SeriesStep(end, end.ToString("x", System.Globalization.CultureInfo.InvariantCulture).PadLeft(64, '0')); }
 
         private static ImmutableArray<T> Or<T>(ImmutableArray<T> values) { return values.IsDefault ? ImmutableArray<T>.Empty : values; }
 
-        // [Constraint] three revisions: registration with a first item, its qualification, two gaps and an open duty;
-        //   the item replaced with a second use, a bare second item and retirement by Recovery with samples; the duty
-        //   closed and more samples.
+        //◆ three revisions: registration with a first item, its qualification, two gaps and an open duty;
+        //◆  the item replaced with a second use, a bare second item and retirement by Recovery with samples; the duty
+        //◆  closed and more samples.
         internal static InventoryDelta[] Sequence()
         {
             ItemSummary first = Item("item-1", 1, ImmutableArray.Create(Window()));

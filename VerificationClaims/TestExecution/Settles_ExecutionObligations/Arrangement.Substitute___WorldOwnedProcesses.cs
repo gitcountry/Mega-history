@@ -1,6 +1,6 @@
-// ◆ Consumer-local owned-process neighbour: adoption (Register and the scope Retire answer as the case sets them; by
-//   default the participant has exited and the scope retires) and an independent launch that records each vector and
-//   can hold a call until the case releases it (bounded); journaled.
+//◆ Consumer-local owned-process neighbour: adoption (Register and the scope Retire answer as the case sets them; by
+//◆  default the participant has exited and the scope retires) and an independent launch that records each vector and
+//◆  can hold a call until the case releases it (bounded); journaled.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -25,13 +25,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         internal IReadOnlyList<IndependentLaunchRequest> Launches { get { lock (_world.Gate) return _launches.ToArray(); } }
         internal IReadOnlyList<CancellationToken> LaunchTokens { get { lock (_world.Gate) return _tokens.ToArray(); } }
 
-        // [Constraint] what adoption answers: Register (AlreadyExited by default, the participant gone) and the scope's
-        //   Retire (Retired by default); every Register request is kept.
+        //◆ what adoption answers: Register (AlreadyExited by default, the participant gone) and the scope's
+        //◆  Retire (Retired by default); every Register request is kept.
         internal RegisterStatus RegisterAnswer { get; set; } = RegisterStatus.AlreadyExited;
         internal RetireOwnedStatus RetireAnswer { get; set; } = RetireOwnedStatus.Retired;
         internal IReadOnlyList<RegisterRequest> Registrations { get { lock (_world.Gate) return _registrations.ToArray(); } }
 
-        // [Constraint] while held, a launch call waits (bounded by the watchdog) until Release.
+        //◆ while held, a launch call waits (bounded by the watchdog) until Release.
         internal void Hold() { _released.Reset(); }
         internal void Release() { _released.Set(); }
         internal bool AwaitLaunch() { return _entered.Wait(Watchdog); }

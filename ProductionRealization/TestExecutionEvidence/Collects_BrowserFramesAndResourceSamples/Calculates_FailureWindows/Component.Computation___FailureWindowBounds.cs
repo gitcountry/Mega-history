@@ -1,5 +1,5 @@
-// ◆ Start minus lead-in, through observed failure, no trailing, clamped to the frozen maximum; overlapping windows
-//   allowed.
+//◆ Start minus lead-in, through observed failure, no trailing, clamped to the frozen maximum; overlapping windows
+//◆  allowed.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
@@ -37,9 +37,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Ca
             return new WindowDecision(WindowDecisionKind.Window, protection.From, end, false);
         }
 
-        // [Constraint] moves both monotonic coordinates (the source one only when known) and an observed UTC bracket by
-        //   the same amount, keeping domain, shape and precision. A coordinate that cannot be represented becomes an
-        //   empty domain, and a bracket that cannot be represented becomes Unavailable UTC; neither is guessed.
+        //◆ moves both monotonic coordinates (the source one only when known) and an observed UTC bracket by
+        //◆  the same amount, keeping domain, shape and precision. A coordinate that cannot be represented becomes an
+        //◆  empty domain, and a bracket that cannot be represented becomes Unavailable UTC; neither is guessed.
         private static ObservationTime Shifted(ObservationTime time, long ticks, bool forward)
         {
             long source = time.SourceTick;

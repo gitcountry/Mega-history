@@ -1,4 +1,4 @@
-// ◆ Allocation-budget transport for the one history codec; structs carry no per-field heap allocation or authority.
+//◆ Allocation-budget transport for the one history codec; structs carry no per-field heap allocation or authority.
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
     internal struct HistoryDecodeBudget

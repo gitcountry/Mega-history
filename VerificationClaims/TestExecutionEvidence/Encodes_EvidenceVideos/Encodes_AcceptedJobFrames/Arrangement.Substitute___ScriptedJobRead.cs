@@ -1,5 +1,5 @@
-// ◆ Scripted exact inventory rows for EncodingAttempt: the qualified job and its scratch duty, with scan/pressure
-//   answers and release receipts controlled by each case.
+//◆ Scripted exact inventory rows for EncodingAttempt: the qualified job and its scratch duty, with scan/pressure
+//◆  answers and release receipts controlled by each case.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,8 +9,8 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Only exact Job/JobCleanup selections are modeled. Unstored qualified jobs are missing expected
-    //   data; a missing scratch duty is qualified absence. Other inventory/payload/source selections fail the case.
+    //◆ Only exact Job/JobCleanup selections are modeled. Unstored qualified jobs are missing expected
+    //◆  data; a missing scratch duty is qualified absence. Other inventory/payload/source selections fail the case.
     internal sealed class ScriptedJobRead : IEvidenceRead
     {
         private readonly object _gate = new object();
@@ -25,7 +25,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal List<ReadEvidenceRequest> Requests { get; } = new List<ReadEvidenceRequest>();
         internal List<EvidenceReadCursor> Released { get; } = new List<EvidenceReadCursor>();
 
-        // [Constraint] Thrown once by the next ReadEvidence (then cleared), as a fault escaping the read port.
+        //◆ Thrown once by the next ReadEvidence (then cleared), as a fault escaping the read port.
         internal Exception Fault { get; set; }
 
         internal int Reads
@@ -33,7 +33,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             get { lock (_gate) return _reads; }
         }
 
-        // [Constraint] Replaces any summary of the same exact job.
+        //◆ Replaces any summary of the same exact job.
         internal void Set(JobSummary job)
         {
             lock (_gate)

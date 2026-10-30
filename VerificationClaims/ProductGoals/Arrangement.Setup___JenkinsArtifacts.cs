@@ -1,5 +1,5 @@
-// ◆ Controlled public-format inputs and owned calls of the real repository evidence tool. This implements no
-//   report, HTTP interpretation, query or comparison; those belong solely to Invoke-JenkinsEvidence.ps1.
+//◆ Controlled public-format inputs and owned calls of the real repository evidence tool. This implements no
+//◆  report, HTTP interpretation, query or comparison; those belong solely to Invoke-JenkinsEvidence.ps1.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -12,8 +12,8 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] Offline format corpus only. These declared observations are not stored Mega records, native HTTP,
-    //   a FitNesse verdict, or a three-runner course. Each instance owns fresh files and every command's Job.
+    //◆ Offline format corpus only. These declared observations are not stored Mega records, native HTTP,
+    //◆  a FitNesse verdict, or a three-runner course. Each instance owns fresh files and every command's Job.
     internal sealed class JenkinsArtifactCase
     {
         private readonly string _root, _tool, _toolHash, _libraries, _compatibility;
@@ -52,8 +52,8 @@ namespace Mega.Tests.ProductGoals
         internal JsonObject Occurrence(int index) { return Input["occurrences"][index].AsObject(); }
         internal JsonObject Rows(int index) { return Read(Path.Combine(_root, "rows-" + index + ".json")).AsObject(); }
 
-        // [Constraint] A complete known-schema reserved payload is also cloned under console.log, unchanged. That
-        //   negative distinguishes strict Kind ownership from rejection of an incomplete JSON lookalike.
+        //◆ A complete known-schema reserved payload is also cloned under console.log, unchanged. That
+        //◆  negative distinguishes strict Kind ownership from rejection of an incomplete JSON lookalike.
         internal void Add(string identity, JsonNode originalName, string assertion = "Passed")
         {
             int index = Input["occurrences"].AsArray().Count;

@@ -1,4 +1,4 @@
-// ◆ Acquires qualified summaries and complete pinned pending details; readiness policy remains pure.
+//◆ Acquires qualified summaries and complete pinned pending details; readiness policy remains pure.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -10,9 +10,9 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
 {
-    // [Constraint] One operation, original cut and cancellation throughout qualification and pinned job paging.
-    //   Publication precedence avoids requiring surviving original stores for a settled publication/failure. Source
-    //   progress is private and released in finally; no cursor, lock, handle or derived ledger survives this call.
+    //◆ One operation, original cut and cancellation throughout qualification and pinned job paging.
+    //◆  Publication precedence avoids requiring surviving original stores for a settled publication/failure. Source
+    //◆  progress is private and released in finally; no cursor, lock, handle or derived ledger survives this call.
     internal sealed class ReadinessReader : IReadinessObservation
     {
         private readonly IExecutionRead _history;
@@ -36,8 +36,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
             _time = time; _limits = limits; _admission = new ReadinessAdmission(limits.MaxConcurrentReads);
             _pendingBytes = PendingRoom(limits); }
 
-        // [Constraint] the reservation includes the ER/EI/publication summaries, a separate current job page and
-        //   both pending-array copies. Returning transfers the immutable answer; Leave does not free caller refs.
+        //◆ the reservation includes the ER/EI/publication summaries, a separate current job page and
+        //◆  both pending-array copies. Returning transfers the immutable answer; Leave does not free caller refs.
         public ReadinessObservation Observe(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             if (_pendingBytes < 48 || !_admission.TryEnter())
@@ -188,8 +188,8 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
                         new SourceReadPageBudget(1, _limits.MaxPagePayloadBytes),
                         new SourceReadWorkBudget(_limits.SourceQuantumBytes), cursor, cut), cancellation);
                     if (answer == null) break;
-                    // [Constraint] a late/unusable Ready page still issued an owner cursor. Keep cleanup custody
-                    //   before the cut/shape decision; no page fact becomes usable because its cursor is retained.
+                    //◆ a late/unusable Ready page still issued an owner cursor. Keep cleanup custody
+                    //◆  before the cut/shape decision; no page fact becomes usable because its cursor is retained.
                     if (answer.Page != null && answer.Page.Continuation != null) held = answer.Page.Continuation;
                     if (answer.Progress != null)
                     {

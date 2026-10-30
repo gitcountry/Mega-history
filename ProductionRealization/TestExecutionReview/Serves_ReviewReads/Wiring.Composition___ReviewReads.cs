@@ -1,6 +1,6 @@
-// ◆ Owns read-only review: locating executions, progressive review reads, readiness derivation and a bounded final
-//   wait. Hides readiness derivation and paging. Changes for review reading needs. Mutates nothing. Construction is
-//   inert.
+//◆ Owns read-only review: locating executions, progressive review reads, readiness derivation and a bounded final
+//◆  wait. Hides readiness derivation and paging. Changes for review reading needs. Mutates nothing. Construction is
+//◆  inert.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -8,10 +8,10 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads
 {
-    // [Constraint] source limits must be the same configuration used to construct the supplied ER/EI/SRB readers.
-    //   No hidden transfer ceiling or decoded-size default is inferred from encoded page limits. Each of the four
-    //   unit reservations is independent; MaximumReservedBytes is their exact configured sum, excluding the source
-    //   owners' private admission and caller-held answers/output staging, which have their own additional budgets.
+    //◆ source limits must be the same configuration used to construct the supplied ER/EI/SRB readers.
+    //◆  No hidden transfer ceiling or decoded-size default is inferred from encoded page limits. Each of the four
+    //◆  unit reservations is independent; MaximumReservedBytes is their exact configured sum, excluding the source
+    //◆  owners' private admission and caller-held answers/output staging, which have their own additional budgets.
     public sealed class ReviewReadsBoxOptions
     {
         public ReviewReadsBoxOptions(long historyTransferBytes, long inventoryTransferBytes, long publicationTransferBytes,

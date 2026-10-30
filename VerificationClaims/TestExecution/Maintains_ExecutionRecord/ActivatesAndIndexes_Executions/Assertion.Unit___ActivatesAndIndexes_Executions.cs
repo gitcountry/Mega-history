@@ -1,5 +1,5 @@
-// ◆ Unit cases for ActivatesAndIndexes_Executions as a whole: the invocation binding and frozen-meaning identity, and
-//   an entry indexed on real files before any freeze, discoverable by a fresh catalog instance.
+//◆ Unit cases for ActivatesAndIndexes_Executions as a whole: the invocation binding and frozen-meaning identity, and
+//◆  an entry indexed on real files before any freeze, discoverable by a fresh catalog instance.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,9 +23,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
 
         private MonotonicCut Cut() { return new MonotonicCut(_clock.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
-        // [Constraint] BindInvocation [REQ-001, REQ-034]: the same invocation always yields the same binding,
-        //   different invocations different ones, the execution and activation ids differ, and both are plain path
-        //   segments under the configured root.
+        //◆ BindInvocation [REQ-001, REQ-034]: the same invocation always yields the same binding,
+        //◆  different invocations different ones, the execution and activation ids differ, and both are plain path
+        //◆  segments under the configured root.
         [Fact]
         public void Bind_IsStablePerInvocation_DistinctAcrossInvocations_AndPathSafe()
         {
@@ -43,8 +43,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Matches("^[0-9a-f]{64}$", first.ActivationId);
         }
 
-        // [Constraint] the ids name durable directories across processes and restarts, so they are pinned literals
-        //   computed independently of the subject (tagged, int32-length-prefixed UTF-16LE, SHA-256, lowercase hex).
+        //◆ the ids name durable directories across processes and restarts, so they are pinned literals
+        //◆  computed independently of the subject (tagged, int32-length-prefixed UTF-16LE, SHA-256, lowercase hex).
         [Fact]
         public void Bind_MintsThePinnedIds_ForAKnownInvocation()
         {
@@ -53,9 +53,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.Equal("4cabfe1256c0bc3660e3d9537c742dffc1b36d9e949c4235e4b550c2172eb668", binding.ActivationId);
         }
 
-        // [Constraint] meaning covers the invocation id, each external reference, each lifecycle setting and every
-        //   field of the policy resolution and its terms, each changed alone; the grant, cut, observation time and
-        //   deadline coordinates are not meaning.
+        //◆ meaning covers the invocation id, each external reference, each lifecycle setting and every
+        //◆  field of the policy resolution and its terms, each changed alone; the grant, cut, observation time and
+        //◆  deadline coordinates are not meaning.
         [Fact]
         public void MeaningDigest_ChangesWithEachFrozenFieldAlone_AndIgnoresCutObservationDeadlineAndGrant()
         {
@@ -92,8 +92,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
 
         private const int PolicyFields = 39;
 
-        // [Constraint] a fully populated policy resolution; field n (0 to PolicyFields - 1) alone takes another value,
-        //   -1 changes nothing.
+        //◆ a fully populated policy resolution; field n (0 to PolicyFields - 1) alone takes another value,
+        //◆  -1 changes nothing.
         private static FrozenPolicyResolution Policy(int n)
         {
             Func<int, int, int> i = (index, value) => n == index ? value + 1 : value;
@@ -128,8 +128,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
             Assert.False(ActivationIdentity.IsOriginalTenure(frozen, ActivationSpecimen.Grant(binding, 3)));
         }
 
-        // [Constraint] every committed activation is indexed before its freeze: once the entry write returned, a fresh
-        //   catalog over the same real files lists the invocation though no freeze answered, its history unresolved.
+        //◆ every committed activation is indexed before its freeze: once the entry write returned, a fresh
+        //◆  catalog over the same real files lists the invocation though no freeze answered, its history unresolved.
         [Fact]
         public void Activate_IndexesOnRealFilesBeforeFreeze_SoFreshCatalogListsTheInvocation()
         {

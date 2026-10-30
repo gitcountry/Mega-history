@@ -1,5 +1,5 @@
-// ◆ Box cases for EffectAuthorization through the public box factory with the real decision units: controlled box
-//   evidence with the scripted write authority, not the M1 join.
+//◆ Box cases for EffectAuthorization through the public box factory with the real decision units: controlled box
+//◆  evidence with the scripted write authority, not the M1 join.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -14,9 +14,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
 
         public void Dispose() { _setup.Dispose(); }
 
-        // [Constraint] REQ-036: an actual operation unlike the admitted meaning is refused; FreshIssued is answered
-        //   once for the attempt; asking again never permits a second effect; a grant the authority does not admit
-        //   commits nothing.
+        //◆ REQ-036: an actual operation unlike the admitted meaning is refused; FreshIssued is answered
+        //◆  once for the attempt; asking again never permits a second effect; a grant the authority does not admit
+        //◆  commits nothing.
         [Fact]
         public void AuthorizeEffect_IssuesOnceForMatchingOperation_AndNeverAgain()
         {
@@ -45,9 +45,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(RefusalExplanation.Invalid, other.Refusal);
         }
 
-        // [Constraint] REQ-021: another attempt on an issued line is permitted only with a repeat reason and a
-        //   recorded justification, and the record then names that attempt; once a result is established every
-        //   further request answers ExistingResult with that result, never a fresh effect.
+        //◆ REQ-021: another attempt on an issued line is permitted only with a repeat reason and a
+        //◆  recorded justification, and the record then names that attempt; once a result is established every
+        //◆  further request answers ExistingResult with that result, never a fresh effect.
         [Fact]
         public void AuthorizeEffect_PermitsAJustifiedRepeatOnly_AndAnswersExistingResultAfterCompletion()
         {
@@ -74,8 +74,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord
             Assert.Equal(0, _setup.Authority.Held);
         }
 
-        // [Constraint] an authority that answers Closed admits no tail: the request answers StaleAuthority and nothing
-        //   is committed; the line stays Admitted for a fresh reader.
+        //◆ an authority that answers Closed admits no tail: the request answers StaleAuthority and nothing
+        //◆  is committed; the line stays Admitted for a fresh reader.
         [Fact]
         public void AuthorizeEffect_AnswersStaleAuthority_WhenTheAuthorityIsClosed()
         {

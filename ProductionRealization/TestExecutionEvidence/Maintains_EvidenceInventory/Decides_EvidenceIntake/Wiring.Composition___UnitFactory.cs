@@ -1,10 +1,10 @@
-// ◆ Inert wiring of the evidence intake rules.
+//◆ Inert wiring of the evidence intake rules.
 using System;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_EvidenceIntake
 {
-    // [Constraint] used only by Maintains_EvidenceInventory's box composition (boundary guard MEGA003); each call
-    //   builds new instances and forwards no operation.
+    //◆ used only by Maintains_EvidenceInventory's box composition (boundary guard MEGA003); each call
+    //◆  builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static IIntakeRules Create()

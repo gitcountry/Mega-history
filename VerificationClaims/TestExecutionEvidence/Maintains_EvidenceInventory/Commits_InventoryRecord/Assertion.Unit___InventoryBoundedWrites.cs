@@ -1,4 +1,4 @@
-// ◆ Real current native delta/payload writes reach the bounded reader; this does not substitute for the pure/Box join.
+//◆ Real current native delta/payload writes reach the bounded reader; this does not substitute for the pure/Box join.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -16,9 +16,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
 {
     public sealed class InventoryBoundedWritesUnitTest
     {
-        // [Constraint] experimental own-unit inputs: a few KiB of typed rows plus the actual bounded native contexts,
-        //   four overlapping slots and independently charged output. These are not shipping limits or JPEG admission
-        //   proof.
+        //◆ experimental own-unit inputs: a few KiB of typed rows plus the actual bounded native contexts,
+        //◆  four overlapping slots and independently charged output. These are not shipping limits or JPEG admission
+        //◆  proof.
         private static SourceReadAdmissionLimits Limits()
         { return new SourceReadAdmissionLimits(4, 8L << 20, 40L << 20, 1L << 20, TimeSpan.FromSeconds(30)); }
 

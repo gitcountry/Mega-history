@@ -1,4 +1,4 @@
-// ◆ Streams exact qualified source pages into one owned publication scope; no whole history/file buffers.
+//◆ Streams exact qualified source pages into one owned publication scope; no whole history/file buffers.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

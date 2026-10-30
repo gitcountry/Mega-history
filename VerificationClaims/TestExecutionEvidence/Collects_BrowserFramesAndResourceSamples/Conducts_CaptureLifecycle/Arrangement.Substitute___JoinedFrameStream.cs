@@ -1,4 +1,4 @@
-// ◆ A controlled frame stream: startup attempts are counted and fail, retirement answers joined with no loss.
+//◆ A controlled frame stream: startup attempts are counted and fail, retirement answers joined with no loss.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

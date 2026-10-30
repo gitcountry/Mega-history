@@ -1,5 +1,5 @@
-// ◆ NextTestGate unit claims: closing once per predecessor, refinement versus replacement, the exact-predecessor
-//   activation latch, the reported terminal and opening only on an exact release.
+//◆ NextTestGate unit claims: closing once per predecessor, refinement versus replacement, the exact-predecessor
+//◆  activation latch, the reported terminal and opening only on an exact release.
 using System;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;

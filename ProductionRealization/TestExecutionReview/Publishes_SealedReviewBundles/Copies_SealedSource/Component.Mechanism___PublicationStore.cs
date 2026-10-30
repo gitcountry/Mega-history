@@ -1,4 +1,4 @@
-// ◆ Owns native publication paths, fixed profile capacities, original-cut admission and scoped file operations.
+//◆ Owns native publication paths, fixed profile capacities, original-cut admission and scoped file operations.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -46,9 +46,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             _maxTotalPublicationResidentBytes = maxTotalPublicationResidentBytes;
         }
 
-        // [Constraint] exact legacy producer/reader path grammar, present since the first publication body: relative
-        //   segments contain only ASCII alnum/-_., length1–100, none starting '.', total<=240. This restriction does
-        //   not apply to original fact strings (exact UTF16) or imply that the configured absolute root is ASCII.
+        //◆ exact legacy producer/reader path grammar, present since the first publication body: relative
+        //◆  segments contain only ASCII alnum/-_., length1–100, none starting '.', total<=240. This restriction does
+        //◆  not apply to original fact strings (exact UTF16) or imply that the configured absolute root is ASCII.
         private static bool UsablePath(string path)
         {
             if (string.IsNullOrEmpty(path) || path.Length > MaxPathLength) return false;

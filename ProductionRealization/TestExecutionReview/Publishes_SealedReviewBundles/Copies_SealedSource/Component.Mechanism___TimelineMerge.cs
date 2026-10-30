@@ -1,4 +1,4 @@
-// ◆ Fixed fan-in timeline merging over two owned run containers, without a run/file-name ledger.
+//◆ Fixed fan-in timeline merging over two owned run containers, without a run/file-name ledger.
 using System;
 using System.Collections.Immutable;
 using System.IO;

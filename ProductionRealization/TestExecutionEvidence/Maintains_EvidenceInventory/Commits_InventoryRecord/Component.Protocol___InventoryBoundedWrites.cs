@@ -1,4 +1,4 @@
-// ◆ Request-bounded producer and handoff writes from a completely qualified original inventory prefix.
+//◆ Request-bounded producer and handoff writes from a completely qualified original inventory prefix.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -84,8 +84,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             finally { _gate.Exit(binding); }
         }
 
-        // [Constraint] pure decisions and exact requested-key qualification have already established the delta's
-        //   append/replacement laws. No complete InventoryRecord is rebuilt to validate or memoize this write.
+        //◆ pure decisions and exact requested-key qualification have already established the delta's
+        //◆  append/replacement laws. No complete InventoryRecord is rebuilt to validate or memoize this write.
         private Outcome CommitBoundedDelta(WriterGrant grant, ExecutionBinding binding, InventoryCensusRead read,
             InventoryDelta delta, long otherHeld, MonotonicCut cut, CancellationToken cancellation)
         {

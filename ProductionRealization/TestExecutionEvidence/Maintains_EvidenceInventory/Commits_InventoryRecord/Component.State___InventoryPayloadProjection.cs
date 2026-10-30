@@ -1,4 +1,4 @@
-// ◆ A bounded positive payload-fact projection transfers between idle custody and full acting read reservations.
+//◆ A bounded positive payload-fact projection transfers between idle custody and full acting read reservations.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
@@ -8,10 +8,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private PayloadProjection _payload;
         private long _idlePayloadBytes;
 
-        // [Constraint] only a completed whole-prefix semantic census creates this projection. Every use still
-        //   verifies the actual complete bytes at its exact binding/head. It holds no payload bytes, availability,
-        //   source/header/use ledgers, or permission. Hits never renew Created. Each active borrower charges the
-        //   entire graph inside its full reservation; idle custody is charged separately against the same total.
+        //◆ only a completed whole-prefix semantic census creates this projection. Every use still
+        //◆  verifies the actual complete bytes at its exact binding/head. It holds no payload bytes, availability,
+        //◆  source/header/use ledgers, or permission. Hits never renew Created. Each active borrower charges the
+        //◆  entire graph inside its full reservation; idle custody is charged separately against the same total.
         private sealed class PayloadProjection
         {
             internal ExecutionBinding Binding;
@@ -34,8 +34,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private void ForgetPayloadProjection()
         {
-            // [Constraint] other active aliases keep their immutable graph and their own full charge until actual
-            //   return.
+            //◆ other active aliases keep their immutable graph and their own full charge until actual
+            //◆  return.
             _payload = null; _idlePayloadBytes = 0;
         }
         private void ReturnPayloadProjection(Held held)
@@ -59,8 +59,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 head = held.Payload.Head; bytes = held.Payload.Bytes; return true;
             }
         }
-        // [Constraint] the caller has just completed a fresh actual FrameScan at this same head; no selected
-        //   fact may be obtained from this method before that verification. No table reference escapes to basis.
+        //◆ the caller has just completed a fresh actual FrameScan at this same head; no selected
+        //◆  fact may be obtained from this method before that verification. No table reference escapes to basis.
         internal bool SelectPayloadProjection(InventoryReadAdmission admission, EvidenceReference requested,
             out EvidenceReference item, out bool deleted, out bool knownItems)
         {
@@ -110,8 +110,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 if (2048 > _perRead - already) return;
                 already += 2048;
                 if (bytes < 0 || bytes > _perRead - already) return;
-                // [Constraint] this whole-graph precharge precedes every projection/cell allocation and overlaps the
-                //   complete old fold/header/query/page. Failure to fit leaves the healthy uncached path available.
+                //◆ this whole-graph precharge precedes every projection/cell allocation and overlaps the
+                //◆  complete old fold/header/query/page. Failure to fit leaves the healthy uncached path available.
                 PayloadProjection value = held.Fold.Payload(query.Binding, query.Head,
                     state.Census.Items.HasValue, held.Created, bytes);
                 ForgetPayloadProjection();

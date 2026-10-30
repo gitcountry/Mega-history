@@ -1,5 +1,5 @@
-// ◆ The finite desktop Jenkins course: three persistent stock Slim runners, ten authored scripts, owned loopback
-//   applications and public shipping JSON/export calls. The repository evidence tool alone interprets HTTP/reports.
+//◆ The finite desktop Jenkins course: three persistent stock Slim runners, ten authored scripts, owned loopback
+//◆  applications and public shipping JSON/export calls. The repository evidence tool alone interprets HTTP/reports.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -19,9 +19,9 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] No product factory, private record or Recovery access. Every product observation is a real Slim
-    //   answer or a complete shipping CLI envelope. Report/Query invoke the source/hash-bound data-only tool.
-    //   Per-lane runtime roots override the existing complete environment; deployment/default roots stay retained.
+    //◆ No product factory, private record or Recovery access. Every product observation is a real Slim
+    //◆  answer or a complete shipping CLI envelope. Report/Query invoke the source/hash-bound data-only tool.
+    //◆  Per-lane runtime roots override the existing complete environment; deployment/default roots stay retained.
     internal sealed class JenkinsCourse
     {
         private readonly string _root, _stage, _workspace, _tool, _jsonLibrary, _compatibility, _nonce;
@@ -207,7 +207,7 @@ namespace Mega.Tests.ProductGoals
             while (_lanes.Any(l => l.Report == null || !StockRunnerProgress.Read(l.Report).ClockLabels.Contains("first-session-ready")))
             {
                 if (watch.ElapsedMilliseconds > 110000 || _lanes.Any(l => l.Task.IsCompleted)) throw new InvalidOperationException("three live first-session observations did not arrive before barrier bound");
-                // [Constraint] polling actual flushed evidence, never proof by elapsed opportunity.
+                //◆ polling actual flushed evidence, never proof by elapsed opportunity.
                 Thread.Sleep(25);
             }
             var births = new HashSet<string>(StringComparer.Ordinal);
@@ -338,8 +338,8 @@ namespace Mega.Tests.ProductGoals
                 if (!qualified) Gate("evidence", "actual exported item qualification failed");
             }
             if (Red && occurrence.Script == 10 && (S(overview["answer"]?["overview"]?["spine"]?["terminal"]?["outcome"]) != "Failed" || S(occurrence.Commands.ElementAtOrDefault(2)?["result"]?["kind"]) != "Failed")) Gate("real red stimulus", "T10 has not established an actual failed Mega terminal and failing authored assertion on200");
-            // [Constraint] Only this immutable test-owned copy is compared. Live data/publication can legitimately
-            //   change through background workers and are never hashed to attribute their writes to a read.
+            //◆ Only this immutable test-owned copy is compared. Live data/publication can legitimately
+            //◆  change through background workers and are never hashed to attribute their writes to a read.
             if (_course["copiedPublicationReads"] == null) _course["copiedPublicationReads"] = new JsonArray();
             JsonObject copyEvidence = new JsonObject { ["occurrenceId"] = occurrence.OccurrenceId, ["copyRoot"] = copy, ["publicFinalPublished"] = qualifiedCopy,
                 ["beforeFiles"] = new JsonObject(copyBefore.Select(x => new KeyValuePair<string, JsonNode>(x.Key, JsonValue.Create(x.Value)))) };
@@ -394,8 +394,8 @@ namespace Mega.Tests.ProductGoals
             return answer;
         }
 
-        // [Constraint] Called exactly once after every case oracle and independent live-resource cleanup. The final
-        //   canonical facts retain actual course gates; the caller may fail the aggregate only after this Report.
+        //◆ Called exactly once after every case oracle and independent live-resource cleanup. The final
+        //◆  canonical facts retain actual course gates; the caller may fail the aggregate only after this Report.
         internal Exception Finish(Exception primary)
         {
             if (_finished) return new InvalidOperationException("course finalized twice"); _finished = true;
@@ -455,7 +455,7 @@ namespace Mega.Tests.ProductGoals
         private static void WriteNew(string path, string text) { byte[] bytes = new UTF8Encoding(false, true).GetBytes(text); using (var s = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.Read)) s.Write(bytes, 0, bytes.Length); }
         private static string TextHash(string text) { using (SHA256 h = SHA256.Create()) return string.Concat(h.ComputeHash(new UTF8Encoding(false, true).GetBytes(text)).Select(b => b.ToString("x2", CultureInfo.InvariantCulture))); }
         private static string Hash(string path) { using (SHA256 h = SHA256.Create()) using (var s = File.OpenRead(path)) return string.Concat(h.ComputeHash(s).Select(b => b.ToString("x2", CultureInfo.InvariantCulture))); }
-        // [Constraint] Whole owned file bytes only, including hidden files; no private record interpretation.
+        //◆ Whole owned file bytes only, including hidden files; no private record interpretation.
         private static Dictionary<string, string> Tree(string root)
         {
             Plain(root); var result = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -481,9 +481,9 @@ namespace Mega.Tests.ProductGoals
             internal SlimRun Run;
         }
 
-        // [Constraint] Finite test-owned HTTP application; port0 is atomically allocated. The idle response is held
-        //   until the parent has read actual Slim completion evidence. Its later beacon is opportunity only; the
-        //   independent oracle still requires the producer's durable idle association through the real tool query.
+        //◆ Finite test-owned HTTP application; port0 is atomically allocated. The idle response is held
+        //◆  until the parent has read actual Slim completion evidence. Its later beacon is opportunity only; the
+        //◆  independent oracle still requires the producer's durable idle association through the real tool query.
         private sealed class CourseApplication
         {
             private readonly bool _red;

@@ -1,4 +1,4 @@
-// ◆ Forms the qualification answers; a refusal or an unestablished answer never carries a representation.
+//◆ Forms the qualification answers; a refusal or an unestablished answer never carries a representation.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
@@ -10,8 +10,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             return new QualificationResult(QualificationStatus.Refused, null, refusal);
         }
 
-        // [Constraint] Unavailable, Expired or Cancelled: the exact bytes or their facts were not established, so no
-        //   representation defect is claimed; Changed is the only refusal detail such an answer carries.
+        //◆ Unavailable, Expired or Cancelled: the exact bytes or their facts were not established, so no
+        //◆  representation defect is claimed; Changed is the only refusal detail such an answer carries.
         internal static QualificationResult Unestablished(QualificationStatus status, QualificationRefusal detail)
         {
             return new QualificationResult(status, null, detail);

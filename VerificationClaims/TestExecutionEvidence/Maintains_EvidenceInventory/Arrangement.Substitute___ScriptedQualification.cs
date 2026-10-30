@@ -1,14 +1,14 @@
-// ◆ A scripted qualification for the box cases: echoes the request's binding and rule as qualified unless told to
-//   refuse or fail, records what it was asked, and can move the controlled clock as it returns.
+//◆ A scripted qualification for the box cases: echoes the request's binding and rule as qualified unless told to
+//◆  refuse or fail, records what it was asked, and can move the controlled clock as it returns.
 using System;
 using System.Threading;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] not Qualifies_EvidenceBytes: it decodes nothing and cannot prove the real qualifier (the M2 Pair
-    //   does). Echo answers Qualified with the request's kind, binding and RuleId; Answer and Refusal override it;
-    //   RuleIdOverride and LengthDelta forge a qualified answer that disagrees with the request.
+    //◆ not Qualifies_EvidenceBytes: it decodes nothing and cannot prove the real qualifier (the M2 Pair
+    //◆  does). Echo answers Qualified with the request's kind, binding and RuleId; Answer and Refusal override it;
+    //◆  RuleIdOverride and LengthDelta forge a qualified answer that disagrees with the request.
     internal sealed class ScriptedQualification : IRepresentationQualification
     {
         private int _calls;

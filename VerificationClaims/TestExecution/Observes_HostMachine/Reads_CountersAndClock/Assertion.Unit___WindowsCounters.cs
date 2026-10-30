@@ -1,5 +1,5 @@
-// ◆ Unit cases for the WindowsCounters mechanism on the real OS: exact-process standing, exit facts, least rights,
-//   machine counters, the producing clock context, and where each original-cut check falls between native steps.
+//◆ Unit cases for the WindowsCounters mechanism on the real OS: exact-process standing, exit facts, least rights,
+//◆  machine counters, the producing clock context, and where each original-cut check falls between native steps.
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -35,9 +35,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 
         private static long Tick() { return ObservedDuration.ToPersistedUnits(TimeProvider.System.GetTimestamp(), TimeProvider.System.TimestampFrequency); }
 
-        // [Constraint] the test process itself, by its exact PID and start time: Alive, exit code Absent, exit source
-        //   Unavailable, its processor time, private bytes and I/O counters readable, and the finding taken during the
-        //   call in the context's clock domain.
+        //◆ the test process itself, by its exact PID and start time: Alive, exit code Absent, exit source
+        //◆  Unavailable, its processor time, private bytes and I/O counters readable, and the finding taken during the
+        //◆  call in the context's clock domain.
         [Fact]
         public void ReadProcesses_ObservesTheExactLiveProcess_Alive_WithItsResources()
         {
@@ -58,10 +58,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.True(row.IoReadable && row.IoReadBytes > 0);
         }
 
-        // [Constraint] a live process named with another start time (as after PID reuse) and a PID no process has are
-        //   NotPresent with nothing readable and no exit facts: nothing holds either identity, which is never Exited
-        //   and never Alive. A malformed identity is observed at all: a pid of zero or below is Unknown, with no
-        //   native call made for it. The exact identity in the case above is Alive.
+        //◆ a live process named with another start time (as after PID reuse) and a PID no process has are
+        //◆  NotPresent with nothing readable and no exit facts: nothing holds either identity, which is never Exited
+        //◆  and never Alive. A malformed identity is observed at all: a pid of zero or below is Unknown, with no
+        //◆  native call made for it. The exact identity in the case above is Alive.
         [Fact]
         public void ReadProcesses_AnswersNotPresent_ForAnotherBirthOrAnUnusedPid_AndUnknownForAMalformedPid()
         {
@@ -89,10 +89,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] a real child, by the identity it reported itself: Alive while it waits. After it exits, this
-        //   case still holds a handle, so the exited process object remains: Exited with its exit code, and the OS exit
-        //   time as the UTC interval [exit, exit + resolution] containing .NET's independent exit time, with no source
-        //   tick; its processor time is still readable.
+        //◆ a real child, by the identity it reported itself: Alive while it waits. After it exits, this
+        //◆  case still holds a handle, so the exited process object remains: Exited with its exit code, and the OS exit
+        //◆  time as the UTC interval [exit, exit + resolution] containing .NET's independent exit time, with no source
+        //◆  tick; its processor time is still readable.
         [Fact]
         public void ReadProcesses_ObservesAnExactChild_AliveThenExited_WithItsCodeAndExitTime()
         {
@@ -121,9 +121,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] least rights: a child whose DACL grants this user exactly SYNCHRONIZE |
-        //   PROCESS_QUERY_LIMITED_INFORMATION is Alive with its resources readable, so the mechanism asks for no more;
-        //   granted only one of the two, the same exact process is Unknown, never Exited.
+        //◆ least rights: a child whose DACL grants this user exactly SYNCHRONIZE |
+        //◆  PROCESS_QUERY_LIMITED_INFORMATION is Alive with its resources readable, so the mechanism asks for no more;
+        //◆  granted only one of the two, the same exact process is Unknown, never Exited.
         [Fact]
         public void ReadProcesses_NeedsExactlyQueryLimitedAndSynchronize_AndAnswersUnknownWithLess()
         {
@@ -150,9 +150,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] machine counters: processor capacity at least idle, physical memory in use and available, free
-        //   bytes on an existing root's volume, and a finding in the context's clock domain; a root that does not exist
-        //   makes only the disk value unreadable.
+        //◆ machine counters: processor capacity at least idle, physical memory in use and available, free
+        //◆  bytes on an existing root's volume, and a finding in the context's clock domain; a root that does not exist
+        //◆  makes only the disk value unreadable.
         [Fact]
         public void ReadMachine_ReadsProcessorMemoryAndDisk_AndOnlyTheDiskIsUnreadableForAMissingRoot()
         {
@@ -170,9 +170,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.True(absent.CpuReadable && absent.MemoryReadable);
         }
 
-        // [Constraint] one producing clock context: repeated readings carry "mega-clock-" and its namespace; another
-        //   context acquired in this process names another domain; two independently started processes, each acquiring
-        //   through the product's acquisition path, name domains different from this one and from each other.
+        //◆ one producing clock context: repeated readings carry "mega-clock-" and its namespace; another
+        //◆  context acquired in this process names another domain; two independently started processes, each acquiring
+        //◆  through the product's acquisition path, name domains different from this one and from each other.
         [Fact]
         public void ReadClock_KeepsOneDomainPerContext_AndIndependentContextsNeverShareIt()
         {
@@ -196,8 +196,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.NotEqual(childA, childB);
         }
 
-        // [Constraint] a test clock follows the same binding as the system clock: its readings carry its context's
-        //   domain with its own UTC and timestamp; there is no fake-clock exception.
+        //◆ a test clock follows the same binding as the system clock: its readings carry its context's
+        //◆  domain with its own UTC and timestamp; there is no fake-clock exception.
         [Fact]
         public void ReadClock_BindsATestClockToItsContext_LikeTheSystemClock()
         {
@@ -208,8 +208,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(controlled.GetUtcNow(), clock.UtcBefore);
         }
 
-        // [Constraint] an unacquired (empty) context is refused at construction, so the process does not start
-        //   observing; an acquired one constructs.
+        //◆ an unacquired (empty) context is refused at construction, so the process does not start
+        //◆  observing; an acquired one constructs.
         [Fact]
         public void Construction_RefusesAnUnacquiredContext()
         {
@@ -217,9 +217,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             Assert.Equal(Domain, new WindowsCounters(TimeProvider.System, Context).ReadClock().ClockDomain);
         }
 
-        // [Constraint] an exited process named with another start time (as after PID reuse while the old object is
-        //   still held) is NotPresent with nothing read: that named identity is held by nothing, which is not the exit
-        //   of the object actually there. The exact reference to the same object is still Exited.
+        //◆ an exited process named with another start time (as after PID reuse while the old object is
+        //◆  still held) is NotPresent with nothing read: that named identity is held by nothing, which is not the exit
+        //◆  of the object actually there. The exact reference to the same object is still Exited.
         [Fact]
         public void ReadProcesses_AnswersNotPresent_ForAnExitedProcessNamedWithAnotherStartTime()
         {
@@ -238,8 +238,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] the exit time's UTC interval is as wide as the system time's update interval, the resolution at
-        //   which Windows records it (at least one millisecond, at most a few dozen), never a single tick.
+        //◆ the exit time's UTC interval is as wide as the system time's update interval, the resolution at
+        //◆  which Windows records it (at least one millisecond, at most a few dozen), never a single tick.
         [Fact]
         public void ReadProcesses_GivesTheExitTimeAtTheSystemTimeResolution()
         {
@@ -254,10 +254,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] the values are the named quantities, against independent oracles: a child holding 256 MiB it
-        //   committed but never touched reports at least that in private bytes, as .NET reads them (not its working
-        //   set); its 64 MiB written and 3 MiB read appear each as its own transfer bytes (not operation counts, not
-        //   swapped): written at least 64 MiB, read at least 3 MiB and less than 64 MiB.
+        //◆ the values are the named quantities, against independent oracles: a child holding 256 MiB it
+        //◆  committed but never touched reports at least that in private bytes, as .NET reads them (not its working
+        //◆  set); its 64 MiB written and 3 MiB read appear each as its own transfer bytes (not operation counts, not
+        //◆  swapped): written at least 64 MiB, read at least 3 MiB and less than 64 MiB.
         [Fact]
         public void ReadProcesses_ReadsPrivateBytesAndTransferBytes_OfAChildWithAKnownWorkload()
         {
@@ -275,8 +275,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] the test process's processor time is kernel plus user: it lies between .NET's total processor
-        //   time read just before and just after it.
+        //◆ the test process's processor time is kernel plus user: it lies between .NET's total processor
+        //◆  time read just before and just after it.
         [Fact]
         public void ReadProcesses_ReadsKernelPlusUserProcessorTime()
         {
@@ -291,12 +291,12 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] machine values against independent oracles: on this one-group host, processor capacity grows by
-        //   about the wall time times the logical processor count (kernel time includes idle, so idle is not added
-        //   again); available memory lies within the OS performance counter Memory, Available Bytes (an English
-        //   counter name) read just before and just after the subject's read, widened by 512 MiB, and, whenever in-use
-        //   and available memory differ by more than that widened bracket, in-use memory lies outside it; free disk is
-        //   the bytes free to the caller on the root's volume as DriveInfo reads them.
+        //◆ machine values against independent oracles: on this one-group host, processor capacity grows by
+        //◆  about the wall time times the logical processor count (kernel time includes idle, so idle is not added
+        //◆  again); available memory lies within the OS performance counter Memory, Available Bytes (an English
+        //◆  counter name) read just before and just after the subject's read, widened by 512 MiB, and, whenever in-use
+        //◆  and available memory differ by more than that widened bracket, in-use memory lies outside it; free disk is
+        //◆  the bytes free to the caller on the root's volume as DriveInfo reads them.
         [Fact]
         public void ReadMachine_ReadsCapacityAvailableMemoryAndFreeBytes_AsIndependentSourcesDo()
         {
@@ -325,8 +325,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] every opened process handle is closed, also when the cut ends right after the open: hundreds of
-        //   reads leave the test process's handle count where it was.
+        //◆ every opened process handle is closed, also when the cut ends right after the open: hundreds of
+        //◆  reads leave the test process's handle count where it was.
         [Fact]
         public void ReadProcesses_ClosesEveryHandleItOpens_AlsoWhenTheCutEndsAfterTheOpen()
         {
@@ -347,10 +347,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] every native step of a live process's reading is preceded by an original-cut check: a lapse at
-        //   reading k+1 stops before that step (k = 0 open, 1 wait, 2 times, 3 memory, 4 I/O, 5 the finding's
-        //   timestamp; 6 none). The finding reads only the producing clock, never a native call. Literal rows: state,
-        //   what was read, and the exact number of clock readings, which pins where each check sits.
+        //◆ every native step of a live process's reading is preceded by an original-cut check: a lapse at
+        //◆  reading k+1 stops before that step (k = 0 open, 1 wait, 2 times, 3 memory, 4 I/O, 5 the finding's
+        //◆  timestamp; 6 none). The finding reads only the producing clock, never a native call. Literal rows: state,
+        //◆  what was read, and the exact number of clock readings, which pins where each check sits.
         [Fact]
         public void ReadProcesses_StopsBeforeTheNextNativeStep_AtEachPinnedReading_ForALiveProcess()
         {
@@ -377,10 +377,10 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] the same for an exited child (k = 0 open, 1 wait, 2 times, 3 exit code, 4 memory, 5 I/O, 6 the
-        //   finding's timestamp, 7 the exit-time resolution; 8 none): once the exit is established it stays Exited
-        //   even when the cut lapses before its code is read (k = 3: code Unavailable), and its UTC is related only
-        //   when the resolution was read.
+        //◆ the same for an exited child (k = 0 open, 1 wait, 2 times, 3 exit code, 4 memory, 5 I/O, 6 the
+        //◆  finding's timestamp, 7 the exit-time resolution; 8 none): once the exit is established it stays Exited
+        //◆  even when the cut lapses before its code is read (k = 3: code Unavailable), and its UTC is related only
+        //◆  when the resolution was read.
         [Fact]
         public void ReadProcesses_StopsBeforeTheNextNativeStep_AtEachPinnedReading_ForAnExitedProcess()
         {
@@ -416,9 +416,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] the machine reading checks the original cut before each native step (k = 0 processor group
-        //   count, 1 processor times, 2 memory, 3 free disk; 4 none) and reads its finding timestamp once, in the
-        //   context's domain. This host has one active processor group, so processor times are read at k >= 2.
+        //◆ the machine reading checks the original cut before each native step (k = 0 processor group
+        //◆  count, 1 processor times, 2 memory, 3 free disk; 4 none) and reads its finding timestamp once, in the
+        //◆  context's domain. This host has one active processor group, so processor times are read at k >= 2.
         [Fact]
         public void ReadMachine_StopsBeforeTheNextNativeStep_AtEachPinnedReading()
         {
@@ -442,8 +442,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        // [Constraint] processor times are whole-machine only with exactly one active processor group: a failed group
-        //   read (0) and several groups (primary-group coverage only) both leave machine CPU unreadable.
+        //◆ processor times are whole-machine only with exactly one active processor group: a failed group
+        //◆  read (0) and several groups (primary-group coverage only) both leave machine CPU unreadable.
         [Fact]
         public void CoversTheWholeMachine_OnlyWithExactlyOneActiveProcessorGroup()
         {

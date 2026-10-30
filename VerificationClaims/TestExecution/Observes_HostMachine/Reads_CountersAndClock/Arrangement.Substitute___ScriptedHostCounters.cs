@@ -1,5 +1,5 @@
-// ◆ A scripted IHostCounters for HostObservation's own cases: the rows, machine reading and clock a case sets, with an
-//   optional action run after each port call returns.
+//◆ A scripted IHostCounters for HostObservation's own cases: the rows, machine reading and clock a case sets, with an
+//◆  optional action run after each port call returns.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -9,10 +9,10 @@ using Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    // [Constraint] one coherent port protocol: each call answers exactly what the case scripted and records that it was
-    //   called. AfterReadMachine and AfterReadProcesses run once each call has produced its answer and before it
-    //   returns (controlled delivery between the port step and the caller's next step); they never change the answer.
-    //   Unit simulation only: no native call is made.
+    //◆ one coherent port protocol: each call answers exactly what the case scripted and records that it was
+    //◆  called. AfterReadMachine and AfterReadProcesses run once each call has produced its answer and before it
+    //◆  returns (controlled delivery between the port step and the caller's next step); they never change the answer.
+    //◆  Unit simulation only: no native call is made.
     internal sealed class ScriptedHostCounters : IHostCounters
     {
         internal CounterSnapshot Machine { get; set; }

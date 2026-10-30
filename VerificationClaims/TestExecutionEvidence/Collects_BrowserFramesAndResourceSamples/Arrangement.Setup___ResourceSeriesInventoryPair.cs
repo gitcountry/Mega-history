@@ -1,6 +1,6 @@
-// ◆ Owns one actual ticking capture/submission/inventory arrangement, real machine and own-process readers, its
-//   one system-clock context, original execution cut and cleanup. History/authority and the unused frame source are
-//   disclosed stand-ins; owned resources retire and the bounded evidence root is retained for review.
+//◆ Owns one actual ticking capture/submission/inventory arrangement, real machine and own-process readers, its
+//◆  one system-clock context, original execution cut and cleanup. History/authority and the unused frame source are
+//◆  disclosed stand-ins; owned resources retire and the bounded evidence root is retained for review.
 using System;
 using System.Collections.Immutable;
 using System.Collections.Generic;
@@ -80,8 +80,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return _control.StartCapture(new StartCaptureRequest(_grant, _scope, _executionCut, Cut()), CancellationToken.None);
         }
 
-        // [Constraint] polling observes actual storage progress under the original execution cut; it never extends
-        //   that cut to manufacture more samples. The independent watchdog contains a broken test arrangement.
+        //◆ polling observes actual storage progress under the original execution cut; it never extends
+        //◆  that cut to manufacture more samples. The independent watchdog contains a broken test arrangement.
         internal bool AwaitRecordedSamples(int count)
         {
             var watchdog = Stopwatch.StartNew();
@@ -94,8 +94,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return false;
         }
 
-        // [Constraint] first stop fixes the actual host-clock cutoff. All retirement re-asks share one cleanup cut,
-        //   separate from but never replacing the original execution cut. No source can be reopened by cleanup.
+        //◆ first stop fixes the actual host-clock cutoff. All retirement re-asks share one cleanup cut,
+        //◆  separate from but never replacing the original execution cut. No source can be reopened by cleanup.
         internal RetireCaptureAnswer Retire()
         {
             if (!_stopped)
@@ -156,8 +156,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
                     failures.Add(new InvalidOperationException("capture retirement unestablished"));
             }
             catch (Exception failure) { failures.Add(new InvalidOperationException("capture retirement threw", failure)); }
-            // [Constraint] this no-media arrangement never admits qualification or process acquisition. Their
-            //   independent retirements are safe even while a sampler read is owed; attempt both after any failure.
+            //◆ this no-media arrangement never admits qualification or process acquisition. Their
+            //◆  independent retirements are safe even while a sampler read is owed; attempt both after any failure.
             try
             {
                 if (_owned != null && _owned.Retirement.Retire(Cut(), CancellationToken.None) != AcquisitionRetirementStatus.Retired)

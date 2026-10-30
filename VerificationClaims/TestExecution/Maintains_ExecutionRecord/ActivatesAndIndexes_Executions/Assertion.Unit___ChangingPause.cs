@@ -1,4 +1,4 @@
-// ◆ Unit cases for ChangingPause on a controlled clock whose timers fire only when the case advances it.
+//◆ Unit cases for ChangingPause on a controlled clock whose timers fire only when the case advances it.
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -9,8 +9,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
-    // [Constraint] the pause runs on its own task; the case advances the clock in 1 ms steps until it returns, so the
-    //   logical time it took is measured by the clock, and a real-time watchdog only bounds the case.
+    //◆ the pause runs on its own task; the case advances the clock in 1 ms steps until it returns, so the
+    //◆  logical time it took is measured by the clock, and a real-time watchdog only bounds the case.
     public sealed class ChangingPauseUnitTest
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);

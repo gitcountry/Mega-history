@@ -1,4 +1,4 @@
-// ◆ The shared worker's whole run: Waiter and Run exclusions, kicked-first reconciliation, census and idle exit.
+//◆ The shared worker's whole run: Waiter and Run exclusions, kicked-first reconciliation, census and idle exit.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -11,27 +11,27 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    // [Constraint] Owns the caller-thread Run/Waiter activity, finite catalog windows and observed sweep counts.
-    //   Kicked work is attempted first; initial held routes come from the recovery owner and retain finite service
-    //   markers through this sweep even after clearing. Full root/activation identity is exact; execution ASCII case
-    //   is equivalent. Catalog order instead uses only the producer's folded ExecutionId, with strictly advancing
-    //   physical continuations; damaged windows may advance beyond their last returned good item.
-    //   The one original kick can ride later already-required sweeps after an unsettled or failed attempt; routing
-    //   never supplies Keep. Its actual answer or complete owner snapshot decides clearance, and matching owner
-    //   service can return it to call-owned routing if no held route remains. No other binding enters that slot.
-    // [Constraint] Run is polled in 250 ms intervals under WaiterBound. A slice closes Waiter before fresh whole
-    //   discovery; Partial/unread discovery or product work retakes Waiter, preserving every coalesced kick's duty.
-    //   Holding Run, a positive Pending/Busy/pressure result or incomplete discovery brings a 5 s backoff. After a
-    //   complete sweep and held-route service, Refused/null/throw with no positive retry reason answers Unavailable;
-    //   durable duty stays owed. No refusal history, pending membership, expiry, eviction or permanent service.
-    // [Constraint] Idle requires a complete no-product sweep, IdleBound, then another whole fresh no-product sweep.
-    //   Cleanup alone and genuinely held routes alone do not keep the worker alive. The final observation still
-    //   services held routes, but does not repeat ordinary auxiliary cleanup. Every lock closes in finally, and each
-    //   inventory/publication cursor is released after its original read cut, including cancellation and faults.
-    // [Constraint] Window items are mandatory positive composition input; page bytes remain 1 MiB. Each catalog,
-    //   inventory/publication read and exclusion attempt has its own 30 s cut; each reconciliation gets exactly its
-    //   requested positive finite budget. No new effect starts after phase cancellation. Native retirement remains
-    //   the Entry's obligation after this loop returns; neither a count nor Idle confirms native release.
+    //◆ Owns the caller-thread Run/Waiter activity, finite catalog windows and observed sweep counts.
+    //◆  Kicked work is attempted first; initial held routes come from the recovery owner and retain finite service
+    //◆  markers through this sweep even after clearing. Full root/activation identity is exact; execution ASCII case
+    //◆  is equivalent. Catalog order instead uses only the producer's folded ExecutionId, with strictly advancing
+    //◆  physical continuations; damaged windows may advance beyond their last returned good item.
+    //◆  The one original kick can ride later already-required sweeps after an unsettled or failed attempt; routing
+    //◆  never supplies Keep. Its actual answer or complete owner snapshot decides clearance, and matching owner
+    //◆  service can return it to call-owned routing if no held route remains. No other binding enters that slot.
+    //◆ Run is polled in 250 ms intervals under WaiterBound. A slice closes Waiter before fresh whole
+    //◆  discovery; Partial/unread discovery or product work retakes Waiter, preserving every coalesced kick's duty.
+    //◆  Holding Run, a positive Pending/Busy/pressure result or incomplete discovery brings a 5 s backoff. After a
+    //◆  complete sweep and held-route service, Refused/null/throw with no positive retry reason answers Unavailable;
+    //◆  durable duty stays owed. No refusal history, pending membership, expiry, eviction or permanent service.
+    //◆ Idle requires a complete no-product sweep, IdleBound, then another whole fresh no-product sweep.
+    //◆  Cleanup alone and genuinely held routes alone do not keep the worker alive. The final observation still
+    //◆  services held routes, but does not repeat ordinary auxiliary cleanup. Every lock closes in finally, and each
+    //◆  inventory/publication cursor is released after its original read cut, including cancellation and faults.
+    //◆ Window items are mandatory positive composition input; page bytes remain 1 MiB. Each catalog,
+    //◆  inventory/publication read and exclusion attempt has its own 30 s cut; each reconciliation gets exactly its
+    //◆  requested positive finite budget. No new effect starts after phase cancellation. Native retirement remains
+    //◆  the Entry's obligation after this loop returns; neither a count nor Idle confirms native release.
     internal sealed class DispatchLoop : IWorkDispatch
     {
         private readonly int _windowItems;
@@ -110,7 +110,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             }
         }
 
-        // [Constraint] closes the hold once, if one is held, and forgets it.
+        //◆ closes the hold once, if one is held, and forgets it.
         private void Close(ref DispatchHold hold)
         {
             if (hold == null) return;
@@ -409,9 +409,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             }
         }
 
-        // [Constraint] a wait on this owner's clock that ends at the delay or at cancellation (false); never a busy
-        //   loop. Each arming is clamped to the platform timer range (MonotonicCut.ArmInterval) and re-armed after an
-        //   early wake, so no delay, however long, makes the timer creation throw.
+        //◆ a wait on this owner's clock that ends at the delay or at cancellation (false); never a busy
+        //◆  loop. Each arming is clamped to the platform timer range (MonotonicCut.ArmInterval) and re-armed after an
+        //◆  early wake, so no delay, however long, makes the timer creation throw.
         private bool Sleep(TimeSpan delay, CancellationToken cancellation)
         {
             if (cancellation.IsCancellationRequested) return false;

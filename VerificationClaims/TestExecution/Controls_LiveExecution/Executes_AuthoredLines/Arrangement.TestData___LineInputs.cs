@@ -1,4 +1,4 @@
-// ◆ Closed inputs for the line protocol's cases: typed lines, the line context and browser answers.
+//◆ Closed inputs for the line protocol's cases: typed lines, the line context and browser answers.
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
@@ -20,7 +20,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         internal static readonly WriterGrant Grant = new WriterGrant(Binding, "holder-1", 3, "fence-1", GrantPurpose.Live);
         internal static readonly OwnedScope Scope = new OwnedScope("scope-1", OwnedScopeKind.Execution);
 
-        // [Constraint] a persisted observation of the test clock domain at a receipt tick, with no source time.
+        //◆ a persisted observation of the test clock domain at a receipt tick, with no source time.
         internal static ObservationTime At(long receiptTick)
         {
             return new ObservationTime(Domain, false, 0, receiptTick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
@@ -71,8 +71,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return ImmutableArray.Create(new CommandDetail("d-1", null, "lookup", Disposition.Observed, At(1500), ImmutableArray.Create(new ComparisonCell(2, "name", "exp-digest", Disposition.Observed, "obs-digest", "equals", false))));
         }
 
-        // [Constraint] a full EffectFacts with every observation field distinct, so a mapping that drops, reorders
-        //   or substitutes one is visible.
+        //◆ a full EffectFacts with every observation field distinct, so a mapping that drops, reorders
+        //◆  or substitutes one is visible.
         internal static EffectFacts Effect(EffectStatus status, ObjectiveResultKind? conclusion, IssueStatus? issuance, long endedByLoss, bool delivered, ObservationTime ended)
         {
             var diagnostics = ImmutableArray.Create(new DiagnosticEntry("console", "bounded message", 17, At(1400)));

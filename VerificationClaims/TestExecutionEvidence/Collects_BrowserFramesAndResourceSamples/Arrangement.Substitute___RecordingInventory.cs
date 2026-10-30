@@ -1,5 +1,5 @@
-// ◆ A recording evidence inventory for capture box cases: accepts registrations, candidates, gaps, samples and
-//   retirements, records each request, scripts the still, job and frame-registration answers and can hold job calls.
+//◆ A recording evidence inventory for capture box cases: accepts registrations, candidates, gaps, samples and
+//◆  retirements, records each request, scripts the still, job and frame-registration answers and can hold job calls.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,16 +9,16 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
 {
-    // [Constraint] Accept answers Accepted with a JobRef; LoseReply answers Uncertain (the job's outcome stays
-    //   unknown); Refuse answers Refused(OverBound); Stale answers StaleAuthority.
+    //◆ Accept answers Accepted with a JobRef; LoseReply answers Uncertain (the job's outcome stays
+    //◆  unknown); Refuse answers Refused(OverBound); Stale answers StaleAuthority.
     internal enum JobScript { Accept, LoseReply, Refuse, Stale }
 
-    // [Constraint] the AdmittedStill candidate answer: Accept, LoseReply (Uncertain), Refuse (Refused(Conflict)), or
-    //   ThrowOnce (the next still call throws, later ones are accepted). Window frames are always accepted.
+    //◆ the AdmittedStill candidate answer: Accept, LoseReply (Uncertain), Refuse (Refused(Conflict)), or
+    //◆  ThrowOnce (the next still call throws, later ones are accepted). Window frames are always accepted.
     internal enum StillScript { Accept, LoseReply, Refuse, ThrowOnce }
 
-    // [Constraint] a recording model, not the inventory: what capture sent is observed here; the real Capture-to-
-    //   inventory Pair stays owed.
+    //◆ a recording model, not the inventory: what capture sent is observed here; the real Capture-to-
+    //◆  inventory Pair stays owed.
     internal sealed class RecordingInventory : IEvidenceIntake, IVideoJobs, IDisposable
     {
         private readonly object _gate = new object();
@@ -28,8 +28,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal JobScript Jobs { get; set; } = JobScript.Accept;
         internal StillScript Stills { get; set; } = StillScript.Accept;
-        // [Constraint] when true, the BrowserFrames producer's registration answer stays unknown (Uncertain), so its
-        //   records stay owed without any send.
+        //◆ when true, the BrowserFrames producer's registration answer stays unknown (Uncertain), so its
+        //◆  records stay owed without any send.
         internal bool UncertainFrameRegistration { get; set; }
         internal List<RegisterProducerRequest> Registrations { get; } = new List<RegisterProducerRequest>();
         internal List<CandidateRequest> Candidates { get; } = new List<CandidateRequest>();
@@ -37,8 +37,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal List<JobRequest> JobRequests { get; } = new List<JobRequest>();
         internal List<RetireProducerRequest> Retirements { get; } = new List<RetireProducerRequest>();
 
-        // [Constraint] the next AcceptVideoWork calls block on `gate` until it is set (bounded by the case's own wait);
-        //   JobEntered is set once one such call is inside.
+        //◆ the next AcceptVideoWork calls block on `gate` until it is set (bounded by the case's own wait);
+        //◆  JobEntered is set once one such call is inside.
         internal void HoldJobs(ManualResetEventSlim gate) { lock (_gate) _holdJobs = gate; }
         internal ManualResetEventSlim JobEntered { get; } = new ManualResetEventSlim(false);
 

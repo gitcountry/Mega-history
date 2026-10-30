@@ -1,5 +1,5 @@
-// ◆ Controlled resource-series admission: scripted failures/Started/Closed/Owed, exact attempts/cuts and a held
-//   successful return. Stop answers Stopped; this proves protocol ordering, never an actual thread or sample.
+//◆ Controlled resource-series admission: scripted failures/Started/Closed/Owed, exact attempts/cuts and a held
+//◆  successful return. Stop answers Stopped; this proves protocol ordering, never an actual thread or sample.
 using System;
 using System.Collections.Generic;
 using System.Threading;

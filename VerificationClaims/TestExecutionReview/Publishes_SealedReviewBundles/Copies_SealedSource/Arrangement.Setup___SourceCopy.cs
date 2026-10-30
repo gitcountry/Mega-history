@@ -1,4 +1,4 @@
-// ◆ One owned root and finite scripted source pages. Expected rows are case data; the real copier stages and reads.
+//◆ One owned root and finite scripted source pages. Expected rows are case data; the real copier stages and reads.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -168,8 +168,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
         }
         private SourcePageAnswer ServePage(ReadSourcePageRequest request)
         {
-            // [Constraint] like the declared producer, a course binds the original query start. The token advances
-            //   the returned page ordinal; changing request.FromIndex with that same token is Refused(Foreign).
+            //◆ like the declared producer, a course binds the original query start. The token advances
+            //◆  the returned page ordinal; changing request.FromIndex with that same token is Refused(Foreign).
             SourceCourse course = null;
             long from = request.FromIndex;
             if (request.Continuation != null)

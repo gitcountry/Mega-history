@@ -1,5 +1,5 @@
-// ◆ One THIS-host staged portable-review case: explicit immutable deployment inputs, independent retained roots,
-//   stock Slim/public read mechanics, whole copies and isolated faults. The Product assertion owns every oracle.
+//◆ One THIS-host staged portable-review case: explicit immutable deployment inputs, independent retained roots,
+//◆  stock Slim/public read mechanics, whole copies and isolated faults. The Product assertion owns every oracle.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -63,8 +63,8 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        // [Constraint] Every process call is synchronous and joins its Job before returning. Retention is separate
-        //   from live-resource cleanup. Failure reporting cannot replace a primary assertion or process failure.
+        //◆ Every process call is synchronous and joins its Job before returning. Retention is separate
+        //◆  from live-resource cleanup. Failure reporting cannot replace a primary assertion or process failure.
         internal static void WithCase(Action<PortableReviewCase> body)
         {
             PortableReviewCase owner = null;
@@ -294,8 +294,8 @@ namespace Mega.Tests.ProductGoals
             return lines;
         }
 
-        // [Constraint] A test-owned whole-read watchdog, separate from every product read cut. It is checked only
-        //   between synchronous, already-joined Jobs; timeout cannot strand an in-flight public read or claim expiry.
+        //◆ A test-owned whole-read watchdog, separate from every product read cut. It is checked only
+        //◆  between synchronous, already-joined Jobs; timeout cannot strand an in-flight public read or claim expiry.
         private static void WithinReadWatchdog(Stopwatch watchdog)
         {
             if (watchdog.ElapsedMilliseconds >= CommandBoundMs) throw new TimeoutException("portable whole-read fixture watchdog ended between joined public commands");
@@ -402,7 +402,7 @@ namespace Mega.Tests.ProductGoals
             string fault = CopyOwned(_publication, "series-");
             var before = Tree(fault);
             SaveMap("series-fault-before.map", fault, before);
-            // [Constraint] This is the pinned current publication layout's series file; no private codec is used.
+            //◆ This is the pinned current publication layout's series file; no private codec is used.
             string file = Directory.GetFiles(fault, "series", SearchOption.AllDirectories).Single();
             SeriesChangedBytes = ChangeByte(file);
             SeriesChangedFiles = Changed(before, Tree(fault));
@@ -460,8 +460,8 @@ namespace Mega.Tests.ProductGoals
                 string.Join(Environment.NewLine, Directory.GetFileSystemEntries(_data)), new UTF8Encoding(false));
         }
 
-        // [Constraint] Register the actual result before reporting. Adverse identity/normal/cleanup facts stop the
-        //   case before another child, even if diagnostic I/O also fails. Normally joined exit1 controls stay legal.
+        //◆ Register the actual result before reporting. Adverse identity/normal/cleanup facts stop the
+        //◆  case before another child, even if diagnostic I/O also fails. Normally joined exit1 controls stay legal.
         private void Track(JobLaunchResult job)
         {
             if (job == null) throw new InvalidOperationException("the owned process answered no result; no next child is admitted");
@@ -498,7 +498,7 @@ namespace Mega.Tests.ProductGoals
         private string NewOutput(string name) { return Path.Combine(_root, name + "-" + (++_files).ToString(CultureInfo.InvariantCulture)); }
         private string NewOwned(string prefix)
         {
-            // [Constraint] A 24-character leaf at required short TEMP fits this profile's publication/stage budgets.
+            //◆ A 24-character leaf at required short TEMP fits this profile's publication/stage budgets.
             string root = ShippingRuntimeCommand.NewDirectory(Path.GetTempPath().TrimEnd('\\'), 24, prefix);
             _roots.Add(root);
             try { Console.WriteLine("portable-retained-root: " + root); SavePointers(); }
@@ -551,11 +551,11 @@ namespace Mega.Tests.ProductGoals
         }
         private static string[] Lines(string text) { return text.Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries); }
 
-        // [Constraint] the page's own-process projection, joined to the page's own sample indexes: every sample the
-        //   page returned declares its recorded own-process count or that the array was missing, and each declared
-        //   entry has one row whose ordinal is contiguous from zero. A row naming an index the page did not return,
-        //   a count without its rows, or a row without its count, fails the read before any assertion. The rows keep
-        //   their own prefixes, so the "sample " selectors above neither see nor double-count them.
+        //◆ the page's own-process projection, joined to the page's own sample indexes: every sample the
+        //◆  page returned declares its recorded own-process count or that the array was missing, and each declared
+        //◆  entry has one row whose ordinal is contiguous from zero. A row naming an index the page did not return,
+        //◆  a count without its rows, or a row without its count, fails the read before any assertion. The rows keep
+        //◆  their own prefixes, so the "sample " selectors above neither see nor double-count them.
         private static List<string> OwnRowsOfPage(CommandRun page, long from, string[] samples, int returned)
         {
             var kept = new List<string>();
@@ -654,8 +654,8 @@ namespace Mega.Tests.ProductGoals
         internal string[] SeriesFlags;
         internal long SeriesCount;
         internal List<string> Samples = new List<string>();
-        // [Constraint] every own-process row of the whole series in page order, each already joined to its own
-        //   sample index by OwnRowsOfPage; a source, copy and reload comparison asserts the same list.
+        //◆ every own-process row of the whole series in page order, each already joined to its own
+        //◆  sample index by OwnRowsOfPage; a source, copy and reload comparison asserts the same list.
         internal List<string> OwnProcesses = new List<string>();
         internal PortableEvidenceReference Still, Video;
         internal string FrameDomain, FrameWindow, FrameInput, FrameWitnessDescription;
@@ -665,9 +665,9 @@ namespace Mega.Tests.ProductGoals
         internal List<CommandRun> FrameWindowPages = new List<CommandRun>();
         internal List<string> FrameWindowRows = new List<string>();
 
-        // [Constraint] Public command/time and index fields only. Persisted coordinates use ObservedDuration's
-        //   TimeSpan units, not the native stopwatch frequency. The middle half of the configured two-second course
-        //   is strictly inside its clamped failure window; an observation after that cap is not a witness.
+        //◆ Public command/time and index fields only. Persisted coordinates use ObservedDuration's
+        //◆  TimeSpan units, not the native stopwatch frequency. The middle half of the configured two-second course
+        //◆  is strictly inside its clamped failure window; an observation after that cap is not a witness.
         internal void ObserveFrameWitness()
         {
             TimelineCommand verification = Commands.Single(command => command.Sequence == 6);

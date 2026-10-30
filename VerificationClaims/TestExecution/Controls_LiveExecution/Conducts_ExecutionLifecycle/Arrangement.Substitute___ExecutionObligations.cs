@@ -1,4 +1,4 @@
-// ◆ A scripted obligations box (ILiveHandoff, IWorkKick): predecessor settlement, the live handoff and the kick.
+//◆ A scripted obligations box (ILiveHandoff, IWorkKick): predecessor settlement, the live handoff and the kick.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
@@ -6,8 +6,8 @@ using Mega.TestExecution.Settles_ExecutionObligations;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] queued answers first, then Settled (Discharged), HandoffBound and Enqueued. SettlementHold parks
-    //   ReadSettlement after its request is recorded.
+    //◆ queued answers first, then Settled (Discharged), HandoffBound and Enqueued. SettlementHold parks
+    //◆  ReadSettlement after its request is recorded.
     internal sealed class ScriptedObligations : ILiveHandoff, IWorkKick
     {
         private readonly object _gate = new object();

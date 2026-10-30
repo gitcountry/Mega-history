@@ -1,13 +1,13 @@
-// ◆ A unique storage root owned by one test: created empty, deleted at the end, an incomplete deletion reported as a
-//   failure.
+//◆ A unique storage root owned by one test: created empty, deleted at the end, an incomplete deletion reported as a
+//◆  failure.
 using System;
 using System.IO;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] the root lives under the process temporary directory the run configured; nothing outside it is
-    //   created or deleted.
+    //◆ the root lives under the process temporary directory the run configured; nothing outside it is
+    //◆  created or deleted.
     internal sealed class OwnedInventoryRoot : IDisposable
     {
         internal OwnedInventoryRoot()

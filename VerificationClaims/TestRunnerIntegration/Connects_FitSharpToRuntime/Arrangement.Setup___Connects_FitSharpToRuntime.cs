@@ -1,5 +1,5 @@
-// ◆ Box arrangement for Connects_FitSharpToRuntime: one in-process pairing of the box's fixture side and its declared
-//   server composition over a fresh real named pipe, with this test process as both the runner and the host identity.
+//◆ Box arrangement for Connects_FitSharpToRuntime: one in-process pairing of the box's fixture side and its declared
+//◆  server composition over a fresh real named pipe, with this test process as both the runner and the host identity.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -14,8 +14,8 @@ using Xunit;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    // [Constraint] One case owns every pairing it creates before Start can allocate native work. All pairings are
-    //   retired after the assertion body, even when it throws; cleanup errors are combined with its primary failure.
+    //◆ One case owns every pairing it creates before Start can allocate native work. All pairings are
+    //◆  retired after the assertion body, even when it throws; cleanup errors are combined with its primary failure.
     internal sealed class ChannelPairings
     {
         private readonly List<ChannelPairing> _owned = new List<ChannelPairing>();
@@ -48,11 +48,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
     }
 
-    // [Constraint] The live host's own entry is not composed here: its server side is the box's declared server
-    //   composition (FitSharpToRuntimeBox.CreateServer) serving in this process, and the fixture's launch is the box's
-    //   real PrivateHostLaunch over an owned-process substitute that publishes this process as the "launched" host.
-    //   So the peer identity both pipe ends check is this process's exact PID and creation time, read the way the
-    //   transport reads a peer. Every pairing uses a fresh endpoint and a fresh 128-bit credential.
+    //◆ The live host's own entry is not composed here: its server side is the box's declared server
+    //◆  composition (FitSharpToRuntimeBox.CreateServer) serving in this process, and the fixture's launch is the box's
+    //◆  real PrivateHostLaunch over an owned-process substitute that publishes this process as the "launched" host.
+    //◆  So the peer identity both pipe ends check is this process's exact PID and creation time, read the way the
+    //◆  transport reads a peer. Every pairing uses a fresh endpoint and a fresh 128-bit credential.
     internal sealed class ChannelPairing
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(20);
@@ -81,8 +81,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             Fixture = FitSharpToRuntimeBox.CreateFixture(new FixtureOptions("C:\\not-launched\\host.exe", MaxFrameBytes, TimeProvider.System), Processes, Processes, runner);
         }
 
-        // [Constraint] Serving starts on its own thread (Accept waits for the fixture's Connect); Start then connects
-        //   the fixture and waits for serving to answer.
+        //◆ Serving starts on its own thread (Accept waits for the fixture's Connect); Start then connects
+        //◆  the fixture and waits for serving to answer.
         internal StartRuntimeAnswer Start()
         {
             _serving = new Thread(() =>
@@ -105,9 +105,9 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return started;
         }
 
-        // [Constraint] Cleanup disconnects the fixture before asking the healthy-peer-preserving server to retire.
-        //   A pending Start is cancelled and its exact thread joined; a timeout/error is recorded, never called clean.
-        //   Each pairing has one cleanup budget, shared by all these steps, separate from the product operation cut.
+        //◆ Cleanup disconnects the fixture before asking the healthy-peer-preserving server to retire.
+        //◆  A pending Start is cancelled and its exact thread joined; a timeout/error is recorded, never called clean.
+        //◆  Each pairing has one cleanup budget, shared by all these steps, separate from the product operation cut.
         internal void Cleanup(List<Exception> errors)
         {
             var bound = System.Diagnostics.Stopwatch.StartNew();
@@ -153,11 +153,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
 
-        // [Constraint] the server's retirement after the fixture closed its channel. The server reports the peer's end
-        //   before it closes its admission, so a Retire between the two answers Owed; as the server's Retire clause
-        //   says, Owed is asked again with a new budget. Each ask is a new operation whose request budget and watchdog
-        //   are the case budget's remainder, and asking stops at the first Retired or when the case budget has passed,
-        //   returning the last answer.
+        //◆ the server's retirement after the fixture closed its channel. The server reports the peer's end
+        //◆  before it closes its admission, so a Retire between the two answers Owed; as the server's Retire clause
+        //◆  says, Owed is asked again with a new budget. Each ask is a new operation whose request budget and watchdog
+        //◆  are the case budget's remainder, and asking stops at the first Retired or when the case budget has passed,
+        //◆  returning the last answer.
         internal ServeRetireAnswer RetireServer()
         {
             return RetireServer(Budget);
@@ -187,8 +187,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return Convert.ToBase64String(random);
         }
 
-        // [Constraint] this process's PID and creation time as UTC ticks, read through GetProcessTimes as the
-        //   transport reads a peer.
+        //◆ this process's PID and creation time as UTC ticks, read through GetProcessTimes as the
+        //◆  transport reads a peer.
         private static ProcessRef SelfIdentity()
         {
             long created, exited, kernel, user;

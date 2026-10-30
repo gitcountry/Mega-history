@@ -1,4 +1,4 @@
-// ◆ Exclusively opened lock files; released by handle close or process exit.
+//◆ Exclusively opened lock files; released by handle close or process exit.
 using System;
 using System.IO;
 using System.Threading;
@@ -6,19 +6,19 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    // [Constraint] Each lock is one file in the configured directory ("run.lock", "waiter.lock"), opened with no
-    //   sharing: Windows ends the hold when this owner closes the handle or its process exits. The file itself is
-    //   never deleted; holding it is the open handle.
-    // [Constraint] TryTake never waits and decides elapsed first: the cut is read before any other answer, again
-    //   before each native submission (creating the directory, opening the file) and once more after the open
-    //   returned: after a successful open, whose handle is closed again when the cut lapsed meanwhile, and after a
-    //   sharing or lock violation, which answers Expired rather than Busy when the cut lapsed during the open. A
-    //   lapsed cut answers Expired, also when the token is withdrawn too and for a lock this instance already holds;
-    //   a withdrawn token answers Unavailable; either way nothing is held. Another holder's open handle (sharing or
-    //   lock violation) is Busy; any other failure, including a missing or unusable directory or a directory at the
-    //   lock path, is Unavailable. A lock this instance already holds is Busy too.
-    // [Constraint] Close releases a lock only for the exact hold object TryTake issued for it (a stale or foreign
-    //   hold, even with the same lock name, changes nothing) and runs whatever the cut.
+    //◆ Each lock is one file in the configured directory ("run.lock", "waiter.lock"), opened with no
+    //◆  sharing: Windows ends the hold when this owner closes the handle or its process exits. The file itself is
+    //◆  never deleted; holding it is the open handle.
+    //◆ TryTake never waits and decides elapsed first: the cut is read before any other answer, again
+    //◆  before each native submission (creating the directory, opening the file) and once more after the open
+    //◆  returned: after a successful open, whose handle is closed again when the cut lapsed meanwhile, and after a
+    //◆  sharing or lock violation, which answers Expired rather than Busy when the cut lapsed during the open. A
+    //◆  lapsed cut answers Expired, also when the token is withdrawn too and for a lock this instance already holds;
+    //◆  a withdrawn token answers Unavailable; either way nothing is held. Another holder's open handle (sharing or
+    //◆  lock violation) is Busy; any other failure, including a missing or unusable directory or a directory at the
+    //◆  lock path, is Unavailable. A lock this instance already holds is Busy too.
+    //◆ Close releases a lock only for the exact hold object TryTake issued for it (a stale or foreign
+    //◆  hold, even with the same lock name, changes nothing) and runs whatever the cut.
     internal sealed class DispatchExclusion : IDispatchExclusion
     {
         private const int SharingViolation = unchecked((int)0x80070020);

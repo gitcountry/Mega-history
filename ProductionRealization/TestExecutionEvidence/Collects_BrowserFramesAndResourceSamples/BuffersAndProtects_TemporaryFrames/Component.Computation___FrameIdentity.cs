@@ -1,4 +1,4 @@
-// ◆ Frame ids, content bindings and execution and scope identity for the buffer.
+//◆ Frame ids, content bindings and execution and scope identity for the buffer.
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 using Mega.SharedPrimitives.Computes_ValueDigests;
@@ -10,7 +10,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 {
     internal static class FrameIdentity
     {
-        // [Constraint] "f" and the arrival ordinal as 19 zero-padded invariant digits, so ordinal and text order agree.
+        //◆ "f" and the arrival ordinal as 19 zero-padded invariant digits, so ordinal and text order agree.
         internal static string FrameId(long ordinal)
         {
             var text = new char[20];
@@ -24,8 +24,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new string(text);
         }
 
-        // [Constraint] ContentBinding of exactly these bytes: their length and lowercase-hex SHA-256; null for missing
-        //   bytes.
+        //◆ ContentBinding of exactly these bytes: their length and lowercase-hex SHA-256; null for missing
+        //◆  bytes.
         internal static ContentBinding Bind(ImmutableArray<byte> bytes)
         {
             if (bytes.IsDefault) return null;
@@ -53,7 +53,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return string.Equals(actual.Sha256, binding.Sha256);
         }
 
-        // [Constraint] ExecutionBinding's rule: ids differing only in ASCII letter case are one execution.
+        //◆ ExecutionBinding's rule: ids differing only in ASCII letter case are one execution.
         internal static bool SameExecutionId(string first, string second)
         {
             if (first == null || second == null || first.Length != second.Length) return false;
@@ -67,16 +67,16 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return true;
         }
 
-        // [Constraint] one execution binding: an equal storage root identity, ExecutionId (as above) and ActivationId.
+        //◆ one execution binding: an equal storage root identity, ExecutionId (as above) and ActivationId.
         internal static bool SameExecution(ExecutionBinding first, ExecutionBinding second)
         {
             if (first == null || second == null || first.Root == null || second.Root == null) return false;
             return SameExecutionId(first.ExecutionId, second.ExecutionId) && string.Equals(first.Root.Identity, second.Root.Identity) && string.Equals(first.ActivationId, second.ActivationId);
         }
 
-        // [Constraint] the binding's temporary key: ValueDigest.Of(["temporary-frames", Root.Identity, ExecutionId with
-        //   ASCII letters upper-cased, ActivationId]), so bindings equal under SameExecution share it and any other
-        //   differs; null for an incomplete binding (no root identity, ExecutionId or ActivationId).
+        //◆ the binding's temporary key: ValueDigest.Of(["temporary-frames", Root.Identity, ExecutionId with
+        //◆  ASCII letters upper-cased, ActivationId]), so bindings equal under SameExecution share it and any other
+        //◆  differs; null for an incomplete binding (no root identity, ExecutionId or ActivationId).
         internal static string BindingKey(ExecutionBinding binding)
         {
             if (binding == null || binding.Root == null || string.IsNullOrEmpty(binding.Root.Identity) || string.IsNullOrEmpty(binding.ExecutionId) || string.IsNullOrEmpty(binding.ActivationId)) return null;
@@ -89,8 +89,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return ValueDigest.Of(ImmutableArray.Create("temporary-frames", binding.Root.Identity, new string(id), binding.ActivationId));
         }
 
-        // [Constraint] one fixed Begin scope: the same execution binding, the same grant in every field (binding,
-        //   holder, epoch, fence, purpose) and equal frozen CaptureTerms in every field; equal copies are one scope.
+        //◆ one fixed Begin scope: the same execution binding, the same grant in every field (binding,
+        //◆  holder, epoch, fence, purpose) and equal frozen CaptureTerms in every field; equal copies are one scope.
         internal static bool SameScope(CaptureScope first, CaptureScope second)
         {
             if (first == null || second == null || !SameExecution(first.Execution, second.Execution)) return false;

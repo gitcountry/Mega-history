@@ -1,4 +1,4 @@
-// ◆ Pure single-source/instance evidence decisions and bounded coverage reductions.
+//◆ Pure single-source/instance evidence decisions and bounded coverage reductions.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -10,13 +10,13 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness
 {
-    // [Constraint] Identity tokens are persisted vocabulary: trigger(execution,"trigger",kind,id),
-    //   footage(trigger,"footage"), coverage(trigger,"coverage"), expected-record-missing(execution,item),
-    //   source-never-started(execution,"ResourceSeries"), series-unavailable(execution,"ResourceSeries"),
-    //   diagnostics/still(execution,AdmissionId,class|"run"), unassociated(execution,kind,"command-unestablished",
-    //   class,TriggerId), lifecycle(execution,"run") or(execution,class,TriggerId),
-    //   cleanup(execution,"TemporaryFrames").
-    //   Execution components alone fold ASCII. No other key or raw field is normalized.
+    //◆ Identity tokens are persisted vocabulary: trigger(execution,"trigger",kind,id),
+    //◆  footage(trigger,"footage"), coverage(trigger,"coverage"), expected-record-missing(execution,item),
+    //◆  source-never-started(execution,"ResourceSeries"), series-unavailable(execution,"ResourceSeries"),
+    //◆  diagnostics/still(execution,AdmissionId,class|"run"), unassociated(execution,kind,"command-unestablished",
+    //◆  class,TriggerId), lifecycle(execution,"run") or(execution,class,TriggerId),
+    //◆  cleanup(execution,"TemporaryFrames").
+    //◆  Execution components alone fold ASCII. No other key or raw field is normalized.
     internal sealed class ObligationRules : IObligationRules
     {
         public ImmutableArray<EvidenceObligation> Expected(FrozenPolicyResolution policy)

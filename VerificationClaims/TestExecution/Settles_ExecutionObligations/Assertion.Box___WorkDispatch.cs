@@ -1,6 +1,6 @@
-// ◆ Box cases for WorkDispatch and the kick through ExecutionObligationsBox.Create, consumer-local neighbours and
-//   controlled time: the kick's vector and retirement, the kicked-first worker and its census, each attempt's
-//   reconciliation budget, and boxes over one exclusion directory coordinating by the real Run and Waiter lock files.
+//◆ Box cases for WorkDispatch and the kick through ExecutionObligationsBox.Create, consumer-local neighbours and
+//◆  controlled time: the kick's vector and retirement, the kicked-first worker and its census, each attempt's
+//◆  reconciliation budget, and boxes over one exclusion directory coordinating by the real Run and Waiter lock files.
 using System;
 using System.Linq;
 using System.Threading;
@@ -14,8 +14,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 {
-    // [Constraint] one setup per case, disposed by xUnit after the case, so incomplete worker cleanup is reported
-    //   alongside any primary failure.
+    //◆ one setup per case, disposed by xUnit after the case, so incomplete worker cleanup is reported
+    //◆  alongside any primary failure.
     public sealed class WorkDispatchBoxTest : IDisposable
     {
         private readonly SettlesExecutionObligationsSetup _setup = new SettlesExecutionObligationsSetup();
@@ -26,8 +26,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
         private const int Steps = 240;
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(60);
 
-        // [Constraint] the real-time bound on an answer that needs no controlled wait; time on the controlled clock
-        //   does not move meanwhile, so a worker that would wait instead stays parked and the bound reports it.
+        //◆ the real-time bound on an answer that needs no controlled wait; time on the controlled clock
+        //◆  does not move meanwhile, so a worker that would wait instead stays parked and the bound reports it.
         private static readonly TimeSpan AtOnce = TimeSpan.FromSeconds(10);
 
         private static MonotonicCut Cut(SettlesExecutionObligationsSetup setup) { return new MonotonicCut(setup.Clock.GetTimestamp(), TimeSpan.FromSeconds(10)); }
@@ -37,9 +37,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return new RunDispatchRequest(ObligationsWorld.Root(), idle, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(60), kicked == null ? null : ObligationsWorld.Binding(kicked));
         }
 
-        // [Constraint] moves the shared clock one Step each time every unfinished worker is parked in a wait, until all
-        //   have answered; false if they never park, or are still working after Steps of controlled time (a minute,
-        //   far beyond every backoff and idle bound here) or the real-time watchdog.
+        //◆ moves the shared clock one Step each time every unfinished worker is parked in a wait, until all
+        //◆  have answered; false if they never park, or are still working after Steps of controlled time (a minute,
+        //◆  far beyond every backoff and idle bound here) or the real-time watchdog.
         private static bool Drive(SettlesExecutionObligationsSetup setup, params Task<DispatchSummary>[] workers)
         {
             DateTime limit = DateTime.UtcNow + Watchdog;
@@ -53,12 +53,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return true;
         }
 
-        // [Constraint] the kick answers Enqueued while its launch is still held, so the caller never waits for it; it
-        //   submits exactly [--mega-shared-worker, root, execution id, activation id] under one cut of the box's
-        //   LaunchBudget and no caller token, and reconciles, reads or writes nothing in the caller. A second kick
-        //   while the attempt acts is Busy. Retire closes admission at once (a later kick is Closed) and answers Owed
-        //   while the attempt still acts at its lapsed cut, then Retired once it returned, carrying that attempt's
-        //   result.
+        //◆ the kick answers Enqueued while its launch is still held, so the caller never waits for it; it
+        //◆  submits exactly [--mega-shared-worker, root, execution id, activation id] under one cut of the box's
+        //◆  LaunchBudget and no caller token, and reconciles, reads or writes nothing in the caller. A second kick
+        //◆  while the attempt acts is Busy. Retire closes admission at once (a later kick is Closed) and answers Owed
+        //◆  while the attempt still acts at its lapsed cut, then Retired once it returned, carrying that attempt's
+        //◆  result.
         [Fact]
         public void Kick_LaunchesOnlyTheSharedWorkerVector_OffTheCallersPath_AndRetireJoinsThatAttempt()
         {
@@ -94,12 +94,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] the kicked execution is a killed host's, which no handoff names, so only the kicked-first rule
-        //   reconciles it; a second execution's live handoff (Seal and Publish owed) is found by the census. The worker
-        //   acquires the kicked execution before its first census, reconciles both through the box's own
-        //   reconciliation (each sealed and published once, each grant released), backs off while the census it acted
-        //   on still listed owed product work, and exits Idle after a clean census, the idle bound and a clean census
-        //   again.
+        //◆ the kicked execution is a killed host's, which no handoff names, so only the kicked-first rule
+        //◆  reconciles it; a second execution's live handoff (Seal and Publish owed) is found by the census. The worker
+        //◆  acquires the kicked execution before its first census, reconciles both through the box's own
+        //◆  reconciliation (each sealed and published once, each grant released), backs off while the census it acted
+        //◆  on still listed owed product work, and exits Idle after a clean census, the idle bound and a clean census
+        //◆  again.
         [Fact]
         public void RunDispatch_ReconcilesTheKickedExecutionFirst_ThenWhatTheCensusFinds_AndExitsIdle()
         {
@@ -132,12 +132,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] RunDispatchRequest.ReconciliationBudget is the shared-worker Entry's configured value, forwarded
-        //   unchanged; this box owns what happens to it. Two distinct budgets (neither the 30 s read budget nor another
-        //   bound here), each over its own box: the kicked execution's and the census execution's reconciliation
-        //   attempts each acquire under a cut of exactly that budget. A zero, negative or unbounded budget is refused
-        //   Unavailable at once through the box, before any lock or acquisition. A missing configured budget is the
-        //   Entry's startup refusal (RecoverAcceptedEvidenceProductTest's typed-configuration case).
+        //◆ RunDispatchRequest.ReconciliationBudget is the shared-worker Entry's configured value, forwarded
+        //◆  unchanged; this box owns what happens to it. Two distinct budgets (neither the 30 s read budget nor another
+        //◆  bound here), each over its own box: the kicked execution's and the census execution's reconciliation
+        //◆  attempts each acquire under a cut of exactly that budget. A zero, negative or unbounded budget is refused
+        //◆  Unavailable at once through the box, before any lock or acquisition. A missing configured budget is the
+        //◆  Entry's startup refusal (RecoverAcceptedEvidenceProductTest's typed-configuration case).
         [Fact]
         public void RunDispatch_PassesEachOfTwoDistinctReconciliationBudgetsUnchangedToEveryAttempt_AndRefusesAnInvalidOne()
         {
@@ -180,11 +180,11 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             Assert.All(attempts, a => Assert.Equal(budget, a.Value.Bound));
         }
 
-        // [Constraint] three boxes composed over one exclusion directory, as three worker processes on one data root.
-        //   The first worker holds Run while it waits its idle bound. A second, kicked for a killed host's execution no
-        //   census selects, takes Waiter and polls Run without reconciling anything. A third finds Waiter held and
-        //   exits WaiterAlreadyPresent at once, reconciling nothing. When the first exits Idle and closes Run, the
-        //   Waiter holder takes Run and reconciles the kick that coalesced on it, then exits Idle itself.
+        //◆ three boxes composed over one exclusion directory, as three worker processes on one data root.
+        //◆  The first worker holds Run while it waits its idle bound. A second, kicked for a killed host's execution no
+        //◆  census selects, takes Waiter and polls Run without reconciling anything. A third finds Waiter held and
+        //◆  exits WaiterAlreadyPresent at once, reconciling nothing. When the first exits Idle and closes Run, the
+        //◆  Waiter holder takes Run and reconciles the kick that coalesced on it, then exits Idle itself.
         [Fact]
         public void RunDispatch_TheWaiterHolderOwnsACoalescedKick_AndAThirdWorkerExitsAtOnce_OverRealLockFiles()
         {
@@ -216,12 +216,12 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] a live participant whose adoption scope will not retire: the first worker records Cleanup
-        //   Unknown, keeps that scope as a retained route (its grant released), binds nothing, and exits Idle with the
-        //   duty in LastSweepPending, settling nothing. A fresh process running only its census does not select the
-        //   execution (no product work, no open inventory duty: Cleanup Unknown alone is not selectable). A fresh
-        //   process kicked for the exact binding re-adopts the participant from the durable history alone (its recorded
-        //   PID and start time) into a new scope of its own epoch, never the predecessor's scope, and settles it.
+        //◆ a live participant whose adoption scope will not retire: the first worker records Cleanup
+        //◆  Unknown, keeps that scope as a retained route (its grant released), binds nothing, and exits Idle with the
+        //◆  duty in LastSweepPending, settling nothing. A fresh process running only its census does not select the
+        //◆  execution (no product work, no open inventory duty: Cleanup Unknown alone is not selectable). A fresh
+        //◆  process kicked for the exact binding re-adopts the participant from the durable history alone (its recorded
+        //◆  PID and start time) into a new scope of its own epoch, never the predecessor's scope, and settles it.
         [Fact]
         public void RunDispatch_LeavesARetainedAdoptionPending_AndAnExactKickRecoversItFromDurableIdentities()
         {

@@ -1,4 +1,4 @@
-// ◆ The submission contract's values: the Begin scope and the submission, window delivery and retirement answers.
+//◆ The submission contract's values: the Begin scope and the submission, window delivery and retirement answers.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
@@ -11,28 +11,28 @@ using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence
 {
-    // [Constraint] the bound and priority inputs Submits_CapturedEvidence needs, taken by CaptureLifecycle from the
-    //   frozen activation.
+    //◆ the bound and priority inputs Submits_CapturedEvidence needs, taken by CaptureLifecycle from the
+    //◆  frozen activation.
     public sealed class SubmissionScope
     {
         public SubmissionScope(ProducerRef frameProducer, ProducerRef resourceProducer, int maxOwedRecords, EvidenceRequirement samples, WriterGrant grant, System.TimeSpan sampleCadence, VideoSpecification video) { FrameProducer = frameProducer; ResourceProducer = resourceProducer; MaxOwedRecords = maxOwedRecords; Samples = samples; Grant = grant; SampleCadence = sampleCadence; Video = video; }
-        // [Constraint] the exact BrowserFrames producer established for this run's media (frames, stills, windows and
-        //   their gaps); null when the frozen terms request no frame-consuming evidence, and then nothing is submitted
-        //   or fenced for media.
+        //◆ the exact BrowserFrames producer established for this run's media (frames, stills, windows and
+        //◆  their gaps); null when the frozen terms request no frame-consuming evidence, and then nothing is submitted
+        //◆  or fenced for media.
         public ProducerRef FrameProducer { get; }
-        // [Constraint] the exact ResourceSeries producer established for the O75 series (sample batches, their
-        //   BatchSequence and the resource-sampling gaps); always present when a scope exists. Both producers share
-        //   Grant; neither one's registration or retirement stands for the other.
+        //◆ the exact ResourceSeries producer established for the O75 series (sample batches, their
+        //◆  BatchSequence and the resource-sampling gaps); always present when a scope exists. Both producers share
+        //◆  Grant; neither one's registration or retirement stands for the other.
         public ProducerRef ResourceProducer { get; }
-        // [Constraint] one bound shared by every owed record of both producers.
+        //◆ one bound shared by every owed record of both producers.
         public int MaxOwedRecords { get; }
         public EvidenceRequirement Samples { get; }
-        // [Constraint] the live grant fixed at Begin and the frozen cadence: the authority and per-batch cut of sample
-        //   batches.
+        //◆ the live grant fixed at Begin and the frozen cadence: the authority and per-batch cut of sample
+        //◆  batches.
         public WriterGrant Grant { get; }
         public System.TimeSpan SampleCadence { get; }
-        // [Constraint] the frozen PolicyTerms.Video that every AcceptVideoWork of this run carries; null when the terms
-        //   request no FailureVideo, and then no window is ever submitted as a job.
+        //◆ the frozen PolicyTerms.Video that every AcceptVideoWork of this run carries; null when the terms
+        //◆  request no FailureVideo, and then no window is ever submitted as a job.
         public VideoSpecification Video { get; }
     }
 

@@ -1,4 +1,4 @@
-// ◆ Direct bounded-buffer bundle-value writing; no whole foundation, series or failure-record byte array.
+//◆ Direct bounded-buffer bundle-value writing; no whole foundation, series or failure-record byte array.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -17,8 +17,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 {
     internal sealed partial class PublicationStore
     {
-        // [Constraint] one operation-local writer over the caller-owned staged stream or sizing counter. Each
-        //   submission uses the original cut; encoded position advances only after that submitted write returns.
+        //◆ one operation-local writer over the caller-owned staged stream or sizing counter. Each
+        //◆  submission uses the original cut; encoded position advances only after that submitted write returns.
         private sealed class BundleValueWriter
         {
             private readonly BinaryWriter _writer;
@@ -72,8 +72,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                     encode(sizing); sizing.Flush(); return counter.Length;
                 }
             }
-            // [Constraint] fixed v5 whole-value frames. The same closed codec sizes then writes the original value;
-            //   sizing retains no bytes and supplies no alternative field mapping or caller-defined wire operation.
+            //◆ fixed v5 whole-value frames. The same closed codec sizes then writes the original value;
+            //◆  sizing retains no bytes and supplies no alternative field mapping or caller-defined wire operation.
             internal void FramedCoverage(string value) { Write(Size(w => w.Text(value))); Text(value); }
             internal void FramedTimeline(TimelineEntry value) { Write(Size(w => w.Timeline(value))); Timeline(value); }
             internal void FramedIndex(IndexEntry value) { Write(Size(w => w.IndexHeader(value))); IndexHeader(value); }
@@ -444,9 +444,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 Time(v.Failure.Observed);
             }
             Array(v.Windows.IsDefault, v.Windows.IsDefault ? 0 : v.Windows.Length);
-            // [Constraint] a missing (not set) or empty window array writes its count and no window, and every later
-            //   field of the job is still written: this guards the loop and never returns, so the reader's own
-            //   unconditional later reads stay aligned with the writer.
+            //◆ a missing (not set) or empty window array writes its count and no window, and every later
+            //◆  field of the job is still written: this guards the loop and never returns, so the reader's own
+            //◆  unconditional later reads stay aligned with the writer.
             if (!v.Windows.IsDefault)
             {
                 foreach (JobWindow window in v.Windows)
@@ -705,8 +705,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         }
         }
 
-        // [Constraint] exact sizing uses the same fixed codec with constant storage; no bytes are kept or native
-        //   writes submitted. The qualified sizing pass reserves scratch before staging accepted source material.
+        //◆ exact sizing uses the same fixed codec with constant storage; no bytes are kept or native
+        //◆  writes submitted. The qualified sizing pass reserves scratch before staging accepted source material.
         private sealed class BundleSizingStream : Stream
         {
             private long _length;

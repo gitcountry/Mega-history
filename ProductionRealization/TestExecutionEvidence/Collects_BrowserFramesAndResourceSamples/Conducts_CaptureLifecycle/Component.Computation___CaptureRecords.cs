@@ -1,5 +1,5 @@
-// ◆ The identities and gap records capture derives itself: trigger and window ids, one frame use's gap, the four
-//   final frame-loss summaries and the resource series' late-start gap.
+//◆ The identities and gap records capture derives itself: trigger and window ids, one frame use's gap, the four
+//◆  final frame-loss summaries and the resource series' late-start gap.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -12,31 +12,31 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    // [Constraint] pure functions of their inputs, so a retry derives the same identity and content. Every id below
-    //   spells the execution id with ASCII letters lowered (as completeness derives its identities), except the
-    //   frame-loss ids, which bind the whole ProducerRef exactly as EvidenceGap's convention states.
+    //◆ pure functions of their inputs, so a retry derives the same identity and content. Every id below
+    //◆  spells the execution id with ASCII letters lowered (as completeness derives its identities), except the
+    //◆  frame-loss ids, which bind the whole ProducerRef exactly as EvidenceGap's convention states.
     internal static class CaptureRecords
     {
-        // [Constraint] the shared TriggerFact convention: ValueDigest.Of([execution id, "trigger", the source kind's
-        //   declared name, source id]); a command is ("Command", its AdmissionId), a terminal basis is its
-        //   BasisKind's name ("Command" or "Lifecycle", TriggerSourceKind's names) and FactId.
+        //◆ the shared TriggerFact convention: ValueDigest.Of([execution id, "trigger", the source kind's
+        //◆  declared name, source id]); a command is ("Command", its AdmissionId), a terminal basis is its
+        //◆  BasisKind's name ("Command" or "Lifecycle", TriggerSourceKind's names) and FactId.
         internal static string TriggerId(string executionId, BasisKind kind, string sourceId)
         {
             return Id(Lower(executionId), "trigger", kind == BasisKind.Command ? "Command" : "Lifecycle", sourceId);
         }
 
-        // [Constraint] one protection's execution-unique window: ValueDigest.Of([execution id, "window", the command's
-        //   AdmissionId]); a command has at most one protection and so one window.
+        //◆ one protection's execution-unique window: ValueDigest.Of([execution id, "window", the command's
+        //◆  AdmissionId]); a command has at most one protection and so one window.
         internal static string WindowId(string executionId, CommandReference command)
         {
             return Id(Lower(executionId), "window", command.AdmissionId);
         }
 
-        // [Constraint] the one gap of one frame use: its obligation (FailureVideo or VerificationStills) for one
-        //   command, GapId = ValueDigest.Of([execution id, "capture-use", the obligation source's name, the command's
-        //   AdmissionId, its class name or "run"]). A use settles once, so its id carries no kind; requirement is the
-        //   obligation's own; stage names the capture step, never parsed; From/To are the actual bounds, null when
-        //   unknown.
+        //◆ the one gap of one frame use: its obligation (FailureVideo or VerificationStills) for one
+        //◆  command, GapId = ValueDigest.Of([execution id, "capture-use", the obligation source's name, the command's
+        //◆  AdmissionId, its class name or "run"]). A use settles once, so its id carries no kind; requirement is the
+        //◆  obligation's own; stage names the capture step, never parsed; From/To are the actual bounds, null when
+        //◆  unknown.
         internal static EvidenceGap UseGap(string executionId, EvidenceObligation use, CommandReference command, GapKind kind, string stage, ObservationTime from, ObservationTime to)
         {
             string source = use.Source == EvidenceSourceKind.FailureVideo ? "FailureVideo" : "VerificationStills";
@@ -45,12 +45,12 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return new EvidenceGap(id, use, use.Requirement, kind, stage, from, to, "");
         }
 
-        // [Constraint] the resource series' late start: one Degraded gap of the per-run ResourceSeries obligation at
-        //   the frozen series requirement (`samples`, FrameUses.Samples), GapId = ValueDigest.Of([execution id,
-        //   "capture-series", "start-late"]), stage "series-start-late". The hole between activation and the
-        //   series' actual start is not timed by capture: neither the failed attempt's nor the successful attempt's
-        //   time is established here, so From and To are null (unestablished, never an observed interval) and the
-        //   diagnostics name the cause.
+        //◆ the resource series' late start: one Degraded gap of the per-run ResourceSeries obligation at
+        //◆  the frozen series requirement (`samples`, FrameUses.Samples), GapId = ValueDigest.Of([execution id,
+        //◆  "capture-series", "start-late"]), stage "series-start-late". The hole between activation and the
+        //◆  series' actual start is not timed by capture: neither the failed attempt's nor the successful attempt's
+        //◆  time is established here, so From and To are null (unestablished, never an observed interval) and the
+        //◆  diagnostics name the cause.
         internal static EvidenceGap LateSeriesStartGap(string executionId, EvidenceRequirement samples)
         {
             var series = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, samples, null);
@@ -58,13 +58,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return new EvidenceGap(id, series, samples, GapKind.Degraded, "series-start-late", null, null, "series start failed before a later attempt started it; extent unestablished");
         }
 
-        // [Constraint] at most four final Optional Degraded BrowserFrames gaps, one per fixed stage/group with an
-        //   observed loss (Provider/Ordinary, Ingress/Ordinary and Ingress/Cutoff from the stream's final summaries,
-        //   TemporaryStorage/Ordinary from the buffer's), the first summary of each group only; an empty summary is
-        //   observed none and adds no gap. GapId = ValueDigest.Of([producer.ExecutionId, producer.ProducerId,
-        //   producer.Source's name, producer.Generation as invariant base-10, "frame-loss", stage name, group name]).
-        //   A complete source envelope gives From/To; otherwise both are the receipt bracket marked SourceKnown false.
-        //   Diagnostics hold fixed bounded counts, flags and reason bits; no claim of exact holes.
+        //◆ at most four final Optional Degraded BrowserFrames gaps, one per fixed stage/group with an
+        //◆  observed loss (Provider/Ordinary, Ingress/Ordinary and Ingress/Cutoff from the stream's final summaries,
+        //◆  TemporaryStorage/Ordinary from the buffer's), the first summary of each group only; an empty summary is
+        //◆  observed none and adds no gap. GapId = ValueDigest.Of([producer.ExecutionId, producer.ProducerId,
+        //◆  producer.Source's name, producer.Generation as invariant base-10, "frame-loss", stage name, group name]).
+        //◆  A complete source envelope gives From/To; otherwise both are the receipt bracket marked SourceKnown false.
+        //◆  Diagnostics hold fixed bounded counts, flags and reason bits; no claim of exact holes.
         internal static ImmutableArray<EvidenceGap> FrameLossGaps(ProducerRef frameProducer, ImmutableArray<FrameLoss> stream, ImmutableArray<FrameLoss> storage)
         {
             EvidenceGap[] gaps = new EvidenceGap[4];
@@ -107,7 +107,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             return null;
         }
 
-        // [Constraint] a receipt reading kept as it was taken, with its source marked unknown; null stays null.
+        //◆ a receipt reading kept as it was taken, with its source marked unknown; null stays null.
         private static ObservationTime Receipt(ObservationTime receipt)
         {
             if (receipt == null) return null;

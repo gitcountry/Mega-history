@@ -1,4 +1,4 @@
-// ◆ Exact read-pin binding comparison under ExecutionBinding's ASCII-only execution-key law.
+//◆ Exact read-pin binding comparison under ExecutionBinding's ASCII-only execution-key law.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 

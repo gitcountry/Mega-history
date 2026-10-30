@@ -1,4 +1,4 @@
-// ◆ Consumer-local controlled process standings; the other observation operations are outside recovery's use.
+//◆ Consumer-local controlled process standings; the other observation operations are outside recovery's use.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

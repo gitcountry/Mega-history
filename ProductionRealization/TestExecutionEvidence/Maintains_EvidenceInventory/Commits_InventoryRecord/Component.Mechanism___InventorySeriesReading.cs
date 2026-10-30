@@ -1,4 +1,4 @@
-// ◆ Bounded native series traversal; the exact bytes decoded are hashed before a pinned page is returned.
+//◆ Bounded native series traversal; the exact bytes decoded are hashed before a pinned page is returned.
 using System;
 using System.Collections.Immutable;
 using System.Security.Cryptography;
@@ -80,9 +80,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             private SeriesBatchMatch _matchedBatch;
             private bool _batchMatches;
 
-            // [Constraint] fixed native/codec context, header, SHA state and at most two raw-read buffers (a returned
-            //   slice replaces an exhausted one). Output arrays are charged twice until ImmutableArray.Create joins.
-            //   Variable path/binding strings are charged separately, even where inputs share references.
+            //◆ fixed native/codec context, header, SHA state and at most two raw-read buffers (a returned
+            //◆  slice replaces an exhausted one). Output arrays are charged twice until ImmutableArray.Create joins.
+            //◆  Variable path/binding strings are charged separately, even where inputs share references.
             private readonly long _fixed;
             private readonly long _arrays;
 
@@ -204,8 +204,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     generation == _batchQuery.Producer.Generation && sequence == _batchQuery.Sequence;
                 if (!_batchMatches && _bodyHash != null) { _bodyHash.Dispose(); _bodyHash = null; }
             }
-            // [Constraint] the same raw UTF16 grammar as SkipText, compared in bounded scratch chunks. Only execution
-            //   ASCII letters fold, exactly as SeriesIdentity; no producer-id spelling, null or empty is rewritten.
+            //◆ the same raw UTF16 grammar as SkipText, compared in bounded scratch chunks. Only execution
+            //◆  ASCII letters fold, exactly as SeriesIdentity; no producer-id spelling, null or empty is rewritten.
             private bool MatchText(long bodyEnd, byte[] scratch, string expected, bool execution)
             {
                 if (!Flag(scratch)) return expected == null;
@@ -324,8 +324,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         }
                         Take(scratch, 0, 32);
                         for (int i = 0; i < 32; i++) if (actual[i] != scratch[i]) Broken();
-                        // [Constraint] the last equal batch identity wins (the winner earlier series indexes chose),
-                        //   held as one scalar match and withheld until all subsequent pinned bytes have qualified too.
+                        //◆ the last equal batch identity wins (the winner earlier series indexes chose),
+                        //◆  held as one scalar match and withheld until all subsequent pinned bytes have qualified too.
                         if (_batchMatches) _matchedBatch = new SeriesBatchMatch(amount, bodyDigest);
                         previous = Hex(scratch); revision = currentRevision; batch++; count += amount;
                     }

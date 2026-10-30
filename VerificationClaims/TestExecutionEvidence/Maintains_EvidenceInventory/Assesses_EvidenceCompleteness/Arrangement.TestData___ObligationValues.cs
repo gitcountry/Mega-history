@@ -1,4 +1,4 @@
-// ◆ Closed per-row and exact-pin values for the pure obligation decisions; no aggregate compatibility adapter.
+//◆ Closed per-row and exact-pin values for the pure obligation decisions; no aggregate compatibility adapter.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Computes_ValueDigests;

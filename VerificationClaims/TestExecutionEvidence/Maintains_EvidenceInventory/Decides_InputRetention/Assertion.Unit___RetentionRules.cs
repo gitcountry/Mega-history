@@ -1,5 +1,5 @@
-// ◆ Unit cases for RetentionRules over closed values: which pinned inputs a verified job may retire, which stay kept
-//   and why, and when a deletion is established.
+//◆ Unit cases for RetentionRules over closed values: which pinned inputs a verified job may retire, which stay kept
+//◆  and why, and when a deletion is established.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -13,8 +13,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_InputRetention
 {
-    // [Constraint] Expectations come from the IRetentionRules and IVideoJobs.RetireInputs Constraints (REQ-028) and
-    //   ManifestEntry.ReviewCopy. No store, gate or clock.
+    //◆ Expectations come from the IRetentionRules and IVideoJobs.RetireInputs Constraints (REQ-028) and
+    //◆  ManifestEntry.ReviewCopy. No store, gate or clock.
     public sealed class RetentionRulesUnitTest
     {
         private const string ExecutionId = "exec-1";
@@ -109,7 +109,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_I
             return rules.Decide(view, job.Job, output, ImmutableArray.Create(reference));
         }
 
-        // [Constraint] pure boundary values: the store does not admit non-ASCII execution directory identities.
+        //◆ pure boundary values: the store does not admit non-ASCII execution directory identities.
         [Fact]
         public void Decide_DistinguishesNonAsciiParentExecutions_AndAnAsciiAliasStillRetiresTheExactInput()
         {

@@ -1,4 +1,4 @@
-// ◆ Conservative complete returned history-header graph, including the original frozen policy and observations.
+//◆ Conservative complete returned history-header graph, including the original frozen policy and observations.
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 

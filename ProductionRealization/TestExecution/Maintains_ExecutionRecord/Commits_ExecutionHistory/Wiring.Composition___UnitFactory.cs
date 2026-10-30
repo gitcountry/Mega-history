@@ -1,5 +1,5 @@
-// ◆ Inert construction of the history committer over its store; one committer is the activation commit, history,
-//   effect authorization, recovery record and read.
+//◆ Inert construction of the history committer over its store; one committer is the activation commit, history,
+//◆  effect authorization, recovery record and read.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord.Decides_CommandTransitions;
@@ -7,8 +7,8 @@ using Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecut
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
-    // [Constraint] used only by Maintains_ExecutionRecord's box composition (boundary guard MEGA003); each call builds
-    //   new instances and forwards no operation.
+    //◆ used only by Maintains_ExecutionRecord's box composition (boundary guard MEGA003); each call builds
+    //◆  new instances and forwards no operation.
     public static class UnitFactory
     {
         public static void Create(ICommandRules commands, IClassification classification, IOutcomeRules outcomes, StorageRoot root, IExecutionWriteTail writeTail, TimeProvider time,

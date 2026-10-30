@@ -1,4 +1,4 @@
-// ◆ One finite resident reservation and owned stage, closed before the publication result is usable.
+//◆ One finite resident reservation and owned stage, closed before the publication result is usable.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -39,10 +39,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             }
             ended = PublicationAdmissionEnd(cut, cancellation);
             if (ended.HasValue) return ended.Value;
-                // [Constraint] descriptor + entry/parent + use-page overlap is three returned graph ceilings. Two
-                //   further graph ceilings reserve bounded derived coverage/path work; byte-page input/copy, bounded
-                //   run wrappers/keys/permutation, fixed streams/hash state and actual root-path copies are separate.
-                //   These are conservative declared reservations, not a universal CLR/producer/peak-memory proof.
+                //◆ descriptor + entry/parent + use-page overlap is three returned graph ceilings. Two
+                //◆  further graph ceilings reserve bounded derived coverage/path work; byte-page input/copy, bounded
+                //◆  run wrappers/keys/permutation, fixed streams/hash state and actual root-path copies are separate.
+                //◆  These are conservative declared reservations, not a universal CLR/producer/peak-memory proof.
                 long fixedBytes = (long)timelineRunRows * 2048 + ChunkBytes * 5L + 65536 + (long)_root.Length * 16;
                 if (fixedBytes > _maxPublicationResidentBytes
                     || sourceReturnedDecodedBytes > (_maxPublicationResidentBytes - fixedBytes) / 5)
@@ -163,7 +163,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 if (end != CutEnd.None) _stopped = end == CutEnd.Expired ? PublicationStatus.Expired : PublicationStatus.Cancelled;
                 return _stopped;
             }
-            // [Constraint] once stopped, never permits more work; a null stage handle cannot pass a later guard.
+            //◆ once stopped, never permits more work; a null stage handle cannot pass a later guard.
             private bool Continue() { return !Checkpoint().HasValue; }
             private PublicationStatus? Guard(Action operation)
             {
@@ -205,10 +205,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 });
             }
 
-            // [Constraint] cleanup is restricted to the exact nonce stage created by this scope, never a published
-            //   namespace/source root. No cut suppresses cleanup. All native joins and tail disposal precede release
-            //   of the capacity reservation. A cleanup/disposal failure remains false; an earlier success cannot hide
-            //   it.
+            //◆ cleanup is restricted to the exact nonce stage created by this scope, never a published
+            //◆  namespace/source root. No cut suppresses cleanup. All native joins and tail disposal precede release
+            //◆  of the capacity reservation. A cleanup/disposal failure remains false; an earlier success cannot hide
+            //◆  it.
             public bool Close()
             {
                 lock (_closeGate)

@@ -1,5 +1,5 @@
-// ◆ The ordered record of every neighbour call one reconciliation made (operation, request and token), shared by this
-//   unit's scripted neighbours so a case can assert the course across them.
+//◆ The ordered record of every neighbour call one reconciliation made (operation, request and token), shared by this
+//◆  unit's scripted neighbours so a case can assert the course across them.
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;

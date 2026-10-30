@@ -1,5 +1,5 @@
-// ◆ The single serialized writer of the inventory record: snapshot and qualify before the gate, revalidate current
-//   state and apply rule proposals under it, one store operation per commit, settle its own uncertain commits.
+//◆ The single serialized writer of the inventory record: snapshot and qualify before the gate, revalidate current
+//◆  state and apply rule proposals under it, one store operation per commit, settle its own uncertain commits.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -16,122 +16,122 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] Owns: the inventory record and its payload files; applying typed rule proposals; settling its own
-    //   EndedUnestablished commits.
-    // [Constraint] Excludes: decide admission, job, retention or obligation outcomes (the four rule units) or qualify
-    //   bytes itself (Qualifies_EvidenceBytes).
-    // [Constraint] Protocol: Candidate protocol (AcceptCandidate, RecordWorkProgress(Completed)):
-    //   0 First, under the own gate, recognize a durable exact retry from the current record (the same occurrence
-    //   identity and content with an already recorded use and its stored qualification identity; for
-    //   RecordWorkProgress(Completed), the job's already recorded verified output): answer Existing from the record
-    //   without any history read, qualification or write. Only a recorded fact is recognized; anything else
-    //   continues below. A locator-referenced Completed output is recognized by its recorded binding alone: step 0
-    //   never reads the scratch file. Every read-only Existing answer, here and in RegisterProducer, RetireProducer
-    //   and RecordGap, classifies the original cut elapsed-first at the answer itself.
-    //   1 Snapshot the request bytes once (inline JPEG); a scratch candidate is referenced by locator and binding.
-    //   2 Before the gate: Qualifies_EvidenceBytes checks exactly those bytes, or that scratch file, against the
-    //   request's ContentBinding.
-    //   3 Under the gate: the rule decides on current facts (producer, bounds, job standing, exact-retry identity) and
-    //   requires qualified binding == request binding. A qualification never authorizes a changed payload or a stale
-    //   state.
-    //   4 Store operations under the gate: WritePayload(the qualified snapshot) or AdoptScratch(expected = the
-    //   qualified binding), then one commit of the revision that names it. A proposal that only appends a use to a
-    //   recorded occurrence (NewPayload false) writes no payload: one commit. A job's first Processing proposal commits
-    //   its one EncoderScratch cleanup duty (the request's ScratchLocator) before any scratch exists, in the same
-    //   commit.
-    //   5 Answer from the committed record: Accepted for a new occurrence; Existing for a new use committed on a
-    //   recorded occurrence (no payload written) and for an exact retry; an uncertain commit is settled by re-reading.
-    //   An exact retry answers Existing from the durable record without writing, under any grant, an ended one
-    //   included: it reads a fact and authorizes nothing, and every write still begins with the store's admission.
-    // [Constraint] Protocol: SealEvidenceSource, always the original request Cut across both gate entries:
-    //   1 Under the own gate settle uncertain own commits and read current inventory. An established Seal answers
-    //   Existing with its same identity/digest. Otherwise release the gate before any cross-box call.
-    //   2 Read the complete current Summary through IExecutionRead outside the gate; it contains the activation
-    //   and exact FrozenPolicyResolution. Preserve its validated Pin and Summary as SealedExecution. The read is the
-    //   current one, unpinned, so its terminal and activation are checked explicitly: another activation, or a
-    //   terminal other than the bound handoff's (checked in step 3), is Refused(Conflict); a missing terminal or
-    //   command-recording closure leaves the source unestablished. Absent/Changing/Unavailable/Refused and an
-    //   unestablished source cannot establish a new seal. Before answering that NotReady(SourceUnread), re-enter/read
-    //   the own record so a seal committed meanwhile can still answer Existing. Expired and Cancelled of the original
-    //   cut, and the port's own Expired and Cancelled answers, answer as such. A successfully read non-Resolved frozen
-    //   policy is final, never re-resolved. Missing frozen settings leave the source unestablished only after step 3's
-    //   terminal check, so a positively observed other terminal stays Refused(Conflict).
-    //   3 Re-enter the gate, settle/reread CURRENT inventory and recognize any established Seal. Validate
-    //   execution/activation binding, frozen identity, handoff terminal and command-recording closure against the
-    //   pinned Summary. Capture every current producer/job/item/readiness census and the current head as the commit
-    //   expectation, then read bounded original rows at those exact pins without holding the own gate.
-    //   4 At that exact inventory pin read/re-hash accepted payloads against recorded length/digest: Present,
-    //   ConfirmedMismatch, ConfirmedAbsent only from a successful store read, or Unreadable on failed/expired reads;
-    //   the pinned resource series is verified the same way (SeriesCheck) and its assessment passed to SealReadiness.
-    //   Established deletion is Retired; an input marked for retirement and confirmed absent has its own deletion
-    //   confirmed in the same seal commit. IObligationRules.SealReadiness uses these current facts and the one pinned
-    //   history/policy. Ready sweeps leftovers and streams canonical rows, then commits their authenticated source.
-    //   Re-enter the gate only for the final native head check and publication. No other box is called while
-    //   this gate is held except the existing brief write-tail admission. This is not an atomic latest-of-two-boxes
-    //   snapshot. Seal is written once; later cleanup/retirement/progress never changes it.
-    // [Constraint] Protocol: OpenSource answers the stored SourceManifest by its digest, unchanged: the publication
-    //   derives from it alone.
-    // [Constraint] Protocol: BindHandoff, always the original request Cut: under the own gate an already bound handoff
-    //   answers Existing with its bound value (same terminal) or Refused(Conflict); outside the gate one current
-    //   history read establishes the terminal's durability (IObligationRules-independent, checked explicitly: the
-    //   requested terminal on this activation, else Conflict or Owed(TerminalNotDurable)); re-entering the gate,
-    //   IObligationRules.HandoffWork on the current record decides the work, the committer stamps the commit revision
-    //   and the grant's epoch, and one commit binds it with its TemporaryFrames CleanupDuty unless the request
-    //   establishes their removal. RecordCleanup: under the gate, Removed or AlreadyAbsent marks the duty done (an
-    //   equal retry is Existing), Remaining keeps it owed; allowed after seal and publication; it never names an
-    //   accepted payload, so no accepted byte is touched.
-    // [Constraint] Protocol: RetireProducer: enter the gate (no store operation holds it once its native work has
-    //   returned, so no admitted write of this producer can still act); settle own uncertain commits by re-reading;
-    //   build ProducerRetirementView from the record (the producer's summary, recorded gaps sharing the final GapIds,
-    //   and this validated request's Grant.Purpose); IIntakeRules.Retire; Proposed -> one store commit of retirement
-    //   (keeping the recorded ProducerRef exactly, so an execution-id alias never respells it) plus its first RetiredBy
-    //   purpose and new gaps -> Retired; Existing preserves that origin and answers Existing, writes nothing;
-    //   Refused -> Refused. An uncertain commit is settled on the next call by re-reading: a committed retirement then
-    //   reads as Existing.
-    // [Constraint] Protocol: qualification happens before the gate, so an AcceptCandidate that qualified before the
-    //   producer retired but reaches the gate after it is refused ProducerRetired by the rule, before any mutation.
-    // [Constraint] Protocol: Job admission (AcceptVideoWork) requires the handoff not to be bound; job progress
-    //   (RecordWorkProgress) is allowed while the job is non-terminal, including after the handoff: background
-    //   completion is its normal path. Build JobView with the current recorded gaps. A JobProposal atomically commits
-    //   its Job and NewGaps in one commit (plus existing output/duty fields when present); no separate gap-write race.
-    //   Preserve original Producer/TriggerClass/Missing across progress.
-    // [Constraint] Protocol: AcceptCandidate admits JPEG candidates only (IIntakeRules.Accept admits only JPEG uses):
-    //   another kind is refused Invalid before any read, qualification or write. Kind/digest/terms/reason retain the
-    //   SAME immutable activation policy, also after memo eviction; never re-resolve current settings. A policy that
-    //   is not Resolved admits no media and is refused Invalid unqualified. The request carries
-    //   Qualifies_EvidenceBytes's own JPEG v1 version and rule identity and the frozen capture bounds; a Qualified
-    //   answer counts only when its kind, exact length, digest and RuleId equal the request's, and that RuleId is
-    //   committed with the new item unchanged. A lapse after the history read or the qualification answers Expired
-    //   or Cancelled and writes nothing.
-    // [Constraint] Protocol: every write reads the published head and completely qualifies its captured prefix;
-    //   requested-key projections never replace qualification or turn unknown totals into zero. There is no whole
-    //   writer-record cache. Readers (ReadEvidence, ReadPayload) take no gate and hold no grant: they qualify
-    //   [0, head.EndOffset) and answer Changing only while this process's commit of the execution acts. ReadPayload
-    //   re-hashes the whole recorded payload against its length and digest before returning a bounded range.
-    // [Constraint] Protocol: RecordSamples: under the gate, read the record; the canonical batch body names the
-    //   recorded ProducerRef (an alias never respells it) and the BatchSequence. The batch identities come from the
-    //   committed series itself (bounded same-byte scanning qualifies the entire prefix; an unreadable series
-    //   answers Unavailable and proves neither absence nor acceptance). A recorded identity with an equal body
-    //   answers Existing with its recorded count, writing nothing, under any grant and after retirement or handoff;
-    //   with another body Refused(Conflict). Otherwise IIntakeRules.Samples decides; Proposed
-    //   appends one series record past the record's accepted series end (AppendSeries: the head re-read under the
-    //   write tail must still be the loaded one), then one commit pins its count, end and chain digest. Bytes
-    //   appended but not pinned (a lapse, fault, Conflict or uncertain commit) are never accepted: the next append
-    //   drops them, and a reader never reads past the pinned end. Accepted bytes are never truncated.
-    // [Constraint] Protocol: ReadSeries takes no gate and holds no grant: it answers Changing while this process's
-    //   commit of the execution acts, otherwise reads the head, folds the record and pages the pinned prefix (Scan):
-    //   the record's own series for a live read, or the Expected prefix, which live appends never change.
-    // [Constraint] Lifetime: Uncertain commit: first settle authoritative state: re-read the record. If the item is
-    //   committed, its bytes are accepted and stay. If a definitive read shows no committed item names that write
-    //   identity, the payload becomes cleanup work for RemoveUnreferenced. If the read is not definitive, nothing is
-    //   deleted and the answer stays Uncertain.
-    // [Constraint] Lifetime: Cleanup duties (CleanupOwed, unreferenced writes) are bound to write identities; never a
-    //   file another item references. A crash loses the in-memory duty list; the seal step lists only this execution's
-    //   payload directory and removes write identities no committed item names before sealing (Sweep): only once a
-    //   manifest is proposed, when the bound handoff and terminal jobs let no payload-bearing item commit again (not
-    //   because of the gate, which other compositions and activations do not share), and a removal it cannot
-    //   establish leaves that unnamed file without blocking the seal.
-    //   Collection immutability is not assumed: InventoryCommitter relies only on its own snapshot.
+    //◆ Owns: the inventory record and its payload files; applying typed rule proposals; settling its own
+    //◆  EndedUnestablished commits.
+    //◆ Excludes: decide admission, job, retention or obligation outcomes (the four rule units) or qualify
+    //◆  bytes itself (Qualifies_EvidenceBytes).
+    //◆ Protocol: Candidate protocol (AcceptCandidate, RecordWorkProgress(Completed)):
+    //◆  0 First, under the own gate, recognize a durable exact retry from the current record (the same occurrence
+    //◆  identity and content with an already recorded use and its stored qualification identity; for
+    //◆  RecordWorkProgress(Completed), the job's already recorded verified output): answer Existing from the record
+    //◆  without any history read, qualification or write. Only a recorded fact is recognized; anything else
+    //◆  continues below. A locator-referenced Completed output is recognized by its recorded binding alone: step 0
+    //◆  never reads the scratch file. Every read-only Existing answer, here and in RegisterProducer, RetireProducer
+    //◆  and RecordGap, classifies the original cut elapsed-first at the answer itself.
+    //◆  1 Snapshot the request bytes once (inline JPEG); a scratch candidate is referenced by locator and binding.
+    //◆  2 Before the gate: Qualifies_EvidenceBytes checks exactly those bytes, or that scratch file, against the
+    //◆  request's ContentBinding.
+    //◆  3 Under the gate: the rule decides on current facts (producer, bounds, job standing, exact-retry identity) and
+    //◆  requires qualified binding == request binding. A qualification never authorizes a changed payload or a stale
+    //◆  state.
+    //◆  4 Store operations under the gate: WritePayload(the qualified snapshot) or AdoptScratch(expected = the
+    //◆  qualified binding), then one commit of the revision that names it. A proposal that only appends a use to a
+    //◆  recorded occurrence (NewPayload false) writes no payload: one commit. A job's first Processing proposal commits
+    //◆  its one EncoderScratch cleanup duty (the request's ScratchLocator) before any scratch exists, in the same
+    //◆  commit.
+    //◆  5 Answer from the committed record: Accepted for a new occurrence; Existing for a new use committed on a
+    //◆  recorded occurrence (no payload written) and for an exact retry; an uncertain commit is settled by re-reading.
+    //◆  An exact retry answers Existing from the durable record without writing, under any grant, an ended one
+    //◆  included: it reads a fact and authorizes nothing, and every write still begins with the store's admission.
+    //◆ Protocol: SealEvidenceSource, always the original request Cut across both gate entries:
+    //◆  1 Under the own gate settle uncertain own commits and read current inventory. An established Seal answers
+    //◆  Existing with its same identity/digest. Otherwise release the gate before any cross-box call.
+    //◆  2 Read the complete current Summary through IExecutionRead outside the gate; it contains the activation
+    //◆  and exact FrozenPolicyResolution. Preserve its validated Pin and Summary as SealedExecution. The read is the
+    //◆  current one, unpinned, so its terminal and activation are checked explicitly: another activation, or a
+    //◆  terminal other than the bound handoff's (checked in step 3), is Refused(Conflict); a missing terminal or
+    //◆  command-recording closure leaves the source unestablished. Absent/Changing/Unavailable/Refused and an
+    //◆  unestablished source cannot establish a new seal. Before answering that NotReady(SourceUnread), re-enter/read
+    //◆  the own record so a seal committed meanwhile can still answer Existing. Expired and Cancelled of the original
+    //◆  cut, and the port's own Expired and Cancelled answers, answer as such. A successfully read non-Resolved frozen
+    //◆  policy is final, never re-resolved. Missing frozen settings leave the source unestablished only after step 3's
+    //◆  terminal check, so a positively observed other terminal stays Refused(Conflict).
+    //◆  3 Re-enter the gate, settle/reread CURRENT inventory and recognize any established Seal. Validate
+    //◆  execution/activation binding, frozen identity, handoff terminal and command-recording closure against the
+    //◆  pinned Summary. Capture every current producer/job/item/readiness census and the current head as the commit
+    //◆  expectation, then read bounded original rows at those exact pins without holding the own gate.
+    //◆  4 At that exact inventory pin read/re-hash accepted payloads against recorded length/digest: Present,
+    //◆  ConfirmedMismatch, ConfirmedAbsent only from a successful store read, or Unreadable on failed/expired reads;
+    //◆  the pinned resource series is verified the same way (SeriesCheck) and its assessment passed to SealReadiness.
+    //◆  Established deletion is Retired; an input marked for retirement and confirmed absent has its own deletion
+    //◆  confirmed in the same seal commit. IObligationRules.SealReadiness uses these current facts and the one pinned
+    //◆  history/policy. Ready sweeps leftovers and streams canonical rows, then commits their authenticated source.
+    //◆  Re-enter the gate only for the final native head check and publication. No other box is called while
+    //◆  this gate is held except the existing brief write-tail admission. This is not an atomic latest-of-two-boxes
+    //◆  snapshot. Seal is written once; later cleanup/retirement/progress never changes it.
+    //◆ Protocol: OpenSource answers the stored SourceManifest by its digest, unchanged: the publication
+    //◆  derives from it alone.
+    //◆ Protocol: BindHandoff, always the original request Cut: under the own gate an already bound handoff
+    //◆  answers Existing with its bound value (same terminal) or Refused(Conflict); outside the gate one current
+    //◆  history read establishes the terminal's durability (IObligationRules-independent, checked explicitly: the
+    //◆  requested terminal on this activation, else Conflict or Owed(TerminalNotDurable)); re-entering the gate,
+    //◆  IObligationRules.HandoffWork on the current record decides the work, the committer stamps the commit revision
+    //◆  and the grant's epoch, and one commit binds it with its TemporaryFrames CleanupDuty unless the request
+    //◆  establishes their removal. RecordCleanup: under the gate, Removed or AlreadyAbsent marks the duty done (an
+    //◆  equal retry is Existing), Remaining keeps it owed; allowed after seal and publication; it never names an
+    //◆  accepted payload, so no accepted byte is touched.
+    //◆ Protocol: RetireProducer: enter the gate (no store operation holds it once its native work has
+    //◆  returned, so no admitted write of this producer can still act); settle own uncertain commits by re-reading;
+    //◆  build ProducerRetirementView from the record (the producer's summary, recorded gaps sharing the final GapIds,
+    //◆  and this validated request's Grant.Purpose); IIntakeRules.Retire; Proposed -> one store commit of retirement
+    //◆  (keeping the recorded ProducerRef exactly, so an execution-id alias never respells it) plus its first RetiredBy
+    //◆  purpose and new gaps -> Retired; Existing preserves that origin and answers Existing, writes nothing;
+    //◆  Refused -> Refused. An uncertain commit is settled on the next call by re-reading: a committed retirement then
+    //◆  reads as Existing.
+    //◆ Protocol: qualification happens before the gate, so an AcceptCandidate that qualified before the
+    //◆  producer retired but reaches the gate after it is refused ProducerRetired by the rule, before any mutation.
+    //◆ Protocol: Job admission (AcceptVideoWork) requires the handoff not to be bound; job progress
+    //◆  (RecordWorkProgress) is allowed while the job is non-terminal, including after the handoff: background
+    //◆  completion is its normal path. Build JobView with the current recorded gaps. A JobProposal atomically commits
+    //◆  its Job and NewGaps in one commit (plus existing output/duty fields when present); no separate gap-write race.
+    //◆  Preserve original Producer/TriggerClass/Missing across progress.
+    //◆ Protocol: AcceptCandidate admits JPEG candidates only (IIntakeRules.Accept admits only JPEG uses):
+    //◆  another kind is refused Invalid before any read, qualification or write. Kind/digest/terms/reason retain the
+    //◆  SAME immutable activation policy, also after memo eviction; never re-resolve current settings. A policy that
+    //◆  is not Resolved admits no media and is refused Invalid unqualified. The request carries
+    //◆  Qualifies_EvidenceBytes's own JPEG v1 version and rule identity and the frozen capture bounds; a Qualified
+    //◆  answer counts only when its kind, exact length, digest and RuleId equal the request's, and that RuleId is
+    //◆  committed with the new item unchanged. A lapse after the history read or the qualification answers Expired
+    //◆  or Cancelled and writes nothing.
+    //◆ Protocol: every write reads the published head and completely qualifies its captured prefix;
+    //◆  requested-key projections never replace qualification or turn unknown totals into zero. There is no whole
+    //◆  writer-record cache. Readers (ReadEvidence, ReadPayload) take no gate and hold no grant: they qualify
+    //◆  [0, head.EndOffset) and answer Changing only while this process's commit of the execution acts. ReadPayload
+    //◆  re-hashes the whole recorded payload against its length and digest before returning a bounded range.
+    //◆ Protocol: RecordSamples: under the gate, read the record; the canonical batch body names the
+    //◆  recorded ProducerRef (an alias never respells it) and the BatchSequence. The batch identities come from the
+    //◆  committed series itself (bounded same-byte scanning qualifies the entire prefix; an unreadable series
+    //◆  answers Unavailable and proves neither absence nor acceptance). A recorded identity with an equal body
+    //◆  answers Existing with its recorded count, writing nothing, under any grant and after retirement or handoff;
+    //◆  with another body Refused(Conflict). Otherwise IIntakeRules.Samples decides; Proposed
+    //◆  appends one series record past the record's accepted series end (AppendSeries: the head re-read under the
+    //◆  write tail must still be the loaded one), then one commit pins its count, end and chain digest. Bytes
+    //◆  appended but not pinned (a lapse, fault, Conflict or uncertain commit) are never accepted: the next append
+    //◆  drops them, and a reader never reads past the pinned end. Accepted bytes are never truncated.
+    //◆ Protocol: ReadSeries takes no gate and holds no grant: it answers Changing while this process's
+    //◆  commit of the execution acts, otherwise reads the head, folds the record and pages the pinned prefix (Scan):
+    //◆  the record's own series for a live read, or the Expected prefix, which live appends never change.
+    //◆ Lifetime: Uncertain commit: first settle authoritative state: re-read the record. If the item is
+    //◆  committed, its bytes are accepted and stay. If a definitive read shows no committed item names that write
+    //◆  identity, the payload becomes cleanup work for RemoveUnreferenced. If the read is not definitive, nothing is
+    //◆  deleted and the answer stays Uncertain.
+    //◆ Lifetime: Cleanup duties (CleanupOwed, unreferenced writes) are bound to write identities; never a
+    //◆  file another item references. A crash loses the in-memory duty list; the seal step lists only this execution's
+    //◆  payload directory and removes write identities no committed item names before sealing (Sweep): only once a
+    //◆  manifest is proposed, when the bound handoff and terminal jobs let no payload-bearing item commit again (not
+    //◆  because of the gate, which other compositions and activations do not share), and a removal it cannot
+    //◆  establish leaves that unnamed file without blocking the seal.
+    //◆  Collection immutability is not assumed: InventoryCommitter relies only on its own snapshot.
     internal sealed partial class InventoryCommitter : IEvidenceIntake, IVideoJobs, IEvidenceFinalization, IEvidenceRead
     {
         private static readonly InventoryHead Genesis = new InventoryHead(0, 0, InventoryFormat.GenesisDigest);
@@ -233,8 +233,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                             return Accepted(AcceptStatus.Unavailable, null, EvidenceRequirement.Required);
                         if (decision.Proposal.NewPayload)
                         {
-                            // [Constraint] the native inline write makes one byte[] copy of this admitted snapshot.
-                            //   Reserve it before the submission, in addition to the retained request/projection.
+                            //◆ the native inline write makes one byte[] copy of this admitted snapshot.
+                            //◆  Reserve it before the submission, in addition to the retained request/projection.
                             if (!ProjectionFits(read, held + snapshot.Length + 8192L))
                                 return Accepted(AcceptStatus.Unavailable, null, EvidenceRequirement.Required);
                             StoreOutcome payload = _store.WritePayload(request.Grant, binding, item.Item.Generation, snapshot, request.Cut, cancellation);
@@ -258,13 +258,13 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        // [Constraint] the durable exact retry, recognized before any history read or qualification: under the own gate
-        //   the current record and IIntakeRules.Recorded name the recorded item, whose stored qualification identity is
-        //   this unit's JPEG v1 rule; after the gate the request bytes must have the recorded length (checked before
-        //   any copy) and hash to the recorded digest. Then, with the original cut classified elapsed-first at the
-        //   answer itself (Expired or Cancelled once reached during the equality work), Existing from the record, under
-        //   any grant, writing nothing and calling no other box. A failed read answers its own status; anything not
-        //   recognized (null) takes the full candidate path.
+        //◆ the durable exact retry, recognized before any history read or qualification: under the own gate
+        //◆  the current record and IIntakeRules.Recorded name the recorded item, whose stored qualification identity is
+        //◆  this unit's JPEG v1 rule; after the gate the request bytes must have the recorded length (checked before
+        //◆  any copy) and hash to the recorded digest. Then, with the original cut classified elapsed-first at the
+        //◆  answer itself (Expired or Cancelled once reached during the equality work), Existing from the record, under
+        //◆  any grant, writing nothing and calling no other box. A failed read answers its own status; anything not
+        //◆  recognized (null) takes the full candidate path.
         private AcceptAnswer RecordedRetry(CandidateRequest request, ExecutionBinding binding, ImmutableArray<byte> snapshot, CancellationToken cancellation)
         {
             if (!_gate.Enter(binding, request.Cut, cancellation)) return Accepted(AcceptStatusOf(Late(request.Cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired), null, EvidenceRequirement.Required);
@@ -307,11 +307,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
 
         private static SamplesAnswer SamplesOf(AcceptStatus status, int recorded, EvidenceRefusal refusal) { return new SamplesAnswer(status, recorded, refusal); }
-        // [Constraint] Protocol: AcceptVideoWork: while this activation's frozen terms are not yet held, a JobId the
-        //   current record already holds is decided first under the own gate without a history read (equal content
-        //   Existing, other content Refused(Conflict)). Otherwise the frozen terms come from FrozenPolicy and, under
-        //   the gate, IJobRules.Accept decides on current facts; Proposed commits the job and its new window gaps in
-        //   one revision. A read-only Existing classifies the original cut elapsed-first at the answer.
+        //◆ Protocol: AcceptVideoWork: while this activation's frozen terms are not yet held, a JobId the
+        //◆  current record already holds is decided first under the own gate without a history read (equal content
+        //◆  Existing, other content Refused(Conflict)). Otherwise the frozen terms come from FrozenPolicy and, under
+        //◆  the gate, IJobRules.Accept decides on current facts; Proposed commits the job and its new window gaps in
+        //◆  one revision. A read-only Existing classifies the original cut elapsed-first at the answer.
         public JobAnswer AcceptVideoWork(JobRequest request, CancellationToken cancellation)
         {
             DrainReadMemory();
@@ -341,14 +341,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private JobAnswer AdmitJob(JobRequest request, ExecutionBinding binding, PolicyTerms terms, bool recordedOnly, CancellationToken cancellation)
         { return AdmitJobBounded(request, binding, terms, recordedOnly, cancellation); }
 
-        // [Constraint] Protocol: RecordWorkProgress: IJobRules.Progress decides under the own gate on the current
-        //   record and Proposed commits one revision (a first Processing with its EncoderScratch duty). Completed
-        //   follows the candidate protocol: step 0 recognizes the recorded verified output by its binding alone (no
-        //   qualification, no scratch read); otherwise, before the gate, the scratch file is qualified as MP4 v1
-        //   against the candidate binding and the frozen video bounds (Width, Height, MaxVideoBytes), and under the
-        //   gate AdoptScratch(expected = the qualified binding) precedes the one commit of the output item, its
-        //   qualification identity and the job. An adoption BindingMismatch is Refused(QualificationRefused,
-        //   BindingMismatch) and commits nothing.
+        //◆ Protocol: RecordWorkProgress: IJobRules.Progress decides under the own gate on the current
+        //◆  record and Proposed commits one revision (a first Processing with its EncoderScratch duty). Completed
+        //◆  follows the candidate protocol: step 0 recognizes the recorded verified output by its binding alone (no
+        //◆  qualification, no scratch read); otherwise, before the gate, the scratch file is qualified as MP4 v1
+        //◆  against the candidate binding and the frozen video bounds (Width, Height, MaxVideoBytes), and under the
+        //◆  gate AdoptScratch(expected = the qualified binding) precedes the one commit of the output item, its
+        //◆  qualification identity and the job. An adoption BindingMismatch is Refused(QualificationRefused,
+        //◆  BindingMismatch) and commits nothing.
         public ProgressAnswer RecordWorkProgress(ProgressRequest request, CancellationToken cancellation)
         {
             DrainReadMemory();
@@ -393,21 +393,21 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private ProgressAnswer Progress(ProgressRequest request, ExecutionBinding binding, QualifiedRepresentation qualified, bool recordedOnly, CancellationToken cancellation)
         { return ProgressBounded(request, binding, qualified, recordedOnly, cancellation); }
 
-        // [Constraint] Protocol: RetireInputs, under the own gate for the whole operation and the original cut:
-        //   IRetentionRules.Decide on the current record (a refusal answers Refused). Inputs whose deletion is already
-        //   established answer Retired with no write; Kept inputs are never touched. Eligible inputs not yet marked are
-        //   marked in one commit before any delete, so no new use or job can pin bytes that may go and a seal reads a
-        //   confirmed absence of a marked input as Retired. Then the store deletes each marked payload and
-        //   IRetentionRules.ConfirmDeletion judges its observation (Committed or AlreadyAbsent is Absent, anything else
-        //   Unknown); one commit establishes every confirmed deletion. Retired only when every requested input's
-        //   deletion is established, otherwise Partial with Kept and DeletionOwed. A mark or confirmation commit that
-        //   does not land answers its own status (Uncertain, StaleAuthority, Unavailable, Expired, Cancelled), a stale
-        //   delete StaleAuthority and a lapse Expired or Cancelled, never Retired; a later call converges.
+        //◆ Protocol: RetireInputs, under the own gate for the whole operation and the original cut:
+        //◆  IRetentionRules.Decide on the current record (a refusal answers Refused). Inputs whose deletion is already
+        //◆  established answer Retired with no write; Kept inputs are never touched. Eligible inputs not yet marked are
+        //◆  marked in one commit before any delete, so no new use or job can pin bytes that may go and a seal reads a
+        //◆  confirmed absence of a marked input as Retired. Then the store deletes each marked payload and
+        //◆  IRetentionRules.ConfirmDeletion judges its observation (Committed or AlreadyAbsent is Absent, anything else
+        //◆  Unknown); one commit establishes every confirmed deletion. Retired only when every requested input's
+        //◆  deletion is established, otherwise Partial with Kept and DeletionOwed. A mark or confirmation commit that
+        //◆  does not land answers its own status (Uncertain, StaleAuthority, Unavailable, Expired, Cancelled), a stale
+        //◆  delete StaleAuthority and a lapse Expired or Cancelled, never Retired; a later call converges.
         public RetireInputsAnswer RetireInputs(RetireInputsRequest request, CancellationToken cancellation)
         { DrainReadMemory(); return RetireInputsBounded(request, cancellation); }
 
-        // [Constraint] policy only from this exact activation's verified Summary or the recent memo. Continue scans
-        //   under the original cut; every exit releases owner progress. Failed/unestablished reads are not remembered.
+        //◆ policy only from this exact activation's verified Summary or the recent memo. Continue scans
+        //◆  under the original cut; every exit releases owner progress. Failed/unestablished reads are not remembered.
         private FrozenPolicyRead FrozenPolicy(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation,
             out AcceptStatus failed, long callerHeldBytes = 0)
         {
@@ -526,7 +526,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return status == StoreOutcomeStatus.NotPublished && end != Outcome.Done ? end : Outcome.Unavailable;
         }
 
-        // [Constraint] Done while the cut still permits work; otherwise Expired (elapsed first) or Cancelled.
+        //◆ Done while the cut still permits work; otherwise Expired (elapsed first) or Cancelled.
         private Outcome Late(MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
@@ -550,8 +550,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         private static ImmutableArray<ItemQualification> Qualifications() { return ImmutableArray<ItemQualification>.Empty; }
         private static ImmutableArray<EvidenceGap> Gaps() { return ImmutableArray<EvidenceGap>.Empty; }
 
-        // [Constraint] a qualification refusal keeps its reason; UnsupportedRule has no candidate rejection of its own
-        //   and is reported as UnsupportedLayout.
+        //◆ a qualification refusal keeps its reason; UnsupportedRule has no candidate rejection of its own
+        //◆  and is reported as UnsupportedLayout.
         private static CandidateRejection RejectionOf(QualificationRefusal refusal)
         {
             switch (refusal)
@@ -572,8 +572,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return status == QualificationStatus.Expired ? AcceptStatus.Expired : status == QualificationStatus.Cancelled ? AcceptStatus.Cancelled : AcceptStatus.Unavailable;
         }
 
-        // [Constraint] an Absent, Changing, Refused or Unavailable read gives no frozen terms: Unavailable, never a
-        //   refusal of the candidate; Expired and Cancelled keep their answer.
+        //◆ an Absent, Changing, Refused or Unavailable read gives no frozen terms: Unavailable, never a
+        //◆  refusal of the candidate; Expired and Cancelled keep their answer.
         private static AcceptStatus HistoryFailure(ReadExecutionResult read)
         {
             if (read == null) return AcceptStatus.Unavailable;
@@ -644,23 +644,23 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
 
-        // [Constraint] the original-cut lapse a failed gate entry stands for: Cancelled when withdrawn, otherwise
-        //   Expired.
+        //◆ the original-cut lapse a failed gate entry stands for: Cancelled when withdrawn, otherwise
+        //◆  Expired.
         private Outcome Lapse(MonotonicCut cut, CancellationToken cancellation)
         {
             return Late(cut, cancellation) == Outcome.Cancelled ? Outcome.Cancelled : Outcome.Expired;
         }
 
-        // [Constraint] an already bound handoff: the same terminal answers Existing with the bound value unchanged;
-        //   another terminal is Refused(Conflict) and binds nothing.
+        //◆ an already bound handoff: the same terminal answers Existing with the bound value unchanged;
+        //◆  another terminal is Refused(Conflict) and binds nothing.
         private static HandoffAnswer BoundAlready(Handoff handoff, string terminalIdentity)
         {
             return string.Equals(handoff.TerminalIdentity, terminalIdentity) ? HandoffOf(HandoffStatus.Existing, handoff, HandoffOwedReason.None, EvidenceRefusal.None)
                 : HandoffOf(HandoffStatus.Refused, null, HandoffOwedReason.None, EvidenceRefusal.Conflict);
         }
 
-        // [Constraint] only a completed current Summary of this binding establishes terminal durability. Missing or
-        //   changing history leaves it unestablished; a contrary original terminal is a conflict, never replaced.
+        //◆ only a completed current Summary of this binding establishes terminal durability. Missing or
+        //◆  changing history leaves it unestablished; a contrary original terminal is a conflict, never replaced.
         private static HandoffAnswer Durability(ReadExecutionResult read, ExecutionBinding binding, string terminalIdentity)
         {
             if (read == null) return HandoffOf(HandoffStatus.Unavailable, null, HandoffOwedReason.None, EvidenceRefusal.None);

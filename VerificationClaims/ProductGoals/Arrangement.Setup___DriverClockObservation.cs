@@ -1,5 +1,5 @@
-// ◆ Reads optional clock marks from the Slim driver's report; durations require two ordered readings in that same
-//   driver's clock domain and frequency. No runtime or parent clock is joined to it.
+//◆ Reads optional clock marks from the Slim driver's report; durations require two ordered readings in that same
+//◆  driver's clock domain and frequency. No runtime or parent clock is joined to it.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

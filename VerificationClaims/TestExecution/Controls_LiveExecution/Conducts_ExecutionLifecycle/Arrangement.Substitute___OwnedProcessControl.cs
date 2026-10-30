@@ -1,4 +1,4 @@
-// ◆ A scripted owned-process box: scope retirement and the actual Self offered by the separate read capability.
+//◆ A scripted owned-process box: scope retirement and the actual Self offered by the separate read capability.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -8,7 +8,7 @@ using Mega.TestExecution.Controls_OwnedProcesses;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] queued Retire statuses first, then Retired; nothing is launched, adopted or killed here.
+    //◆ queued Retire statuses first, then Retired; nothing is launched, adopted or killed here.
     internal sealed class ScriptedProcesses : IOwnedProcessControl, IOwnedProcessRead
     {
         private readonly object _gate = new object();

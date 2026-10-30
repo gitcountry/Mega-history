@@ -1,6 +1,6 @@
-// ◆ The execution's evidence inventory. Owns: producers, accepted items and payloads, gaps, samples, jobs, retention,
-//   handoff and seal. Hides inventory layout and commit and the intake, job, retention and completeness rules.
-//   Changes for each separately.
+//◆ The execution's evidence inventory. Owns: producers, accepted items and payloads, gaps, samples, jobs, retention,
+//◆  handoff and seal. Hides inventory layout and commit and the intake, job, retention and completeness rules.
+//◆  Changes for each separately.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -8,7 +8,7 @@ using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] Does not own capture timing, encoding or qualification algorithms. Construction is inert.
+    //◆ Does not own capture timing, encoding or qualification algorithms. Construction is inert.
     public sealed class EvidenceInventoryOptions
     {
         public EvidenceInventoryOptions(StorageRoot root, TimeProvider time, SourceReadAdmissionLimits readLimits)

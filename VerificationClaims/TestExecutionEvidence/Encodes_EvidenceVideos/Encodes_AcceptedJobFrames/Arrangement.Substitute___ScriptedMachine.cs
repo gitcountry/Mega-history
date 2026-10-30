@@ -1,5 +1,5 @@
-// ◆ A scripted host observation for EncodingAttempt: machine samples and clock readings chosen by the case, with
-//   every sample request kept.
+//◆ A scripted host observation for EncodingAttempt: machine samples and clock readings chosen by the case, with
+//◆  every sample request kept.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,10 +10,10 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] SampleMachine answers a queued status (Found unless queued otherwise); a Found sample is a new
-    //   instance each time, so a case can tell which sample was handed back as Previous. ReadClock answers a reading at
-    //   the next receipt tick (100, 200, ...) unless ClockAbsent, when it answers null as an unestablished read does.
-    //   ObserveProcesses is never EncodingAttempt's and fails the case if reached.
+    //◆ SampleMachine answers a queued status (Found unless queued otherwise); a Found sample is a new
+    //◆  instance each time, so a case can tell which sample was handed back as Previous. ReadClock answers a reading at
+    //◆  the next receipt tick (100, 200, ...) unless ClockAbsent, when it answers null as an unestablished read does.
+    //◆  ObserveProcesses is never EncodingAttempt's and fails the case if reached.
     internal sealed class ScriptedMachine : IHostObservation
     {
         internal const string Domain = "mega-clock-attempt";
@@ -25,8 +25,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         internal Queue<ReadingStatus> Statuses { get; } = new Queue<ReadingStatus>();
         internal bool ClockAbsent { get; set; }
 
-        // [Constraint] When set, a Found sample's free disk is this reading of the request's StorageRoot (a case gives
-        //   EncoderScratchSetup.FreeDisk, this host's actual call); otherwise it is Observed long.MaxValue.
+        //◆ When set, a Found sample's free disk is this reading of the request's StorageRoot (a case gives
+        //◆  EncoderScratchSetup.FreeDisk, this host's actual call); otherwise it is Observed long.MaxValue.
         internal Func<string, Measured<long>> DiskAt { get; set; }
 
         internal MachineSampleRequest[] Requests()

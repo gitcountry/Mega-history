@@ -1,4 +1,4 @@
-// ◆ Retirement marks and established deletions; constructed only by this unit.
+//◆ Retirement marks and established deletions; constructed only by this unit.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 

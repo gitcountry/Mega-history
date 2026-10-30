@@ -1,4 +1,4 @@
-// ◆ One seal operation's authenticated inventory/history headers and finite census, never ledger storage.
+//◆ One seal operation's authenticated inventory/history headers and finite census, never ledger storage.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord

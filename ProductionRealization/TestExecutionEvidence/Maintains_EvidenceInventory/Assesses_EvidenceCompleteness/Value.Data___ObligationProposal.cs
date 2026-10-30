@@ -1,4 +1,4 @@
-// ◆ Single-instance decisions and pure handoff/seal readiness; final authenticated descriptors belong to the committer.
+//◆ Single-instance decisions and pure handoff/seal readiness; final authenticated descriptors belong to the committer.
 using System.Collections.Immutable;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 
@@ -16,7 +16,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         public EvidenceGap CoverageGap { get; }
     }
 
-    // [Constraint] Established+null Gap is present/inapplicable; !Established is never a known negative.
+    //◆ Established+null Gap is present/inapplicable; !Established is never a known negative.
     public sealed class ObligationInstanceDecision
     {
         internal ObligationInstanceDecision(bool established, EvidenceGap gap) { Established = established; Gap = gap; }
@@ -29,7 +29,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         internal HandoffDecision(bool established, Handoff proposal, CleanupDuty temporaryFrames, HandoffOwedReason owed)
         { Established = established; Proposal = proposal; TemporaryFrames = temporaryFrames; Owed = owed; }
         public bool Established { get; }
-        // [Constraint] uncommitted proposal only: Revision/BoundEpoch0 are stamped by the actual commit owner.
+        //◆ uncommitted proposal only: Revision/BoundEpoch0 are stamped by the actual commit owner.
         public Handoff Proposal { get; }
         public CleanupDuty TemporaryFrames { get; }
         public HandoffOwedReason Owed { get; }
@@ -44,9 +44,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         public ImmutableArray<SealNotReadyReason> NotReady { get; }
     }
 
-    // [Constraint] Completeness is present only for a ready Complete/Incomplete decision. No SourceManifest, digest,
-    //   revision, copied source graph or effect authority is fabricated. The committer emits retained gaps, this
-    //   series defect, entry defects, assessed gaps, preserving order and first original identity/content winner.
+    //◆ Completeness is present only for a ready Complete/Incomplete decision. No SourceManifest, digest,
+    //◆  revision, copied source graph or effect authority is fabricated. The committer emits retained gaps, this
+    //◆  series defect, entry defects, assessed gaps, preserving order and first original identity/content winner.
     public sealed class SealDecision
     {
         internal SealDecision(Completeness? completeness, ImmutableArray<SealNotReadyReason> notReady, EvidenceGap seriesDefectGap)

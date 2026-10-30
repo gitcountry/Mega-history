@@ -1,4 +1,4 @@
-// ◆ Existential filter knowledge accumulated from bounded original-ordinal use pages, never the use ledger.
+//◆ Existential filter knowledge accumulated from bounded original-ordinal use pages, never the use ledger.
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
 {
     internal struct UseSelection

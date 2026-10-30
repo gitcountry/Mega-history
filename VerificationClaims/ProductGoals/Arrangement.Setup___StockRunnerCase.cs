@@ -1,5 +1,5 @@
-// ◆ Owns one live stock-runner case: its deployment of the pinned stock runner beside the fixture's own build closure,
-//   its data and publication roots and settings, the Slim child in an owned Job, and reads of what was recorded.
+//◆ Owns one live stock-runner case: its deployment of the pinned stock runner beside the fixture's own build closure,
+//◆  its data and publication roots and settings, the Slim child in an owned Job, and reads of what was recorded.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -11,11 +11,11 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    // [Constraint] The stock runner this machine provides for the local profile: the complete, unmodified FitSharp
-    //   2022.11.13 lib/net462 folder in the NuGet global package folder, located as Mega.Skeleton.targets locates
-    //   that folder; exactly these files, each verified by SHA-256 before every deployment; never the patched
-    //   mega.fitsharp fork, a download or a substitute. It says nothing about the company profile (fitSharp
-    //   2.2.4498), which is laptop commissioning.
+    //◆ The stock runner this machine provides for the local profile: the complete, unmodified FitSharp
+    //◆  2022.11.13 lib/net462 folder in the NuGet global package folder, located as Mega.Skeleton.targets locates
+    //◆  that folder; exactly these files, each verified by SHA-256 before every deployment; never the patched
+    //◆  mega.fitsharp fork, a download or a substitute. It says nothing about the company profile (fitSharp
+    //◆  2.2.4498), which is laptop commissioning.
     internal static class PinnedStockRunner
     {
         internal static readonly KeyValuePair<string, string>[] Files =
@@ -37,24 +37,24 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] The one local proof browser image Root pinned (the same image and SHA-256 CooperationGuarantees
-    //   verifies), checked before every arrangement; never a system Chrome or a download.
+    //◆ The one local proof browser image Root pinned (the same image and SHA-256 CooperationGuarantees
+    //◆  verifies), checked before every arrangement; never a system Chrome or a download.
     internal static class PinnedBrowserImage
     {
         internal const string Image = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";
         internal const string Sha256 = "b798f9e53a98d29eb7f36f8c409f905d3184780a04d2bcb56989067194784bd1";
     }
 
-    // [Constraint] Lifetime: every process it starts lives and ends inside one JobLaunch call. The case root and its
-    //   one short publication root stay as run-owned diagnostic evidence, including after failed setup or assertions;
-    //   publication-root.txt locates that root. Removal belongs to the run owner after inspection, not case teardown.
+    //◆ Lifetime: every process it starts lives and ends inside one JobLaunch call. The case root and its
+    //◆  one short publication root stay as run-owned diagnostic evidence, including after failed setup or assertions;
+    //◆  publication-root.txt locates that root. Removal belongs to the run owner after inspection, not case teardown.
     internal sealed class StockRunnerCase
     {
         internal const string FixtureAssembly = "Mega.Automation.RunnerIntegration.dll";
 
-        // [Constraint] An additional plainly short publication root for this case's recovery is retained as diagnostic
-        //   evidence, just like the case root. Its exact path is recorded inside the case root; this method owns its
-        //   creation and retention. The compact name keeps the full GUID without copying a publication budget.
+        //◆ An additional plainly short publication root for this case's recovery is retained as diagnostic
+        //◆  evidence, just like the case root. Its exact path is recorded inside the case root; this method owns its
+        //◆  creation and retention. The compact name keeps the full GUID without copying a publication budget.
         internal string NewRetainedPublicationRoot()
         {
             string leaf = "mp-" + Convert.ToBase64String(Guid.NewGuid().ToByteArray()).TrimEnd('=').Replace('/', '_').Replace('+', '-');
@@ -69,14 +69,14 @@ namespace Mega.Tests.ProductGoals
         private readonly string _root;
         private int _runs;
 
-        // [Constraint] A fresh, uniquely named case root holding: runner (the complete pinned stock folder byte-copied
-        //   from the pinned folder and re-verified, plus a byte copy of every file of the Entry project's own build
-        //   output folder, its SDK-resolved closure, so FitSharp loads the fixture from its own folder), data (with
-        //   .frames), settings (EvidenceSettings), site (Page) and temp. The publication root is a new short folder
-        //   directly under the platform temp path (temp + "\" + 8 hex), never under the case root: the shipping EXE
-        //   refuses a root longer than PublicationRootBudget.MaxLength. The closure copy is top-level
-        //   files only. Throws before any process starts when a pinned image's hash differs, the Entry output is
-        //   missing, or it holds a subfolder (a satellite or runtimes folder the copy would otherwise drop).
+        //◆ A fresh, uniquely named case root holding: runner (the complete pinned stock folder byte-copied
+        //◆  from the pinned folder and re-verified, plus a byte copy of every file of the Entry project's own build
+        //◆  output folder, its SDK-resolved closure, so FitSharp loads the fixture from its own folder), data (with
+        //◆  .frames), settings (EvidenceSettings), site (Page) and temp. The publication root is a new short folder
+        //◆  directly under the platform temp path (temp + "\" + 8 hex), never under the case root: the shipping EXE
+        //◆  refuses a root longer than PublicationRootBudget.MaxLength. The closure copy is top-level
+        //◆  files only. Throws before any process starts when a pinned image's hash differs, the Entry output is
+        //◆  missing, or it holds a subfolder (a satellite or runtimes folder the copy would otherwise drop).
         internal StockRunnerCase()
             : this(PinnedStockRunner.Folder,
                 Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)),
@@ -84,9 +84,9 @@ namespace Mega.Tests.ProductGoals
         {
         }
 
-        // [Constraint] Explicit deployment profile: all three paths come from one verified immutable stage. No
-        //   omitted-path fallback is provided; the ordinary constructor supplies exactly its existing build inputs.
-        //   The same pin, complete-copy and subfolder checks apply before any child can start.
+        //◆ Explicit deployment profile: all three paths come from one verified immutable stage. No
+        //◆  omitted-path fallback is provided; the ordinary constructor supplies exactly its existing build inputs.
+        //◆  The same pin, complete-copy and subfolder checks apply before any child can start.
         internal StockRunnerCase(string runnerSourceFolder, string fixtureEntryFolder, string runtimeImage)
         {
             Require(PinnedBrowserImage.Image, PinnedBrowserImage.Sha256);
@@ -120,14 +120,14 @@ namespace Mega.Tests.ProductGoals
         internal string RuntimeImage { get; }
         internal string SettingsFile { get { return Path.Combine(_root, "settings", "evidence-settings.txt"); } }
 
-        // [Constraint] A local page: #greeting's text is exactly "Hello Mega", #field an empty text input, #empty an
-        //   element with no text.
+        //◆ A local page: #greeting's text is exactly "Hello Mega", #field an empty text input, #empty an
+        //◆  element with no text.
         internal string Page { get { return new Uri(Path.Combine(_root, "site", "page.html")).AbsoluteUri; } }
 
-        // [Constraint] The first shipping journey's scoped terms: the PRODUCT Bounds profile values, the operational
-        //   admission defaults (start below 90, pause at 95), no FailureVideo or VerificationStills obligation (so no
-        //   frame buffer begins; the resource series is unconditional), and a zero worker idle bound so the shared
-        //   worker censuses once more and exits instead of lingering.
+        //◆ The first shipping journey's scoped terms: the PRODUCT Bounds profile values, the operational
+        //◆  admission defaults (start below 90, pause at 95), no FailureVideo or VerificationStills obligation (so no
+        //◆  frame buffer begins; the resource series is unconditional), and a zero worker idle bound so the shared
+        //◆  worker censuses once more and exits instead of lingering.
         internal static readonly string[] EvidenceSettings =
         {
             "MEGA-EVIDENCE-SETTINGS-V1",
@@ -161,11 +161,11 @@ namespace Mega.Tests.ProductGoals
             "end",
         };
 
-        // [Constraint] The complete environment the Slim child receives, which the runner, the fixture, the private
-        //   host and Chrome inherit: the platform's SystemRoot, windir and SystemDrive, this case's TEMP and TMP, every
-        //   fixture-entry setting and every live RuntimeDeployment setting. RuntimeImage is the shipping EXE beside
-        //   this assembly for the ordinary constructor, or the explicit staged EXE for the deployment profile. The
-        //   browser is the pinned image. Nothing else of the test host's environment reaches the child.
+        //◆ The complete environment the Slim child receives, which the runner, the fixture, the private
+        //◆  host and Chrome inherit: the platform's SystemRoot, windir and SystemDrive, this case's TEMP and TMP, every
+        //◆  fixture-entry setting and every live RuntimeDeployment setting. RuntimeImage is the shipping EXE beside
+        //◆  this assembly for the ordinary constructor, or the explicit staged EXE for the deployment profile. The
+        //◆  browser is the pinned image. Nothing else of the test host's environment reaches the child.
         internal Dictionary<string, string> CompleteEnvironment()
         {
             string temp = Path.Combine(_root, "temp");
@@ -199,7 +199,7 @@ namespace Mega.Tests.ProductGoals
             };
         }
 
-        // [Constraint] One step for SlimSteps: an action and its fields, each any text but null.
+        //◆ One step for SlimSteps: an action and its fields, each any text but null.
         internal static string Step(string action, params string[] fields)
         {
             var line = new StringBuilder(action);
@@ -207,25 +207,25 @@ namespace Mega.Tests.ProductGoals
             return line.ToString();
         }
 
-        // [Constraint] Runs this test executable's slim mode in an owned kill-on-close Job with CompleteEnvironment():
-        //   the runner, every private host, every Chrome process and the shared worker are members of that Job.
+        //◆ Runs this test executable's slim mode in an owned kill-on-close Job with CompleteEnvironment():
+        //◆  the runner, every private host, every Chrome process and the shared worker are members of that Job.
         internal SlimRun Run(params string[] steps)
         {
             return Run(CompleteEnvironment(), steps);
         }
 
-        // [Constraint] The case supplies a complete environment for an explicit case-local child profile, exactly as
-        //   the Command overload does for an explicit receiving root. RunWithEnvironment clears inheritance; neither
-        //   this overload nor the default one mutates the caller's dictionary, and the default profile above keeps
-        //   its own unchanged values and numbering.
+        //◆ The case supplies a complete environment for an explicit case-local child profile, exactly as
+        //◆  the Command overload does for an explicit receiving root. RunWithEnvironment clears inheritance; neither
+        //◆  this overload nor the default one mutates the caller's dictionary, and the default profile above keeps
+        //◆  its own unchanged values and numbering.
         internal SlimRun Run(IDictionary<string, string> environment, params string[] steps)
         {
             return Run(environment, null, steps);
         }
 
-        // [Constraint] The course receives this owned machine-report path before launch, so it can observe flushed
-        //   complete protocol records while the child is held at an existing nonce barrier. No Job completion is
-        //   invented, no product state is inspected and this does not alter the ordinary Run route or its bounds.
+        //◆ The course receives this owned machine-report path before launch, so it can observe flushed
+        //◆  complete protocol records while the child is held at an existing nonce barrier. No Job completion is
+        //◆  invented, no product state is inspected and this does not alter the ordinary Run route or its bounds.
         internal SlimRun Run(IDictionary<string, string> environment, Action<string> reportReady, params string[] steps)
         {
             int run = ++_runs;
@@ -240,16 +240,16 @@ namespace Mega.Tests.ProductGoals
             return new SlimRun(launch, reported, error, _root);
         }
 
-        // [Constraint] Runs the shipping runtime command EXE (an offline review or final wait) over this case's roots
-        //   in its own owned Job, after the Slim run ended. The Job is bounded at ReviewBoundMs, so a command's own
-        //   timeout must stay below it (the final waits ask 45 s) for its report to be written.
+        //◆ Runs the shipping runtime command EXE (an offline review or final wait) over this case's roots
+        //◆  in its own owned Job, after the Slim run ended. The Job is bounded at ReviewBoundMs, so a command's own
+        //◆  timeout must stay below it (the final waits ask 45 s) for its report to be written.
         internal CommandRun Command(params string[] arguments)
         {
             return Command(CompleteEnvironment(), arguments);
         }
 
-        // [Constraint] The case supplies a complete environment for an explicit receiving root. RunWithEnvironment
-        //   clears inheritance; neither this overload nor the default one mutates the caller's dictionary.
+        //◆ The case supplies a complete environment for an explicit receiving root. RunWithEnvironment
+        //◆  clears inheritance; neither this overload nor the default one mutates the caller's dictionary.
         internal CommandRun Command(IDictionary<string, string> environment, params string[] arguments)
         {
             int run = ++_runs;
@@ -261,8 +261,8 @@ namespace Mega.Tests.ProductGoals
             return new CommandRun(result, Shared(stdout), Shared(stderr));
         }
 
-        // [Constraint] A child's output file read while a contained descendant may still hold an inherited handle to
-        //   it; empty when absent.
+        //◆ A child's output file read while a contained descendant may still hold an inherited handle to
+        //◆  it; empty when absent.
         private static string Shared(string path)
         {
             if (!File.Exists(path)) return "";
@@ -276,8 +276,8 @@ namespace Mega.Tests.ProductGoals
             return Path.Combine(_root, name);
         }
 
-        // [Constraint] The shipping offline locate over this case's data root, one page of at most 20, and the
-        //   executions it lists: each "execution <id> <activation>" line with the references line that follows it.
+        //◆ The shipping offline locate over this case's data root, one page of at most 20, and the
+        //◆  executions it lists: each "execution <id> <activation>" line with the references line that follows it.
         internal Located Locate()
         {
             CommandRun run = Command("--mega-review", "locate", "--max-items", "20", "--max-bytes", "1048576");
@@ -309,7 +309,7 @@ namespace Mega.Tests.ProductGoals
             if (actual != sha256) throw new InvalidOperationException("the pinned image " + path + " has SHA-256 " + actual);
         }
 
-        // [Constraint] The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
+        //◆ The standard Windows argument quoting that CommandLineToArgvW and the CLR invert exactly.
         private static string Quoted(string argument)
         {
             if (argument.Length > 0 && argument.IndexOfAny(new[] { ' ', '\t', '"' }) < 0) return argument;
@@ -327,8 +327,8 @@ namespace Mega.Tests.ProductGoals
 
     }
 
-    // [Constraint] A partial typed report observation, not a completed SlimRun. Only newline-terminated records and
-    //   complete observe/observed blocks are returned. The final real SlimRun/Job remains the completion authority.
+    //◆ A partial typed report observation, not a completed SlimRun. Only newline-terminated records and
+    //◆  complete observe/observed blocks are returned. The final real SlimRun/Job remains the completion authority.
     internal sealed class StockRunnerProgress
     {
         internal int RunnerPid;
@@ -364,7 +364,7 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    // [Constraint] One Slim child run as observed: the owned Job's facts and SlimSteps' report, parsed.
+    //◆ One Slim child run as observed: the owned Job's facts and SlimSteps' report, parsed.
     internal sealed class SlimRun
     {
         internal SlimRun(JobLaunchResult launch, string[] report, string error, string caseRoot)
@@ -413,7 +413,7 @@ namespace Mega.Tests.ProductGoals
         internal string RunnerExit { get; }
         internal bool Drained { get; }
 
-        // [Constraint] The last explicit kill step's outcome; null when no such step ran.
+        //◆ The last explicit kill step's outcome; null when no such step ran.
         internal SlimKill Killed { get; }
 
         internal string Describe()
@@ -439,8 +439,8 @@ namespace Mega.Tests.ProductGoals
         internal List<string> Mapped { get; } = new List<string>();
     }
 
-    // [Constraint] One explicit kill outcome: the exact member's pid, creation UTC ticks and exit code (null when its
-    //   exit was not observed), or Refusal (why nothing was killed) with Pid 0.
+    //◆ One explicit kill outcome: the exact member's pid, creation UTC ticks and exit code (null when its
+    //◆  exit was not observed), or Refusal (why nothing was killed) with Pid 0.
     internal sealed class SlimKill
     {
         private SlimKill(int pid, long createdTicks, int? exitCode, string refusal) { Pid = pid; CreatedTicks = createdTicks; ExitCode = exitCode; Refusal = refusal; }
@@ -466,14 +466,14 @@ namespace Mega.Tests.ProductGoals
         internal string CommandLine { get; }
     }
 
-    // [Constraint] One shipping locate as observed: the command run and the executions it listed, in its order.
+    //◆ One shipping locate as observed: the command run and the executions it listed, in its order.
     internal sealed class Located
     {
         internal Located(CommandRun run, List<LocatedExecution> executions) { Run = run; Executions = executions; }
         internal CommandRun Run { get; }
         internal List<LocatedExecution> Executions { get; }
 
-        // [Constraint] The one listed execution whose references text is exactly this, or null.
+        //◆ The one listed execution whose references text is exactly this, or null.
         internal LocatedExecution ByReferences(string references)
         {
             return Executions.SingleOrDefault(e => e.References == references);

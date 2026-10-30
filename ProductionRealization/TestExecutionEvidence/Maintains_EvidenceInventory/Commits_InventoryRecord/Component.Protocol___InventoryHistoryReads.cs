@@ -1,4 +1,4 @@
-// ◆ Bounded current-history summary traversal at one captured pin and the original cut.
+//◆ Bounded current-history summary traversal at one captured pin and the original cut.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -9,9 +9,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 {
     internal sealed partial class InventoryCommitter
     {
-        // [Constraint] the caller holds an InventoryReadMemory reservation through this call and every use of the
-        //   returned summary. A verified pin identifies the prefix; only the provider's completed Summary establishes
-        //   its facts. Every acquired progress capability is released on success, failure, cancellation and exception.
+        //◆ the caller holds an InventoryReadMemory reservation through this call and every use of the
+        //◆  returned summary. A verified pin identifies the prefix; only the provider's completed Summary establishes
+        //◆  its facts. Every acquired progress capability is released on success, failure, cancellation and exception.
         private ReadExecutionResult ReadHistorySummary(ExecutionBinding binding, ExecutionReadExpectation expectation,
             MonotonicCut cut, CancellationToken cancellation, out Outcome failed, bool conflictOnForeign = false,
             long callerHeldBytes = 0)
@@ -38,9 +38,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                     }
                     if (captured != null) own += 96 + InventoryReadMemoryCharge.Binding(captured.Binding) +
                         InventoryReadMemoryCharge.Text(captured.TailDigest);
-                    // [Constraint] D is the decoded incoming-row allowance, not encoded page bytes. A matched composer
-                    //   must prove the actual ER return graph H <= D. Admit D plus already-held caller/progress graphs
-                    //   BEFORE invocation; the post-Ready measurement below is only a defensive contradiction check.
+                    //◆ D is the decoded incoming-row allowance, not encoded page bytes. A matched composer
+                    //◆  must prove the actual ER return graph H <= D. Admit D plus already-held caller/progress graphs
+                    //◆  BEFORE invocation; the post-Ready measurement below is only a defensive contradiction check.
                     if (callerHeldBytes < 0 || own > _readLimits.MaxStateBytesPerRead ||
                         callerHeldBytes > _readLimits.MaxStateBytesPerRead - own ||
                         _readLimits.MaxDecodedRowBytes > _readLimits.MaxStateBytesPerRead - own - callerHeldBytes)
@@ -49,8 +49,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                         new ExecutionReadPageBudget(1, long.MaxValue),
                         new ExecutionReadWorkBudget(long.MaxValue, int.MaxValue), cursor, cut);
                     ReadExecutionResult read = _history.ReadExecution(request, cancellation);
-                    // [Constraint] take ownership of the returned token before releasing the replaced one. The finally
-                    //   still joins that new capability if releasing the old one throws.
+                    //◆ take ownership of the returned token before releasing the replaced one. The finally
+                    //◆  still joins that new capability if releasing the old one throws.
                     ExecutionReadCursor previous = cursor;
                     cursor = read == null || read.Progress == null ? null : read.Progress.Continuation;
                     if (previous != null && (cursor == null || !string.Equals(previous.Token, cursor.Token, StringComparison.Ordinal)))

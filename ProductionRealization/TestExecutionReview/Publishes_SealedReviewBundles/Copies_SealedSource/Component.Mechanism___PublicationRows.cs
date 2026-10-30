@@ -1,4 +1,4 @@
-// ◆ Fixed row operations over one bounded source page; sizing and staging use the same scalar codec.
+//◆ Fixed row operations over one bounded source page; sizing and staging use the same scalar codec.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;

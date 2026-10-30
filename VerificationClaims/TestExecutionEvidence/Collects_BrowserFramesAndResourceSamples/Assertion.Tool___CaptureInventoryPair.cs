@@ -1,6 +1,6 @@
-// ◆ The Pair arrangement's own teardown: an unjoined qualifier retains its root and diagnostic, while an assertion
-//   failure stays visible beside incomplete cleanup. The retirement stand-in
-//   (Arrangement.Substitute___HeldQualificationRetirement) wraps the real inert qualifier.
+//◆ The Pair arrangement's own teardown: an unjoined qualifier retains its root and diagnostic, while an assertion
+//◆  failure stays visible beside incomplete cleanup. The retirement stand-in
+//◆  (Arrangement.Substitute___HeldQualificationRetirement) wraps the real inert qualifier.
 using System;
 using System.IO;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;

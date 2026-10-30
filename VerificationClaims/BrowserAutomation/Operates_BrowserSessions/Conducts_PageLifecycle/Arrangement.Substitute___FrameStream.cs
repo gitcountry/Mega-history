@@ -1,5 +1,5 @@
-// ◆ Scripted frame subscription (IFrameSubscription) for this unit's Protocol cases: the configuration reading the
-//   Protocol takes before it subscribes a page is scripted and every read is recorded.
+//◆ Scripted frame subscription (IFrameSubscription) for this unit's Protocol cases: the configuration reading the
+//◆  Protocol takes before it subscribes a page is scripted and every read is recorded.
 using System.Collections.Generic;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 

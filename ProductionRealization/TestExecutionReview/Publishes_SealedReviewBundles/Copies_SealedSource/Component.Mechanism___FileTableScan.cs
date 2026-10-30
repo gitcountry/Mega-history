@@ -1,4 +1,4 @@
-// ◆ Fixed-memory publication-index qualification, including unsorted original tables without a retained path set.
+//◆ Fixed-memory publication-index qualification, including unsorted original tables without a retained path set.
 using System;
 using System.IO;
 
@@ -8,9 +8,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     {
         private enum FileTablePart { Header, Entries, End, Complete }
 
-        // [Constraint] one bounded ASCII line per atom. The caller qualifies the exact consumed bytes and every
-        //   returned file's existence/length before accepting this table. The first entry is the original foundation;
-        //   no complete table/string/path set is retained, and counts use the original canonical Int64 grammar.
+        //◆ one bounded ASCII line per atom. The caller qualifies the exact consumed bytes and every
+        //◆  returned file's existence/length before accepting this table. The first entry is the original foundation;
+        //◆  no complete table/string/path set is retained, and counts use the original canonical Int64 grammar.
         private sealed class FileTableScan
         {
             private FileTablePart _part;
@@ -61,10 +61,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
             }
         }
 
-        // [Constraint] an unsorted legacy table is qualified by full repeated passes over the SAME table digest.
-        //   One candidate and its successor are retained. A pass compares the candidate against every other original
-        //   ordinal, preserving path spelling while applying the original ASCII case-insensitive uniqueness rule.
-        //   The caller must verify each whole pass's digest before FinishPass; this state proves no newer table.
+        //◆ an unsorted legacy table is qualified by full repeated passes over the SAME table digest.
+        //◆  One candidate and its successor are retained. A pass compares the candidate against every other original
+        //◆  ordinal, preserving path spelling while applying the original ASCII case-insensitive uniqueness rule.
+        //◆  The caller must verify each whole pass's digest before FinishPass; this state proves no newer table.
         private sealed class FileTableUniqueness
         {
             private PublishedFile _candidate;

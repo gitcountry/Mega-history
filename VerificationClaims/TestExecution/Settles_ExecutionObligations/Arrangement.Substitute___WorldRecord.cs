@@ -1,5 +1,5 @@
-// ◆ Consumer-local execution-record neighbour over the world's state: history reads, the catalog traversal and the
-//   recovery record's writes, each answering by the record's public Contract and journaled.
+//◆ Consumer-local execution-record neighbour over the world's state: history reads, the catalog traversal and the
+//◆  recovery record's writes, each answering by the record's public Contract and journaled.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -102,9 +102,9 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         public void ReleaseRead(ExecutionReadCursor cursor) { lock (_world.Gate) if (cursor != null) _reads.Remove(cursor.Token); }
 
-        // [Constraint] finite case facts captured at the actual scenario revision, never a public whole snapshot.
-        //   Prefixes preserve old answers across writes; only selected rows cross the received port. These trusted
-        //   in-memory fixtures do not exercise the real format's byte-integrity qualification.
+        //◆ finite case facts captured at the actual scenario revision, never a public whole snapshot.
+        //◆  Prefixes preserve old answers across writes; only selected rows cross the received port. These trusted
+        //◆  in-memory fixtures do not exercise the real format's byte-integrity qualification.
         private sealed class HistoryPrefix
         {
             internal HistoryPrefix(WorldExecution execution)
@@ -152,8 +152,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             return x == null || y == null ? x == null && y == null : x.Kind == y.Kind && x.Boundary == y.Boundary && x.Observation == y.Observation;
         }
 
-        // [Constraint] ordinal bounded pages of this case's catalogued executions; continuation repeats its exact
-        //   root/selector/limits, with known clean traversal only at the final page.
+        //◆ ordinal bounded pages of this case's catalogued executions; continuation repeats its exact
+        //◆  root/selector/limits, with known clean traversal only at the final page.
         public EnumerateResult EnumerateExecutions(EnumerateRequest request, CancellationToken cancellation)
         {
             lock (_world.Gate)
@@ -179,8 +179,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
 
         public ReadActivationResult ReadActivation(ReadActivationRequest request, CancellationToken cancellation) { throw new InvalidOperationException("ReadActivation is not part of this box's use of the record"); }
 
-        // [Constraint] the record elects Interrupted when no terminal exists (ExistingTerminal otherwise), under the
-        //   current Recovery grant only.
+        //◆ the record elects Interrupted when no terminal exists (ExistingTerminal otherwise), under the
+        //◆  current Recovery grant only.
         public BoundaryLossAnswer RecordBoundaryLoss(BoundaryLossRequest request, CancellationToken cancellation)
         {
             lock (_world.Gate)
@@ -208,8 +208,8 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations
             }
         }
 
-        // [Constraint] an equal fact identity already recorded is ExistingFact; otherwise appended after the terminal
-        //   at the next revision.
+        //◆ an equal fact identity already recorded is ExistingFact; otherwise appended after the terminal
+        //◆  at the next revision.
         public LifecycleAnswer RecordRecoveredCleanup(LifecycleRequest request, CancellationToken cancellation)
         {
             lock (_world.Gate)

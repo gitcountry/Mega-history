@@ -1,5 +1,5 @@
-// ◆ Real record/browser gate: refused binding causes no issuance or native effect; matching issuance clicks once,
-//   and replay of that issued, uncompleted attempt cannot click again. No shipping coordinator is claimed.
+//◆ Real record/browser gate: refused binding causes no issuance or native effect; matching issuance clicks once,
+//◆  and replay of that issued, uncompleted attempt cannot click again. No shipping coordinator is claimed.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

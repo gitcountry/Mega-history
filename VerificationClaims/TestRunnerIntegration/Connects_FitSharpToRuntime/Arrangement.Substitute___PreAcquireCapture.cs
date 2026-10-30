@@ -1,4 +1,4 @@
-// ◆ Local empty capture protocol, retaining admission and the first cutoff; no real media or samples are claimed.
+//◆ Local empty capture protocol, retaining admission and the first cutoff; no real media or samples are claimed.
 using System;
 using System.Collections.Generic;
 using System.Threading;

@@ -1,4 +1,4 @@
-// ◆ A scripted host observation (IHostObservation): clock readings from the WakeClock and the runner's standing.
+//◆ A scripted host observation (IHostObservation): clock readings from the WakeClock and the runner's standing.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,10 +9,10 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] ReadClock answers one reading of the WakeClock (raw timestamp, its persisted tick in Domain, an
-    //   observed UTC bracket), or null while FailReadings is positive (no raw reading established); AfterRead runs on
-    //   the calling thread once a reading is made, just before ReadClock returns it, so a case can act exactly there.
-    //   ObserveProcesses answers RunnerState for every requested process.
+    //◆ ReadClock answers one reading of the WakeClock (raw timestamp, its persisted tick in Domain, an
+    //◆  observed UTC bracket), or null while FailReadings is positive (no raw reading established); AfterRead runs on
+    //◆  the calling thread once a reading is made, just before ReadClock returns it, so a case can act exactly there.
+    //◆  ObserveProcesses answers RunnerState for every requested process.
     internal sealed class ScriptedHost : IHostObservation
     {
         private readonly object _gate = new object();

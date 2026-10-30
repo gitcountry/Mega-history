@@ -1,4 +1,4 @@
-// ◆ Owns the launch tests' clock, controlled wake/disposal, callers and unconditional drain after assertion failure.
+//◆ Owns the launch tests' clock, controlled wake/disposal, callers and unconditional drain after assertion failure.
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;

@@ -1,7 +1,7 @@
-// ◆ Controlled evidence submission: gap attempts and producer retirements are recorded, a scripted number of gap
-//   hand-offs fail before custody transfers. Registration/gap/Flush answer Done; the producer fence is deliberately
-//   Uncertain, keeping this Unit claim before the foreign buffer's Finish. Startup cases can make a named
-//   registration stale or all registrations owed; no frame, window or still payload is produced.
+//◆ Controlled evidence submission: gap attempts and producer retirements are recorded, a scripted number of gap
+//◆  hand-offs fail before custody transfers. Registration/gap/Flush answer Done; the producer fence is deliberately
+//◆  Uncertain, keeping this Unit claim before the foreign buffer's Finish. Startup cases can make a named
+//◆  registration stale or all registrations owed; no frame, window or still payload is produced.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -33,7 +33,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal SubmissionStatus RegistrationStatus { get; set; } = SubmissionStatus.Done;
         internal ImmutableArray<ProducerRef> Registrations { get { lock (_gate) return ImmutableArray.CreateRange(_registrations); } }
 
-        // [Constraint] every RecordGap call in order, those that threw included.
+        //◆ every RecordGap call in order, those that threw included.
         internal ImmutableArray<KeyValuePair<ProducerRef, EvidenceGap>> Gaps { get { lock (_gate) return ImmutableArray.CreateRange(_gaps); } }
 
         public SubmissionAnswer Register(WriterGrant grant, ProducerRef producer, MonotonicCut cut, CancellationToken cancellation)

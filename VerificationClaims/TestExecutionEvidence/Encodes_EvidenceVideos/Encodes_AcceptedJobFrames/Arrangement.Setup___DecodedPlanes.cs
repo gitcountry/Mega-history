@@ -1,15 +1,15 @@
-// ◆ Real-effects arrangement: decodes an encoded MP4 back to NV12 frames with the Media Foundation source reader, so a
-//   case can read luma and chroma at known coordinates of each sample.
+//◆ Real-effects arrangement: decodes an encoded MP4 back to NV12 frames with the Media Foundation source reader, so a
+//◆  case can read luma and chroma at known coordinates of each sample.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
-    // [Constraint] Independent of the encoder under test: its own MFStartup/MFShutdown pair on the calling thread, its
-    //   own reader, every COM object released before returning. A frame is accepted only when the decoder's
-    //   contiguous buffer is exactly width x height x 3 / 2 bytes (unpadded NV12), otherwise the case fails rather
-    //   than guessing a stride.
+    //◆ Independent of the encoder under test: its own MFStartup/MFShutdown pair on the calling thread, its
+    //◆  own reader, every COM object released before returning. A frame is accepted only when the decoder's
+    //◆  contiguous buffer is exactly width x height x 3 / 2 bytes (unpadded NV12), otherwise the case fails rather
+    //◆  than guessing a stride.
     internal static class DecodedPlanesSetup
     {
         private const int MfVersion = 0x00020070;
@@ -83,7 +83,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        // [Constraint] Mean luma over [x0, x1) x [y0, y1) in luma coordinates.
+        //◆ Mean luma over [x0, x1) x [y0, y1) in luma coordinates.
         internal static double Luma(byte[] frame, int width, int x0, int x1, int y0, int y1)
         {
             long sum = 0;
@@ -92,8 +92,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             return (double)sum / ((x1 - x0) * (y1 - y0));
         }
 
-        // [Constraint] Mean U (component 0) or V (component 1) over chroma rows [r0, r1) and chroma columns [c0, c1),
-        //   each chroma sample covering 2 x 2 luma pixels.
+        //◆ Mean U (component 0) or V (component 1) over chroma rows [r0, r1) and chroma columns [c0, c1),
+        //◆  each chroma sample covering 2 x 2 luma pixels.
         internal static double Chroma(byte[] frame, int width, int height, int component, int c0, int c1, int r0, int r1)
         {
             long sum = 0;
@@ -120,8 +120,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [DllImport("mfreadwrite.dll", ExactSpelling = true)]
         private static extern int MFCreateSourceReaderFromURL([MarshalAs(UnmanagedType.LPWStr)] string url, IntPtr attributes, out IMFSourceReader reader);
 
-        // [Constraint] Vtable slots in the SDK's declaration order (mfobjects.h, mfreadwrite.h); slots never called
-        //   are declared only to keep the order.
+        //◆ Vtable slots in the SDK's declaration order (mfobjects.h, mfreadwrite.h); slots never called
+        //◆  are declared only to keep the order.
         [ComImport, Guid("44ae0fa8-ea31-4109-8d2e-4cae4997c555"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
         private interface IMFMediaType
         {

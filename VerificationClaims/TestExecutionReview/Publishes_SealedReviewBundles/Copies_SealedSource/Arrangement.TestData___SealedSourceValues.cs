@@ -1,5 +1,5 @@
-// ◆ Closed sealed-source values for the bundle cases: a foundation and samples that set every field to a distinct
-//   value (unpaired surrogates, offsets, NaN, null beside empty), and payload references bound to their bytes.
+//◆ Closed sealed-source values for the bundle cases: a foundation and samples that set every field to a distinct
+//◆  value (unpaired surrogates, offsets, NaN, null beside empty), and payload references bound to their bytes.
 using System;
 using System.Collections.Immutable;
 using System.Security.Cryptography;
@@ -116,9 +116,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             return new ReviewRows(ContentKind.FailureOrInterruption, spine, timeline, index, jobs, triggers, ImmutableArray.Create(gap, null), manifestDigest);
         }
 
-        // [Constraint] a nontrivial bounded summary whose every field differs, so a codec that drops, reorders or
-        //   shares a field cannot round-trip it: distinct counts, a latest Open attempt with no finding, and a
-        //   different last found-unclosed one whose FoundAt is present.
+        //◆ a nontrivial bounded summary whose every field differs, so a codec that drops, reorders or
+        //◆  shares a field cannot round-trip it: distinct counts, a latest Open attempt with no finding, and a
+        //◆  different last found-unclosed one whose FoundAt is present.
         internal static AttemptSummary Attempts()
         {
             return new AttemptSummary(3, 2, 1,

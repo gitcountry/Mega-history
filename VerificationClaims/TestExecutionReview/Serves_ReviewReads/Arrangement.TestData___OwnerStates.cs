@@ -1,5 +1,5 @@
-// ◆ Closed owner answers for one binding in the states the box cases need: running, pending work, published (with a
-//   foundation), finalization failed and never activated.
+//◆ Closed owner answers for one binding in the states the box cases need: running, pending work, published (with a
+//◆  foundation), finalization failed and never activated.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -54,8 +54,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
             return new OwnerState(History(binding, false), Inventory(binding, EvidenceStage.Open), NotPublished, null);
         }
 
-        // [Constraint] a terminal whose handoff is bound with zero jobs: the readiness rules derive
-        //   TerminalPendingWork(SealOwed, PublishOwed).
+        //◆ a terminal whose handoff is bound with zero jobs: the readiness rules derive
+        //◆  TerminalPendingWork(SealOwed, PublishOwed).
         internal static OwnerState PendingWork(ExecutionBinding binding)
         {
             return new OwnerState(History(binding, true), Inventory(binding, EvidenceStage.HandoffBound), NotPublished, null);
@@ -67,7 +67,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
                 new EvidenceAnswer(EvidenceReadStatus.Absent, null, null, null, SourceReadIssue.None), NotPublished, null);
         }
 
-        // [Constraint] published, with the history and inventory gone: the bundle outlives its source.
+        //◆ published, with the history and inventory gone: the bundle outlives its source.
         internal static OwnerState Published(ExecutionBinding binding)
         {
             string manifest = "manifest-" + binding.ExecutionId;

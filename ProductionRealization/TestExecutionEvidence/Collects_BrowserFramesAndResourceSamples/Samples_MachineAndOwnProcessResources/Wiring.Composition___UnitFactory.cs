@@ -1,4 +1,4 @@
-// ◆ Builds one execution's steady resource sampling loop; construction is inert.
+//◆ Builds one execution's steady resource sampling loop; construction is inert.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Observes_HostMachine;
@@ -6,8 +6,8 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submit
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
-    // [Constraint] used only by Collects_BrowserFramesAndResourceSamples's box composition (boundary guard MEGA003);
-    //   each call builds new instances and forwards no operation.
+    //◆ used only by Collects_BrowserFramesAndResourceSamples's box composition (boundary guard MEGA003);
+    //◆  each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static ISeriesControl Create(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time)

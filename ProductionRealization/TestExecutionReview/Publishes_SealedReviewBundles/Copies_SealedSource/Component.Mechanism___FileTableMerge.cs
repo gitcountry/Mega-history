@@ -1,4 +1,4 @@
-// ◆ Bounded metadata runs keep new file tables strictly ordered; old tables retain their original order/digest.
+//◆ Bounded metadata runs keep new file tables strictly ordered; old tables retain their original order/digest.
 using System;
 using System.Collections.Generic;
 using System.Globalization;

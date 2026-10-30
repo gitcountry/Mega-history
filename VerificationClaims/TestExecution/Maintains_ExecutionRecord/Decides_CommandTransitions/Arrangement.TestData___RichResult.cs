@@ -1,5 +1,5 @@
-// ◆ An ObjectiveResult and its CommandObservations with every compared field set, so a case can change exactly one
-//   field and rebuild either.
+//◆ An ObjectiveResult and its CommandObservations with every compared field set, so a case can change exactly one
+//◆  field and rebuild either.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -44,13 +44,13 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
         public int PollIndex = 0;
         public bool PollSatisfied = true;
         public long PollTick = 13;
-        // [Constraint] with its Has flag false, an array is empty (observed empty) unless its Missing flag also holds:
-        //   then it is default (no observation), a different value.
+        //◆ with its Has flag false, an array is empty (observed empty) unless its Missing flag also holds:
+        //◆  then it is default (no observation), a different value.
         public bool DetailsMissing = false;
         public bool DiagnosticsMissing = false;
         public bool PollsMissing = false;
-        // [Constraint] with a present array, Second appends one more element to each (details, cells, diagnostics,
-        //   polls): a null one when SecondIsNull (the codecs keep null elements), else a copy of the first.
+        //◆ with a present array, Second appends one more element to each (details, cells, diagnostics,
+        //◆  polls): a null one when SecondIsNull (the codecs keep null elements), else a copy of the first.
         public bool Second = false;
         public bool SecondIsNull = true;
 

@@ -1,11 +1,11 @@
-// ◆ The directory name one execution's authority files use under the storage root, or none for an unusable id.
+//◆ The directory name one execution's authority files use under the storage root, or none for an unusable id.
 using System;
 
 namespace Mega.TestExecution.Enforces_SingleExecutionWriter.Leases_ExecutionWriteAuthority
 {
-    // [Constraint] Implements the ExecutionBinding id grammar (its home). An id outside it is refused, never escaped,
-    //   so no id can leave the root. Letters fold to lower case because NTFS compares names without case, so the
-    //   folded name keys the exclusion and the ledger alike.
+    //◆ Implements the ExecutionBinding id grammar (its home). An id outside it is refused, never escaped,
+    //◆  so no id can leave the root. Letters fold to lower case because NTFS compares names without case, so the
+    //◆  folded name keys the exclusion and the ledger alike.
     internal static class ExecutionDirectory
     {
         internal const int MaximumLength = 96;

@@ -1,4 +1,4 @@
-// ◆ Index entry files; holds a tail across one append operation.
+//◆ Index entry files; holds a tail across one append operation.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,13 +10,13 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
-    // [Constraint] one file per accepted binding under the root's catalog folder, named by its key. An append writes
-    //   and flushes a sibling temporary file and renames it into place without replacing, so an entry once present is
-    //   never rewritten: an equal entry is Existing, a valid different one Conflict, an unreadable or invalid one
-    //   Unavailable. Listing considers only entry names, so a crash-left temporary file is neither listed nor damage;
-    //   it is overwritten by the next append of that key.
-    // [Constraint] Append answers Closed for a refused write tail, Stale or Closed alike: either way this grant may not
-    //   write. A binding unlike the grant's, outside this root or with an unsafe key submits nothing (Unavailable).
+    //◆ one file per accepted binding under the root's catalog folder, named by its key. An append writes
+    //◆  and flushes a sibling temporary file and renames it into place without replacing, so an entry once present is
+    //◆  never rewritten: an equal entry is Existing, a valid different one Conflict, an unreadable or invalid one
+    //◆  Unavailable. Listing considers only entry names, so a crash-left temporary file is neither listed nor damage;
+    //◆  it is overwritten by the next append of that key.
+    //◆ Append answers Closed for a refused write tail, Stale or Closed alike: either way this grant may not
+    //◆  write. A binding unlike the grant's, outside this root or with an unsafe key submits nothing (Unavailable).
     internal sealed class CatalogStore : ICatalogStore
     {
         private const string EntrySuffix = ".entry";
@@ -35,18 +35,18 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             _root = root; _writeTail = writeTail; _time = time; _windowItems = catalogWindowItems;
         }
 
-        // [Constraint] never infers absence from an error: IndexAbsent only when the root is observed to be a directory
-        //   and listing the catalog folder reports that folder missing; a missing or unreachable root, or any other
-        //   fault, is Unavailable. Entries stop the page when the next one would exceed the remaining byte budget, so a
-        //   listing reads at most maxBytes of entry bytes; an entry over MaxEntryBytes is reported Oversize unread.
-        //   Every outcome is classified after the native work returned: a lapsed cut answers Expired, faults included.
-        // [Constraint] retain only the K+1 smallest eligible keys, K=min(requested items, configured owner window).
-        //   Finish the name scan before reporting its ordinal window; the extra key prevents a false ReachedEnd.
-        //   This bounds retained names, not total directory membership or the time a complete name scan needs.
-        // [Constraint] K includes the original-user-path Current strings under the qualified Windows basename260
-        //   representation, never a 260-character full path. BCL-private normalized/expanded managed paths,
-        //   StringBuffer native storage and shared caches are explicit platform/process premises outside K;
-        //   the admitted owned graph is not a CLR/OS heap certificate.
+        //◆ never infers absence from an error: IndexAbsent only when the root is observed to be a directory
+        //◆  and listing the catalog folder reports that folder missing; a missing or unreachable root, or any other
+        //◆  fault, is Unavailable. Entries stop the page when the next one would exceed the remaining byte budget, so a
+        //◆  listing reads at most maxBytes of entry bytes; an entry over MaxEntryBytes is reported Oversize unread.
+        //◆  Every outcome is classified after the native work returned: a lapsed cut answers Expired, faults included.
+        //◆ retain only the K+1 smallest eligible keys, K=min(requested items, configured owner window).
+        //◆  Finish the name scan before reporting its ordinal window; the extra key prevents a false ReachedEnd.
+        //◆  This bounds retained names, not total directory membership or the time a complete name scan needs.
+        //◆ K includes the original-user-path Current strings under the qualified Windows basename260
+        //◆  representation, never a 260-character full path. BCL-private normalized/expanded managed paths,
+        //◆  StringBuffer native storage and shared caches are explicit platform/process premises outside K;
+        //◆  the admitted owned graph is not a CLR/OS heap certificate.
         public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, long maxOwnedBytes, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = End(cut, cancellation);
@@ -116,8 +116,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             return After(cut, cancellation, new CatalogRead(CatalogListingStatus.Listed, ImmutableArray.Create(observed.ToArray()), index >= keys.Count));
         }
 
-        // [Constraint] an entry is written only below a root observed to be a directory (a missing root is never
-        //   created) and only within MaxEntryBytes, so a stored entry above that bound is corrupt.
+        //◆ an entry is written only below a root observed to be a directory (a missing root is never
+        //◆  created) and only within MaxEntryBytes, so a stored entry above that bound is corrupt.
         public CatalogWrite Append(WriterGrant grant, CatalogItem item, MonotonicCut cut, CancellationToken cancellation)
         {
             CutEnd before = End(cut, cancellation);
@@ -137,7 +137,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             }
             finally
             {
-                // [Constraint] AppendFile returns only after its native calls returned.
+                //◆ AppendFile returns only after its native calls returned.
                 tail.Dispose();
             }
         }
@@ -167,17 +167,17 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             if (File.Exists(temporary))
             {
                 TryDelete(temporary);
-                // [Constraint] a rename refused because an entry appeared meanwhile is judged by that entry.
+                //◆ a rename refused because an entry appeared meanwhile is judged by that entry.
                 CatalogWriteStatus raced = Compare(path, root, key, content);
                 return raced == CatalogWriteStatus.Committed ? CatalogWriteStatus.Unavailable : raced;
             }
             return CatalogWriteStatus.EndedUnestablished;
         }
 
-        // [Constraint] Committed here means the entry file is observed absent (its open reports file not found);
-        //   Existing equal bytes or the same fact under another spelling of the id; Conflict a valid entry of this key
-        //   with different content; an entry that cannot be read, or does not decode as a valid entry of this root and
-        //   key, is Unavailable: never repaired, rewritten or reported as conflicting reuse.
+        //◆ Committed here means the entry file is observed absent (its open reports file not found);
+        //◆  Existing equal bytes or the same fact under another spelling of the id; Conflict a valid entry of this key
+        //◆  with different content; an entry that cannot be read, or does not decode as a valid entry of this root and
+        //◆  key, is Unavailable: never repaired, rewritten or reported as conflicting reuse.
         private static CatalogWriteStatus Compare(string path, StorageRoot root, string key, byte[] content)
         {
             byte[] existing;
@@ -208,7 +208,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             return CatalogEntryFormat.SameFact(stored, CatalogEntryFormat.Decode(content, root, key)) ? CatalogWriteStatus.Existing : CatalogWriteStatus.Conflict;
         }
 
-        // [Constraint] true only when the root's attributes are read and name a directory; a read fault is not absence.
+        //◆ true only when the root's attributes are read and name a directory; a read fault is not absence.
         private static bool RootIsDirectory(string rootPath)
         {
             try { return (File.GetAttributes(rootPath) & FileAttributes.Directory) == FileAttributes.Directory; }
@@ -268,9 +268,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             return cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
         }
 
-        // [Constraint] the root directory path, or null unless the root is this store's; a drive-relative root "D:" is
-        //   that volume's root. The catalog folder name starts with '.', which the canonical execution-id grammar
-        //   refuses, so no execution owns it.
+        //◆ the root directory path, or null unless the root is this store's; a drive-relative root "D:" is
+        //◆  that volume's root. The catalog folder name starts with '.', which the canonical execution-id grammar
+        //◆  refuses, so no execution owns it.
         private string RootPath(StorageRoot root)
         {
             if (root == null || _root == null || !string.Equals(root.Identity, _root.Identity)) return null;
@@ -283,9 +283,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             return path;
         }
 
-        // [Constraint] the key is the ASCII-lower ExecutionId (KeyOf), so it must satisfy the ExecutionBinding id
-        //   grammar (its home) that the single-writer authority also accepts. Any other key is refused, so every owner
-        //   resolves one name; Bind's 64 lowercase hex characters fit it.
+        //◆ the key is the ASCII-lower ExecutionId (KeyOf), so it must satisfy the ExecutionBinding id
+        //◆  grammar (its home) that the single-writer authority also accepts. Any other key is refused, so every owner
+        //◆  resolves one name; Bind's 64 lowercase hex characters fit it.
         private static bool PlainSegment(string key)
         {
             if (string.IsNullOrEmpty(key) || key.Length > MaxKeyLength || key[0] == '.' || key[key.Length - 1] == '.') return false;

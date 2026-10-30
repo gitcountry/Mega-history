@@ -1,5 +1,5 @@
-// ◆ The Pair teardown cases' qualification retirement: it answers the case's chosen unjoined status (Owed or Expired)
-//   until released, then delegates to the real inert qualifier's own retirement and records whether it Retired.
+//◆ The Pair teardown cases' qualification retirement: it answers the case's chosen unjoined status (Owed or Expired)
+//◆  until released, then delegates to the real inert qualifier's own retirement and records whether it Retired.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;

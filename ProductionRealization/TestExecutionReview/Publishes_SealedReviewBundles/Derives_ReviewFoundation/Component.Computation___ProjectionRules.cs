@@ -1,4 +1,4 @@
-// ◆ Compact sealed spine, content selection and one original coverage disclosure at a time.
+//◆ Compact sealed spine, content selection and one original coverage disclosure at a time.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;

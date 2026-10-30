@@ -1,4 +1,4 @@
-// ◆ One qualified source and one original row/position; no complete ledgers or inferred source facts.
+//◆ One qualified source and one original row/position; no complete ledgers or inferred source facts.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;

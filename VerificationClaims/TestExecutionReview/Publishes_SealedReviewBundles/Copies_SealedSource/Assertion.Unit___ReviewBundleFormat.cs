@@ -1,4 +1,4 @@
-// ◆ Current staged codec field fidelity and independent original byte-grammar controls through qualified reads.
+//◆ Current staged codec field fidelity and independent original byte-grammar controls through qualified reads.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -450,8 +450,8 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
             Assert.True(values.Count == count, name + " declares " + values.Count + " members; the format counts " + count + ".");
             for (int i = 0; i < values.Count; i++) Assert.True(values[i] == i, name + " is not numbered 0 to " + (count - 1) + ".");
         }
-        // [Constraint] the original literal foundation's series arm starts at 25 and its next field at 48.
-        //   This separate synthetic fixture has a valid sealed-reference digest and one sample, without retagging.
+        //◆ the original literal foundation's series arm starts at 25 and its next field at 48.
+        //◆  This separate synthetic fixture has a valid sealed-reference digest and one sample, without retagging.
         private static byte[] SeriesFoundation()
         {
             byte[] original = Bytes(FoundationVector);
@@ -462,9 +462,9 @@ namespace Mega.Tests.TestExecutionReview.Publishes_SealedReviewBundles.Copies_Se
                 writer.Write(7L); writer.Write(original, 48, original.Length - 48); writer.Flush(); return bytes.ToArray();
             }
         }
-        // [Constraint] independent sparse original v1-v4 grammar. No version-dependent command/job fields exist
-        //   in this fixture; the observation domain is the sole version-sensitive field. Genuine prior bytes are
-        //   separate.
+        //◆ independent sparse original v1-v4 grammar. No version-dependent command/job fields exist
+        //◆  in this fixture; the observation domain is the sole version-sensitive field. Genuine prior bytes are
+        //◆  separate.
         private static byte[] LegacyObservationFoundation(int version, int observation)
         {
             byte[] literal = Bytes(FoundationVector);

@@ -1,4 +1,4 @@
-// ◆ Codec regressions at real bounded row/census/seal seams; original Fact identities retain their intent.
+//◆ Codec regressions at real bounded row/census/seal seams; original Fact identities retain their intent.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -13,8 +13,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] no test Fold/Apply, ledger model or aggregate manifest. Structural claims use native row scans;
-    //   logical claims use the actual bounded reader; once/sample laws use the bounded census computation.
+    //◆ no test Fold/Apply, ledger model or aggregate manifest. Structural claims use native row scans;
+    //◆  logical claims use the actual bounded reader; once/sample laws use the bounded census computation.
     public sealed partial class InventoryFormatUnitTest
     {
         private const string Root = "D:\\owned-root";
@@ -155,7 +155,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 p.Publish(new[] { f }); Assert.Equal(InventoryRowScanStatus.Complete, p.ScanComplete());
                 PutInt32(f, 8, InventoryFormat.Version + 1); f = Redigest(f);
                 p.Publish(new[] { f }); Assert.Equal(InventoryRowScanStatus.Incompatible, p.Scan());
-                // [Constraint] unknown raw layout is not an integrity certificate; it establishes no selected facts.
+                //◆ unknown raw layout is not an integrity certificate; it establishes no selected facts.
                 f[f.Length - 1] ^= 1; p.Publish(new[] { f });
                 Assert.Equal(InventoryRowScanStatus.Incompatible, p.Scan(row => Assert.True(false, "unknown layout emitted a row")));
             }
@@ -264,8 +264,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         [Fact]
         public void Fold_RefusesCorruptNotIncompatible_WhenTheVersionBytesAreDamagedUnderTheOldDigest()
         {
-            // [Constraint] supported layouts preserve checksum precedence; unsupported raw layout has its separate
-            //   control.
+            //◆ supported layouts preserve checksum precedence; unsupported raw layout has its separate
+            //◆  control.
             using (var p = new InventoryCodecProbe())
             {
                 byte[] f = Relocate(Version2SealFrame.Bytes(), p.Binding); p.Publish(new[] { f }); Assert.Equal(InventoryRowScanStatus.Complete, p.ScanComplete());
@@ -363,7 +363,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
             Assert.Null(Physical(once, 1, new SeriesStep(140, "ABC"))); Assert.Null(Physical(InventoryCensusRules.Empty(), 0, null).Series);
         }
 
-        // [Constraint] finite specimen input fragments, not a manifest model or an implementation of the hash/commit.
+        //◆ finite specimen input fragments, not a manifest model or an implementation of the hash/commit.
         private static IEnumerable<byte[]> SourcePieces(ExecutionBinding b, bool review = true, bool attempts = true)
         {
             yield return InventoryFormat.EncodeSourceCount(3);

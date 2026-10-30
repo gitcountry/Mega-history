@@ -1,4 +1,4 @@
-// ◆ Fresh explicit TEST memory/read profiles for this Unit's finite fixtures; not deployment defaults or heap proof.
+//◆ Fresh explicit TEST memory/read profiles for this Unit's finite fixtures; not deployment defaults or heap proof.
 using System;
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;

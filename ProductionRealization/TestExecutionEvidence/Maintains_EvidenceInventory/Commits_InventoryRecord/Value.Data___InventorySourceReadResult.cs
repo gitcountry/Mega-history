@@ -1,4 +1,4 @@
-// ◆ A bounded qualified source answer before mapping its existing descriptor/page public operation.
+//◆ A bounded qualified source answer before mapping its existing descriptor/page public operation.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed class InventorySourceReadResult

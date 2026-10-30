@@ -1,4 +1,4 @@
-// ◆ One valid unconfigured local policy; no settings file or evidence coverage is asserted.
+//◆ One valid unconfigured local policy; no settings file or evidence coverage is asserted.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;

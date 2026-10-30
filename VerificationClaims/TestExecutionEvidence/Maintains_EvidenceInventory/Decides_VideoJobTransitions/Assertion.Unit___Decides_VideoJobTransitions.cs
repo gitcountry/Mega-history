@@ -1,5 +1,5 @@
-// ◆ Unit cases for the job decisions over closed values: admission with its window frames, Missing extents and bounds,
-//   exact retries, and progress through attempts, terminal facts and the verified output.
+//◆ Unit cases for the job decisions over closed values: admission with its window frames, Missing extents and bounds,
+//◆  exact retries, and progress through attempts, terminal facts and the verified output.
 using System.Collections.Immutable;
 using System.Linq;
 using Mega.SharedPrimitives.Computes_ValueDigests;
@@ -11,8 +11,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_VideoJobTransitions
 {
-    // [Constraint] Expectations come from the IJobRules Constraints, JobWindow.Missing, AttemptOpening,
-    //   ProgressRequest.ScratchLocator and the JobRules identity Constraint. No store, gate, clock or ambient service.
+    //◆ Expectations come from the IJobRules Constraints, JobWindow.Missing, AttemptOpening,
+    //◆  ProgressRequest.ScratchLocator and the JobRules identity Constraint. No store, gate, clock or ambient service.
     public sealed class Decides_VideoJobTransitionsUnitTest
     {
         private readonly JobCalls rules = new JobCalls();
@@ -525,7 +525,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_V
             Assert.Equal(AttemptState.Completed, completed.Proposal.Job.Attempts.Latest.State);
         }
 
-        // [Constraint] JobRules.Completion: only an Open latest attempt completes; a Deferred one needs a new opening.
+        //◆ JobRules.Completion: only an Open latest attempt completes; a Deferred one needs a new opening.
         [Fact]
         public void Progress_Completed_IsRefused_WhenTheLatestAttemptWasDeferred_AndAcceptedOnceANewAttemptOpened()
         {

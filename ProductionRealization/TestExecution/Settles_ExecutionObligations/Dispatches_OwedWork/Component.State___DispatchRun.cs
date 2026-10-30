@@ -1,4 +1,4 @@
-// ◆ Per-call observed dispatch counts; no refusal history, pending membership or copied recovery ownership.
+//◆ Per-call observed dispatch counts; no refusal history, pending membership or copied recovery ownership.
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
     internal sealed class DispatchRun

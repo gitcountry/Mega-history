@@ -1,4 +1,4 @@
-// ◆ C23 owns one fresh capture/acceptance/retirement/handoff journey and every resource it composes.
+//◆ C23 owns one fresh capture/acceptance/retirement/handoff journey and every resource it composes.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -29,13 +29,13 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] Real public C/capture/inventory/authority/history/handoff/dispatch/encoder/qualifier/publication.
-    //   The line owner supplies only Start, frames are generated here, and Closed kick admits no child. The actual
-    //   C deadline supplies the terminal and retires capture. No browser action, shipping process or corpus is reused.
+    //◆ Real public C/capture/inventory/authority/history/handoff/dispatch/encoder/qualifier/publication.
+    //◆  The line owner supplies only Start, frames are generated here, and Closed kick admits no child. The actual
+    //◆  C deadline supplies the terminal and retires capture. No browser action, shipping process or corpus is reused.
     internal sealed class PendingJobAttributionCase
     {
-        // [Constraint] Finite TEST read/encoder profile, shared by this case's actual reconstructions.
-        //   These logical allowances and the opaque native assumption are not shipping or physical adequacy.
+        //◆ Finite TEST read/encoder profile, shared by this case's actual reconstructions.
+        //◆  These logical allowances and the opaque native assumption are not shipping or physical adequacy.
         private readonly ExecutionReadAdmissionLimits _historyReadLimits = new ExecutionReadAdmissionLimits(2,
             1024 * 1024, 2L * 1024 * 1024, 65536, 256 * 1024, TimeSpan.FromMinutes(2));
         private readonly SourceReadAdmissionLimits _inventoryReadLimits = new SourceReadAdmissionLimits(4,
@@ -107,8 +107,8 @@ namespace Mega.Tests.CooperationGuarantees
         internal int LostReplies { get { lock (_journalGate) return _lostReplies; } }
         internal int ClosedKicks { get { return _closedKick == null ? 0 : _closedKick.Calls; } }
 
-        // [Constraint] Setup-before-body failures use the same owner cleanup. Every original failure is retained;
-        //   cleanups are independent, and retained diagnostic bytes are never called leaked live work.
+        //◆ Setup-before-body failures use the same owner cleanup. Every original failure is retained;
+        //◆  cleanups are independent, and retained diagnostic bytes are never called leaked live work.
         internal void Run(Action<PendingJobAttributionCase> body)
         {
             Exception primary = null;
@@ -598,9 +598,9 @@ namespace Mega.Tests.CooperationGuarantees
             return forbidden;
         }
 
-        // [Constraint] This observer runs only after the real handoff committed. Its separate finite read allowance
-        //   never replaces the subject request/cut. The first observation either establishes THAT returned revision
-        //   or preserves its failure; no later-current retry can manufacture the missing boundary witness.
+        //◆ This observer runs only after the real handoff committed. Its separate finite read allowance
+        //◆  never replaces the subject request/cut. The first observation either establishes THAT returned revision
+        //◆  or preserves its failure; no later-current retry can manufacture the missing boundary witness.
         internal void ObserveHandoff(IEvidenceRead reader, HandoffRequest request, HandoffAnswer answer)
         {
             if (answer == null || (answer.Status != HandoffStatus.Bound && answer.Status != HandoffStatus.Existing)) return;

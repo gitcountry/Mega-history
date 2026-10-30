@@ -1,4 +1,4 @@
-// ◆ Inert wiring of this unit's own components.
+//◆ Inert wiring of this unit's own components.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestExecution.Maintains_ExecutionRecord;
@@ -7,8 +7,8 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    // [Constraint] used only by Settles_ExecutionObligations's box composition (boundary guard MEGA003); each call
-    //   builds new instances and forwards no operation.
+    //◆ used only by Settles_ExecutionObligations's box composition (boundary guard MEGA003); each call
+    //◆  builds new instances and forwards no operation.
     public static class UnitFactory
     {
         public static void Create(IRecovery recovery, IInvocationRead invocations, IEvidenceRead evidence, IPublicationRead publication, IIndependentLaunch independentLaunch, string dispatchExclusionDirectory, WorkerLaunchTerms worker, TimeProvider time, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget, int dispatchWindowItems, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch)

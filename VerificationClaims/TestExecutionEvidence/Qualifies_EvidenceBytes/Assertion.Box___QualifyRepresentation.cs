@@ -1,5 +1,5 @@
-// ◆ Box cases for QualifyRepresentation and its retirement through EvidenceBytesBox, with the real candidate reader
-//   and the real platform decoder: real files on an owned root, inline values, and the clock the box receives.
+//◆ Box cases for QualifyRepresentation and its retirement through EvidenceBytesBox, with the real candidate reader
+//◆  and the real platform decoder: real files on an owned root, inline values, and the clock the box receives.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -16,8 +16,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
         private static readonly RepresentationBounds Bounds = new RepresentationBounds(1 << 20, 960, 600);
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);
 
-        // [Constraint] an unreadable candidate (missing, or outside the box's allowed root) answers Unavailable,
-        //   never Qualified and never a representation defect.
+        //◆ an unreadable candidate (missing, or outside the box's allowed root) answers Unavailable,
+        //◆  never Qualified and never a representation defect.
         [Fact]
         public void QualifyRepresentation_AnswersUnavailable_WhenCandidateReadUnavailable()
         {
@@ -44,9 +44,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        // [Constraint] through public seams: the controlled clock the box receives (EvidenceBytesOptions.Time)
-        //   lapses the cut at a reading taken during an inline read of four steps; the answer is Expired, never
-        //   Qualified. The clock that never lapses is the twin and qualifies the same bytes.
+        //◆ through public seams: the controlled clock the box receives (EvidenceBytesOptions.Time)
+        //◆  lapses the cut at a reading taken during an inline read of four steps; the answer is Expired, never
+        //◆  Qualified. The clock that never lapses is the twin and qualifies the same bytes.
         [Fact]
         public void QualifyRepresentation_AnswersExpired_WhenAttemptLapsesDuringRead()
         {
@@ -64,9 +64,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             Assert.Equal(QualificationRetirement.Retired, twin.Retirement.Retire(new MonotonicCut(0, Ample), CancellationToken.None));
         }
 
-        // [Constraint] REQ-008: the reader holds the candidate against writers for the whole read, so a writer
-        //   already holding it means exact bytes cannot be established: Unavailable with Changed, never Qualified or a
-        //   definitive defect. Once the writer closes, the same candidate qualifies.
+        //◆ REQ-008: the reader holds the candidate against writers for the whole read, so a writer
+        //◆  already holding it means exact bytes cannot be established: Unavailable with Changed, never Qualified or a
+        //◆  definitive defect. Once the writer closes, the same candidate qualifies.
         [Fact]
         public void QualifyRepresentation_AnswersUnavailableChanged_WhenAWriterHoldsTheCandidate()
         {
@@ -90,8 +90,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        // [Constraint] a writer that tries to change the candidate between two read steps is refused by the read's
-        //   sharing; the answer qualifies exactly the producer-bound original bytes, and the file is unchanged.
+        //◆ a writer that tries to change the candidate between two read steps is refused by the read's
+        //◆  sharing; the answer qualifies exactly the producer-bound original bytes, and the file is unchanged.
         [Fact]
         public void QualifyRepresentation_QualifiesTheOriginalBytes_WhenAWriterTriesToChangeThemDuringTheRead()
         {
@@ -118,8 +118,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        // [Constraint] a real JPEG from the platform encoder qualifies with the real decoder's dimensions, whether
-        //   inline or from a file under the root.
+        //◆ a real JPEG from the platform encoder qualifies with the real decoder's dimensions, whether
+        //◆  inline or from a file under the root.
         [Fact]
         public void QualifyRepresentation_QualifiesARealJpeg_InlineOrFromAFile()
         {
@@ -149,9 +149,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        // [Constraint] the producer bound each of these bytes, so only the representation refuses them: a real JPEG
-        //   missing its last bytes is Truncated, a real PNG offered as JPEG is Malformed, and a real JPEG wider than
-        //   the bounds is OverBound while the bound equal to its size qualifies.
+        //◆ the producer bound each of these bytes, so only the representation refuses them: a real JPEG
+        //◆  missing its last bytes is Truncated, a real PNG offered as JPEG is Malformed, and a real JPEG wider than
+        //◆  the bounds is OverBound while the bound equal to its size qualifies.
         [Fact]
         public void QualifyRepresentation_RefusesTruncatedForeignAndOversizedImages()
         {
@@ -173,9 +173,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes
             }
         }
 
-        // [Constraint] after a real decode the box's retirement answers Retired once the decoder's context was torn
-        //   down; from then on QualifyRepresentation answers Unavailable (never Qualified, never a defect), and
-        //   retiring again stays Retired.
+        //◆ after a real decode the box's retirement answers Retired once the decoder's context was torn
+        //◆  down; from then on QualifyRepresentation answers Unavailable (never Qualified, never a defect), and
+        //◆  retiring again stays Retired.
         [Fact]
         public void Retire_EndsQualification_AfterARealDecode()
         {

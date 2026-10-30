@@ -1,6 +1,6 @@
-// ◆ RuntimeChannelServer unit claims: serving once, the receipt-stamped cut, strict decode before any dispatch, the
-//   refusals of malformed frames, the timeout answer, the one loss report and retirement, over substitutes, a real
-//   OutstandingRequests and PayloadCodec, literal payload vectors and a FakeTimeProvider.
+//◆ RuntimeChannelServer unit claims: serving once, the receipt-stamped cut, strict decode before any dispatch, the
+//◆  refusals of malformed frames, the timeout answer, the one loss report and retirement, over substitutes, a real
+//◆  OutstandingRequests and PayloadCodec, literal payload vectors and a FakeTimeProvider.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -455,7 +455,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
         [Fact]
         public void AReplyWhoseWholeFrameExceedsMaxFrameBytes_IsNeverQueuedAnswered_ThoughItsPayloadFitsTheCeiling()
         {
-            // [Constraint] a LineAnswer payload is 19 + 2 x message units; its reply envelope for id "r2" adds 13.
+            //◆ a LineAnswer payload is 19 + 2 x message units; its reply envelope for id "r2" adds 13.
             var fits = new LineAnswer(LineStatus.Unestablished, new string('m', 34), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             var over = new LineAnswer(LineStatus.Unestablished, new string('m', 35), ContinuationKind.Stop, null, TerminalPersistence.NotApplicable);
             Assert.Equal(87, new PayloadCodec(100).EncodeLineAnswer(fits).Length);
@@ -560,7 +560,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        // [Constraint] Undelivered (5), id "r2", missing payload (-1), written by hand from the declared envelope.
+        //◆ Undelivered (5), id "r2", missing payload (-1), written by hand from the declared envelope.
         private static readonly byte[] UndeliveredR2 = { 0x05, 0x02, 0x00, 0x00, 0x00, 0x72, 0x00, 0x32, 0x00, 0xFF, 0xFF, 0xFF, 0xFF };
 
         [Fact]
@@ -632,8 +632,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        // [Constraint] One server over substitutes: Receive opens the request as the connection's reader would,
-        //   delivers it through the captured onRequest on the calling thread and answers the reply it queued.
+        //◆ One server over substitutes: Receive opens the request as the connection's reader would,
+        //◆  delivers it through the captured onRequest on the calling thread and answers the reply it queued.
         private sealed class Harness
         {
             internal readonly FakeTimeProvider Clock = new FakeTimeProvider(new DateTimeOffset(2026, 10, 25, 21, 0, 0, TimeSpan.Zero));

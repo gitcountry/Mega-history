@@ -1,4 +1,4 @@
-// ◆ The existing execution-owned payload listing, one ordinal winner at a time and no directory-sized array.
+//◆ The existing execution-owned payload listing, one ordinal winner at a time and no directory-sized array.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -15,10 +15,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         {
             if (!ValidStoreBinding(binding) || after != null && !Canonical(after))
                 return new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty);
-            // [Constraint] the selected Windows top-directory iterator has one current native filename
-            //   (WIN32_FIND_DATAW's fixed 260-unit cFileName), one combined path and no recursive search stack.
-            //   NativeContext's path and buffer extents plus 4096 cover those current name projections, the <=96-unit
-            //   best and reply extents. A logical runtime-specific charge, not a heap/GC cap or a filename policy.
+            //◆ the selected Windows top-directory iterator has one current native filename
+            //◆  (WIN32_FIND_DATAW's fixed 260-unit cFileName), one combined path and no recursive search stack.
+            //◆  NativeContext's path and buffer extents plus 4096 cover those current name projections, the <=96-unit
+            //◆  best and reply extents. A logical runtime-specific charge, not a heap/GC cap or a filename policy.
             long control = InventoryReadMemoryCharge.NativeContext(binding) + InventoryReadMemoryCharge.Text(after) + 4096;
             if (control > maxStateBytes) return new StoredWrites(StoredPayloadStatus.Unavailable, ImmutableArray<string>.Empty);
             if (End(cut, cancellation) != CutEnd.None) return LateWrites(cut, cancellation);

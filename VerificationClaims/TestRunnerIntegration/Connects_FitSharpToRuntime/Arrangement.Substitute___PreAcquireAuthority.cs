@@ -1,4 +1,4 @@
-// ◆ Local grant metadata for the pre-acquisition Pair; this owns no native writer exclusion or durable epoch.
+//◆ Local grant metadata for the pre-acquisition Pair; this owns no native writer exclusion or durable epoch.
 using System.Collections.Generic;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

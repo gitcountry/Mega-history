@@ -1,4 +1,4 @@
-// ◆ Case-owned observation immediately after the actual handoff commit; every product answer is forwarded unchanged.
+//◆ Case-owned observation immediately after the actual handoff commit; every product answer is forwarded unchanged.
 using System.Threading;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
 

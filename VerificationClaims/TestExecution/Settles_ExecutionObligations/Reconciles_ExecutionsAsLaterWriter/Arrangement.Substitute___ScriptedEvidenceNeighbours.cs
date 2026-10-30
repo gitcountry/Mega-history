@@ -1,5 +1,5 @@
-// ◆ Controlled inventory neighbours for the reconciliation unit (intake, jobs, finalization and read): each operation
-//   answers from its scripted function and records its call; operations outside the protocol are never reached.
+//◆ Controlled inventory neighbours for the reconciliation unit (intake, jobs, finalization and read): each operation
+//◆  answers from its scripted function and records its call; operations outside the protocol are never reached.
 using System;
 using System.Collections.Generic;
 using System.Threading;

@@ -1,5 +1,5 @@
-// ◆ Unit cases for Utf8Text: strict well-formedness at every Unicode Table 3-7 boundary, rule and binding first;
-//   pure.
+//◆ Unit cases for Utf8Text: strict well-formedness at every Unicode Table 3-7 boundary, rule and binding first;
+//◆  pure.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 using Xunit;
@@ -8,8 +8,8 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
 {
     public sealed class Utf8TextUnitTest
     {
-        // [Constraint] each specimen sits on one edge of Table 3-7: the lowest and highest byte of every lead range
-        //   and of the narrowed second-byte ranges after E0, ED, F0 and F4; a BOM and empty text are well formed.
+        //◆ each specimen sits on one edge of Table 3-7: the lowest and highest byte of every lead range
+        //◆  and of the narrowed second-byte ranges after E0, ED, F0 and F4; a BOM and empty text are well formed.
         [Fact]
         public void Decide_Qualifies_WellFormedTextAtEveryBoundary()
         {
@@ -43,7 +43,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] text has no dimensions, so zero image bounds do not refuse it; empty text fits a zero ceiling.
+        //◆ text has no dimensions, so zero image bounds do not refuse it; empty text fits a zero ceiling.
         [Fact]
         public void Decide_Qualifies_UnderZeroImageBounds_AndEmptyTextUnderAZeroCeiling()
         {
@@ -79,7 +79,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] Truncated only when every byte present so far is valid and the bytes end inside a sequence.
+        //◆ Truncated only when every byte present so far is valid and the bytes end inside a sequence.
         [Fact]
         public void Decide_RefusesTruncated_WhenTheBytesEndInsideASequence()
         {
@@ -117,7 +117,7 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             }
         }
 
-        // [Constraint] broken bytes the producer did not bind are a binding mismatch, not a text defect.
+        //◆ broken bytes the producer did not bind are a binding mismatch, not a text defect.
         [Fact]
         public void Decide_JudgesTheBindingBeforeTheText()
         {

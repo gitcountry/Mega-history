@@ -1,4 +1,4 @@
-// ◆ Proportional complete-file qualification with bounded retained pages and the original caller cut.
+//◆ Proportional complete-file qualification with bounded retained pages and the original caller cut.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -14,10 +14,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 {
     internal sealed partial class PublicationStore
     {
-        // [Constraint] the retained-output and qualification law is IPublicationRead's (ReadPublishedSeries,
-        //   ReadPublishedPayload). Private qualification may advance through several fixed-memory passes under the
-        //   SAME original cut and admission. Output positions never authorize skipping hash/grammar/source
-        //   qualification.
+        //◆ the retained-output and qualification law is IPublicationRead's (ReadPublishedSeries,
+        //◆  ReadPublishedPayload). Private qualification may advance through several fixed-memory passes under the
+        //◆  SAME original cut and admission. Output positions never authorize skipping hash/grammar/source
+        //◆  qualification.
         public SeriesAnswer ReadPublishedSeries(ReadSeriesRequest request, CancellationToken cancellation)
         {
             if (request == null || request.Binding == null || request.FromIndex < 0 || request.MaxItems < 1

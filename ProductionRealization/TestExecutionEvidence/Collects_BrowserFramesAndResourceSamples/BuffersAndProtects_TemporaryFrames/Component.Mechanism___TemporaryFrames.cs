@@ -1,5 +1,5 @@
-// ◆ Temporary-disk frame files under <temporary root>/<binding key>; holds an Enforces_SingleExecutionWriter write
-//   tail around each native call, answers each call's outcome and reports a late return to the buffer's pool.
+//◆ Temporary-disk frame files under <temporary root>/<binding key>; holds an Enforces_SingleExecutionWriter write
+//◆  tail around each native call, answers each call's outcome and reports a late return to the buffer's pool.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,17 +11,17 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Each admitted call runs its native work on its own thread and waits for it only within the cut, so
-    //   a stalled Windows call answers Unfinished instead of holding its caller; the thread disposes the write tail
-    //   only after its native work has returned. Before every native submission the worker checks the original cut and
-    //   cancellation again; once either has ended it submits nothing further, and only closing or deleting this call's
-    //   own file still runs (A32 storage). The root must be a fully qualified path; only a complete binding (a root
-    //   identity, an ExecutionId by ExecutionBinding's rule, an ActivationId) and a frame id of 1 to 64 ASCII letters,
-    //   digits, '-' or '_' reach a native call. A frame is <frame id>.jpg in the binding key's directory.
-    // [Constraint] Physical completion: when the caller gave up (Unfinished) before the native call returned, the
-    //   worker, still under the call's admitted tail, finishes it: a late write deletes its own file; then it reports
-    //   the actual return to the received TemporaryFramePool (none for the later writer's view), before disposing the
-    //   tail (ITemporaryFrames' completion report).
+    //◆ Each admitted call runs its native work on its own thread and waits for it only within the cut, so
+    //◆  a stalled Windows call answers Unfinished instead of holding its caller; the thread disposes the write tail
+    //◆  only after its native work has returned. Before every native submission the worker checks the original cut and
+    //◆  cancellation again; once either has ended it submits nothing further, and only closing or deleting this call's
+    //◆  own file still runs (A32 storage). The root must be a fully qualified path; only a complete binding (a root
+    //◆  identity, an ExecutionId by ExecutionBinding's rule, an ActivationId) and a frame id of 1 to 64 ASCII letters,
+    //◆  digits, '-' or '_' reach a native call. A frame is <frame id>.jpg in the binding key's directory.
+    //◆ Physical completion: when the caller gave up (Unfinished) before the native call returned, the
+    //◆  worker, still under the call's admitted tail, finishes it: a late write deletes its own file; then it reports
+    //◆  the actual return to the received TemporaryFramePool (none for the later writer's view), before disposing the
+    //◆  tail (ITemporaryFrames' completion report).
     internal sealed class TemporaryFrames : ITemporaryFrames
     {
         private const int ErrorFileNotFound = 2;
@@ -112,7 +112,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return new TemporaryOutcome(TemporaryStatus.Done);
         }
 
-        // [Constraint] Elapsed first, then withdrawal; a call refused here or by the authority starts no thread.
+        //◆ Elapsed first, then withdrawal; a call refused here or by the authority starts no thread.
         private Call Submit(WriterGrant grant, string key, MonotonicCut cut, CancellationToken cancellation, Action<Call> work, CompletionKind? kind, string frameId, string file, out TemporaryStatus refused)
         {
             refused = TemporaryStatus.Expired;
@@ -179,8 +179,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        // [Constraint] a call its caller already answered Unfinished: a late write's own file is deleted (its absence
-        //   established by Done or not-found), then the actual return is reported for the buffer's frame.
+        //◆ a call its caller already answered Unfinished: a late write's own file is deleted (its absence
+        //◆  established by Done or not-found), then the actual return is reported for the buffer's frame.
         private void Late(Call call)
         {
             if (call.Kind == null) return;
@@ -189,8 +189,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (_completions != null) _completions.Completed(call.FrameId, call.Kind.Value, status);
         }
 
-        // [Constraint] established absence: deleted now, not found, or its directory not found beneath the reachable
-        //   root.
+        //◆ established absence: deleted now, not found, or its directory not found beneath the reachable
+        //◆  root.
         private bool DeletedOrAbsent(string file)
         {
             if (DeleteFile(file)) return true;
@@ -240,8 +240,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return end == CutEnd.None;
         }
 
-        // [Constraint] a wake interval for the remaining cut within Monitor.Wait's range; every wake rechecks elapsed
-        //   time first.
+        //◆ a wake interval for the remaining cut within Monitor.Wait's range; every wake rechecks elapsed
+        //◆  time first.
         private static TimeSpan Bounded(TimeSpan remaining)
         {
             TimeSpan interval = MonotonicCut.ArmInterval(remaining);
@@ -292,11 +292,11 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return true;
         }
 
-        // [Constraint] Native steps, each admitted first: root query, creation of the one execution-directory segment
-        //   (never an ancestor; a missing root is Failed), open (truncating an earlier file of this frame id), then the
-        //   write. A step refused after the open closes and deletes this frame's file: Expired or Cancelled only once
-        //   that deletion is established, otherwise Failed, so the caller keeps its reservation. A failure after the
-        //   open deletes it too (best effort) and answers Failed.
+        //◆ Native steps, each admitted first: root query, creation of the one execution-directory segment
+        //◆  (never an ancestor; a missing root is Failed), open (truncating an earlier file of this frame id), then the
+        //◆  write. A step refused after the open closes and deletes this frame's file: Expired or Cancelled only once
+        //◆  that deletion is established, otherwise Failed, so the caller keeps its reservation. A failure after the
+        //◆  open deletes it too (best effort) and answers Failed.
         private void WriteNative(string directory, string file, byte[] bytes, Call call)
         {
             if (!call.Admitted()) return;
@@ -344,8 +344,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             if (written) call.Status = TemporaryStatus.Done;
         }
 
-        // [Constraint] Native steps, each admitted first: the directory query (a reparse point is Failed), the open,
-        //   then the read to end of file.
+        //◆ Native steps, each admitted first: the directory query (a reparse point is Failed), the open,
+        //◆  then the read to end of file.
         private void ReadNative(string directory, string file, Call call)
         {
             if (!call.Admitted()) return;
@@ -393,8 +393,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             }
         }
 
-        // [Constraint] Native steps, each admitted first: the directory query (a reparse point is Failed), then the
-        //   deletion.
+        //◆ Native steps, each admitted first: the directory query (a reparse point is Failed), then the
+        //◆  deletion.
         private void DeleteNative(string directory, string file, Call call)
         {
             if (!call.Admitted()) return;
@@ -413,9 +413,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             call.Status = (error == ErrorFileNotFound || error == ErrorPathNotFound) && RootReachable() ? TemporaryStatus.AlreadyAbsent : TemporaryStatus.Failed;
         }
 
-        // [Constraint] Native steps, each admitted first: root query, directory query (a reparse point is Unavailable,
-        //   never followed), listing, each file's deletion, then the directory's removal. A step refused part way
-        //   answers Expired or Cancelled after any deletions already done, with what remains.
+        //◆ Native steps, each admitted first: root query, directory query (a reparse point is Unavailable,
+        //◆  never followed), listing, each file's deletion, then the directory's removal. A step refused part way
+        //◆  answers Expired or Cancelled after any deletions already done, with what remains.
         private void RemoveNative(string directory, Call call)
         {
             if (!call.Admitted())
@@ -509,8 +509,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             return attributes != InvalidFileAttributes && (attributes & FileAttributeDirectory) != 0;
         }
 
-        // [Constraint] One admitted call: its outcome, written by its thread and read only after Finish, and the
-        //   caller's bounded wait.
+        //◆ One admitted call: its outcome, written by its thread and read only after Finish, and the
+        //◆  caller's bounded wait.
         private sealed class Call
         {
             private readonly MonotonicCut _cut;
@@ -541,8 +541,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
             internal readonly string FrameId;
             internal readonly string File;
 
-            // [Constraint] the worker's turn once native work returned: true when the caller still waits (it now
-            //   waits for Finish), false when the caller already gave up (a late call).
+            //◆ the worker's turn once native work returned: true when the caller still waits (it now
+            //◆  waits for Finish), false when the caller already gave up (a late call).
             internal bool Complete()
             {
                 lock (_gate)
@@ -553,7 +553,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
                 }
             }
 
-            // [Constraint] the worker's admission before each native step; a refusal records Expired or Cancelled.
+            //◆ the worker's admission before each native step; a refusal records Expired or Cancelled.
             internal bool Admitted()
             {
                 CutEnd end = _cut.End(_time.GetElapsedTime(_cut.EntryTimestamp), _cancellation.IsCancellationRequested);

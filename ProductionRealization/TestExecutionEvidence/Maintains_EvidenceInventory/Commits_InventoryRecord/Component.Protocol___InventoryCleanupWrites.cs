@@ -1,4 +1,4 @@
-// ◆ One exact auxiliary duty and, only when required, its same-pin terminal job witness.
+//◆ One exact auxiliary duty and, only when required, its same-pin terminal job witness.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -43,8 +43,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                             if (outcome != Outcome.Done) return new CleanupAnswer(CleanupStatusOf(outcome), EvidenceRefusal.None);
                             JobSummary job = jobRead.Row == null ? null : jobRead.Row.Job;
                             if (job == null && !read.Census.Jobs.HasValue) return new CleanupAnswer(CleanupStatus.Unavailable, EvidenceRefusal.None);
-                            // [Constraint] preserve the original recorded JobId terminal predicate; this auxiliary
-                            //   close does not strengthen it into a second job identity/retirement decision.
+                            //◆ preserve the original recorded JobId terminal predicate; this auxiliary
+                            //◆  close does not strengthen it into a second job identity/retirement decision.
                             if (job == null || job.Disposition != JobDisposition.Completed && job.Disposition != JobDisposition.Irrecoverable)
                                 return new CleanupAnswer(CleanupStatus.Refused, EvidenceRefusal.Conflict);
                             if (jobRead.Row.RetainedBytes > _readLimits.MaxStateBytesPerRead - held)

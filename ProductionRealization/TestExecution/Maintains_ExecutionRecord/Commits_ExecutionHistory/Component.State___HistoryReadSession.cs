@@ -1,4 +1,4 @@
-// ◆ One admitted reader's bounded scan position and current page; caller-owned returned payloads are not cached.
+//◆ One admitted reader's bounded scan position and current page; caller-owned returned payloads are not cached.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 

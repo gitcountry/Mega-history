@@ -1,5 +1,5 @@
-// ◆ A retry pause that waits for nothing: it counts each pause and runs the case's own step, such as advancing the
-//   case's clock past a budget.
+//◆ A retry pause that waits for nothing: it counts each pause and runs the case's own step, such as advancing the
+//◆  case's clock past a budget.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

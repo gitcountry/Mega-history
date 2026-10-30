@@ -1,5 +1,5 @@
-// ◆ Closed values for capture box cases: one execution's binding and live grant, frozen terms with footage for two
-//   classes, sample-point observations of one test clock, cuts and terminals.
+//◆ Closed values for capture box cases: one execution's binding and live grant, frozen terms with footage for two
+//◆  classes, sample-point observations of one test clock, cuts and terminals.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -27,27 +27,27 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
         internal static readonly EvidenceObligation Series = new EvidenceObligation(EvidenceSourceKind.ResourceSeries, EvidenceRequirement.Required, null);
         internal static readonly EvidenceObligation RunStill = new EvidenceObligation(EvidenceSourceKind.VerificationStills, EvidenceRequirement.Optional, null);
 
-        // [Constraint] footage for BlockingFailure and ExecutionTimeout only and an Optional per-run verification
-        //   still; a 10 s lead-in and 90 s active part; room for four windows of 50 frames and 16 owed records.
+        //◆ footage for BlockingFailure and ExecutionTimeout only and an Optional per-run verification
+        //◆  still; a 10 s lead-in and 90 s active part; room for four windows of 50 frames and 16 owed records.
         internal static PolicyTerms Terms()
         {
             return Terms(1000000, 16, BlockingVideo, TimeoutVideo, Series, RunStill);
         }
 
-        // [Constraint] the same capture terms with this byte bound (frames here are 4 bytes each), owed-record bound
-        //   and obligations.
+        //◆ the same capture terms with this byte bound (frames here are 4 bytes each), owed-record bound
+        //◆  and obligations.
         internal static PolicyTerms Terms(long evidenceByteBound, int maxOwedRecords, params EvidenceObligation[] obligations)
         {
             return Terms(evidenceByteBound, maxOwedRecords, 4, obligations);
         }
 
-        // [Constraint] the same, with the frozen bound on this execution's video jobs.
+        //◆ the same, with the frozen bound on this execution's video jobs.
         internal static PolicyTerms Terms(long evidenceByteBound, int maxOwedRecords, int maxVideoJobs, params EvidenceObligation[] obligations)
         {
             return Terms(evidenceByteBound, maxOwedRecords, maxVideoJobs, 4, obligations);
         }
 
-        // [Constraint] the same, with this many protection windows (MaxWindows).
+        //◆ the same, with this many protection windows (MaxWindows).
         internal static PolicyTerms Terms(long evidenceByteBound, int maxOwedRecords, int maxVideoJobs, int maxWindows, params EvidenceObligation[] obligations)
         {
             var capture = new CaptureTerms(TimeSpan.FromSeconds(1), 64, 48, 80, 10000, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 50, maxWindows, 100, evidenceByteBound, 0, TimeSpan.FromSeconds(1), maxOwedRecords);
@@ -61,7 +61,7 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return Activation(terms, Binding);
         }
 
-        // [Constraint] the frozen activation of `binding` with these terms, as the execution record answers it.
+        //◆ the frozen activation of `binding` with these terms, as the execution record answers it.
         internal static ActivationSnapshot Activation(PolicyTerms terms, ExecutionBinding binding)
         {
             var policy = new FrozenPolicyResolution(FrozenPolicyKind.Resolved, "settings-digest", terms, InvalidSettingsReason.None);
@@ -70,16 +70,16 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             return new ActivationSnapshot(binding, "invocation-1", new ExternalReferences("run-1", "test-1", "attempt-1"), settings, policy, deadline, At(0), 1, "meaning-1", Epoch);
         }
 
-        // [Constraint] a known sample point `seconds` into the test clock, in 100 ns units.
+        //◆ a known sample point `seconds` into the test clock, in 100 ns units.
         internal static ObservationTime At(double seconds)
         {
             long tick = (long)(seconds * TimeSpan.TicksPerSecond);
             return new ObservationTime(Domain, true, tick, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, new TimeSpan(1));
         }
 
-        // [Constraint] a receipt-only host reading `seconds` into the test clock, in the shape the host clock's finding
-        //   has on the real line path (ClockCoordinates.Finding): no source time (SourceKnown false, SourceTick 0),
-        //   the receipt tick, an observed UTC bracket, a point. `domain` is its clock domain (empty: none established).
+        //◆ a receipt-only host reading `seconds` into the test clock, in the shape the host clock's finding
+        //◆  has on the real line path (ClockCoordinates.Finding): no source time (SourceKnown false, SourceTick 0),
+        //◆  the receipt tick, an observed UTC bracket, a point. `domain` is its clock domain (empty: none established).
         internal static ObservationTime Received(double seconds, string domain = Domain)
         {
             long tick = (long)(seconds * TimeSpan.TicksPerSecond);
@@ -91,18 +91,18 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
 
         internal static MonotonicCut Cut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.FromSeconds(30)); }
 
-        // [Constraint] an execution cut already lapsed: the series admits no tick, so no sampling thread runs and its
-        //   Stop answers Stopped at once (sampling itself is the Samples unit's case).
+        //◆ an execution cut already lapsed: the series admits no tick, so no sampling thread runs and its
+        //◆  Stop answers Stopped at once (sampling itself is the Samples unit's case).
         internal static MonotonicCut LapsedExecutionCut() { return new MonotonicCut(TimeProvider.System.GetTimestamp(), TimeSpan.Zero); }
 
-        // [Constraint] an elected terminal with its committed basis, as the record states it.
+        //◆ an elected terminal with its committed basis, as the record states it.
         internal static TerminalSnapshot Terminal(TerminalOutcome outcome, BasisKind kind, string factId, double seconds)
         {
             return new TerminalSnapshot("terminal-1", outcome, 2, 7, At(seconds), new TerminalBasis(kind, factId));
         }
 
-        // [Constraint] the shared TriggerFact convention, computed here from its declaration: ValueDigest.Of([execution
-        //   id with ASCII letters lowered, "trigger", source kind name, source id]).
+        //◆ the shared TriggerFact convention, computed here from its declaration: ValueDigest.Of([execution
+        //◆  id with ASCII letters lowered, "trigger", source kind name, source id]).
         internal static string TriggerId(string kindName, string sourceId)
         {
             return ValueDigest.Of(ImmutableArray.Create(ExecutionId.ToLowerInvariant(), "trigger", kindName, sourceId));

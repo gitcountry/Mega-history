@@ -1,4 +1,4 @@
-// ◆ Exact same-owner projection keys; semantic counts and absence still require the complete original prefix.
+//◆ Exact same-owner projection keys; semantic counts and absence still require the complete original prefix.
 using System;
 using System.Globalization;
 using System.Collections.Immutable;
@@ -18,8 +18,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
         internal static string EncoderScratchId(string executionId, string jobId)
         { return ValueDigest.Of(ImmutableArray.Create(InventoryFormat.ExecutionKey(executionId), "cleanup", "EncoderScratch", jobId)); }
-        // [Constraint] the public EvidenceGap full-producer final-report key grammar, including original execution
-        //   spelling; this selects raw inputs only. Coverage relevance/ranking remains solely in ObligationRules.
+        //◆ the public EvidenceGap full-producer final-report key grammar, including original execution
+        //◆  spelling; this selects raw inputs only. Coverage relevance/ranking remains solely in ObligationRules.
         internal static string FinalReportId(ProducerRef producer, int slot)
         {
             string source;

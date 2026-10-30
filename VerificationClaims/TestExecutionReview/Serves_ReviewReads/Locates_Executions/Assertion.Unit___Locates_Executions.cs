@@ -1,5 +1,5 @@
-// ◆ Unit cases for ExecutionDiscovery over a scripted catalog page and scripted owner reads: the page passes through
-//   unchanged (status, completeness, continuation) and each listed execution carries its own readiness.
+//◆ Unit cases for ExecutionDiscovery over a scripted catalog page and scripted owner reads: the page passes through
+//◆  unchanged (status, completeness, continuation) and each listed execution carries its own readiness.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -119,9 +119,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
         }
 
 
-        // [Constraint] the request reaches the catalog unchanged; each listed item, in listing order, carries the
-        //   readiness of its own binding's answers, read under the request's cut and token; the page's status,
-        //   completeness and continuation come back as the catalog gave them.
+        //◆ the request reaches the catalog unchanged; each listed item, in listing order, carries the
+        //◆  readiness of its own binding's answers, read under the request's cut and token; the page's status,
+        //◆  completeness and continuation come back as the catalog gave them.
         [Fact]
         public void LocateExecutions_AttachesEachListedExecutionsOwnReadiness_AndReturnsThePageUnchanged()
         {
@@ -164,8 +164,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             }
         }
 
-        // [Constraint] a Partial page is disclosed as Partial with the readiness of what it did list; it never
-        //   completes a traversal.
+        //◆ a Partial page is disclosed as Partial with the readiness of what it did list; it never
+        //◆  completes a traversal.
         [Fact]
         public void LocateExecutions_DisclosesPartial_WithTheListedExecutionsReadiness()
         {
@@ -180,8 +180,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Same(published.Derived, answer.Items[0].Readiness);
         }
 
-        // [Constraint] an empty page claims absence (TraversalComplete) only when the catalog's complete clean
-        //   traversal does; an empty filtered page in mid-traversal does not, and keeps its continuation.
+        //◆ an empty page claims absence (TraversalComplete) only when the catalog's complete clean
+        //◆  traversal does; an empty filtered page in mid-traversal does not, and keeps its continuation.
         [Fact]
         public void LocateExecutions_ClaimsACompleteTraversal_OnlyWhenTheCatalogDoes()
         {
@@ -201,7 +201,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Same(next, notYet.Continuation);
         }
 
-        // [Constraint] each failed listing keeps its own status, lists nothing and reads no record.
+        //◆ each failed listing keeps its own status, lists nothing and reads no record.
         [Fact]
         public void LocateExecutions_KeepsTheCatalogsFailure_WithNothingListedOrRead()
         {
@@ -216,8 +216,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             }
         }
 
-        // [Constraint] owner reads that answer Expired (the cut lapsed during the page) leave that item's readiness the
-        //   rules' Unavailable(ReadFailed), while an item read before it keeps its observed readiness.
+        //◆ owner reads that answer Expired (the cut lapsed during the page) leave that item's readiness the
+        //◆  rules' Unavailable(ReadFailed), while an item read before it keeps its observed readiness.
         [Fact]
         public void LocateExecutions_AttachesTheUnreadableReadiness_ForAnItemWhoseReadsExpired()
         {
@@ -252,8 +252,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             AssertEmpty(LocateStatus.Unavailable, Locate(reads, Request(null), CancellationToken.None));
         }
 
-        // [Constraint] a listed item without a binding reads nothing and an owner answering nothing derives nothing:
-        //   both are Unavailable(ReadFailed), while the other items keep their own readiness.
+        //◆ a listed item without a binding reads nothing and an owner answering nothing derives nothing:
+        //◆  both are Unavailable(ReadFailed), while the other items keep their own readiness.
         [Fact]
         public void LocateExecutions_AttachesUnavailable_ForAnItemWithoutABinding_OrAnOwnerAnsweringNothing()
         {

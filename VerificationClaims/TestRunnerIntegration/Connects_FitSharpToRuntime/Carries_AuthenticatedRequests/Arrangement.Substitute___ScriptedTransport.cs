@@ -1,5 +1,5 @@
-// ◆ A scripted ITransport for the channel client, the runner connection and the server: queued answers, test-held
-//   operations and a record of every call; it performs no native work.
+//◆ A scripted ITransport for the channel client, the runner connection and the server: queued answers, test-held
+//◆  operations and a record of every call; it performs no native work.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,10 +11,10 @@ using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Authenticate
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    // [Constraint] A Read with nothing queued waits (bounded by the case's watchdog) until the case queues one or the
-    //   supplied token is cancelled, which answers Disconnected; its cancellation registration only signals. A Write
-    //   or Close waits while its gate is held. ThrowNextRead and ThrowNextWrite make the next queued Read, or the next
-    //   Write, throw instead. Every wait releases on its own bound so a failed case cannot hang.
+    //◆ A Read with nothing queued waits (bounded by the case's watchdog) until the case queues one or the
+    //◆  supplied token is cancelled, which answers Disconnected; its cancellation registration only signals. A Write
+    //◆  or Close waits while its gate is held. ThrowNextRead and ThrowNextWrite make the next queued Read, or the next
+    //◆  Write, throw instead. Every wait releases on its own bound so a failed case cannot hang.
     internal sealed class ScriptedTransport : ITransport
     {
         internal static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -177,7 +177,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
 
         internal MonotonicCut[] WriteCuts { get { lock (_gate) return _writeCuts.ToArray(); } }
 
-        // [Constraint] True once count writes were recorded; false at the watchdog.
+        //◆ True once count writes were recorded; false at the watchdog.
         internal bool AwaitWrites(int count)
         {
             DateTime bound = DateTime.UtcNow + Watchdog;
@@ -188,7 +188,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        // [Constraint] True once count reads were entered (the reader is waiting in its count-th Read).
+        //◆ True once count reads were entered (the reader is waiting in its count-th Read).
         internal bool AwaitReadCalls(int count)
         {
             DateTime bound = DateTime.UtcNow + Watchdog;
@@ -199,7 +199,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        // [Constraint] A disposed CancellationTokenSource refuses its WaitHandle; a live or default token does not.
+        //◆ A disposed CancellationTokenSource refuses its WaitHandle; a live or default token does not.
         internal static bool IsDisposed(CancellationToken token)
         {
             try
@@ -213,7 +213,7 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             }
         }
 
-        // [Constraint] The release-everything path for a case's cleanup.
+        //◆ The release-everything path for a case's cleanup.
         internal void ReleaseAll()
         {
             AcceptGate.Set();

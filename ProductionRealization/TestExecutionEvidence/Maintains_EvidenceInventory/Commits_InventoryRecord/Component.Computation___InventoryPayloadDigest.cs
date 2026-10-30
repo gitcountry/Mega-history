@@ -1,4 +1,4 @@
-// ◆ Exact immutable candidate-byte digest; the caller admits this one bounded candidate copy before the call.
+//◆ Exact immutable candidate-byte digest; the caller admits this one bounded candidate copy before the call.
 using System.Collections.Immutable;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord

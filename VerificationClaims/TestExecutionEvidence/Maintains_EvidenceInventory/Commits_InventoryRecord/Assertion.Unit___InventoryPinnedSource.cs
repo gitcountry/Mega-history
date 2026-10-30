@@ -1,4 +1,4 @@
-// ◆ EI native source + exact ER caller controls. The declared ER neighbor is not a real ER write/validation proof.
+//◆ EI native source + exact ER caller controls. The declared ER neighbor is not a real ER write/validation proof.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -17,7 +17,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
     {
         private static readonly SourceReadWorkBudget Work = new SourceReadWorkBudget(16L << 20);
         private static readonly SourceReadPageBudget Page = new SourceReadPageBudget(1, 1L << 20);
-        // [Constraint] explicit experimental own-unit composition; no shipping/physical heap claim.
+        //◆ explicit experimental own-unit composition; no shipping/physical heap claim.
         private static SourceReadAdmissionLimits Limits(int reads = 4, long perRead = 8L << 20, long decoded = 1L << 20)
         { return new SourceReadAdmissionLimits(reads, perRead, perRead * 8, decoded, TimeSpan.FromSeconds(30)); }
         private static ImmutableArray<CommandFact> Commands()
@@ -156,7 +156,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                 SealedExecution execution = Establish(root, tail, clock, cut);
                 var history = new PinnedSourceHistory(execution.Pin, Commands());
                 InventoryCommitter narrow = Reader(root, tail, clock, history, Limits(perRead: 256L << 10, decoded: 256L << 10));
-                // [Constraint] the real source/header qualification fits this narrow allowance.
+                //◆ the real source/header qualification fits this narrow allowance.
                 SourceManifest source = Open(narrow, execution.Pin.Binding, cut);
                 SourcePageAnswer refused = Read(narrow, source.Reference, cut);
                 Assert.Equal(SourcePageStatus.Unavailable, refused.Status); Assert.Equal(SourceReadIssue.ReaderCapacity, refused.Issue);

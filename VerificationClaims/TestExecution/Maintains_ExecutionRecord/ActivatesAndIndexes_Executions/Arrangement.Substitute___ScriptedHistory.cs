@@ -1,5 +1,5 @@
-// ◆ Scripted history committer protocol for the catalog's own tests: history reads answer as queued, and a freeze is
-//   recorded and stops the case, since only the real committer can construct its answer.
+//◆ Scripted history committer protocol for the catalog's own tests: history reads answer as queued, and a freeze is
+//◆  recorded and stops the case, since only the real committer can construct its answer.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,8 +9,8 @@ using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
-    // [Constraint] a case that reaches Freeze proves the catalog got that far with exactly the recorded request; how
-    //   the catalog maps the committer's answers is a box claim with the real committer (M1).
+    //◆ a case that reaches Freeze proves the catalog got that far with exactly the recorded request; how
+    //◆  the catalog maps the committer's answers is a box claim with the real committer (M1).
     internal sealed class FreezeReached : Exception
     {
         internal FreezeReached(ActivationFreeze freeze) { Freeze = freeze; }
@@ -25,7 +25,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         internal Queue<ReadExecutionResult> Reads { get; } = new Queue<ReadExecutionResult>();
         internal List<ReadExecutionRequest> Requests { get; } = new List<ReadExecutionRequest>();
         internal List<ExecutionReadCursor> Released { get; } = new List<ExecutionReadCursor>();
-        // [Constraint] runs on every read before it answers; lets a case move the controlled clock.
+        //◆ runs on every read before it answers; lets a case move the controlled clock.
         internal Action OnRead { get; set; }
 
         public ActivationCommitAnswer Freeze(ActivationFreeze freeze, CancellationToken cancellation)

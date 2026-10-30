@@ -1,5 +1,5 @@
-// ◆ Box cases for EvidenceIntake through the public box factory: registration, candidate acceptance against the
-//   qualification and the frozen terms, retirement, gaps, restart, lapses after each blocking step, and admission.
+//◆ Box cases for EvidenceIntake through the public box factory: registration, candidate acceptance against the
+//◆  qualification and the frozen terms, retirement, gaps, restart, lapses after each blocking step, and admission.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -18,10 +18,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] Expectations come from the IEvidenceIntake Constraints, the committer's protocol Constraints and
-    //   IIntakeRules.Accept. Collaborators of other boxes are scripted (controlled evidence, not the M2 Pair): the
-    //   qualification echoes the request, so these cases prove what the inventory sends, checks and records, not
-    //   the real decoder. Every case runs on its own owned root.
+    //◆ Expectations come from the IEvidenceIntake Constraints, the committer's protocol Constraints and
+    //◆  IIntakeRules.Accept. Collaborators of other boxes are scripted (controlled evidence, not the M2 Pair): the
+    //◆  qualification echoes the request, so these cases prove what the inventory sends, checks and records, not
+    //◆  the real decoder. Every case runs on its own owned root.
     public sealed class EvidenceIntakeBoxTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -390,8 +390,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(0, _box.PayloadCount);
         }
 
-        // [Constraint] the codec writes a text as a presence byte, its UTF-16 length as a little-endian int32 and its
-        //   code units, so the framed text matches only that exact text.
+        //◆ the codec writes a text as a presence byte, its UTF-16 length as a little-endian int32 and its
+        //◆  code units, so the framed text matches only that exact text.
         private static byte[] Framed(string text)
         {
             byte[] units = Encoding.Unicode.GetBytes(text);
@@ -764,9 +764,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.Equal(AcceptStatus.Existing, withQualifier.Status);
         }
 
-        // [Constraint] a fresh composition over the same root with a reading-count clock and a cut stamped at 0. The
-        //   literal reading counts are those of each case's own arrangement, coupled to the box's private order of
-        //   checks (see ReadingCountClock). A read-only retry changes no file, so one arrangement serves both runs.
+        //◆ a fresh composition over the same root with a reading-count clock and a cut stamped at 0. The
+        //◆  literal reading counts are those of each case's own arrangement, coupled to the box's private order of
+        //◆  checks (see ReadingCountClock). A read-only retry changes no file, so one arrangement serves both runs.
         private EvidenceInventoryOffer Counted(ReadingCountClock clock)
         {
             return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(_box.Root, clock, _box.ReadLimits), _box.History, _box.Tail, _box.Qualification);
@@ -971,10 +971,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Assert.True(held.IsFaulted);
         }
 
-        // [Constraint] the alias of this box's execution: the same id in another ASCII letter case, the same root and
-        //   activation: ExecutionBinding declares ids differing only in ASCII letter case one execution. The scripted
-        //   tail stands in for the authority and admits the grant it is given as current; the authority's own alias
-        //   rule belongs to its owner.
+        //◆ the alias of this box's execution: the same id in another ASCII letter case, the same root and
+        //◆  activation: ExecutionBinding declares ids differing only in ASCII letter case one execution. The scripted
+        //◆  tail stands in for the authority and admits the grant it is given as current; the authority's own alias
+        //◆  rule belongs to its owner.
         private ExecutionBinding Alias(string executionId = "EXEC-1", string activationId = "act-1") { return new ExecutionBinding(_box.Root, executionId, activationId); }
 
         private static WriterGrant GrantOf(ExecutionBinding binding) { return new WriterGrant(binding, "live-holder", 3, "fence-3", GrantPurpose.Live); }

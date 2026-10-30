@@ -1,6 +1,6 @@
-// ◆ Cases for RunStanding over the WakeClock: one invocation, immutable startup snapshots, no revival, attempt
-//   occupancy and the holder's finish, the runner-loss latch, End against D1's own lapse reading under one gate, the
-//   line flag against owed facts, and the ending memory's first-value and once-per-loss rules.
+//◆ Cases for RunStanding over the WakeClock: one invocation, immutable startup snapshots, no revival, attempt
+//◆  occupancy and the holder's finish, the runner-loss latch, End against D1's own lapse reading under one gate, the
+//◆  line flag against owed facts, and the ending memory's first-value and once-per-loss rules.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -13,9 +13,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
-    // [Constraint] An overlap is controlled, never slept on: a case pauses one thread at an exact point (the clock's
-    //   BeforeReading hook inside the gate, or the case's own release) and waits for the other to block or finish;
-    //   every release is set and every case thread joined in finally, under the real-time watchdog.
+    //◆ An overlap is controlled, never slept on: a case pauses one thread at an exact point (the clock's
+    //◆  BeforeReading hook inside the gate, or the case's own release) and waits for the other to block or finish;
+    //◆  every release is set and every case thread joined in finally, under the real-time watchdog.
     public sealed class RunStandingUnitTest
     {
         private static readonly TimeSpan Duration = TimeSpan.FromSeconds(60);
@@ -82,8 +82,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(RunPhase.Starting, standing.Phase);
         }
 
-        // [Constraint] One private-host invocation: a second startup, another invocation's startup, inputs or runner
-        //   loss are refused during and after the first; a released host starts nothing.
+        //◆ One private-host invocation: a second startup, another invocation's startup, inputs or runner
+        //◆  loss are refused during and after the first; a released host starts nothing.
         [Fact]
         public void Startup_RefusesASecondStartupOrInvocation_DuringAndAfterTheFirst()
         {
@@ -112,9 +112,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.False(afterRelease);
         }
 
-        // [Constraint] A runner loss latched before any startup is inherited by the startup of that invocation: the
-        //   grant is still held with its deadline, but no inputs or stage follow. The healthy twin is the full startup
-        //   above, with no latch.
+        //◆ A runner loss latched before any startup is inherited by the startup of that invocation: the
+        //◆  grant is still held with its deadline, but no inputs or stage follow. The healthy twin is the full startup
+        //◆  above, with no latch.
         [Fact]
         public void RunnerLoss_LatchedBeforeStartup_IsInherited_ByThatInvocationsStartup()
         {
@@ -164,8 +164,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(RunPhase.Admitting, standing.Phase);
         }
 
-        // [Constraint] Once the held execution cut lapses (from exactly its bound), elapsed first, no startup write
-        //   succeeds; one tick earlier the same write is held.
+        //◆ Once the held execution cut lapses (from exactly its bound), elapsed first, no startup write
+        //◆  succeeds; one tick earlier the same write is held.
         [Fact]
         public void StartupWrites_AfterTheHeldCutLapses_AreRefused_AndOneTickEarlierHeld()
         {
@@ -189,8 +189,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.True(earlyStage);
         }
 
-        // [Constraint] Ending and Released are never revived: no startup write, second ending, receipt, line,
-        //   attempt, abandonment or loss latch changes them.
+        //◆ Ending and Released are never revived: no startup write, second ending, receipt, line,
+        //◆  attempt, abandonment or loss latch changes them.
         [Fact]
         public void Ending_ThenReleased_IsNeverRevived()
         {
@@ -230,8 +230,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Null(standing.NormalEndReceipt);
         }
 
-        // [Constraint] A host released with nothing acquired (host retirement before any startup) never starts one:
-        //   TryBeginStartup, the loss latch and the attempt slot all answer false. Twin: a fresh host starts.
+        //◆ A host released with nothing acquired (host retirement before any startup) never starts one:
+        //◆  TryBeginStartup, the loss latch and the attempt slot all answer false. Twin: a fresh host starts.
         [Fact]
         public void Released_WithNothingAcquired_RefusesAnyLaterStartup()
         {
@@ -275,8 +275,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Null(standing.EndingCause);
         }
 
-        // [Constraint] An Ending entered from Starting before ActivationDurable may abandon (D1 then D4 absent); one
-        //   entered after ActivationDurable, or from Admitting, never does.
+        //◆ An Ending entered from Starting before ActivationDurable may abandon (D1 then D4 absent); one
+        //◆  entered after ActivationDurable, or from Admitting, never does.
         [Fact]
         public void Abandoning_FromEnding_OnlyBeforeActivationDurable_AndNeverFromAdmitting()
         {
@@ -309,8 +309,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(RunPhase.Ending, admitted.Phase);
         }
 
-        // [Constraint] An End received one tick before the lapse is the normal end, frozen with its own receipt; at
-        //   exactly the lapse it is the deadline's, changes nothing, and D1 then takes the ending.
+        //◆ An End received one tick before the lapse is the normal end, frozen with its own receipt; at
+        //◆  exactly the lapse it is the deadline's, changes nothing, and D1 then takes the ending.
         [Fact]
         public void TryReceiveEnd_BeforeTheLapse_FreezesTheReceipt_AndAtTheLapseLeavesItToD1()
         {
@@ -357,8 +357,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal("deadline", standing.EndingCause);
         }
 
-        // [Constraint] "Not held" is explicit: on a clock whose readings start at 0, an End received at reading 0
-        //   holds a receipt of 0, while before any receipt it reads null.
+        //◆ "Not held" is explicit: on a clock whose readings start at 0, an End received at reading 0
+        //◆  holds a receipt of 0, while before any receipt it reads null.
         [Fact]
         public void NormalEndReceipt_OnAClockStartingAtZero_HoldsAReceiptOfZero()
         {
@@ -376,8 +376,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal((long?)0, standing.NormalEndReceipt);
         }
 
-        // [Constraint] End is paused at its receipt reading, inside the gate. D1 started then cannot latch: it blocks
-        //   on the gate until End has read and latched, so a pre-lapse End never loses to a preemption at its reading.
+        //◆ End is paused at its receipt reading, inside the gate. D1 started then cannot latch: it blocks
+        //◆  on the gate until End has read and latched, so a pre-lapse End never loses to a preemption at its reading.
         [Fact]
         public void End_PausedAtItsReadingInsideTheGate_KeepsD1Out_AndWinsWithThatReading()
         {
@@ -396,9 +396,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(RunPhase.Ending, standing.Phase);
         }
 
-        // [Constraint] Twin: the clock passes the lapse while End is paused before its reading inside the gate. End's
-        //   decision uses that reading, taken under the gate, so it is the deadline's; D1, blocked meanwhile, then
-        //   latches.
+        //◆ Twin: the clock passes the lapse while End is paused before its reading inside the gate. End's
+        //◆  decision uses that reading, taken under the gate, so it is the deadline's; D1, blocked meanwhile, then
+        //◆  latches.
         [Fact]
         public void End_WhoseReadingUnderTheGateIsLapsed_LeavesTheEndingToTheBlockedD1()
         {
@@ -415,9 +415,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal("deadline", standing.EndingCause);
         }
 
-        // [Constraint] LineInProgress follows the actual Run call only: while it acts a second line is refused and
-        //   End may still latch; the flag clears the moment Run returns, whether its facts are still owed to SettleOwed
-        //   or already durable (the twin), and no line begins after the ending.
+        //◆ LineInProgress follows the actual Run call only: while it acts a second line is refused and
+        //◆  End may still latch; the flag clears the moment Run returns, whether its facts are still owed to SettleOwed
+        //◆  or already durable (the twin), and no line begins after the ending.
         [Fact]
         public void LineInProgress_FollowsTheActiveRunCallOnly_WhetherItsFactsAreOwedOrDurable()
         {
@@ -477,9 +477,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] The attempt slot is occupied independently of the phase: D1 still latches while an attempt
-        //   holds it, a second taker is refused, MarkReleased stops new takers but frees nothing, and only
-        //   EndLifecycleAttempt frees it.
+        //◆ The attempt slot is occupied independently of the phase: D1 still latches while an attempt
+        //◆  holds it, a second taker is refused, MarkReleased stops new takers but frees nothing, and only
+        //◆  EndLifecycleAttempt frees it.
         [Fact]
         public void LifecycleAttempt_IsOccupiedIndependentlyOfThePhase()
         {
@@ -545,9 +545,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.False(standing.RunnerLost);
         }
 
-        // [Constraint] D1 latches only once the held cut has lapsed at its own reading inside the gate, freezing that
-        //   reading as the lapse; one tick earlier it changes nothing, an End received before it wins, and nothing
-        //   is latched without a held deadline.
+        //◆ D1 latches only once the held cut has lapsed at its own reading inside the gate, freezing that
+        //◆  reading as the lapse; one tick earlier it changes nothing, an End received before it wins, and nothing
+        //◆  is latched without a held deadline.
         [Fact]
         public void TryEnterDeadline_LatchesOnlyAtTheLapse_FreezingItsReading_AndLosesToAnEarlierEnd()
         {
@@ -581,9 +581,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(RunPhase.Starting, unheld.Phase);
         }
 
-        // [Constraint] The holder's finish: in Ending it keeps the slot exactly once to schedule, and again only for
-        //   a taker refused while it held the slot; in Admitting it frees the slot at once; a taker refused because
-        //   the host is Released leaves no request.
+        //◆ The holder's finish: in Ending it keeps the slot exactly once to schedule, and again only for
+        //◆  a taker refused while it held the slot; in Admitting it frees the slot at once; a taker refused because
+        //◆  the host is Released leaves no request.
         [Fact]
         public void FinishAttempt_SchedulesOnceInEnding_AndAgainOnlyForATakerRefusedWhileHeld()
         {
@@ -615,8 +615,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.False(released);
         }
 
-        // [Constraint] The ending memory keeps the first value of each frozen fact, cutoff, terminal and delivery,
-        //   and reads each loss sequence once, in order, with the before-terminal mark honoured.
+        //◆ The ending memory keeps the first value of each frozen fact, cutoff, terminal and delivery,
+        //◆  and reads each loss sequence once, in order, with the before-terminal mark honoured.
         [Fact]
         public void EndingMemory_KeepsEachFirstFrozenValue_AndAddsEachLossSequenceOnceInOrder()
         {
@@ -657,8 +657,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Same(delivered, standing.DeliveryObserved);
         }
 
-        // [Constraint] A second invocation is never admitted, whether the first is held by a startup or only by a
-        //   latched runner loss.
+        //◆ A second invocation is never admitted, whether the first is held by a startup or only by a
+        //◆  latched runner loss.
         [Fact]
         public void AdmitsInvocation_RefusesASecondInvocation_HeldByAStartupOrALatchedLoss()
         {
@@ -676,10 +676,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.Equal(Invocation, latched.InvocationId);
         }
 
-        // [Constraint] The acquisition-attempt fact is absent until published, then names only its own binding, is
-        //   kept through the startup and makes its invocation this host's: another invocation's acquisition, startup
-        //   and runner loss are refused. One already this host's by a latched loss refuses the publication itself,
-        //   leaving no fact.
+        //◆ The acquisition-attempt fact is absent until published, then names only its own binding, is
+        //◆  kept through the startup and makes its invocation this host's: another invocation's acquisition, startup
+        //◆  and runner loss are refused. One already this host's by a latched loss refuses the publication itself,
+        //◆  leaving no fact.
         [Fact]
         public void AcquisitionFact_NamesOnlyItsOwnBinding_IsKept_AndRefusesAnotherInvocation()
         {
@@ -712,8 +712,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             Assert.False(latched.AcquisitionMayHaveBegun(binding));
         }
 
-        // [Constraint] The line fault latch closes line admission for good with its first reading frozen, changes no
-        //   phase and is never latched twice; the outstanding request is held by its first holder only.
+        //◆ The line fault latch closes line admission for good with its first reading frozen, changes no
+        //◆  phase and is never latched twice; the outstanding request is held by its first holder only.
         [Fact]
         public void LineFaultLatch_ClosesLineAdmissionOnce_AndTheFirstOutstandingRequestIsKept()
         {
@@ -802,9 +802,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return new ObservationTime("domain-1", false, 0, 1, Disposition.Observed, at, at, TimeShape.Point, TimeSpan.Zero);
         }
 
-        // [Constraint] One controlled End-against-D1 overlap: End pauses at its first clock reading, inside the gate,
-        //   where `atReading` runs; D1 then starts and the case waits only until D1 is blocked or has finished (never a
-        //   sleep), records which, then releases End and joins both.
+        //◆ One controlled End-against-D1 overlap: End pauses at its first clock reading, inside the gate,
+        //◆  where `atReading` runs; D1 then starts and the case waits only until D1 is blocked or has finished (never a
+        //◆  sleep), records which, then releases End and joins both.
         private sealed class Race
         {
             internal bool D1BlockedWhileEndHeld { get; private set; }
@@ -855,7 +855,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
-        // [Constraint] Yields, never sleeps, until the condition holds or the real-time watchdog passes.
+        //◆ Yields, never sleeps, until the condition holds or the real-time watchdog passes.
         private static bool Until(Func<bool> condition)
         {
             DateTime limit = DateTime.UtcNow + Watchdog;
@@ -867,8 +867,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             return true;
         }
 
-        // [Constraint] A case thread whose exception is kept and rethrown on its join, so a failure inside it fails the
-        //   calling Fact by name; Blocked reads whether it is waiting (on the gate, in these cases).
+        //◆ A case thread whose exception is kept and rethrown on its join, so a failure inside it fails the
+        //◆  calling Fact by name; Blocked reads whether it is waiting (on the gate, in these cases).
         private sealed class CaseThread
         {
             private readonly Thread _thread;

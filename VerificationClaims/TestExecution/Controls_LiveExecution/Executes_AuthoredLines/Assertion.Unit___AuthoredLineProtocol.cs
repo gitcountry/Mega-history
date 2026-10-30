@@ -1,5 +1,5 @@
-// ◆ Cases for AuthoredLineProtocol (Run, SettleOwed, AttributedCommand) over scripted record, browser and capture
-//   offers, controlled time and test-owned rendezvous: mapping, sessions, boundaries, owed facts and read-back.
+//◆ Cases for AuthoredLineProtocol (Run, SettleOwed, AttributedCommand) over scripted record, browser and capture
+//◆  offers, controlled time and test-owned rendezvous: mapping, sessions, boundaries, owed facts and read-back.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -216,8 +216,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
-        // [Constraint] session protocol facts cross the same lossless line mapping as effects, including missing
-        //   arrays, null entries/text, omission bytes and original time objects; success never manufactures coverage.
+        //◆ session protocol facts cross the same lossless line mapping as effects, including missing
+        //◆  arrays, null entries/text, omission bytes and original time objects; success never manufactures coverage.
         [Fact]
         public void SessionDiagnosticMapping_PreservesActualFieldsAndEveryCollectionState()
         {
@@ -284,8 +284,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Empty(arrangement.Log.Calls());
         }
 
-        // [Constraint] a line's Target is non-null, and an empty one means the row has none: a line with a null Target
-        //   is malformed and refused before admission with no call; the same line with an empty target is admitted.
+        //◆ a line's Target is non-null, and an empty one means the row has none: a line with a null Target
+        //◆  is malformed and refused before admission with no call; the same line with an empty target is admitted.
         [Fact]
         public void Run_RefusesALineWithANullTarget_BeforeAdmissionWithNoCall()
         {
@@ -301,12 +301,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal("", Assert.Single(arrangement.Browser.Ends).AuthoredTarget);
         }
 
-        // [Constraint] two cuts, each named for what it covers: the arrival cut (the line's budget from the arrival
-        //   timestamp, stamped once, never restarted) reaches admission, the Start boundary and the browser operation
-        //   unchanged; the settlement cut (a private ten seconds stamped when the operation returned) reaches the
-        //   result record and the closing boundary, so it starts after the operation's own time, not at arrival. A
-        //   delay before Run spends the line's own budget, and the arrival observation is the admission's Started,
-        //   unchanged.
+        //◆ two cuts, each named for what it covers: the arrival cut (the line's budget from the arrival
+        //◆  timestamp, stamped once, never restarted) reaches admission, the Start boundary and the browser operation
+        //◆  unchanged; the settlement cut (a private ten seconds stamped when the operation returned) reaches the
+        //◆  result record and the closing boundary, so it starts after the operation's own time, not at arrival. A
+        //◆  delay before Run spends the line's own budget, and the arrival observation is the admission's Started,
+        //◆  unchanged.
         [Fact]
         public void Run_StampsTheOperationCutFromArrival_AndASettlementCutWhenTheOperationReturns()
         {
@@ -359,9 +359,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(arrangement.Capture.Boundaries[1].TriggerClass);
         }
 
-        // [Constraint] REQ-022: authored identity, order, command, target, group, page, fields and row key reach the
-        //   record verbatim, with the budget and its source the line arrived under and the digest of its consumed
-        //   values.
+        //◆ REQ-022: authored identity, order, command, target, group, page, fields and row key reach the
+        //◆  record verbatim, with the budget and its source the line arrived under and the digest of its consumed
+        //◆  values.
         [Fact]
         public void Run_GivesTheRecordTheExactAuthoredMeaning()
         {
@@ -389,8 +389,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(ValueDigest.Of(ImmutableArray.Create(" Option B")), meaning.ProtectedInputDigest);
         }
 
-        // [Constraint] elapsed time is read first: a line whose budget already lapsed is Expired and admits nothing;
-        //   the same line arriving now is admitted and passes (healthy twin).
+        //◆ elapsed time is read first: a line whose budget already lapsed is Expired and admits nothing;
+        //◆  the same line arriving now is admitted and passes (healthy twin).
         [Fact]
         public void Run_AnswersExpiredWithoutAdmission_WhenItsArrivalBudgetAlreadyLapsed()
         {
@@ -443,8 +443,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(new[] { "record:admit", "record:admit", "record:admit", "record:admit" }, arrangement.Log.Calls());
         }
 
-        // [Constraint] REQ-021: the accepted endpoints and a reset govern later lines only; each line keeps the budget
-        //   and source it arrived under, and a setting line is no browser operation.
+        //◆ REQ-021: the accepted endpoints and a reset govern later lines only; each line keeps the budget
+        //◆  and source it arrived under, and a setting line is no browser operation.
         [Fact]
         public void SetAndReset_GovernLaterLinesOnly_EachLineKeepingItsArrivalBudget()
         {
@@ -476,9 +476,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(DiagnosticsCollection.NotApplicable, set.Result.Observations.DiagnosticsCollection);
         }
 
-        // [Constraint] a set just outside 100 ms to 90 s is admitted and recorded as a truthful failure with no
-        //   browser call and no issuance; the old setting and its source stay for later lines. Under the record's
-        //   Blocking classification (scripted) its closing boundary names BlockingFailure.
+        //◆ a set just outside 100 ms to 90 s is admitted and recorded as a truthful failure with no
+        //◆  browser call and no issuance; the old setting and its source stay for later lines. Under the record's
+        //◆  Blocking classification (scripted) its closing boundary names BlockingFailure.
         [Fact]
         public void SetOutsideTheRange_RecordsAFailure_WithoutBrowserCall_AndKeepsTheSetting()
         {
@@ -510,9 +510,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TriggerClass.BlockingFailure, end.TriggerClass);
         }
 
-        // [Constraint] observation mapping field by field: the browser's details, diagnostics, polls (false stays
-        //   false), collection standing, provider code, start, delivery, completion and closing observation are
-        //   copied unchanged; Elapsed is measured from arrival to that closing observation.
+        //◆ observation mapping field by field: the browser's details, diagnostics, polls (false stays
+        //◆  false), collection standing, provider code, start, delivery, completion and closing observation are
+        //◆  copied unchanged; Elapsed is measured from arrival to that closing observation.
         [Fact]
         public void Run_MapsAConcludedOperationsObservations_FieldByField()
         {
@@ -546,8 +546,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TimeSpan.FromTicks(5000), observed.Elapsed);
         }
 
-        // [Constraint] a missing closing observation is no duration: Elapsed and Observed stay null and no other clock
-        //   is read; a measured zero stays a known zero.
+        //◆ a missing closing observation is no duration: Elapsed and Observed stay null and no other clock
+        //◆  is read; a measured zero stays a known zero.
         [Fact]
         public void Elapsed_IsNull_WhenNoClosingObservationWasObtained()
         {
@@ -575,8 +575,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(TimeSpan.Zero, elapsed.Value);
         }
 
-        // [Constraint] an arrival whose domain is unestablished stays exactly so: it is the admission's Started
-        //   unchanged and gives no duration; the line still runs on its raw arrival timestamp.
+        //◆ an arrival whose domain is unestablished stays exactly so: it is the admission's Started
+        //◆  unchanged and gives no duration; the line still runs on its raw arrival timestamp.
         [Fact]
         public void Elapsed_IsNull_WhenTheArrivalDomainIsUnestablished()
         {
@@ -591,10 +591,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(Assert.Single(arrangement.Record.Results).Result.Observations.Elapsed);
         }
 
-        // [Constraint] an issued operation answering unknown records uncertainty under its own attempt by its own
-        //   facts: ProviderLost when EndedByLoss names a loss, else CompletionUnobserved when delivery was observed,
-        //   else DeliveryUnconfirmed; never a result. The line answers Unestablished: an uncertainty asserts neither
-        //   success nor an observed failure.
+        //◆ an issued operation answering unknown records uncertainty under its own attempt by its own
+        //◆  facts: ProviderLost when EndedByLoss names a loss, else CompletionUnobserved when delivery was observed,
+        //◆  else DeliveryUnconfirmed; never a result. The line answers Unestablished: an uncertainty asserts neither
+        //◆  success nor an observed failure.
         [Fact]
         public void UnknownIssuedOperation_RecordsUncertaintyByItsOwnFacts()
         {
@@ -624,7 +624,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return recorded;
         }
 
-        // [Constraint] a conclusion records Completed even when its answer also names a loss (twin of ProviderLost).
+        //◆ a conclusion records Completed even when its answer also names a loss (twin of ProviderLost).
         [Fact]
         public void ConcludedOperation_RecordsItsConclusion_EvenWithALossNamed()
         {
@@ -639,9 +639,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.NotNull(result.AttemptId);
         }
 
-        // [Constraint] an unissued state-changing withdrawal records nothing and gains no permission: its protection
-        //   closes NotPerformed and the line answers Cancelled; a non-fresh issuance (NotStarted) likewise records
-        //   nothing and answers Refused.
+        //◆ an unissued state-changing withdrawal records nothing and gains no permission: its protection
+        //◆  closes NotPerformed and the line answers Cancelled; a non-fresh issuance (NotStarted) likewise records
+        //◆  nothing and answers Refused.
         [Fact]
         public void UnissuedStateChangingAnswer_RecordsNothing_AndClosesItsProtectionNotPerformed()
         {
@@ -660,9 +660,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(arrangement.Capture.Boundaries[3].TriggerClass);
         }
 
-        // [Constraint] a verification whose answer names a loss records Completed Unobservable with a null attempt,
-        //   keeping its returned polls, details and diagnostics; without a loss its unknown stays unfinished as
-        //   Uncertain(CompletionUnobserved).
+        //◆ a verification whose answer names a loss records Completed Unobservable with a null attempt,
+        //◆  keeping its returned polls, details and diagnostics; without a loss its unknown stays unfinished as
+        //◆  Uncertain(CompletionUnobserved).
         [Fact]
         public void VerificationEndedByLoss_RecordsUnobservable_KeepingItsEvidence()
         {
@@ -696,9 +696,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(unfinished.AttemptId);
         }
 
-        // [Constraint] a Neutral standalone wait ended by a loss records Uncertain(ProviderLost) with a null attempt,
-        //   never a neutral result it did not reach; an actual neutral expiry is WaitExpired and answers Neutral; a
-        //   verification wait ended by a loss records Unobservable.
+        //◆ a Neutral standalone wait ended by a loss records Uncertain(ProviderLost) with a null attempt,
+        //◆  never a neutral result it did not reach; an actual neutral expiry is WaitExpired and answers Neutral; a
+        //◆  verification wait ended by a loss records Unobservable.
         [Fact]
         public void Waits_MapTheirLossAndExpiry_ByWaitIntent()
         {
@@ -725,8 +725,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.True(verification.Capture.Boundaries[0].Verification);
         }
 
-        // [Constraint] an admitted read-only line's withdrawn response keeps its returned observations as
-        //   Uncertain(CompletionUnobserved), null attempt, with no result, delivery or loss claimed.
+        //◆ an admitted read-only line's withdrawn response keeps its returned observations as
+        //◆  Uncertain(CompletionUnobserved), null attempt, with no result, delivery or loss claimed.
         [Fact]
         public void ReadOnlyWithdrawal_KeepsItsReturnedObservations_AsCompletionUnobserved()
         {
@@ -744,8 +744,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Empty(arrangement.Record.Results);
         }
 
-        // [Constraint] verification and wait polling at the private 20 ms interval, unchanged, with no attempt; one
-        //   operation call per line, also when its answer is unknown.
+        //◆ verification and wait polling at the private 20 ms interval, unchanged, with no attempt; one
+        //◆  operation call per line, also when its answer is unknown.
         [Fact]
         public void ReadOnlyLines_PollAtTheTwentyMillisecondInterval_AndAreAskedOnce()
         {
@@ -763,9 +763,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             }
         }
 
-        // [Constraint] an establish line admits with an empty session id; each distinct member process is recorded
-        //   once as a Participant before the result; the session answer's reference becomes the record's session and,
-        //   as Established, the current one later lines act in.
+        //◆ an establish line admits with an empty session id; each distinct member process is recorded
+        //◆  once as a Participant before the result; the session answer's reference becomes the record's session and,
+        //◆  as Established, the current one later lines act in.
         [Fact]
         public void EstablishSession_RecordsParticipantsOnceBeforeTheResult_AndMakesTheSessionCurrent()
         {
@@ -804,8 +804,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Same(session, arrangement.Browser.Performs[0].Session);
         }
 
-        // [Constraint] a session reference on a Failed answer is a known association, not success: it is recorded
-        //   but no session becomes current; an Established answer with no reference claims none.
+        //◆ a session reference on a Failed answer is a known association, not success: it is recorded
+        //◆  but no session becomes current; an Established answer with no reference claims none.
         [Fact]
         public void EstablishSession_RecordsAFailedAnswersAssociation_WithoutACurrentSession()
         {
@@ -828,9 +828,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(anonymous.Browser.Performs[0].Session);
         }
 
-        // [Constraint] an establish line whose own call a loss ended records ProviderLost under its attempt with the
-        //   association kept, makes no session current, and attributes that loss to itself; an Expired establishment,
-        //   its own cut lapsing before provider work, records Failed. The lost line answers Unestablished.
+        //◆ an establish line whose own call a loss ended records ProviderLost under its attempt with the
+        //◆  association kept, makes no session current, and attributes that loss to itself; an Expired establishment,
+        //◆  its own cut lapsing before provider work, records Failed. The lost line answers Unestablished.
         [Fact]
         public void EstablishSession_EndedByALoss_RecordsProviderLost_AndAnExpiryRecordsFailed()
         {
@@ -873,7 +873,7 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(BoundaryPhase.NotPerformed, arrangement.Capture.Boundaries[1].Phase);
         }
 
-        // [Constraint] an end line takes its session from its exact EndSessionRequest; only Ended clears it.
+        //◆ an end line takes its session from its exact EndSessionRequest; only Ended clears it.
         [Fact]
         public void EndSession_TakesItsSessionFromTheRequest_AndOnlyEndedClearsIt()
         {
@@ -897,9 +897,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(arrangement.Browser.Performs[0].Session);
         }
 
-        // [Constraint] a retried line (its admission answered Existing) asks no operation and opens no protection: it
-        //   answers from the committed command read back exactly (binding, admission revision, its own cut), so no
-        //   effect or observation repeats and no earlier issuance is adopted.
+        //◆ a retried line (its admission answered Existing) asks no operation and opens no protection: it
+        //◆  answers from the committed command read back exactly (binding, admission revision, its own cut), so no
+        //◆  effect or observation repeats and no earlier issuance is adopted.
         [Fact]
         public void RetriedLine_AsksNoOperation_AndAnswersFromTheCommittedCommand()
         {
@@ -931,9 +931,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(OwedLineFacts.None, arrangement.Protocol.SettleOwed(arrangement.LaterCut, CancellationToken.None));
         }
 
-        // [Constraint] a retried verification is not observed a second time, and a retried line whose command is
-        //   Uncertain, still unfinished or unreadable answers Unestablished from that truth without recording
-        //   anything, so no Failed of the retry's own is ever recorded under the earlier issuance.
+        //◆ a retried verification is not observed a second time, and a retried line whose command is
+        //◆  Uncertain, still unfinished or unreadable answers Unestablished from that truth without recording
+        //◆  anything, so no Failed of the retry's own is ever recorded under the earlier issuance.
         [Fact]
         public void RetriedLines_NeverOperateAgain_WhateverTheCommittedStage()
         {
@@ -966,8 +966,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(2, uncertain.Capture.Boundaries.Count);
         }
 
-        // [Constraint] a conclusion other than Failed without FreshIssued, for a line that asked issuance, contradicts
-        //   the answer's own contract: it records nothing (never sent to the pre-issuance route as a success).
+        //◆ a conclusion other than Failed without FreshIssued, for a line that asked issuance, contradicts
+        //◆  the answer's own contract: it records nothing (never sent to the pre-issuance route as a success).
         [Fact]
         public void UnissuedSuccess_RecordsNothing_AndClosesNotPerformed()
         {
@@ -981,10 +981,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(BoundaryPhase.NotPerformed, arrangement.Capture.Boundaries[1].Phase);
         }
 
-        // [Constraint] the answer follows the durable receipt: a receipt electing the terminal answers Terminal with
-        //   it, Durable (a terminal its receipt did not elect is not claimed: its own result answers); a continued soft
-        //   failure FailedContinue; a durable result whose receipt is missing has no answer to freeze and answers
-        //   Unestablished.
+        //◆ the answer follows the durable receipt: a receipt electing the terminal answers Terminal with
+        //◆  it, Durable (a terminal its receipt did not elect is not claimed: its own result answers); a continued soft
+        //◆  failure FailedContinue; a durable result whose receipt is missing has no answer to freeze and answers
+        //◆  Unestablished.
         [Fact]
         public void Run_AnswersFromTheDurableReceipt()
         {
@@ -1027,8 +1027,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(ContinuationKind.Stop, unfrozen.Continuation);
         }
 
-        // [Constraint] a record that honors the cut it is given (as the real history committer does: a lapsed cut is
-        //   Expired), answering Accepted with a continuing receipt otherwise.
+        //◆ a record that honors the cut it is given (as the real history committer does: a lapsed cut is
+        //◆  Expired), answering Accepted with a continuing receipt otherwise.
         private static void HonorTheCut(LineArrangement arrangement)
         {
             arrangement.Record.OnResult = request => request.Cut.Lapsed(arrangement.Time.GetElapsedTime(request.Cut.EntryTimestamp))
@@ -1036,13 +1036,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
                 : ScriptedRecord.Receipt(ContinuationKind.Continue, null);
         }
 
-        // [Constraint] REQ-021 and REQ-023 together: a verification that fails at its polling expiry has spent its
-        //   whole operation cut, yet its already-obtained result is recorded under the separate settlement cut, so a
-        //   record that honors the cut accepts it and the line answers FailedContinue (the run continues) with its
-        //   frozen result recorded once, no operation repeated and the one ending sent under the same settlement cut.
-        //   The line runs under a non-default 2 s budget while the settlement stays the fixed 10 s (its store call
-        //   itself takes 3 s, which a settlement bounded by the line's budget would not survive). A healthy ordinary
-        //   line under the same record is recorded and passes.
+        //◆ REQ-021 and REQ-023 together: a verification that fails at its polling expiry has spent its
+        //◆  whole operation cut, yet its already-obtained result is recorded under the separate settlement cut, so a
+        //◆  record that honors the cut accepts it and the line answers FailedContinue (the run continues) with its
+        //◆  frozen result recorded once, no operation repeated and the one ending sent under the same settlement cut.
+        //◆  The line runs under a non-default 2 s budget while the settlement stays the fixed 10 s (its store call
+        //◆  itself takes 3 s, which a settlement bounded by the line's budget would not survive). A healthy ordinary
+        //◆  line under the same record is recorded and passes.
         [Fact]
         public void FailedVerification_SpendingItsWholeOperationBudget_IsRecordedUnderTheSettlementCut_AndContinues()
         {
@@ -1091,11 +1091,11 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Performs);
         }
 
-        // [Constraint] a settlement the record could not make durable within its own cut (the record honors the cut
-        //   and the ten seconds lapse inside the store call) keeps the obtained result owed in custody: the line
-        //   answers Unestablished, never FailedContinue over an owed result, sends no closing boundary yet, repeats no
-        //   operation and admits no further line; a later SettleOwed under its own cut resends the exact frozen
-        //   result, then the one ending, and nothing more.
+        //◆ a settlement the record could not make durable within its own cut (the record honors the cut
+        //◆  and the ten seconds lapse inside the store call) keeps the obtained result owed in custody: the line
+        //◆  answers Unestablished, never FailedContinue over an owed result, sends no closing boundary yet, repeats no
+        //◆  operation and admits no further line; a later SettleOwed under its own cut resends the exact frozen
+        //◆  result, then the one ending, and nothing more.
         [Fact]
         public void SettlementCutLapsing_KeepsTheObtainedResultOwed_WithoutReplay_UntilSettleOwedRecordsIt()
         {
@@ -1133,10 +1133,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Empty(arrangement.Record.Reads);
         }
 
-        // [Constraint] the caller's token is the withdrawal authority at settlement: a record that honors both the cut
-        //   and the token answers Cancelled to a result written after the caller withdrew, so the obtained failed
-        //   result stays owed, the line answers Unestablished and Stop (never FailedContinue, no continuation forced
-        //   after the withdrawal won), no ending is sent yet, and nothing is repeated.
+        //◆ the caller's token is the withdrawal authority at settlement: a record that honors both the cut
+        //◆  and the token answers Cancelled to a result written after the caller withdrew, so the obtained failed
+        //◆  result stays owed, the line answers Unestablished and Stop (never FailedContinue, no continuation forced
+        //◆  after the withdrawal won), no ending is sent yet, and nothing is repeated.
         [Fact]
         public void WithdrawalDuringTheOperation_ReachesTheSettlement_AndLeavesTheResultOwed()
         {
@@ -1192,10 +1192,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Empty(arrangement.Log.Calls());
         }
 
-        // [Constraint] a result the record could not make durable stays frozen: each SettleOwed resends the exact same
-        //   values under its own cut, the closing boundary follows only once the result is durable, then None; the
-        //   browser is never called again and no new line is admitted while the fact is owed. The line answers
-        //   Unestablished: its answer cannot be frozen while its result is owed.
+        //◆ a result the record could not make durable stays frozen: each SettleOwed resends the exact same
+        //◆  values under its own cut, the closing boundary follows only once the result is durable, then None; the
+        //◆  browser is never called again and no new line is admitted while the fact is owed. The line answers
+        //◆  Unestablished: its answer cannot be frozen while its result is owed.
         [Fact]
         public void OwedResult_IsResentWithItsExactValues_UnderEachLaterCut_ThenSettles()
         {
@@ -1238,10 +1238,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(6000, end.Observed.ReceiptTick);
         }
 
-        // [Constraint] Participants precede the result: an owed Participant stops the later values. A Participant the
-        //   record refused for good does not: the result and boundary are still sent, and the answer is
-        //   RefusedParticipantOnly (never None): the line stays held, no further line is admitted, and the next call
-        //   resends only the refused fact, exactly; an exact retry the record then accepts settles it to None.
+        //◆ Participants precede the result: an owed Participant stops the later values. A Participant the
+        //◆  record refused for good does not: the result and boundary are still sent, and the answer is
+        //◆  RefusedParticipantOnly (never None): the line stays held, no further line is admitted, and the next call
+        //◆  resends only the refused fact, exactly; an exact retry the record then accepts settles it to None.
         [Fact]
         public void SettleOwed_StopsAtAnOwedParticipant_AndReportsAParticipantOnlyRefusal()
         {
@@ -1277,9 +1277,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-1", CommandIntent.Navigate, "u", "")).Status);
         }
 
-        // [Constraint] Refused(Foreign) to the null-attempt pre-issuance route is no issuance certificate: the one
-        //   read-back is ReadExecution of the exact binding pinned at the admission's revision, under the line's cut;
-        //   only a committed command holding this line's own attempt lets the same result be recorded under it.
+        //◆ Refused(Foreign) to the null-attempt pre-issuance route is no issuance certificate: the one
+        //◆  read-back is ReadExecution of the exact binding pinned at the admission's revision, under the line's cut;
+        //◆  only a committed command holding this line's own attempt lets the same result be recorded under it.
         [Fact]
         public void ForeignPreIssuanceResult_IsReadBack_AndRecordedUnderTheOriginalAttemptOnlyWhenIssued()
         {
@@ -1309,9 +1309,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Performs);
         }
 
-        // [Constraint] a read-back showing another attempt, or no command with the full reference, keeps the real
-        //   refusal: nothing is recorded under any attempt, the refusal is kept and reported, and each later call
-        //   reads again rather than choosing an attempt; the line answers Unestablished.
+        //◆ a read-back showing another attempt, or no command with the full reference, keeps the real
+        //◆  refusal: nothing is recorded under any attempt, the refusal is kept and reported, and each later call
+        //◆  reads again rather than choosing an attempt; the line answers Unestablished.
         [Fact]
         public void ForeignReadBack_ShowingAnotherAttemptOrNoCommand_KeepsTheRefusal()
         {
@@ -1340,10 +1340,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return arrangement;
         }
 
-        // [Constraint] a Changing, unreadable or still-Admitted read-back, or one the line's own ended cut answered
-        //   Expired, keeps the result owed; the later SettleOwed reads again under its own cut and, once the read shows
-        //   this attempt issued, records the frozen result under it with no new attempt and no browser call; meanwhile
-        //   the line answers Unestablished.
+        //◆ a Changing, unreadable or still-Admitted read-back, or one the line's own ended cut answered
+        //◆  Expired, keeps the result owed; the later SettleOwed reads again under its own cut and, once the read shows
+        //◆  this attempt issued, records the frozen result under it with no new attempt and no browser call; meanwhile
+        //◆  the line answers Unestablished.
         [Fact]
         public void UnsettledReadBack_StaysOwed_AndSettlesUnderTheLaterCallsCut()
         {
@@ -1380,9 +1380,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(arrangement.LastCut, arrangement.Capture.Boundaries[1].Cut);
         }
 
-        // [Constraint] the attribution pair: null while the line is in progress, then the full reference its admission
-        //   answered for the sequence its own answer's EndedByLoss named; a later line clears the earlier pair as it
-        //   begins, so no loss is attributed to a line that is still running; null for another sequence and for 0.
+        //◆ the attribution pair: null while the line is in progress, then the full reference its admission
+        //◆  answered for the sequence its own answer's EndedByLoss named; a later line clears the earlier pair as it
+        //◆  begins, so no loss is attributed to a line that is still running; null for another sequence and for 0.
         [Fact]
         public void AttributedCommand_IsNullWhileInProgress_ThenNamesTheReturnedLine()
         {
@@ -1422,10 +1422,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Null(arrangement.Protocol.AttributedCommand(6));
         }
 
-        // [Constraint] while the line's operation is still acting (the deadline course's position), no line fact is
-        //   frozen yet: SettleOwed answers None and sends nothing, and the withdrawal reaching the operation is the
-        //   caller's own token; the returned unknown is then recorded once under its attempt and the line answers
-        //   Unestablished.
+        //◆ while the line's operation is still acting (the deadline course's position), no line fact is
+        //◆  frozen yet: SettleOwed answers None and sends nothing, and the withdrawal reaching the operation is the
+        //◆  caller's own token; the returned unknown is then recorded once under its attempt and the line answers
+        //◆  Unestablished.
         [Fact]
         public void HeldOperation_LeavesNothingOwedYet_AndItsWithdrawalIsTheCallersToken()
         {
@@ -1454,9 +1454,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Empty(arrangement.Record.Lifecycles);
         }
 
-        // [Constraint] while Run's own store call is still acting, its frozen facts belong to Run: a concurrent
-        //   SettleOwed answers Owed and sends nothing (no duplicate or reordered write); once Run returns them
-        //   durable, SettleOwed answers None.
+        //◆ while Run's own store call is still acting, its frozen facts belong to Run: a concurrent
+        //◆  SettleOwed answers Owed and sends nothing (no duplicate or reordered write); once Run returns them
+        //◆  durable, SettleOwed answers None.
         [Fact]
         public void ConcurrentSettleOwed_WhileRunHoldsItsFrozenFacts_SendsNothing()
         {
@@ -1484,13 +1484,13 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Record.Results);
         }
 
-        // [Constraint] the caller obligation capture relies on (this unit is the only caller of RecordCommandBoundary):
-        //   Run calls Start synchronously, so while that call has not returned, no operation and no ending of the
-        //   command reaches capture, a concurrent SettleOwed finds nothing frozen (None) and sends nothing, and a
-        //   concurrent line is refused without a call. The call's actual completion is the case's own release; the
-        //   line's cut expiring meanwhile (the controlled clock passes its budget) completes nothing. After the release
-        //   the line progresses healthily (Start, then the operation, then the one ending) and nothing stays owed,
-        //   even under a record that honors its cut: the spent operation cut does not reach the settlement.
+        //◆ the caller obligation capture relies on (this unit is the only caller of RecordCommandBoundary):
+        //◆  Run calls Start synchronously, so while that call has not returned, no operation and no ending of the
+        //◆  command reaches capture, a concurrent SettleOwed finds nothing frozen (None) and sends nothing, and a
+        //◆  concurrent line is refused without a call. The call's actual completion is the case's own release; the
+        //◆  line's cut expiring meanwhile (the controlled clock passes its budget) completes nothing. After the release
+        //◆  the line progresses healthily (Start, then the operation, then the one ending) and nothing stays owed,
+        //◆  even under a record that honors its cut: the spent operation cut does not reach the settlement.
         [Fact]
         public void HeldStartBoundary_ReachesNoOperationOrEnding_AndConcurrentSettlementSendsNothing_UntilTheCallReturns()
         {
@@ -1544,8 +1544,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Passed, arrangement.Run(LineInputs.Line("a-3", CommandIntent.ActivateTarget, "#go", "")).Status);
         }
 
-        // [Constraint] an uncertainty the record refused for good is kept and reported (Refused), and its closing
-        //   boundary is still sent; the line answers Unestablished, since its answer cannot be frozen.
+        //◆ an uncertainty the record refused for good is kept and reported (Refused), and its closing
+        //◆  boundary is still sent; the line answers Unestablished, since its answer cannot be frozen.
         [Fact]
         public void RefusedUncertainty_IsKeptAndReported_AndItsBoundaryStillCloses()
         {
@@ -1563,8 +1563,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(2, arrangement.Capture.Boundaries.Count);
         }
 
-        // [Constraint] an exception from AdmitCommand reaches the caller and holds nothing (no admitted identity is
-        //   known, no protection was asked); the next line runs normally (healthy neighbour).
+        //◆ an exception from AdmitCommand reaches the caller and holds nothing (no admitted identity is
+        //◆  known, no protection was asked); the next line runs normally (healthy neighbour).
         [Fact]
         public void AdmissionException_ReachesTheCaller_HoldsNothing_AndTheNextLineRuns()
         {
@@ -1583,10 +1583,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Performs);
         }
 
-        // [Constraint] before any provider call (the Start boundary throws): nothing was issued, so the held line
-        //   records nothing and SettleOwed closes its protection NotPerformed with no read-back. The unit admits no
-        //   further line, before or after that settlement, and the provider is never called; the healthy neighbour
-        //   (the same line without the fault) passes.
+        //◆ before any provider call (the Start boundary throws): nothing was issued, so the held line
+        //◆  records nothing and SettleOwed closes its protection NotPerformed with no read-back. The unit admits no
+        //◆  further line, before or after that settlement, and the provider is never called; the healthy neighbour
+        //◆  (the same line without the fault) passes.
         [Fact]
         public void StartBoundaryException_SettlesNotPerformed_WithNoRecordWriteOrProviderCall()
         {
@@ -1620,12 +1620,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Record.Admits);
         }
 
-        // [Constraint] after the provider call was asked (it throws), issuance may have happened: the held line is
-        //   settled only by the exact read-back. This attempt issued: Uncertain(DeliveryUnconfirmed) under the original
-        //   attempt with no observations, then EndFailed with no class and no endpoint. A settled revision holding the
-        //   command Admitted with no issuance: nothing recorded, NotPerformed. Changing: owed, read again later. The
-        //   provider is never called again for the line and the unit admits no further line; the healthy neighbour
-        //   (answered) needs no read-back.
+        //◆ after the provider call was asked (it throws), issuance may have happened: the held line is
+        //◆  settled only by the exact read-back. This attempt issued: Uncertain(DeliveryUnconfirmed) under the original
+        //◆  attempt with no observations, then EndFailed with no class and no endpoint. A settled revision holding the
+        //◆  command Admitted with no issuance: nothing recorded, NotPerformed. Changing: owed, read again later. The
+        //◆  provider is never called again for the line and the unit admits no further line; the healthy neighbour
+        //◆  (answered) needs no read-back.
         [Fact]
         public void ProviderException_IsSettledByTheExactReadBack_UnderTheOriginalAttempt()
         {
@@ -1681,10 +1681,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             return arrangement;
         }
 
-        // [Constraint] a read-only line whose provider call was asked and returned no response is not NotPerformed:
-        //   nothing is read or recorded for it (no result, observations, issuance, CompletionUnobserved or
-        //   ProviderLost), its command stays as committed, and SettleOwed closes its protection EndFailed with no class
-        //   and no endpoint; the unit admits no further line. Its healthy neighbour (answered) records its result.
+        //◆ a read-only line whose provider call was asked and returned no response is not NotPerformed:
+        //◆  nothing is read or recorded for it (no result, observations, issuance, CompletionUnobserved or
+        //◆  ProviderLost), its command stays as committed, and SettleOwed closes its protection EndFailed with no class
+        //◆  and no endpoint; the unit admits no further line. Its healthy neighbour (answered) records its result.
         [Fact]
         public void ReadOnlyProviderException_ClosesEndFailed_WithNothingRecordedOrFabricated()
         {
@@ -1715,10 +1715,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Performs);
         }
 
-        // [Constraint] after known returned facts (a record or capture call throws while recording): the frozen facts
-        //   stay owed and the exception reaches the caller; SettleOwed later resends exactly the values not yet
-        //   established, under the original attempt, then the unit runs its next line. The browser is never called
-        //   again for the line.
+        //◆ after known returned facts (a record or capture call throws while recording): the frozen facts
+        //◆  stay owed and the exception reaches the caller; SettleOwed later resends exactly the values not yet
+        //◆  established, under the original attempt, then the unit runs its next line. The browser is never called
+        //◆  again for the line.
         [Fact]
         public void RecordingException_KeepsTheFrozenFactsOwed_AndSettleOwedResendsThem()
         {
@@ -1758,8 +1758,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(BoundaryPhase.EndSucceeded, closing.Capture.Boundaries[2].Phase);
         }
 
-        // [Constraint] a retry answers Terminal only for a terminal whose basis is this command; under a terminal
-        //   another fact elected it answers from its own established result with the committed Stop.
+        //◆ a retry answers Terminal only for a terminal whose basis is this command; under a terminal
+        //◆  another fact elected it answers from its own established result with the committed Stop.
         [Fact]
         public void RetriedLine_AnswersTerminal_OnlyForATerminalItsOwnCommandElected()
         {
@@ -1787,9 +1787,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Performs);
         }
 
-        // [Constraint] an admission answered Uncertain (it may have landed) answers Unestablished with no call; when
-        //   its retry is admitted Existing and the command was never operated (still Admitted), the retry answers
-        //   Unestablished too, and nothing is operated, recorded or protected.
+        //◆ an admission answered Uncertain (it may have landed) answers Unestablished with no call; when
+        //◆  its retry is admitted Existing and the command was never operated (still Admitted), the retry answers
+        //◆  Unestablished too, and nothing is operated, recorded or protected.
         [Fact]
         public void UncertainAdmission_AndItsUnoperatedRetry_AnswerUnestablished()
         {
@@ -1817,10 +1817,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(new[] { "record:admit", "record:admit", "record:read" }, arrangement.Log.Calls());
         }
 
-        // [Constraint] an establish or end session call that throws after it was asked is held unanswered under its
-        //   original attempt, like an operation: its exact read-back showing that attempt issued records
-        //   Uncertain(DeliveryUnconfirmed) with no observations and closes EndFailed with no class; no session changes
-        //   and the unit admits no further line.
+        //◆ an establish or end session call that throws after it was asked is held unanswered under its
+        //◆  original attempt, like an operation: its exact read-back showing that attempt issued records
+        //◆  Uncertain(DeliveryUnconfirmed) with no observations and closes EndFailed with no class; no session changes
+        //◆  and the unit admits no further line.
         [Fact]
         public void SessionCallExceptions_AreSettledByTheExactReadBack_UnderTheOriginalAttempt()
         {
@@ -1861,9 +1861,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Refused, end.Run(LineInputs.Line("a-2", CommandIntent.Navigate, "u", "")).Status);
         }
 
-        // [Constraint] a throwing line whose exact read-back shows another attempt, or no command with its full
-        //   reference, keeps the real refusal: nothing is recorded under any attempt, its protection closes EndFailed
-        //   with no class, SettleOwed answers Refused and reads again on each later call; no provider call follows.
+        //◆ a throwing line whose exact read-back shows another attempt, or no command with its full
+        //◆  reference, keeps the real refusal: nothing is recorded under any attempt, its protection closes EndFailed
+        //◆  with no class, SettleOwed answers Refused and reads again on each later call; no provider call follows.
         [Fact]
         public void ProviderException_WithAForeignReadBack_KeepsTheRefusal()
         {
@@ -1889,10 +1889,10 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Performs);
         }
 
-        // [Constraint] an operation that returns no answer (null) is no answer: it is never NotPerformed or Refused.
-        //   The line answers Unestablished, stays held Unanswered under its original attempt exactly as if the call had
-        //   thrown, and is settled only by the exact read-back (this attempt issued: DeliveryUnconfirmed, no
-        //   observations, EndFailed with no class); the unit admits no further line.
+        //◆ an operation that returns no answer (null) is no answer: it is never NotPerformed or Refused.
+        //◆  The line answers Unestablished, stays held Unanswered under its original attempt exactly as if the call had
+        //◆  thrown, and is settled only by the exact read-back (this attempt issued: DeliveryUnconfirmed, no
+        //◆  observations, EndFailed with no class); the unit admits no further line.
         [Fact]
         public void AbsentOperationAnswer_IsHeldUnanswered_AndSettledByTheExactReadBack()
         {
@@ -1922,9 +1922,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Performs);
         }
 
-        // [Constraint] an establish call that returns no answer makes no session current and records no Participant;
-        //   it answers Unestablished and is settled only by the exact read-back (a settled revision holding it
-        //   Admitted with no issuance: nothing recorded, NotPerformed).
+        //◆ an establish call that returns no answer makes no session current and records no Participant;
+        //◆  it answers Unestablished and is settled only by the exact read-back (a settled revision holding it
+        //◆  Admitted with no issuance: nothing recorded, NotPerformed).
         [Fact]
         public void AbsentEstablishAnswer_IsHeldUnanswered_AndSettledByTheExactReadBack()
         {
@@ -1950,8 +1950,8 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Single(arrangement.Browser.Establishes);
         }
 
-        // [Constraint] an end call that returns no answer clears no session; it answers Unestablished and is settled
-        //   only by the exact read-back under its original attempt (issued: DeliveryUnconfirmed, EndFailed).
+        //◆ an end call that returns no answer clears no session; it answers Unestablished and is settled
+        //◆  only by the exact read-back under its original attempt (issued: DeliveryUnconfirmed, EndFailed).
         [Fact]
         public void AbsentEndAnswer_IsHeldUnanswered_AndSettledByTheExactReadBack()
         {
@@ -1976,9 +1976,9 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(LineStatus.Refused, arrangement.Run(LineInputs.Line("a-2", CommandIntent.Navigate, "u", "")).Status);
         }
 
-        // [Constraint] answer precedence: while any value is still owed SettleOwed answers Owed, even with a
-        //   Participant refused for good; once nothing is owed it answers RefusedParticipantOnly (and Refused for a
-        //   refused result, which precedes it).
+        //◆ answer precedence: while any value is still owed SettleOwed answers Owed, even with a
+        //◆  Participant refused for good; once nothing is owed it answers RefusedParticipantOnly (and Refused for a
+        //◆  refused result, which precedes it).
         [Fact]
         public void SettleOwed_AnswersOwed_WhileAnyValueIsOwed_EvenWithARefusedParticipant()
         {
@@ -1999,12 +1999,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
             Assert.Equal(BoundaryPhase.EndSucceeded, arrangement.Capture.Boundaries[1].Phase);
         }
 
-        // [Constraint] a session line binds the inputs actually consumed: its admission digests the empty sequence even
-        //   with a nonempty authored value, while the meaning keeps the exact original command, target and fields; the
-        //   establish request carries that exact target as StartLocation and the end request as AuthoredTarget, with
-        //   the current session as its only selector. A scripted issuance gate compares the received target and the
-        //   empty-payload digest with the admitted meaning, as the record's exact binding comparison does: the exact
-        //   inputs pass, and a changed end target is refused with nothing performed.
+        //◆ a session line binds the inputs actually consumed: its admission digests the empty sequence even
+        //◆  with a nonempty authored value, while the meaning keeps the exact original command, target and fields; the
+        //◆  establish request carries that exact target as StartLocation and the end request as AuthoredTarget, with
+        //◆  the current session as its only selector. A scripted issuance gate compares the received target and the
+        //◆  empty-payload digest with the admitted meaning, as the record's exact binding comparison does: the exact
+        //◆  inputs pass, and a changed end target is refused with nothing performed.
         [Fact]
         public void SessionLines_BindAnEmptyConsumedPayload_AndTheExactAuthoredTarget()
         {

@@ -1,4 +1,4 @@
-// ◆ Allocation preflight of the existing series sample grammar, using only immutable local scan values.
+//◆ Allocation preflight of the existing series sample grammar, using only immutable local scan values.
 using System;
 using System.IO;
 using System.Text;
@@ -8,9 +8,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 {
     internal static partial class InventoryFormat
     {
-        // [Constraint] conservative Framework graph charges: MachineSample160, OwnProcessSample128, ProcessRef64,
-        //   OwnedScope48, ObservationTime112; reference arrays32+8n, strings/char arrays32+2n. Decoder/control1024
-        //   covers its immutable scan context, result, reader/encoding and fixed scratch. Input buffers are separate.
+        //◆ conservative Framework graph charges: MachineSample160, OwnProcessSample128, ProcessRef64,
+        //◆  OwnedScope48, ObservationTime112; reference arrays32+8n, strings/char arrays32+2n. Decoder/control1024
+        //◆  covers its immutable scan context, result, reader/encoding and fixed scratch. Input buffers are separate.
         internal static SeriesSampleDecoding DecodeSeriesSample(byte[] input, int offset, int availableBytes,
             long remainingRecordBytes, long maxDecodeBytes, bool materialize)
         {

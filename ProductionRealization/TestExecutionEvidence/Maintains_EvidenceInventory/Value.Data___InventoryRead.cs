@@ -1,4 +1,4 @@
-// ◆ Bounded live inventory selections at one validated prefix, without a whole snapshot or use list.
+//◆ Bounded live inventory selections at one validated prefix, without a whole snapshot or use list.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -15,8 +15,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public string TailDigest { get; }
     }
 
-    // [Constraint] supplied expectations apply together; null ExactPin/MinimumRevision0 imposes no such expectation.
-    //   An exact pin reads that immutable prefix, never a newer substitute or authority to mutate it.
+    //◆ supplied expectations apply together; null ExactPin/MinimumRevision0 imposes no such expectation.
+    //◆  An exact pin reads that immutable prefix, never a newer substitute or authority to mutate it.
     public sealed class InventoryReadExpectation
     {
         public InventoryReadExpectation(InventoryReadPin exactPin, long minimumRevision)
@@ -30,9 +30,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         Summary, Job, Item, JobCleanup, ProducersPage, ItemsPage, GapsPage, JobsPage, OpenCleanupPage, ItemUsesPage
     }
 
-    // [Constraint] only the named arm's key is populated. Job/Item match the full qualified reference, with execution
-    //   id's ASCII-case rule and other fields exact; no same-id borrowing. JobCleanup selects that job's one scratch
-    //   duty, including Done. ItemUsesPage names that full parent's uses in original ordinal order, not a role query.
+    //◆ only the named arm's key is populated. Job/Item match the full qualified reference, with execution
+    //◆  id's ASCII-case rule and other fields exact; no same-id borrowing. JobCleanup selects that job's one scratch
+    //◆  duty, including Done. ItemUsesPage names that full parent's uses in original ordinal order, not a role query.
     public sealed class EvidenceReadSelection
     {
         private EvidenceReadSelection(EvidenceReadKind kind, JobRef job, EvidenceReference item)
@@ -62,8 +62,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         { return new EvidenceReadSelection(EvidenceReadKind.ItemUsesPage, null, item); }
     }
 
-    // [Constraint] complete selected-prefix knowledge, never high water/request lengths. Null is unestablished, not
-    //   zero or clean census. PendingJobs counts Pending/Processing; OpenCleanup includes every !Done duty after seal.
+    //◆ complete selected-prefix knowledge, never high water/request lengths. Null is unestablished, not
+    //◆  zero or clean census. PendingJobs counts Pending/Processing; OpenCleanup includes every !Done duty after seal.
     public sealed class EvidenceReadCounts
     {
         public EvidenceReadCounts(long? producers, long? items, long? gaps, long? jobs, long? pendingJobs,
@@ -92,17 +92,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public EvidenceReadCounts Counts { get; }
     }
 
-    // [Constraint] owner-memory token only, bound to operation/binding/pin/selection/position/page limits. No native
-    //   handle/effect authority. Release/eviction/clock expiry/restart makes it stale; no fresh-process resume promise.
-    //   Admission/physical reclamation follows the shared owner-wide SourceReadAdmissionLimits, not a timer or GC cut.
+    //◆ owner-memory token only, bound to operation/binding/pin/selection/position/page limits. No native
+    //◆  handle/effect authority. Release/eviction/clock expiry/restart makes it stale; no fresh-process resume promise.
+    //◆  Admission/physical reclamation follows the shared owner-wide SourceReadAdmissionLimits, not a timer or GC cut.
     public sealed class EvidenceReadCursor
     {
         public EvidenceReadCursor(string token) { Token = token; }
         public string Token { get; }
     }
 
-    // [Constraint] no selected facts. Offset advances within a pass, CompletedPasses before restarting offset;
-    //   per-call budgets/cuts never extend the original admitted lifetime.
+    //◆ no selected facts. Offset advances within a pass, CompletedPasses before restarting offset;
+    //◆  per-call budgets/cuts never extend the original admitted lifetime.
     public sealed class EvidenceReadProgress
     {
         public EvidenceReadProgress(long completedPasses, long nextInputOffset, EvidenceReadCursor continuation)
@@ -112,9 +112,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public EvidenceReadCursor Continuation { get; }
     }
 
-    // [Constraint] nonnegative FromIndex is0 for Summary/exact rows, otherwise the original row/use ordinal. Null
-    //   Continuation begins a read; known-token fields must match, except each call's WorkBudget/Cut. Invalid/missing
-    //   required fields are Refused(Invalid); unknown tokens stale. Limits only narrow owner-wide read admission.
+    //◆ nonnegative FromIndex is0 for Summary/exact rows, otherwise the original row/use ordinal. Null
+    //◆  Continuation begins a read; known-token fields must match, except each call's WorkBudget/Cut. Invalid/missing
+    //◆  required fields are Refused(Invalid); unknown tokens stale. Limits only narrow owner-wide read admission.
     public sealed class ReadEvidenceRequest
     {
         public ReadEvidenceRequest(ExecutionBinding binding, InventoryReadExpectation expected,
@@ -125,7 +125,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public ExecutionBinding Binding { get; }
         public InventoryReadExpectation Expected { get; }
         public EvidenceReadSelection Selection { get; }
-        // [Constraint] original traversal start, retained unchanged while a cursor is used.
+        //◆ original traversal start, retained unchanged while a cursor is used.
         public long FromIndex { get; }
         public SourceReadPageBudget PageBudget { get; }
         public SourceReadWorkBudget WorkBudget { get; }
@@ -133,10 +133,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         public MonotonicCut Cut { get; }
     }
 
-    // [Constraint] exactly the selected payload arm is present. Known keys retain first-encounter/latest-row
-    //   replacement; gaps retain accepted append order. OpenCleanup filters !Done without reordering; ItemUses keeps
-    //   the qualified parent's original ordinal order. More requires a cursor, Complete none; no full use list hides
-    //   in an item header. Exact Job/Item/JobCleanup selects one full row and Complete, Summary has no array.
+    //◆ exactly the selected payload arm is present. Known keys retain first-encounter/latest-row
+    //◆  replacement; gaps retain accepted append order. OpenCleanup filters !Done without reordering; ItemUses keeps
+    //◆  the qualified parent's original ordinal order. More requires a cursor, Complete none; no full use list hides
+    //◆  in an item header. Exact Job/Item/JobCleanup selects one full row and Complete, Summary has no array.
     public sealed class EvidenceReadPage
     {
         public EvidenceReadPage(InventoryReadPin pin, EvidenceReadSelection selection, EvidenceSummary summary)
@@ -167,8 +167,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
             Continuation = continuation; }
         public InventoryReadPin Pin { get; }
         public EvidenceReadSelection Selection { get; }
-        // [Constraint] start of this page's current unfiltered source interval, possibly before its first returned
-        //   OpenCleanup row. The cursor carries the next position; never infer it from filtered row count.
+        //◆ start of this page's current unfiltered source interval, possibly before its first returned
+        //◆  OpenCleanup row. The cursor carries the next position; never infer it from filtered row count.
         public long FromIndex { get; }
         public SourcePageEnd End { get; }
         public EvidenceReadCursor Continuation { get; }
@@ -183,8 +183,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
 
     public enum EvidenceSelectionIssue { None, KeyUnavailable }
 
-    // [Constraint] a fully validated conclusion, not selected rows. Missing scratch duty can be established absence;
-    //   a keyless legacy set that prevents a truthful answer is Unknown, never invented empty/absence.
+    //◆ a fully validated conclusion, not selected rows. Missing scratch duty can be established absence;
+    //◆  a keyless legacy set that prevents a truthful answer is Unknown, never invented empty/absence.
     public sealed class EvidenceReadConclusion
     {
         public EvidenceReadConclusion(InventoryReadPin pin, EvidenceReadSelection selection, EvidenceSelectionIssue issue)
@@ -200,9 +200,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory
         Scanning, StaleContinuation
     }
 
-    // [Constraint] Page only for Ready, Conclusion only for SelectionAbsent/Unknown; Progress only for Scanning or
-    //   retained on Expired/Cancelled. Unread/corrupt/incompatible data is not Absent; temporary ReaderCapacity is
-    //   Unavailable, never a permanent Refused. Values supplied by a caller never authenticate a retained fact.
+    //◆ Page only for Ready, Conclusion only for SelectionAbsent/Unknown; Progress only for Scanning or
+    //◆  retained on Expired/Cancelled. Unread/corrupt/incompatible data is not Absent; temporary ReaderCapacity is
+    //◆  Unavailable, never a permanent Refused. Values supplied by a caller never authenticate a retained fact.
     public sealed class EvidenceAnswer
     {
         public EvidenceAnswer(EvidenceReadStatus status, EvidenceReadPage page, EvidenceReadConclusion conclusion,

@@ -1,5 +1,5 @@
-// ◆ ProtectedFrameBuffer's pool at actual arrivals over a scripted store: reserve priority, arrival displacement and
-//   its hand-back, the per-window frame bound, subset narrowing and progress driven by physical completion.
+//◆ ProtectedFrameBuffer's pool at actual arrivals over a scripted store: reserve priority, arrival displacement and
+//◆  its hand-back, the per-window frame bound, subset narrowing and progress driven by physical completion.
 using System;
 using System.Linq;
 using System.Threading;
@@ -14,8 +14,8 @@ using static Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceS
 
 namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames
 {
-    // [Constraint] Every frame is 16 bytes, so pool bounds below are written as frame counts times 16. Physical returns
-    //   are reported to the buffer's own TemporaryFramePool the way the store's worker reports them.
+    //◆ Every frame is 16 bytes, so pool bounds below are written as frame counts times 16. Physical returns
+    //◆  are reported to the buffer's own TemporaryFramePool the way the store's worker reports them.
     public sealed class FramePoolPriorityUnitTest
     {
         private static readonly TimeSpan Span = TimeSpan.FromSeconds(100);
@@ -158,8 +158,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(ProtectionStatus.Open, _buffer.Protect(Request(3, _t0 + 200 * Second, Span, EvidenceRequirement.Required)).Status);
         }
 
-        // [Constraint] Optional ceiling is 64 - 32 = 32 bytes. A Required protection holding 48 bytes leaves a fully
-        //   overlapping Optional nothing new to add, yet its total pledged union exceeds the ceiling.
+        //◆ Optional ceiling is 64 - 32 = 32 bytes. A Required protection holding 48 bytes leaves a fully
+        //◆  overlapping Optional nothing new to add, yet its total pledged union exceeds the ceiling.
         [Fact]
         public void Protect_AFullyOverlappingOptional_IsRefusedWhenTheTotalPledgedUnionExceedsTheOptionalCeiling()
         {
@@ -170,8 +170,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(ProtectionStatus.OverBound, _buffer.Protect(Request(2, _t0, Span, EvidenceRequirement.Optional)).Status);
         }
 
-        // [Constraint] the healthy neighbor: the Required protection holds exactly the 32-byte ceiling; the fully
-        //   overlapping Optional's union counts each shared file once and fits.
+        //◆ the healthy neighbor: the Required protection holds exactly the 32-byte ceiling; the fully
+        //◆  overlapping Optional's union counts each shared file once and fits.
         [Fact]
         public void Protect_AFullyOverlappingOptional_OpensAtTheOptionalCeiling_CountingSharedFilesOnce()
         {
@@ -183,8 +183,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(32, _buffer.Occupancy().ReservedBytes);
         }
 
-        // [Constraint] 48 Required-covered bytes and one 16-byte uncovered rolling frame fill the 64-byte pool; a
-        //   32-byte Required arrival cannot fit even after every permitted eviction, so nothing is deleted.
+        //◆ 48 Required-covered bytes and one 16-byte uncovered rolling frame fill the 64-byte pool; a
+        //◆  32-byte Required arrival cannot fit even after every permitted eviction, so nothing is deleted.
         [Fact]
         public void Arrival_ThatNoPermittedReclaimCanAdmit_IsOverBound_AndDeletesNoRollingFrame()
         {
@@ -217,8 +217,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Empty(_buffer.TakeDisplaced());
         }
 
-        // [Constraint] ordinary reclaim (the one 16-byte rolling frame) is not enough for the 32-byte Required arrival;
-        //   displacing the Open Optional makes the combined reclaim fit, and its frames go first in ring order.
+        //◆ ordinary reclaim (the one 16-byte rolling frame) is not enough for the 32-byte Required arrival;
+        //◆  displacing the Open Optional makes the combined reclaim fit, and its frames go first in ring order.
         [Fact]
         public void Arrival_RequiredNeedingReclaimPlusDisplacement_TakesTheCombinedRoute()
         {
@@ -238,8 +238,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(64, _buffer.Occupancy().ReservedBytes);
         }
 
-        // [Constraint] MaxFramesPerWindow is 2: the third frame in the span is not the protection's member; it stays
-        //   stored but is disclosed in that window as a known member not retained.
+        //◆ MaxFramesPerWindow is 2: the third frame in the span is not the protection's member; it stays
+        //◆  stored but is disclosed in that window as a known member not retained.
         [Fact]
         public void Protect_ClaimsAtMostMaxFramesPerWindow_AndDisclosesTheRest()
         {
@@ -305,8 +305,8 @@ namespace Mega.Tests.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamp
             Assert.Equal(0, _buffer.Occupancy().ReservedBytes);
         }
 
-        // [Constraint] the late write's own cleanup failed: the file stays charged as Residual, the later writer's
-        //   cleanup, and eviction never retries it.
+        //◆ the late write's own cleanup failed: the file stays charged as Residual, the later writer's
+        //◆  cleanup, and eviction never retries it.
         [Fact]
         public void Offer_AnUnfinishedWriteWhoseCleanupFailed_StaysCharged_AndIsNeverEvicted()
         {

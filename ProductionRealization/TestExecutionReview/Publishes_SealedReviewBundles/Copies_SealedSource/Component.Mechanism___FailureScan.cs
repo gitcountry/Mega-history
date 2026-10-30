@@ -1,4 +1,4 @@
-// ◆ Original failure-record grammar with one reference at a time, retaining its original reason/digest/count.
+//◆ Original failure-record grammar with one reference at a time, retaining its original reason/digest/count.
 using System;
 using System.IO;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -10,9 +10,9 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
     {
         private enum FailurePart { Header, Items, Digest, Complete }
 
-        // [Constraint] no failure item ledger or native reader survives a call. The header/selected items remain
-        //   unusable until complete SAME-byte grammar/digest qualification; legacy null items remain null, default
-        //   enumeration remains unknown, and neither becomes zero nor an inferred payload loss.
+        //◆ no failure item ledger or native reader survives a call. The header/selected items remain
+        //◆  unusable until complete SAME-byte grammar/digest qualification; legacy null items remain null, default
+        //◆  enumeration remains unknown, and neither becomes zero nor an inferred payload loss.
         private sealed class FailureScan
         {
             private FailurePart _part;

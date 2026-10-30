@@ -1,5 +1,5 @@
-// ◆ Unit cases for SliceRules: the ReviewFilter per-list table, represented time by clock domain, gaps only, the
-//   derived jobs and triggers, paging with the filter-bound continuation, and the live list shapes.
+//◆ Unit cases for SliceRules: the ReviewFilter per-list table, represented time by clock domain, gaps only, the
+//◆  derived jobs and triggers, paging with the filter-bound continuation, and the live list shapes.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -21,7 +21,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
     {
         private readonly ReviewItemRows _items = new ReviewItemRows();
 
-        // [Constraint] pure boundary vectors, not admission of durable non-ASCII identities or malformed source.
+        //◆ pure boundary vectors, not admission of durable non-ASCII identities or malformed source.
         [Fact]
         public void ExactReferences_KeepEveryQualifiedField_AndOnlyExecutionIdsFoldAsciiCase()
         {
@@ -153,8 +153,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
 
-        // [Constraint] sequence: each list by its command context; a row with none (lifecycle, entry, trigger,
-        //   every gap) is excluded and counted; the job pinning the returned entry follows it.
+        //◆ sequence: each list by its command context; a row with none (lifecycle, entry, trigger,
+        //◆  every gap) is excluded and counted; the job pinning the returned entry follows it.
         [Fact]
         public void Slice_MatchesEachListByItsCommandContext_AndCountsRowsWithNone_ForANarrowedSequenceRange()
         {
@@ -183,8 +183,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Null(slice.Continuation);
         }
 
-        // [Constraint] exactly permitted: 0 to long.MaxValue and empty lists constrain nothing, so every row is
-        //   returned and nothing is counted; a known non-match is never counted.
+        //◆ exactly permitted: 0 to long.MaxValue and empty lists constrain nothing, so every row is
+        //◆  returned and nothing is counted; a known non-match is never counted.
         [Fact]
         public void Slice_ReturnsEveryRowCountingNothing_WhenTheFilterConstrainsNothing()
         {
@@ -203,8 +203,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(0, slice.UnknownExcluded);
         }
 
-        // [Constraint] session: command by its result's session, lifecycle and entry by theirs; no known session,
-        //   and every trigger and gap, is excluded and counted; another session is a silent non-match.
+        //◆ session: command by its result's session, lifecycle and entry by theirs; no known session,
+        //◆  and every trigger and gap, is excluded and counted; another session is a silent non-match.
         [Fact]
         public void Slice_SelectsRowsOfTheSession_AndCountsRowsWithNoKnownSession()
         {
@@ -229,8 +229,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(5, slice.UnknownExcluded);
         }
 
-        // [Constraint] represented time: rows compare on ReceiptTick within the bound's own clock domain; another
-        //   domain or no time is excluded and counted; a gap matches when its interval overlaps the bounds.
+        //◆ represented time: rows compare on ReceiptTick within the bound's own clock domain; another
+        //◆  domain or no time is excluded and counted; a gap matches when its interval overlaps the bounds.
         [Fact]
         public void Slice_SelectsRowsWithinTheBoundsOfTheSameClockDomain_AndCountsOtherDomainsAndMissingTimes()
         {
@@ -289,8 +289,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(2, slice.UnknownExcluded);
         }
 
-        // [Constraint] index-only constraints: the timeline and gaps are known non-matches (empty, not counted);
-        //   jobs come by pinning a returned entry and triggers by their relation to a returned job.
+        //◆ index-only constraints: the timeline and gaps are known non-matches (empty, not counted);
+        //◆  jobs come by pinning a returned entry and triggers by their relation to a returned job.
         [Fact]
         public void Slice_ReturnsEntriesOfTheRole_WithTheirJobsAndTriggers_AndNoTimelineOrGaps()
         {
@@ -315,9 +315,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(0, slice.UnknownExcluded);
         }
 
-        // [Constraint] complete Empty has a known negative existential role/window result. Missing/Unknown or a
-        //   malformed use cannot establish that negative; a later matching use still satisfies the existential.
-        //   Sequence retains its separate no-command-context => Unknown rule.
+        //◆ complete Empty has a known negative existential role/window result. Missing/Unknown or a
+        //◆  malformed use cannot establish that negative; a later matching use still satisfies the existential.
+        //◆  Sequence retains its separate no-command-context => Unknown rule.
         [Fact]
         public void Uses_RetainsMissingVersusEmptyAndMalformedKnowledge_AcrossBoundedPages()
         {
@@ -478,8 +478,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             }
         }
 
-        // [Constraint] trigger ids: that trigger, the entries its jobs pin (frames and verified output), its jobs,
-        //   the timeline command it names and the gap its FootageGapId names; nothing of the other trigger.
+        //◆ trigger ids: that trigger, the entries its jobs pin (frames and verified output), its jobs,
+        //◆  the timeline command it names and the gap its FootageGapId names; nothing of the other trigger.
         [Fact]
         public void Slice_ReturnsTheTriggersCommandEntriesJobsAndFootageGap_WhenTriggerIdsAreSet()
         {
@@ -505,7 +505,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(new[] { "gap-footage-1" }, GapIds(slice));
         }
 
-        // [Constraint] the returned command and related trigger each match their own command coordinate.
+        //◆ the returned command and related trigger each match their own command coordinate.
         [Fact]
         public void Slice_AddsATriggerRelatingToAReturnedCommand()
         {
@@ -519,7 +519,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(0, slice.UnknownExcluded);
         }
 
-        // [Constraint] gaps only returns the matching gaps only; its other constraints still apply to the gaps.
+        //◆ gaps only returns the matching gaps only; its other constraints still apply to the gaps.
         [Fact]
         public void Slice_ReturnsOnlyTheMatchingGaps_WhenGapsOnly()
         {
@@ -544,9 +544,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
 
-        // [Constraint] one MaxItems bound across the lists in the order Timeline, Index, Triggers, Jobs, Gaps;
-        //   pages reach every matching row exactly once, the last page has no continuation, and the pages'
-        //   UnknownExcluded sum to the whole slice's.
+        //◆ one MaxItems bound across the lists in the order Timeline, Index, Triggers, Jobs, Gaps;
+        //◆  pages reach every matching row exactly once, the last page has no continuation, and the pages'
+        //◆  UnknownExcluded sum to the whole slice's.
         [Fact]
         public void Slice_PagesEveryMatchingRowOnceInListOrder_AndCountsUnknownsAcrossPagesOnce()
         {
@@ -587,8 +587,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(3, unknown);
         }
 
-        // [Constraint] rr2 deliberately replaces append-visible continuation with the exact captured prefixes;
-        //   the append stimulus remains, and a fresh traversal separately observes the new rows.
+        //◆ rr2 deliberately replaces append-visible continuation with the exact captured prefixes;
+        //◆  the append stimulus remains, and a fresh traversal separately observes the new rows.
         [Fact]
         public void Slice_ResumesThePinnedPrefix_AfterLiveListsAppend()
         {
@@ -610,7 +610,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Equal(new[] { "gap-new" }, GapIds(fresh));
         }
 
-        // [Constraint] a continuation is bound to its filter's digest and its source; anything else is not resumed.
+        //◆ a continuation is bound to its filter's digest and its source; anything else is not resumed.
         [Fact]
         public void Check_ResumesOnlyItsOwnSourceAndFilter_AndRejectsMalformedTokens()
         {
@@ -633,9 +633,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             foreach (string bad in malformed)
             { Assert.False(ReviewContinuation.Parse(bad, rows.Binding).Valid); Assert.Equal(ReviewStatus.Refused, rows.Slice(filter, 7, bad).Status); }
         }
-        // [Constraint] a live continuation names its execution: the same execution and activation always give the same
-        //   source, another execution or another activation gives another, none equals a published source, and the
-        //   source never holds the token separator.
+        //◆ a live continuation names its execution: the same execution and activation always give the same
+        //◆  source, another execution or another activation gives another, none equals a published source, and the
+        //◆  source never holds the token separator.
         [Fact]
         public void LiveSource_NamesItsExecutionAndActivation_AndNeverTheSeparator()
         {
@@ -651,8 +651,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
                 new PublishedFile("foundation", 1, ReviewRows.Hex('a')), 1, 4)), a);
         }
 
-        // [Constraint] the canonical filter digest: list order and a null versus empty list do not change it; any
-        //   selection change does.
+        //◆ the canonical filter digest: list order and a null versus empty list do not change it; any
+        //◆  selection change does.
         [Fact]
         public void FilterDigest_IsTheSameForTheSameSelection_AndDiffersForAnotherSelection()
         {
@@ -669,8 +669,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
 
-        // [Constraint] the live timeline merges commands at Admission.Revision and lifecycle facts at their Revision,
-        //   commands first on equal keys, record order on equal keys of one kind.
+        //◆ the live timeline merges commands at Admission.Revision and lifecycle facts at their Revision,
+        //◆  commands first on equal keys, record order on equal keys of one kind.
         [Fact]
         public void LiveTimeline_MergesCommandsAndFactsByRevision_CommandsFirstOnEqualKeys()
         {
@@ -719,9 +719,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
             Assert.Same(summary.Attempts, jobs[0].Attempts);
         }
 
-        // [Constraint] the live view hands each snapshot's own bounded attempt summary through unchanged, a nontrivial
-        //   one by reference with every field intact, and a summary the snapshot did not have as null: never a zero
-        //   summary standing for "no attempt opened", and never read from anywhere but that snapshot.
+        //◆ the live view hands each snapshot's own bounded attempt summary through unchanged, a nontrivial
+        //◆  one by reference with every field intact, and a summary the snapshot did not have as null: never a zero
+        //◆  summary standing for "no attempt opened", and never read from anywhere but that snapshot.
         [Fact]
         public void LiveJobs_CarryEachSnapshotsOwnAttemptSummary_AndKeepAMissingOneUnavailable()
         {

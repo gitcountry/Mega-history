@@ -1,4 +1,4 @@
-// ◆ Read-only operator views over exact bindings, typed continuations and verified evidence references.
+//◆ Read-only operator views over exact bindings, typed continuations and verified evidence references.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -12,47 +12,47 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 {
     internal static partial class RuntimeCommandEntry
     {
-        // [Constraint] --mega-review VIEW uses CreateOfflineReview only. Every read gets its configured fresh cut;
-        //   the reading clock never supplies a stored capture-time bound. No qualification/video encoding/recovery
-        //   runs. Binding views require --execution EXECUTION ACTIVATION, preserving complete logical identity. Exit 0
-        //   is an observed successful read/output, 1 its completed non-success status, 2 invalid startup/input/output;
-        //   always disclose typed status/readiness/Partial/Final/UnknownExcluded and the actual applied selection.
-        // [Constraint] locate: --execution ID and --run R/--test T/--attempt A are optional conjunctions in
-        //   ExecutionSelector(ExecutionId, ExternalReferences(Run, Test, Attempt)). Absent predicates constrain
-        //   nothing. Require --max-items N (1..20) and --max-bytes N (>0 Int64). First page has null Continuation. A
-        //   resumed page requires --after-key KEY --from-start BOOL --clean-so-far BOOL from the exact prior returned
-        //   CatalogContinuation; Root/Selector/MaxItems/MaxBytes repeat the request, never inferred as clean from an
-        //   empty or filtered page. Emit the entire returned continuation, TraversalComplete and typed status.
-        // [Constraint] overview: only the binding; OpenReview returns overview/live summary/readiness, never rows.
-        //   rows: require binding/--max-items positive Int32; optional --after TOKEN is the exact returned string.
-        //   ReviewFilter uses --from-sequence/--to-sequence (default unconstrained 0..Int64.MaxValue), repeated --role,
-        //   --producer, --availability, --window, --trigger and --session plus --gaps-only. Absent lists are Empty,
-        //   absent captured bounds null, GapsOnly false. Enum spellings are exact, never unknown-to-default.
-        //   --captured-from and --captured-to each supply every ObservationTime field, in order: ClockDomain,
-        //   SourceKnown, SourceTick, ReceiptTick, UtcDisposition, UtcBefore, UtcAfter, Shape, Precision.Ticks. Ticks
-        //   retain signed Int64 coordinates, UTC values invariant round-trip DateTimeOffset text; no UTC conversion
-        //   guesses or this process's clock domain. Every unknown exclusion is counted by the read owner.
-        // [Constraint] series: require binding, --from-index nonnegative Int64 and --max-items positive Int32.
-        //   Published input requires the exact overview pin via --series-count, --series-sha256 and --series-revision
-        //   (SampleSeriesReference.Count/Sha256/Revision). --live-series explicitly selects null Expected only for a
-        //   non-final read. Never silently drop a missing/mismatched published pin into an unpinned request.
-        // [Constraint] evidence: require binding and --item-id, --inventory-revision, --generation, --length, --sha256
-        //   from the exact prior EvidenceReference; its ExecutionId is the selected execution. Require --offset
-        //   nonnegative Int64, --max-bytes positive and at most 23592960, and --out-file absolute new output. These map
-        //   to ReviewEvidenceRequest.Binding/Item/Offset/MaxBytes unchanged; no caller file path substitutes for Item.
-        //   Hand only digest-checked returned bytes and --out-file's actual directory/leaf to CreateNew under its own
-        //   cut. That output owner admits the destination; Entry does no filesystem check. Any non-Written is exit 2.
-        //   Main retains actual output retirement, including validation-query and failed/partial/late write tails.
-        // [Constraint] Digest-checked: a Bytes answer whose Sha256 is the requested item's, at most --max-bytes long,
-        //   and, when it is the whole item from offset 0, whose own SHA-256 is that digest; any other answer is
-        //   exit 1 with nothing written. Flags may appear in any order after VIEW; --out-file has the same text-only
-        //   shape check as OperatorEntry's report, and every EXECUTION is a valid ExecutionId, both before any read.
-        // [Constraint] A Partial locate is a completed non-success (1); a read that throws is reported and is 1.
-        // [Constraint] --format text|json is nonrepeatable; omitted keeps the original text. FORMAT-JSON-V1 encodes
-        //   the same actual request/answer, one bounded page/object/line. Input refusals remain exit 2, never data.
-        //   Entry never follows the catalog/review result's continuation. It completes the original nested fields
-        //   through qualified Coverage/FailureItems/ItemUses pages under the same source, parent and original cut.
-        //   It infers no external verdict and interprets no generic diagnostic message.
+        //◆ --mega-review VIEW uses CreateOfflineReview only. Every read gets its configured fresh cut;
+        //◆  the reading clock never supplies a stored capture-time bound. No qualification/video encoding/recovery
+        //◆  runs. Binding views require --execution EXECUTION ACTIVATION, preserving complete logical identity. Exit 0
+        //◆  is an observed successful read/output, 1 its completed non-success status, 2 invalid startup/input/output;
+        //◆  always disclose typed status/readiness/Partial/Final/UnknownExcluded and the actual applied selection.
+        //◆ locate: --execution ID and --run R/--test T/--attempt A are optional conjunctions in
+        //◆  ExecutionSelector(ExecutionId, ExternalReferences(Run, Test, Attempt)). Absent predicates constrain
+        //◆  nothing. Require --max-items N (1..20) and --max-bytes N (>0 Int64). First page has null Continuation. A
+        //◆  resumed page requires --after-key KEY --from-start BOOL --clean-so-far BOOL from the exact prior returned
+        //◆  CatalogContinuation; Root/Selector/MaxItems/MaxBytes repeat the request, never inferred as clean from an
+        //◆  empty or filtered page. Emit the entire returned continuation, TraversalComplete and typed status.
+        //◆ overview: only the binding; OpenReview returns overview/live summary/readiness, never rows.
+        //◆  rows: require binding/--max-items positive Int32; optional --after TOKEN is the exact returned string.
+        //◆  ReviewFilter uses --from-sequence/--to-sequence (default unconstrained 0..Int64.MaxValue), repeated --role,
+        //◆  --producer, --availability, --window, --trigger and --session plus --gaps-only. Absent lists are Empty,
+        //◆  absent captured bounds null, GapsOnly false. Enum spellings are exact, never unknown-to-default.
+        //◆  --captured-from and --captured-to each supply every ObservationTime field, in order: ClockDomain,
+        //◆  SourceKnown, SourceTick, ReceiptTick, UtcDisposition, UtcBefore, UtcAfter, Shape, Precision.Ticks. Ticks
+        //◆  retain signed Int64 coordinates, UTC values invariant round-trip DateTimeOffset text; no UTC conversion
+        //◆  guesses or this process's clock domain. Every unknown exclusion is counted by the read owner.
+        //◆ series: require binding, --from-index nonnegative Int64 and --max-items positive Int32.
+        //◆  Published input requires the exact overview pin via --series-count, --series-sha256 and --series-revision
+        //◆  (SampleSeriesReference.Count/Sha256/Revision). --live-series explicitly selects null Expected only for a
+        //◆  non-final read. Never silently drop a missing/mismatched published pin into an unpinned request.
+        //◆ evidence: require binding and --item-id, --inventory-revision, --generation, --length, --sha256
+        //◆  from the exact prior EvidenceReference; its ExecutionId is the selected execution. Require --offset
+        //◆  nonnegative Int64, --max-bytes positive and at most 23592960, and --out-file absolute new output. These map
+        //◆  to ReviewEvidenceRequest.Binding/Item/Offset/MaxBytes unchanged; no caller file path substitutes for Item.
+        //◆  Hand only digest-checked returned bytes and --out-file's actual directory/leaf to CreateNew under its own
+        //◆  cut. That output owner admits the destination; Entry does no filesystem check. Any non-Written is exit 2.
+        //◆  Main retains actual output retirement, including validation-query and failed/partial/late write tails.
+        //◆ Digest-checked: a Bytes answer whose Sha256 is the requested item's, at most --max-bytes long,
+        //◆  and, when it is the whole item from offset 0, whose own SHA-256 is that digest; any other answer is
+        //◆  exit 1 with nothing written. Flags may appear in any order after VIEW; --out-file has the same text-only
+        //◆  shape check as OperatorEntry's report, and every EXECUTION is a valid ExecutionId, both before any read.
+        //◆ A Partial locate is a completed non-success (1); a read that throws is reported and is 1.
+        //◆ --format text|json is nonrepeatable; omitted keeps the original text. FORMAT-JSON-V1 encodes
+        //◆  the same actual request/answer, one bounded page/object/line. Input refusals remain exit 2, never data.
+        //◆  Entry never follows the catalog/review result's continuation. It completes the original nested fields
+        //◆  through qualified Coverage/FailureItems/ItemUses pages under the same source, parent and original cut.
+        //◆  It infers no external verdict and interprets no generic diagnostic message.
         private static class OfflineReviewEntry
         {
             private const long MaxEvidenceBytes = 23592960;
@@ -270,7 +270,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                     operationThrew = true;
                 }
                 finally { exit.AwaitRetired(); }
-                // [Constraint] Successful JSON metadata follows the actual output decision and physical retirement.
+                //◆ Successful JSON metadata follows the actual output decision and physical retirement.
                 if (operationThrew && output.IsJson) return Error(output, "evidence", "output", "operation-threw", Refused);
                 if (operationThrew) code = Refused;
                 try { RenderEvidence(output, request, answer, outFile, referenceMatched, wholeItemDigestMatched, written, code); }
@@ -293,10 +293,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                 }
             }
 
-            // [Constraint] The returned answer remains owned by this caller after RR releases its private
-            //   reservation. Locate/failure retains first+current+incoming pages; overview does the same;
-            //   index retains old+incoming uses; evidence retains its answer and the CreateNew byte copy.
-            //   Every view reserves its prospective configured ceiling before any read, never after receiving it.
+            //◆ The returned answer remains owned by this caller after RR releases its private
+            //◆  reservation. Locate/failure retains first+current+incoming pages; overview does the same;
+            //◆  index retains old+incoming uses; evidence retains its answer and the CreateNew byte copy.
+            //◆  Every view reserves its prospective configured ceiling before any read, never after receiving it.
             private static void ReserveCallerCeiling(IReviewOutput output, RuntimeResourceProfile resources, string view)
             {
                 long slices = resources.ReviewSliceBytes;
@@ -431,8 +431,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
                                     if (answer.ItemSource == null) throw new System.IO.InvalidDataException("index has no original source");
                                     page = review.Review.ReadItemUses(new ReadReviewItemUsesRequest(request.Binding,
                                         answer.ItemSource, entry.Item, 0, 1, maxPayloadBytes, request.Cut), CancellationToken.None);
-                                    // [Constraint] V1 can encode a qualified array or Missing; Unknown has no lossless
-                                    //   representation.
+                                    //◆ V1 can encode a qualified array or Missing; Unknown has no lossless
+                                    //◆  representation.
                                     if (page == null || page.Status != ReviewItemUsesStatus.Page && page.Status != ReviewItemUsesStatus.Missing)
                                         throw new System.IO.InvalidDataException("item uses were not qualified");
                                 }

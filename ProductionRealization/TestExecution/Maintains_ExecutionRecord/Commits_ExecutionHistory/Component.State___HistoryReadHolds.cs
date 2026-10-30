@@ -1,4 +1,4 @@
-// ◆ Finite data-only reader admission, exact cursor binding and original nonrenewed leases; no activity or handles.
+//◆ Finite data-only reader admission, exact cursor binding and original nonrenewed leases; no activity or handles.
 using System;
 using System.Collections.Generic;
 
@@ -16,9 +16,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal HistoryReadHolds(TimeProvider time, ExecutionReadAdmissionLimits limits)
         { _time = time; _limits = limits; _slots = new bool[limits.MaxScans]; _retained = 4096L * limits.MaxScans; }
 
-        // [Constraint] expired inactive derived state is removed BEFORE every fresh admission decision. Its slot
-        //   and bytes remain charged until the committer clears that preconstructed pool member and acknowledges it.
-        //   A same-call reclamation retry admits the successor; no expired lease alone permanently gates capacity.
+        //◆ expired inactive derived state is removed BEFORE every fresh admission decision. Its slot
+        //◆  and bytes remain charged until the committer clears that preconstructed pool member and acknowledges it.
+        //◆  A same-call reclamation retry admits the successor; no expired lease alone permanently gates capacity.
         internal ReadExecutionStatus Begin(ReadExecutionRequest request, string newToken)
         {
             lock (_sync)

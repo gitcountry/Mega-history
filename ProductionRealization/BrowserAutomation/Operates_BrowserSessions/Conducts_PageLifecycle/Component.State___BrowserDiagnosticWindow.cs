@@ -1,13 +1,13 @@
-// ◆ One page window's independent finite server-error and console admission; polling replenishes neither quota.
+//◆ One page window's independent finite server-error and console admission; polling replenishes neither quota.
 using System;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    // [Constraint] concrete process-memory accounting only. Received is partitioned into retained, dropped,
-    //   malformed, non-HTTP and excluded-status notifications. Marker bytes are reserved before response admission;
-    //   reading counts never replenishes the budget. Console accounting is 2*(Kind.Length+Message.Length),
-    //   independent of per-message UTF8 omissions; one final marker is reserved. Only HTTP 500..599 are retained;
-    //   no endpoint-reachability claim.
+    //◆ concrete process-memory accounting only. Received is partitioned into retained, dropped,
+    //◆  malformed, non-HTTP and excluded-status notifications. Marker bytes are reserved before response admission;
+    //◆  reading counts never replenishes the budget. Console accounting is 2*(Kind.Length+Message.Length),
+    //◆  independent of per-message UTF8 omissions; one final marker is reserved. Only HTTP 500..599 are retained;
+    //◆  no endpoint-reachability claim.
     internal sealed class BrowserDiagnosticWindow
     {
         internal const int MaximumResponses = 128;
@@ -37,7 +37,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             _responseBytes = maximumBytes - markerReservationBytes;
         }
 
-        // [Constraint] only a new logical operation/idle boundary renews both quotas; reads never do.
+        //◆ only a new logical operation/idle boundary renews both quotas; reads never do.
         internal void Reset()
         {
             lock (_gate)
@@ -72,7 +72,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             lock (_gate) return new HttpWindowCounts(_received, _retained, _dropped, _malformed, _nonHttp, _excluded, _bytes, _exact);
         }
 
-        // [Constraint] the one reserved omission slot is outside the entry quota and inside the byte cap.
+        //◆ the one reserved omission slot is outside the entry quota and inside the byte cap.
         internal bool AdmitConsole(int encodedBytes)
         {
             if (encodedBytes < 0) throw new ArgumentException(nameof(encodedBytes));

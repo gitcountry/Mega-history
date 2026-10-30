@@ -1,5 +1,5 @@
-// ◆ Scripted record-owner reads for the final wait: a catalog answer per request and per-round answers per binding,
-//   with every call and the clock reading at it recorded.
+//◆ Scripted record-owner reads for the final wait: a catalog answer per request and per-round answers per binding,
+//◆  with every call and the clock reading at it recorded.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,11 +23,11 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
         internal TimeSpan At { get; }
     }
 
-    // [Constraint] the n-th readiness acquisition of a binding opens its n-th round (the last round repeats); its
-    //   qualified observation is scripted from the same round, with its supplied original cut honored; source
-    //   qualification/derivation are tested at the owning unit. The default catalog lists every scripted binding in a
-    //   complete clean page. Ids differing only in letter case are one execution, as for the owners. Reads the final
-    //   wait must never make throw, so a wrong body fails loudly.
+    //◆ the n-th readiness acquisition of a binding opens its n-th round (the last round repeats); its
+    //◆  qualified observation is scripted from the same round, with its supplied original cut honored; source
+    //◆  qualification/derivation are tested at the owning unit. The default catalog lists every scripted binding in a
+    //◆  complete clean page. Ids differing only in letter case are one execution, as for the owners. Reads the final
+    //◆  wait must never make throw, so a wrong body fails loudly.
     internal sealed class ScriptedRecordReads : IInvocationRead, IReadinessObservation
     {
         private readonly SteppingClock _clock;
@@ -44,7 +44,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadin
 
         internal Func<EnumerateRequest, EnumerateResult> Catalog { get; set; }
 
-        // [Constraint] runs after each call is recorded and before it answers (a slow read, a withdrawal mid-round).
+        //◆ runs after each call is recorded and before it answers (a slow read, a withdrawal mid-round).
         internal Action<ReadCall> OnRead { get; set; }
 
         internal ReadCall[] Calls { get { return _calls.ToArray(); } }

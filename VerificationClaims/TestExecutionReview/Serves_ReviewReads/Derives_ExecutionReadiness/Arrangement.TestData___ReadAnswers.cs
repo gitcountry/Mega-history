@@ -1,6 +1,6 @@
-// ◆ Closed, contract-valid read answers of the three owners for one execution (history, evidence inventory,
-//   publication) as Derives_ExecutionReadiness consumes them. Values are asymmetric on purpose (distinct ids,
-//   revisions and digests per owner) so a swapped or mis-sourced field cannot pass by coincidence.
+//◆ Closed, contract-valid read answers of the three owners for one execution (history, evidence inventory,
+//◆  publication) as Derives_ExecutionReadiness consumes them. Values are asymmetric on purpose (distinct ids,
+//◆  revisions and digests per owner) so a swapped or mis-sourced field cannot pass by coincidence.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

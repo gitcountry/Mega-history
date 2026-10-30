@@ -1,6 +1,6 @@
-// ◆ A contained browser retires wholly and reports each loss once across BrowserSessions, Controls_OwnedProcesses
-//   and Observes_HostMachine, with real pinned Chrome in B1's OwnedJob and actual exit observation. Native-slot only.
-//   Cases preserve primary failures beside independently attempted owner retirement and held-pin cleanup.
+//◆ A contained browser retires wholly and reports each loss once across BrowserSessions, Controls_OwnedProcesses
+//◆  and Observes_HostMachine, with real pinned Chrome in B1's OwnedJob and actual exit observation. Native-slot only.
+//◆  Cases preserve primary failures beside independently attempted owner retirement and held-pin cleanup.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -13,17 +13,17 @@ using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] each case holds its own exact handle to the B1 root before the retirement boundary, so the real host
-    //   observer establishes the exit after B1 releases its pin. Retirement accepts either outcome of B1's kill racing
-    //   the provider's own connection cut; the control loss is provoked deterministically only through B1's
-    //   Intervene, before any retirement; no death is scripted.
+    //◆ each case holds its own exact handle to the B1 root before the retirement boundary, so the real host
+    //◆  observer establishes the exit after B1 releases its pin. Retirement accepts either outcome of B1's kill racing
+    //◆  the provider's own connection cut; the control loss is provoked deterministically only through B1's
+    //◆  Intervene, before any retirement; no death is scripted.
     public sealed class ContainedBrowserRetirementAndLossCooperationTest
     {
         private static readonly TimeSpan Budget = ContainedBrowserParticipants.Budget;
         private static readonly FrameBounds Bounds = new FrameBounds(10000000, 800, 600, TimeSpan.FromMilliseconds(200), 60);
 
-        // [Constraint] a page whose input logs each change to the console, so a typed effect yields a console fact
-        //   inside its own operation's span.
+        //◆ a page whose input logs each change to the console, so a typed effect yields a console fact
+        //◆  inside its own operation's span.
         private static string FormPage()
         {
             const string html = "<input id='name' oninput=\"console.log('mega-coop-typed')\">";
@@ -35,7 +35,7 @@ namespace Mega.Tests.CooperationGuarantees
             return actual != null && expected.Pid == actual.Pid && expected.StartTime == actual.StartTime;
         }
 
-        // [Constraint] establishes one session and holds its B1 root before anything else happens to it.
+        //◆ establishes one session and holds its B1 root before anything else happens to it.
         private static SessionAnswer Established(ContainedBrowserParticipants participants, out ProcessRef root)
         {
             SessionAnswer answer = participants.Browser.Sessions.EstablishSession(new EstablishSessionRequest(participants.Binding, participants.Scope, FormPage(), participants.Attempt("establish"), participants.Cut(Budget)), CancellationToken.None);
@@ -52,11 +52,11 @@ namespace Mega.Tests.CooperationGuarantees
             return reading;
         }
 
-        // [Constraint] the healthy cooperation: session, effect, read and frame over B1's contained root; EndSession
-        //   ends it; RetireBrowser answers Retired only once B1 retired the whole scope, so the real host observer's
-        //   first reading after that answer already finds the root exited, with no wait; the exit is reported once,
-        //   with Execution scope. B1's kill and the provider's own cut race by design: a ControlDisconnected may
-        //   appear, at most once, with Execution scope, named by no operation's EndedByLoss. No PageClosed is invented.
+        //◆ the healthy cooperation: session, effect, read and frame over B1's contained root; EndSession
+        //◆  ends it; RetireBrowser answers Retired only once B1 retired the whole scope, so the real host observer's
+        //◆  first reading after that answer already finds the root exited, with no wait; the exit is reported once,
+        //◆  with Execution scope. B1's kill and the provider's own cut race by design: a ControlDisconnected may
+        //◆  appear, at most once, with Execution scope, named by no operation's EndedByLoss. No PageClosed is invented.
         [Fact]
         public void ContainedBrowser_RetiresWholly_AndReportsTheRootExitOnce_AfterARealSession()
         {
@@ -102,10 +102,10 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
-        // [Constraint] the control loss provoked deterministically, before any retirement: B1's Intervene kills the
-        //   exact root and observes its exit. The connection's loss and the member's exit are reported as two distinct
-        //   kinds, neither with a closure scope, and the next effect ends by the connection's loss: CompletionUnknown,
-        //   its EndedByLoss naming the ControlDisconnected, never the MemberExited.
+        //◆ the control loss provoked deterministically, before any retirement: B1's Intervene kills the
+        //◆  exact root and observes its exit. The connection's loss and the member's exit are reported as two distinct
+        //◆  kinds, neither with a closure scope, and the next effect ends by the connection's loss: CompletionUnknown,
+        //◆  its EndedByLoss naming the ControlDisconnected, never the MemberExited.
         [Fact]
         public void ContainedBrowser_ReportsControlLossAndMemberExitAsDistinctKinds_WhenB1KillsTheRootBeforeRetirement()
         {
@@ -135,10 +135,10 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
-        // [Constraint] Across the owners, a RetireBrowser whose caller had already lapsed answers Expired, yet the B1
-        //   cleanup request it made still stops the browser: the root's exit is observed for real with no further call.
-        //   Its exact profile must also disappear autonomously beneath the reachable parent, preserving a sibling and
-        //   evidence sentinel, before a later root reading or fixture teardown can help it.
+        //◆ Across the owners, a RetireBrowser whose caller had already lapsed answers Expired, yet the B1
+        //◆  cleanup request it made still stops the browser: the root's exit is observed for real with no further call.
+        //◆  Its exact profile must also disappear autonomously beneath the reachable parent, preserving a sibling and
+        //◆  evidence sentinel, before a later root reading or fixture teardown can help it.
         [Fact]
         public void ContainedBrowser_IsStoppedByB1_WhenTheRetiringCallerHadAlreadyLapsed()
         {
@@ -146,8 +146,8 @@ namespace Mega.Tests.CooperationGuarantees
             {
                 ProcessRef root;
                 Established(participants, out root);
-                // [Constraint] Snapshot the actual child from the arrangement's unique parent, without a private name
-                //   pattern or locator port; establish absence before any subsequent browser retirement call.
+                //◆ Snapshot the actual child from the arrangement's unique parent, without a private name
+                //◆  pattern or locator port; establish absence before any subsequent browser retirement call.
                 string profile = Assert.Single(Directory.GetDirectories(participants.Profiles));
                 string sibling = Path.Combine(participants.Profiles, "sibling-sentinel");
                 Directory.CreateDirectory(sibling);

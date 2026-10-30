@@ -1,5 +1,5 @@
-// ◆ Record owners for the box cases: a catalog listing every scripted binding, and each binding's history, inventory
-//   and publication answers, plus a published foundation where one is scripted.
+//◆ Record owners for the box cases: a catalog listing every scripted binding, and each binding's history, inventory
+//◆  and publication answers, plus a published foundation where one is scripted.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -23,7 +23,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads
         internal ImmutableArray<TimelineEntry> Timeline { get; }
     }
 
-    // [Constraint] answers are by execution id, ignoring case as the owners do; a read the box must never make throws.
+    //◆ answers are by execution id, ignoring case as the owners do; a read the box must never make throws.
     internal sealed class RecordOwners : IInvocationRead, IExecutionRead, IEvidenceRead, IPublicationRead
     {
         private readonly List<ExecutionBinding> _listed = new List<ExecutionBinding>();

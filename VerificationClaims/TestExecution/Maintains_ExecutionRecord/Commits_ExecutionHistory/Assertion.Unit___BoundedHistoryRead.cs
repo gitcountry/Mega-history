@@ -1,4 +1,4 @@
-// ◆ Bounded read selection, whole-prefix validation, honest capacity and owned continuation progress.
+//◆ Bounded read selection, whole-prefix validation, honest capacity and owned continuation progress.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,8 +11,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 {
     public sealed class BoundedHistoryReadUnitTest
     {
-        // [Constraint] an authentic exact genesis pin is an as-of-prefix answer, never current nonacceptance and
-        //   never a source of activation/effect facts. Stronger expectations and unsupported pins stay unavailable.
+        //◆ an authentic exact genesis pin is an as-of-prefix answer, never current nonacceptance and
+        //◆  never a source of activation/effect facts. Stronger expectations and unsupported pins stay unavailable.
         [Fact]
         public void ExactGenesis_AnswersOnlyForTheQualifiedEmptyPrefix_AndCarriesNoFactsOrProgress()
         {
@@ -138,8 +138,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
-        // [Constraint] a metadata window is not a history cap: a supported three-command prefix with only two
-        //   metadata slots must complete through bounded extra passes, with exact count and first-encounter order.
+        //◆ a metadata window is not a history cap: a supported three-command prefix with only two
+        //◆  metadata slots must complete through bounded extra passes, with exact count and first-encounter order.
         [Fact]
         public void MetadataCapacity_IsAWindow_AndLargerSupportedHistoryStillCompletes()
         {

@@ -1,4 +1,4 @@
-// ◆ Per-case summary/page replies and recorded cursor exits at the readiness acquisition boundary.
+//◆ Per-case summary/page replies and recorded cursor exits at the readiness acquisition boundary.
 using System;
 using System.Collections.Generic;
 using System.Threading;

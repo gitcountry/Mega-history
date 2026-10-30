@@ -1,5 +1,5 @@
-// ◆ One selected root's closed resource inputs, resolved explicitly before root construction; no capabilities or
-//   defaults.
+//◆ One selected root's closed resource inputs, resolved explicitly before root construction; no capabilities or
+//◆  defaults.
 using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -7,11 +7,11 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    // [Constraint] Construction stores values only. Required inputs are read once from the environment by Entry;
-    //   the selected root forwards these exact admission/budget/profile objects. Encoder/dispatch inputs are absent
-    //   in read modes; review inputs are absent outside Review/FinalWait; output buffers are Review-only.
-    //   ReviewReadsBoxOptions is Composition-kind and is constructed there, never retained in this closed Data.
-    //   These are explicit capacities, not qualified shipping values or an aggregate process/physical-memory cap.
+    //◆ Construction stores values only. Required inputs are read once from the environment by Entry;
+    //◆  the selected root forwards these exact admission/budget/profile objects. Encoder/dispatch inputs are absent
+    //◆  in read modes; review inputs are absent outside Review/FinalWait; output buffers are Review-only.
+    //◆  ReviewReadsBoxOptions is Composition-kind and is constructed there, never retained in this closed Data.
+    //◆  These are explicit capacities, not qualified shipping values or an aggregate process/physical-memory cap.
     internal sealed class RuntimeResourceProfile
     {
         internal RuntimeResourceProfile(
@@ -98,8 +98,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         internal PublicationReadAdmissionLimits Publication { get; }
         internal PublicationReadWorkBudget PublicationWork { get; }
         internal EncoderMemoryProfile Encoder { get; }
-        // [Constraint] Derived once in Entry from the actual constructed reader limits; no independent settings.
-        //   Wiring reads these primitives rather than invoking cross-assembly Value getters in Composition.
+        //◆ Derived once in Entry from the actual constructed reader limits; no independent settings.
+        //◆  Wiring reads these primitives rather than invoking cross-assembly Value getters in Composition.
         internal long HistoryTransferBytes { get; }
         internal long InventoryTransferBytes { get; }
         internal long PublicationTransferBytes { get; }

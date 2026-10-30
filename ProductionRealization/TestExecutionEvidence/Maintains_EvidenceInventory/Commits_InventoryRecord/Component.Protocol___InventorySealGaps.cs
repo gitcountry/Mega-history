@@ -1,4 +1,4 @@
-// ◆ Original retained/series/entry/assessed gap order and first identity winner, using bounded same-prefix rescans.
+//◆ Original retained/series/entry/assessed gap order and first identity winner, using bounded same-prefix rescans.
 using System.Threading;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_EvidenceCompleteness;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;

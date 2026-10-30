@@ -1,4 +1,4 @@
-// ◆ Logical owned-graph charges for one catalog request, qualified provider window and decoded output overlap.
+//◆ Logical owned-graph charges for one catalog request, qualified provider window and decoded output overlap.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
@@ -10,10 +10,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
         private const long ReferenceBytes = 8;
         private const int ProviderNameChars = 260;
 
-        // [Constraint] conservative logical envelopes, not measured CLR heap sizes. The fixed workspace includes
-        //   64 wrappers, one 4096-byte FileStream buffer, and SHA256's hash/block/schedule arrays. Per row includes
-        //   16 object/string/array headers and nine reference-array overlaps; five raw lengths cover retained bytes,
-        //   decoded strings, a ReadText char array and the ASCII-fold char-array/string pair before validation.
+        //◆ conservative logical envelopes, not measured CLR heap sizes. The fixed workspace includes
+        //◆  64 wrappers, one 4096-byte FileStream buffer, and SHA256's hash/block/schedule arrays. Per row includes
+        //◆  16 object/string/array headers and nine reference-array overlaps; five raw lengths cover retained bytes,
+        //◆  decoded strings, a ReadText char array and the ASCII-fold char-array/string pair before validation.
         private const long Workspace = 64 * ObjectBytes + 4096 + ObjectBytes + 32 + 64 + 256 + 3 * ObjectBytes;
         private const long RowHeaders = 16 * ObjectBytes + 9 * ReferenceBytes;
 

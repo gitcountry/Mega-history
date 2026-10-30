@@ -1,4 +1,4 @@
-// ◆ One requested original batch identity and its last exact match, established only after the complete pinned series.
+//◆ One requested original batch identity and its last exact match, established only after the complete pinned series.
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
     internal sealed class SeriesBatchQuery

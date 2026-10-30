@@ -1,5 +1,5 @@
-// ◆ Closed, contract-valid answers of the history, inventory and publication owners for one listed binding, each
-//   with the readiness IReadinessRules derives from them (Derives_ExecutionReadiness contract).
+//◆ Closed, contract-valid answers of the history, inventory and publication owners for one listed binding, each
+//◆  with the readiness IReadinessRules derives from them (Derives_ExecutionReadiness contract).
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
@@ -98,7 +98,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             return new OwnerAnswers(HistoryRead(ReadExecutionStatus.ExecutionAbsent), EvidenceRead(EvidenceReadStatus.Absent), PublicationRead(PublicationReadStatus.Absent), OfKind(ReadinessKind.ActivationAbsent, null));
         }
 
-        // [Constraint] every owner read failed, as after the cut lapsed: the readiness is Unavailable(ReadFailed).
+        //◆ every owner read failed, as after the cut lapsed: the readiness is Unavailable(ReadFailed).
         internal static OwnerAnswers Unreadable(ExecutionBinding binding)
         {
             return new OwnerAnswers(HistoryRead(ReadExecutionStatus.Expired), EvidenceRead(EvidenceReadStatus.Expired), PublicationRead(PublicationReadStatus.Expired), Unavailable(ReadinessUnavailable.ReadFailed, "history read Expired"));

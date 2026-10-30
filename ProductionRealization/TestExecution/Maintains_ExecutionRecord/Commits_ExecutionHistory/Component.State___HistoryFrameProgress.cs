@@ -1,4 +1,4 @@
-// ◆ A bounded partial revision and scalar chain position; no stream, native handle, activity or complete record.
+//◆ A bounded partial revision and scalar chain position; no stream, native handle, activity or complete record.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
@@ -48,8 +48,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal long RetainedBytes { get { return _pending == null ? 0 : _pending.Length; } }
         internal bool Complete { get { return _filled == 0 && _offset == _head.EndOffset && _revision == _head.Revision && string.Equals(_digest, _head.TailDigest); } }
 
-        // [Constraint] null means an admitted partial revision made progress. A returned value is the sole shared
-        //   codec's complete revision or a real failure. Capacity is established before the accumulating allocation.
+        //◆ null means an admitted partial revision made progress. A returned value is the sole shared
+        //◆  codec's complete revision or a real failure. Capacity is established before the accumulating allocation.
         internal HistoryDecodedRevision Accept(HistoryChunks frame)
         {
             if (frame == null || frame.Content == null || frame.NextOffset <= _offset || frame.NextOffset > _head.EndOffset

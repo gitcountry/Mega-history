@@ -1,5 +1,5 @@
-// ◆ Unit cases for HistoryFormat: lossless chunked revisions folded back, chain and head validation, size measure and
-//   digests; pure, no store or clock.
+//◆ Unit cases for HistoryFormat: lossless chunked revisions folded back, chain and head validation, size measure and
+//◆  digests; pure, no store or clock.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -14,7 +14,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 {
     public sealed class HistoryFormatUnitTest
     {
-        // [Constraint] opaque provider fields use the real codec; fixed historical specimens remain unchanged.
+        //◆ opaque provider fields use the real codec; fixed historical specimens remain unchanged.
         [Fact]
         public void ProviderDiagnostics_RoundTripOpaquely_WithoutChangingHistoricalSpecimens()
         {
@@ -35,8 +35,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             AssertSameFields(HistoryFieldView.Of(expected), HistoryFieldView.Of(fold.Record));
         }
 
-        // [Constraint] conservative full-metadata envelope size through the real codec, not HTTP validity,
-        //   a second size estimator, a live receipt or an arbitrary whole-command admission guarantee.
+        //◆ conservative full-metadata envelope size through the real codec, not HTTP validity,
+        //◆  a second size estimator, a live receipt or an arbitrary whole-command admission guarantee.
         [Fact]
         public void BoundedDiagnosticCarrier_WithFullObservationMetadata_FitsTheExistingRevisionAdmission()
         {
@@ -176,7 +176,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(Binding, HistorySpecimen.FullRevision)), HistoryFieldView.Of(fold.Record));
         }
 
-        // [Constraint] folding in two parts from the intermediate revision and digest gives the same record.
+        //◆ folding in two parts from the intermediate revision and digest gives the same record.
         [Fact]
         public void Fold_ContinuesFromAnIntermediateRevision()
         {
@@ -194,7 +194,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             AssertSameFields(HistoryFieldView.Of(HistorySpecimen.Full(Binding, HistorySpecimen.FullRevision)), HistoryFieldView.Of(continued.Record));
         }
 
-        // [Constraint] a revision whose body exceeds one chunk spans several chunks and folds back whole.
+        //◆ a revision whose body exceeds one chunk spans several chunks and folds back whole.
         [Fact]
         public void EncodeRevision_SpansChunks_WhenBodyExceedsOneChunk()
         {
@@ -220,8 +220,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
-        // [Constraint] a changed byte, a missing tail, a wrong predecessor or a revision gap is refused; nothing of it
-        //   is folded.
+        //◆ a changed byte, a missing tail, a wrong predecessor or a revision gap is refused; nothing of it
+        //◆  is folded.
         [Fact]
         public void Fold_AnswersCorrupt_ForChangedBytesTruncationBrokenChainOrGap()
         {
@@ -243,7 +243,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, second, Binding).Status);
         }
 
-        // [Constraint] revision 1 must carry the activation and no later revision may.
+        //◆ revision 1 must carry the activation and no later revision may.
         [Fact]
         public void Fold_AnswersCorrupt_WhenActivationIsMissingAtRevisionOneOrRepeatedLater()
         {
@@ -252,8 +252,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryFrameStatus.Corrupt, HistoryFormat.Fold(null, 0, HistoryFormat.GenesisDigest, HistorySpecimen.Chain(Binding, new[] { HistorySpecimen.ActivationDelta(Binding, "m"), HistorySpecimen.ActivationDelta(Binding, "n") }, out head), Binding).Status);
         }
 
-        // [Constraint] a revision carrying a terminal or a closure when one is already committed is damage,
-        //   Corrupt like a repeated activation, never silently ignored.
+        //◆ a revision carrying a terminal or a closure when one is already committed is damage,
+        //◆  Corrupt like a repeated activation, never silently ignored.
         [Fact]
         public void Fold_AnswersCorrupt_ForASecondTerminalOrASecondClosure()
         {
@@ -324,10 +324,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(expected.Count, actual.Count);
         }
 
-        // [Constraint] a committed literal produced by the version 1 writer, not by this writer: HistoryFormat as of
-        //   the ID 1a head (Version 1, no Session field), run once for execution exec-v1 under root C:\history-root.
-        //   Revision 1 is an activation, revision 2 a Chrome Disconnected fact with a closure target (main, 1); the
-        //   head is the version 1 head of both. The digests are the chain digests that writer produced.
+        //◆ a committed literal produced by the version 1 writer, not by this writer: HistoryFormat as of
+        //◆  the ID 1a head (Version 1, no Session field), run once for execution exec-v1 under root C:\history-root.
+        //◆  Revision 1 is an activation, revision 2 a Chrome Disconnected fact with a closure target (main, 1); the
+        //◆  head is the version 1 head of both. The digests are the chain digests that writer produced.
         private const string V1Revision1 = "SElTVENITksBAAAAAQAAAAAAAAAAAAAAAQAAALIBAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMNAjM+3C/Eaf+xxiCgMlyz3+IWQYSdExKnZWm2WSFtPAQEBDwAAAEMAOgBcAGgAaQBzAHQAbwByAHkALQByAG8AbwB0AAEHAAAAZQB4AGUAYwAtAHYAMQABCwAAAGEAYwB0AC0AZQB4AGUAYwAtAHYAMQABAAAAAAAAAAAAAAAAAAAAAQEBAQ8AAABDADoAXABoAGkAcwB0AG8AcgB5AC0AcgBvAG8AdAABBwAAAGUAeABlAGMALQB2ADEAAQsAAABhAGMAdAAtAGUAeABlAGMALQB2ADEAARIAAABpAG4AdgBvAGMAYQB0AGkAbwBuAC0AZQB4AGUAYwAtAHYAMQABAQUAAAByAHUAbgAtADEAAAEAAAAAAQB4QcsCAAAAAAQAAAAAAQEAAAAAAAAAAAABFc1bBwAAAAABBgAAAGIAbwBvAHQALQBhAAB4QcsCAAAAAQEGAAAAYgBvAG8AdAAtADEAAP7///////9/AQAAAAAAAIABAAAAgbdSamox3wgAPLgZLgAAAHEiKh3gMN8IAIiPzKP///8BAAAA/v////////8BAAAAAAAAAAEKAAAAbQBlAGEAbgBpAG4AZwAtAHYAMQAHAAAAAAAAAAAAAAA=";
         private const string V1Digest1 = "9e6a1498debeb683eaca2dccb1a9088a33353fe9675c15357961f35a07344a8c";
         private const string V1Revision2 = "SElTVENITksBAAAAAgAAAAAAAAAAAAAAAQAAAKoBAACeahSY3r62g+rKLcyxqQiKMzU/6WdcFTV5YfNaBzRKjE52s2v24vPiKL+vSeBOkrt0kDIoGBrEG4+yTC9l9wWdAQEBDwAAAEMAOgBcAGgAaQBzAHQAbwByAHkALQByAG8AbwB0AAEHAAAAZQB4AGUAYwAtAHYAMQABCwAAAGEAYwB0AC0AZQB4AGUAYwAtAHYAMQACAAAAAAAAAAAAAAAAAAAAAAABAQcAAABsAG8AcwBzAC0AdgAxAAIAAAAEAAAAAQAAAAMAAAAAAAAAAAAAAQEGAAAAYgBvAG8AdAAtADUAAPr///////9/BQAAAAAAAIACAAAAhbdSamox3wgAPLgZLgAAAHkiKh3gMN8IAIiPzKP///8BAAAA+v////////8BAQYAAABiAG8AbwB0AC0ANgAB+f///////38GAAAAAAAAgAAAAACGt1JqajHfCAA8uBkuAAAAeyIqHeAw3wgAiI/Mo////wAAAAD5/////////wEBBgAAAGIAbwBvAHQALQA3AAD4////////fwcAAAAAAACAAQAAAIe3UmpqMd8IADy4GS4AAAB9Iiod4DDfCACIj8yj////AQAAAPj/////////AQAAAAEBBAAAAG0AYQBpAG4AAQAAAAACAAAAAAAAAAAA";
@@ -342,9 +342,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return joined;
         }
 
-        // [Constraint] a version 1 log keeps its original bytes and chain digests and is read with Session unknown
-        //   (null): the closure target is context and is never copied into it. The literals are version 1 frames
-        //   (the version int follows the 8-byte magic).
+        //◆ a version 1 log keeps its original bytes and chain digests and is read with Session unknown
+        //◆  (null): the closure target is context and is never copied into it. The literals are version 1 frames
+        //◆  (the version int follows the 8-byte magic).
         [Fact]
         public void Fold_ReadsAVersionOneLog_WithSessionNull_AndItsOriginalBytesAndDigests()
         {
@@ -375,9 +375,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.True(HistoryFormat.SameHead(new HistoryHead(2, first.Length + second.Length, V1Digest2), head.Head));
         }
 
-        // [Constraint] current-version revisions append to a version 1 log without touching it: the new frames and
-        //   head carry the written Version and Session, the earlier fact stays unknown, the whole mixed log folds from
-        //   genesis to the same record and digest, and the new head decodes.
+        //◆ current-version revisions append to a version 1 log without touching it: the new frames and
+        //◆  head carry the written Version and Session, the earlier fact stays unknown, the whole mixed log folds from
+        //◆  genesis to the same record and digest, and the new head decodes.
         [Fact]
         public void Fold_ContinuesAVersionOneLogWithCurrentRevisions_ThatKeepSession()
         {
@@ -408,10 +408,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(3, decoded.Head.Revision);
         }
 
-        // [Constraint] a frame whose version this reader does not know (0, or above the written Version) is not a
-        //   frame: its header is invalid, the chunk scan fails and a fold is Corrupt, never read as the nearest known
-        //   version. The known versions (the version 1 and 2 literals, and this writer's version 3) are the controls
-        //   and stay valid.
+        //◆ a frame whose version this reader does not know (0, or above the written Version) is not a
+        //◆  frame: its header is invalid, the chunk scan fails and a fold is Corrupt, never read as the nearest known
+        //◆  version. The known versions (the version 1 and 2 literals, and this writer's version 3) are the controls
+        //◆  and stay valid.
         [Fact]
         public void Frames_OfAnUnknownVersion_AreRefused_WhileEveryKnownVersionIsRead()
         {
@@ -436,10 +436,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
-        // [Constraint] a version 2 log keeps its original bytes, chain digests and head and folds to the record its
-        //   writer was given, every command reading Observations null (absent, never empty-filled); the completed
-        //   results keep every observation in their unchanged field sequence. The literal is the version 2 writer's
-        //   output (Version2HistoryLog), not this writer's.
+        //◆ a version 2 log keeps its original bytes, chain digests and head and folds to the record its
+        //◆  writer was given, every command reading Observations null (absent, never empty-filled); the completed
+        //◆  results keep every observation in their unchanged field sequence. The literal is the version 2 writer's
+        //◆  output (Version2HistoryLog), not this writer's.
         [Fact]
         public void Fold_ReadsAVersionTwoLog_WithEveryCommandsObservationsAbsent_AndItsOriginalBytesAndDigests()
         {
@@ -467,9 +467,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.True(HistoryFormat.SameHead(new HistoryHead(7, log.Length, Version2HistoryLog.TailDigest), head.Head));
         }
 
-        // [Constraint] version 3 revisions append to the version 2 log without touching it: the Uncertain command they
-        //   commit keeps its own observations (null, missing and empty arrays distinct), the version 2 commands stay
-        //   absent, the whole mixed log folds from genesis to the same record and digest, and the new head decodes.
+        //◆ version 3 revisions append to the version 2 log without touching it: the Uncertain command they
+        //◆  commit keeps its own observations (null, missing and empty arrays distinct), the version 2 commands stay
+        //◆  absent, the whole mixed log folds from genesis to the same record and digest, and the new head decodes.
         [Fact]
         public void Fold_ContinuesAVersionTwoLogWithVersionThreeRevisions_ThatKeepUncertainObservations()
         {
@@ -498,8 +498,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.Equal(HistoryFrameStatus.Valid, head.Status);
         }
 
-        // [Constraint] an Uncertain command's own observations are written only with their presence flag, so a fact
-        //   with none differs from one with some by exactly the block, and measuring stays exact either way.
+        //◆ an Uncertain command's own observations are written only with their presence flag, so a fact
+        //◆  with none differs from one with some by exactly the block, and measuring stays exact either way.
         [Fact]
         public void EncodeRevision_WritesAnUncertainCommandsObservations_AndMeasuresThemExactly()
         {
@@ -515,9 +515,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.True(difference > 1, "the observations block is written after its presence flag");
         }
 
-        // [Constraint] The current writer keeps an absent Elapsed (no duration from the retained coordinates) distinct
-        //   from a measured zero, in a Completed command's result and in an Uncertain command's own observations: each
-        //   folds back as written, the two decoded records differ, and the measure stays exact.
+        //◆ The current writer keeps an absent Elapsed (no duration from the retained coordinates) distinct
+        //◆  from a measured zero, in a Completed command's result and in an Uncertain command's own observations: each
+        //◆  folds back as written, the two decoded records differ, and the measure stays exact.
         [Fact]
         public void Fold_CurrentWriterKeepsAbsentElapsedDistinctFromMeasuredZero_AndMeasuresExactly()
         {
@@ -545,12 +545,12 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             Assert.NotEqual(lists[0], lists[1]);
         }
 
-        // [Constraint] version 3's command shape (HistoryFormat.Canonical) refuses a command whose payload its stage
-        //   does not carry (Completed without its result or with its own observations; Uncertain with a result;
-        //   Admitted or Issued with either). The writer refuses each as invalid input, the version 2 specimen's own
-        //   tuples included. A reader refuses as Corrupt a version 3 frame whose 4-byte Stage alone was changed and
-        //   whose payload digest was made consistent again, while the unchanged frame is read. The version 2 literal
-        //   holding such tuples is still read as written (Fold_ReadsAVersionTwoLog_...).
+        //◆ version 3's command shape (HistoryFormat.Canonical) refuses a command whose payload its stage
+        //◆  does not carry (Completed without its result or with its own observations; Uncertain with a result;
+        //◆  Admitted or Issued with either). The writer refuses each as invalid input, the version 2 specimen's own
+        //◆  tuples included. A reader refuses as Corrupt a version 3 frame whose 4-byte Stage alone was changed and
+        //◆  whose payload digest was made consistent again, while the unchanged frame is read. The version 2 literal
+        //◆  holding such tuples is still read as written (Fold_ReadsAVersionTwoLog_...).
         [Fact]
         public void VersionThree_RefusesACommandWhosePayloadItsStageDoesNotCarry_OnWriteAndOnRead()
         {
@@ -586,11 +586,11 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
-        // [Constraint] version 3's closed stage (HistoryFormat.Canonical): only Admitted and Issued carry an empty
-        //   payload. A stage value that names no command stage, with neither a result nor own observations, is invalid
-        //   input to the writer. A version 3 frame whose empty Admitted or Issued command had its 4-byte Stage changed
-        //   to such a value, its payload digest made consistent again, is Corrupt, while the unchanged empty
-        //   neighbours are written and read back at their own stage.
+        //◆ version 3's closed stage (HistoryFormat.Canonical): only Admitted and Issued carry an empty
+        //◆  payload. A stage value that names no command stage, with neither a result nor own observations, is invalid
+        //◆  input to the writer. A version 3 frame whose empty Admitted or Issued command had its 4-byte Stage changed
+        //◆  to such a value, its payload digest made consistent again, is Corrupt, while the unchanged empty
+        //◆  neighbours are written and read back at their own stage.
         [Fact]
         public void VersionThree_RefusesAnUnknownStageWithEmptyPayloads_AndKeepsEmptyAdmittedAndIssued()
         {
@@ -617,15 +617,15 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
-        // [Constraint] an oracle for where version 3 places its additions, independent of this writer: version 3
-        //   bodies are derived from the version 2 writer's bodies (Version2HistoryLog) by the documented changes
-        //   alone, located from the old bytes. Revisions without a command are unchanged. Revision 2 holds an Uncertain
-        //   command with a result, a tuple version 3 refuses, so its two canonical forms are derived from it. The
-        //   Completed form changes only the 4-byte Stage, gains a presence byte at the result's Elapsed (01 before
-        //   the ticks, or 00 in their place when absent) and a 00 after the Uncertainty for its absent block. The
-        //   Uncertain form has 00 for its absent result and, after the Uncertainty, 00 for no block, or 01 and the
-        //   result's old sequence with its presence byte at Elapsed's place. A presence byte other than 00 or 01 at any
-        //   of these places is Corrupt.
+        //◆ an oracle for where version 3 places its additions, independent of this writer: version 3
+        //◆  bodies are derived from the version 2 writer's bodies (Version2HistoryLog) by the documented changes
+        //◆  alone, located from the old bytes. Revisions without a command are unchanged. Revision 2 holds an Uncertain
+        //◆  command with a result, a tuple version 3 refuses, so its two canonical forms are derived from it. The
+        //◆  Completed form changes only the 4-byte Stage, gains a presence byte at the result's Elapsed (01 before
+        //◆  the ticks, or 00 in their place when absent) and a 00 after the Uncertainty for its absent block. The
+        //◆  Uncertain form has 00 for its absent result and, after the Uncertainty, 00 for no block, or 01 and the
+        //◆  result's old sequence with its presence byte at Elapsed's place. A presence byte other than 00 or 01 at any
+        //◆  of these places is Corrupt.
         [Fact]
         public void VersionThreeRevisions_AreDerivedFromTheVersionTwoBytes_WithTheElapsedFlagAndCommandBlockAtTheirPlaces()
         {
@@ -636,7 +636,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
             byte[] old = Body(Version2HistoryLog.Revision(2));
             CommandFact tuple = deltas[1].Command;
-            // [Constraint] Version 4 adds an explicit absent selector after the old meaning's timeout source.
+            //◆ Version 4 adds an explicit absent selector after the old meaning's timeout source.
             int selector = OnlyIndex(old, Text(tuple.Admission.Meaning.TimeoutSource)) + Text(tuple.Admission.Meaning.TimeoutSource).Length;
             old = Concat(Slice(old, 0, selector), Flag(false), Slice(old, selector, old.Length));
             CommandObservations kept = tuple.Result.Observations;
@@ -682,9 +682,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             }
         }
 
-        // [Constraint] the layout named only here, for the placement oracle: a revision of one chunk is its
-        //   ChunkHeaderBytes header (count at offset 24, payload length at 28, the payload's SHA-256 in its last 32
-        //   bytes) and then its body.
+        //◆ the layout named only here, for the placement oracle: a revision of one chunk is its
+        //◆  ChunkHeaderBytes header (count at offset 24, payload length at 28, the payload's SHA-256 in its last 32
+        //◆  bytes) and then its body.
         private static byte[] Body(byte[] revision)
         {
             Assert.Equal(1, BitConverter.ToInt32(revision, 24));
@@ -692,8 +692,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return Slice(revision, HistoryFormat.ChunkHeaderBytes, revision.Length);
         }
 
-        // [Constraint] the one-chunk revision with its body bytes from `at` replaced by `values` and its payload digest
-        //   made consistent again, so only the decoding can refuse it.
+        //◆ the one-chunk revision with its body bytes from `at` replaced by `values` and its payload digest
+        //◆  made consistent again, so only the decoding can refuse it.
         private static byte[] Rechunked(byte[] revision, int at, byte[] values)
         {
             byte[] copy = (byte[])revision.Clone();
@@ -714,8 +714,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return new HistoryDelta(delta.Activation, fact, delta.HighWater, delta.Appended, delta.Terminal, delta.Closure);
         }
 
-        // [Constraint] the command with `stage`, `result` and its own `observations` in place of its own; every other
-        //   field is the same value.
+        //◆ the command with `stage`, `result` and its own `observations` in place of its own; every other
+        //◆  field is the same value.
         private static CommandFact Shaped(CommandFact f, CommandStage stage, ObjectiveResult result, CommandObservations observations)
         {
             return new CommandFact(f.Admission, stage, f.Issuance, result, f.Uncertainty, observations, f.Continuation, f.SoftFailureCount, f.Revision);
@@ -726,7 +726,7 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
             return new CommandObservations(o.ProviderCode, o.Details, o.Diagnostics, o.DiagnosticsCollection, o.Polls, o.Session, o.EffectStarted, o.EffectObserved, o.CompletionObserved, elapsed, o.Observed);
         }
 
-        // [Constraint] the offset of the one occurrence of `pattern`; a pattern found elsewhere too fails the case.
+        //◆ the offset of the one occurrence of `pattern`; a pattern found elsewhere too fails the case.
         private static int OnlyIndex(byte[] bytes, byte[] pattern)
         {
             int found = -1;
@@ -761,8 +761,8 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHi
 
         private static byte[] Int64Bytes(long value) { return BitConverter.GetBytes(value); }
 
-        // [Constraint] text as written: its presence flag, its 4-byte length, then its UTF-16 code units, low byte
-        //   first.
+        //◆ text as written: its presence flag, its 4-byte length, then its UTF-16 code units, low byte
+        //◆  first.
         private static byte[] Text(string value)
         {
             var bytes = new List<byte>(Concat(Flag(true), Int32Bytes(value.Length)));

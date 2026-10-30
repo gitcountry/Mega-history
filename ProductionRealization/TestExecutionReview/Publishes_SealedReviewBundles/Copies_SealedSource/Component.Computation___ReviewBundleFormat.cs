@@ -1,4 +1,4 @@
-// ◆ Bundle scalar domains, immutable missing-array conversion, stable payload paths and bounded-buffer digests.
+//◆ Bundle scalar domains, immutable missing-array conversion, stable payload paths and bounded-buffer digests.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -14,7 +14,7 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         internal const string FoundationPath = "foundation";
         internal const string SeriesPath = "series";
         private const string PayloadDirectory = "payloads/";
-        // [Constraint] the longest relative path a bundle stages: PayloadPath, "payloads/" and a 64-digit digest.
+        //◆ the longest relative path a bundle stages: PayloadPath, "payloads/" and a 64-digit digest.
         internal const int LongestPath = 9 + 64;
         internal const byte FoundationKind = 1;
         internal const byte SeriesKind = 2;
@@ -57,8 +57,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
         internal const int OwnedScopeKindMembers = 2;
         internal const int TimeShapeMembers = 2;
 
-        // [Constraint] one sealed payload's stable ValueDigest path (item id, invariant revision, generation, sealed
-        //   digest); no item id reaches the filesystem as a path. The execution remains the namespace's identity.
+        //◆ one sealed payload's stable ValueDigest path (item id, invariant revision, generation, sealed
+        //◆  digest); no item id reaches the filesystem as a path. The execution remains the namespace's identity.
         internal static string PayloadPath(EvidenceReference item)
         {
             return PayloadDirectory + ValueDigest.Of(ImmutableArray.Create(item.ItemId, item.InventoryRevision.ToString(CultureInfo.InvariantCulture), item.Generation, item.Sha256));

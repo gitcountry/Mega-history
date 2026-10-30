@@ -1,5 +1,5 @@
-// ◆ Caller-side kick: at most one admitted independent worker launch at a time, off the caller's path, and its own
-//   retirement.
+//◆ Caller-side kick: at most one admitted independent worker launch at a time, off the caller's path, and its own
+//◆  retirement.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -9,22 +9,22 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    // [Constraint] Lifetime: Open, then Closed by Retire (terminal, never reopened). One attempt slot: Kick admits an
-    //   attempt only while Open and the slot is empty, stamps the attempt's one cut from LaunchBudget at admission
-    //   (never restamped) and runs IIndependentLaunch.LaunchIndependent on this owner's own activity, so the caller
-    //   never waits; otherwise Busy or Closed, and nothing is admitted or remembered for that request. A finished
-    //   attempt replaces the one retained result and advances the finished count, then frees the slot. Retire closes
-    //   admission first, then joins the admitted attempt within the caller's own cut and token: Retired once it has
-    //   returned, otherwise Owed; it never waits for the launched worker, its census or any video.
-    // [Constraint] Excludes: deciding what work is owed, writing anything, or coalescing different requests into one
-    //   dispatch.
-    // [Constraint] The attempt submits exactly the WorkerLaunchTerms vector for the kicked binding and no caller token:
-    //   only its own cut bounds it. A launch that throws ends the attempt with Disposition and Creation Unknown, so the
-    //   slot is freed and no result is invented beyond that.
-    // [Constraint] Validation stays with its owners, never repeated here: the binding's values (non-empty, NUL-free,
-    //   a root identity) are refused by the shared worker itself, visibly with exit code 2, so a malformed binding
-    //   costs one launch; WorkerLaunchTerms.LaunchBudget is validated by the Entry's deployment configuration that
-    //   supplies it.
+    //◆ Lifetime: Open, then Closed by Retire (terminal, never reopened). One attempt slot: Kick admits an
+    //◆  attempt only while Open and the slot is empty, stamps the attempt's one cut from LaunchBudget at admission
+    //◆  (never restamped) and runs IIndependentLaunch.LaunchIndependent on this owner's own activity, so the caller
+    //◆  never waits; otherwise Busy or Closed, and nothing is admitted or remembered for that request. A finished
+    //◆  attempt replaces the one retained result and advances the finished count, then frees the slot. Retire closes
+    //◆  admission first, then joins the admitted attempt within the caller's own cut and token: Retired once it has
+    //◆  returned, otherwise Owed; it never waits for the launched worker, its census or any video.
+    //◆ Excludes: deciding what work is owed, writing anything, or coalescing different requests into one
+    //◆  dispatch.
+    //◆ The attempt submits exactly the WorkerLaunchTerms vector for the kicked binding and no caller token:
+    //◆  only its own cut bounds it. A launch that throws ends the attempt with Disposition and Creation Unknown, so the
+    //◆  slot is freed and no result is invented beyond that.
+    //◆ Validation stays with its owners, never repeated here: the binding's values (non-empty, NUL-free,
+    //◆  a root identity) are refused by the shared worker itself, visibly with exit code 2, so a malformed binding
+    //◆  costs one launch; WorkerLaunchTerms.LaunchBudget is validated by the Entry's deployment configuration that
+    //◆  supplies it.
     internal sealed class KickTenure : IWorkKick, IKickRetirement
     {
         private readonly IIndependentLaunch _launch;
@@ -131,7 +131,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
             }
         }
 
-        // [Constraint] the WorkerLaunchTerms vector of one kicked binding, each value its own element, nothing after.
+        //◆ the WorkerLaunchTerms vector of one kicked binding, each value its own element, nothing after.
         private static ImmutableArray<string> Vector(ExecutionBinding binding)
         {
             return ImmutableArray.Create(WorkerLaunchTerms.SharedWorkerMode, binding.Root.Identity, binding.ExecutionId, binding.ActivationId);

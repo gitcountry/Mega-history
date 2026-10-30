@@ -1,5 +1,5 @@
-// ◆ A shipped recovery worker encounters a damaged owned inventory head while qualified sealed reads preserve
-//   still/series truth; exact restoration lets the same worker and a fresh follow-up reach clean idle.
+//◆ A shipped recovery worker encounters a damaged owned inventory head while qualified sealed reads preserve
+//◆  still/series truth; exact restoration lets the same worker and a fresh follow-up reach clean idle.
 using System;
 using System.Globalization;
 using System.Linq;
@@ -9,9 +9,9 @@ namespace Mega.Tests.ProductGoals
 {
     public sealed class PreserveSealedEvidenceProductTest
     {
-        // [Constraint] The file-open gate and dispatch aggregate establish operational encounter/nonsettlement,
-        //   never a requesting PID or typed corruption cause. The fresh corpus requires a real qualified still and
-        //   nonempty series; no video, kill, operator-kick settlement or portable-reader claim is made.
+        //◆ The file-open gate and dispatch aggregate establish operational encounter/nonsettlement,
+        //◆  never a requesting PID or typed corruption cause. The fresh corpus requires a real qualified still and
+        //◆  nonempty series; no video, kill, operator-kick settlement or portable-reader claim is made.
         [Fact]
         public void PreserveSealedEvidence_RefusesCorruptSource_WhenRecoveryInventoryRuns()
         {

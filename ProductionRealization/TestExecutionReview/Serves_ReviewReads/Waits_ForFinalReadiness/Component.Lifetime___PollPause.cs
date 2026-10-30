@@ -1,4 +1,4 @@
-// ◆ Waits one poll interval on the supplied clock between final-wait rounds; owns only that wait.
+//◆ Waits one poll interval on the supplied clock between final-wait rounds; owns only that wait.
 using System;
 using System.Threading;
 using System.Threading.Tasks;
@@ -6,9 +6,9 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
 {
-    // [Constraint] the wait is the smaller of the interval and the cut's remainder, made a valid timer interval by
-    //   MonotonicCut.ArmInterval; elapsed time is read first, so a lapsed cut or a withdrawn caller returns at once.
-    //   The wait is the clock's own Delay, cancelled with the caller's token; it holds no timer after it returns.
+    //◆ the wait is the smaller of the interval and the cut's remainder, made a valid timer interval by
+    //◆  MonotonicCut.ArmInterval; elapsed time is read first, so a lapsed cut or a withdrawn caller returns at once.
+    //◆  The wait is the clock's own Delay, cancelled with the caller's token; it holds no timer after it returns.
     internal sealed class PollPause : IPollPause
     {
         private readonly TimeProvider _time;

@@ -1,4 +1,4 @@
-// ◆ The original immutable selection and limits bound to one issued inventory read token.
+//◆ The original immutable selection and limits bound to one issued inventory read token.
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord

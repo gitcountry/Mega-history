@@ -1,4 +1,4 @@
-// ◆ Samples at the frozen cadence and queues samples for submission; a missed tick is a gap, never a block.
+//◆ Samples at the frozen cadence and queues samples for submission; a missed tick is a gap, never a block.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -10,34 +10,34 @@ using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submit
 
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
-    // [Constraint] Lifetime: the tick is this activity's own work: ISeriesControl's operation is the activity itself,
-    //   so the loop implements it and no Protocol forwards to it (CHECKS, Activity); its schedule arithmetic is
-    //   CadenceSchedule's. Each tick passes the loop's last successful sample as Previous (a failed tick changes
-    //   nothing), so every stored CPU value covers the interval since the loop's previous successful sample (stored or
-    //   not; a lost batch is a gap, not a longer interval); only the series' first sample has CPU Unavailable. Each
-    //   tick reads IOwnedProcessRead.ReadMembers(the execution's scope) and samples Self plus the current Members (so
-    //   the set follows registration and retirement); a member whose reading fails stays in the sample as Unavailable,
-    //   never dropped; an absent Self (its identity unreadable at that read, or the members read failed) is an explicit
-    //   gap for this host in that sample (REQ-016), never a fabricated Self entry and never a block. Machine processes
-    //   outside that set are never sampled. The tick then calls QueueSamples with a taken sample and QueueSamplingGap
-    //   once per fact it established (MissedScheduledInterval, SelfUnestablished, or SampleReadUnestablished with no
-    //   sample), all on this thread; a counter Unavailable inside a taken sample, the first CPU included, is no gap.
-    // [Constraint] Lifetime: schedule and bound. The first tick runs when Start admits it, at timestamp t0 of the
-    //   process TimeProvider (after executionCut's entry); tick k is due at t0 + k x cadence, never relative to an
-    //   earlier tick's completion. A tick is admitted only while Stop has not been requested and executionCut has not
-    //   lapsed (elapsed read first), so at most 1 + floor((executionCut end - t0) / cadence) ticks are admitted, never
-    //   more than 1 + floor(executionCut.Bound / cadence); "at most" is the claim, the exact count follows from the
-    //   first tick's actual time and this schedule, and no tail count or persistence cap is added. At most one tick
-    //   acts at a time. The gap rule: due time k runs once, only if no tick still acts when it arrives and due time
-    //   k + 1 has not been reached; a tick due while the previous one is still held, or a due time a late timer
-    //   reaches after k + 1, is a gap, never a late sample and never part of a burst. Once admission has closed, due
-    //   times that will not come are no gap (an intentionally closed future window is not missing evidence).
-    // [Constraint] Lifetime: closing tick admission (Stop or executionCut's lapse) is not retirement. A tick, a held
-    //   IHostObservation or IOwnedProcessRead call or a QueueSamples hand-off still acting stays owed until it actually
-    //   returns, its late result kept, and is never reported joined. Stop only closes admission and reports: the
-    //   loop's own lifetime joins the acting tick and makes the final hand-off to Submits_CapturedEvidence by itself;
-    //   its flush, final gaps and producer retirement stay with the capture lifecycle. The loop enforces executionCut
-    //   itself, independently of storage or ending progress.
+    //◆ Lifetime: the tick is this activity's own work: ISeriesControl's operation is the activity itself,
+    //◆  so the loop implements it and no Protocol forwards to it (CHECKS, Activity); its schedule arithmetic is
+    //◆  CadenceSchedule's. Each tick passes the loop's last successful sample as Previous (a failed tick changes
+    //◆  nothing), so every stored CPU value covers the interval since the loop's previous successful sample (stored or
+    //◆  not; a lost batch is a gap, not a longer interval); only the series' first sample has CPU Unavailable. Each
+    //◆  tick reads IOwnedProcessRead.ReadMembers(the execution's scope) and samples Self plus the current Members (so
+    //◆  the set follows registration and retirement); a member whose reading fails stays in the sample as Unavailable,
+    //◆  never dropped; an absent Self (its identity unreadable at that read, or the members read failed) is an explicit
+    //◆  gap for this host in that sample (REQ-016), never a fabricated Self entry and never a block. Machine processes
+    //◆  outside that set are never sampled. The tick then calls QueueSamples with a taken sample and QueueSamplingGap
+    //◆  once per fact it established (MissedScheduledInterval, SelfUnestablished, or SampleReadUnestablished with no
+    //◆  sample), all on this thread; a counter Unavailable inside a taken sample, the first CPU included, is no gap.
+    //◆ Lifetime: schedule and bound. The first tick runs when Start admits it, at timestamp t0 of the
+    //◆  process TimeProvider (after executionCut's entry); tick k is due at t0 + k x cadence, never relative to an
+    //◆  earlier tick's completion. A tick is admitted only while Stop has not been requested and executionCut has not
+    //◆  lapsed (elapsed read first), so at most 1 + floor((executionCut end - t0) / cadence) ticks are admitted, never
+    //◆  more than 1 + floor(executionCut.Bound / cadence); "at most" is the claim, the exact count follows from the
+    //◆  first tick's actual time and this schedule, and no tail count or persistence cap is added. At most one tick
+    //◆  acts at a time. The gap rule: due time k runs once, only if no tick still acts when it arrives and due time
+    //◆  k + 1 has not been reached; a tick due while the previous one is still held, or a due time a late timer
+    //◆  reaches after k + 1, is a gap, never a late sample and never part of a burst. Once admission has closed, due
+    //◆  times that will not come are no gap (an intentionally closed future window is not missing evidence).
+    //◆ Lifetime: closing tick admission (Stop or executionCut's lapse) is not retirement. A tick, a held
+    //◆  IHostObservation or IOwnedProcessRead call or a QueueSamples hand-off still acting stays owed until it actually
+    //◆  returns, its late result kept, and is never reported joined. Stop only closes admission and reports: the
+    //◆  loop's own lifetime joins the acting tick and makes the final hand-off to Submits_CapturedEvidence by itself;
+    //◆  its flush, final gaps and producer retirement stay with the capture lifecycle. The loop enforces executionCut
+    //◆  itself, independently of storage or ending progress.
     internal sealed class CadenceSamplingLoop : ISeriesControl, IDisposable
     {
         private readonly IHostObservation _observation;
@@ -67,15 +67,15 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             _time = time;
         }
 
-        // [Constraint] Lifetime: the one series of this instance. The first admitted Start stamps t0 and starts the
-        //   loop's own thread, so no read or hand-off runs on the caller's thread. Started is published only after
-        //   Thread.Start succeeds, and wins on every later idempotent call even after Stop or physical end; a reserved
-        //   start still admitting answers Owed. Without an admitted activity, Stop or a lapsed cut closes admission
-        //   permanently and answers Closed (no tick or gap: no due time came while admission was open). A Start that
-        //   throws before its loop runs (its t0 reading, or the thread's construction, initialization or start) has
-        //   started nothing: the series stays unstarted and nothing is left acting, so the caller keeps its step owed,
-        //   a Stop or Dispose meanwhile is never held by it, and a retry with the same held cut starts the one series;
-        //   it is never reported as started.
+        //◆ Lifetime: the one series of this instance. The first admitted Start stamps t0 and starts the
+        //◆  loop's own thread, so no read or hand-off runs on the caller's thread. Started is published only after
+        //◆  Thread.Start succeeds, and wins on every later idempotent call even after Stop or physical end; a reserved
+        //◆  start still admitting answers Owed. Without an admitted activity, Stop or a lapsed cut closes admission
+        //◆  permanently and answers Closed (no tick or gap: no due time came while admission was open). A Start that
+        //◆  throws before its loop runs (its t0 reading, or the thread's construction, initialization or start) has
+        //◆  started nothing: the series stays unstarted and nothing is left acting, so the caller keeps its step owed,
+        //◆  a Stop or Dispose meanwhile is never held by it, and a retry with the same held cut starts the one series;
+        //◆  it is never reported as started.
         public SeriesStartAnswer Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut)
         {
             if (cadence <= TimeSpan.Zero) throw new ArgumentException("The sample cadence is positive.", nameof(cadence));
@@ -150,9 +150,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             return activity != null && !activity.Join(0) ? SeriesStopAnswer.Owed : answer;
         }
 
-        // [Constraint] Lifetime: closes admission as Stop does, then returns only once the loop's own activity has
-        //   ended: its acting read and hand-off returned and its final gaps were handed over, or it ended Faulted. It
-        //   has no bound of its own and never throws for the activity's fault.
+        //◆ Lifetime: closes admission as Stop does, then returns only once the loop's own activity has
+        //◆  ended: its acting read and hand-off returned and its final gaps were handed over, or it ended Faulted. It
+        //◆  has no bound of its own and never throws for the activity's fault.
         public void Dispose()
         {
             Stop();
@@ -165,23 +165,23 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             if (activity != null) activity.Join();
         }
 
-        // [Constraint] the loop's whole activity. Every admission decision reads the clock once and decides on that one
-        //   reading, elapsed first: the cut, then Stop; the tick's own cut is stamped from that same reading, bounded
-        //   by one cadence and by what remains of executionCut, so preemption after the decision can neither extend nor
-        //   restart a cut. Due times that a tick reaches late, or that arrive while a tick acts, are handled as missed
-        //   at the next tick; at exit, those that arrived before admission closed are one final missed interval.
-        // [Constraint] Bound: the activity is its own exception boundary; nothing escapes this thread. A hand-off that
-        //   throws, or a timer that cannot be created or armed, ends the ticking at once (a faulted tick counts as not
-        //   handled; its sample may have been admitted, and earlier samples may have landed). The activity then reads
-        //   nothing more and waits only for admission to close (Stop or the cut's lapse; without a usable timer, Stop),
-        //   then owns the hole itself, keeping the original due indices: one MissedScheduledInterval from the first due
-        //   time it had not finished handling to the close, through QueueSamplingGap (local admission, no intake call,
-        //   no delivery certificate), and ends Faulted. Only a fault of that final hand-off leaves the hole without a
-        //   gap. A timer disposal fault keeps this same activity owed until a later cleanup attempt returns normally;
-        //   it restarts no sample or hand-off and invents no missing-sample fact.
-        // [Constraint] Wake's admitted critical-section work finishes under the gate before wake admission closes;
-        //   a later callback delivery does nothing. This proves no further Wake work, not the physical exit of an OS
-        //   callback thread or successful timer disposal. The retained sampling Thread has its own physical join.
+        //◆ the loop's whole activity. Every admission decision reads the clock once and decides on that one
+        //◆  reading, elapsed first: the cut, then Stop; the tick's own cut is stamped from that same reading, bounded
+        //◆  by one cadence and by what remains of executionCut, so preemption after the decision can neither extend nor
+        //◆  restart a cut. Due times that a tick reaches late, or that arrive while a tick acts, are handled as missed
+        //◆  at the next tick; at exit, those that arrived before admission closed are one final missed interval.
+        //◆ Bound: the activity is its own exception boundary; nothing escapes this thread. A hand-off that
+        //◆  throws, or a timer that cannot be created or armed, ends the ticking at once (a faulted tick counts as not
+        //◆  handled; its sample may have been admitted, and earlier samples may have landed). The activity then reads
+        //◆  nothing more and waits only for admission to close (Stop or the cut's lapse; without a usable timer, Stop),
+        //◆  then owns the hole itself, keeping the original due indices: one MissedScheduledInterval from the first due
+        //◆  time it had not finished handling to the close, through QueueSamplingGap (local admission, no intake call,
+        //◆  no delivery certificate), and ends Faulted. Only a fault of that final hand-off leaves the hole without a
+        //◆  gap. A timer disposal fault keeps this same activity owed until a later cleanup attempt returns normally;
+        //◆  it restarts no sample or hand-off and invents no missing-sample fact.
+        //◆ Wake's admitted critical-section work finishes under the gate before wake admission closes;
+        //◆  a later callback delivery does nothing. This proves no further Wake work, not the physical exit of an OS
+        //◆  callback thread or successful timer disposal. The retained sampling Thread has its own physical join.
         private void Run(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut, long t0)
         {
             ITimer timer = null;
@@ -248,10 +248,10 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             }
         }
 
-        // [Constraint] this same activity owns timer cleanup. Its first cleanup attempt consumes any existing stop
-        //   signal. A throwing Dispose establishes no disposal: Wake work stays closed, and one later progress signal
-        //   admits one retry outside the gate. Signals during an attempt survive its failure; repeated signals before
-        //   admission coalesce into one pending attempt, never a retry burst. No tick or hand-off is restarted.
+        //◆ this same activity owns timer cleanup. Its first cleanup attempt consumes any existing stop
+        //◆  signal. A throwing Dispose establishes no disposal: Wake work stays closed, and one later progress signal
+        //◆  admits one retry outside the gate. Signals during an attempt survive its failure; repeated signals before
+        //◆  admission coalesce into one pending attempt, never a retry burst. No tick or hand-off is restarted.
         private void RetireTimer(ITimer timer)
         {
             if (timer == null) return;
@@ -275,8 +275,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             }
         }
 
-        // [Constraint] arms the one timer for `wait` and waits for a wake, unless one came since `seen` or Stop was
-        //   requested.
+        //◆ arms the one timer for `wait` and waits for a wake, unless one came since `seen` or Stop was
+        //◆  requested.
         private void WaitFor(ITimer timer, TimeSpan wait, long seen)
         {
             timer.Change(MonotonicCut.ArmInterval(wait), Timeout.InfiniteTimeSpan);
@@ -286,9 +286,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             }
         }
 
-        // [Constraint] after a fault: reads nothing and returns once admission closed (Stop, or the execution cut's
-        //   lapse, elapsed read first). Without a usable timer it waits for Stop alone; ExitGap still takes the earlier
-        //   of the cut's end and Stop as the close.
+        //◆ after a fault: reads nothing and returns once admission closed (Stop, or the execution cut's
+        //◆  lapse, elapsed read first). Without a usable timer it waits for Stop alone; ExitGap still takes the earlier
+        //◆  of the cut's end and Stop as the close.
         private void AwaitClose(ITimer timer, MonotonicCut executionCut)
         {
             bool timed = timer != null;
@@ -312,14 +312,14 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             }
         }
 
-        // [Constraint] one tick: the members read, the sample (Self first, then the current Members; an absent Self
-        //   is never replaced by a fabricated entry), the sample's hand-off, then each missing-observation fact once:
-        //   the missed due times since the last handled tick, an unestablished own identity, or an unestablished
-        //   machine read. A members read that fails or answers no member list still takes the machine sample with no
-        //   claimed process (an empty request is no proof that no owned process exists) and discloses
-        //   SelfUnestablished; only a machine sample that is not established is SampleReadUnestablished. A present
-        //   Self whose counters are Unavailable keeps them Unavailable in the sample and is no gap. Answers the loop's
-        //   last successful sample (the next CPU predecessor whatever its delivery), unchanged by a failed read.
+        //◆ one tick: the members read, the sample (Self first, then the current Members; an absent Self
+        //◆  is never replaced by a fabricated entry), the sample's hand-off, then each missing-observation fact once:
+        //◆  the missed due times since the last handled tick, an unestablished own identity, or an unestablished
+        //◆  machine read. A members read that fails or answers no member list still takes the machine sample with no
+        //◆  claimed process (an empty request is no proof that no owned process exists) and discloses
+        //◆  SelfUnestablished; only a machine sample that is not established is SampleReadUnestablished. A present
+        //◆  Self whose counters are Unavailable keeps them Unavailable in the sample and is no gap. Answers the loop's
+        //◆  last successful sample (the next CPU predecessor whatever its delivery), unchanged by a failed read.
         private MachineSample Tick(long tick, long lastHandled, MachineSample previous, string storageRoot, OwnedScope scope, MonotonicCut cut)
         {
             long missedFrom = lastHandled + 1;
@@ -350,9 +350,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
             return sample;
         }
 
-        // [Constraint] the due times after the last handled tick that arrived strictly before admission closed (the
-        //   earlier of the cut's end and Stop) yet never ran: one missed interval with no finding. Due times at or
-        //   after the close are no gap.
+        //◆ the due times after the last handled tick that arrived strictly before admission closed (the
+        //◆  earlier of the cut's end and Stop) yet never ran: one missed interval with no finding. Due times at or
+        //◆  after the close are no gap.
         private void ExitGap(TimeSpan cadence, MonotonicCut executionCut, long t0, long lastHandled, MachineSample previous)
         {
             TimeSpan closed = executionCut.Bound - _time.GetElapsedTime(executionCut.EntryTimestamp, t0);

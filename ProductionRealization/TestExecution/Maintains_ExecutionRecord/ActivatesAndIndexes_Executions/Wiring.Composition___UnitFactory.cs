@@ -1,12 +1,12 @@
-// ◆ Inert construction of the activation catalog over its index store and Changing pause.
+//◆ Inert construction of the activation catalog over its index store and Changing pause.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
-    // [Constraint] used only by Maintains_ExecutionRecord's box composition (boundary guard MEGA003); each call builds
-    //   new instances and forwards no operation.
+    //◆ used only by Maintains_ExecutionRecord's box composition (boundary guard MEGA003); each call builds
+    //◆  new instances and forwards no operation.
     public static class UnitFactory
     {
         public static void Create(StorageRoot root, IActivationCommit commit, IExecutionRead history, IExecutionWriteTail writeTail, TimeProvider time, ExecutionReadPageBudget pageBudget, ExecutionReadWorkBudget workBudget, int catalogWindowItems, ExecutionReadAdmissionLimits catalogReadLimits, out IExecutionActivation activation, out IInvocationRead invocations)

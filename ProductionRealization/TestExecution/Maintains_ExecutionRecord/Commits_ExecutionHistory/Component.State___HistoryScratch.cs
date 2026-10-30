@@ -1,4 +1,4 @@
-// ◆ Finite nonwaiting transient-memory reservations; independent instances isolate read and writer admission.
+//◆ Finite nonwaiting transient-memory reservations; independent instances isolate read and writer admission.
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 {
     internal sealed class HistoryScratch

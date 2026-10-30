@@ -1,6 +1,6 @@
-// ◆ The three real contributing owners of the contained-browser retirement and loss scenarios, composed through their
-//   public roots: BrowserSessions over Controls_OwnedProcesses (B1) and Observes_HostMachine; one execution binding,
-//   owned scope and pinned Chrome per arrangement, plus an independently held exact root handle; native-slot only.
+//◆ The three real contributing owners of the contained-browser retirement and loss scenarios, composed through their
+//◆  public roots: BrowserSessions over Controls_OwnedProcesses (B1) and Observes_HostMachine; one execution binding,
+//◆  owned scope and pinned Chrome per arrangement, plus an independently held exact root handle; native-slot only.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -19,8 +19,8 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] the one pinned local proof image: Chrome for Testing 149.0.7827.55 at this path, verified by its
-    //   SHA-256 before every arrangement; never a system Chrome, a substitute or a download.
+    //◆ the one pinned local proof image: Chrome for Testing 149.0.7827.55 at this path, verified by its
+    //◆  SHA-256 before every arrangement; never a system Chrome, a substitute or a download.
     internal static class PinnedChromeImage
     {
         internal const string Image = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";
@@ -39,16 +39,16 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    // [Constraint] composes, through public roots only: OwnedProcessesBox (the real B1 control and its box
-    //   retirement), HostMachineBox (the real exit observer and clock, a fresh clock context) and BrowserSessionsBox
-    //   over them, with IssuingAuthorization in place of the record (not a contributing owner of these scenarios).
-    //   Profiles go under this run's TEMP; the image hash is checked before anything is composed.
-    // [Constraint] HoldRoot opens an exact handle of its own to a B1 root (pid, then its creation time compared with
-    //   the ProcessRef's start time) before the retirement boundary, so the real host observer can still open the
-    //   exited process object after B1 releases its own pin: the handle keeps the process object observable, not the
-    //   process alive. An open that fails, or a different start time, is an arrangement failure, never a death.
-    //   Run preserves the case failure while independently attempting every owned retirement and held-handle close.
-    //   A missing observation, adverse answer or failed close remains a cleanup failure.
+    //◆ composes, through public roots only: OwnedProcessesBox (the real B1 control and its box
+    //◆  retirement), HostMachineBox (the real exit observer and clock, a fresh clock context) and BrowserSessionsBox
+    //◆  over them, with IssuingAuthorization in place of the record (not a contributing owner of these scenarios).
+    //◆  Profiles go under this run's TEMP; the image hash is checked before anything is composed.
+    //◆ HoldRoot opens an exact handle of its own to a B1 root (pid, then its creation time compared with
+    //◆  the ProcessRef's start time) before the retirement boundary, so the real host observer can still open the
+    //◆  exited process object after B1 releases its own pin: the handle keeps the process object observable, not the
+    //◆  process alive. An open that fails, or a different start time, is an arrangement failure, never a death.
+    //◆  Run preserves the case failure while independently attempting every owned retirement and held-handle close.
+    //◆  A missing observation, adverse answer or failed close remains a cleanup failure.
     internal sealed class ContainedBrowserParticipants : IDisposable
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
@@ -88,8 +88,8 @@ namespace Mega.Tests.CooperationGuarantees
         internal bool AcquisitionsRetired { get; private set; }
         internal int HeldPins { get { lock (_gate) return _held.Count; } }
 
-        // [Constraint] the local cleanup checkpoint exercises a teardown failure without replacing an owner.
-        //   Every actual retirement and held pin is still attempted afterward.
+        //◆ the local cleanup checkpoint exercises a teardown failure without replacing an owner.
+        //◆  Every actual retirement and held pin is still attempted afterward.
         internal void Run(Action<ContainedBrowserParticipants> assertion, Action cleanupCheckpoint = null)
         {
             Exception primary = null;
@@ -130,8 +130,8 @@ namespace Mega.Tests.CooperationGuarantees
             }
         }
 
-        // [Constraint] re-drives RetireBrowser, each call under its own short cut, as the execution lifecycle does,
-        //   until it answers Retired or the watchdog passes; the last answer either way.
+        //◆ re-drives RetireBrowser, each call under its own short cut, as the execution lifecycle does,
+        //◆  until it answers Retired or the watchdog passes; the last answer either way.
         internal BrowserRetireAnswer RetireUntilSettled()
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;
@@ -144,8 +144,8 @@ namespace Mega.Tests.CooperationGuarantees
             return answer;
         }
 
-        // [Constraint] the real host observation of one exact process, re-read until it reports Exited or the
-        //   watchdog passes; true only for an observed exit (Unknown is never taken as one).
+        //◆ the real host observation of one exact process, re-read until it reports Exited or the
+        //◆  watchdog passes; true only for an observed exit (Unknown is never taken as one).
         internal bool ObservedExit(ProcessRef process)
         {
             DateTime deadline = DateTime.UtcNow + Watchdog;
@@ -157,8 +157,8 @@ namespace Mega.Tests.CooperationGuarantees
             }
         }
 
-        // [Constraint] one real host observation of one exact process, with no re-read: true only when that reading
-        //   reports it Exited.
+        //◆ one real host observation of one exact process, with no re-read: true only when that reading
+        //◆  reports it Exited.
         internal bool ExitedAtFirstReading(ProcessRef process)
         {
             ObserveProcessesResult observed = Host.ObserveProcesses(new ObserveProcessesRequest(ImmutableArray.Create(process), Cut(TimeSpan.FromSeconds(5))), CancellationToken.None);

@@ -1,4 +1,4 @@
-// ◆ Actual selected-page courses in the local source-copy arrangement retain cursor custody through each return.
+//◆ Actual selected-page courses in the local source-copy arrangement retain cursor custody through each return.
 using System.Threading;
 using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 using Xunit;

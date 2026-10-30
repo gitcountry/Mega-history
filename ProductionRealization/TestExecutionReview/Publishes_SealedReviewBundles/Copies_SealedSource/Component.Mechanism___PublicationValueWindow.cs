@@ -1,4 +1,4 @@
-// ◆ A bounded operation-local byte window commits only completely decoded original grammar atoms.
+//◆ A bounded operation-local byte window commits only completely decoded original grammar atoms.
 using System;
 using System.IO;
 using System.Text;
@@ -9,10 +9,10 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
 {
     internal sealed partial class PublicationStore
     {
-        // [Constraint] native read-ahead is charged to THIS call even when an unfinished final atom must be read
-        //   again. The exact successful atom bytes alone advance the retained SHA and grammar/offset. The raw
-        //   array, stream and trial scan do not survive this call; a residual quantum cannot poison its cursor.
-        //   Capacity reserves the raw array plus overlapping old/trial/selected row graphs before allocation.
+        //◆ native read-ahead is charged to THIS call even when an unfinished final atom must be read
+        //◆  again. The exact successful atom bytes alone advance the retained SHA and grammar/offset. The raw
+        //◆  array, stream and trial scan do not survive this call; a residual quantum cannot poison its cursor.
+        //◆  Capacity reserves the raw array plus overlapping old/trial/selected row graphs before allocation.
         private PublicationReadIssue AdvanceBundleWindow(PublicationReadHold hold, ref long work, ref long decodedWork,
             MonotonicCut cut, CancellationToken cancellation)
         {

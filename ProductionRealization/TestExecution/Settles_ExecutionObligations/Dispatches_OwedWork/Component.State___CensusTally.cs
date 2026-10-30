@@ -1,11 +1,11 @@
-// ◆ One streamed census's observations and the finite initial held/kicked service markers that prevent double action.
+//◆ One streamed census's observations and the finite initial held/kicked service markers that prevent double action.
 using System.Collections.Generic;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    // [Constraint] Only initial held routes and the single kicked binding enter the marker map. Markers survive
-    //   clearance until this sweep ends. Separate route-observation keys reset on every bounded owner snapshot,
-    //   validate uniqueness only and never route work; no catalog membership or refused/pending history is retained.
+    //◆ Only initial held routes and the single kicked binding enter the marker map. Markers survive
+    //◆  clearance until this sweep ends. Separate route-observation keys reset on every bounded owner snapshot,
+    //◆  validate uniqueness only and never route work; no catalog membership or refused/pending history is retained.
     internal sealed class CensusTally
     {
         private readonly Dictionary<string, bool> _serviced = new Dictionary<string, bool>();

@@ -1,4 +1,4 @@
-// ◆ Inert wiring of the verified source copy over one publication store.
+//◆ Inert wiring of the verified source copy over one publication store.
 using System;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
@@ -6,11 +6,11 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles.Derives_ReviewFound
 
 namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSource
 {
-    // [Constraint] used only by Publishes_SealedReviewBundles's box composition (boundary guard MEGA003); each call
-    //   builds new instances and forwards no operation.
+    //◆ used only by Publishes_SealedReviewBundles's box composition (boundary guard MEGA003); each call
+    //◆  builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        // [Constraint] the verified source copy with its publication store, offered as publication and read.
+        //◆ the verified source copy with its publication store, offered as publication and read.
         public static void Create(IEvidenceRead evidence, IProjectionRules projection, string publicationRoot,
             IExecutionWriteTail writeTail, TimeProvider time, PublicationReadAdmissionLimits readAdmissionLimits,
             SourceReadPageBudget sourcePageBudget, SourceReadWorkBudget sourceWorkBudget,

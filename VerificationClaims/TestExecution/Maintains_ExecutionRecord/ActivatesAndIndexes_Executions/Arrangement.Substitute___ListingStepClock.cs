@@ -1,4 +1,4 @@
-// ◆ Per-case logical time that advances at each listing observation, optionally withdrawing that case's token.
+//◆ Per-case logical time that advances at each listing observation, optionally withdrawing that case's token.
 using System;
 
 namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions

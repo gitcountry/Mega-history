@@ -1,4 +1,4 @@
-// ◆ Finite pre-submission proof reservations; uncertain accepted duties are never evicted for capacity or age.
+//◆ Finite pre-submission proof reservations; uncertain accepted duties are never evicted for capacity or age.
 using System.Collections.Generic;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
@@ -13,8 +13,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         private long _used;
         internal UnsettledCommits(int bindings, long bytes) { _bindings = bindings; _bytes = bytes; _used = 4096; }
 
-        // [Constraint] called before a possibly-effectful store commit. False submits nothing and loses no prior
-        //   accepted proof. A reservation remains after unknown publication or a thrown store call until read-back.
+        //◆ called before a possibly-effectful store commit. False submits nothing and loses no prior
+        //◆  accepted proof. A reservation remains after unknown publication or a thrown store call until read-back.
         internal bool Reserve(ExecutionBinding binding, UnsettledCommit commit, long bytes)
         {
             lock (_sync)

@@ -1,4 +1,4 @@
-// ◆ Closed public values for one small real source join; transient image resources end before bytes return.
+//◆ Closed public values for one small real source join; transient image resources end before bytes return.
 using System;
 using System.Collections.Immutable;
 using System.Drawing;
@@ -26,7 +26,7 @@ namespace Mega.Tests.CooperationGuarantees
             if (after < before) throw new InvalidOperationException("source join monotonic clock moved backwards");
             long period = ObservedDuration.UnitsPerSecond / frequency;
             if (ObservedDuration.UnitsPerSecond % frequency != 0) period++;
-            // [Constraint] Persisted 100ns units; include this read's bracket, source period and conversion error.
+            //◆ Persisted 100ns units; include this read's bracket, source period and conversion error.
             long precision = checked(after - before + Math.Max(1, period) + 1);
             Disposition utc = utcAfter >= utcBefore ? Disposition.Observed : Disposition.Unavailable;
             return new ObservationTime(ClockDomain, true, stamp, stamp, utc,
@@ -34,8 +34,8 @@ namespace Mega.Tests.CooperationGuarantees
         }
         internal static string SettingsText()
         {
-            // [Constraint] Finite TEST corpus; assessment also requires baseline ResourceSeries.
-            //   No completeness/video/physical performance claim follows from the one authored optional obligation.
+            //◆ Finite TEST corpus; assessment also requires baseline ResourceSeries.
+            //◆  No completeness/video/physical performance claim follows from the one authored optional obligation.
             return "MEGA-EVIDENCE-SETTINGS-V1\nschema=" + EvidenceSettingsSchema.Current + "\n" +
                 "frame-cadence-ms=250\nframe-width=16\nframe-height=12\njpeg-quality=60\nmax-jpeg-bytes=65536\n" +
                 "lead-in-ms=10000\nactive-protection-maximum-ms=90000\nmax-frames-per-window=404\nmax-windows=2\n" +
@@ -56,8 +56,8 @@ namespace Mega.Tests.CooperationGuarantees
         }
         internal static ObjectiveResult Succeeded(TimeProvider time)
         {
-            // [Constraint] Public producer input to ER; no browser effect or actual verification is claimed by this
-            //   course.
+            //◆ Public producer input to ER; no browser effect or actual verification is claimed by this
+            //◆  course.
             ObservationTime at = At(time);
             return new ObjectiveResult(ObjectiveResultKind.Succeeded, new CommandObservations("read-ok",
                 ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,

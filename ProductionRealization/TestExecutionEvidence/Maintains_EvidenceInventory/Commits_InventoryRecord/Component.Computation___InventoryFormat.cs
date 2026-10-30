@@ -1,4 +1,4 @@
-// ◆ Codec, digests and bounds of the inventory log, its revision frames and its published head; decides no outcome.
+//◆ Codec, digests and bounds of the inventory log, its revision frames and its published head; decides no outcome.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -13,66 +13,66 @@ using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_InventoryRecord
 {
-    // [Constraint] encode/decode preserves job producer/class/window Missing, producer RetiredBy, sealed CoverageGapId
-    //   and the exact full-producer-keyed gap ids/content/order. Digests and exact-retry equality cover them; absent
-    //   fields are never healthy defaults.
-    // [Constraint] lossless: every field exactly, null distinct from empty text, a missing (default) array distinct
-    //   from an empty one, text as raw UTF-16 code units (unpaired surrogates survive), enums range-checked on read.
-    //   A decoded count or length is admitted against the bytes that remain before anything is allocated for it.
-    // [Constraint] one revision is one frame: magic, version, revision, the previous frame's digest (the genesis
-    //   digest before the first), body length, body (binding and delta) and the SHA-256 of all the frame's preceding
-    //   bytes, so the committed region is one chain. The head names the last revision, the region's end and its last
-    //   frame digest, with its binding and its own digest. The layout is private to this unit.
-    // [Constraint] original Versions 1 to 7 retain their exact embedded use/work/source/history grammar. Bounded
-    //   scalar row traversal reads those bytes and their original null/default fields without rebuilding ledgers or
-    //   re-encoding a seal. A legacy execution header never becomes an invented ER pin.
-    // [Constraint] every new frame/head is Version8. Its body length and top-level section/use counts are Int64;
-    //   item headers and individual exact-parent/ordinal use appends are separate. Handoff pins the original inventory
-    //   prefix; manifest7 pins the original ER Summary. Nested row arrays retain their original Int32 grammar.
-    //   Versions 1 to 8 are read. A readable unsupported raw version is Incompatible without guessing its layout or
-    //   certifying its integrity; supported versions still require the original complete checksum/chain/fold checks.
-    //   Version 7 admits the neutral process observations (6 to 8), manifest encoding 6, with unchanged fields;
-    //   earlier versions retain observations 0 to 5. Version 6 adds each sealed job's bounded AttemptSummary (manifest
-    //   encoding 5); a Version 1 to 5 seal's jobs read it null, which is not available rather than no attempts, and
-    //   those seals keep the manifest digests they were written with. Version 5 adds requested ReadSelection in sealed
-    //   command meaning (manifest encoding 4). Version 4 admits AttemptState.Deferred (4) in a job's attempt facts,
-    //   every byte otherwise as Version 3; Versions 1 to 3 bound that enum at FoundUnclosed.
-    //   Version 2 adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's
-    //   facts read with Session null (unknown). Version 3 adds CommandFact.Observations after Uncertainty in each
-    //   sealed command fact and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
-    //   follow only when present), every other field keeping its order, and lets each sealed command's stage govern
-    //   its payload (Canonical); a Version 1 or 2 frame's command facts read with Observations null (absent) and
-    //   their scalar Elapsed as the value stored. A frame is decoded by its own version, so committed earlier-version
-    //   bytes, chain digests and the manifest digests stored with them are read as written and never rewritten.
-    //   A manifest's digest covers the manifest version it was sealed under: its frame's version up to 3, encoding 3
-    //   in a Version 4 frame, encoding 4 in a Version 5 frame and encoding 5 in a Version 6 frame, encoding 6 in a
-    //   Version 7 frame, and encoding7 in a Version8 frame. New source hashing streams Int32(7), original execution
-    //   text, final inventory revision and every original section/marker/row through the pinned execution header; it
-    //   excludes its own digest and the surrounding frame/delta/cleanup fields.
-    // [Constraint] a delta's series step is written only after a positive sample count, so a delta without samples
-    //   adds no series-step field when count is zero. The private series file is a chain of batch records: magic,
-    //   SeriesVersion, the revision that pins the batch, its batch index, its first sample index, its sample count,
-    //   the previous record's digest (SeriesGenesis before the first), the body length, the body (producer,
-    //   BatchSequence and samples) and the SHA-256 of all the record's preceding bytes. That digest is the chain
-    //   digest: SampleSeriesReference.Sha256 is the digest of the last record of the pinned prefix, so with its Count
-    //   and Revision it commits to every byte, order, count, batch identity and the binding of that prefix. It is not
-    //   the file's digest.
-    // [Constraint] the series has its own version, SeriesVersion, in its genesis and every record header, independent
-    //   of the frame Version: a frame format change never changes or orphans a stored series.
+    //◆ encode/decode preserves job producer/class/window Missing, producer RetiredBy, sealed CoverageGapId
+    //◆  and the exact full-producer-keyed gap ids/content/order. Digests and exact-retry equality cover them; absent
+    //◆  fields are never healthy defaults.
+    //◆ lossless: every field exactly, null distinct from empty text, a missing (default) array distinct
+    //◆  from an empty one, text as raw UTF-16 code units (unpaired surrogates survive), enums range-checked on read.
+    //◆  A decoded count or length is admitted against the bytes that remain before anything is allocated for it.
+    //◆ one revision is one frame: magic, version, revision, the previous frame's digest (the genesis
+    //◆  digest before the first), body length, body (binding and delta) and the SHA-256 of all the frame's preceding
+    //◆  bytes, so the committed region is one chain. The head names the last revision, the region's end and its last
+    //◆  frame digest, with its binding and its own digest. The layout is private to this unit.
+    //◆ original Versions 1 to 7 retain their exact embedded use/work/source/history grammar. Bounded
+    //◆  scalar row traversal reads those bytes and their original null/default fields without rebuilding ledgers or
+    //◆  re-encoding a seal. A legacy execution header never becomes an invented ER pin.
+    //◆ every new frame/head is Version8. Its body length and top-level section/use counts are Int64;
+    //◆  item headers and individual exact-parent/ordinal use appends are separate. Handoff pins the original inventory
+    //◆  prefix; manifest7 pins the original ER Summary. Nested row arrays retain their original Int32 grammar.
+    //◆  Versions 1 to 8 are read. A readable unsupported raw version is Incompatible without guessing its layout or
+    //◆  certifying its integrity; supported versions still require the original complete checksum/chain/fold checks.
+    //◆  Version 7 admits the neutral process observations (6 to 8), manifest encoding 6, with unchanged fields;
+    //◆  earlier versions retain observations 0 to 5. Version 6 adds each sealed job's bounded AttemptSummary (manifest
+    //◆  encoding 5); a Version 1 to 5 seal's jobs read it null, which is not available rather than no attempts, and
+    //◆  those seals keep the manifest digests they were written with. Version 5 adds requested ReadSelection in sealed
+    //◆  command meaning (manifest encoding 4). Version 4 admits AttemptState.Deferred (4) in a job's attempt facts,
+    //◆  every byte otherwise as Version 3; Versions 1 to 3 bound that enum at FoundUnclosed.
+    //◆  Version 2 adds LifecycleFact.Session after ClosureTarget in each sealed lifecycle fact; a Version 1 frame's
+    //◆  facts read with Session null (unknown). Version 3 adds CommandFact.Observations after Uncertainty in each
+    //◆  sealed command fact and an Elapsed presence flag at Elapsed's place in every observation sequence (its ticks
+    //◆  follow only when present), every other field keeping its order, and lets each sealed command's stage govern
+    //◆  its payload (Canonical); a Version 1 or 2 frame's command facts read with Observations null (absent) and
+    //◆  their scalar Elapsed as the value stored. A frame is decoded by its own version, so committed earlier-version
+    //◆  bytes, chain digests and the manifest digests stored with them are read as written and never rewritten.
+    //◆  A manifest's digest covers the manifest version it was sealed under: its frame's version up to 3, encoding 3
+    //◆  in a Version 4 frame, encoding 4 in a Version 5 frame and encoding 5 in a Version 6 frame, encoding 6 in a
+    //◆  Version 7 frame, and encoding7 in a Version8 frame. New source hashing streams Int32(7), original execution
+    //◆  text, final inventory revision and every original section/marker/row through the pinned execution header; it
+    //◆  excludes its own digest and the surrounding frame/delta/cleanup fields.
+    //◆ a delta's series step is written only after a positive sample count, so a delta without samples
+    //◆  adds no series-step field when count is zero. The private series file is a chain of batch records: magic,
+    //◆  SeriesVersion, the revision that pins the batch, its batch index, its first sample index, its sample count,
+    //◆  the previous record's digest (SeriesGenesis before the first), the body length, the body (producer,
+    //◆  BatchSequence and samples) and the SHA-256 of all the record's preceding bytes. That digest is the chain
+    //◆  digest: SampleSeriesReference.Sha256 is the digest of the last record of the pinned prefix, so with its Count
+    //◆  and Revision it commits to every byte, order, count, batch identity and the binding of that prefix. It is not
+    //◆  the file's digest.
+    //◆ the series has its own version, SeriesVersion, in its genesis and every record header, independent
+    //◆  of the frame Version: a frame format change never changes or orphans a stored series.
     internal static partial class InventoryFormat
     {
-        // [Constraint] Frame8 writes manifest7 with bounded rows and pinned execution; frame7's original manifest6
-        //   retains the neutral process observation domain; frame 6 keeps encoding 5 with each sealed job's bounded
-        //   attempt summary. An old frame 5 seal keeps encoding 4 and a frame 4 seal encoding 3; set-once seals remain
-        //   in their original log frame when later deltas change cleanup.
+        //◆ Frame8 writes manifest7 with bounded rows and pinned execution; frame7's original manifest6
+        //◆  retains the neutral process observation domain; frame 6 keeps encoding 5 with each sealed job's bounded
+        //◆  attempt summary. An old frame 5 seal keeps encoding 4 and a frame 4 seal encoding 3; set-once seals remain
+        //◆  in their original log frame when later deltas change cleanup.
         internal const int Version = SealedSourceEncoding.PinnedInventoryFrame;
-        // [Constraint] the manifest's own encoding/digest version. Frame 4 changed no sealed field, so its manifest
-        //   remains encoding 3. Frame 5's manifest encoding 4 includes explicit requested ReadSelection. Frame 6's new
-        //   manifest encoding 5 appends each sealed job's AttemptSummary after its windows; encoding 6 only extends
-        //   the observation enum domain, without adding or moving fields.
+        //◆ the manifest's own encoding/digest version. Frame 4 changed no sealed field, so its manifest
+        //◆  remains encoding 3. Frame 5's manifest encoding 4 includes explicit requested ReadSelection. Frame 6's new
+        //◆  manifest encoding 5 appends each sealed job's AttemptSummary after its windows; encoding 6 only extends
+        //◆  the observation enum domain, without adding or moving fields.
         internal const int ManifestVersion = SealedSourceEncoding.PinnedManifest;
         internal const string GenesisDigest = "0000000000000000000000000000000000000000000000000000000000000000";
-        // [Constraint] a mechanism value, not a product limit: the most bytes a head file may have.
+        //◆ a mechanism value, not a product limit: the most bytes a head file may have.
         internal const int MaxHeadBytes = 8192;
         private const long FrameMagic = 0x4D52464E49564E45;
         private const long HeadMagic = 0x4441454849564E45;
@@ -82,10 +82,10 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal const int SeriesVersion = 1;
         private const int SeriesHeaderBytes = 8 + 4 + 8 + 8 + 8 + 4 + DigestBytes + 4;
         private const string Hex = "0123456789abcdef";
-        // [Constraint] the platform calendar's last tick (DateTime.MaxValue.Ticks); the first is 0.
+        //◆ the platform calendar's last tick (DateTime.MaxValue.Ticks); the first is 0.
         private const long MaxCalendarTicks = 3155378975999999999;
 
-        // [Constraint] the frame of `revision`, chained to `previousDigest`.
+        //◆ the frame of `revision`, chained to `previousDigest`.
         internal static byte[] EncodeFrame(ExecutionBinding binding, long revision, InventoryDelta delta, string previousDigest)
         {
             byte[] body;
@@ -113,7 +113,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Sealed(content);
         }
 
-        // [Constraint] the bytes of a frame header, which carries the whole frame's length.
+        //◆ the bytes of a frame header, which carries the whole frame's length.
         internal const int FrameHeaderLength = FrameHeaderBytes;
         internal const int MaximumFrameHeaderLength = FrameHeaderBytes + 4;
 
@@ -124,8 +124,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return version >= 1 && version <= 7 ? FrameHeaderBytes : version == 8 ? MaximumFrameHeaderLength : -1;
         }
 
-        // [Constraint] the whole length of the frame whose header starts `header`, or -1 when the header is too short,
-        //   has another magic or a negative body length; nothing else of the frame is checked here.
+        //◆ the whole length of the frame whose header starts `header`, or -1 when the header is too short,
+        //◆  has another magic or a negative body length; nothing else of the frame is checked here.
         internal static long FrameLength(byte[] header)
         {
             int length = FrameHeaderSize(header);
@@ -144,9 +144,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
                 body, length, headerLength);
         }
 
-        // [Constraint] the frame's own digest when `frame` is exactly one intact frame of this version for `revision`
-        //   chained to `previous` whose body begins with exactly `binding`; otherwise null. Only the binding prefix of
-        //   the body is decoded, each text length admitted against the bytes that remain.
+        //◆ the frame's own digest when `frame` is exactly one intact frame of this version for `revision`
+        //◆  chained to `previous` whose body begins with exactly `binding`; otherwise null. Only the binding prefix of
+        //◆  the body is decoded, each text length admitted against the bytes that remain.
         internal static string InspectFrame(byte[] frame, long revision, string previous, ExecutionBinding binding)
         {
             if (frame == null || FrameLength(frame) != frame.Length || ReadInt32(frame, 8) != Version || ReadInt64(frame, 12) != revision) return null;
@@ -168,8 +168,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return HexOf(frame, frame.Length - DigestBytes);
         }
 
-        // [Constraint] true for a head DecodeHead could answer Valid: revision 0 with end 0 and the genesis digest,
-        //   or a later revision with a positive end, and a lowercase 64-digit digest.
+        //◆ true for a head DecodeHead could answer Valid: revision 0 with end 0 and the genesis digest,
+        //◆  or a later revision with a positive end, and a lowercase 64-digit digest.
         internal static bool ValidHead(InventoryHead head)
         {
             if (head == null || head.Revision < 0 || head.TailDigest == null || head.TailDigest.Length != DigestBytes * 2) return false;
@@ -181,20 +181,20 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return head.Revision == 0 ? head.EndOffset == 0 && string.Equals(head.TailDigest, GenesisDigest) : head.EndOffset > 0;
         }
 
-        // [Constraint] the digest of a whole frame as the next frame and the head name it.
+        //◆ the digest of a whole frame as the next frame and the head name it.
         internal static string FrameDigest(byte[] frame)
         {
             if (frame == null || frame.Length < FrameHeaderBytes + DigestBytes) return null;
             return HexOf(frame, frame.Length - DigestBytes);
         }
 
-        // [Constraint] folds the frames in `region` (exactly the committed bytes after `start`, whose record is
-        //   `prior`, null at genesis) and requires them to end exactly at `end`: its revision and tail digest, with no
-        //   byte left over. A broken frame, chain link, revision step, fold rule or leftover is Corrupt; an intact
-        //   frame of another version is Incompatible, and of another binding Foreign.
+        //◆ folds the frames in `region` (exactly the committed bytes after `start`, whose record is
+        //◆  `prior`, null at genesis) and requires them to end exactly at `end`: its revision and tail digest, with no
+        //◆  byte left over. A broken frame, chain link, revision step, fold rule or leftover is Corrupt; an intact
+        //◆  frame of another version is Incompatible, and of another binding Foreign.
 
-        // [Constraint] folds the whole frames of `region` after `start` and answers the head they end at (End), so a
-        //   reader can fold page by page and compare the last End with the published head once.
+        //◆ folds the whole frames of `region` after `start` and answers the head they end at (End), so a
+        //◆  reader can fold page by page and compare the last End with the published head once.
 
         internal static byte[] EncodeHead(ExecutionBinding binding, InventoryHead head)
         {
@@ -214,7 +214,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Sealed(content);
         }
 
-        // [Constraint] `content` followed by its own SHA-256.
+        //◆ `content` followed by its own SHA-256.
         private static byte[] Sealed(byte[] content)
         {
             byte[] digest;
@@ -229,7 +229,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        // [Constraint] a head of revision 0 must have end 0 and the genesis digest; a later head a positive end.
+        //◆ a head of revision 0 must have end 0 and the genesis digest; a later head a positive end.
         internal static HeadDecoding DecodeHead(byte[] bytes, ExecutionBinding binding)
         {
             if (bytes == null || bytes.Length < 8 + 4 + DigestBytes || bytes.Length > MaxHeadBytes) return new HeadDecoding(InventoryFrameStatus.Corrupt, null);
@@ -265,8 +265,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return a.Revision == b.Revision && a.EndOffset == b.EndOffset && string.Equals(a.TailDigest, b.TailDigest);
         }
 
-        // [Constraint] the logical key of an execution id: ASCII letters lowered, every other character kept. Ids
-        //   differing only in ASCII case name one execution; the root and activation ids are never folded.
+        //◆ the logical key of an execution id: ASCII letters lowered, every other character kept. Ids
+        //◆  differing only in ASCII case name one execution; the root and activation ids are never folded.
         internal static string ExecutionKey(string executionId)
         {
             if (executionId == null) return null;
@@ -279,8 +279,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new string(folded);
         }
 
-        // [Constraint] the same binding: the same root identity and activation id exactly, and execution ids equal in
-        //   ordinal comparison ignoring ASCII case.
+        //◆ the same binding: the same root identity and activation id exactly, and execution ids equal in
+        //◆  ordinal comparison ignoring ASCII case.
         internal static bool SameBinding(ExecutionBinding a, ExecutionBinding b)
         {
             if (a == null || b == null || a.Root == null || b.Root == null) return false;
@@ -302,7 +302,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return true;
         }
 
-        // [Constraint] a lowercase 64-digit hex digest.
+        //◆ a lowercase 64-digit hex digest.
         internal static bool ValidDigest(string digest)
         {
             if (digest == null || digest.Length != DigestBytes * 2) return false;
@@ -314,12 +314,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return true;
         }
 
-        // [Constraint] the bytes of a series record header, which carries the whole record's length.
+        //◆ the bytes of a series record header, which carries the whole record's length.
         internal const int SeriesHeaderLength = SeriesHeaderBytes;
 
-        // [Constraint] the digest a series chain starts from: SHA-256 of the series magic, SeriesVersion, the root
-        //   identity, the execution id's ASCII-lower key and the activation id. A chain names its binding; an alias
-        //   names the same.
+        //◆ the digest a series chain starts from: SHA-256 of the series magic, SeriesVersion, the root
+        //◆  identity, the execution id's ASCII-lower key and the activation id. A chain names its binding; an alias
+        //◆  names the same.
         internal static string SeriesGenesis(ExecutionBinding binding)
         {
             using (var stream = new MemoryStream())
@@ -335,8 +335,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        // [Constraint] the identity of a batch within a binding: SHA-256 of the whole ProducerRef, its execution id as
-        //   its ASCII-lower key (an alias names the same producer), and the BatchSequence.
+        //◆ the identity of a batch within a binding: SHA-256 of the whole ProducerRef, its execution id as
+        //◆  its ASCII-lower key (an alias names the same producer), and the BatchSequence.
         internal static string SeriesIdentity(ProducerRef producer, long sequence)
         {
             using (var stream = new MemoryStream())
@@ -349,9 +349,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             }
         }
 
-        // [Constraint] the canonical body of one batch: the producer, the BatchSequence, then the samples, every field
-        //   lossless by the rules above. Null for no samples, a negative sequence, a null sample, or a value that would
-        //   not decode back (an enum out of range, an unrepresentable moment), so no unreadable batch is ever written.
+        //◆ the canonical body of one batch: the producer, the BatchSequence, then the samples, every field
+        //◆  lossless by the rules above. Null for no samples, a negative sequence, a null sample, or a value that would
+        //◆  not decode back (an enum out of range, an unrepresentable moment), so no unreadable batch is ever written.
         internal static byte[] EncodeSeriesBody(ProducerRef producer, long sequence, ImmutableArray<MachineSample> samples)
         {
             if (producer == null || sequence < 0 || samples.IsDefault || samples.Length == 0) return null;
@@ -370,7 +370,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ReadBody(body, 0, body.Length, samples.Length, true) == null ? null : body;
         }
 
-        // [Constraint] the record of one batch, chained to `previousDigest`.
+        //◆ the record of one batch, chained to `previousDigest`.
         internal static byte[] EncodeSeriesRecord(long revision, long batch, long firstSample, int count, string previousDigest, byte[] body)
         {
             byte[] content;
@@ -392,8 +392,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return Sealed(content);
         }
 
-        // [Constraint] the whole length of the series record whose header starts at `offset`, or -1 when fewer than a
-        //   header's bytes remain, the magic differs or the body length is negative; nothing else is checked here.
+        //◆ the whole length of the series record whose header starts at `offset`, or -1 when fewer than a
+        //◆  header's bytes remain, the magic differs or the body length is negative; nothing else is checked here.
         internal static long SeriesRecordLength(byte[] bytes, int offset)
         {
             if (bytes == null || offset < 0 || bytes.Length - offset < SeriesHeaderBytes || ReadInt64(bytes, offset) != SeriesMagic) return -1;
@@ -401,16 +401,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return body < 0 ? -1 : (long)SeriesHeaderBytes + body + DigestBytes;
         }
 
-        // [Constraint] true when `record` is exactly one record of this version for `revision` by its header; its
-        //   digest and chain are checked by readers, against the pinned prefix.
+        //◆ true when `record` is exactly one record of this version for `revision` by its header; its
+        //◆  digest and chain are checked by readers, against the pinned prefix.
         internal static bool SeriesRecordFor(byte[] record, long revision)
         {
             return record != null && SeriesRecordLength(record, 0) == record.Length && ReadInt32(record, 8) == SeriesVersion && ReadInt64(record, 12) == revision;
         }
 
-        // [Constraint] the record at `offset` of `bytes` when it is one intact record of this version, chained to
-        //   `previous`, with batch index `batch`, first sample index `firstSample`, a revision after `afterRevision`,
-        //   a positive count and a body that decodes exactly; otherwise null. It hashes the record and its body.
+        //◆ the record at `offset` of `bytes` when it is one intact record of this version, chained to
+        //◆  `previous`, with batch index `batch`, first sample index `firstSample`, a revision after `afterRevision`,
+        //◆  a positive count and a body that decodes exactly; otherwise null. It hashes the record and its body.
         internal static SeriesRecord InspectSeriesRecord(byte[] bytes, int offset, string previous, long batch, long firstSample, long afterRevision)
         {
             long length = SeriesRecordLength(bytes, offset);
@@ -431,22 +431,22 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new SeriesRecord((int)length, revision, count, HexOf(bytes, offset + content), SeriesIdentity(identity.Producer, identity.Sequence), HexOf(body, 0));
         }
 
-        // [Constraint] the samples of a record InspectSeriesRecord found at `offset`, or default when its body does not
-        //   decode to exactly its count with no byte left over.
+        //◆ the samples of a record InspectSeriesRecord found at `offset`, or default when its body does not
+        //◆  decode to exactly its count with no byte left over.
         internal static ImmutableArray<MachineSample> SeriesSamples(byte[] bytes, int offset, SeriesRecord record)
         {
             BodyIdentity decoded = ReadBody(bytes, offset + SeriesHeaderBytes, record.Length - SeriesHeaderBytes - DigestBytes, record.Count, true);
             return decoded == null ? default(ImmutableArray<MachineSample>) : decoded.Samples;
         }
 
-        // [Constraint] the digest of a whole series record as the next record and the record's series step name it.
+        //◆ the digest of a whole series record as the next record and the record's series step name it.
         internal static string SeriesRecordDigest(byte[] record)
         {
             return HexOf(record, record.Length - DigestBytes);
         }
 
-        // [Constraint] a batch body decoded whole (every sample read, nothing left over), or null; the samples are kept
-        //   only when `keep`.
+        //◆ a batch body decoded whole (every sample read, nothing left over), or null; the samples are kept
+        //◆  only when `keep`.
         private static BodyIdentity ReadBody(byte[] bytes, int offset, int length, int count, bool keep)
         {
             try
@@ -501,7 +501,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (!d.Cleanup.IsDefault) for (int i = 0; i < d.Cleanup.Length; i++) WriteCleanup(w, d.Cleanup[i]);
         }
 
-        // [Constraint] malformed bytes throw for the caller's Corrupt.
+        //◆ malformed bytes throw for the caller's Corrupt.
 
 
 
@@ -566,7 +566,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
 
-        // [Constraint] SHA-256 of exactly `bytes`, lowercase hex.
+        //◆ SHA-256 of exactly `bytes`, lowercase hex.
         internal static string Sha256Hex(byte[] bytes)
         {
             byte[] hash;
@@ -787,7 +787,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteTime(w, a.FoundAt);
         }
 
-        // [Constraint] AttemptState.Deferred exists from Version 4: a Version 1-3 frame holding its value is Corrupt.
+        //◆ AttemptState.Deferred exists from Version 4: a Version 1-3 frame holding its value is Corrupt.
         private static AttemptFact ReadAttempt(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
@@ -809,15 +809,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
 
 
-        // [Constraint] the manifest digest: SHA-256, lowercase hex, of the codec Version followed by the manifest's
-        //   encoding without its ManifestDigest (the execution id, then every other field in section order, the seal's
-        //   own inventory and history revisions among them), so it covers all of it. It is computed once, over final
-        //   fields, when the seal is committed and stored with it; a later read, cleanup revision or codec version
-        //   never recomputes or restamps a committed seal's digest. The encoding stays private to this unit: a consumer
-        //   compares the digest through OpenSource and never re-encodes the manifest.
+        //◆ the manifest digest: SHA-256, lowercase hex, of the codec Version followed by the manifest's
+        //◆  encoding without its ManifestDigest (the execution id, then every other field in section order, the seal's
+        //◆  own inventory and history revisions among them), so it covers all of it. It is computed once, over final
+        //◆  fields, when the seal is committed and stored with it; a later read, cleanup revision or codec version
+        //◆  never recomputes or restamps a committed seal's digest. The encoding stays private to this unit: a consumer
+        //◆  compares the digest through OpenSource and never re-encodes the manifest.
 
-        // [Constraint] the manifest encoding a frame of this version carries: 7 from frame 8 on, 6 from frame 7,
-        //   5 from frame 6, 4 from frame 5, else the frame's own version bounded at 3.
+        //◆ the manifest encoding a frame of this version carries: 7 from frame 8 on, 6 from frame 7,
+        //◆  5 from frame 6, 4 from frame 5, else the frame's own version bounded at 3.
         internal static int ManifestEncodingOf(int version)
         {
             return version >= 8 ? 7 : version == 7 ? 6 : version == 6 ? 5 : version == 5 ? 4 : Math.Min(version, 3);
@@ -843,8 +843,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
 
 
-        // [Constraint] the attempt summary follows the windows only from manifest encoding 5, so an earlier encoding's
-        //   bytes and its stored digest stay exactly as written.
+        //◆ the attempt summary follows the windows only from manifest encoding 5, so an earlier encoding's
+        //◆  bytes and its stored digest stay exactly as written.
         private static void WriteSealedJob(BinaryWriter w, SealedJob j, int manifestVersion)
         {
             WriteFlag(w, j != null);
@@ -860,8 +860,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
 
-        // [Constraint] a seal written under an earlier manifest encoding holds no attempt summary: its jobs read null,
-        //   which says the summary is not available and never that no attempt opened.
+        //◆ a seal written under an earlier manifest encoding holds no attempt summary: its jobs read null,
+        //◆  which says the summary is not available and never that no attempt opened.
         private static SealedJob ReadSealedJob(MemoryStream s, BinaryReader r, int version, int manifestVersion)
         {
             if (!ReadFlag(r)) return null;
@@ -1093,11 +1093,11 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new TerminalBasis(kind, ReadText(s, r));
         }
 
-        // [Constraint] Version 3's sealed command shape: the stage governs the payload. Completed carries its Result
-        //   and no Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted
-        //   and Issued carry neither; any other value names no stage. A contradictory fact or an unknown stage is
-        //   invalid input to a Version 3 write or digest (ArgumentException) and a Corrupt Version 3 frame to the
-        //   reader; Versions 1 and 2 are written and read as before, whatever shape they hold.
+        //◆ Version 3's sealed command shape: the stage governs the payload. Completed carries its Result
+        //◆  and no Observations of its own; Uncertain carries no Result and may carry its own Observations; Admitted
+        //◆  and Issued carry neither; any other value names no stage. A contradictory fact or an unknown stage is
+        //◆  invalid input to a Version 3 write or digest (ArgumentException) and a Corrupt Version 3 frame to the
+        //◆  reader; Versions 1 and 2 are written and read as before, whatever shape they hold.
         private static bool Canonical(CommandStage stage, ObjectiveResult result, CommandObservations observations)
         {
             return CanonicalShape(stage, result != null, observations != null);
@@ -1132,8 +1132,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
 
-        // [Constraint] a Version 1 or 2 sealed command fact has no Observations in its bytes: it reads as null (absent,
-        //   never empty-filled); Version 3 carries a presence flag and then the result's observation sequence.
+        //◆ a Version 1 or 2 sealed command fact has no Observations in its bytes: it reads as null (absent,
+        //◆  never empty-filled); Version 3 carries a presence flag and then the result's observation sequence.
         private static CommandFact ReadCommandFact(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
@@ -1262,8 +1262,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return ImmutableArray.Create(values);
         }
 
-        // [Constraint] a result is its presence flag, its kind, then its observations in their field sequence (no
-        //   presence flag of their own: a recorded result always carries them); only Elapsed's encoding is versioned.
+        //◆ a result is its presence flag, its kind, then its observations in their field sequence (no
+        //◆  presence flag of their own: a recorded result always carries them); only Elapsed's encoding is versioned.
         private static void WriteResult(BinaryWriter w, ObjectiveResult result, int version)
         {
             WriteFlag(w, result != null);
@@ -1297,9 +1297,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             WriteTime(w, o.Observed);
         }
 
-        // [Constraint] Version 3: a presence flag, then the ticks only when present. Versions 1 and 2 (an older
-        //   manifest's digest) wrote the ticks alone and have no absent value: an absent Elapsed has no encoding there
-        //   and is refused rather than written as a zero.
+        //◆ Version 3: a presence flag, then the ticks only when present. Versions 1 and 2 (an older
+        //◆  manifest's digest) wrote the ticks alone and have no absent value: an absent Elapsed has no encoding there
+        //◆  and is refused rather than written as a zero.
         private static void WriteElapsed(BinaryWriter w, TimeSpan? elapsed, int version)
         {
             if (version >= 3)
@@ -1463,9 +1463,9 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new ObservedSession(id, r.ReadInt32());
         }
 
-        // [Constraint] the observation is written as a bare integer, without enum admission here. Production frames
-        //   use the current manifest encoding; ReadLifecycle bounds by its manifest encoding. Historical digest
-        //   recomputation keeps its stored encoding. Neither this writer nor History promises unknown-value refusal.
+        //◆ the observation is written as a bare integer, without enum admission here. Production frames
+        //◆  use the current manifest encoding; ReadLifecycle bounds by its manifest encoding. Historical digest
+        //◆  recomputation keeps its stored encoding. Neither this writer nor History promises unknown-value refusal.
         private static void WriteLifecycle(BinaryWriter w, LifecycleFact f, int version)
         {
             WriteFlag(w, f != null);
@@ -1501,7 +1501,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         }
 
 
-        // [Constraint] a Version 1 fact has no Session in its bytes: it reads as null (unknown).
+        //◆ a Version 1 fact has no Session in its bytes: it reads as null (unknown).
         private static LifecycleFact ReadLifecycle(MemoryStream s, BinaryReader r, int manifestVersion)
         {
             if (!ReadFlag(r)) return null;
@@ -1901,7 +1901,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return new OwnProcessSample(process, cpu, time, privateBytes, read, ReadMeasuredLong(r));
         }
 
-        // [Constraint] a double keeps its exact IEEE 754 bits, NaN payloads and negative zero included.
+        //◆ a double keeps its exact IEEE 754 bits, NaN payloads and negative zero included.
         private static void WriteMeasured(BinaryWriter w, Measured<double> m)
         {
             w.Write((int)m.Disposition);
@@ -1944,8 +1944,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             w.Write(value.Offset.Ticks);
         }
 
-        // [Constraint] a moment the platform cannot represent (ticks outside the calendar, an offset beyond 14 hours
-        //   or not whole minutes, or a UTC instant out of range) is Corrupt, never clamped.
+        //◆ a moment the platform cannot represent (ticks outside the calendar, an offset beyond 14 hours
+        //◆  or not whole minutes, or a UTC instant out of range) is Corrupt, never clamped.
         private static DateTimeOffset ReadMoment(BinaryReader r)
         {
             long ticks = r.ReadInt64();
@@ -1969,8 +1969,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             return (TriggerClass)ReadEnum(r, (int)TriggerClass.EvidenceDegradation);
         }
 
-        // [Constraint] `last` is the enum's current last member, so a member added to a persisted enum must be
-        //   appended and its decoder bound moved with it, or good data reads Corrupt.
+        //◆ `last` is the enum's current last member, so a member added to a persisted enum must be
+        //◆  appended and its decoder bound moved with it, or good data reads Corrupt.
         private static int ReadEnum(BinaryReader r, int last)
         {
             int value = r.ReadInt32();
@@ -2011,8 +2011,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
             if (!missing) w.Write(count);
         }
 
-        // [Constraint] -1 for a missing array; otherwise a count every element of which needs at least its presence
-        //   byte, so a count beyond the remaining bytes is Corrupt before any array is allocated.
+        //◆ -1 for a missing array; otherwise a count every element of which needs at least its presence
+        //◆  byte, so a count beyond the remaining bytes is Corrupt before any array is allocated.
         private static int ReadArrayCount(MemoryStream s, BinaryReader r)
         {
             if (!ReadFlag(r)) return -1;

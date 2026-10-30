@@ -1,5 +1,5 @@
-// ◆ Owns later-writer reconciliation of one execution; called only by the shared worker, for its kicked execution and
-//   its census.
+//◆ Owns later-writer reconciliation of one execution; called only by the shared worker, for its kicked execution and
+//◆  its census.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -16,86 +16,86 @@ using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    // [Constraint] Owns one attempt's order and finite admission over its grant/scope, unfinished job position and
-    //   frozen process finding. Reservation precedes acquisition; only the last actual route's clearance frees it.
-    // [Constraint] Excludes: encode (Encodes_EvidenceVideos), decide retention, completeness or terminal election
-    //   (Maintains_EvidenceInventory and Maintains_ExecutionRecord rules), store anything itself, or count, limit or
-    //   dead-letter a job's attempts; it never replays a browser effect.
-    // [Constraint] Protocol: state-aware; each step re-reads current durable facts; an Owed or unknown outcome stops
-    //   the attempt and is reported (a job-local answer stops only its own job: ProcessJobs):
-    //   Acquire(binding, RecoveryHolder, Recovery, cut) (Busy: report, no wait)
-    //   -> settle the record's uncertain commits
-    //   -> when no terminal exists, RecordBoundaryLoss(this Recovery grant, observed now): the record verifies the
-    //     grant and the frozen LiveEpoch itself and elects Failed or Interrupted with cause Unknown; this coordinator
-    //     passes no loss sources and asserts no death; a refusal is reported
-    //   -> close command recording
-    //   -> when no Cleanup is recorded Observed: adopt each recorded Participant still alive into this attempt's own
-    //     owned scope by exact PID and start time (RegisterOwnedProcess; Exited needs nothing), RetireOwnedProcesses on
-    //     that scope, and RecordRecoveredCleanup(Observed only when every recorded Participant was observed exited;
-    //     otherwise Unknown or Failed, which stops the attempt owed)
-    //   -> retire every producer generation still registered (RetireProducer with a ProducerLost final gap and no
-    //     unresolved identities: the earlier holder's producer can no longer write)
-    //   -> remove this execution's temporary frames under this Recovery grant (RemoveExecutionFrames; Incomplete or
-    //     Unfinished never blocks)
-    //   -> BindHandoff when unbound (it requires every producer retired; TemporaryFramesRemoved is true only on Removed
-    //     or AlreadyAbsent, otherwise the binding records a TemporaryFrames duty)
-    //   -> the job pass (ProcessJobs: RetireInputs for jobs already Completed, then each owed job through
-    //     Encodes_EvidenceVideos, each returned Scratch outcome recorded with RecordCleanup at once)
-    //   -> RetireInputs (RetireCompletedInputs) for every Completed job whose eligible inputs are unretired or still
-    //     marked (not only jobs processed in this attempt, and also when the pass left another job unresolved, which
-    //     then stops the attempt here: Unresolved)
-    //   -> seal when ready
-    //   -> publish (a publication that reads Found or Failed is discharged: Failed is the durable finalization outcome,
-    //     never retried)
-    //   -> auxiliary cleanup
-    //   -> Release.
-    // [Constraint] Protocol: auxiliary cleanup, for every duty in the pinned OpenCleanup traversal, also after seal
-    //   and publication: TemporaryFrames: RemoveExecutionFrames under this Recovery grant (live tails ended before that
-    //   grant existed), then RecordCleanup(Removed, AlreadyAbsent or Remaining). EncoderScratch: ProcessVideo for the
-    //   duty's job (a Completed job is not re-encoded; ProcessVideo removes its scratch and answers the outcome), then
-    //   RecordCleanup. A duty still Remaining is reported as Pending(CleanupOwed), which is auxiliary: it does not keep
-    //   a shared worker from its idle exit, and the next census selects it again. Accepted payloads are never named by
-    //   a duty, so none is touched. A stale grant (a Refused StaleGrant frame removal, a StaleAuthority ProcessVideo or
-    //   record reply) is Busy there too, never CleanupOwed: the grant is lost.
-    // [Constraint] Protocol: mapping of the steps' answers. The first step that does not establish its fact stops the
-    //   attempt, except a job-local answer in the job pass or the RetireInputs step (ProcessJobs,
-    //   RetireCompletedInputs), which leaves only that job open: a job-pass Uncertain is JobsPending (not an uncertain
-    //   commit), a RetireInputs Uncertain is UncertainCommit. For every other step a lost reply (Uncertain) is
-    //   Pending(UncertainCommit); a stale grant is Busy (a later writer holds a newer epoch); Refused, Unavailable,
-    //   Expired and Cancelled are answered as such. An unbound handoff the inventory answers Owed, or a recovered
-    //   Cleanup that is not Observed, is Pending(ReleaseOwed); a job pass left unresolved answers its aggregate
-    //   (Unresolved) after the RetireInputs step and before the seal; a seal NotReady is JobsPending for
-    //   JobsNotTerminal, otherwise SealNotReady; an Incomplete publication is PublishIncomplete; a Failed publication
-    //   discharges only with its durable failure record set (Settled then carries no failure detail: the publication
-    //   owner holds it), otherwise it is Unavailable. Settled only when nothing is pending.
-    // [Constraint] Protocol: quiescence before absence. History is read only after Acquire(Recovery) succeeded, and
-    //   Acquire grants only once the earlier holder's exclusion is free (released, or its process exited) and the
-    //   epoch advanced, so no original write can still land when the read is made. A read then Absent, or Found
-    //   without an activation or any other fact, has nothing to reconcile now: Settled with nothing done. One with no
-    //   activation that holds other facts is inconsistent: Unavailable.
-    // [Constraint] Protocol: what this unit acquired stays its obligation (RetainedOwnership) until confirmed: the
-    //   exact grant until Release answers Released or StaleAuthority, the adoption scope (retained before its first
-    //   Register) until Retire answers Retired. Release and scope retirement are owned cleanup, each under its own
-    //   5 s budget (ReleaseBudget, ScopeCleanupBudget), also after the attempt's cut lapsed or its caller withdrew.
-    //   An attempt first drains what an earlier one left: while that is not confirmed it answers Pending(ReleaseOwed)
-    //   and acquires nothing (the authority answers Busy, not Existing, to a writer whose release is still closing),
-    //   and no new adoption cohort starts before the old one is Retired. Never Settled while anything stays retained;
-    //   the attempt's own answer (Expired, Cancelled, a refusal) stays the public answer after cleanup, also when a
-    //   cleanup step faults: the fault leaves its reference retained and ReleaseOwed added, never an exception in
-    //   place of the answer.
-    // [Constraint] Protocol: the recovered Cleanup is Observed only when every recorded Participant (by exact PID and
-    //   start time) was established exited: Register answered AlreadyExited, or Registered and the adoption scope's
-    //   Retire answered Retired; anything else is Unknown, and a refusal (RetiredScope included) is never proof of
-    //   exit. The cohort's scope is opened and retained before its first Register and retired once all were
-    //   submitted, whatever they answered (a refused Register may still leave a late pin to the process owner); an
-    //   owed retirement keeps the scope for exit cleanup and later drains. Observation times this unit records carry
-    //   UTC only (it holds no producing clock context, so ticks and domain are unavailable); an inverted UTC bracket
-    //   is Unavailable.
+    //◆ Owns one attempt's order and finite admission over its grant/scope, unfinished job position and
+    //◆  frozen process finding. Reservation precedes acquisition; only the last actual route's clearance frees it.
+    //◆ Excludes: encode (Encodes_EvidenceVideos), decide retention, completeness or terminal election
+    //◆  (Maintains_EvidenceInventory and Maintains_ExecutionRecord rules), store anything itself, or count, limit or
+    //◆  dead-letter a job's attempts; it never replays a browser effect.
+    //◆ Protocol: state-aware; each step re-reads current durable facts; an Owed or unknown outcome stops
+    //◆  the attempt and is reported (a job-local answer stops only its own job: ProcessJobs):
+    //◆  Acquire(binding, RecoveryHolder, Recovery, cut) (Busy: report, no wait)
+    //◆  -> settle the record's uncertain commits
+    //◆  -> when no terminal exists, RecordBoundaryLoss(this Recovery grant, observed now): the record verifies the
+    //◆    grant and the frozen LiveEpoch itself and elects Failed or Interrupted with cause Unknown; this coordinator
+    //◆    passes no loss sources and asserts no death; a refusal is reported
+    //◆  -> close command recording
+    //◆  -> when no Cleanup is recorded Observed: adopt each recorded Participant still alive into this attempt's own
+    //◆    owned scope by exact PID and start time (RegisterOwnedProcess; Exited needs nothing), RetireOwnedProcesses on
+    //◆    that scope, and RecordRecoveredCleanup(Observed only when every recorded Participant was observed exited;
+    //◆    otherwise Unknown or Failed, which stops the attempt owed)
+    //◆  -> retire every producer generation still registered (RetireProducer with a ProducerLost final gap and no
+    //◆    unresolved identities: the earlier holder's producer can no longer write)
+    //◆  -> remove this execution's temporary frames under this Recovery grant (RemoveExecutionFrames; Incomplete or
+    //◆    Unfinished never blocks)
+    //◆  -> BindHandoff when unbound (it requires every producer retired; TemporaryFramesRemoved is true only on Removed
+    //◆    or AlreadyAbsent, otherwise the binding records a TemporaryFrames duty)
+    //◆  -> the job pass (ProcessJobs: RetireInputs for jobs already Completed, then each owed job through
+    //◆    Encodes_EvidenceVideos, each returned Scratch outcome recorded with RecordCleanup at once)
+    //◆  -> RetireInputs (RetireCompletedInputs) for every Completed job whose eligible inputs are unretired or still
+    //◆    marked (not only jobs processed in this attempt, and also when the pass left another job unresolved, which
+    //◆    then stops the attempt here: Unresolved)
+    //◆  -> seal when ready
+    //◆  -> publish (a publication that reads Found or Failed is discharged: Failed is the durable finalization outcome,
+    //◆    never retried)
+    //◆  -> auxiliary cleanup
+    //◆  -> Release.
+    //◆ Protocol: auxiliary cleanup, for every duty in the pinned OpenCleanup traversal, also after seal
+    //◆  and publication: TemporaryFrames: RemoveExecutionFrames under this Recovery grant (live tails ended before that
+    //◆  grant existed), then RecordCleanup(Removed, AlreadyAbsent or Remaining). EncoderScratch: ProcessVideo for the
+    //◆  duty's job (a Completed job is not re-encoded; ProcessVideo removes its scratch and answers the outcome), then
+    //◆  RecordCleanup. A duty still Remaining is reported as Pending(CleanupOwed), which is auxiliary: it does not keep
+    //◆  a shared worker from its idle exit, and the next census selects it again. Accepted payloads are never named by
+    //◆  a duty, so none is touched. A stale grant (a Refused StaleGrant frame removal, a StaleAuthority ProcessVideo or
+    //◆  record reply) is Busy there too, never CleanupOwed: the grant is lost.
+    //◆ Protocol: mapping of the steps' answers. The first step that does not establish its fact stops the
+    //◆  attempt, except a job-local answer in the job pass or the RetireInputs step (ProcessJobs,
+    //◆  RetireCompletedInputs), which leaves only that job open: a job-pass Uncertain is JobsPending (not an uncertain
+    //◆  commit), a RetireInputs Uncertain is UncertainCommit. For every other step a lost reply (Uncertain) is
+    //◆  Pending(UncertainCommit); a stale grant is Busy (a later writer holds a newer epoch); Refused, Unavailable,
+    //◆  Expired and Cancelled are answered as such. An unbound handoff the inventory answers Owed, or a recovered
+    //◆  Cleanup that is not Observed, is Pending(ReleaseOwed); a job pass left unresolved answers its aggregate
+    //◆  (Unresolved) after the RetireInputs step and before the seal; a seal NotReady is JobsPending for
+    //◆  JobsNotTerminal, otherwise SealNotReady; an Incomplete publication is PublishIncomplete; a Failed publication
+    //◆  discharges only with its durable failure record set (Settled then carries no failure detail: the publication
+    //◆  owner holds it), otherwise it is Unavailable. Settled only when nothing is pending.
+    //◆ Protocol: quiescence before absence. History is read only after Acquire(Recovery) succeeded, and
+    //◆  Acquire grants only once the earlier holder's exclusion is free (released, or its process exited) and the
+    //◆  epoch advanced, so no original write can still land when the read is made. A read then Absent, or Found
+    //◆  without an activation or any other fact, has nothing to reconcile now: Settled with nothing done. One with no
+    //◆  activation that holds other facts is inconsistent: Unavailable.
+    //◆ Protocol: what this unit acquired stays its obligation (RetainedOwnership) until confirmed: the
+    //◆  exact grant until Release answers Released or StaleAuthority, the adoption scope (retained before its first
+    //◆  Register) until Retire answers Retired. Release and scope retirement are owned cleanup, each under its own
+    //◆  5 s budget (ReleaseBudget, ScopeCleanupBudget), also after the attempt's cut lapsed or its caller withdrew.
+    //◆  An attempt first drains what an earlier one left: while that is not confirmed it answers Pending(ReleaseOwed)
+    //◆  and acquires nothing (the authority answers Busy, not Existing, to a writer whose release is still closing),
+    //◆  and no new adoption cohort starts before the old one is Retired. Never Settled while anything stays retained;
+    //◆  the attempt's own answer (Expired, Cancelled, a refusal) stays the public answer after cleanup, also when a
+    //◆  cleanup step faults: the fault leaves its reference retained and ReleaseOwed added, never an exception in
+    //◆  place of the answer.
+    //◆ Protocol: the recovered Cleanup is Observed only when every recorded Participant (by exact PID and
+    //◆  start time) was established exited: Register answered AlreadyExited, or Registered and the adoption scope's
+    //◆  Retire answered Retired; anything else is Unknown, and a refusal (RetiredScope included) is never proof of
+    //◆  exit. The cohort's scope is opened and retained before its first Register and retired once all were
+    //◆  submitted, whatever they answered (a refused Register may still leave a late pin to the process owner); an
+    //◆  owed retirement keeps the scope for exit cleanup and later drains. Observation times this unit records carry
+    //◆  UTC only (it holds no producing clock context, so ticks and domain are unavailable); an inverted UTC bracket
+    //◆  is Unavailable.
     internal sealed class LaterWriterReconciliation : IRecovery
     {
-        // [Constraint] this owner's Holder for every Recovery acquisition (see AcquireRequest): stable across its
-        //   retries, and distinct from the only other acquirer, ExecutionLifecycle, which never runs in the shared
-        //   worker's process. Owned here, so the caller supplies none and nothing reads an ambient identity.
+        //◆ this owner's Holder for every Recovery acquisition (see AcquireRequest): stable across its
+        //◆  retries, and distinct from the only other acquirer, ExecutionLifecycle, which never runs in the shared
+        //◆  worker's process. Owned here, so the caller supplies none and nothing reads an ambient identity.
         private const string RecoveryHolder = "Settles_ExecutionObligations.LaterWriterReconciliation";
         private static readonly TimeSpan ReleaseBudget = TimeSpan.FromSeconds(5);
         private static readonly TimeSpan ScopeCleanupBudget = TimeSpan.FromSeconds(5);
@@ -195,15 +195,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return Answer(pending == 0 ? ReconcileStatus.Settled : ReconcileStatus.Pending, pending, publication);
         }
 
-        // [Constraint] Protocol: retained cleanup, at the start of every attempt (before any acquisition) and on every
-        //   exit, normal or exceptional. The retained adoption scope is retired under its own cut from
-        //   ScopeCleanupBudget, then the retained grant is released under its own cut from ReleaseBudget; both run with
-        //   no caller token, whatever the attempt's cut or token did. Released (or StaleAuthority) clears the grant and
-        //   Retired clears the scope; any other answer, or a fault, keeps the reference retained and adds ReleaseOwed.
-        //   A cleanup fault never replaces the attempt's outcome: before the acquisition and on a normal exit the
-        //   attempt answers with the retained reference visible as ReleaseOwed (the next attempt drains it first); on
-        //   an exceptional exit the primary failure propagates unchanged. A retire fault never skips the release. False
-        //   while anything is still retained.
+        //◆ Protocol: retained cleanup, at the start of every attempt (before any acquisition) and on every
+        //◆  exit, normal or exceptional. The retained adoption scope is retired under its own cut from
+        //◆  ScopeCleanupBudget, then the retained grant is released under its own cut from ReleaseBudget; both run with
+        //◆  no caller token, whatever the attempt's cut or token did. Released (or StaleAuthority) clears the grant and
+        //◆  Retired clears the scope; any other answer, or a fault, keeps the reference retained and adds ReleaseOwed.
+        //◆  A cleanup fault never replaces the attempt's outcome: before the acquisition and on a normal exit the
+        //◆  attempt answers with the retained reference visible as ReleaseOwed (the next attempt drains it first); on
+        //◆  an exceptional exit the primary failure propagates unchanged. A retire fault never skips the release. False
+        //◆  while anything is still retained.
         private bool DrainRetained(string key, ref int pending)
         {
             OwnedScope scope = _ownership.Scope(key);
@@ -338,15 +338,15 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return AuxiliaryCleanup(grant, cut, ref pending, cancellation);
         }
 
-        // [Constraint] observational only, before any ProcessVideo/successor/admission: an exact neutral host
-        //   association in durable history, and prior Open/retained FoundUnclosed workers in the inventory. Neither
-        //   grants adoption. Current OS standing, not a disconnect/epoch/attempt state, establishes exit/nonpresence.
-        //   One caller's cut/token, no wait. Unread/Alive/Unknown means no finding, never healthy or exited.
-        //   Durable events and this pass deduplicate identities. Only one unconfirmed first payload per binding is
-        //   retained across uncertain/expired/stale writes; history read-settles it before another probe. This memory
-        //   is no ledger: confirmed writes clear it. An existing seal is never rewritten or newly observed. A pending
-        //   finding absent from history when that seal is encountered is discarded as unpublished/unconfirmed and
-        //   this attempt answers Unavailable, not Settled; the sealed bundle cannot include that later finding.
+        //◆ observational only, before any ProcessVideo/successor/admission: an exact neutral host
+        //◆  association in durable history, and prior Open/retained FoundUnclosed workers in the inventory. Neither
+        //◆  grants adoption. Current OS standing, not a disconnect/epoch/attempt state, establishes exit/nonpresence.
+        //◆  One caller's cut/token, no wait. Unread/Alive/Unknown means no finding, never healthy or exited.
+        //◆  Durable events and this pass deduplicate identities. Only one unconfirmed first payload per binding is
+        //◆  retained across uncertain/expired/stale writes; history read-settles it before another probe. This memory
+        //◆  is no ledger: confirmed writes clear it. An existing seal is never rewritten or newly observed. A pending
+        //◆  finding absent from history when that seal is encountered is discarded as unpublished/unconfirmed and
+        //◆  this attempt answers Unavailable, not Settled; the sealed bundle cannot include that later finding.
         private ReconcileStatus? ObservePriorProcesses(string key, WriterGrant grant, MonotonicCut cut, ExecutionHistoryPin pin, EvidenceSummary inventory, InventoryReadPin inventoryPin, ref int pending, CancellationToken cancellation)
         {
             LifecycleFact held = _processObservation.Held(key);
@@ -595,8 +595,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             finally { if (cursor != null) _history.ReleaseRead(cursor); }
         }
 
-        // [Constraint] a different kind for the same process can prevent a new probe, but cannot read-settle this
-        //   frozen write. The exact identity and full neutral content must be durable, excluding stamped revision.
+        //◆ a different kind for the same process can prevent a new probe, but cannot read-settle this
+        //◆  frozen write. The exact identity and full neutral content must be durable, excluding stamped revision.
         private static bool PendingFindingRecorded(LifecycleFact fact, LifecycleFact pending)
         {
             if (fact == null || fact.Identity != pending.Identity || fact.Kind != pending.Kind || fact.Boundary != pending.Boundary || fact.Observation != pending.Observation) return false;
@@ -664,8 +664,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
                 if (retired.Status != RetireOwnedStatus.Retired) allExited = false;
             }
             ObservedEffect effect = allExited ? ObservedEffect.Observed : ObservedEffect.Unknown;
-            // [Constraint] Session is null: a recovered Cleanup is no BoundaryObservation, and the record keeps an
-            //   observed Session only for those.
+            //◆ Session is null: a recovered Cleanup is no BoundaryObservation, and the record keeps an
+            //◆  observed Session only for those.
             var fact = new LifecycleFact(RecoveryIdentities.CleanupFactIdentity(grant.Epoch, effect), LifecycleFactKind.Cleanup, BoundaryKind.None, BoundaryObservationKind.None, effect, TerminalDeliveryStanding.None, null, null, null, Now(), Unestablished(), Unestablished(), OwnClosureScope.Execution, null, null, null, 0);
             LifecycleAnswer recorded = _recovery.RecordRecoveredCleanup(new LifecycleRequest(grant, fact, cut), cancellation);
             switch (recorded.Status)
@@ -752,7 +752,7 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return FrameStop(frames);
         }
 
-        // [Constraint] the frame removal answers that end the attempt: a lapse, a cancellation or a stale grant (Busy).
+        //◆ the frame removal answers that end the attempt: a lapse, a cancellation or a stale grant (Busy).
         private static ReconcileStatus? FrameStop(FrameCleanupAnswer frames)
         {
             if (frames.Status == FrameCleanupStatus.Expired) return ReconcileStatus.Expired;
@@ -761,28 +761,28 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
-        // [Constraint] Protocol: the job pass. Every listed job neither Completed nor Irrecoverable gets one
-        //   ProcessVideo under the attempt's one cut, in list order from this binding's held continuation job
-        //   (JobContinuation), wrapping once; the cut and token are checked before each call. Answers are either:
-        //   - job-local, which never stop the pass: Pending, Busy and Uncertain (the job stays JobsPending; an unknown
-        //     verification is not by itself an uncertain commit), Refused and Unavailable;
-        //   - global, which stop it at once with no further effect: StaleAuthority (Busy), Expired, Cancelled, the cut
-        //     or token already ended before a call, or an unread or unusable census. An exception propagates unchanged:
-        //     the call may still be acting, so it is never a finished job-local answer. Refused carries no reason, so
-        //     a refusal the encoder meant globally (for example its own refused read) is still taken as job-local.
-        //   A Completed or Irrecoverable answer's Scratch outcome is recorded at once, before the next call (after the
-        //   cut and token are checked again), so no later answer or stop discards it. Before the first call, the
-        //   inputs of jobs the census already lists Completed go to RetireInputs (RetireCompletedInputs; its
-        //   job-local answers are left to the same step after the pass, which reports them), so a job that spends
-        //   every attempt's budget never keeps a finished sibling's inputs on disk. open collects JobsWaiting,
-        //   JobsRefused and JobsUnavailable for Unresolved; JobsPending is owed whenever a job waits.
-        // [Constraint] a job's EncoderScratch duty is committed by its first processing, so the duty a Scratch outcome
-        //   closes is found by a read after processing, never in the read that listed the job.
-        // [Constraint] Bound: the job whose call is current stays held until a pass visits every job. When that call
-        //   itself ends the pass (Expired, Cancelled, StaleAuthority, an exception) or its recording does, the next
-        //   pass starts at that job (the encoder resumes an unfinished call only for the same job; a Completed one is
-        //   skipped); when a budget-long job answers job-locally, the pass ends at the next job's check, so the next
-        //   pass starts at that next job. Never again from the first job ahead of it.
+        //◆ Protocol: the job pass. Every listed job neither Completed nor Irrecoverable gets one
+        //◆  ProcessVideo under the attempt's one cut, in list order from this binding's held continuation job
+        //◆  (JobContinuation), wrapping once; the cut and token are checked before each call. Answers are either:
+        //◆  - job-local, which never stop the pass: Pending, Busy and Uncertain (the job stays JobsPending; an unknown
+        //◆    verification is not by itself an uncertain commit), Refused and Unavailable;
+        //◆  - global, which stop it at once with no further effect: StaleAuthority (Busy), Expired, Cancelled, the cut
+        //◆    or token already ended before a call, or an unread or unusable census. An exception propagates unchanged:
+        //◆    the call may still be acting, so it is never a finished job-local answer. Refused carries no reason, so
+        //◆    a refusal the encoder meant globally (for example its own refused read) is still taken as job-local.
+        //◆  A Completed or Irrecoverable answer's Scratch outcome is recorded at once, before the next call (after the
+        //◆  cut and token are checked again), so no later answer or stop discards it. Before the first call, the
+        //◆  inputs of jobs the census already lists Completed go to RetireInputs (RetireCompletedInputs; its
+        //◆  job-local answers are left to the same step after the pass, which reports them), so a job that spends
+        //◆  every attempt's budget never keeps a finished sibling's inputs on disk. open collects JobsWaiting,
+        //◆  JobsRefused and JobsUnavailable for Unresolved; JobsPending is owed whenever a job waits.
+        //◆ a job's EncoderScratch duty is committed by its first processing, so the duty a Scratch outcome
+        //◆  closes is found by a read after processing, never in the read that listed the job.
+        //◆ Bound: the job whose call is current stays held until a pass visits every job. When that call
+        //◆  itself ends the pass (Expired, Cancelled, StaleAuthority, an exception) or its recording does, the next
+        //◆  pass starts at that job (the encoder resumes an unfinished call only for the same job; a Completed one is
+        //◆  skipped); when a budget-long job answers job-locally, the pass ends at the next job's check, so the next
+        //◆  pass starts at that next job. Never again from the first job ahead of it.
         private ReconcileStatus? ProcessJobs(string key, WriterGrant grant, MonotonicCut cut, ref int pending, ref int open, CancellationToken cancellation)
         {
             EvidenceAnswer inventory = ReadInventoryRow(grant.Binding, null, EvidenceReadSelection.ForSummary(), cut, cancellation);
@@ -864,9 +864,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
         }
 
-        // [Constraint] freeze only the next runnable reference from this same census before a job-local call can
-        //   spend the cut. A global/acting outcome keeps the current job; a finished local outcome can advance without
-        //   reading after expiry. This preserves the old exact held-job match across a later census's re-spelling.
+        //◆ freeze only the next runnable reference from this same census before a job-local call can
+        //◆  spend the cut. A global/acting outcome keeps the current job; a finished local outcome can advance without
+        //◆  reading after expiry. This preserves the old exact held-job match across a later census's re-spelling.
         private ReconcileStatus? NextRunnableJob(ExecutionBinding binding, InventoryReadPin pin, long from, long? until,
             MonotonicCut cut, out JobRef next, CancellationToken cancellation)
         {
@@ -907,10 +907,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return duty.Done ? null : RecordDuty(grant, cut, duty.DutyId, scratch, ref pending, cancellation);
         }
 
-        // [Constraint] the aggregate of a job pass and its RetireInputs step that left work unresolved: Pending while
-        //   any job waits (a waiting job keeps the shared worker, so a refused sibling is offered again only while
-        //   something genuinely waits), else Unavailable, else Refused; null when nothing is unresolved. Refused
-        //   alone would end that binding's product work for the rest of the dispatch run (DispatchLoop).
+        //◆ the aggregate of a job pass and its RetireInputs step that left work unresolved: Pending while
+        //◆  any job waits (a waiting job keeps the shared worker, so a refused sibling is offered again only while
+        //◆  something genuinely waits), else Unavailable, else Refused; null when nothing is unresolved. Refused
+        //◆  alone would end that binding's product work for the rest of the dispatch run (DispatchLoop).
         private static ReconcileStatus? Unresolved(int open)
         {
             if ((open & JobsWaiting) != 0) return ReconcileStatus.Pending;
@@ -919,10 +919,10 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             return null;
         }
 
-        // [Constraint] the held job's index in this listing; 0 when none is held or it is no longer listed.
-        //   ExecutionIds differing only in ASCII case name one execution (ExecutionBinding), so they match under the
-        //   same owner-local fold as BindingKey (RecoveryIdentities.AsciiLower) and a later census's re-spelling keeps
-        //   the position; JobId is exact. The held reference keeps its stored spelling.
+        //◆ the held job's index in this listing; 0 when none is held or it is no longer listed.
+        //◆  ExecutionIds differing only in ASCII case name one execution (ExecutionBinding), so they match under the
+        //◆  same owner-local fold as BindingKey (RecoveryIdentities.AsciiLower) and a later census's re-spelling keeps
+        //◆  the position; JobId is exact. The held reference keeps its stored spelling.
         private ReconcileStatus? HeldPosition(ExecutionBinding binding, InventoryReadPin pin, JobRef held, MonotonicCut cut,
             out long position, CancellationToken cancellation)
         {
@@ -948,12 +948,12 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
         }
 
-        // [Constraint] Protocol: the RetireInputs step, before the job pass and again after it: every Completed job
-        //   whose inputs are unretired or still marked is sent, also while another job stays unresolved (a sibling
-        //   never holds a finished job's retirement back). Which inputs may go is the inventory's retention decision,
-        //   so every unretired input is sent unfiltered. Retired and Partial pass; StaleAuthority (Busy), Expired and
-        //   Cancelled stop at once; the rest is that job's own: Uncertain owes UncertainCommit and waits, Refused and
-        //   Unavailable mark open (Unresolved), and the next Completed job is still sent.
+        //◆ Protocol: the RetireInputs step, before the job pass and again after it: every Completed job
+        //◆  whose inputs are unretired or still marked is sent, also while another job stays unresolved (a sibling
+        //◆  never holds a finished job's retirement back). Which inputs may go is the inventory's retention decision,
+        //◆  so every unretired input is sent unfiltered. Retired and Partial pass; StaleAuthority (Busy), Expired and
+        //◆  Cancelled stop at once; the rest is that job's own: Uncertain owes UncertainCommit and waits, Refused and
+        //◆  Unavailable mark open (Unresolved), and the next Completed job is still sent.
         private ReconcileStatus? RetireCompletedInputs(WriterGrant grant, MonotonicCut cut, InventoryReadPin pin, ref int pending, ref int open, CancellationToken cancellation)
         {
             EvidenceReadCursor cursor = null;
@@ -993,8 +993,8 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
         }
 
-        // [Constraint] Precondition: the job pass and RetireInputs left nothing unresolved. Read a fresh current header
-        //   after their writes before selecting the seal/publication course.
+        //◆ Precondition: the job pass and RetireInputs left nothing unresolved. Read a fresh current header
+        //◆  after their writes before selecting the seal/publication course.
         private ReconcileStatus? SealAndPublish(WriterGrant grant, MonotonicCut cut, ref int pending, ref PublicationRef publication, CancellationToken cancellation)
         {
             EvidenceAnswer current = ReadInventoryRow(grant.Binding, null, EvidenceReadSelection.ForSummary(), cut, cancellation);
@@ -1084,9 +1084,9 @@ namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsA
             finally { if (cursor != null) _evidence.ReleaseEvidenceRead(cursor); }
         }
 
-        // [Constraint] an unestablished outcome records nothing; Remaining, or a record reply other than Done or
-        //   Existing (a refusal included), leaves the duty Pending(CleanupOwed), which is auxiliary and never stops the
-        //   attempt; only a lapse, a cancellation or a stale grant (Busy: the grant is lost) does.
+        //◆ an unestablished outcome records nothing; Remaining, or a record reply other than Done or
+        //◆  Existing (a refusal included), leaves the duty Pending(CleanupOwed), which is auxiliary and never stops the
+        //◆  attempt; only a lapse, a cancellation or a stale grant (Busy: the grant is lost) does.
         private ReconcileStatus? RecordDuty(WriterGrant grant, MonotonicCut cut, string dutyId, CleanupOutcome? outcome, ref int pending, CancellationToken cancellation)
         {
             if (!outcome.HasValue)

@@ -1,4 +1,4 @@
-// ◆ One held source call and its actual publication owner; release/join and both roots survive assertion failure.
+//◆ One held source call and its actual publication owner; release/join and both roots survive assertion failure.
 using System;
 using System.IO;
 using System.Threading;

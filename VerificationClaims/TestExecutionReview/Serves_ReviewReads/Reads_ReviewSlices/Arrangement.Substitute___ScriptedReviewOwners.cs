@@ -1,4 +1,4 @@
-// ◆ Per-case source summaries/rows and recorded public calls, without deriving the subject's filter or relations.
+//◆ Per-case source summaries/rows and recorded public calls, without deriving the subject's filter or relations.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -21,9 +21,9 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         internal CancellationToken Token { get; }
     }
 
-    // [Constraint] All arrays are finite TEST INPUT. The subject receives only current public summary/page values.
-    //   Captured old-prefix versions are case-local immutable input, never a second production reader/ledger or
-    //   resource proof. A missing scripted operation throws; Silence explicitly models an owner answering nothing.
+    //◆ All arrays are finite TEST INPUT. The subject receives only current public summary/page values.
+    //◆  Captured old-prefix versions are case-local immutable input, never a second production reader/ledger or
+    //◆  resource proof. A missing scripted operation throws; Silence explicitly models an owner answering nothing.
     internal sealed class ScriptedReviewOwners : IExecutionRead, IEvidenceRead, IPublicationRead, IReadinessObservation
     {
         private sealed class HistoryVersion

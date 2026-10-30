@@ -1,4 +1,4 @@
-// ◆ Nonwaiting fixed-K slot admission for this catalog's complete read-and-page calls.
+//◆ Nonwaiting fixed-K slot admission for this catalog's complete read-and-page calls.
 using System;
 namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Executions
 {
@@ -20,8 +20,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             PerReadBytes = limits.MaxRetainedBytesPerScan;
         }
 
-        // [Constraint] this independent catalog pool reserves all K bytes per admitted call, not history's pool.
-        //   A slot remains held through final paging/classification. These charges do not certify process heap.
+        //◆ this independent catalog pool reserves all K bytes per admitted call, not history's pool.
+        //◆  A slot remains held through final paging/classification. These charges do not certify process heap.
         internal long PerReadBytes { get; }
 
         internal bool TryEnter()

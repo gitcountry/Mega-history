@@ -1,4 +1,4 @@
-// ◆ Full-prefix original-byte qualification and bounded page progress over scoped native reads.
+//◆ Full-prefix original-byte qualification and bounded page progress over scoped native reads.
 using System;
 using System.IO;
 using System.Security.Cryptography;
@@ -69,8 +69,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 && result.Issue == PublicationReadIssue.Invalid) return result;
             PublicationReadCursor cursor = result.Progress == null ? result.Page == null ? null
                 : result.Page.Continuation : result.Progress.Continuation;
-            // [Constraint] this gate follows ALL native and managed owner cleanup. A late close, elapsed cut or
-            //   expired lease cannot leave a previously prepared success/progress result usable.
+            //◆ this gate follows ALL native and managed owner cleanup. A late close, elapsed cut or
+            //◆  expired lease cannot leave a previously prepared success/progress result usable.
             CutEnd end = request.Cut.End(_time.GetElapsedTime(request.Cut.EntryTimestamp), cancellation.IsCancellationRequested);
             if (end != CutEnd.None)
             {
@@ -275,8 +275,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                                         throw new PublicationDataMismatch(PublicationReadIssue.ExpectedDataMissing);
                                 }
                             }
-                            // [Constraint] a line's parser/storage metadata is bounded by its actual grammar, not a
-                            //   retained table. Charge each atom's temporary strings/objects in this call's work.
+                            //◆ a line's parser/storage metadata is bounded by its actual grammar, not a
+                            //◆  retained table. Charge each atom's temporary strings/objects in this call's work.
                             decodedWork -= 8192;
                         }
                         long consumed = qualified.Position - before;
@@ -374,8 +374,8 @@ namespace Mega.TestExecutionReview.Publishes_SealedReviewBundles.Copies_SealedSo
                 FoundationScan source = hold.Foundation;
                 if (source.Spine != null && !string.Equals(Key(source.Spine.ExecutionId), hold.Namespace, StringComparison.Ordinal))
                     return ReadResult(PublicationReadStatus.Incomplete, PublicationReadIssue.Foreign);
-                // [Constraint] the caller Binding is a lookup selector. A copied publication retains its ORIGINAL
-                //   v5 source binding/pin; a different reading data-root/activation is not an ER/EI identity proof.
+                //◆ the caller Binding is a lookup selector. A copied publication retains its ORIGINAL
+                //◆  v5 source binding/pin; a different reading data-root/activation is not an ER/EI identity proof.
                 if (source.Source != null && (source.Source.Reference == null || source.Source.Reference.Binding == null
                     || !string.Equals(Key(source.Source.Reference.Binding.ExecutionId), hold.Namespace, StringComparison.Ordinal)))
                     return ReadResult(PublicationReadStatus.Incomplete, PublicationReadIssue.Foreign);

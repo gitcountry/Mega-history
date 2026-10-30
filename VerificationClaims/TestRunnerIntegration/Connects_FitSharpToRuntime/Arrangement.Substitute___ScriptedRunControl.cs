@@ -1,5 +1,5 @@
-// ◆ A scripted run control behind the box's server composition: records every request it receives and answers from
-//   the case's settings; it runs no execution. The host observation beside it reads no clock.
+//◆ A scripted run control behind the box's server composition: records every request it receives and answers from
+//◆  the case's settings; it runs no execution. The host observation beside it reads no clock.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -11,9 +11,9 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
 {
-    // [Constraint] Execute answers the queued line answers in order (Unestablished when none is queued); every other
-    //   operation answers its single setting. Recording happens under one lock, because the server dispatches on its
-    //   connection's own thread.
+    //◆ Execute answers the queued line answers in order (Unestablished when none is queued); every other
+    //◆  operation answers its single setting. Recording happens under one lock, because the server dispatches on its
+    //◆  connection's own thread.
     internal sealed class ScriptedRunControl : IRunControl
     {
         internal static readonly ExecutionBinding Binding = new ExecutionBinding(new StorageRoot("box-root"), "box-e1", "box-a1");

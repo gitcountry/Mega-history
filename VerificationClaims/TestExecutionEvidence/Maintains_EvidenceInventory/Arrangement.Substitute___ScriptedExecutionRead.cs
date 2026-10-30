@@ -1,5 +1,5 @@
-// ◆ A scripted execution read for the box cases: answers one activation with its frozen policy, counts reads, and can
-//   move the controlled clock as the read returns.
+//◆ A scripted execution read for the box cases: answers one activation with its frozen policy, counts reads, and can
+//◆  move the controlled clock as the read returns.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,9 +10,9 @@ using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 {
-    // [Constraint] Not real ER: each case owns a finite closed source. Its declared test pin qualifies only those
-    //   scripted values. Summary and each bounded selected page are separate arms, with original-pin continuations.
-    //   This establishes no durable ER prefix/codec/runtime join. Unarranged selectors fail visibly.
+    //◆ Not real ER: each case owns a finite closed source. Its declared test pin qualifies only those
+    //◆  scripted values. Summary and each bounded selected page are separate arms, with original-pin continuations.
+    //◆  This establishes no durable ER prefix/codec/runtime join. Unarranged selectors fail visibly.
     internal sealed class ScriptedExecutionRead : IExecutionRead
     {
         private readonly ExecutionBinding _binding;
@@ -31,13 +31,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal ImmutableArray<LifecycleFact> Events { get; set; } = ImmutableArray<LifecycleFact>.Empty;
         internal long Revision { get; set; } = 1;
         internal LifecycleSettings Settings { get; set; } = new LifecycleSettings(TimeSpan.FromMinutes(20), false, 4, false);
-        // [Constraint] null answers the box's own binding.
+        //◆ null answers the box's own binding.
         internal ExecutionBinding ActivationBinding { get; set; }
         internal ReadExecutionStatus Status { get; set; } = ReadExecutionStatus.Ready;
         internal int Reads { get { return Volatile.Read(ref _reads); } }
         internal int Releases { get { return Volatile.Read(ref _releases); } }
-        // [Constraint] runs after the answer is formed and before it returns: logical time moved here lapses a cut
-        //   exactly after the read.
+        //◆ runs after the answer is formed and before it returns: logical time moved here lapses a cut
+        //◆  exactly after the read.
         internal Action AfterRead { get; set; }
 
         public ReadExecutionResult ReadExecution(ReadExecutionRequest request, CancellationToken cancellation)
