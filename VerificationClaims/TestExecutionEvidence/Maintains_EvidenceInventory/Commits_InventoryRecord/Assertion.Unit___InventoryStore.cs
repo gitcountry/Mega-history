@@ -104,7 +104,8 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
         { return new SourceReadAdmissionLimits(4, 8L << 20, 40L << 20, 1L << 20, TimeSpan.FromSeconds(30)); }
 
         // [Constraint] the caller owns the complete course, including a returned More token. Capture before any
-        //   assertion and release in the caller's finally; every resumed call retains this exact pin/cut/page bound.
+        //   assertion and release in the caller's finally; every resumed call retains this exact pin/cut/page bound
+        //   and original FromIndex, distinct from the returned page's current interval start.
         private EvidenceAnswer ReadReady(InventoryCommitter reader, ExecutionBinding binding, InventoryReadPin pin,
             EvidenceReadSelection selection, long from, MonotonicCut cut, ref EvidenceReadCursor cursor)
         {
@@ -122,7 +123,13 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_I
                     if (answer.Page != null && answer.Page.Continuation != null) cursor = answer.Page.Continuation;
                 }
                 Assert.NotNull(answer);
+                if (answer.Status == EvidenceReadStatus.Ready)
+                {
+                    Assert.NotNull(answer.Page); Assert.Null(answer.Progress); Assert.Null(answer.Conclusion);
+                    Assert.Equal(SourceReadIssue.None, answer.Issue);
+                }
                 if (answer.Status != EvidenceReadStatus.Scanning) return answer;
+                Assert.Null(answer.Page); Assert.Null(answer.Conclusion);
                 Assert.NotNull(answer.Progress); Assert.NotNull(cursor);
                 Assert.True(answer.Progress.CompletedPasses > pass || answer.Progress.CompletedPasses == pass &&
                     answer.Progress.NextInputOffset > offset, "the original read prefix did not advance");
