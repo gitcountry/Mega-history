@@ -70,6 +70,54 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Locates_Executions
             Assert.Null(answer.Continuation);
         }
 
+        [Fact]
+        public void LocateExecutions_AnActiveCallKeepsItsOwnQuota_AndASourceFaultReleasesItForHealthyProgress()
+        {
+            var limits = new ReviewReadLimits(1, 16000000, 128, 1048576, 8000000, 7,
+                65536, 65536, 65536, 65536, 262144);
+            var reads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, A));
+            var peerReads = new ListedRecordReads(PageOf(EnumerateStatus.Page, true, null, B));
+            reads.Answer(A, RecordAnswers.Published(A));
+            peerReads.Answer(B, RecordAnswers.Published(B));
+            ILocateExecutions subject = UnitFactory.Create(reads, reads, limits);
+            ILocateExecutions peer = UnitFactory.Create(peerReads, peerReads, limits);
+            LocateAnswer denied = null, independent = null;
+            var fault = new InvalidOperationException("the active catalog answer failed");
+            using (var caller = new CancellationTokenSource())
+            {
+                reads.BeforeCatalogAnswer = () =>
+                {
+                    denied = subject.LocateExecutions(Request(null), caller.Token);
+                    independent = peer.LocateExecutions(Request(null), caller.Token);
+                    throw fault;
+                };
+                try
+                {
+                    Assert.Same(fault, Assert.Throws<InvalidOperationException>(
+                        () => subject.LocateExecutions(Request(null), caller.Token)));
+                }
+                finally { reads.BeforeCatalogAnswer = null; }
+
+                AssertEmpty(LocateStatus.Unavailable, denied);
+                Assert.Equal(LocateStatus.Page, independent.Status);
+                Assert.Same(B, Assert.Single(independent.Items).Item.Binding);
+                Assert.Equal(ReadinessKind.Published, independent.Items[0].Readiness.Kind);
+                LocateAnswer healthy = subject.LocateExecutions(Request(null), caller.Token);
+                Assert.Equal(LocateStatus.Page, healthy.Status);
+                Assert.True(healthy.TraversalComplete);
+                Assert.Same(A, Assert.Single(healthy.Items).Item.Binding);
+                Assert.Equal(ReadinessKind.Published, healthy.Items[0].Readiness.Kind);
+                Assert.Equal(3, reads.Calls.Length);
+                Assert.Equal(2, peerReads.Calls.Length);
+                foreach (OwnerCall call in reads.Calls)
+                {
+                    Assert.Equal(Cut.EntryTimestamp, call.Cut.EntryTimestamp);
+                    Assert.Equal(Cut.Bound, call.Cut.Bound);
+                    Assert.Equal(caller.Token, call.Token);
+                }
+            }
+        }
+
 
         // [Constraint] the request reaches the catalog unchanged; each listed item, in listing order, carries the
         //   readiness of its own binding's answers, read under the request's cut and token; the page's status,
