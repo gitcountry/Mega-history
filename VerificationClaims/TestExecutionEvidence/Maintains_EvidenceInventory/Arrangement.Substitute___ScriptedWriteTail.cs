@@ -1,5 +1,5 @@
-// ◆ Scripted native-work admission for the box cases: admits exactly the current grant, counts tails held, and can
-//   move the controlled clock when a chosen tail is given back.
+// ◆ Scripted native-work admission for the box cases: admits exactly the current grant, counts tails held, can hold
+//   a store operation at its admission and can move the controlled clock when a chosen tail is given back.
 using System;
 using System.Threading;
 using Mega.TestExecution.Enforces_SingleExecutionWriter;
@@ -21,10 +21,15 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal int Held { get { return Volatile.Read(ref _held); } }
         // [Constraint] called with the 1-based count of tails given back so far, after each give-back.
         internal Action<int> AfterGiveBack { get; set; }
+        // [Constraint] called with the 1-based count of admissions requested, inside the store write before it is
+        //   answered: a test-owned rendezvous here holds a write the committer has already begun.
+        internal Action<int> OnBegin { get; set; }
 
         public BeginTailStatus BeginTail(BeginTailRequest request, out IWriteTail tail)
         {
-            Interlocked.Increment(ref _begun);
+            int begun = Interlocked.Increment(ref _begun);
+            Action<int> onBegin = OnBegin;
+            if (onBegin != null) onBegin(begun);
             tail = null;
             if (Closed) return BeginTailStatus.Closed;
             if (!Same(request.Grant, Current)) return BeginTailStatus.Stale;

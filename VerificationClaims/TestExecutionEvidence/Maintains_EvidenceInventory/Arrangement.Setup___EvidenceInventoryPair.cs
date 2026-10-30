@@ -33,8 +33,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal string RootPath { get; }
         internal StorageRoot Root { get; }
         internal UndeliveredTimerClock Clock { get; } = new UndeliveredTimerClock();
+        // [Constraint] Finite experimental fixture admission, not a shipping profile. A seal holds four nested reads at
+        //   once, so the total admits four full per-read allowances plus owner accounting.
         internal SourceReadAdmissionLimits ReadLimits { get; } = new SourceReadAdmissionLimits(4,
-            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
+            8 * 1024 * 1024, 40 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
 
         internal ExecutionBinding Binding(string executionId) { return new ExecutionBinding(Root, executionId, "act-1"); }
 

@@ -531,17 +531,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Task<EvidenceAnswer> reading = null;
             bool readReturned = false;
             Exception primary = null;
-            FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "log"));
-            try
+            using (var committing = new ManualResetEventSlim())
+            using (var release = new ManualResetEventSlim())
             {
-                writer = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
-                Assert.True(oplock.WaitBreak(Watchdog), "the write never reached the log");
-                reading = Task.Factory.StartNew(() => EvidenceSelections.Once(offer.Read, _box.Binding,
-                    EvidenceReadSelection.ForSummary(), _box.Cut()), TaskCreationOptions.LongRunning);
-                readReturned = reading.Wait(Watchdog);
+                _box.Tail.OnBegin = begun => { committing.Set(); release.Wait(Watchdog); };
+                try
+                {
+                    writer = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
+                    Assert.True(committing.Wait(Watchdog), "the write never reached its commit");
+                    reading = Task.Factory.StartNew(() => EvidenceSelections.Once(offer.Read, _box.Binding,
+                        EvidenceReadSelection.ForSummary(), _box.Cut()), TaskCreationOptions.LongRunning);
+                    readReturned = reading.Wait(Watchdog);
+                }
+                catch (Exception e) { primary = e; throw; }
+                finally { _box.Tail.OnBegin = null; HeldRelease.End(release, Watchdog, primary, writer, reading); }
             }
-            catch (Exception e) { primary = e; throw; }
-            finally { HeldRelease.End(oplock, Watchdog, primary, writer, reading); }
             EvidenceAnswer after = MaintainsEvidenceInventorySetup.ReadSelection(offer.Read, _box.Binding,
                 EvidenceReadSelection.ForGaps(), 1, _box.Cut());
 
@@ -1054,17 +1058,21 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Task<EvidenceAnswer> aliasRead = null;
             bool readReturned = false;
             Exception primary = null;
-            FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_box.Folder, "log"));
-            try
+            using (var committing = new ManualResetEventSlim())
+            using (var release = new ManualResetEventSlim())
             {
-                writer = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
-                Assert.True(oplock.WaitBreak(Watchdog), "the write never reached the log");
-                aliasRead = Task.Factory.StartNew(() => EvidenceSelections.Once(offer.Read, Alias(),
-                    EvidenceReadSelection.ForSummary(), _box.Cut()), TaskCreationOptions.LongRunning);
-                readReturned = aliasRead.Wait(Watchdog);
+                _box.Tail.OnBegin = begun => { committing.Set(); release.Wait(Watchdog); };
+                try
+                {
+                    writer = Task.Factory.StartNew(() => offer.Intake.RecordGap(new GapRequest(_box.Grant, _box.Producer(), MaintainsEvidenceInventorySetup.Gap("gap-1"), holding), CancellationToken.None), TaskCreationOptions.LongRunning);
+                    Assert.True(committing.Wait(Watchdog), "the write never reached its commit");
+                    aliasRead = Task.Factory.StartNew(() => EvidenceSelections.Once(offer.Read, Alias(),
+                        EvidenceReadSelection.ForSummary(), _box.Cut()), TaskCreationOptions.LongRunning);
+                    readReturned = aliasRead.Wait(Watchdog);
+                }
+                catch (Exception e) { primary = e; throw; }
+                finally { _box.Tail.OnBegin = null; HeldRelease.End(release, Watchdog, primary, writer, aliasRead); }
             }
-            catch (Exception e) { primary = e; throw; }
-            finally { HeldRelease.End(oplock, Watchdog, primary, writer, aliasRead); }
 
             Assert.True(readReturned, "the alias read waited on the original's commit instead of answering");
             Assert.Equal(EvidenceReadStatus.Changing, aliasRead.Result.Status);

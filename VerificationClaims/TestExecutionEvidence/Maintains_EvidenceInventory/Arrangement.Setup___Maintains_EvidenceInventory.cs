@@ -42,9 +42,10 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
         internal ScriptedWriteTail Tail { get; } = new ScriptedWriteTail();
         internal ScriptedExecutionRead History { get; }
         internal ScriptedQualification Qualification { get; } = new ScriptedQualification();
-        // [Constraint] Finite experimental fixture admission, shared by every reconstruction; not a shipping profile.
+        // [Constraint] Finite experimental fixture admission, shared by every reconstruction; not a shipping profile. A
+        //   seal holds four nested reads at once, so the total admits four full per-read allowances plus owner accounting.
         internal SourceReadAdmissionLimits ReadLimits { get; } = new SourceReadAdmissionLimits(4,
-            8 * 1024 * 1024, 32 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
+            8 * 1024 * 1024, 40 * 1024 * 1024, 1024 * 1024, TimeSpan.FromSeconds(120));
 
         internal EvidenceInventoryOffer Compose()
         {
