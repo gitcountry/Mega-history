@@ -147,9 +147,12 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes_Execu
             try
             {
                 CatalogRead read = _catalog.Read(request.Root, request.Continuation == null ? null : request.Continuation.AfterKey, request.MaxItems, request.MaxBytes, request.Cut, cancellation);
-                if (read.Status == CatalogListingStatus.Unavailable && cancellation.IsCancellationRequested)
-                    return new EnumerateResult(EnumerateStatus.Cancelled, ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
-                return CatalogPaging.Page(request, read);
+                EnumerateResult page = CatalogPaging.Page(request, read);
+                CutEnd after = End(request.Cut, cancellation);
+                if (after != CutEnd.None)
+                    return new EnumerateResult(after == CutEnd.Expired ? EnumerateStatus.Expired : EnumerateStatus.Cancelled,
+                        ImmutableArray<CatalogItem>.Empty, false, null, ImmutableArray<string>.Empty);
+                return page;
             }
             finally { _catalogReads.Exit(); }
         }

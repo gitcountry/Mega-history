@@ -17,11 +17,17 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
         internal HeldCatalogStore(Action enter, TimeProvider time) { OnRead = enter; _time = time; }
         internal int Reads { get { return Volatile.Read(ref _reads); } }
         internal Action OnRead { get; set; }
+        internal Action OnDelivery { get; set; }
+        internal CatalogRead ReadAnswer { get; set; }
+        internal MonotonicCut LastCut { get; private set; }
+        internal TimeSpan LastObservedElapsed { get; private set; }
+        internal CutEnd LastObservedEnd { get; private set; }
         internal Exception NextFault { get; set; }
 
         public CatalogRead Read(StorageRoot root, string afterKey, int maxItems, long maxBytes, MonotonicCut cut, CancellationToken cancellation)
         {
             Interlocked.Increment(ref _reads);
+            LastCut = cut;
             CatalogRead stopped = Stopped(cut, cancellation);
             if (stopped != null) return stopped;
             OnRead();
@@ -31,13 +37,21 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.ActivatesAndIndexes
                 NextFault = null;
                 throw fault;
             }
-            return Stopped(cut, cancellation) ?? new CatalogRead(CatalogListingStatus.IndexAbsent,
+            stopped = Stopped(cut, cancellation);
+            if (stopped != null) return stopped;
+            CatalogRead answer = ReadAnswer ?? new CatalogRead(CatalogListingStatus.IndexAbsent,
                 ImmutableArray<CatalogEntryObservation>.Empty, true);
+            // [Constraint] The read was qualified at the observation above. Delivery may be delayed afterwards;
+            //   this callback controls that interval, not a fake observation inside the caller's pure paging rules.
+            if (OnDelivery != null) OnDelivery();
+            return answer;
         }
 
         private CatalogRead Stopped(MonotonicCut cut, CancellationToken cancellation)
         {
-            CutEnd end = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            LastObservedElapsed = _time.GetElapsedTime(cut.EntryTimestamp);
+            CutEnd end = cut.End(LastObservedElapsed, cancellation.IsCancellationRequested);
+            LastObservedEnd = end;
             if (end == CutEnd.None) return null;
             return new CatalogRead(end == CutEnd.Expired ? CatalogListingStatus.Expired : CatalogListingStatus.Unavailable,
                 ImmutableArray<CatalogEntryObservation>.Empty, false);
