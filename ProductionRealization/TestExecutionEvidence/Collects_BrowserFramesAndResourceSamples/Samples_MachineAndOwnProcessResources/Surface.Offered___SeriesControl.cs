@@ -1,6 +1,5 @@
 // ◆ Start and stop of the steady resource sampling.
 using System;
-using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
 
@@ -14,10 +13,13 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Sa
         //   closes at the earlier of Stop and that cut's lapse; nothing reopens it, restamps the cut or opens another
         //   series (a delayed durable terminal or a retried StartCapture or RetireCapture included).
         void Start(TimeSpan cadence, string storageRoot, OwnedScope scope, MonotonicCut executionCut);
-        // [Constraint] Stopped only after the sampling loop is joined and its queued samples were handed to
-        //   Submits_CapturedEvidence; otherwise Owed. Stop, like the execution cut's lapse, first closes tick
-        //   admission; closing admission never counts as that join, so a tick or call still acting keeps Stop Owed.
-        SeriesStopAnswer Stop(MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] a nonblocking request and status. Stop, like the execution cut's lapse, first closes tick
+        //   admission, at once, also while a tick or its sample read or hand-off is still acting; it then returns
+        //   current standing and never waits, and no cut or token can skip or cancel the stop. The loop's own lifetime
+        //   lets the acting tick finish (its late sample kept) and hands its queued samples to
+        //   Submits_CapturedEvidence. Stopped once the loop is joined and that hand-off is done; otherwise Owed.
+        //   Closing admission never counts as that join.
+        SeriesStopAnswer Stop();
     }
 
 }

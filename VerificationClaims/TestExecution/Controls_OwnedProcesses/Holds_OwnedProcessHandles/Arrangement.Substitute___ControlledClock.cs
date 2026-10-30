@@ -1,12 +1,15 @@
 // ◆ A manual test clock for cases that wait: readings move only by Advance, every timer is recorded and fires only
-//   when the test delivers it, timer creation can be refused on demand, and one chosen thread's next reading can be
-//   held until the test resumes it.
+//   when the test delivers it, timer creation, arming and disposal can each be refused on demand, and one chosen
+//   thread's next reading can be held until the test resumes it.
 using System;
 using System.Collections.Generic;
 using System.Threading;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
+    // [Constraint] A refused step throws InvalidOperationException with this clock's message for it; a refused
+    //   disposal still disarms the timer before it throws. DeliverEarly stands for an early or spurious wake: it
+    //   runs every armed timer's callback whether or not its due reading has been reached.
     // [Constraint] Delayed timer delivery: Advance moves readings and delivers nothing; Deliver runs, on the test's
     //   thread, the callback of each armed timer whose due reading has been reached, once. A held reading blocks the
     //   chosen thread inside GetTimestamp, before it returns, until Resume or this clock's watchdog; other threads
@@ -20,7 +23,12 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private int _holdThread;
         private bool _held;
         private bool _resumed;
+        internal const string ArmingRefused = "the test clock refuses to arm a timer";
+        internal const string DisposalRefused = "the test clock refuses to dispose a timer";
         private bool _refuseTimers;
+        private bool _refuseArming;
+        private bool _refuseDisposal;
+        private bool _holdCreation;
         private int _created;
 
         // [Constraint] How many timers callers created on this clock, delivered or not.
@@ -46,6 +54,45 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         internal void RefuseTimers(bool refuse)
         {
             lock (_gate) _refuseTimers = refuse;
+        }
+
+        internal void RefuseArming(bool refuse)
+        {
+            lock (_gate) _refuseArming = refuse;
+        }
+
+        internal void RefuseDisposal(bool refuse)
+        {
+            lock (_gate) _refuseDisposal = refuse;
+        }
+
+        // [Constraint] While held, CreateTimer blocks (up to this clock's watchdog) before it creates or refuses.
+        internal void HoldTimerCreation(bool hold)
+        {
+            lock (_gate)
+            {
+                _holdCreation = hold;
+                Monitor.PulseAll(_gate);
+            }
+        }
+
+        // [Constraint] Runs every armed timer's callback outside this clock's lock, due or not, and answers how many.
+        internal int DeliverEarly()
+        {
+            var armed = new List<HeldTimer>();
+            lock (_gate)
+            {
+                foreach (HeldTimer timer in _timers)
+                {
+                    if (timer.Armed)
+                    {
+                        timer.Armed = false;
+                        armed.Add(timer);
+                    }
+                }
+            }
+            foreach (HeldTimer timer in armed) timer.Fire();
+            return armed.Count;
         }
 
         internal void Advance(TimeSpan by)
@@ -140,6 +187,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             if (callback == null) throw new ArgumentNullException(nameof(callback));
             lock (_gate)
             {
+                DateTime deadline = DateTime.UtcNow + Watchdog;
+                while (_holdCreation && DateTime.UtcNow < deadline) Monitor.Wait(_gate, deadline - DateTime.UtcNow);
                 if (_refuseTimers) throw new InvalidOperationException("the test clock refuses to create a timer");
                 var timer = new HeldTimer(this, callback, state);
                 _timers.Add(timer);
@@ -179,7 +228,11 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
 
             public bool Change(TimeSpan dueTime, TimeSpan period)
             {
-                lock (_clock._gate) Set(dueTime, _clock._now);
+                lock (_clock._gate)
+                {
+                    if (_clock._refuseArming) throw new InvalidOperationException(ArmingRefused);
+                    Set(dueTime, _clock._now);
+                }
                 return true;
             }
 
@@ -189,6 +242,7 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
                 {
                     Disposed = true;
                     Armed = false;
+                    if (_clock._refuseDisposal) throw new InvalidOperationException(DisposalRefused);
                 }
             }
 

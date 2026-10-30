@@ -38,15 +38,25 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
         internal SingleExecutionWriterOffer ComposeWriter() { return SingleExecutionWriterBox.Create(new SingleExecutionWriterOptions(Root, Clock)); }
 
-        internal EvidenceInventoryOffer ComposeInventory(ExecutionBinding binding, IExecutionWriteTail tail)
+        // [Constraint] `configure` sets what the stand-in's current snapshot carries (a terminal and closure for the
+        //   handoff and the seal); it never answers on the proven edge.
+        internal EvidenceInventoryOffer ComposeInventory(ExecutionBinding binding, IExecutionWriteTail tail, Action<ScriptedExecutionRead> configure = null)
         {
             var qualifier = EvidenceBytesBox.Create(new EvidenceBytesOptions(RootPath, Clock));
             _qualifiers.Add(qualifier);
             var history = new ScriptedExecutionRead(binding, MaintainsEvidenceInventorySetup.Resolved(MaintainsEvidenceInventorySetup.Terms()));
+            if (configure != null) configure(history);
             return EvidenceInventoryBox.Create(new EvidenceInventoryOptions(Root, Clock), history, tail, qualifier.Qualification);
         }
 
         internal MonotonicCut Cut(double seconds = 30) { return new MonotonicCut(Clock.GetTimestamp(), TimeSpan.FromSeconds(seconds)); }
+
+        // [Constraint] retires the most recently composed real qualification box: from then on it answers Unavailable
+        //   by its own contract (no new decode starts). Disposal retires it again, which is safe.
+        internal QualificationRetirement RetireLastQualifier()
+        {
+            return _qualifiers[_qualifiers.Count - 1].Retirement.Retire(Cut(), CancellationToken.None);
+        }
 
         internal string Folder(ExecutionBinding binding) { return Path.Combine(RootPath, binding.ExecutionId, "inventory"); }
 

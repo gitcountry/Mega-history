@@ -19,6 +19,15 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     //   resumes its held startup. An answer that names a binding refines the gate (CloseFor). Only Activated or
     //   Existing lets setup or test activity begin; every other outcome fails the test visibly, and cleanup never turns
     //   it into a successful activation.
+    // [Constraint] Protocol: Activation acknowledgement, the producer rule. Each Activate frame names the predecessor
+    //   as the gate held it before this fixture's TryCloseForInvocation: Standing None with ActivationAcknowledged
+    //   false when the gate was open (never this fixture's own invocation), otherwise the earlier predecessor it held,
+    //   with its latch unchanged, true or false. When this fixture answers
+    //   ScriptActivateStatus.Activated for its exact invocation (the runtime answered Activated or Existing naming the
+    //   binding, including a successful retry after Uncertain, Unavailable, Expired or a lost reply), it calls
+    //   NextTestGate.RecordActivationAcknowledged(that binding) before answering. A binding learned from Failed,
+    //   Refused, Uncertain, Expired or the startup-failure delivery exit is never acknowledgement, and no other path
+    //   sets it.
     // [Constraint] Protocol: Startup-failure delivery exit: after Failed, after Refused, or at the activation budget's
     //   end (Expired), when an answer named a binding, one bounded exit runs within ReleaseBudget over this fixture's
     //   own channel (IChannelClient.Send): an End frame, repeated while it answers Owed, then, when End reported a
@@ -33,7 +42,9 @@ namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpF
     // [Constraint] Protocol: EndExecution: End, repeated while Owed, then AwaitRelease, within ReleaseBudget. Released
     //   opens the gate. Every other exit (ReleaseOwed, Expired, Cancelled, a refusal, the budget's end) first sends one
     //   Retire frame, so a runner that lives on never leaves the host owing delivery: the runtime records the channel
-    //   loss and Undeliverable; the gate stays closed until ReadSettlement reads Settled.
+    //   loss and Undeliverable; the gate stays closed until ReadSettlement reads Settled. On such an exit the answer's
+    //   Message names the last End or AwaitRelease blockers (for example TerminalOwed or LineFactRefused), so a held
+    //   defect is visible to the runner; the blockers never change the exit.
     // [Constraint] Protocol: Connection exit, owned here on every completed end path. EndExecution: after Released (the
     //   gate already opened by OpenAfterRelease) or after its one Retire frame, IChannelClient.Close within the same
     //   budget. The startup-failure delivery exit: after its End, AwaitRelease or Retire-frame course, Close. Close

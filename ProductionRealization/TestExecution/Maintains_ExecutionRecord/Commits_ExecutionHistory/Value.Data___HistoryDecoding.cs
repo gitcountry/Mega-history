@@ -23,12 +23,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
         internal HistoryHead Head { get; }
     }
 
-    // [Constraint] one chunk frame's header as read: its revision, its index among Count chunks of that revision and
-    //   the payload length that follows; Valid false when the header is not a header of this format.
+    // [Constraint] one chunk frame's header as read: its format version, revision, its index among Count chunks of
+    //   that revision and the payload length that follows; Valid false when the header is not a header of a format
+    //   this reader knows (Version then 0).
     internal sealed class ChunkHeader
     {
-        internal ChunkHeader(bool valid, long revision, int index, int count, int payloadLength) { Valid = valid; Revision = revision; Index = index; Count = count; PayloadLength = payloadLength; }
+        internal ChunkHeader(bool valid, int version, long revision, int index, int count, int payloadLength) { Valid = valid; Version = version; Revision = revision; Index = index; Count = count; PayloadLength = payloadLength; }
         internal bool Valid { get; }
+        internal int Version { get; }
         internal long Revision { get; }
         internal int Index { get; }
         internal int Count { get; }

@@ -22,7 +22,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
     //   chunk digest, with its binding and its own digest.
     internal static class HistoryFormat
     {
-        internal const int Version = 1;
+        // [Constraint] the format version this unit writes: chunk frames and heads carry it. Version 2 adds
+        //   LifecycleFact.Session to the lifecycle-fact frame, after the closure target. Version 1 is still read, and a
+        //   fact read from a version 1 frame has Session null (absent, never inferred from the closure target or any
+        //   other field). Frames and heads already written under version 1 are never rewritten, and their bytes and
+        //   chain digests stay as written; one log may hold version 1 revisions followed by version 2 ones.
+        internal const int Version = 2;
+        internal const int FirstVersion = 1;
         // [Constraint] a mechanism value, not a product limit: it bounds one chunk buffer on write and read.
         internal const int ChunkPayloadMax = 256 * 1024;
         internal const int ChunkHeaderBytes = 8 + 4 + 8 + 4 + 4 + 4 + DigestBytes + DigestBytes;
@@ -100,17 +106,19 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         internal static ChunkHeader ReadChunkHeader(byte[] header)
         {
-            if (header == null || header.Length < ChunkHeaderBytes) return new ChunkHeader(false, 0, 0, 0, 0);
+            if (header == null || header.Length < ChunkHeaderBytes) return new ChunkHeader(false, 0, 0, 0, 0, 0);
             using (var stream = new MemoryStream(header, 0, ChunkHeaderBytes, false))
             using (var reader = new BinaryReader(stream, new UTF8Encoding(false, true), true))
             {
-                if (reader.ReadInt64() != ChunkMagic || reader.ReadInt32() != Version) return new ChunkHeader(false, 0, 0, 0, 0);
+                if (reader.ReadInt64() != ChunkMagic) return new ChunkHeader(false, 0, 0, 0, 0, 0);
+                int version = reader.ReadInt32();
+                if (version < FirstVersion || version > Version) return new ChunkHeader(false, 0, 0, 0, 0, 0);
                 long revision = reader.ReadInt64();
                 int index = reader.ReadInt32();
                 int count = reader.ReadInt32();
                 int length = reader.ReadInt32();
                 bool valid = revision > 0 && count > 0 && index >= 0 && index < count && length >= 0 && length <= ChunkPayloadMax;
-                return new ChunkHeader(valid, revision, index, count, length);
+                return new ChunkHeader(valid, version, revision, index, count, length);
             }
         }
 
@@ -123,12 +131,14 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             int offset = 0;
             int expectedIndex = 0;
             int count = -1;
+            int version = 0;
             while (offset < chunks.Length)
             {
                 byte[] frame = Frame(chunks, offset);
                 if (frame == null) return new ChunkScan(false, null);
                 ChunkHeader header = ReadChunkHeader(frame);
-                if (!header.Valid || header.Revision != revision || header.Index != expectedIndex || (count >= 0 && header.Count != count) || !Chained(frame, previous)) return new ChunkScan(false, null);
+                if (!header.Valid || header.Revision != revision || header.Index != expectedIndex || (count >= 0 && header.Count != count) || (version != 0 && header.Version != version) || !Chained(frame, previous)) return new ChunkScan(false, null);
+                version = header.Version;
                 count = header.Count;
                 previous = Digest(frame);
                 offset += frame.Length;
@@ -153,6 +163,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 int start = offset;
                 int count = -1;
                 int index = 0;
+                int version = 0;
                 long bodyLength = 0;
                 string chain = previous;
                 while (count < 0 || index < count)
@@ -160,8 +171,9 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     byte[] frame = Frame(content, offset);
                     if (frame == null) return Broken(HistoryFrameStatus.Corrupt);
                     ChunkHeader header = ReadChunkHeader(frame);
-                    if (!header.Valid || header.Revision != next || header.Index != index || (count >= 0 && header.Count != count) || !Chained(frame, chain)) return Broken(HistoryFrameStatus.Corrupt);
+                    if (!header.Valid || header.Revision != next || header.Index != index || (count >= 0 && header.Count != count) || (version != 0 && header.Version != version) || !Chained(frame, chain)) return Broken(HistoryFrameStatus.Corrupt);
                     count = header.Count;
+                    version = header.Version;
                     bodyLength += header.PayloadLength;
                     chain = Digest(frame);
                     offset += frame.Length;
@@ -176,7 +188,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     filled += header.PayloadLength;
                     at += ChunkHeaderBytes + header.PayloadLength;
                 }
-                HistoryFold applied = ApplyBody(record, next, body, binding);
+                HistoryFold applied = ApplyBody(record, next, body, binding, version);
                 if (applied.Status != HistoryFrameStatus.Valid) return applied;
                 record = applied.Record;
                 revision = next;
@@ -185,7 +197,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             return new HistoryFold(HistoryFrameStatus.Valid, record, revision, previous);
         }
 
-        private static HistoryFold ApplyBody(HistoryRecord record, long revision, byte[] body, ExecutionBinding binding)
+        private static HistoryFold ApplyBody(HistoryRecord record, long revision, byte[] body, ExecutionBinding binding, int version)
         {
             try
             {
@@ -198,7 +210,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                     long highWater = reader.ReadInt64();
                     ActivationSnapshot activation = ReadActivation(stream, reader);
                     CommandFact command = ReadCommand(stream, reader);
-                    LifecycleFact appended = ReadEvent(stream, reader);
+                    LifecycleFact appended = ReadEvent(stream, reader, version);
                     TerminalSnapshot terminal = ReadTerminal(stream, reader);
                     CommandRecordingClosure closure = ReadClosure(stream, reader);
                     if (stream.Position != stream.Length) return Broken(HistoryFrameStatus.Corrupt);
@@ -252,7 +264,8 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 using (var reader = new BinaryReader(stream, new UTF8Encoding(false, true), true))
                 {
                     if (reader.ReadInt64() != HeadMagic) return new HeadDecoding(HistoryFrameStatus.Corrupt, null);
-                    if (reader.ReadInt32() != Version) return new HeadDecoding(HistoryFrameStatus.Incompatible, null);
+                    int headVersion = reader.ReadInt32();
+                    if (headVersion < FirstVersion || headVersion > Version) return new HeadDecoding(HistoryFrameStatus.Incompatible, null);
                     ExecutionBinding stored = ReadBinding(stream, reader);
                     long revision = reader.ReadInt64();
                     long end = reader.ReadInt64();
@@ -337,10 +350,33 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
 
         private static HistoryFold Broken(HistoryFrameStatus status) { return new HistoryFold(status, null, 0, null); }
 
+        // [Constraint] only the ExecutionId ignores ASCII case (its declared identity); Root, ActivationId and
+        //   the stored bytes stay exact.
         private static bool SameBinding(ExecutionBinding stored, ExecutionBinding expected)
         {
             if (stored == null || expected == null || stored.Root == null || expected.Root == null) return false;
-            return string.Equals(stored.Root.Identity, expected.Root.Identity) && string.Equals(stored.ExecutionId, expected.ExecutionId) && string.Equals(stored.ActivationId, expected.ActivationId);
+            return string.Equals(stored.Root.Identity, expected.Root.Identity) && string.Equals(stored.ExecutionId, expected.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(stored.ActivationId, expected.ActivationId);
+        }
+
+        // [Constraint] the ASCII-lower spelling of an ExecutionId: the name of its history directory, and the
+        //   ExecutionId part of every in-memory key of one execution. Non-ASCII text is left as it is.
+        internal static string Folded(string executionId)
+        {
+            if (executionId == null) return null;
+            char[] folded = new char[executionId.Length];
+            for (int i = 0; i < executionId.Length; i++)
+            {
+                char c = executionId[i];
+                folded[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+            }
+            return new string(folded);
+        }
+
+        // [Constraint] the in-memory key of one binding: its root, folded ExecutionId and activation id, each exact
+        //   apart from the ExecutionId folding.
+        internal static string Key(ExecutionBinding binding)
+        {
+            return (binding.Root == null ? "" : binding.Root.Identity) + "\u0000" + Folded(binding.ExecutionId) + "\u0000" + binding.ActivationId;
         }
 
         // [Constraint] each measure mirrors its writer field by field, so the measured size is the exact encoded size.
@@ -451,7 +487,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             if (e == null) return 1;
             long size = 1 + MText(e.Identity) + 4 * 5 + MText(e.ParticipantId);
             size += e.Participant == null ? 1 : 1 + 4 + 16 + MText(e.Participant.Role);
-            size += MReference(e.Command) + MTime(e.Observed) + MTime(e.Source) + MTime(e.OwnClosureBegan) + 4 + MSession(e.ClosureTarget);
+            size += MReference(e.Command) + MTime(e.Observed) + MTime(e.Source) + MTime(e.OwnClosureBegan) + 4 + MSession(e.ClosureTarget) + MSession(e.Session);
             size += e.AuthorityEnd == null ? 1 : 1 + 8 + 8;
             return size + 8;
         }
@@ -1098,11 +1134,11 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             foreach (LifecycleFact value in values) WriteEvent(w, value);
         }
 
-        private static ImmutableArray<LifecycleFact> ReadEvents(MemoryStream s, BinaryReader r)
+        private static ImmutableArray<LifecycleFact> ReadEvents(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return default(ImmutableArray<LifecycleFact>);
             LifecycleFact[] items = new LifecycleFact[ReadCount(s, r)];
-            for (int i = 0; i < items.Length; i++) items[i] = ReadEvent(s, r);
+            for (int i = 0; i < items.Length; i++) items[i] = ReadEvent(s, r, version);
             return ImmutableArray.Create(items);
         }
 
@@ -1131,6 +1167,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             WriteTime(w, value.OwnClosureBegan);
             w.Write((int)value.ClosureScope);
             WriteSession(w, value.ClosureTarget);
+            WriteSession(w, value.Session);
             WriteFlag(w, value.AuthorityEnd != null);
             if (value.AuthorityEnd != null)
             {
@@ -1140,7 +1177,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             w.Write(value.Revision);
         }
 
-        private static LifecycleFact ReadEvent(MemoryStream s, BinaryReader r)
+        // [Constraint] a lifecycle fact is read under its frame's version: version 2 carries Session after the closure
+        //   target, version 1 does not and yields Session null (unknown), so no stored byte or chain digest of an
+        //   earlier version changes and nothing is guessed from other fields.
+        private static LifecycleFact ReadEvent(MemoryStream s, BinaryReader r, int version)
         {
             if (!ReadFlag(r)) return null;
             string identity = ReadText(s, r);
@@ -1163,6 +1203,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
             ObservationTime closureBegan = ReadTime(s, r);
             OwnClosureScope scope = (OwnClosureScope)r.ReadInt32();
             ObservedSession target = ReadSession(s, r);
+            ObservedSession session = version >= 2 ? ReadSession(s, r) : null;
             LiveAuthorityEnd authorityEnd = null;
             if (ReadFlag(r))
             {
@@ -1170,7 +1211,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Commits_ExecutionHistory
                 authorityEnd = new LiveAuthorityEnd(original, r.ReadInt64());
             }
             long revision = r.ReadInt64();
-            return new LifecycleFact(identity, kind, boundary, observation, effect, delivery, participantId, participant, command, observed, source, closureBegan, scope, target, authorityEnd, revision);
+            return new LifecycleFact(identity, kind, boundary, observation, effect, delivery, participantId, participant, command, observed, source, closureBegan, scope, target, session, authorityEnd, revision);
         }
 
         private static void WriteTerminal(BinaryWriter w, TerminalSnapshot value)

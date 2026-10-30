@@ -42,7 +42,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
 
         private static string Key(ExecutionBinding binding)
         {
-            return (binding.Root == null ? "" : binding.Root.Identity) + "\u0000" + binding.ExecutionId + "\u0000" + binding.ActivationId;
+            return (binding.Root == null ? "" : binding.Root.Identity) + "\u0000" + InventoryFormat.ExecutionKey(binding.ExecutionId) + "\u0000" + binding.ActivationId;
         }
 
         private sealed class Entry

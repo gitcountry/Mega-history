@@ -394,26 +394,149 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(1, withdrawn.Host.Count("Terminate"));
         }
 
-        // [Constraint] The caller's wait cannot be set up (the clock refuses its timer): the failure reaches the
-        //   caller, the acquisition stays the slot's duty, and the slot settles it (the late process cleaned up once,
-        //   the reservation ended), so no reservation is orphaned and the activity is joined.
+        // [Constraint] Create is held and the caller is parked; an early timer wake makes it re-arm its wait, and the
+        //   clock refuses that arming. The arming failure itself reaches the caller; the acquisition stays the slot's
+        //   (Busy until settled), and once Create returns the slot cleans the late process up once and is joined. The
+        //   twin: the same early wake with arming allowed re-arms, keeps waiting, and the delivered cut timer then
+        //   answers Expired.
         [Fact]
-        public void Launch_WaitSetupFailure_ThrowsToTheCaller_AndTheSlotKeepsAndSettlesTheAcquisition()
+        public void Launch_HeldCreate_ReArmingTheWaitFails_ThrowsToTheCaller_AndTheSlotSettlesTheLateProcessOnceAndJoins()
+        {
+            var o = new ControlledOwnedProcesses();
+            var create = new HeldCall();
+            PinnedProcess created = o.Host.NewProcess();
+            o.Host.OnCreate = (spec, cut, token) => create.Hold(ScriptedProcessHost.Created(created));
+            var twin = new ControlledOwnedProcesses();
+            var twinCreate = new HeldCall();
+            twin.Host.OnCreate = (spec, cut, token) => twinCreate.Hold(ScriptedProcessHost.Created(twin.Host.NewProcess()));
+
+            Caller<LaunchResult> caller = Parked(o, create, () => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
+            o.Clock.RefuseArming(true);
+            Assert.Equal(1, o.Clock.DeliverEarly());
+            Exception failure = caller.Failure();
+            o.Clock.RefuseArming(false);
+            Caller<LaunchResult> waiting = Parked(twin, twinCreate, () => twin.Unbounded.Launch(twin.Launch(twin.Cut()), CancellationToken.None));
+            Assert.Equal(1, twin.Clock.DeliverEarly());
+            Assert.False(waiting.Finished(Pause));
+            Assert.True(Eventually(() => twin.Clock.PendingTimers == 1));
+            twin.Lapse();
+            Assert.Equal(1, twin.Clock.Deliver());
+            LaunchResult expired = waiting.Answer();
+            twinCreate.Release();
+
+            Assert.IsType<InvalidOperationException>(failure);
+            Assert.Equal(ControlledClock.ArmingRefused, failure.Message);
+            Assert.Equal(0, o.Host.Count("Terminate"));
+            Assert.Equal(OwnedRefusal.AcquisitionBusy, o.LaunchNow().Refusal);
+            create.Release();
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Equal(1, o.Host.Count("Create"));
+            ScriptedProcessHost.Call cleanup = o.Host.Calls.Single(call => call.Name == "Terminate");
+            Assert.Equal(created.Pid, cleanup.Pid);
+            Assert.False(cleanup.Token.CanBeCanceled);
+            Assert.Same(created, o.Host.Released.Single());
+            Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+            Assert.Equal(LaunchStatus.Expired, expired.Status);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, twin.Quiesce());
+            Assert.Equal(1, twin.Host.Count("Terminate"));
+        }
+
+        // [Constraint] The result is ready and the caller releases its wait resources before taking delivery, and the
+        //   clock refuses the timer's disposal: the failure reaches the caller, but the result was not yet delivered,
+        //   so the slot keeps it and cleans the process up once; nothing is left without an owner and the scope
+        //   retires. The healthy twin is every delivered launch.
+        [Fact]
+        public void Launch_ReleasingTheWaitFailsBeforeDelivery_ThrowsToTheCaller_AndTheSlotStillOwnsAndSettlesTheProcess()
         {
             var o = new ControlledOwnedProcesses();
             PinnedProcess created = o.Host.NewProcess();
             o.Host.OnCreate = (spec, cut, token) => ScriptedProcessHost.Created(created);
+            o.Clock.RefuseDisposal(true);
+
+            InvalidOperationException failure = Assert.Throws<InvalidOperationException>(() => o.LaunchNow());
+
+            o.Clock.RefuseDisposal(false);
+            Assert.Equal(ControlledClock.DisposalRefused, failure.Message);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
+            Assert.Equal(1, o.Host.Count("Terminate", created.Pid));
+            Assert.Same(created, o.Host.Released.Single());
+            Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
+            Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+        }
+
+        // [Constraint] A temporary pin whose Release throws, on the slot's settlement of a late independent creation
+        //   and on the caller's own release after delivery: the pin stays owed by the box, so its retirement answers
+        //   Owed after the activity's join instead of certifying the release. Nothing is ever terminated. The twins
+        //   are the independent cases whose Release returns (Retired).
+        [Fact]
+        public void LaunchIndependent_TemporaryPinReleaseThrows_KeepsThePinOwed_AndRetirementAnswersOwed()
+        {
+            var late = new ControlledOwnedProcesses(ControlledOwnedProcesses.Image);
+            PinnedProcess lateProcess = late.Host.NewProcess();
+            late.Host.OnCreate = (spec, cut, token) =>
+            {
+                late.Lapse();
+                return ScriptedProcessHost.Created(lateProcess);
+            };
+            late.Host.OnRelease = process => { throw new InvalidOperationException("release failed"); };
+            var delivered = new ControlledOwnedProcesses(ControlledOwnedProcesses.Image);
+            delivered.Host.OnRelease = process => { throw new InvalidOperationException("release failed"); };
+
+            IndependentLaunchResult snapshot = late.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray<string>.Empty, late.Cut()), CancellationToken.None);
+            Assert.Throws<InvalidOperationException>(() => delivered.Processes.LaunchIndependent(new IndependentLaunchRequest(ImmutableArray<string>.Empty, delivered.Cut()), CancellationToken.None));
+
+            Assert.Equal(IndependentLaunchDisposition.Expired, snapshot.Disposition);
+            Assert.Equal(IndependentCreation.Unknown, snapshot.Creation);
+            Assert.Equal(AcquisitionRetirementStatus.Owed, late.Quiesce());
+            Assert.Same(lateProcess, late.Host.Released.Single());
+            Assert.Equal(AcquisitionRetirementStatus.Owed, delivered.Quiesce());
+            Assert.Single(delivered.Host.Released);
+            Assert.Equal(0, late.Host.Count("Terminate") + delivered.Host.Count("Terminate"));
+        }
+
+        // [Constraint] The caller's wait cannot be set up (the clock refuses its timer): the failure reaches the
+        //   caller, the acquisition stays the slot's duty, and the slot settles it, so no reservation is orphaned and
+        //   the activity is joined. Both orders are placed: the refusal released only once Create is in flight (the
+        //   late process is cleaned up once), and the refusal before the activity's check before submission (held
+        //   there), when the abandoned course is never submitted and only its reservation ends.
+        [Fact]
+        public void Launch_WaitSetupFailure_ThrowsToTheCaller_AndTheSlotKeepsAndSettlesTheAcquisition()
+        {
+            var o = new ControlledOwnedProcesses();
+            var create = new HeldCall();
+            PinnedProcess created = o.Host.NewProcess();
+            o.Host.OnCreate = (spec, cut, token) => create.Hold(ScriptedProcessHost.Created(created));
             o.Clock.RefuseTimers(true);
-
-            Assert.Throws<InvalidOperationException>(() => o.LaunchNow());
-
+            o.Clock.HoldTimerCreation(true);
+            var caller = new Caller<LaunchResult>(() => o.Unbounded.Launch(o.Launch(o.Cut()), CancellationToken.None));
+            caller.Start();
+            Assert.True(create.AwaitEntered());
+            o.Clock.HoldTimerCreation(false);
+            Exception failure = caller.Failure();
             o.Clock.RefuseTimers(false);
+            create.Release();
+            var early = new ControlledOwnedProcesses();
+            Assert.Equal(LaunchStatus.Launched, early.LaunchNow().Status);
+            early.Clock.HoldNextReadingOf(early.Host.Calls.Single(call => call.Name == "Create").Thread);
+            early.Clock.RefuseTimers(true);
+            Assert.Throws<InvalidOperationException>(() => early.LaunchNow());
+            early.Clock.RefuseTimers(false);
+            Assert.True(early.Clock.AwaitHeld(), "the activity's check before submission was never held");
+            early.Clock.Resume();
+
+            Assert.IsType<InvalidOperationException>(failure);
             Assert.Equal(AcquisitionRetirementStatus.Retired, o.Quiesce());
             Assert.Equal(1, o.Host.Count("Create"));
             Assert.Equal(1, o.Host.Count("Terminate", created.Pid));
             Assert.Same(created, o.Host.Released.Single());
             Assert.Empty(o.Processes.ReadMembers(o.Scope).Members);
             Assert.Equal(RetireOwnedStatus.Retired, o.Retire().Status);
+            Assert.Equal(AcquisitionRetirementStatus.Retired, early.Quiesce());
+            Assert.Equal(1, early.Host.Count("Create"));
+            Assert.Equal(1, early.Processes.ReadMembers(early.Scope).Members.Length);
+            Assert.Equal(RetireOwnedStatus.Retired, early.Retire().Status);
+            Assert.Single(early.Host.Released);
         }
 
         // [Constraint] The root's acquisition retirement under a live 10 s cut and an already withdrawn token: it
@@ -524,6 +647,13 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             internal bool Finished(TimeSpan within)
             {
                 return _thread.Join(within);
+            }
+
+            internal Exception Failure()
+            {
+                Assert.True(_thread.Join(Watchdog), "the caller did not finish within the watchdog");
+                Assert.True(_failure != null, "the caller answered instead of failing");
+                return _failure;
             }
 
             internal T Answer()

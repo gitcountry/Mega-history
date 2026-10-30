@@ -7,6 +7,8 @@ using Mega.TestExecution.Enforces_SingleExecutionWriter;
 
 namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndExecutionOutcome
 {
+    // [Constraint] The necessary-loss, expected-stop and NormalEnd rules are realised here on the IOutcomeRules
+    //   Constraints, with one pure prevention definition (Prevented). OnLiveAuthorityEnded is unchanged.
     internal sealed class TerminalElection : IOutcomeRules
     {
         public EndingDecision OnResult(EndingView ending, CommandOutcomeView commands, CommandAdmission admission, ObjectiveResult result, LifecycleSettings settings)
@@ -41,7 +43,10 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             if (!(normalOrDeadline || boundaryLoss) || ending.Terminal != null || purpose == GrantPurpose.Recovery) return Append(ending, fact);
             if (fact.Kind == LifecycleFactKind.Deadline) return Elect(ending, fact, TerminalOutcome.Failed);
             if (fact.Kind == LifecycleFactKind.NormalEnd) return ElectAtNormalEnd(ending, commands, fact);
-            return Elect(ending, fact, HasSupportedFailure(ending, commands) ? TerminalOutcome.Failed : TerminalOutcome.Interrupted);
+            if (HasSupportedFailure(ending, commands)) return Elect(ending, fact, TerminalOutcome.Failed);
+            if (IsExpectedStop(commands, fact)) return Append(ending, fact);
+            CommandOutcome named = Resolve(commands, fact.Command);
+            return named != null && Prevented(named, true) ? Elect(ending, fact, TerminalOutcome.Interrupted) : Append(ending, fact);
         }
 
         public EndingDecision OnRecordingClosed(EndingView ending, ObservationTime observed)
@@ -59,7 +64,7 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             ObservationTime unavailable = new ObservationTime("", false, 0, 0, Disposition.Unavailable, new DateTimeOffset(), new DateTimeOffset(), TimeShape.Point, TimeSpan.FromTicks(1));
             LifecycleFact lost = new LifecycleFact("live-authority-ended:" + tenure.LiveEpoch.ToString(CultureInfo.InvariantCulture) + ":" + tenure.GrantEpoch.ToString(CultureInfo.InvariantCulture),
                 LifecycleFactKind.BoundaryObservation, BoundaryKind.RuntimeHost, BoundaryObservationKind.LiveAuthorityEnded, ObservedEffect.Unknown,
-                TerminalDeliveryStanding.None, null, null, null, tenure.Established, unavailable, unavailable, OwnClosureScope.None, null,
+                TerminalDeliveryStanding.None, null, null, null, tenure.Established, unavailable, unavailable, OwnClosureScope.None, null, null,
                 new LiveAuthorityEnd(tenure.LiveEpoch, tenure.GrantEpoch), ending.Revision + 1);
             TerminalOutcome outcome = HasSupportedFailure(ending, commands) ? TerminalOutcome.Failed : TerminalOutcome.Interrupted;
             return Elect(ending, lost, outcome);
@@ -87,16 +92,73 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
             return count;
         }
 
+        // [Constraint] NormalEnd: a supported failure, or any unfinished command that lacks the positive ProviderLost
+        //   fact (ordinary unknown delivery included), elects Failed; otherwise a prevented command (Prevented without
+        //   an attribution: Uncertain with ProviderLost, or a non-Neutral Unobservable result) elects Interrupted;
+        //   otherwise Succeeded. A recorded loss event is not an input.
         private static EndingDecision ElectAtNormalEnd(EndingView ending, CommandOutcomeView commands, LifecycleFact fact)
         {
-            bool unobservable = false;
+            if (HasSupportedFailure(ending, commands)) return Elect(ending, fact, TerminalOutcome.Failed);
+            bool prevented = false;
             for (int i = 0; i < commands.Commands.Length; i++)
             {
                 CommandOutcome command = commands.Commands[i];
-                if (command.Stage != CommandStage.Completed || IsFailure(command)) return Elect(ending, fact, TerminalOutcome.Failed);
-                if (command.ResultKind == ObjectiveResultKind.Unobservable && command.Classification != EffectiveClassification.Neutral) unobservable = true;
+                if (Unresolved(command) && !ProviderLost(command)) return Elect(ending, fact, TerminalOutcome.Failed);
+                if (Prevented(command, false)) prevented = true;
             }
-            return Elect(ending, fact, unobservable ? TerminalOutcome.Interrupted : TerminalOutcome.Succeeded);
+            return Elect(ending, fact, prevented ? TerminalOutcome.Interrupted : TerminalOutcome.Succeeded);
+        }
+
+        // [Constraint] the one pure prevention definition, for the loss-time and the NormalEnd decisions: a command is
+        //   prevented when a non-Neutral command completed Unobservable (a required observation lost), or when it is
+        //   unfinished (Admitted, Issued or Uncertain) and either the owning box attributed the loss to it
+        //   (attributed) or its own stored fact is the positive ProviderLost. No chronology, member role or session
+        //   spelling enters, and an unfinished command with any other uncertainty is not prevented.
+        private static bool Prevented(CommandOutcome command, bool attributed)
+        {
+            return RequiredObservationLost(command) || (Unresolved(command) && (attributed || ProviderLost(command)));
+        }
+
+        private static bool Unresolved(CommandOutcome command)
+        {
+            return command.Stage != CommandStage.Completed;
+        }
+
+        private static bool ProviderLost(CommandOutcome command)
+        {
+            return command.Stage == CommandStage.Uncertain && command.Uncertainty == UncertaintyKind.ProviderLost;
+        }
+
+        private static bool RequiredObservationLost(CommandOutcome command)
+        {
+            return command.Stage == CommandStage.Completed && command.ResultKind == ObjectiveResultKind.Unobservable && command.Classification != EffectiveClassification.Neutral;
+        }
+
+        // [Constraint] a loss's Command names a committed command only by its whole reference: the ExecutionId by the
+        //   ASCII-case rule, the AdmissionId and the Sequence exactly. A foreign execution, a wrong admission or an
+        //   unknown sequence resolves to nothing and borrows no local command.
+        private static CommandOutcome Resolve(CommandOutcomeView commands, CommandReference reference)
+        {
+            if (reference == null) return null;
+            for (int i = 0; i < commands.Commands.Length; i++)
+            {
+                CommandReference committed = commands.Commands[i].Reference;
+                if (committed != null && SameCommand(committed, reference)) return commands.Commands[i];
+            }
+            return null;
+        }
+
+        // [Constraint] an expected stop: the fact's Session is exactly (session id and occurrence) the EndedSession of
+        //   a committed Succeeded EndSession, on a boundary other than the runtime host.
+        private static bool IsExpectedStop(CommandOutcomeView commands, LifecycleFact fact)
+        {
+            if (fact.Session == null || fact.Boundary == BoundaryKind.RuntimeHost) return false;
+            for (int i = 0; i < commands.Commands.Length; i++)
+            {
+                ObservedSession ended = commands.Commands[i].EndedSession;
+                if (ended != null && string.Equals(ended.SessionId, fact.Session.SessionId) && ended.Occurrence == fact.Session.Occurrence) return true;
+            }
+            return false;
         }
 
         private static bool IsFailure(CommandOutcome command)
@@ -161,16 +223,30 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
                     && SameProcess(recorded.Participant, fact.Participant) && SameCommand(recorded.Command, fact.Command)
                     && SameTime(recorded.Observed, fact.Observed) && SameTime(recorded.Source, fact.Source)
                     && SameTime(recorded.OwnClosureBegan, fact.OwnClosureBegan) && recorded.ClosureScope == fact.ClosureScope
-                    && SameSession(recorded.ClosureTarget, fact.ClosureTarget) && SameEnd(recorded.AuthorityEnd, fact.AuthorityEnd);
+                    && SameSession(recorded.ClosureTarget, fact.ClosureTarget) && SameSession(recorded.Session, fact.Session) && SameEnd(recorded.AuthorityEnd, fact.AuthorityEnd);
                 return same ? EqualContent : ChangedContent;
             }
             return NoContent;
         }
 
+        // [Constraint] the same command: the ExecutionId ignores ASCII case, the admission id and sequence stay exact.
         private static bool SameCommand(CommandReference a, CommandReference b)
         {
             if (a == null || b == null) return a == null && b == null;
-            return string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+            return string.Equals(a.ExecutionId, b.ExecutionId, StringComparison.OrdinalIgnoreCase) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+        }
+
+        // [Constraint] the terminal identity of an execution is derived from its ASCII-lower ExecutionId, so every case
+        //   spelling of one execution elects the same terminal.
+        private static string TerminalName(string executionId)
+        {
+            char[] folded = new char[executionId.Length];
+            for (int i = 0; i < executionId.Length; i++)
+            {
+                char c = executionId[i];
+                folded[i] = c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+            }
+            return "terminal-" + new string(folded);
         }
 
         private static bool SameEnd(LiveAuthorityEnd a, LiveAuthorityEnd b)
@@ -195,13 +271,13 @@ namespace Mega.TestExecution.Maintains_ExecutionRecord.Decides_ContinuationAndEx
 
         private static EndingDecision Elect(EndingView ending, LifecycleFact fact, TerminalOutcome outcome)
         {
-            TerminalSnapshot terminal = new TerminalSnapshot("terminal-" + ending.ExecutionId, outcome, ending.CommandHighWater, ending.Revision + 1, fact.Observed, new TerminalBasis(BasisKind.Lifecycle, fact.Identity));
+            TerminalSnapshot terminal = new TerminalSnapshot(TerminalName(ending.ExecutionId), outcome, ending.CommandHighWater, ending.Revision + 1, fact.Observed, new TerminalBasis(BasisKind.Lifecycle, fact.Identity));
             return new EndingDecision(EndingDecisionKind.Proposed, new EndingProposal(fact, terminal, null), ContinuationKind.Stop, 0, RefusalExplanation.None);
         }
 
         private static EndingDecision ElectFromCommand(EndingView ending, CommandAdmission admission, ObjectiveResult result, int softFailureCount)
         {
-            TerminalSnapshot terminal = new TerminalSnapshot("terminal-" + ending.ExecutionId, TerminalOutcome.Failed, ending.CommandHighWater, ending.Revision + 1, result.Observed, new TerminalBasis(BasisKind.Command, admission.Reference.AdmissionId));
+            TerminalSnapshot terminal = new TerminalSnapshot(TerminalName(ending.ExecutionId), TerminalOutcome.Failed, ending.CommandHighWater, ending.Revision + 1, result.Observed, new TerminalBasis(BasisKind.Command, admission.Reference.AdmissionId));
             return new EndingDecision(EndingDecisionKind.Proposed, new EndingProposal(null, terminal, null), ContinuationKind.Stop, softFailureCount, RefusalExplanation.None);
         }
 

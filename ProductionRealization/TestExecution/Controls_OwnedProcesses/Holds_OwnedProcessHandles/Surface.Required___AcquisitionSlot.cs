@@ -27,7 +27,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   never-owned release, or an independent creation's temporary release), never admitting. Wakes: the
         //   result, the caller's token, closure, and a timer of the cut's TimeProvider armed for the cut; while that
         //   timer's delivery is held, only those others wake the caller, and the elapsed-first check still decides. A
-        //   failure to arm the wait abandons the acquisition to the slot and is thrown.
+        //   delivery is decided after the wait's resources were released, so nothing that can throw follows it. Any
+        //   exception before it (setting up or arming the wait, a reading, or releasing the wait) abandons the
+        //   acquisition to the slot as a loss does, and is thrown.
         AcquisitionHandoff Await(AcquisitionTicket ticket);
 
         // [Constraint] The unpublished cleanup of a created capability that will not be admitted, on the calling
@@ -39,7 +41,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         //   reservation; a Release that throws leaves the reservation owed.
         void ReleaseNeverOwned(Reservation reservation, PinnedProcess pin);
 
-        // [Constraint] Releases an independent creation's temporary pin; the process is never adopted or killed.
+        // [Constraint] Releases an independent creation's temporary pin; the process is never adopted or killed. A
+        //   Release that throws leaves the pin held by the slot, owed in its retirement, and the exception is thrown.
         void ReleaseTemporary(PinnedProcess created);
     }
 

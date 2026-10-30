@@ -17,7 +17,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   and performs nothing. It never repeats a state-changing effect silently. A read-only verification or wait
         //   has a null Attempt, asks for no issuance, and reports EffectIssued false with null Issuance and Issued.
         //   Verification observes and compares until early satisfaction or one soft failure at the original budget's
-        //   expiry; a standalone wait records condition-met or expired without electing the execution outcome.
+        //   expiry; a standalone wait records condition-met or expired without electing the execution outcome. A loss
+        //   that makes the operation's completion unknown (a control disconnect or member exit) is published to
+        //   ReadBoundary before this operation answers, so it is never received after that answer. EndedByLoss names
+        //   the published loss that ended one of its own provider calls (its control connection lost or its page
+        //   closed, from that call's own provider answer), never a loss merely observed while it was outstanding.
         EffectFacts Perform(PerformRequest request, CancellationToken cancellation);
 
         // [Constraint] InterveneOperation [REQ-021]: By the validated exact current-host execution binding, close
@@ -27,7 +31,9 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   Request bounded best-effort cancellation/stop without waiting for provider cancellation callbacks; late
         //   FreshIssued never reopens admission. Report observed, failed or unknown from actual provider/integration
         //   facts, never from queueing cancellation alone. No storage read or write. Its owned cancellation tail
-        //   remains due through RetireBrowser.
+        //   remains due through RetireBrowser. The closure and the stop request are made first, whatever the cut or
+        //   token (a lapsed or withdrawn caller never skips them); it then returns with the observation in hand,
+        //   never waiting for a provider callback or join, also while an operation's provider call is still acting.
         BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation);
     }
 }

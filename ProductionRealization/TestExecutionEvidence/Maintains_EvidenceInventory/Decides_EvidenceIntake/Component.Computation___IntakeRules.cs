@@ -14,7 +14,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         public IntakeDecision Register(IntakeView view, ProducerRef producer)
         {
             if (!ValidView(view) || !ValidProducer(producer)) return Refuse(EvidenceRefusal.Invalid);
-            if (!string.Equals(producer.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
+            if (!SameExecution(producer.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
             ProducerSummary recorded = FindProducer(view.Producers, producer);
             if (recorded != null)
             {
@@ -30,7 +30,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         public RetirementDecision Retire(ProducerRetirementView view, ProducerRef producer, ImmutableArray<EvidenceGap> finalGaps)
         {
             if (view == null || view.RecordedGaps.IsDefault || !ValidProducer(producer) || finalGaps.IsDefault) return RefuseRetirement(EvidenceRefusal.Invalid);
-            if (!string.Equals(producer.ExecutionId, view.ExecutionId)) return RefuseRetirement(EvidenceRefusal.Foreign);
+            if (!SameExecution(producer.ExecutionId, view.ExecutionId)) return RefuseRetirement(EvidenceRefusal.Foreign);
             if (view.Producer != null && !SameProducer(view.Producer.Producer, producer)) return RefuseRetirement(EvidenceRefusal.Invalid);
             if (view.Revision == long.MaxValue) return RefuseRetirement(EvidenceRefusal.Invalid);
             EvidenceGap[] fresh = new EvidenceGap[finalGaps.Length];
@@ -68,8 +68,8 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             ItemUse use = request.Use;
             if (!ValidProducer(request.Producer) || occurrence == null || string.IsNullOrEmpty(occurrence.OccurrenceId) || occurrence.Binding == null
                 || occurrence.Captured == null || use == null || request.Bytes.IsDefault) return Refuse(EvidenceRefusal.Invalid);
-            if (!string.Equals(request.Producer.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
-            if (use.Command != null && !string.Equals(use.Command.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
+            if (!SameExecution(request.Producer.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
+            if (use.Command != null && !SameExecution(use.Command.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
             if (request.Kind != CandidateKind.Jpeg || (use.Role != ItemRole.VideoInput && use.Role != ItemRole.AdmittedStill)) return Refuse(EvidenceRefusal.Invalid);
             if (use.Role == ItemRole.VideoInput && (!use.TriggerClass.HasValue || string.IsNullOrEmpty(use.WindowId))) return Refuse(EvidenceRefusal.Invalid);
             if (use.Role == ItemRole.AdmittedStill && !string.IsNullOrEmpty(use.WindowId)) return Refuse(EvidenceRefusal.Invalid);
@@ -94,10 +94,25 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             return NewItem(view, producer, occurrence, owned, terms.Capture);
         }
 
+        public IntakeDecision Recorded(IntakeView view, CandidateRequest request)
+        {
+            if (!ValidView(view) || request == null) return null;
+            SourceOccurrence occurrence = request.Occurrence;
+            ItemUse use = request.Use;
+            if (!ValidProducer(request.Producer) || occurrence == null || string.IsNullOrEmpty(occurrence.OccurrenceId) || occurrence.Binding == null
+                || occurrence.Captured == null || use == null || request.Bytes.IsDefault || request.Kind != CandidateKind.Jpeg) return null;
+            if (!SameExecution(request.Producer.ExecutionId, view.ExecutionId)) return null;
+            ItemSummary recorded = FindOccurrence(view.Items, request.Producer, occurrence.OccurrenceId);
+            if (recorded == null || !SameOccurrence(recorded.Occurrence, occurrence)) return null;
+            ItemUse equal = FindUse(recorded.Uses, new ItemUse(use.Role, use.Requirement, use.Command, string.IsNullOrEmpty(use.WindowId) ? "" : use.WindowId, use.TriggerClass));
+            if (equal == null) return null;
+            return new IntakeDecision(IntakeDecisionKind.NoChange, new IntakeProposal(FindProducer(view.Producers, request.Producer), recorded, false, null, 0), equal.Requirement, EvidenceRefusal.None);
+        }
+
         public IntakeDecision Gap(IntakeView view, ProducerRef producer, EvidenceGap gap)
         {
             if (!ValidView(view) || !ValidProducer(producer) || !ValidGap(gap)) return Refuse(EvidenceRefusal.Invalid);
-            if (!string.Equals(producer.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
+            if (!SameExecution(producer.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
             EvidenceGap recorded = FindGap(view.RecordedGaps, gap.GapId, view.RecordedGaps.Length);
             if (recorded != null)
             {
@@ -112,7 +127,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
             return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(summary, null, false, gap, 0), gap.Requirement, EvidenceRefusal.None);
         }
 
-        public IntakeDecision Samples(IntakeView view, ProducerRef producer, PolicyTerms terms, int count) { throw new NotImplementedException(); }
+        public IntakeDecision Samples(IntakeView view, ProducerRef producer, PolicyTerms terms, int count)
+        {
+            if (!ValidView(view) || !ValidProducer(producer) || producer.Source != EvidenceSourceKind.ResourceSeries || count < 1) return Refuse(EvidenceRefusal.Invalid);
+            if (!SameExecution(producer.ExecutionId, view.ExecutionId)) return Refuse(EvidenceRefusal.Foreign);
+            ProducerSummary summary = FindProducer(view.Producers, producer);
+            if (summary == null) return Refuse(EvidenceRefusal.Invalid);
+            if (summary.Standing != ProducerStanding.Registered) return Refuse(EvidenceRefusal.ProducerRetired);
+            if (view.Revision == long.MaxValue) return Refuse(EvidenceRefusal.Invalid);
+            return new IntakeDecision(IntakeDecisionKind.Proposed, new IntakeProposal(summary, null, false, null, count), EvidenceRequirement.Required, EvidenceRefusal.None);
+        }
 
         private static IntakeDecision AddUse(ProducerSummary producer, ItemSummary recorded, ItemUse owned, CaptureTerms capture)
         {
@@ -222,7 +246,7 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         private static bool SameProducer(ProducerRef a, ProducerRef b)
         {
             if (a == null || b == null) return false;
-            return string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.ProducerId, b.ProducerId) && a.Source == b.Source && a.Generation == b.Generation;
+            return SameExecution(a.ExecutionId, b.ExecutionId) && string.Equals(a.ProducerId, b.ProducerId) && a.Source == b.Source && a.Generation == b.Generation;
         }
 
         private static bool SameOccurrence(SourceOccurrence a, SourceOccurrence b)
@@ -247,7 +271,14 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         private static bool SameCommand(CommandReference a, CommandReference b)
         {
             if (a == null || b == null) return a == null && b == null;
-            return string.Equals(a.ExecutionId, b.ExecutionId) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+            return SameExecution(a.ExecutionId, b.ExecutionId) && string.Equals(a.AdmissionId, b.AdmissionId) && a.Sequence == b.Sequence;
+        }
+
+        // [Constraint] execution ids differing only in ASCII case name one execution (ordinal comparison ignoring
+        //   case); producer, admission, occurrence and window ids stay exact.
+        private static bool SameExecution(string a, string b)
+        {
+            return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool SameSession(ObservedSession a, ObservedSession b)

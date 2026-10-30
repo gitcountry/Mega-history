@@ -22,8 +22,9 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
     // [Constraint] REQ-011/029/034: a real JPEG produced by the platform encoder is qualified by the real qualifier and
     //   committed under a real grant; refusals come from the real qualifier's reading of real bytes; settlement and
     //   staleness come from the real authority. No stand-in answers on this edge; the execution read that supplies the
-    //   frozen terms is the one disclosed neighbour stand-in, so the real execution-record join for the terms stays owed.
-    //   The seal is owed and not claimed here, and this is the intake path of M2, not full M2.
+    //   frozen terms is the one disclosed neighbour stand-in, so the real execution-record join for the terms stays
+    //   owed. The zero-video handoff and seal are bound and sealed through the real authority here (the stand-in
+    //   supplies the terminal and closure); full M2 still needs that real join, the resource series and real kills.
     public sealed class Qualifies_EvidenceBytesPairTest : IDisposable
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(20);
@@ -129,6 +130,7 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
 
             Assert.Equal(AcceptStatus.Refused, beyond.Status);
             Assert.Equal(EvidenceRefusal.QualificationRefused, beyond.Refusal);
+            Assert.Equal(CandidateRejection.OverBound, beyond.Rejection);
             Assert.Equal(0, afterRefusal);
             Assert.Equal(AcceptStatus.Accepted, atBound.Status);
             Assert.Equal(1, _setup.PayloadCount(binding));
@@ -215,19 +217,163 @@ namespace Mega.Tests.TestExecutionEvidence.Maintains_EvidenceInventory
             Register(otherInventory, otherGrant);
             MonotonicCut stalledCut = _setup.Cut(60);
 
-            using (FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_setup.Folder(stalled), "head")))
+            Task<AcceptAnswer> held = null;
+            Exception primary = null;
+            FileOpenOplock oplock = FileOpenOplock.Open(Path.Combine(_setup.Folder(stalled), "head"));
+            try
             {
-                Task<AcceptAnswer> held = Task.Factory.StartNew(() => stalledInventory.Intake.AcceptCandidate(Candidate(stalledGrant, CapturedImages.Jpeg(320, 200, 10), "frame-1", stalledCut), CancellationToken.None), TaskCreationOptions.LongRunning);
+                held = Task.Factory.StartNew(() => stalledInventory.Intake.AcceptCandidate(Candidate(stalledGrant, CapturedImages.Jpeg(320, 200, 10), "frame-1", stalledCut), CancellationToken.None), TaskCreationOptions.LongRunning);
                 Assert.True(oplock.WaitBreak(Watchdog), "the stalled execution's write never reached its head");
                 AcceptAnswer progressed = otherInventory.Intake.AcceptCandidate(Candidate(otherGrant, CapturedImages.Jpeg(320, 200, 150), "frame-1"), CancellationToken.None);
                 Assert.Equal(AcceptStatus.Accepted, progressed.Status);
                 Assert.False(held.IsCompleted);
-                oplock.Close();
-                Assert.True(held.Wait(Watchdog));
-                Assert.Equal(AcceptStatus.Accepted, held.Result.Status);
             }
+            catch (Exception e) { primary = e; throw; }
+            finally { HeldRelease.End(oplock, Watchdog, primary, held); }
+            Assert.Equal(AcceptStatus.Accepted, held.Result.Status);
             Assert.Single(Read(stalledInventory, stalled).Items);
             Assert.Single(Read(otherInventory, other).Items);
+        }
+
+        [Fact]
+        public void AnExactRetry_IsExistingFromTheDurableRecord_WhenTheRealQualifierNoLongerQualifies_WhileNewWorkStillNeedsIt()
+        {
+            ExecutionBinding binding = _setup.Binding("exec-retry");
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            WriterGrant live = _setup.Acquire(writer, binding);
+            EvidenceInventoryOffer inventory = _setup.ComposeInventory(binding, writer.WriteTail);
+            Register(inventory, live);
+            byte[] jpeg = CapturedImages.Jpeg(320, 200, 60);
+            AcceptAnswer first = inventory.Intake.AcceptCandidate(Candidate(live, jpeg, "frame-1"), CancellationToken.None);
+            long log = new FileInfo(Path.Combine(_setup.Folder(binding), "log")).Length;
+
+            Assert.Equal(QualificationRetirement.Retired, _setup.RetireLastQualifier());
+            AcceptAnswer retry = inventory.Intake.AcceptCandidate(Candidate(live, jpeg, "frame-1"), CancellationToken.None);
+            AcceptAnswer newOccurrence = inventory.Intake.AcceptCandidate(Candidate(live, CapturedImages.Jpeg(320, 200, 61), "frame-2"), CancellationToken.None);
+
+            Assert.Equal(AcceptStatus.Accepted, first.Status);
+            Assert.Equal(AcceptStatus.Existing, retry.Status);
+            Assert.Equal(first.Item.ItemId, retry.Item.ItemId);
+            Assert.Equal(first.Item.Sha256, retry.Item.Sha256);
+            Assert.Equal(AcceptStatus.Unavailable, newOccurrence.Status);
+            Assert.Equal(log, new FileInfo(Path.Combine(_setup.Folder(binding), "log")).Length);
+            Assert.Equal(1, _setup.PayloadCount(binding));
+        }
+
+        private static void Terminated(ScriptedExecutionRead history)
+        {
+            history.Terminal = new TerminalSnapshot("terminal-1", TerminalOutcome.Succeeded, 3, 7, MaintainsEvidenceInventorySetup.Time(70), new TerminalBasis(BasisKind.Lifecycle, "end-1"));
+            history.Closure = new CommandRecordingClosure(8, MaintainsEvidenceInventorySetup.Time(80));
+            history.Revision = 8;
+        }
+
+        // [Constraint] a real JPEG accepted under `grant`, then its producer retired, so the record is ready to bind.
+        private EvidenceReference CapturedAndRetired(EvidenceInventoryOffer inventory, WriterGrant grant, byte[] jpeg)
+        {
+            Register(inventory, grant);
+            AcceptAnswer accepted = inventory.Intake.AcceptCandidate(Candidate(grant, jpeg, "frame-1"), CancellationToken.None);
+            Assert.Equal(AcceptStatus.Accepted, accepted.Status);
+            Assert.Equal(ProducerStatus.Retired, inventory.Intake.RetireProducer(new RetireProducerRequest(grant, Producer(grant.Binding), ImmutableArray<EvidenceGap>.Empty, _setup.Cut()), CancellationToken.None).Status);
+            return accepted.Item;
+        }
+
+        private long LogLength(ExecutionBinding binding) { return new FileInfo(Path.Combine(_setup.Folder(binding), "log")).Length; }
+
+        [Fact]
+        public void SealEvidenceSource_SealsTheRealJpegUnderARealGrant_AndAFreshCompositionOpensItByDigestWithTheExactBytes()
+        {
+            ExecutionBinding binding = _setup.Binding("exec-seal");
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            WriterGrant live = _setup.Acquire(writer, binding);
+            EvidenceInventoryOffer inventory = _setup.ComposeInventory(binding, writer.WriteTail, Terminated);
+            byte[] jpeg = CapturedImages.Jpeg(320, 200, 70);
+            EvidenceReference item = CapturedAndRetired(inventory, live, jpeg);
+
+            HandoffAnswer bound = inventory.Finalization.BindHandoff(new HandoffRequest(live, "terminal-1", true, _setup.Cut()), CancellationToken.None);
+            SealAnswer sealedAnswer = inventory.Finalization.SealEvidenceSource(new SealRequest(live, _setup.Cut()), CancellationToken.None);
+            Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, live));
+
+            SingleExecutionWriterOffer restartedWriter = _setup.ComposeWriter();
+            EvidenceInventoryOffer restarted = _setup.ComposeInventory(binding, restartedWriter.WriteTail, Terminated);
+            SourceAnswer opened = restarted.Read.OpenSource(new OpenSourceRequest(binding, sealedAnswer.Manifest.ManifestDigest, _setup.Cut()), CancellationToken.None);
+            PayloadAnswer payload = restarted.Read.ReadPayload(new PayloadRequest(binding, opened.Manifest.Entries.Single().Item, 0, jpeg.Length, _setup.Cut()), CancellationToken.None);
+            long log = LogLength(binding);
+            SealAnswer endedRetry = restarted.Finalization.SealEvidenceSource(new SealRequest(live, _setup.Cut()), CancellationToken.None);
+
+            Assert.Equal(HandoffStatus.Bound, bound.Status);
+            Assert.Equal(live.Epoch, bound.Handoff.BoundEpoch);
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
+            Assert.Equal(SourceStatus.Opened, opened.Status);
+            Assert.Equal(sealedAnswer.Manifest.ManifestDigest, opened.Manifest.ManifestDigest);
+            Assert.Equal(item.ItemId, opened.Manifest.Entries.Single().Item.ItemId);
+            Assert.Equal(Sha(jpeg), opened.Manifest.Entries.Single().Item.Sha256);
+            Assert.Equal(SealedPayload.Present, opened.Manifest.Entries.Single().Payload);
+            Assert.Equal(jpeg, payload.Bytes.ToArray());
+            Assert.Equal(SealStatus.Existing, endedRetry.Status);
+            Assert.Equal(sealedAnswer.Manifest.ManifestDigest, endedRetry.Manifest.ManifestDigest);
+            Assert.Equal(log, LogLength(binding));
+        }
+
+        [Fact]
+        public void BindHandoffAndSeal_LostAfterTheirRealCommits_AreUncertain_AndAFreshCompositionSettlesThemByReReading()
+        {
+            ExecutionBinding binding = _setup.Binding("exec-seal-lost");
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            WriterGrant live = _setup.Acquire(writer, binding);
+            var forwarding = new ForwardingWriteTail(writer.WriteTail);
+            EvidenceInventoryOffer inventory = _setup.ComposeInventory(binding, forwarding, Terminated);
+            CapturedAndRetired(inventory, live, CapturedImages.Jpeg(320, 200, 80));
+
+            forwarding.AfterGiveBack = n => _setup.Clock.Advance(TimeSpan.FromSeconds(31));
+            HandoffAnswer lostBinding = inventory.Finalization.BindHandoff(new HandoffRequest(live, "terminal-1", false, _setup.Cut()), CancellationToken.None);
+            SealAnswer lostSeal = inventory.Finalization.SealEvidenceSource(new SealRequest(live, _setup.Cut()), CancellationToken.None);
+            forwarding.AfterGiveBack = null;
+            long log = LogLength(binding);
+
+            SingleExecutionWriterOffer writer2 = _setup.ComposeWriter();
+            EvidenceInventoryOffer fresh = _setup.ComposeInventory(binding, writer2.WriteTail, Terminated);
+            HandoffAnswer bindingRetry = fresh.Finalization.BindHandoff(new HandoffRequest(live, "terminal-1", false, _setup.Cut()), CancellationToken.None);
+            SealAnswer sealRetry = fresh.Finalization.SealEvidenceSource(new SealRequest(live, _setup.Cut()), CancellationToken.None);
+            SourceAnswer opened = fresh.Read.OpenSource(new OpenSourceRequest(binding, sealRetry.Manifest.ManifestDigest, _setup.Cut()), CancellationToken.None);
+
+            Assert.Equal(HandoffStatus.Uncertain, lostBinding.Status);
+            Assert.Equal(SealStatus.Uncertain, lostSeal.Status);
+            Assert.Equal(HandoffStatus.Existing, bindingRetry.Status);
+            Assert.Equal(SealStatus.Existing, sealRetry.Status);
+            Assert.Equal(SourceStatus.Opened, opened.Status);
+            Assert.Equal(log, LogLength(binding));
+        }
+
+        [Fact]
+        public void BindHandoffSealAndCleanup_ByAGrantTheRealAuthorityEnded_WriteNothing_WhileTheSuccessorBindsAndSeals()
+        {
+            ExecutionBinding binding = _setup.Binding("exec-seal-stale");
+            SingleExecutionWriterOffer writer = _setup.ComposeWriter();
+            WriterGrant first = _setup.Acquire(writer, binding);
+            EvidenceInventoryOffer inventory = _setup.ComposeInventory(binding, writer.WriteTail, Terminated);
+            CapturedAndRetired(inventory, first, CapturedImages.Jpeg(320, 200, 90));
+            Assert.Equal(AuthorityReleaseStatus.Released, _setup.Release(writer, first));
+            WriterGrant successor = _setup.Acquire(writer, binding, "successor-holder");
+            long log = LogLength(binding);
+
+            HandoffAnswer staleBinding = inventory.Finalization.BindHandoff(new HandoffRequest(first, "terminal-1", false, _setup.Cut()), CancellationToken.None);
+            long logAfterStaleBinding = LogLength(binding);
+            HandoffAnswer bound = inventory.Finalization.BindHandoff(new HandoffRequest(successor, "terminal-1", false, _setup.Cut()), CancellationToken.None);
+            string duty = inventory.Read.ReadEvidence(new ReadEvidenceRequest(binding, null, _setup.Cut()), CancellationToken.None).Snapshot.OpenCleanup.Single().DutyId;
+            long logBound = LogLength(binding);
+            SealAnswer staleSeal = inventory.Finalization.SealEvidenceSource(new SealRequest(first, _setup.Cut()), CancellationToken.None);
+            CleanupAnswer staleCleanup = inventory.Finalization.RecordCleanup(new CleanupRequest(first, duty, CleanupOutcome.Removed, _setup.Cut()), CancellationToken.None);
+            long logAfterStale = LogLength(binding);
+            SealAnswer sealedAnswer = inventory.Finalization.SealEvidenceSource(new SealRequest(successor, _setup.Cut()), CancellationToken.None);
+
+            Assert.Equal(HandoffStatus.StaleAuthority, staleBinding.Status);
+            Assert.Equal(log, logAfterStaleBinding);
+            Assert.Equal(HandoffStatus.Bound, bound.Status);
+            Assert.Equal(successor.Epoch, bound.Handoff.BoundEpoch);
+            Assert.Equal(SealStatus.StaleAuthority, staleSeal.Status);
+            Assert.Equal(CleanupStatus.StaleAuthority, staleCleanup.Status);
+            Assert.Equal(logBound, logAfterStale);
+            Assert.Equal(SealStatus.Sealed, sealedAnswer.Status);
         }
     }
 }

@@ -37,7 +37,8 @@ namespace Mega.TestExecution.Controls_OwnedProcesses
     public enum RetireOwnedStatus { Retired, Owed, Expired, Cancelled, Unavailable }
 
     // [Constraint] Retired: the box's acquisition activity ended and was joined (or never started), with no
-    //   acquisition acting. Owed: one still acts, or the activity has not yet been joined.
+    //   acquisition acting and no unreleased temporary pin held. Owed: one still acts, the activity has not yet been
+    //   joined, or a temporary pin whose Release threw is held.
     public enum AcquisitionRetirementStatus { Retired, Owed }
 
     // [Constraint] Released establishes this pin's completed return after an observed exit. NoPin establishes no

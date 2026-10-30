@@ -1,6 +1,7 @@
 // ◆ Owns this box's one reusable native acquisition activity: the single in-flight Create or Pin, its caller's bounded
 //   handoff, the late settlement when that caller is gone, and the activity's own join.
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
@@ -24,6 +25,7 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         private readonly OwnedProcessRegistry _registry;
         private readonly TimeProvider _time;
         private readonly object _gate = new object();
+        private readonly List<PinnedProcess> _unreleased = new List<PinnedProcess>();
         private Thread _activity;
         private bool _creating;
         private bool _activityEnded;
@@ -56,9 +58,12 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 
         // [Constraint] The caller's handoff: each pass notes the wake count, reads the cut's elapsed time, then the
         //   caller's token, then decides under the monitor; it waits only while no wake arrived since that note, so a
-        //   wake between the reading and the decision is never lost. A ready result with neither ended and the slot
-        //   open is delivered; an ended cut, a withdrawal or closure abandons the acquisition to this owner, whatever
-        //   the result's readiness.
+        //   wake between the reading and the decision is never lost. An ended cut, a withdrawal or closure abandons
+        //   the acquisition to this owner, whatever the result's readiness. A ready result is delivered only after the
+        //   wait's timer and registration were released and a last reading still finds neither ended and the slot
+        //   open, so nothing that can throw follows the delivery. Any exception before it (creating, registering or
+        //   arming the wait, a reading, or that release) abandons a still-waiting acquisition to this owner exactly as
+        //   a loss does, and then reaches the caller.
         public AcquisitionHandoff Await(AcquisitionTicket ticket)
         {
             Course course;
@@ -66,19 +71,11 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             if (ticket == null || course == null || course.Number != ticket.Number) throw new ArgumentException("no acquisition of this slot matches the ticket", nameof(ticket));
             ITimer timer = null;
             CancellationTokenRegistration withdrawal = default(CancellationTokenRegistration);
+            bool released = false;
             try
             {
                 timer = _time.CreateTimer(Wake, null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 if (course.Token.CanBeCanceled) withdrawal = course.Token.Register(Wake, null);
-            }
-            catch (Exception)
-            {
-                lock (_gate) Abandon(course);
-                ReleaseWait(timer, withdrawal);
-                throw;
-            }
-            try
-            {
                 while (true)
                 {
                     long seen;
@@ -86,24 +83,9 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                     CutEnd end = Ended(course.Cut, course.Token);
                     lock (_gate)
                     {
-                        if (end != CutEnd.None)
-                        {
-                            Abandon(course);
-                            return new AcquisitionHandoff(end == CutEnd.Expired ? HandoffStatus.Lapsed : HandoffStatus.Withdrawn, null, null, null);
-                        }
-                        if (_closed)
-                        {
-                            Abandon(course);
-                            return new AcquisitionHandoff(HandoffStatus.Closed, null, null, null);
-                        }
-                        if (course.Ready)
-                        {
-                            course.Owner = CourseOwner.Delivered;
-                            _course = null;
-                            _wakes++;
-                            Monitor.PulseAll(_gate);
-                            return new AcquisitionHandoff(HandoffStatus.Delivered, course.Created, course.Pinned, course.Fault);
-                        }
+                        AcquisitionHandoff lost = AbandonIfLost(course, end);
+                        if (lost != null) return lost;
+                        if (course.Ready) break;
                     }
                     timer.Change(MonotonicCut.ArmInterval(course.Cut.Remaining(_time.GetElapsedTime(course.Cut.EntryTimestamp))), Timeout.InfiniteTimeSpan);
                     lock (_gate)
@@ -111,10 +93,31 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                         if (_wakes == seen && !course.Ready && !_closed) Monitor.Wait(_gate);
                     }
                 }
+                released = true;
+                ReleaseWait(timer, withdrawal);
+                CutEnd last = Ended(course.Cut, course.Token);
+                lock (_gate)
+                {
+                    AcquisitionHandoff lost = AbandonIfLost(course, last);
+                    if (lost != null) return lost;
+                    course.Owner = CourseOwner.Delivered;
+                    _course = null;
+                    _wakes++;
+                    Monitor.PulseAll(_gate);
+                    return new AcquisitionHandoff(HandoffStatus.Delivered, course.Created, course.Pinned, course.Fault);
+                }
+            }
+            catch (Exception)
+            {
+                lock (_gate)
+                {
+                    if (course.Owner == CourseOwner.Waiting) Abandon(course);
+                }
+                throw;
             }
             finally
             {
-                ReleaseWait(timer, withdrawal);
+                if (!released) ReleaseWait(timer, withdrawal);
             }
         }
 
@@ -144,14 +147,29 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             _registry.EndAcquisition(reservation);
         }
 
+        // [Constraint] An independent creation's temporary pin has no reservation, so a pin whose Release threw stays
+        //   held by this owner, never retried, and retirement answers Owed while one is held.
         public void ReleaseTemporary(PinnedProcess created)
         {
-            _host.Release(created);
+            bool released = false;
+            try
+            {
+                _host.Release(created);
+                released = true;
+            }
+            finally
+            {
+                if (!released)
+                {
+                    lock (_gate) _unreleased.Add(created);
+                }
+            }
         }
 
         // [Constraint] Retired when no activity ever started (also after its setup failed), or once the activity ended
-        //   and was joined within the cut; Owed otherwise. A result delivered before closure is its caller's, and that
-        //   caller's own retirement covers what it then does.
+        //   and was joined within the cut, and only while no temporary pin whose Release threw is held; Owed
+        //   otherwise. A result delivered before closure is its caller's, and that caller's own retirement covers what
+        //   it then does.
         public AcquisitionRetirementStatus Retire(MonotonicCut cut, CancellationToken cancellation)
         {
             Thread activity;
@@ -160,13 +178,16 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
                 _closed = true;
                 _wakes++;
                 Monitor.PulseAll(_gate);
-                if (_activity == null && !_creating) return AcquisitionRetirementStatus.Retired;
+                if (_activity == null && !_creating) return Unreleased();
             }
             if (!AwaitActivityEnd(cut, cancellation)) return AcquisitionRetirementStatus.Owed;
             lock (_gate) activity = _activity;
-            if (activity == null) return AcquisitionRetirementStatus.Retired;
-            TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
-            return activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero) ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
+            if (activity != null)
+            {
+                TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
+                if (!activity.Join(remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero)) return AcquisitionRetirementStatus.Owed;
+            }
+            lock (_gate) return Unreleased();
         }
 
         // [Constraint] Admission to the slot is decided under the monitor; the first admission creates and starts the
@@ -293,21 +314,22 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
         }
 
         // [Constraint] The last check before a native submission: the caller's cut is read outside the monitor,
-        //   elapsed first, then the monitor decides. A course whose caller already lost (cut ended or withdrawn), or
-        //   that root closure reached before this point, is not submitted: it is published ready with no result and
-        //   settles by ending its reservation. Only a closure after this check finds the call already submitted, then
-        //   acting at closure.
+        //   elapsed first, then the monitor decides. A course whose caller already lost (cut ended, withdrawn, or the
+        //   handoff abandoned on an exception), or that root closure reached before this point, is not submitted: it
+        //   is published ready with no result and settles by ending its reservation. Only a closure after this check
+        //   finds the call already submitted, then acting at closure.
         private bool Submittable(Course course)
         {
             CutEnd end = Ended(course.Cut, course.Token);
-            lock (_gate) return end == CutEnd.None && !_closed;
+            lock (_gate) return end == CutEnd.None && !_closed && course.Owner == CourseOwner.Waiting;
         }
 
         // [Constraint] An abandoned result, settled once by this owner alone: a created owned process takes the
         //   unpublished cleanup and is never admitted; a pin is released untouched; an independent creation's
         //   temporary pin is released and the process is never killed; a reservation with nothing created just ends.
-        //   A throwing port leaves the resource retained or the reservation owed and is not rethrown, so the activity
-        //   keeps serving its box; the scope's Retire still shows what stays owed.
+        //   A throwing port leaves the resource retained, the reservation owed, or an independent pin held here, and
+        //   is not rethrown, so the activity keeps serving its box; the scope's Retire or this owner's retirement still
+        //   shows what stays owed.
         private void Settle(Course course)
         {
             try
@@ -335,6 +357,25 @@ namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
             catch (Exception)
             {
             }
+        }
+
+        // [Constraint] Under the monitor: abandons the course and answers its loss when the cut ended, the caller
+        //   withdrew or root closure began, in that order; null while none of these holds.
+        private AcquisitionHandoff AbandonIfLost(Course course, CutEnd end)
+        {
+            if (end != CutEnd.None)
+            {
+                Abandon(course);
+                return new AcquisitionHandoff(end == CutEnd.Expired ? HandoffStatus.Lapsed : HandoffStatus.Withdrawn, null, null, null);
+            }
+            if (!_closed) return null;
+            Abandon(course);
+            return new AcquisitionHandoff(HandoffStatus.Closed, null, null, null);
+        }
+
+        private AcquisitionRetirementStatus Unreleased()
+        {
+            return _unreleased.Count == 0 ? AcquisitionRetirementStatus.Retired : AcquisitionRetirementStatus.Owed;
         }
 
         private void Abandon(Course course)

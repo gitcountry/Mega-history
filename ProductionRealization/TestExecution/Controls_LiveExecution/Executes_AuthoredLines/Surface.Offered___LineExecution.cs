@@ -1,5 +1,7 @@
 // ◆ One authored line's semantics within its budget.
 using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.TestExecution.Maintains_ExecutionRecord;
 
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
@@ -14,5 +16,24 @@ namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
         //   when it arrived; the new value governs only later lines. The budget and source recorded in the command
         //   meaning are that snapshot.
         LineAnswer Run(LineContext context, Mega.TestExecution.Controls_LiveExecution.AuthoredLine line, CancellationToken cancellation);
+
+        // [Constraint] Records the line unit's owed facts: the exact frozen values a line's settlement could not make
+        //   durable (its Participant facts, then its result or uncertainty, then its closing boundary at the frozen
+        //   endpoint), in that order, each resent unchanged so an exact retry is NoChange, within this call's cut.
+        //   None: nothing remains owed. Owed: a value is still not durable. Refused: the record refused one for good (a
+        //   defect); it is kept and reported, never dropped, and the values after it are still sent. Called at Execute
+        //   entry, at the normal end's terminal step and in the ending course, under the lifecycle attempt slot; it
+        //   writes storage and is never part of the Stop order. At Execute entry it runs first: a loss is recorded and
+        //   a line admitted only after it answers None; under Owed, or Refused for a result or uncertainty, Execute
+        //   answers Refused and records no loss. A refused Participant alone holds nothing (the result follows it).
+        OwedLineFacts SettleOwed(MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] the full CommandReference (execution id, admission id and sequence, exactly as the record's
+        //   admission answered them, never rebuilt from a sequence or a naming convention) of the last returned line
+        //   whose own operation answer's EndedByLoss names lossSequence (its own provider call was ended by that loss);
+        //   null for any other sequence, for 0, and while that line is still in progress. One pair only: at most one
+        //   operation is outstanding and its losses are recorded before the next line runs. Never a line chosen by
+        //   time, session or being active.
+        CommandReference AttributedCommand(long lossSequence);
     }
 }

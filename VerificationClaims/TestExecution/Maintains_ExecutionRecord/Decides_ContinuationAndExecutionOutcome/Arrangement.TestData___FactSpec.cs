@@ -31,6 +31,9 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
         public bool HasTarget = true;
         public string TargetId = "session-1";
         public int TargetOccurrence = 1;
+        public bool HasSession = true;
+        public string SessionId = "session-3";
+        public int SessionOccurrence = 2;
         public bool HasEnd = true;
         public long OriginalEpoch = 3;
         public long SupersedingEpoch = 5;
@@ -43,9 +46,10 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_Continuatio
             ObservationTime source = SourceKnown ? OutcomeValues.Time(SourceTick) : OutcomeValues.UnavailableTime();
             ObservationTime began = ClosureBeganKnown ? OutcomeValues.Time(ClosureBeganTick) : OutcomeValues.UnavailableTime();
             ObservedSession target = HasTarget ? new ObservedSession(TargetId, TargetOccurrence) : null;
+            ObservedSession session = HasSession ? new ObservedSession(SessionId, SessionOccurrence) : null;
             LiveAuthorityEnd end = HasEnd ? new LiveAuthorityEnd(OriginalEpoch, SupersedingEpoch) : null;
             return new LifecycleFact(Identity, Kind, Boundary, Observation, Effect, Delivery, ParticipantId, participant, command,
-                OutcomeValues.Time(ObservedTick), source, began, Scope, target, end, Revision);
+                OutcomeValues.Time(ObservedTick), source, began, Scope, target, session, end, Revision);
         }
     }
 }

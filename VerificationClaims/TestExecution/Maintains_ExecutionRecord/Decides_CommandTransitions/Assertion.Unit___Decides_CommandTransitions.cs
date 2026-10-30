@@ -831,5 +831,116 @@ namespace Mega.Tests.TestExecution.Maintains_ExecutionRecord.Decides_CommandTran
                 Assert.Null(decision.Proposal.Replacement.Issuance);
             }
         }
+
+        // [Constraint] ExecutionBinding declares ids that differ only in ASCII letter case to be one execution, so a
+        //   command reference spelled with the alias names the recorded command; the admission id stays exact.
+        [Fact]
+        public void Operations_ResolveACommandReferenceUnderAnAliasExecutionId_AsTheSameCommand()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandFact completed = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Completed, CommandValues.Attempt, new RichResult().Build());
+            foreach (string alias in new[] { "EXEC-1", "Exec-1" })
+            {
+                CommandReference reference = new CommandReference(alias, CommandValues.AdmissionId, 7);
+
+                AssertNoChange(rules.Issue(CommandValues.View(issued), CommandValues.OpenCut(), reference, CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.Navigate)), issued);
+                Assert.Equal(DecisionKind.Proposed, rules.Complete(CommandValues.View(issued), reference, CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)).Kind);
+                Assert.Equal(DecisionKind.Proposed, rules.MarkUncertain(CommandValues.View(issued), reference, CommandValues.Attempt, UncertaintyKind.ProviderLost).Kind);
+                AssertNoChange(rules.Complete(CommandValues.View(completed), reference, CommandValues.Attempt, new RichResult().Build()), completed);
+            }
+        }
+
+        [Fact]
+        public void Operations_KeepADifferentExecutionIdForeign_AndTheAdmissionIdExact()
+        {
+            CommandFact issued = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Issued, CommandValues.Attempt);
+            CommandsView view = CommandValues.View(issued);
+
+            AssertRefused(rules.Complete(view, new CommandReference("exec-2", CommandValues.AdmissionId, 7), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Foreign);
+            AssertRefused(rules.Complete(view, new CommandReference("EXEC-1", "ADM-7", 7), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Invalid);
+            AssertRefused(rules.Complete(view, new CommandReference("exec-\u0131", CommandValues.AdmissionId, 7), CommandValues.Attempt, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Foreign);
+        }
+
+        [Fact]
+        public void Admit_StampsTheNewReferenceWithTheViewsStoredSpelling_NotAFoldedOne()
+        {
+            CommandFact existing = CommandValues.Fact(CommandIntent.Navigate, CommandStage.Admitted);
+            CommandsView view = new CommandsView("Exec-1", 9, ImmutableArray.Create(existing), 7, 100, false);
+
+            CommandDecision decision = rules.Admit(view, CommandValues.OpenCut(), CommandValues.Meaning(CommandIntent.Navigate, authoredId: "line-8"), EffectiveClassification.Blocking, CommandValues.Time(2));
+
+            Assert.Equal("Exec-1", decision.Proposal.Replacement.Admission.Reference.ExecutionId);
+            Assert.Equal("adm-8", decision.Proposal.Replacement.Admission.Reference.AdmissionId);
+        }
+
+        // [Constraint] the narrow read-only route: an Admitted verification or wait (WaitCondition, VerifyProperty,
+        //   VerifyCollection) with a null attempt and ProviderLost becomes Uncertain with no issuance and no result;
+        //   the continuation, count and revision stamping follow the other transitions.
+        [Fact]
+        public void MarkUncertain_ProposesProviderLostWithNoIssuance_ForAnAdmittedReadOnlyBrowserCommand()
+        {
+            CommandIntent[] readOnly = { CommandIntent.WaitCondition, CommandIntent.VerifyProperty, CommandIntent.VerifyCollection };
+            foreach (CommandIntent intent in readOnly)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                CommandDecision decision = rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.ProviderLost);
+
+                Assert.Equal(DecisionKind.Proposed, decision.Kind);
+                CommandFact proposed = decision.Proposal.Replacement;
+                Assert.Equal(CommandStage.Uncertain, proposed.Stage);
+                Assert.Equal(UncertaintyKind.ProviderLost, proposed.Uncertainty);
+                Assert.Null(proposed.Issuance);
+                Assert.Null(proposed.Result);
+                Assert.Same(admitted.Admission, proposed.Admission);
+                Assert.Equal(admitted.Continuation, proposed.Continuation);
+                Assert.Equal(admitted.SoftFailureCount, proposed.SoftFailureCount);
+                Assert.Equal(10, proposed.Revision);
+            }
+        }
+
+        // [Constraint] everything outside that route is refused as before: another kind, an attempt, a state-changing
+        //   or local-configuration intent, and a closed recording.
+        [Fact]
+        public void MarkUncertain_RefusesTheReadOnlyRoute_ForOtherKindsAttemptsIntentsAndAClosedRecording()
+        {
+            CommandIntent[] readOnly = { CommandIntent.WaitCondition, CommandIntent.VerifyProperty, CommandIntent.VerifyCollection };
+            foreach (CommandIntent intent in readOnly)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.DeliveryUnconfirmed), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.CompletionUnobserved), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.None), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted, recordingClosed: true), CommandValues.Reference(), null, UncertaintyKind.ProviderLost), RefusalExplanation.RecordingClosed);
+            }
+            CommandIntent[] others = { CommandIntent.Navigate, CommandIntent.EstablishSession, CommandIntent.EndSession, CommandIntent.EnterText, CommandIntent.SetOperationTimeout, CommandIntent.ResetOperationTimeout };
+            foreach (CommandIntent intent in others)
+            {
+                CommandFact admitted = CommandValues.Fact(intent, CommandStage.Admitted);
+
+                AssertRefused(rules.MarkUncertain(CommandValues.View(admitted), CommandValues.Reference(), null, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+            }
+        }
+
+        // [Constraint] an established read-only uncertainty: the exact retry is NoChange with the fact, another
+        //   kind is Refused(Conflict), another attempt Refused(Foreign); it gains no result and is never replayed
+        //   (a completion is Refused(Conflict), an issuance Refused(Invalid)), and a first Completed result keeps its
+        //   result against a later uncertainty.
+        [Fact]
+        public void MarkUncertain_KeepsAReadOnlyProviderLost_AsFirstEstablished_WithoutReplayOrResult()
+        {
+            CommandFact uncertain = CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Uncertain, null, null, UncertaintyKind.ProviderLost);
+            CommandsView view = CommandValues.View(uncertain);
+
+            AssertNoChange(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.ProviderLost), uncertain);
+            AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), null, UncertaintyKind.DeliveryUnconfirmed), RefusalExplanation.Conflict);
+            AssertRefused(rules.MarkUncertain(view, CommandValues.Reference(), CommandValues.Attempt, UncertaintyKind.ProviderLost), RefusalExplanation.Foreign);
+            AssertRefused(rules.Complete(view, CommandValues.Reference(), null, CommandValues.Result(ObjectiveResultKind.Succeeded)), RefusalExplanation.Conflict);
+            AssertRefused(rules.Issue(view, CommandValues.OpenCut(), CommandValues.Reference(), CommandValues.Attempt, EffectReason.First, null, CommandValues.Binding(CommandIntent.VerifyProperty)), RefusalExplanation.Invalid);
+            CommandFact completed = CommandValues.Fact(CommandIntent.VerifyProperty, CommandStage.Completed, null, CommandValues.Result(ObjectiveResultKind.Succeeded));
+            AssertRefused(rules.MarkUncertain(CommandValues.View(completed), CommandValues.Reference(), null, UncertaintyKind.ProviderLost), RefusalExplanation.Invalid);
+        }
     }
 }

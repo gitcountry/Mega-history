@@ -9,15 +9,19 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
     public interface IObligationRules
     {
         // [Constraint] always the O75 baseline, ResourceSeries Required per run, whatever `policy`'s kind; for a
-        //   Resolved freeze, also its terms' obligations that apply to `history` (an equal ResourceSeries entry is the
-        //   same obligation). No media obligation is invented for any other kind.
+        //   Resolved freeze, also its terms' obligations, one per exact (Source, TriggerClass) key (a configured
+        //   per-run ResourceSeries entry is the baseline itself, which stays Required). A classed obligation applies to
+        //   the triggers of its class, assessed in Assess, so a class with no trigger contributes no instance. No media
+        //   obligation is invented for any other kind.
         ImmutableArray<EvidenceObligation> Expected(FrozenPolicyResolution policy, ObligationHistoryView history);
         // [Constraint] the trigger ledger, a pure derivation; empty unless `policy` is Resolved (classes are
         //   policy-bounded). A source qualifies for a class the terms name in any obligation: - Command, a failed
-        //   supported result: ContinuedFailure (Continue), BlockingFailure (Stop by classification) or
-        //   ContinuationThreshold (Stop because the soft-failure count exceeded the frozen maximum); - Lifecycle:
-        //   Deadline is ExecutionTimeout; a BoundaryObservation of Runner, RuntimeHost, PageLifecycle or Chrome
-        //   observed Disconnected, StopObserved or LiveAuthorityEnded, are InterruptionOrBoundaryLoss; an Encoder
+        //   supported result: a ContinuationPermitted one is ContinuationThreshold when its committed soft-failure
+        //   count exceeds history.Settings.SoftFailureMaximum and ContinuedFailure otherwise (even when its returned
+        //   continuation is Stop because an earlier terminal won), a Blocking or Neutral one is BlockingFailure, and
+        //   the recorded continuation and terminal association are unchanged; - Lifecycle: Deadline is
+        //   ExecutionTimeout; a BoundaryObservation of Runner, RuntimeHost, PageLifecycle or Chrome observed
+        //   Disconnected, StopObserved or LiveAuthorityEnded, are InterruptionOrBoundaryLoss; an Encoder
         //   BoundaryObservation is EvidenceDegradation; Unknown or Ambiguous observations and Cleanup never qualify; -
         //   EvidenceGap: a gap in `view` recorded through intake (by a producer or a later writer) of kind
         //   SourceNeverStarted, Degraded, ProducerLost, DeliveryUnconfirmed or CandidateRefused is EvidenceDegradation;
@@ -38,10 +42,26 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         //   (from the loss) or NotCollected (NotApplicable local settings do not count); never automation outcome;
         //   LifecycleObservations from the sealed execution's lifecycle facts (an Unknown observation is itself
         //   disclosed in its fact); VerificationStills and FailureVideo from accepted items and verified outputs.
+        //   Applicability follows typed intent and exact association: per run, BrowserDiagnostics applies to every
+        //   admitted command except one whose committed collection is NotApplicable, VerificationStills only to
+        //   verification lines (VerifyProperty, VerifyCollection, WaitCondition with WaitIntent.Verification), and
+        //   LifecycleObservations once to the run (present when a lifecycle fact is sealed); classed, each applies to
+        //   the commands that are the command context of its class's triggers, and LifecycleObservations to each such
+        //   trigger (a lifecycle-source trigger is covered by its own fact, another by a fact whose command context is
+        //   the trigger's command). A still is present when an accepted item carries an AdmittedStill use naming that
+        //   exact command and the obligation's class (null per run). A classed trigger without an established command
+        //   association discloses that: one CaptureMissing gap of the obligation's own requirement per such trigger
+        //   ("command-unestablished", class name and TriggerId in its identity), never an invented command. Gap
+        //   identities are the derived conventions declared on ObligationRules. Completeness is Incomplete when any
+        //   recorded or derived gap is Required.
         //   Without terms (NoConfiguredCoverage, Invalid, Incompatible, Unavailable) the series cannot start (no
         //   cadence or bound is invented), so the baseline's producer never registered: its Required SourceNeverStarted
         //   gap is named and completeness is Incomplete, never Complete; no media gap is invented. The resolution
         //   itself stays in the source.
+        // [Constraint] owed: the coverage adequacy of a footage-requesting trigger with a verified job (the paragraph
+        //   below) and the BrowserFrames per-run obligation, which no presence rule here assesses. Reaching the
+        //   adequacy branch throws (owed), never answers a coverage; no job can be accepted until AcceptVideoWork
+        //   exists.
         // [Constraint] independent Required gaps remain Incomplete even with a verified MP4 or an adequate alternative.
         //   For each footage-requesting trigger T, use its actual TriggerFact.Jobs relation, never merely every video
         //   in the execution. No verified eligible job => FootageGapId. A verified job is adequate only when all
@@ -68,11 +88,17 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         //   that precision limit. No requested footage => no coverage gap; other accepted/head/write gaps remain
         //   unchanged.
         CompletenessAssessment Assess(ImmutableArray<EvidenceObligation> expected, ObligationView view, ObligationHistoryView history, FrozenPolicyResolution policy);
-        // [Constraint] the handoff with its owed work; a TemporaryFrames CleanupDuty (and OwedWork Cleanup) unless
-        //   `temporaryFramesRemoved`, so an unremoved temporary directory stays a durable, selectable obligation.
+        // [Constraint] the handoff with its owed work: one Job entry per nonterminal accepted job with its pins, then
+        //   Seal and Publish always, then a TemporaryFrames CleanupDuty (and OwedWork Cleanup) unless
+        //   `temporaryFramesRemoved`, so an unremoved temporary directory stays a durable, selectable obligation. An
+        //   unretired producer is Owed(ProducersNotRetired). The proposal's Revision and BoundEpoch are 0: the
+        //   committer stamps its commit revision and grant epoch. The bound handoff is a description, never edited as
+        //   work progresses.
         HandoffDecision HandoffWork(ObligationView view, string terminalIdentity, bool temporaryFramesRemoved);
         // [Constraint] Precondition: `payloads` are the store's observations of every accepted payload, made for this
-        //   decision; `execution` is the execution facts read once at one history revision for this seal.
+        //   decision; `execution` is the execution facts read once at one history revision for this seal, and
+        //   `settings` the frozen activation's lifecycle settings from that same snapshot; without them the answer is
+        //   NotReady(SourceUnread), never a guessed allowance.
         // [Constraint] absent bound handoff: NotReady(HandoffNotBound); a nonterminal accepted job:
         //   NotReady(JobsNotTerminal); an unretired producer: NotReady(ProducersNotRetired). These are this decision's
         //   own prerequisites, not just the committer's promise. Then any Unreadable: NotReady(PayloadUnverified),
@@ -86,6 +112,16 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Assesses_Eviden
         //   absence; a Required one making completeness Incomplete); completeness from Assess under `policy` with the
         //   history view built from `execution`; `policy` itself; the execution facts. A non-Resolved `policy` is
         //   final, so the seal proceeds with it and never waits for terms.
-        SealDecision SealReadiness(ObligationView view, ImmutableArray<PayloadCheck> payloads, SealedExecution execution, FrozenPolicyResolution policy);
+        // [Constraint] an accepted payload with no check in `payloads` counts as Unreadable. An item marked for
+        //   retirement whose payload is ConfirmedAbsent is sealed Retired (its deletion is confirmed by the same seal
+        //   commit). The ExpectedRecordMissing gap names the item's producer source and requirement, per run. The
+        //   proposal's ManifestDigest is null and its InventoryRevision 0: placeholders the committer replaces with its
+        //   commit revision and the digest over the final fields; a proposal is never a sealed manifest.
+        // [Constraint] `series` is used only when view.Series is pinned: Unreadable is NotReady(SourceUnread);
+        //   ConfirmedAbsent or ConfirmedMismatch adds one Required ExpectedRecordMissing gap of the ResourceSeries
+        //   baseline, id (execution id, "series-unavailable", "ResourceSeries"), its stage the assessment's name,
+        //   making completeness Incomplete; the manifest still pins view.Series. With no pinned series the existing
+        //   source-never-started gap applies and no other.
+        SealDecision SealReadiness(ObligationView view, ImmutableArray<PayloadCheck> payloads, SeriesAssessment series, SealedExecution execution, LifecycleSettings settings, FrozenPolicyResolution policy);
     }
 }

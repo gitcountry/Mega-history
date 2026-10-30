@@ -26,6 +26,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         //   never upgrades a lost/unfinalized producer to Live merely because a different caller retries. Missing
         //   (default) final gaps, or one GapId twice with different content, is Refused(Invalid).
         RetirementDecision Retire(ProducerRetirementView view, ProducerRef producer, ImmutableArray<EvidenceGap> finalGaps);
+        // [Constraint] the durable exact retry, decided without terms or qualification: the request's (producer,
+        //   Occurrence.OccurrenceId) is recorded with an equal occurrence (binding, capture time, session, held flag)
+        //   and an equal use (role, command, window with null read as empty, class; the request's Requirement is
+        //   ignored) is already recorded, so a still naming a window is never an exact retry:
+        //   NoChange with that item and the recorded use's requirement, whatever the producer's standing (as Accept
+        //   answers it). Anything else is null, not a recorded retry: a new occurrence, another occurrence content, a
+        //   new use or an invalid request takes the full Accept path. It reports an accepted fact and authorizes
+        //   nothing.
+        IntakeDecision Recorded(IntakeView view, CandidateRequest request);
         // [Constraint] Precondition: `qualified` was obtained before the gate, in this same operation, for exactly
         //   InventoryCommitter's snapshot of the request bytes; the rule accepts only when its binding equals the
         //   request's and current producer and bound facts allow. Absent or different (kind, length, digest):
@@ -68,7 +77,12 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Decides_Evidenc
         //   Refused(Conflict) when it is recorded with different content; Refused(ProducerRetired) after the producer
         //   is retired; an unregistered producer is Refused(Invalid).
         IntakeDecision Gap(IntakeView view, ProducerRef producer, EvidenceGap gap);
-        // [Constraint] owed: no declared bound yet fixes the series length.
+        // [Constraint] one batch of `count` samples from a registered ResourceSeries producer is Proposed with that
+        //   count, Required (the O75 baseline is Required whatever the policy's kind). A producer of another source, a
+        //   count below 1 or an unregistered producer is Refused(Invalid), another execution's Refused(Foreign), a
+        //   retired producer Refused(ProducerRetired). No count cap: the bound is the producer's schedule (ticks within
+        //   the execution's original cut at the frozen cadence). `terms` is not consulted (no term bounds a batch) and
+        //   may be null.
         IntakeDecision Samples(IntakeView view, ProducerRef producer, PolicyTerms terms, int count);
     }
 }

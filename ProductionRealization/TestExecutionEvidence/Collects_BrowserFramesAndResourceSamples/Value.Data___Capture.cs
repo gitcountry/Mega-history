@@ -87,6 +87,31 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         public MonotonicCut Cut { get; }
     }
 
+    // [Constraint] the early source stop: the execution's binding and the exact frozen cutoff observation (the normal
+    //   end's receipt, the deadline lapse, the loss election's or the runner-loss latch's observation). No cut: the
+    //   stop is a nonblocking request whose progress the sources own, so nothing the caller holds can skip or bound
+    //   it. No grant: the stop writes nothing.
+    public sealed class StopCaptureSourcesRequest
+    {
+        public StopCaptureSourcesRequest(ExecutionBinding binding, ObservationTime cutoff) { Binding = binding; Cutoff = cutoff; }
+        public ExecutionBinding Binding { get; }
+        public ObservationTime Cutoff { get; }
+    }
+
+    // [Constraint] Refused: another execution's binding; nothing latched. No Cancelled: no lapse or withdrawal of the
+    //   caller skips or cancels the latch and the stop requests.
+    public enum CaptureStopStatus { Stopped, Owed, Refused }
+
+    public sealed class CaptureStopAnswer
+    {
+        public CaptureStopAnswer(CaptureStopStatus status, CaptureOwedStage owed, bool cutoffLatched) { Status = status; Owed = owed; CutoffLatched = cutoffLatched; }
+        public CaptureStopStatus Status { get; }
+        // [Constraint] Series or Frames while that source's join is owed; None once Stopped.
+        public CaptureOwedStage Owed { get; }
+        // [Constraint] the source cutoff is latched; true on every later answer of this call and of RetireCapture.
+        public bool CutoffLatched { get; }
+    }
+
     public enum RetireCaptureStatus { Retired, Owed, StaleAuthority, Expired, Cancelled }
     // [Constraint] only stages that must be joined or established: the series and frame callbacks, and producer
     //   retirement, which fences intake and records the final gaps. Undelivered evidence is not a stage: its known
@@ -110,9 +135,9 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples
         // [Constraint] temporary native calls still acting; their write tails make Enforces_SingleExecutionWriter's
         //   Release answer Owed.
         public int TemporaryOperationsActing { get; }
-        // [Constraint] this owner established the immutable terminal cutoff and closed boundary/start admission; true
-        //   on every later answer. False if refusal/expiry/cancellation occurred before that latch. No Owed stage
-        //   substitutes for it.
+        // [Constraint] this owner established the immutable cutoff (StopCaptureSources' or its own latch) and closed
+        //   boundary/start admission; true on every later answer. False if refusal/expiry/cancellation occurred before
+        //   that latch. No Owed stage substitutes for it.
         public bool CutoffLatched { get; }
     }
 

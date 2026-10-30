@@ -13,17 +13,27 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   before the provider mutation; otherwise it answers NotStarted with the issuance status and performs
         //   nothing; never retries silently; then open one UI session on a blank page, attach frame capture, then
         //   navigate to the authored start location, all within this one operation, so capture covers the login; a
-        //   capture failure is degradation, not session failure; refuse a second active session.
+        //   capture failure is degradation, not session failure; refuse a second active session. A loss that makes its
+        //   outcome unknown is published to ReadBoundary before it answers, and EndedByLoss names it when it ended one
+        //   of this establishment's own provider calls (Open, by the provider's own Closed answer, or Navigate).
         SessionAnswer EstablishSession(EstablishSessionRequest request, CancellationToken cancellation);
 
         // [Constraint] EndSession [REQ-023, REQ-036]: For the admitted authored EndSession line, obtain fresh issuance
         //   exactly as EstablishSession does, then end one exact session once its page uses have ended; ending it ends
-        //   neither another session nor the execution.
+        //   neither another session nor the execution. A loss that makes its outcome unknown is published to
+        //   ReadBoundary before it answers, and EndedByLoss names it when it ended one of this end's own provider
+        //   calls.
         SessionEndAnswer EndSession(EndSessionRequest request, CancellationToken cancellation);
 
-        // [Constraint] ReadBoundary [REQ-015, REQ-019, REQ-040]: Return each control-connection loss or member exit
-        //   once, in first-observed order after the caller's sequence, with the time this box received it and the
-        //   source time only when observed; never infer a cause or claim a loss it did not observe.
+        // [Constraint] ReadBoundary [REQ-015, REQ-019, REQ-040]: Return each control-connection loss, page closure or
+        //   member exit once, in first-observed order after the caller's sequence, with the time this box received it
+        //   and the source time only when observed; never infer a cause or claim a loss it did not observe (an
+        //   operation's own answer, never this reading, names the loss that ended its call). Every observed exit,
+        //   closure and disconnect is reported with the exact session (id and occurrence) whose member, page or
+        //   connection it concerns, those of a session whose authored EndSession answered Ended included: none is
+        //   dropped, and this box decides no expectation or outcome. Observations are retained in order and stay
+        //   readable and drainable after RetireBrowser, which clears nothing; a reading answers Read from that retained
+        //   order even after retirement.
         BrowserBoundaryReading ReadBoundary(ReadBoundaryRequest request, CancellationToken cancellation);
 
         // [Constraint] RetireBrowser [REQ-023, REQ-014]: Without an authored permission (ending cleanup, not an
@@ -31,7 +41,12 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //   provider/page and owned-Chrome cleanup alongside the pending operation/cancellation/setup/disposal joins
         //   when cleanup enables their progress; no memory gate is held across calls. Answer Owed until every use/tail
         //   is established stopped/joined, including an operation tail with zero PageUsesActing and empty StillOwned.
-        //   Only Status Retired establishes the whole browser retirement.
+        //   Only Status Retired establishes the whole browser retirement. It may be called before the execution's
+        //   terminal is durable, again, or concurrently (the execution lifecycle requests it from its end or deadline
+        //   point without any slot and re-drives it later): the first call closes admission and requests every stop,
+        //   the cleanup it starts progresses without a further call, and each call answers current standing. The
+        //   closure and the stop requests are made first, whatever the cut or token (a lapsed or withdrawn caller never
+        //   skips or cancels owned cleanup); the cut bounds only how long this call waits to observe joins.
         BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation);
     }
 }

@@ -65,7 +65,22 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         //   the seal step to find leftovers of a crashed process. Not a scan of any other path.
         StoredWrites ListWrites(ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation);
 
-        StoredSeries ReadSeries(ExecutionBinding binding, long fromIndex, int maxItems, MonotonicCut cut, CancellationToken cancellation);
+        // [Constraint] appends one series record past the accepted series end, under the grant's write tail: it
+        //   re-reads the published head and acts only when that is `expected` (otherwise Conflict, or the head's own
+        //   Corrupt, Foreign or Incompatible); a series file shorter than `acceptedEnd`, or missing while it is
+        //   positive, is Corrupt, never extended. Bytes past `acceptedEnd` were never accepted and are dropped; then
+        //   `record` is written there and flushed: Committed. Nothing is accepted here: the next revision pins the
+        //   bytes. NotPublished: stopped at a lapse or withdrawal; Unavailable: a native fault. `record` must be one
+        //   record of revision expected.Revision + 1 and expected a committed head (revision 1 or more), or
+        //   NotSubmitted.
+        // [Constraint] Precondition: `acceptedEnd` is the series end of the record folded to exactly `expected`.
+        InventoryCommitStatus AppendSeries(WriterGrant grant, ExecutionBinding binding, InventoryHead expected, long acceptedEnd, byte[] record, MonotonicCut cut, CancellationToken cancellation);
+
+        // [Constraint] whole series records from `fromOffset` (a record boundary) up to `end`, a pinned series end: at
+        //   least one, then more while `maxBytes` allows; never a byte past `end`. Each record's length is admitted
+        //   against `end` before its bytes are allocated. Absent only when no series file exists beneath this store's
+        //   existing root; a file shorter than `end` or a header that is not a record's is Corrupt. Reads never repair.
+        StoredSeries ReadSeries(ExecutionBinding binding, long end, long fromOffset, long maxBytes, MonotonicCut cut, CancellationToken cancellation);
     }
 
     // [Constraint] Found carries a valid head of the binding. Absent only when this store's root is observed to be a
@@ -133,12 +148,15 @@ namespace Mega.TestExecutionEvidence.Maintains_EvidenceInventory.Commits_Invento
         internal ImmutableArray<string> WriteIdentities { get; }
     }
 
+    internal enum StoredSeriesStatus { Found, Absent, Corrupt, Unavailable, Expired }
+
+    // [Constraint] Content holds whole series records only and ends at NextOffset.
     internal sealed class StoredSeries
     {
-        internal StoredSeries(StoredPayloadStatus status, byte[] page, long total) { Status = status; Page = page; Total = total; }
-        internal StoredPayloadStatus Status { get; }
-        internal byte[] Page { get; }
-        internal long Total { get; }
+        internal StoredSeries(StoredSeriesStatus status, byte[] content, long nextOffset) { Status = status; Content = content; NextOffset = nextOffset; }
+        internal StoredSeriesStatus Status { get; }
+        internal byte[] Content { get; }
+        internal long NextOffset { get; }
     }
 
     internal enum StoredPayloadStatus { Read, Absent, Unavailable, Expired }
