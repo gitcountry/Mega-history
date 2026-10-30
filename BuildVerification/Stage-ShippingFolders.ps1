@@ -32,6 +32,7 @@ $ScriptName = 'Stage-ShippingFolders.ps1'
 $MaxStageRootLength = 40
 # The one named launch profile the stage ships; -Prove launches only with it, named explicitly.
 $ShippedLaunchProfile = 'receiving-v1'
+$ShippedRunnerProfile = 'runner-v1'
 $ProfileFolder = 'LaunchProfiles'
 $HashModuleManifest = Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1'
 Import-Module -Name $HashModuleManifest -ErrorAction Stop
@@ -578,6 +579,12 @@ $fixtureNames = @{}
 foreach ($l in $fixtureSource) { if ($l -match 'const string (\w+) = "(MEGA_\w+)"') { $fixtureNames[$matches[2]] = $matches[1] } }
 $fixtureSettings = @(Get-FixtureSettings $fixtureSource $fixtureNames)
 if ($fixtureSettings.Count -ne $fixtureNames.Count) { Fail ("generated $($fixtureSettings.Count) fixture settings but the fixture names $($fixtureNames.Count)") }
+# The runner profile carries exactly the fixture's own budgets: no path, no name receiving-v1 already supplies.
+$runnerRelative = $ProfileFolder + '\' + $ShippedRunnerProfile + '.json'
+$runnerSource = Join-Path $root ('BuildVerification\' + $runnerRelative)
+$runnerValues = Read-LaunchProfile $runnerSource $ShippedRunnerProfile
+$runnerExpected = @($fixtureNames.Keys | Where-Object { $_ -ne 'MEGA_RUNTIME_EXECUTABLE' -and -not $profileValues.Contains($_) } | Sort-Object)
+if ((@($runnerValues.Keys | Sort-Object) -join ',') -cne ($runnerExpected -join ',')) { Fail ("runner profile $ShippedRunnerProfile must name exactly " + ($runnerExpected -join ', ')) }
 $layout = @()
 foreach ($l in (Read-Source 'ProductionRealization\TestExecution\Runs_RuntimeCommands\Component.Computation___DataRootLayout.cs')) { if ($l -match 'const string (\w+Child) = "([^"]+)"') { $layout += $matches[2] } }
 $startupConstraint = @()
@@ -692,9 +699,10 @@ Line "## 9. Launch profile"
 Line ""
 Line ('- Every launch (course, product tests, `-Prove`, receiving) takes its resource settings from the shipped profile `' + $profileRelative + '` (' + $profileValues.Count + ' settings; sha256 recorded in `' + $ManifestName + '` `launchProfile`). Its derivation is `BuildVerification\' + $ProfileFolder + '\profile-derivation.md` at the source commit; values marked PENDING there await measurement. Record the profile name and sha256 with every run.')
 Line ('- Prove the stage: `powershell -NoProfile -ExecutionPolicy Bypass -File <source>\BuildVerification\' + $ScriptName + ' -Prove -StageRoot <stage> -EvidenceDir <new folder> -ExpectedManifestSha256 <hash> -LaunchProfile ' + $ShippedLaunchProfile + '`. It refuses without `-LaunchProfile` or when the stage ships no profile of that name, and writes the applied profile values into `refusal-runs.json`.')
-Line '- The stock FitSharp runner starts the fixture, and the fixture starts the runtime host, which inherits the runner''s environment and refuses (exit 1) without these settings. So the profile''s settings must be in the environment of the process that starts the runner:'
-Line ('  - Desktop Jenkins course: `Invoke-JenkinsController.ps1 ... -LaunchProfile <stage>\' + $profileRelative + ' -LaunchProfileSha256 <sha256 from the manifest>` puts every profile setting into the controller environment; each build step, runner and host inherits it, and `controller-launch.json` records name, sha256 and values.')
-Line '  - Any other launcher (company Jenkins agent, FitNesse, a console): before starting the runner, set each `environment` entry of the profile as a process environment variable, unchanged and all together, and record the profile sha256 with the run. Never set them machine- or user-wide, and never edit single values for one run.'
+Line ('- The runner side reads its own five fixture budgets from the second shipped profile `' + $runnerRelative + '` (' + $runnerValues.Count + ' settings; `runnerProfile` in the manifest). The two profiles share no name and are always applied together.')
+Line '- The stock FitSharp runner starts the fixture, and the fixture starts the runtime host, which inherits the runner''s environment and refuses (exit 1) without these settings. So both profiles'' settings must be in the environment of the process that starts the runner:'
+Line ('  - Desktop Jenkins course: `Invoke-JenkinsController.ps1 ... -LaunchProfile <stage>\' + $profileRelative + ' -LaunchProfileSha256 <sha256> -RunnerProfile <stage>\' + $runnerRelative + ' -RunnerProfileSha256 <sha256>` (sha256 values from the manifest) puts every setting of both into the controller environment; each build step, runner and host inherits them, and `controller-launch.json` records names, sha256 and values.')
+Line '  - Any other launcher (company Jenkins agent, FitNesse, a console): before starting the runner, set each `environment` entry of both profiles as a process environment variable, unchanged and all together, and record both sha256 values with the run. Never set them machine- or user-wide, and never edit single values for one run.'
 Line ""
 Line "## 10. Review one data root (on the machine that produced it)"
 Line ""
@@ -724,11 +732,15 @@ New-Item -ItemType Directory -Path (Join-Path $StageRoot $ProfileFolder) | Out-N
 Copy-Item -LiteralPath $profileSource -Destination (Join-Path $StageRoot $profileRelative)
 $profileSha = Get-Sha (Join-Path $StageRoot $profileRelative)
 if ($profileSha -ne (Get-Sha $profileSource)) { Fail "the staged launch profile does not hash as its source $profileSource" }
+Copy-Item -LiteralPath $runnerSource -Destination (Join-Path $StageRoot $runnerRelative)
+$runnerSha = Get-Sha (Join-Path $StageRoot $runnerRelative)
+if ($runnerSha -ne (Get-Sha $runnerSource)) { Fail "the staged runner profile does not hash as its source $runnerSource" }
 
 $loose = @(
   [pscustomobject]@{ path = $TransferName; sha256 = (Get-Sha $transferPath) },
   [pscustomobject]@{ path = $ScriptName; sha256 = (Get-Sha (Join-Path $StageRoot $ScriptName)) },
-  [pscustomobject]@{ path = $profileRelative; sha256 = $profileSha }
+  [pscustomobject]@{ path = $profileRelative; sha256 = $profileSha },
+  [pscustomobject]@{ path = $runnerRelative; sha256 = $runnerSha }
 )
 $manifest = [ordered]@{
   schema = 1
@@ -738,6 +750,7 @@ $manifest = [ordered]@{
   runner = [ordered]@{ name = 'runner'; stageName = 'runner'; package = $runner.package; version = $runner.version; variant = $runner.variant; sourceFolder = $runner.sourceFolder; nupkgSha256 = $runner.nupkgSha256; nupkgSha512 = $runner.nupkgSha512; fileCount = $runnerCopied.Count; files = @($runnerCopied | ForEach-Object { [ordered]@{ path = $_.Path; size = $_.Size; sha256 = $_.Sha256 } }) }
   loose = $loose
   launchProfile = [ordered]@{ name = $ShippedLaunchProfile; path = $profileRelative; sha256 = $profileSha; settingCount = $profileValues.Count }
+  runnerProfile = [ordered]@{ name = $ShippedRunnerProfile; path = $runnerRelative; sha256 = $runnerSha; settingCount = $runnerValues.Count }
   inputs = [ordered]@{
     sdk = [ordered]@{ globalJson = $global.sdk; files = @($sdkFiles | Sort-Object path) }
     targetingPack = [ordered]@{ folder = 'C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.7.2'; files = @($targeting.Keys | Sort-Object | ForEach-Object { [ordered]@{ path = $_; sha256 = $targeting[$_] } }) }

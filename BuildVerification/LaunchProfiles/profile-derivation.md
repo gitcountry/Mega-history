@@ -160,6 +160,20 @@ Classification here does not change code. Turning a Fixed value into a source co
 | RECONCILIATION_TIMEOUT_MS | 1,200,000 | Host (time) | (b) The worker's one original cut for the kicked binding's reconciliation, passed unchanged to RunDispatchRequest (SharedWorkerEntry.cs:14-26). A reconciliation contains the seal and the publication copy walk, so it takes the same 20-minute anchor as the EI/SRB leases. | **PENDING: measurement** with the walk |
 | WORKER_WAITER_TIMEOUT_MS | 30,000 | Host (time) | (b) WaiterBound: Run is polled every 250 ms under it (DL:22). Set to one dispatch read cut, 30 s (DL:39). | PENDING: measurement |
 
+## runner-v1 (stock FitSharp runner side)
+
+`runner-v1.json` holds the five fixture budgets the runner process reads (FitSharpFixture.cs:66-77). They are not runtime settings, so they live outside receiving-v1. Both profiles are applied together in the environment of the process that starts the stock runner, and they share no name. `MEGA_RUNTIME_EXECUTABLE` is a per-launch path. `MEGA_CHANNEL_MAX_FRAME_BYTES` comes from receiving-v1, since both sides must agree on it.
+
+Source paths: RCS = `TestRunnerIntegration/Connects_FitSharpToRuntime/Carries_AuthenticatedRequests/Component.Protocol___RuntimeChannelServer.cs`; FE = `…/Serves_FitSharpFixture/Component.Protocol___FixtureEndpoint.cs`.
+
+| Setting | Value | Class | Derivation | Status |
+|---|---|---|---|---|
+| FIXTURE_ROW_TIMEOUT_MS | 240,000 | Derived (input: EXCHANGE) | (b) The fixture stamps one cut per Execute frame (FE:165-352 `Stamp(request.Budget)`). On the host side two cuts run in sequence: the request cut, EXCHANGE, stamped at frame receipt (RCS:139), and a fresh EXCHANGE cut for queuing the host's own Timeout reply (RCS:148-150 `AnswerTimeout`). For the fixture to receive the host's Timeout answer, instead of its own local Expired (FE:86-92), the row cut must cover both: 2 × 120,000. It therefore exceeds EXCHANGE, as required. | derived |
+| FIXTURE_ACTIVATE_TIMEOUT_MS | 240,000 | Derived (input: EXCHANGE) | (b) Activate is one channel request frame that the host serves under the same two exchange cuts: 2 × EXCHANGE. | derived; activation work duration PENDING |
+| FIXTURE_RELEASE_TIMEOUT_MS | 240,000 | Derived (input: EXCHANGE) | (b) One cut, never restamped, covers End then the AwaitRelease frames (FE:94-100). Each is an exchange frame, so the floor is 2 × EXCHANGE for one End and one release read. Owed answers repeat inside the same cut. | **PENDING: settlement time before Released** |
+| FIXTURE_START_TIMEOUT_MS | 30,000 | Host (time) | (b) StartRuntimeRequest starts the private host process and connects (PrivateHostLaunch). This is the same work as WORKER_LAUNCH_TIMEOUT_MS: process creation plus the Entry's fixed 10,000 ms startup-path budget (RCE:70-72). | PENDING: host start time |
+| FIXTURE_RETIRE_TIMEOUT_MS | 10,000 | Host (time) | (b) ScriptRetireRequest covers the run's retire and the connection stop (RCS:137-144). That is one retirement attempt, so it equals RETIRE_ATTEMPT_TIMEOUT_MS. | PENDING |
+
 ## Open questions for owners
 
 These are facts found during the derivation. Nothing here changes code.

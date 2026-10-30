@@ -1,0 +1,23 @@
+{
+  "schema": "mega.runtime-launch-profile",
+  "version": 1,
+  "name": "runner-v1",
+  "scope": "STOCK_FITSHARP_RUNNER_FIXTURE_BUDGETS_WITH_receiving-v1; PROVISIONAL_UNTIL_PENDING_MEASUREMENTS_IN_profile-derivation.md",
+  "environment": {
+    "MEGA_FIXTURE_START_TIMEOUT_MS": "30000",
+    "MEGA_FIXTURE_ACTIVATE_TIMEOUT_MS": "240000",
+    "MEGA_FIXTURE_RELEASE_TIMEOUT_MS": "240000",
+    "MEGA_FIXTURE_ROW_TIMEOUT_MS": "240000",
+    "MEGA_FIXTURE_RETIRE_TIMEOUT_MS": "10000"
+  },
+  "basis": {
+    "exchange_timeout_ms_from_receiving_v1": 120000,
+    "worker_launch_timeout_ms_from_receiving_v1": 30000,
+    "retire_attempt_timeout_ms_from_receiving_v1": 10000,
+    "derivation": "BuildVerification/LaunchProfiles/profile-derivation.md, section runner-v1"
+  },
+  "boundaries": {
+    "launcher_supplied": "MEGA_RUNTIME_EXECUTABLE is a per-launch path; MEGA_CHANNEL_MAX_FRAME_BYTES comes from receiving-v1, which both sides read",
+    "companion": "Always applied together with receiving-v1 in the environment of the process that starts the stock runner; the two profiles share no name"
+  }
+}
