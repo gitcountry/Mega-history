@@ -438,8 +438,8 @@ namespace Mega.Tests.CooperationGuarantees
             }
             string profileDescription = _profileName + " sha256=" + _profileHash +
                 (overrides == null ? " (unchanged)" : " overrides=" + changes);
-            // Standard per-test output, not global console capture. Record the actual selected environment and
-            //   explicit overrides before launch; this exact DATA profile/hash is common to the whole course.
+            // [Constraint] Standard per-test output, not global console capture. Record the actual selected environment
+            //   and explicit overrides before launch; this exact DATA profile/hash is common to the whole course.
             var keys = new List<string>(environment.Keys); keys.Sort(StringComparer.Ordinal);
             var resolved = new StringBuilder(profileDescription);
             foreach (string key in keys) resolved.Append('\n').Append(key).Append('=').Append(environment[key]);

@@ -213,7 +213,8 @@ namespace Mega.Tests.CooperationGuarantees
                             stream.Write(head, 0, head.Length); stream.Write(body, 0, body.Length); stream.Flush();
                         }
                         }
-                        catch (IOException) { } // a browser may abandon an idle preconnection; no response fact is inferred.
+                        // [Constraint] A browser may abandon an idle preconnection; no response fact is inferred.
+                        catch (IOException) { }
                         catch (SocketException) { }
                         finally { lock (_gate) _client = null; }
                     }

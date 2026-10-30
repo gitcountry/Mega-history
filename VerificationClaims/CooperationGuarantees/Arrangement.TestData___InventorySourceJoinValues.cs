@@ -56,7 +56,8 @@ namespace Mega.Tests.CooperationGuarantees
         }
         internal static ObjectiveResult Succeeded(TimeProvider time)
         {
-            // Public producer input to ER; no browser effect or actual verification is claimed by this course.
+            // [Constraint] Public producer input to ER; no browser effect or actual verification is claimed by this
+            //   course.
             ObservationTime at = At(time);
             return new ObjectiveResult(ObjectiveResultKind.Succeeded, new CommandObservations("read-ok",
                 ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,

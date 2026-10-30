@@ -73,7 +73,7 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.NotNull(closed.Page.Summary.RecordingClosure);
                 Assert.Equal(ended.Terminal.Identity, closed.Page.Summary.Terminal.Identity);
 
-                // No capture-removal owner ran. Its auxiliary duty must survive handoff/seal.
+                // [Constraint] No capture-removal owner ran. Its auxiliary duty must survive handoff/seal.
                 HandoffAnswer handoff = inventory.Finalization.BindHandoff(new HandoffRequest(live,
                     ended.Terminal.Identity, false, s.Cut()), CancellationToken.None);
                 Assert.Equal(HandoffStatus.Bound, handoff.Status);

@@ -53,11 +53,10 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         // [Constraint] the healthy cooperation: session, effect, read and frame over B1's contained root; EndSession
-        //   ends it; RetireBrowser answers Retired only once B1 retired the whole scope (Root's contained-retirement
-        //   conjunction), so the real host observer's first reading after that answer already finds the root exited,
-        //   with no wait; the exit is reported once, with Execution scope. B1's kill and the provider's own cut race
-        //   by design: a ControlDisconnected may appear, at most once, with Execution scope, named by no operation's
-        //   EndedByLoss. No PageClosed is invented.
+        //   ends it; RetireBrowser answers Retired only once B1 retired the whole scope, so the real host observer's
+        //   first reading after that answer already finds the root exited, with no wait; the exit is reported once,
+        //   with Execution scope. B1's kill and the provider's own cut race by design: a ControlDisconnected may
+        //   appear, at most once, with Execution scope, named by no operation's EndedByLoss. No PageClosed is invented.
         [Fact]
         public void ContainedBrowser_RetiresWholly_AndReportsTheRootExitOnce_AfterARealSession()
         {
@@ -136,10 +135,10 @@ namespace Mega.Tests.CooperationGuarantees
             });
         }
 
-        // [Constraint] F2(b) settled across the owners: a RetireBrowser whose caller had already lapsed answers
-        //   Expired, yet the B1 cleanup request it made still stops the browser: the root's exit is observed for real
-        //   with no further call. Its exact profile must also disappear autonomously beneath the reachable parent,
-        //   preserving a sibling and evidence sentinel, before a later root reading or fixture teardown can help it.
+        // [Constraint] Across the owners, a RetireBrowser whose caller had already lapsed answers Expired, yet the B1
+        //   cleanup request it made still stops the browser: the root's exit is observed for real with no further call.
+        //   Its exact profile must also disappear autonomously beneath the reachable parent, preserving a sibling and
+        //   evidence sentinel, before a later root reading or fixture teardown can help it.
         [Fact]
         public void ContainedBrowser_IsStoppedByB1_WhenTheRetiringCallerHadAlreadyLapsed()
         {

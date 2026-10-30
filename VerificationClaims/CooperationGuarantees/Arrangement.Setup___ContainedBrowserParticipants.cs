@@ -19,8 +19,8 @@ using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.CooperationGuarantees
 {
-    // [Constraint] the one local proof image Root pinned: Chrome for Testing 149.0.7827.55 at this path, verified by
-    //   its SHA-256 before every arrangement; never a system Chrome, a substitute or a download.
+    // [Constraint] the one pinned local proof image: Chrome for Testing 149.0.7827.55 at this path, verified by its
+    //   SHA-256 before every arrangement; never a system Chrome, a substitute or a download.
     internal static class PinnedChromeImage
     {
         internal const string Image = @"C:\MegaTools\ms-playwright\chromium-1228\chrome-win64\chrome.exe";

@@ -81,8 +81,9 @@ namespace Mega.Tests.CooperationGuarantees
                 JobFrame[] submitted = c.AcceptedRequest.Windows.SelectMany(window => window.Frames).ToArray();
                 Assert.Equal(submitted.Length, inputs.Length);
                 Assert.Equal(submitted.Length, c.HandoffInputs.Length);
-                // At the actual returned handoff pin the sole submitted job keeps these complete VideoInput uses;
-                // an admitted still or unrelated window must not mask premature retirement of its accepted inputs.
+                // [Constraint] At the actual returned handoff pin the sole submitted job keeps these complete
+                //   VideoInput uses; an admitted still or unrelated window must not mask premature retirement of its
+                //   accepted inputs.
                 for (int i = 0; i < submitted.Length; i++)
                 {
                     var observed = c.HandoffInputs[i];

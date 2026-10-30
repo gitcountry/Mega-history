@@ -44,8 +44,9 @@ namespace Mega.Tests.CooperationGuarantees
                 p.Progress("line: wait-ready returned Passed");
                 Assert.Equal(LineStatus.Passed, p.Line("logout", 5, CommandIntent.EndSession, "Logout", ImmutableArray<string>.Empty, BrowserReadSelection.None).Status);
                 p.Progress("line: logout returned Passed");
-                // Keep only this case's diagnostic observations while streaming the five command rows at one pin.
-                // Missing observations/arrays retain their existing meaning; no whole-history mirror is constructed.
+                // [Constraint] Keep only this case's diagnostic observations while streaming the five command rows at
+                //   one pin. Missing observations/arrays retain their existing meaning; no whole-history mirror is
+                //   constructed.
                 var original = new List<ResultDiagnostic>();
                 int commandCount = 0;
                 ReadExecutionResult persisted = BoundedCooperationReads.History(p.Record.Read,
@@ -62,10 +63,12 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(5, commandCount);
                 AssertFacts(original, p.Origin);
                 p.Progress("history: Ready; initial diagnostic oracles passed");
-                Assert.Equal(TerminalOutcome.Succeeded, p.EndAndRelease().Outcome); // HTTP metadata elects nothing.
+                // [Constraint] HTTP metadata elects nothing.
+                Assert.Equal(TerminalOutcome.Succeeded, p.EndAndRelease().Outcome);
                 Assert.Contains(p.Kick.Kicked, binding => binding.ExecutionId == p.Binding.ExecutionId);
                 p.Progress("end-and-release: Succeeded; returned and live retired");
-                // Public dispatch is the later-writer caller; Recovery is never invoked directly by the test.
+                // [Constraint] Public dispatch is the later-writer caller; Recovery is never invoked directly by the
+                //   test.
                 p.Progress("dispatch: begin; separate test watchdog60s (not a product deadline)");
                 DispatchSummary dispatched;
                 using (var watchdog = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
@@ -120,8 +123,9 @@ namespace Mega.Tests.CooperationGuarantees
                 p.Progress("copy-reload: Found; all original facts and observation metadata equal");
                 File.WriteAllLines(Path.Combine(p.Root, "native-http-context.txt"), new[] { p.Storage.Identity, p.Binding.ExecutionId, p.Binding.ActivationId, copy, p.Origin });
                 Console.WriteLine("native HTTP retained context=" + Path.Combine(p.Root, "native-http-context.txt"));
-                // JSON export and strict endpoint queries belong to the separate CI adapter proof; final tail stays
-                //   unknown. This test proves neither independent worker startup nor a Jenkins/product entry run.
+                // [Constraint] JSON export and strict endpoint queries belong to the separate CI adapter proof; final
+                //   tail stays unknown. This test proves neither independent worker startup nor a Jenkins/product entry
+                //   run.
             }
             catch (Exception found) { failure = found; p.Progress("primary failure before cleanup: " + found); }
             finally
@@ -162,8 +166,8 @@ namespace Mega.Tests.CooperationGuarantees
             }
             Assert.All(responses, entry => { Assert.Equal(0, entry.OmittedBytes); Assert.NotNull(entry.Observed); Assert.True(entry.Message.Length <= 2048); Assert.True(entry.Message.All(c => c < 128)); Assert.DoesNotContain("must-not-capture", entry.Message); });
             Assert.Contains(entries, entry => entry.Kind == "console.log" && entry.Message == "literal console 500");
-            // The omitted tail crosses char-block surrogate boundaries; the existing UTF8 omission meaning stays
-            //   exact without allocating that whole tail merely to count it.
+            // [Constraint] The omitted tail crosses char-block surrogate boundaries; the existing UTF8 omission meaning
+            //   stays exact without allocating that whole tail merely to count it.
             Assert.Contains(entries, entry => entry.Kind == "console.log" && entry.Message == new string('x', 2048) && entry.OmittedBytes == 8001);
             Assert.Contains(entries, entry => entry.Kind == "console.log" && entry.Message.Contains("version") && entry.Message.Contains("500"));
             ResultDiagnostic omitted = Assert.Single(entries.Where(entry => entry.Kind == "mega.diagnostics.omitted.v1"));

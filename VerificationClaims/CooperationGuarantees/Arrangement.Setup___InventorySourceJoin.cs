@@ -73,7 +73,8 @@ namespace Mega.Tests.CooperationGuarantees
         internal WriterGrant Acquire(SingleExecutionWriterOffer writer, ExecutionBinding binding)
         {
             var pending = new Acquisition { Writer = writer, Binding = binding, Holder = "source-join-holder" };
-            _acquisitions.Add(pending); // custody precedes a reply that can be lost or throw
+            // [Constraint] Custody precedes a reply that can be lost or throw.
+            _acquisitions.Add(pending);
             AcquireResult acquired = writer.Authority.Acquire(new AcquireRequest(binding, pending.Holder,
                 GrantPurpose.Live, Cut()), CancellationToken.None);
             if (acquired != null) pending.Grant = acquired.Grant;
@@ -171,7 +172,7 @@ namespace Mega.Tests.CooperationGuarantees
         }
 
         // [Constraint] Assert each actual bounded page before proceeding; never reconstruct an aggregate source.
-        //   Original query FromIndex remains0 while its cursor advances. Callback failure still releases all tokens.
+        //   Original query FromIndex remains 0 while its cursor advances. Callback failure still releases all tokens.
         internal void SourcePages(IEvidenceRead reader, SourceManifest manifest, SealedSourceList list,
             Action<SealedSourcePage> observe, EvidenceReference parent = null)
         {
