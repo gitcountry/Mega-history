@@ -1,4 +1,6 @@
-//◆ Native host observations, resource counters and clocks; no automation decisions.
+//◆ Supplies native process, resource and clock measurements without automation decisions.
+//◆ Best-known arts: explicit uncertainty; policy-mechanism separation.
+//◇ Minimal sufficiency: raw measured facts only; no inferred process death.
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;

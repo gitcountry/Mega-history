@@ -4,18 +4,17 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
 {
-    //◆ which admitted command and attempt the browser asks the record to issue, under which live grant. It
+    //◆ which admitted command and attempt the browser asks the record to issue, on its exact record course. It
     //◆  is a request for issuance, never an authorization: only the record's FreshIssued answer to the browser itself
     //◆  permits the effect.
     public sealed class EffectAttempt
     {
-        public EffectAttempt(WriterGrant grant, CommandReference command, string attemptId, EffectReason reason, string justification) { Grant = grant; Command = command; AttemptId = attemptId; Reason = reason; Justification = justification; }
-        public WriterGrant Grant { get; }
+        public EffectAttempt(CommandReference command, string attemptId, EffectReason reason, string justification) { Command = command; AttemptId = attemptId; Reason = reason; Justification = justification; }
         public CommandReference Command { get; }
         public string AttemptId { get; }
         public EffectReason Reason { get; }

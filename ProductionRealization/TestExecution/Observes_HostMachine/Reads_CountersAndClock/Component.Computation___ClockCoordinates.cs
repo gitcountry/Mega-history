@@ -1,5 +1,6 @@
-//◆ The clock-coordinate rules of this unit: when a read's UTC is usable, and the observation times of a finding and of
-//◆  an independently established exit.
+//◆ Derives clock coordinates for findings and independently observed exits.
+//◆ Best-known arts: interval uncertainty; explicit clock domains.
+//◇ Minimal sufficiency: brackets observations; no continuous clock monitor.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 

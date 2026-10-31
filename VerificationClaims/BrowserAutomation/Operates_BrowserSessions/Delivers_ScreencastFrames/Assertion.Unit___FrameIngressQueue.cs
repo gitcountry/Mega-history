@@ -1,5 +1,6 @@
-//◆ Unit cases for the screencast ingress queue State: binding, admission order, the three fixed loss summaries,
-//◆  cutoff classification by the represented sample point, quiescent sealing and the exact admitted mark.
+//◆ Tests binding/order, three loss summaries, represented-point cutoff, seal and exact marks.
+//◆ Best-known arts: state-transition testing; boundary-value testing.
+//◇ Minimal sufficiency: Queue state can be tested without a provider or delivery thread.
 using System;
 using System.Collections.Immutable;
 using Mega.BrowserAutomation.Operates_BrowserSessions;

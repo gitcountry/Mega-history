@@ -1,4 +1,6 @@
-//◆ One page window's independent finite server-error and console admission; polling replenishes neither quota.
+//◆ Bounds each page window's independent HTTP and console evidence.
+//◆ Best-known arts: bounded buffers; independent resource budgets.
+//◇ Minimal sufficiency: polling never replenishes quotas; no unbounded event history.
 using System;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle

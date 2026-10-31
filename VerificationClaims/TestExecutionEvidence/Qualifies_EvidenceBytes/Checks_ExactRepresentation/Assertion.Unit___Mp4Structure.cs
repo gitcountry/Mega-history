@@ -1,5 +1,6 @@
-//◆ Unit cases for Mp4Structure: the real Media Foundation output and its changed and truncated counterparts, and
-//◆  hand-built corpora for each admitted form and each refused defect; pure.
+//◆ Checks admitted MP4 structure against real sink bytes, corruptions and hand-built forms.
+//◆ Best-known arts: golden corpora; adversarial binary-format tests.
+//◇ Minimal sufficiency: pure parsing assertions; no encoding performed here.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 using Xunit;

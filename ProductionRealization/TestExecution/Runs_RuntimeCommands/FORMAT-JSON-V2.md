@@ -1,0 +1,179 @@
+# Offline review JSON V2
+
+This is the one fresh-root operator wire contract. It replaces V1's inventory,
+bundle, producer and generation fields; no V1 reader or data migration is shipped.
+The source skeleton declares this design. Rendering, parsing, golden specimens
+and behavioral acceptance remain owed until their actual implementations pass.
+
+## Document and interpretation
+
+Each successful read produces one ASCII-safe compact JSON object and newline.
+A consumer may concatenate complete bounded command results as JSONL. The envelope
+has fixed order: `schema`, `schemaVersion`, `view`, `request`, `entryExit`, `answer`.
+Its values are `"mega.offline-review"`, `2`, one view below, the original typed
+selection, this command's exit and its typed answer. `answer:null` is missing,
+never empty success. Unknown/unsupported schema versions refuse visibly.
+
+Entry exit0 means an established usable requested result;1 a completed non-success;
+2 invalid input, startup or report/output failure. This is not automation outcome
+or the FitSharp/Jenkins verdict. Final-wait exits follow COMMAND-LINE.md instead.
+
+Before stdout is attempted, one direct render admits each stage growth against
+the output bound, closes the stage, reads it back and verifies its complete length
+and digest. There is no measurement render, second source traversal, full text
+carrier, reflection serializer or second DTO graph. Plain and JSON consume the
+same typed answer. A failed stdout write can publish a prefix; then exit is nonzero,
+stderr names the failure and no second stdout document is attempted.
+Refusal/expiry removes the owned stage when actual cleanup succeeds; unsettled
+native work remains owned until retirement.
+
+## Exact scalar rules
+
+| Value | V2 representation |
+|---|---|
+| null versus empty text | `null` versus `""`, without trimming or normalization |
+| Int64 and nullable Int64 | invariant decimal JSON string, or null; never a JavaScript Number |
+| Int32 | JSON number, including schemaVersion and finite counts typed Int32 |
+| Double | invariant G17 JSON string, preserving -0, NaN and infinities |
+| TimeSpan | invariant Int64 tick string; property spelling gains `Ticks` |
+| Enum | original declared name, or original integral spelling if unknown; nullable stays null |
+| ImmutableArray | null for default/missing, [] for present-empty, original order/null elements retained |
+| DateTimeOffset | original offset, seven fractional digits, invariant round-trip format |
+| Raw UTF16 | normal ASCII-safe JSON escapes if well formed; otherwise `{encoding:"utf16le-base64",data:"..."}` |
+| Measured<T> | `{disposition,unit,recordedValue}`, retaining original T even when not Observed |
+
+Raw UTF16 fallback encodes exactly two little-endian bytes per code unit, never
+replacement transcoding. A lone U+D800 is bytes00D8 and data `ANg=`.
+Measured units are `byte`, `tick100ns`, or `percent-of-machine` according to the
+named field. Unavailable recorded values do not become invented zero measurements.
+
+`ObservationTime` is exactly `{clockDomain,sourceKnown,sourceTick,receiptTick,
+utcDisposition,utcBefore,utcAfter,shape,precisionTicks}`. SourceKnown false retains
+the raw sourceTick. Unavailable UTC retains the raw bracket. Coordinates are100ns
+within their original producing domain, never converted to a reader's clock.
+`ContentBinding` is `{length,sha256}`.
+`ExecutionBinding` is `{root:{identity},executionId,activationId}`: original
+persisted provenance, not the current physical location of a portable copy.
+`RecordPrefix` is `{binding,stream,sourceId,end,lastSequence,chainDigest}`.
+
+## Views and fields
+
+All ordinary passive answer properties below are written once, in declaration
+order, with only the initial letter lowercased; TimeSpan adds Ticks. Null members
+are retained. Nested canonical command, lifecycle, resource, window, job, gap,
+artifact, activation and policy values retain every declared field recursively
+under these scalar rules. Writers are explicit typed methods; this rule is a
+fixed wire specification, not permission for runtime reflection.
+
+- **locate:** request is `{root,selector,maximumItems,maximumBytes,after}`.
+  Answer is `{status,items,traversalComplete,after,unreadableFolders}`.
+  Each item is `{binding,activation,readiness}`. Selector is
+  `{executionId,externalReferences}`; external references preserve
+  `{run,test,attempt}`. After is `{afterFolder,cleanSoFar}`.
+  Root is the physical selection; each returned binding preserves original
+  logical source provenance. Runner and iteration CI context belongs to the actual per-run manifest;
+  process identity remains in the recorded participant facts. A clean traversal is not a snapshot.
+- **overview:** request is `{binding}`. Answer is
+  `{status,fault,reason,readiness,overview,failureItems,final}`.
+  Overview is `{activation,terminal,completeness,counts,source,localPublication,configuredPublication}`.
+  Counts are nullable Int64 `{timeline,index,jobs,triggers,gaps,failureItems}`.
+  The first bounded failure page is formed by the same read fold, never a second
+  entry-side read or an unbounded list. Its total and After disclose remaining
+  items; twenty rows never imply the complete case.
+- **rows:** request is `{binding,filter,maximumItems,maximumBytes,after}`.
+  Answer is `{status,fault,reason,source,applied,timeline,index,jobs,triggers,gaps,
+  unknownExcluded,after}`. All five row groups remain distinct and related.
+  Timeline is a command aggregate or an original lifecycle/terminal/unassigned
+  diagnostic row. Index contains qualified artifact or visibly unqualified
+  raw-input metadata, never an authority to retrieve raw bytes.
+- **series:** request is `{binding,source,maximumItems,maximumBytes,after}`.
+  Answer is `{status,fault,reason,source,samples,gaps,after}`. Samples retain all
+  original machine CPU/busy/capacity/memory/disk and exact own-process readings,
+  units, dispositions, identities and observation times.
+- **failures:** request is `{binding,source,maximumItems,maximumBytes,after}`.
+  Answer is `{status,fault,reason,source,total,items,after}`.
+  Each item is `{command,lifecycleIdentity,kind,reason,observed}`.
+  This pages the existing failure observation, not a new query subsystem.
+- **evidence:** request is `{artifact,offset,maximumBytes}`.
+  Artifact is `{binding,role,identity,representation,qualificationRule,content}`.
+  Answer is `{status,fault,reason,content,offset,byteCount,wholeDigestMatched,
+  output:{requestedPath,writeStatus}}`. ByteCount is null for a missing byte
+  array, otherwise its actual Int64 length. Bytes themselves are not written
+  to the metadata JSON: a requested create-new output receives them.
+  An inaccessible/non-Written output is never presented as a usable file.
+  WholeDigestMatched is actual true/false/null knowledge, not inferred from a
+  matching filename or a recorded expected digest. A range is not a new artifact.
+
+Publication facts retain explicit Scope(Local/Configured) and
+Standing(Verified/Pending/Failed/Unknown), source pair, destination, reason and
+observed time. Fold the last fact per scope in record order, never a UTC guess.
+Only typed Local Failed establishes terminal finalization failure; a failed
+configured copy remains visible but cannot erase verified local readiness or
+certify that destination usable. Reading a configured physical destination still
+validates its actual copied sources. Missing/corrupt input is a source-read failure,
+not a finalization failure inferred from an absent file or parsed reason.
+
+Local request Cut and cancellation objects are not serialized as persisted facts.
+
+## Selection, source and knownness
+
+`ReviewSource` is `{commands,evidence,final}`. Final chooses the exact Commands
+prefix through the accepted Finalized row and that row's fixed Evidence prefix.
+Later publication/operational appends do not change this identity. A live view
+chooses one actual observed pair and labels itself nonfinal. Readers validate
+only through those selected prefixes; growth afterward does not invalidate them.
+
+`ReviewFilter` is `{fromSequence,toSequence,roles,gapsOnly,representedFrom,
+representedTo,availability,windowIds,triggerIds,sessionIds}`.
+Constraints are conjunctive. Unknown constrained fields are excluded and counted
+in UnknownExcluded; known nonmatches are excluded without that count. Source
+clock domains are compared only when established and equal. No UTC guess is made.
+
+The opaque ordinary After value binds exact source prefixes, view/filter and
+position. It is bounded strictly parsed data, not authority, a signed token,
+cursor registry or permission to float to a newer source. A lost/changed original
+prefix is non-success. Final/source integrity and every usable reference are
+checked before a successful page. Metadata pages obey both item and byte bounds.
+No usable partially accumulated page is returned after Capacity or I/O failure.
+
+Count only truly needed per-entity fold metadata against MaximumFoldEntries.
+Aggregate coverage categories remain constant-space. Exhaustion is
+Unavailable/Capacity, not truncated success or automation failure.
+An initial visible rehearsal profile uses65,536 entries; fit and allocation cost
+for4,096 frames plus real commands are still an implementation acceptance duty.
+At most two linear source traversals occur per command invocation; no full-prefix
+scan per returned row/frame and no cache/session platform is introduced.
+
+A valid header without Activation is no activation, not corrupt history. It can
+match an exact execution selection but cannot match an unobserved external name.
+Missing lazy Evidence differs from corrupt/incomplete Evidence and does not hide
+a healthy Commands prefix. Missing, Partial, Unknown and known empty remain
+different. No schema, renderer or CLI result invents a clean zero.
+
+## Diagnostics, HTTP and process truth
+
+Preserve the original diagnostic envelope `{kind,message,omittedBytes,observed}`.
+Versioned provider messages `mega.http.response.v1` and
+`mega.http.collection.v1` remain exact structured inner JSON, never inferred from
+arbitrary console text. Response records carry session/window/response identity,
+association, status, endpoint/method/resource/request id and omission fields.
+Collection records retain begin/end, attachment, received/retained/dropped/
+malformed/excluded counts, limits, callback-at-cut, exactness and interruption.
+EndpointComplete false or interrupted/uncollected coverage cannot establish no500.
+The renderer preserves these facts; ordinary CI adapters parse only supported
+versioned kinds and join separately recorded run/runner/profile provenance.
+
+Lifecycle process facts retain exact PID, birth and role/association. An observed
+OS exit, not-present process, connection loss and unavailable observation remain
+distinct; no filename/name-based death inference or manufactured causal diagnosis.
+Human output displays failure items, pending jobs, gaps, source/final state and
+direct qualified references from the same facts as JSON.
+
+## Removed vocabulary
+
+No inventory revision, source generation, producer registry, generic ItemUses,
+manifest/foundation/seal identity, hand-entered source end/chain flag or
+legacy-codec fallback survives. The namespace/field change is explicit V2, not
+rewriting a V1 oracle to bless changed semantics. Field parity, UTF16, coordinates
+above2^53, unknown/default values, stage refusal/cleanup and healthy follow-up
+need actual tests before acceptance.

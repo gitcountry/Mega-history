@@ -1,5 +1,6 @@
-//◆ Unit cases for the delivery Lifetime on a real thread over its real queue State and a recording sink: one
-//◆  activity, each admitted Sequence offered once outside the queue gate, a nonblocking Stop and the joined drain.
+//◆ Tests one delivery activity, unique offers outside the queue gate, Stop and joined drain.
+//◆ Best-known arts: deterministic concurrency testing; explicit resource ownership.
+//◇ Minimal sufficiency: The real thread and queue need only one recording sink.
 using System;
 using System.Diagnostics;
 using System.Linq;

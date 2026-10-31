@@ -1,6 +1,6 @@
-//◆ The three real contributing owners of the contained-browser retirement and loss scenarios, composed through their
-//◆  public roots: BrowserSessions over Controls_OwnedProcesses (B1) and Observes_HostMachine; one execution binding,
-//◆  owned scope and pinned Chrome per arrangement, plus an independently held exact root handle; native-slot only.
+//◆ Owns real Browser/Processes/Host participants and exact held handles for native cooperation.
+//◆ Best-known arts: public-root composition; birth-checked resource ownership.
+//◇ Minimal sufficiency: Scripted issuance avoids unrelated durable Record setup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -13,8 +13,8 @@ using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.CooperationGuarantees
@@ -39,17 +39,10 @@ namespace Mega.Tests.CooperationGuarantees
         }
     }
 
-    //◆ composes, through public roots only: OwnedProcessesBox (the real B1 control and its box
-    //◆  retirement), HostMachineBox (the real exit observer and clock, a fresh clock context) and BrowserSessionsBox
-    //◆  over them, with IssuingAuthorization in place of the record (not a contributing owner of these scenarios).
-    //◆  Profiles go under this run's TEMP; the image hash is checked before anything is composed.
-    //◆ HoldRoot opens an exact handle of its own to a B1 root (pid, then its creation time compared with the
-    //◆  ProcessRef's start time) before the retirement boundary. An open that fails, or a different start time, is an
-    //◆  arrangement failure, never a death.
-    //◇ That handle lets the real host observer open the exited process object after B1 releases its own pin; it keeps
-    //◇  the process object observable, not the process alive.
-    //◆ Run preserves the case failure while independently attempting every owned retirement and held-handle close. A
-    //◆  missing observation, adverse answer or failed close remains a cleanup failure.
+    //◆ Public Browser/Processes/Host roots are real; Record issuance alone is scripted.
+    //◆ HoldRoot validates birth on its own exact handle; failed open/identity is an arrangement failure.
+    //◇ The pin keeps an exited process object observable, never keeps the process alive.
+    //◆ Attempt every owner retirement/pin close, preserving primary failure and unresolved cleanup.
     internal sealed class ContainedBrowserParticipants : IDisposable
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(60);
@@ -116,7 +109,7 @@ namespace Mega.Tests.CooperationGuarantees
         internal EffectAttempt Attempt(string attemptId)
         {
             long command = Interlocked.Increment(ref _commands);
-            return new EffectAttempt(new WriterGrant(Binding, "coop-holder", 1, "coop-fence", GrantPurpose.Live), new CommandReference(Binding.ExecutionId, "adm-" + attemptId, command), attemptId, EffectReason.First, null);
+            return new EffectAttempt(new CommandReference(Binding.ExecutionId, "adm-" + attemptId, command), attemptId, EffectReason.First, null);
         }
 
         internal void HoldRoot(ProcessRef root)

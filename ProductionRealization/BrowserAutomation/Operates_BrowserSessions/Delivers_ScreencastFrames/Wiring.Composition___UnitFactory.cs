@@ -1,4 +1,6 @@
-//◆ Inert wiring of the bounded screencast frame stream and its delivery activity.
+//◆ Construct one bounded frame stream and its delivery lifetime.
+//◆ Best-known arts: explicit composition; bounded flow.
+//◇ Minimal sufficiency: one stream owner needs no event bus or dispatcher framework.
 using System;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames

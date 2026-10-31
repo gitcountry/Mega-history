@@ -1,4 +1,6 @@
-//◆ Exact UI sessions of one execution; at most one active.
+//◆ Own exact UI sessions for one execution.
+//◆ Best-known arts: identity-bound operations; resource ownership.
+//◇ Minimal sufficiency: one active session and one issuance port replace grants and provider replay.
 using System.Threading;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
@@ -8,7 +10,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ EstablishSession [REQ-023, REQ-030, REQ-004, REQ-036]: For the admitted establish line:
         //◆  validates its bounded inputs once, before any effect (its collections are immutable values, so no copy is
         //◆  taken), registers itself as the execution's outstanding operation, builds the OperationBinding from that
-        //◆  snapshot (ValueDigest of the values in canonical order) and asks IEffectAuthorization.AuthorizeEffect; only
+        //◆  snapshot (ValueDigest of the values in canonical order) and asks IEffectAuthorization.Issue; only
         //◆  FreshIssued lets it continue, and it rechecks cancellation and the original cut, elapsed first, immediately
         //◆  before the provider mutation; otherwise it answers NotStarted with the issuance status and performs
         //◆  nothing; never retries silently; then open one UI session on a blank page, attach frame capture, then

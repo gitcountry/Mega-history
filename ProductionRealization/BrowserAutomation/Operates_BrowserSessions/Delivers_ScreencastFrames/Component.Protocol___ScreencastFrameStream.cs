@@ -1,9 +1,11 @@
-//◆ Binds the sink, admits frames to the received queue and retires delivery after joining in-flight callbacks.
+//◆ Binds ingress and retires frame delivery after in-flight callbacks join.
+//◆ Best-known arts: explicit lifecycle; producer-consumer separation.
+//◇ Minimal sufficiency: one received queue and delivery owner; no duplicate frame pipeline.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {

@@ -1,4 +1,6 @@
-//◆ Holds one real elapsed-time read so the Box case can retire a stream before its pending start binds.
+//◆ Holds one elapsed-time reading so retirement can precede pending stream binding.
+//◆ Best-known arts: deterministic rendezvous; controlled time.
+//◇ Minimal sufficiency: One held reading avoids sleep-based race selection.
 using System;
 using System.Threading;
 

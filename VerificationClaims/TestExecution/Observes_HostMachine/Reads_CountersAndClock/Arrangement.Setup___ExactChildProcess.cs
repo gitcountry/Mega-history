@@ -1,5 +1,6 @@
-//◆ Real-OS arrangement: one Windows PowerShell child inside the Controls_TestProcesses owned Job that reports its own
-//◆  identity, waits for the case's stop order and exits with a chosen code; the case holds a handle to it.
+//◆ Owns a PowerShell child that reports identity, awaits stop and exits with a chosen code.
+//◆ Best-known arts: owned process containment; explicit handshake.
+//◇ Minimal sufficiency: the case holds the child handle; no global process lookup.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -13,12 +14,10 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
 {
-    //◆ child protocol over files in a control directory this case owns. With a workload the child first
-    //◆  commits 256 MiB it never touches (private bytes, not working set), writes a 64 MiB file and reads 3 MiB of it
-    //◆  (distinct transfer byte counts in few operations). Then it writes "<pid> <creation filetime utc>" beside the
-    //◆  ready file and renames it into place, waits (at most 60 s) for the stop file and exits with ExitCode. The
-    //◆  case's own handle keeps the exited process object, so its exit stays observable; the owned Job retires the
-    //◆  child if the case fails. Every wait is bounded by a real-time watchdog.
+    //◆ Optional workload commits untouched 256 MiB, writes 64 MiB and reads 3 MiB: private bytes differ from working
+    //◆ set/I/O.
+    //◆ Identity readiness is atomic; stop/exit has a 60 s bound. A held handle keeps exit observable; the Job covers
+    //◆ failure.
     internal sealed class ExactChildProcess : IDisposable
     {
         private const string Script =
@@ -40,12 +39,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
         private Process _held;
         private int _reportedPid;
 
-        //◆ malformedReadiness makes the child report an unparsable creation time, so setup fails after the
-        //◆  child started. Any setup failure (directory, script, launch or readiness) is rethrown after the arrangement
-        //◆  released what it acquired, each step tried on its own: the stop order and the launcher join only for a
-        //◆  started launcher, then the held process and the directory. The failure records the child's PID, whether
-        //◆  it started and whether the owned Job confirmed cleanup with no live member; cleanup problems are recorded
-        //◆  on it and never replace it.
+        //◆ Malformed readiness fails after child start; every setup failure separately attempts stop/join, handle/root
+        //◆ cleanup.
+        //◆ Rethrow preserves the original error with PID/start/Job-empty evidence; cleanup errors never replace it.
         internal ExactChildProcess(int exitCode, bool workload = false, bool malformedReadiness = false)
         {
             _control = Path.Combine(Path.GetTempPath(), "h1-child-" + Guid.NewGuid().ToString("N"));

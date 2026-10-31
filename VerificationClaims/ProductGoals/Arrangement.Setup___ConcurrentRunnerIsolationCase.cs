@@ -1,5 +1,6 @@
-//◆ Owns one deliberately shared-data-root campaign: several live stock-runner cases on that one root, their concurrent
-//◆  start and join, and the public shared-root reads each runner's own result needs. The assertions own every oracle.
+//◆ Owns isolated real runners over explicitly shared roots and bounded concurrent joins.
+//◆ Best-known arts: resource isolation; structured concurrency.
+//◇ Minimal sufficiency: One finite campaign avoids global environment mutation.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -10,21 +11,9 @@ using System.Threading.Tasks;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ One data root is shared by every runner of this case on purpose: it is the resource under proof.
-    //◆  Each runner keeps its own StockRunnerCase root, its own TEMP and TMP, its own settings file, its own page and
-    //◆  its own owned Job. Only MEGA_DATA_ROOT (RuntimeDeployment's data-root setting name) is replaced, in this
-    //◆  case's own copy of that runner's CompleteEnvironment(); no process-wide environment is mutated and no
-    //◆  StockRunnerCase default or body changes. The two-argument constructor additionally replaces
-    //◆  MEGA_PUBLICATION_ROOT with one further shared short root, for a campaign that also needs one common
-    //◆  destination namespace; the single-argument constructor gives every runner its own distinct publication root.
-    //◆ Provisioned here: the shared root and its .frames child only, exactly what one case provisions for
-    //◆  its own root. The shared .catalog, .browser-profiles, .video-scratch and the dispatch and video exclusions stay
-    //◆  the runtime's own fixed children of that root (DataRootLayout), never created or repaired here.
-    //◆ Lifetime: the shared root and every runner's case root and publication root are retained run-owned
-    //◆  diagnostic evidence, including after failed setup or assertions; shared-data-root.txt in each case root locates
-    //◆  the shared root. Removal belongs to the run owner after inspection, not to this case. The live resources this
-    //◆  case owns are the runner threads: RunAll joins every one of them within its bounds before returning or
-    //◆  throwing, and each runner's own Job owns its processes.
+    //◆ Each runner keeps its own settings/TEMP/Job; only explicitly chosen data/publication roots are shared.
+    //◆ Provision only the root/.frames; fixed runtime children remain product-owned, never test-repaired.
+    //◆ Retain diagnostic roots on every outcome; join every owned runner thread before return or failure.
     internal sealed class ConcurrentRunnerIsolationCase
     {
         //◆ Each runner's Slim child is bounded by StockRunnerCase's own Job bound, so a runner that has not
@@ -37,11 +26,6 @@ namespace Mega.Tests.ProductGoals
         //◇  reconciles, seals and publishes one short execution of this shared root.
         internal const int RecoveryBoundMs = 300000;
 
-        //◇ The locate CLI pages at most --max-items 2 per call; this case's shared catalog holds at
-        //◇  most `runners` entries (five or six here), so a clean traversal from the first key needs at most three
-        //◇  pages. This bound is headroom for how many pages a finite catalog can structurally take, not a timing
-        //◇  workaround, and it is never relaxed to paper over a stuck or malformed traversal.
-        internal const int MaxLocatePages = 8;
 
         private const string DataRootSetting = "MEGA_DATA_ROOT";
         private const string PublicationRootSetting = "MEGA_PUBLICATION_ROOT";
@@ -172,43 +156,6 @@ namespace Mega.Tests.ProductGoals
             return _runners[index].Command(SharedEnvironment(index), arguments);
         }
 
-        //◆ The shipping offline locate of exactly one execution of the shared root, selected by the
-        //◆  execution identity that runner's own fixture answered. Every page is kept and the match (if any) is
-        //◆  tracked across all of them, not just the last. This follows the ACTUAL returned continuation verbatim,
-        //◆  repeating the same --execution/--max-items/--max-bytes on every call, never a forged or restarted one,
-        //◆  until a page reports TraversalComplete true. A non-Page status, an abnormal launch, an incomplete page
-        //◆  naming no continuation, or a continuation that failed to advance all fail closed immediately, as does
-        //◆  exceeding MaxLocatePages; nothing here loops unboundedly, drops an earlier page's match, or is read as
-        //◆  done without it.
-        //◇ At most two items are asked for per page, so a second matching item on the SAME page would be visible
-        //◇  rather than hidden by the page size. A filtered page may come back empty with TraversalComplete false
-        //◇  and a continuation, the catalog's own shape for "not reached yet", never absence.
-        internal LocatedTraversal Locate(int index, string executionId)
-        {
-            var baseArguments = new List<string> { "--mega-review", "locate", "--execution", executionId, "--max-items", "2", "--max-bytes", "1048576" };
-            var traversal = new LocatedTraversal();
-            string[] arguments = baseArguments.ToArray();
-            string priorContinuation = null;
-            for (int fetched = 0; ; fetched++)
-            {
-                if (fetched >= MaxLocatePages)
-                    throw new InvalidOperationException("locate did not complete within " + Number(MaxLocatePages) + " pages: " + traversal.Describe());
-                SharedLocation page = new SharedLocation(Read(index, arguments));
-                if (!page.Run.Launch.NormalCompletion || page.Run.Launch.ExitCode != 0 || page.Status != "Page")
-                    throw new InvalidOperationException("locate did not return a clean Page: " + page.Describe());
-                if (priorContinuation != null && page.Continuation == priorContinuation && page.TraversalComplete != "true")
-                    throw new InvalidOperationException("locate's continuation did not advance: " + page.Describe());
-                traversal.Add(page, executionId);
-                if (page.TraversalComplete == "true") return traversal;
-                if (page.TraversalComplete != "false" || string.IsNullOrEmpty(page.Continuation) || page.Continuation == "none")
-                    throw new InvalidOperationException("an incomplete locate named no continuation to follow: " + page.Describe());
-                priorContinuation = page.Continuation;
-                var resumedArguments = new List<string>(baseArguments);
-                resumedArguments.AddRange(priorContinuation.Split(' '));
-                arguments = resumedArguments.ToArray();
-            }
-        }
-
         //◆ The operator's exact recovery of one execution of the shared root, as a child of the
         //◆  recovery-watch Job root, so the kicked shared worker is a member of that one Job and is observed to its
         //◆  end. Nothing is ended here.
@@ -238,181 +185,4 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ One shipping locate of the shared root as printed: its status, traversal flag, item count and
-    //◆  continuation, and the first listed item's binding, references and readiness. Absent or unparsed fields stay
-    //◆  null or -1; nothing is inferred.
-    //◇ The producer of that text is Runs_RuntimeCommands ReviewText.Locate, written verbatim by
-    //◇  OfflineReviewEntry's locate view with no enclosing prefix, so these anchors (including the two leading spaces
-    //◇  of the references and readiness lines) are its lines at column 0. This reader is a second consumer of that
-    //◇  printed grammar beside StockRunnerCase's own; if the view changes, both move together.
-    internal sealed class SharedLocation
-    {
-        internal SharedLocation(CommandRun run)
-        {
-            Run = run;
-            Items = -1;
-            foreach (string line in run.Output.Split(new[] { "\r\n" }, StringSplitOptions.None))
-            {
-                if (Status == null && line.StartsWith("locate: ", StringComparison.Ordinal)) Status = line.Substring("locate: ".Length);
-                else if (TraversalComplete == null && line.StartsWith("traversal complete: ", StringComparison.Ordinal)) TraversalComplete = line.Substring("traversal complete: ".Length);
-                else if (Items < 0 && line.StartsWith("items: ", StringComparison.Ordinal)) Items = Count(line.Substring("items: ".Length));
-                else if (Continuation == null && line.StartsWith("continuation: ", StringComparison.Ordinal)) Continuation = line.Substring("continuation: ".Length);
-                else if (ExecutionId == null && line.StartsWith("execution ", StringComparison.Ordinal))
-                {
-                    string[] parts = line.Split(' ');
-                    if (parts.Length == 3) { ExecutionId = parts[1]; ActivationId = parts[2]; }
-                }
-                else if (References == null && line.StartsWith("  references: ", StringComparison.Ordinal)) References = line.Substring("  references: ".Length);
-                else if (Readiness == null && line.StartsWith("  readiness: ", StringComparison.Ordinal)) Readiness = line.Substring("  readiness: ".Length);
-            }
-        }
-
-        internal CommandRun Run { get; }
-        internal string Status { get; }
-        internal string TraversalComplete { get; }
-        internal int Items { get; }
-        internal string Continuation { get; }
-        internal string ExecutionId { get; }
-        internal string ActivationId { get; }
-        internal string References { get; }
-        internal string Readiness { get; }
-
-        internal string Describe()
-        {
-            return "locate " + Status + " traversal " + TraversalComplete + " items " + Items.ToString(CultureInfo.InvariantCulture) +
-                " execution " + ExecutionId + " " + ActivationId + " references [" + References + "] readiness [" + Readiness + "] continuation [" + Continuation + "] " + Run.Describe();
-        }
-
-        private static int Count(string text)
-        {
-            int value;
-            return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value) ? value : -1;
-        }
-    }
-
-    //◆ One bounded locate traversal of exactly one execution of the shared root: every page actually
-    //◆  fetched, in order, each kept as its own real SharedLocation with its own real command/launch evidence --
-    //◆  never merged into one false aggregate PID or launch. The selector already filters to one execution id, so
-    //◆  the match (if seen at all) must land on exactly one page; a second page also naming it is a duplicate, and
-    //◆  a page naming a different execution id is a wrong-owner answer, both tracked and never silently accepted.
-    internal sealed class LocatedTraversal
-    {
-        private readonly List<SharedLocation> _pages = new List<SharedLocation>();
-        private SharedLocation _matched;
-        private bool _duplicateMatch;
-        private bool _wrongOwner;
-
-        internal void Add(SharedLocation page, string executionId)
-        {
-            _pages.Add(page);
-            if (page.Items == 1 && page.ExecutionId != null)
-            {
-                if (page.ExecutionId != executionId) _wrongOwner = true;
-                else if (_matched != null) _duplicateMatch = true;
-                else _matched = page;
-            }
-        }
-
-        internal string ActivationId { get { return _matched == null ? null : _matched.ActivationId; } }
-        internal string References { get { return _matched == null ? null : _matched.References; } }
-        internal string Readiness { get { return _matched == null ? null : _matched.Readiness; } }
-
-        //◆ The completed-traversal predicate: completion is read from the whole bounded traversal,
-        //◆  never from one page in isolation, so a match found on an earlier page is never lost to a later one
-        //◆  and no completed page is synthesized by changing another's fields. True only when: every fetched
-        //◆  page was already a clean Page on a normal launch (Locate's own loop never adds anything else); no
-        //◆  duplicate or wrong-owner match was seen across the whole traversal; exactly one page carried the
-        //◆  match, with a non-empty activation id and non-null references; and the last fetched page actually
-        //◆  reported TraversalComplete true.
-        internal bool CompletedTraversal(string executionId)
-        {
-            if (_pages.Count == 0 || _wrongOwner || _duplicateMatch) return false;
-            if (_pages[_pages.Count - 1].TraversalComplete != "true") return false;
-            return _matched != null && _matched.ExecutionId == executionId && !string.IsNullOrEmpty(_matched.ActivationId) && _matched.References != null;
-        }
-
-        internal string Describe()
-        {
-            var text = new StringBuilder();
-            text.Append(_pages.Count.ToString(CultureInfo.InvariantCulture)).Append(" page(s)");
-            if (_wrongOwner) text.Append(" [wrong-owner match seen]");
-            if (_duplicateMatch) text.Append(" [duplicate match across pages]");
-            for (int i = 0; i < _pages.Count; i++) text.Append(" | p").Append(i.ToString(CultureInfo.InvariantCulture)).Append(": ").Append(_pages[i].Describe());
-            return text.ToString();
-        }
-    }
-
-    //◆ One execution's recorded command progress, read from its own shipping rows view: how many commands
-    //◆  it printed, whether each reached stage Completed, and the two UTC instants its own recorded brackets establish.
-    //◆  StartedBy is the first command's started UtcAfter, so that command had certainly begun by then; LastBegunAt is
-    //◆  the last command's started UtcBefore, so that command had certainly not begun before then. Between them this
-    //◆  execution was certainly inside its own command sequence.
-    //◆ Only the recorded UTC brackets are used, never a raw cross-domain tick as an occurrence time.
-    //◇ Shape plays no part in ObservedOrder's interval validity, so nothing depends on the brackets being
-    //◇  degenerate Points. ObservedOrder's tick branch cannot apply to these observations: they carry SourceKnown
-    //◇  false under a per-host clock domain.
-    internal sealed class ProgressWindow
-    {
-        private const string Started = "started";
-
-        private ProgressWindow(int commands, bool stagesCompleted, bool startsValidIntervals, bool established, DateTimeOffset startedBy, DateTimeOffset lastBegunAt)
-        {
-            Commands = commands; StagesCompleted = stagesCompleted; StartsValidIntervals = startsValidIntervals;
-            Established = established; StartedBy = startedBy; LastBegunAt = lastBegunAt;
-        }
-
-        internal int Commands { get; }
-        internal bool StagesCompleted { get; }
-
-        //◆ true only when every printed command carried a started time that is a valid Observed UTC
-        //◆  interval — Observed, and both instants parsed with UtcBefore not after UtcAfter.
-        internal bool StartsValidIntervals { get; }
-
-        //◆ true only when at least two commands were printed, every started time was a valid Observed
-        //◆  interval, and this window's own two anchors parsed; otherwise StartedBy and LastBegunAt mean nothing.
-        internal bool Established { get; }
-        internal DateTimeOffset StartedBy { get; }
-        internal DateTimeOffset LastBegunAt { get; }
-
-        internal static ProgressWindow Of(CommandRun rows)
-        {
-            List<TimelineCommand> commands = TimelineText.Commands(rows.Output);
-            commands.Sort((left, right) => left.Sequence.CompareTo(right.Sequence));
-            bool stages = commands.Count > 0 && commands.All(command => command.Stage == "Completed");
-            bool valid = commands.Count > 0 && commands.All(command => ValidObservedInterval(command));
-            if (commands.Count < 2 || !valid) return new ProgressWindow(commands.Count, stages, valid, false, default(DateTimeOffset), default(DateTimeOffset));
-            DateTimeOffset? after = Instant(commands[0], 6);
-            DateTimeOffset? before = Instant(commands[commands.Count - 1], 5);
-            if (!after.HasValue || !before.HasValue) return new ProgressWindow(commands.Count, stages, valid, false, default(DateTimeOffset), default(DateTimeOffset));
-            return new ProgressWindow(commands.Count, stages, valid, true, after.Value, before.Value);
-        }
-
-        internal string Describe()
-        {
-            return "commands " + Commands.ToString(CultureInfo.InvariantCulture) + " stages-completed " + StagesCompleted +
-                " starts-valid-observed-intervals " + StartsValidIntervals +
-                " established " + Established + " started-by " + StartedBy.UtcDateTime.ToString("O", CultureInfo.InvariantCulture) +
-                " last-begun-at " + LastBegunAt.UtcDateTime.ToString("O", CultureInfo.InvariantCulture);
-        }
-
-        //◆ ObservedOrder's own validity rule for a UTC interval, applied to this command's started time:
-        //◆  an Observed disposition and UtcBefore not after UtcAfter. A bracket that is not a valid interval
-        //◆  establishes no instant, so neither anchor may be read from it.
-        private static bool ValidObservedInterval(TimelineCommand command)
-        {
-            TimelineNode started = command.Fact[Started];
-            if (started.Kind != "time" || started.TimeFields[4] != "Observed") return false;
-            DateTimeOffset? before = Instant(command, 5), after = Instant(command, 6);
-            return before.HasValue && after.HasValue && before.Value <= after.Value;
-        }
-
-        //◆ ObservationTimeText's printed field order: UtcBefore is field 5 and UtcAfter field 6, each in
-        //◆  that formatter's round-trip text with its own written offset.
-        private static DateTimeOffset? Instant(TimelineCommand command, int field)
-        {
-            DateTimeOffset value;
-            return DateTimeOffset.TryParseExact(command.Fact[Started].TimeFields[field], "yyyy-MM-ddTHH:mm:ss.fffffffzzz",
-                CultureInfo.InvariantCulture, DateTimeStyles.None, out value) ? value : (DateTimeOffset?)null;
-        }
-    }
 }

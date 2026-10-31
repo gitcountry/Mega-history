@@ -1,4 +1,6 @@
-//◆ Current complete-pass prerequisites and historical faults over the actual retirement activity and local ports.
+//◆ Tests complete-pass prerequisites over the retirement activity and local ports.
+//◆ Best-known arts: causal regression controls; explicit completion observations.
+//◇ Minimal sufficiency: Local ports isolate retirement observations without a browser course.
 using System;
 using System.Collections.Immutable;
 using System.Runtime.ExceptionServices;

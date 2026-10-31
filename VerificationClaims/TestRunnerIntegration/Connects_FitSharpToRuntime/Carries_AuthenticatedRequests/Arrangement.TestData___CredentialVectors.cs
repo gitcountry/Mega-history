@@ -1,4 +1,4 @@
-//◆ Literal credential and authentication-digest vectors computed outside Mega.
+//◆ Supplies literal credential and authentication-digest vectors computed outside Mega.
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {

@@ -1,5 +1,6 @@
-//◆ A real worker whose process security grants everyone exactly one access mask, so Windows itself refuses any open
-//◆  asking for more. The test keeps the creating handle and ends it.
+//◆ Owns a real child whose DACL grants exactly the requested access mask.
+//◆ Best-known arts: least-privilege calibration; exact owned cleanup.
+//◇ Minimal sufficiency: only the creating handle ends this child; failed cooperation is reported.
 using System;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -8,11 +9,9 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Created by this arrangement, not by the host under test, with a protected DACL that holds one ACE
-    //◆  (Everyone: the given mask). The creating handle has full access regardless and is the only one used to end the
-    //◆  worker: first through its release file, and only if that fails by TerminateProcess, reported as a failure.
-    //◆ QueryOnly grants SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION; ControlOnly adds exactly
-    //◆  PROCESS_TERMINATE, the rights a control pin needs and nothing more.
+    //◆ A protected single Everyone ACE grants the mask; only this arrangement's full-access creating handle ends it.
+    //◆ Release-file shutdown precedes emergency TerminateProcess, which fails the case.
+    //◆ QueryOnly is SYNCHRONIZE|QUERY_LIMITED_INFORMATION; ControlOnly adds only PROCESS_TERMINATE.
     internal sealed class RestrictedChildSetup : IDisposable
     {
         internal const uint QueryOnly = 0x00101000;

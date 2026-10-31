@@ -1,4 +1,6 @@
-//◆ Fail-closed qualification of one exact candidate against its producer binding.
+//◆ Qualify exact bytes against their expected content and representation.
+//◆ Best-known arts: exact content binding; fail-closed validation.
+//◇ Minimal sufficiency: qualification does not accept, publish, register or delete evidence.
 using System.Threading;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes

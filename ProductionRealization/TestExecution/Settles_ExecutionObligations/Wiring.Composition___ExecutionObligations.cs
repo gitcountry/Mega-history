@@ -1,67 +1,75 @@
-//◆ Owns settling an execution's obligations after its terminal: the live release conditions and the runner gate's
-//◆  settlement read, later-writer reconciliation, the caller-side kick with its own retirement, and dispatch of owed
-//◆  work. Hides the reconciliation order and the two-lock dispatch protocol.
+//◆ Compose foreground release/launch separately from actual background recovery and dispatch.
+//◆ Best-known arts: composition root; least authority; independent execution and native lifetimes.
+//◇ Minimal sufficiency: no catalog, grant, epoch, fake retained-graph quota or extra orchestration layer is configured.
 using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
-
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionReview.Serves_ReviewReads;
 namespace Mega.TestExecution.Settles_ExecutionObligations
 {
-    public sealed class ExecutionObligationsOptions
+    public sealed class WorkerOptions
     {
-        //◆ The data root reaches dispatch through RunDispatchRequest and the worker launch terms, not
-        //◆  through construction.
-        public ExecutionObligationsOptions(WorkerLaunchTerms worker, string dispatchExclusionDirectory, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget, int dispatchWindowItems, int activeBindingCapacity)
-        { Worker = worker; DispatchExclusionDirectory = dispatchExclusionDirectory; Time = time; ReadPageBudget = readPageBudget; ReadWorkBudget = readWorkBudget; InventoryPageBudget = inventoryPageBudget; InventoryWorkBudget = inventoryWorkBudget; PublicationWorkBudget = publicationWorkBudget; DispatchWindowItems = dispatchWindowItems; ActiveBindingCapacity = activeBindingCapacity; }
-        public WorkerLaunchTerms Worker { get; }
-        public string DispatchExclusionDirectory { get; }
+        public WorkerOptions(
+            StorageRoot root,
+            string exclusionDirectory,
+            TimeSpan launchBudget,
+            int folderPageItems,
+            TimeSpan idleBound,
+            string publicationDestination,
+            TimeProvider time)
+        {
+            Root = root;
+            ExclusionDirectory = exclusionDirectory;
+            LaunchBudget = launchBudget;
+            FolderPageItems = folderPageItems;
+            IdleBound = idleBound;
+            PublicationDestination = publicationDestination;
+            Time = time;
+        }
+        public StorageRoot Root { get; }
+        public string ExclusionDirectory { get; }
+        public TimeSpan LaunchBudget { get; }
+        public int FolderPageItems { get; }
+        public TimeSpan IdleBound { get; }
+        public string PublicationDestination { get; }
         public TimeProvider Time { get; }
-        public ExecutionReadPageBudget ReadPageBudget { get; }
-        public ExecutionReadWorkBudget ReadWorkBudget { get; }
-        public SourceReadPageBudget InventoryPageBudget { get; }
-        public SourceReadWorkBudget InventoryWorkBudget { get; }
-        public PublicationReadWorkBudget PublicationWorkBudget { get; }
-        //◆ mandatory positive finite number of catalog items retained in one dispatcher window; no
-        //◆  membership limit and no default shipping profile.
-        public int DispatchWindowItems { get; }
-        //◆ mandatory positive finite capacity over this recovery owner's union of retained grant/scope,
-        //◆  job continuation and frozen process-finding bindings, admitted before acquisition or new effects.
-        public int ActiveBindingCapacity { get; }
     }
-
-    //◆ Kick goes to the live control and the operator entry; KickRetirement only to the entry that called
-    //◆  the root; Dispatch only to the shared worker entry.
-    public sealed class ExecutionObligationsOffer
+    public sealed class LiveObligationsOffer
     {
-        public ExecutionObligationsOffer(ILiveHandoff handoff, IRecovery recovery, IWorkKick kick, IKickRetirement kickRetirement, IWorkDispatch dispatch) { Handoff = handoff; Recovery = recovery; Kick = kick; KickRetirement = kickRetirement; Dispatch = dispatch; }
+        public LiveObligationsOffer(ILiveHandoff handoff, IWorkKick kick, IKickRetirement kickRetirement)
+        { Handoff = handoff; Kick = kick; KickRetirement = kickRetirement; }
         public ILiveHandoff Handoff { get; }
-        public IRecovery Recovery { get; }
         public IWorkKick Kick { get; }
         public IKickRetirement KickRetirement { get; }
+    }
+    public sealed class WorkerObligationsOffer
+    {
+        public WorkerObligationsOffer(IRecovery recovery, IWorkDispatch dispatch)
+        { Recovery = recovery; Dispatch = dispatch; }
+        public IRecovery Recovery { get; }
         public IWorkDispatch Dispatch { get; }
     }
-
-    //◆ Changes for release or recovery rules or dispatch mechanics. Writes only through the records'
-    //◆  owners; never encodes; does not decide when the live host releases (Controls_LiveExecution). Construction is
-    //◆  inert.
     public static class ExecutionObligationsBox
     {
-        public static ExecutionObligationsOffer Create(ExecutionObligationsOptions options, ExecutionRecordOffer record, SingleExecutionWriterOffer writer, EvidenceInventoryOffer evidence, IVideoProcessing video, SealedReviewBundlesOffer publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IIndependentLaunch independentLaunch, Mega.TestExecution.Observes_HostMachine.IHostObservation observation)
-        {
-            TimeProvider time = options.Time;
-            ILiveHandoff handoff = Binds_LiveHandoff.UnitFactory.Create(record.Read, writer.Read, evidence.Finalization, evidence.Read, observation, time, options.ReadPageBudget, options.ReadWorkBudget, options.InventoryPageBudget, options.InventoryWorkBudget);
-            IRecovery reconcile = Reconciles_ExecutionsAsLaterWriter.UnitFactory.Create(
-                writer.Authority, record.Recovery, record.Read,
-                evidence.Intake, evidence.Jobs, evidence.Finalization, evidence.Read, video, publication.Publish, temporaryFrames, processes, observation, time, options.ReadPageBudget, options.ReadWorkBudget, options.InventoryPageBudget, options.InventoryWorkBudget, options.ActiveBindingCapacity);
-            Dispatches_OwedWork.UnitFactory.Create(
-                reconcile, record.Invocations, evidence.Read, publication.Read, independentLaunch,
-                options.DispatchExclusionDirectory, options.Worker, time, options.InventoryPageBudget, options.InventoryWorkBudget, options.PublicationWorkBudget, options.DispatchWindowItems, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch);
-            return new ExecutionObligationsOffer(handoff, reconcile, kick, kickRetirement, dispatch);
-        }
+        public static LiveObligationsOffer CreateLive(WorkerOptions options, IRecordRead read,
+            IHostObservation observation, IIndependentLaunch launch)
+        { throw new System.NotImplementedException(); }
+        public static WorkerObligationsOffer CreateWorker(WorkerOptions options, IRecordCourseFactory courses,
+            IRecordRead read, IExecutionOutcomeRules outcomes, IWindowUnion union, ITemporaryFrameCleanup cleanup,
+            IVideoProcessing video, IVideoRetirement videoRetirement, IRepresentationQualification qualifier,
+            IQualificationRetirement qualificationRetirement, IEvidenceCompleteness completeness,
+            IOwnedProcessControl processes, IOwnedProcessRead processRead, IHostObservation observation)
+        { throw new System.NotImplementedException(); }
     }
 }

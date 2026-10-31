@@ -1,5 +1,6 @@
-//◆ The unit's own composition for cases, as UnitFactory wires it: one registry, the scope cleanup, the acquisition
-//◆  slot and OwnedProcesses over the given host and clock, with the slot kept for root retirement. It decides nothing.
+//◆ Composes registry, cleanup, acquisition slot and ownership over supplied host and clock.
+//◆ Best-known arts: composition-root testing; explicit resource ownership.
+//◇ Minimal sufficiency: keeps the actual slot for retirement; no duplicate protocol.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
@@ -8,11 +9,10 @@ using Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Construction is inert like the product's: no port call, no timer and no thread until a case acts.
-    //◆  Processes bounds every call that can park on the slot by this test's watchdog; Unbounded is for a case that
-    //◆  runs the call on its own watched thread. RetireAcquisitions is the root's acquisition retirement, bounded the
-    //◆  same way above any cut a case gives it; Quiesce gives it a 10 s cut of the clock under test and a real-time
-    //◆  watchdog token, so a stuck activity fails the case as Owed.
+    //◆ Construction is inert: no port call, timer or thread before a case acts. Processes bounds slot waits by
+    //◆ watchdog.
+    //◆ Unbounded requires the case's watched caller; RetireAcquisitions remains independently bounded above its cut.
+    //◆ Quiesce uses a 10 s product cut plus real-time watchdog cancellation; a stuck activity stays Owed and fails.
     internal sealed class ComposedOwnedProcesses
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);

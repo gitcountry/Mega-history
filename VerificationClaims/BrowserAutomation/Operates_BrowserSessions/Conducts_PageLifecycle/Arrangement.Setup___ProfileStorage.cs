@@ -1,4 +1,6 @@
-//◆ Owns real profile-storage roots and junction stimuli; the process neighbour refuses before creating any child.
+//◆ Owns profile roots and junction stimuli; the process port refuses before child creation.
+//◆ Best-known arts: real-filesystem testing; explicit resource ownership.
+//◇ Minimal sufficiency: No browser is needed to test profile storage.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,7 +11,7 @@ using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {

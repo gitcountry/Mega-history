@@ -1,5 +1,6 @@
-//◆ One rule for a CPU share over one interval of cumulative counters; anything that is not one measurable interval is
-//◆  Unavailable.
+//◆ Derives CPU share from one valid interval of cumulative counters.
+//◆ Best-known arts: pure functions; dimensional analysis.
+//◇ Minimal sufficiency: compares matched snapshots; no averaging cache.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 

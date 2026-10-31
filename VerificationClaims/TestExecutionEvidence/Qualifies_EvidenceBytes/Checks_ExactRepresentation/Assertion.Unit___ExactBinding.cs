@@ -1,4 +1,7 @@
-//◆ Unit cases for ExactBinding: read outcomes, the byte bound and the producer's length and digest; pure.
+//◆ Checks read outcomes, byte bounds, producer length and digest binding.
+//◆ Best-known arts: pure-function boundary tests; independent expected values.
+//◇ Minimal sufficiency: no storage mechanism needed.
+using Mega.SharedPrimitives.Binds_ContentBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 using Xunit;
@@ -15,26 +18,26 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         [Fact]
         public void Check_EstablishesBytes_WhenLengthAndPublishedDigestMatch()
         {
-            QualificationRequest request = Text(new ProducerBinding(3, AbcSha256), QualificationSpecimen.Roomy);
+            QualificationRequest request = BoundRequest(new ContentBinding(3, AbcSha256), QualificationSpecimen.Roomy);
             Assert.Null(ExactBinding.Check(QualificationSpecimen.Read(Abc), request));
         }
 
         [Fact]
         public void Check_RefusesBindingMismatch_ForAnotherDigestFormLengthOrNoBinding()
         {
-            ProducerBinding[] wrong =
+            ContentBinding[] wrong =
             {
-                new ProducerBinding(3, AbcSha256.ToUpperInvariant()),
-                new ProducerBinding(3, "ca7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
-                new ProducerBinding(3, AbcSha256 + " "),
-                new ProducerBinding(3, null),
-                new ProducerBinding(2, AbcSha256),
-                new ProducerBinding(4, AbcSha256),
+                new ContentBinding(3, AbcSha256.ToUpperInvariant()),
+                new ContentBinding(3, "ca7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
+                new ContentBinding(3, AbcSha256 + " "),
+                new ContentBinding(3, null),
+                new ContentBinding(2, AbcSha256),
+                new ContentBinding(4, AbcSha256),
                 null,
             };
-            foreach (ProducerBinding binding in wrong)
+            foreach (ContentBinding binding in wrong)
             {
-                AssertRefused(QualificationRefusal.BindingMismatch, ExactBinding.Check(QualificationSpecimen.Read(Abc), Text(binding, QualificationSpecimen.Roomy)));
+                AssertRefused(QualificationRefusal.BindingMismatch, ExactBinding.Check(QualificationSpecimen.Read(Abc), BoundRequest(binding, QualificationSpecimen.Roomy)));
             }
         }
 
@@ -42,23 +45,23 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
         public void Check_RefusesBindingMismatch_WhenOneByteOfTheCandidateDiffers()
         {
             byte[] candidate = { 0x61, 0x62, 0x64 };
-            AssertRefused(QualificationRefusal.BindingMismatch, ExactBinding.Check(QualificationSpecimen.Read(candidate), Text(new ProducerBinding(3, AbcSha256), QualificationSpecimen.Roomy)));
+            AssertRefused(QualificationRefusal.BindingMismatch, ExactBinding.Check(QualificationSpecimen.Read(candidate), BoundRequest(new ContentBinding(3, AbcSha256), QualificationSpecimen.Roomy)));
         }
 
         [Fact]
         public void Check_RefusesOverBound_OnlyAboveMaxBytes_AndBeforeTheBinding()
         {
-            ProducerBinding binding = new ProducerBinding(3, AbcSha256);
-            Assert.Null(ExactBinding.Check(QualificationSpecimen.Read(Abc), Text(binding, new RepresentationBounds(3, 0, 0))));
-            AssertRefused(QualificationRefusal.OverBound, ExactBinding.Check(QualificationSpecimen.Read(Abc), Text(binding, new RepresentationBounds(2, 0, 0))));
-            AssertRefused(QualificationRefusal.OverBound, ExactBinding.Check(QualificationSpecimen.Read(Abc), Text(new ProducerBinding(9, "00"), new RepresentationBounds(2, 0, 0))));
-            AssertRefused(QualificationRefusal.OverBound, ExactBinding.Check(QualificationSpecimen.Read(Abc), Text(binding, null)));
+            ContentBinding binding = new ContentBinding(3, AbcSha256);
+            Assert.Null(ExactBinding.Check(QualificationSpecimen.Read(Abc), BoundRequest(binding, new RepresentationBounds(3, 0, 0))));
+            AssertRefused(QualificationRefusal.OverBound, ExactBinding.Check(QualificationSpecimen.Read(Abc), BoundRequest(binding, new RepresentationBounds(2, 0, 0))));
+            AssertRefused(QualificationRefusal.OverBound, ExactBinding.Check(QualificationSpecimen.Read(Abc), BoundRequest(new ContentBinding(9, "00"), new RepresentationBounds(2, 0, 0))));
+            AssertRefused(QualificationRefusal.OverBound, ExactBinding.Check(QualificationSpecimen.Read(Abc), BoundRequest(binding, null)));
         }
 
         [Fact]
         public void Check_MapsEveryReadOutcome_WithoutClaimingADefect()
         {
-            QualificationRequest request = Text(new ProducerBinding(3, AbcSha256), QualificationSpecimen.Roomy);
+            QualificationRequest request = BoundRequest(new ContentBinding(3, AbcSha256), QualificationSpecimen.Roomy);
             AssertAnswer(QualificationStatus.Refused, QualificationRefusal.OverBound, ExactBinding.Check(new CandidateRead(CandidateReadStatus.OverBound, null, 0), request));
             AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.Changed, ExactBinding.Check(new CandidateRead(CandidateReadStatus.Changed, Abc, 3), request));
             AssertAnswer(QualificationStatus.Expired, QualificationRefusal.None, ExactBinding.Check(new CandidateRead(CandidateReadStatus.Expired, Abc, 3), request));
@@ -68,9 +71,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
             AssertAnswer(QualificationStatus.Unavailable, QualificationRefusal.None, ExactBinding.Check(new CandidateRead(CandidateReadStatus.Read, Abc, 4), request));
         }
 
-        private static QualificationRequest Text(ProducerBinding binding, RepresentationBounds bounds)
+        private static QualificationRequest BoundRequest(ContentBinding binding, RepresentationBounds bounds)
         {
-            return QualificationSpecimen.Request(RepresentationKind.Utf8Text, QualificationSpecimen.Version, QualificationSpecimen.Utf8TextRule, binding, bounds);
+            return QualificationSpecimen.Request(RepresentationKind.Jpeg, QualificationSpecimen.Version, QualificationSpecimen.JpegRule, binding, bounds);
         }
 
         private static void AssertRefused(QualificationRefusal refusal, QualificationResult result)

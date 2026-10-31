@@ -1,5 +1,6 @@
-//◆ Real Windows cases for Holds_OwnedProcessHandles: the actual NativeProcessHost and OwnedProcesses launching,
-//◆  pinning and killing compiled children of this test executable, inside owned Jobs where a case reads the Job.
+//◆ Checks native launch, pin and termination through owned compiled children and observed Jobs.
+//◆ Best-known arts: real-OS integration tests; independent cleanup watchdogs.
+//◇ Minimal sufficiency: one owned process tree per case; no machine-wide cleanup.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -17,14 +18,10 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Register followed by intervention, retirement or passive release over real children is in
-    //◆  NativeOwnedProcessesUnitTest. Stop and OwnedPipes stay owed.
-    //◆ The owned Jobs are test containment only; the box adds no Job.
-    //◇ A case reading a Job tells the product's observed termination (its own report, the Job completing normally)
-    //◇  apart from the Job retiring a process the case left running on purpose (forced cleanup naming that member).
-    //◆ A process a case starts in this test process ends before disposal completes: its release file is
-    //◆  written, its exit awaited through the pin or a test handle, and only a process that ignores its release is
-    //◆  killed, which is reported as a failure. Every wait has a watchdog of this test.
+    //◆ NativeOwnedProcessesUnitTest owns register/intervene/retire/passive-release cases; Stop/OwnedPipes remain owed.
+    //◆ Outer test Jobs are watchdog containment, distinct from product-owned Jobs in OwnedJob cases.
+    //◇ Normal Job completion distinguishes product termination from forced cleanup naming a left-running member.
+    //◆ Disposal releases and joins each started process; emergency kill fails the case. Every wait has a watchdog.
     public sealed class Holds_OwnedProcessHandlesUnitTest : IDisposable
     {
         private const int KillExitCode = 137;
@@ -65,12 +62,10 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             }
         }
 
-        //◇ The parent is a launcher sharing its own parent's console, as the private host shares a console
-        //◇  runner's, whose standard output and error are two pipes it owns (LaunchedChild's stdio cases). The console
-        //◇  probe it starts with stdio disabled attempts a write to each and ends; neither pipe receives a byte and,
-        //◇  once the launcher closed its own write ends, no writer of either is left. The Job completing normally with
-        //◇  exactly the launcher and the probe shows the probe joined the shared console without a further console
-        //◇  host. One case for each course a launch takes: Create, CreateContained and LaunchIndependent.
+        //◇ The launcher shares its parent's console but owns stdout/stderr pipes; a stdio-disabled probe must write
+        //◇ neither.
+        //◇ Both pipes lose all writers after the launcher closes them; a two-member Job rules out another console host.
+        //◆ Create, CreateContained and LaunchIndependent each exercise this isolation.
         [Fact]
         public void Create_GivesAConsoleChildNoStandardHandle_OfAParentWhoseOwnArePipes()
         {
@@ -269,11 +264,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.False(worker.Running(), "the worker still runs after the observed kill");
         }
 
-        //◇ Terminate reads the clock before TerminateProcess, before the wait, for the wait's remaining
-        //◇  time, then in the observation before the poll and before the exit-code read. After a signalled wait, a
-        //◇  lapse and a withdrawal each land on the observation's first check (the fourth reading) and on its second
-        //◇  (the fifth, after the poll): the answer is the stop, the handle stays owned, and a later poll gives
-        //◇  Exited 137.
+        //◇ After the signalled wait, readings 4/5 bracket exit polling/code retrieval; lapse or withdrawal must retain
+        //◇ the pin.
+        //◇ A healthy later poll observes Exited 137, distinguishing a stopped observation from lost ownership.
         [Fact]
         public void Terminate_LapseOrWithdrawalAfterTheSignalledWait_AnswersTheStop_AndALaterObservationEstablishesTheExit()
         {
@@ -365,12 +358,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             Assert.Equal(LaunchedChild.WorkerExitCode, passing.ExitCode);
         }
 
-        //◇ Windows keeps per-drive current directories as hidden entries named =X:, which the managed
-        //◇  environment API does not list. The environment change happens only inside an owned launcher child in its
-        //◇  own Job, never in this shared test host: the launcher sets =Q: (a drive no case uses) in its own block,
-        //◇  then creates two probes through the real host, one with an overlay and one inheriting. Both report
-        //◇  exactly the launcher's hidden entries, the overlay never lands in the launcher's own environment, and this
-        //◇  test host's hidden entries are unchanged.
+        //◇ Managed environment enumeration omits hidden =X: drive entries. Only an owned launcher changes =Q:.
+        //◇ Overlay/inherited probes must preserve its hidden entries without altering its block or this host's
+        //◇ environment.
         [Fact]
         public void Create_EnvironmentOverlayKeepsTheParentsHiddenPerDriveEntries()
         {

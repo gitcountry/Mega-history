@@ -1,5 +1,6 @@
-//◆ A scripted ITransport for the channel client, the runner connection and the server: queued answers, test-held
-//◆  operations and a record of every call; it performs no native work.
+//◆ Queues transport answers, holds selected operations and records every call.
+//◆ Best-known arts: coherent transport test double; explicit interleavings.
+//◇ Minimal sufficiency: no native pipe or authentication effects.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

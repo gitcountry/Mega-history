@@ -1,5 +1,6 @@
-//◆ Ownership races and final answers of OwnedProcesses and its registry over the own-unit IProcessHost substitute:
-//◆  reservations, retained unpublished processes, exclusive native-use claims and elapsed-first answers.
+//◆ Checks reservations, retained processes, exclusive native use and elapsed-first ownership answers.
+//◆ Best-known arts: state-transition tests over the own-unit process port.
+//◇ Minimal sufficiency: scripted host facts; no OS-handle claim.
 using System;
 using System.Linq;
 using System.Threading;

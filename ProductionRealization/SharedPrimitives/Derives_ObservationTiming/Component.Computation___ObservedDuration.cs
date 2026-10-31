@@ -1,5 +1,6 @@
-//◆ The persisted monotonic unit, conversion from a TimeProvider timestamp, and the only duration and order derived
-//◆  from persisted coordinates.
+//◆ Derives persisted monotonic coordinates and same-domain durations without guessing source time.
+//◆ Best-known arts: integer unit conversion; explicit clock domains.
+//◇ Minimal sufficiency: no floating-point conversion or UTC-derived duration.
 using System;
 
 namespace Mega.SharedPrimitives.Derives_ObservationTiming

@@ -1,6 +1,6 @@
-//◆ A contained browser retires wholly and reports each loss once across BrowserSessions, Controls_OwnedProcesses
-//◆  and Observes_HostMachine, with real pinned Chrome in B1's OwnedJob and actual exit observation. Native-slot only.
-//◆  Cases preserve primary failures beside independently attempted owner retirement and held-pin cleanup.
+//◆ Checks actual contained-browser retirement and separately observed control/member loss.
+//◆ Best-known arts: real-owner integration; causal process intervention.
+//◇ Minimal sufficiency: One owned root proves native retirement without a full runner course.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -8,7 +8,7 @@ using System.Linq;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Xunit;
 
 namespace Mega.Tests.CooperationGuarantees

@@ -1,4 +1,6 @@
-//◆ The one launch this box does not keep: the configured independent image, supplied only to the shared-worker kick.
+//◆ Allows only the configured independent image to launch without retained custody.
+//◆ Best-known arts: least authority; explicit ownership transfer.
+//◇ Minimal sufficiency: one worker-kick image; no arbitrary detached process launcher.
 using System.Threading;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses

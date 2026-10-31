@@ -1,4 +1,6 @@
-//◆ The retained boundary losses in first-observed order, each once, with what this box had begun closing.
+//◆ Retains each boundary loss once in first-observed order with closing context.
+//◆ Best-known arts: event identity; monotonic state transitions.
+//◇ Minimal sufficiency: one local loss ledger; no external monitoring service.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

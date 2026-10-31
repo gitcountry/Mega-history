@@ -1,5 +1,6 @@
-//◆ The settings-file port for protocol cases: answers one scripted snapshot, then runs a stimulus after the read
-//◆  returned; records the cut and token it was given.
+//◆ Returns one settings snapshot, records its cut/token and stimulates after the read returns.
+//◆ Best-known arts: coherent file-port substitute; post-return fault injection.
+//◇ Minimal sufficiency: no file I/O or deployment simulation.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

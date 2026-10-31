@@ -8,7 +8,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
-    <ProjectReference Include="..\..\..\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
     <ProjectReference Include="..\Operates_BrowserSessions.csproj" />
   </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />

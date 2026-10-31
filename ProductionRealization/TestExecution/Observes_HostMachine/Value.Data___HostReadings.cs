@@ -1,5 +1,4 @@
-//◆ Process standings, bounded machine samples and one clock reading: its raw timestamp beside its persisted
-//◆  observation, and no reading at all when no raw read was established.
+//◆ Measured machine/process values and the original observed clock reading, with explicit missing knowledge.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

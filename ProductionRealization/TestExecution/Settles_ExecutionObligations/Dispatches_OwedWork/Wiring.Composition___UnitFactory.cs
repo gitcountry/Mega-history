@@ -1,22 +1,25 @@
-//◆ Inert wiring of this unit's own components.
+//◆ Construct live kick or background dispatch without starting either during composition.
+//◆ Best-known arts: composition root; explicit independent lifetimes; least authority.
+//◇ Minimal sufficiency: foreground callers need only launch retirement, not recovery and encoder owners.
 using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
-
 namespace Mega.TestExecution.Settles_ExecutionObligations.Dispatches_OwedWork
 {
-    //◆ used only by Settles_ExecutionObligations's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        public static void Create(IRecovery recovery, IInvocationRead invocations, IEvidenceRead evidence, IPublicationRead publication, IIndependentLaunch independentLaunch, string dispatchExclusionDirectory, WorkerLaunchTerms worker, TimeProvider time, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, PublicationReadWorkBudget publicationWorkBudget, int dispatchWindowItems, out IWorkKick kick, out IKickRetirement kickRetirement, out IWorkDispatch dispatch)
-        {
-            WorkerKick workerKick = new WorkerKick(independentLaunch, worker, time);
-            kick = workerKick;
-            kickRetirement = workerKick;
-            dispatch = new DispatchLoop(recovery, invocations, evidence, publication, new DispatchExclusion(dispatchExclusionDirectory, time), new DispatchRun(), new CensusTally(), time, inventoryPageBudget, inventoryWorkBudget, publicationWorkBudget, dispatchWindowItems);
-        }
+        public static void CreateKick(IIndependentLaunch launch, TimeSpan launchBudget, TimeProvider time,
+            out IWorkKick kick, out IKickRetirement retirement)
+        { throw new System.NotImplementedException(); }
+        public static IWorkDispatch CreateDispatch(StorageRoot root, IRecovery recovery, IRecordRead record,
+            string exclusionDirectory, int pageItems, TimeSpan idleBound, TimeProvider time)
+        { throw new System.NotImplementedException(); }
     }
 }

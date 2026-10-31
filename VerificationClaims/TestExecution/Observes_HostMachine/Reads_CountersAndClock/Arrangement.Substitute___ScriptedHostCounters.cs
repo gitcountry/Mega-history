@@ -1,5 +1,6 @@
-//◆ A scripted IHostCounters for HostObservation's own cases: the rows, machine reading and clock a case sets, with an
-//◆  optional action run after each port call returns.
+//◆ Supplies case-selected counter rows, machine/clock readings and optional post-return stimuli.
+//◆ Best-known arts: coherent native-port substitute.
+//◇ Minimal sufficiency: no real machine facts or timing conclusions are invented.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

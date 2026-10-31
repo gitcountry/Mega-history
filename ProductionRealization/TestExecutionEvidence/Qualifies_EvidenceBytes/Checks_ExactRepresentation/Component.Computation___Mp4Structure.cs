@@ -1,5 +1,6 @@
-//◆ The single-track H.264 layout the Media Foundation MPEG-4 sink writes for the video profile, walked no
-//◆  deeper than that layout; no generic MP4 validation.
+//◆ Checks the single-track H.264 layout emitted by the Media Foundation sink.
+//◆ Best-known arts: bounded structural parsing; fail-closed validation.
+//◇ Minimal sufficiency: checks the emitted profile; no generic MP4 parser.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation

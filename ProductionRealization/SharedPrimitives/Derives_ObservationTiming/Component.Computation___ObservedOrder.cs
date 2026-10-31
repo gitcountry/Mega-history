@@ -1,4 +1,6 @@
-//◆ Orders observations from their source coordinates; returns Unordered when those coordinates cannot establish order.
+//◆ Orders source observations only when their coordinates establish a strict relation.
+//◆ Best-known arts: partial ordering; interval uncertainty.
+//◇ Minimal sufficiency: unknown remains unordered; no guessed total chronology.
 using System;
 
 namespace Mega.SharedPrimitives.Derives_ObservationTiming

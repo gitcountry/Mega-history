@@ -1,9 +1,10 @@
-//◆ The provisional development vocabulary: outward FitSharp rows to typed authored lines, and line answers back to
-//◆  FitSharp's row answer; translation only at this boundary. Unknown or extra fields are refused before crossing.
+//◆ Translates supported FitSharp rows and typed line answers at the fixture boundary.
+//◆ Best-known arts: anti-corruption layer; explicit vocabulary.
+//◇ Minimal sufficiency: unknown and extra fields are refused; no free-form command language.
 using System;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_LiveExecution;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {

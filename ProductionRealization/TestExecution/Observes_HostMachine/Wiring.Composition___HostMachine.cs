@@ -1,6 +1,6 @@
-//◆ Owns readings of the host machine with dispositions: the standing of exact processes, machine and own-process
-//◆  resource samples, and the clock. Hides counter sampling and clock reads. Changes for the observation fields of
-//◆  REQ-015/016/025.
+//◆ Composes exact process, resource and clock observations over Windows counters.
+//◆ Best-known arts: composition root; ports and adapters.
+//◇ Minimal sufficiency: one received clock context; no host-monitoring service.
 using System;
 
 namespace Mega.TestExecution.Observes_HostMachine

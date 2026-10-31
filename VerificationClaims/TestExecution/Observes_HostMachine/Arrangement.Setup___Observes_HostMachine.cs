@@ -1,4 +1,6 @@
-//◆ Composes this box through its public factory on the process's real clock; the box owns no resource to clean up.
+//◆ Composes the public observation box on this process's real clock.
+//◆ Best-known arts: composition-root testing.
+//◇ Minimal sufficiency: the box owns no live resource requiring teardown.
 using System;
 using System.Diagnostics;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

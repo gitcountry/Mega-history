@@ -1,6 +1,6 @@
-//◆ A consumer-local IPayloadCodec for the fixture's cases: each encode records its exact value and answers an opaque
-//◆  token payload; each decode answers the recorded value of the kind asked for, or null. Its wire bytes are not the
-//◆  production codec's declared payload encoding, which the codec's own unit proves.
+//◆ Records encoded values as opaque tokens and returns the requested recorded value or null.
+//◆ Best-known arts: consumer-local recording codec.
+//◇ Minimal sufficiency: not production wire bytes; actual encoding belongs to codec-unit tests.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

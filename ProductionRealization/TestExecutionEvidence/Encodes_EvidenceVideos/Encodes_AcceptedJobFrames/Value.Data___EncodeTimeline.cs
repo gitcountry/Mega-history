@@ -1,7 +1,7 @@
 //◆ Represented frame intervals of an encode and the timeline comparison verdict.
 using System;
 using System.Collections.Immutable;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
     //◆ Frame shows an applicable accepted image. Gap is requested time without an applicable image;

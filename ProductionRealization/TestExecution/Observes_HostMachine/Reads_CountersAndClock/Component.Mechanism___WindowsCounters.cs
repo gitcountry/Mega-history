@@ -1,4 +1,6 @@
-//◆ Windows counter and clock reads; decides nothing.
+//◆ Reads Windows process, resource and clock observations with exact identities.
+//◆ Best-known arts: least privilege; native resource ownership.
+//◇ Minimal sufficiency: query-only observations; no process-control service.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

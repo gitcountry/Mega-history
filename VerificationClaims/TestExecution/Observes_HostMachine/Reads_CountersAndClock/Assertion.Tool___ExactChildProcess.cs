@@ -1,4 +1,6 @@
-//◆ Tool case for the ExactChildProcess arrangement: a setup that fails after its child started ends that child.
+//◆ Checks that a failed child setup ends the child it already started.
+//◆ Best-known arts: failure-path cleanup calibration.
+//◇ Minimal sufficiency: one owned child; no product process claim.
 using System;
 using System.Diagnostics;
 using Xunit;

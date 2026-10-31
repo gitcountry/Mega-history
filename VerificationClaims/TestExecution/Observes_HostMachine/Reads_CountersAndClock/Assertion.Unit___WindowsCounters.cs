@@ -1,5 +1,6 @@
-//◆ Unit cases for the WindowsCounters mechanism on the real OS: exact-process standing, exit facts, least rights,
-//◆  machine counters, the producing clock context, and where each original-cut check falls between native steps.
+//◆ Checks exact-process standing, least rights, counters and cut checks on Windows.
+//◆ Best-known arts: real-OS integration tests; controlled-cut boundary cases.
+//◇ Minimal sufficiency: native facts remain real; only selected clock readings are controlled.
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -266,11 +267,9 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock
             }
         }
 
-        //◇ Oracles: on this one-group host, processor capacity grows by about the wall time times the logical processor
-        //◇  count (kernel time includes idle, so idle is not added again); available memory lies within the OS counter
-        //◇  Memory, Available Bytes (an English counter name) read just before and just after, widened by 512 MiB, and
-        //◇  in-use memory lies outside that bracket whenever the two differ by more than it; free disk is the caller's
-        //◇  free bytes as DriveInfo reads them.
+        //◇ One-group processor capacity includes idle in kernel time. Memory brackets real Available Bytes reads +/-512
+        //◇ MiB;
+        //◇ in-use memory must differ when separable. Caller-visible disk free bytes are cross-checked with DriveInfo.
         [Fact]
         public void ReadMachine_ReadsCapacityAvailableMemoryAndFreeBytes_AsIndependentSourcesDo()
         {

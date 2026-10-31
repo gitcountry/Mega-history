@@ -1,6 +1,6 @@
-//◆ PayloadCodec unit claims against hand-written version-3 vectors: exact bytes, present versus null, the header-only
-//◆  reply discriminator, the maxFrameBytes ceiling and refusal of malformed, truncated, unknown-tag and trailing
-//◆  payloads.
+//◆ Checks version 3 exact bytes, null/present shape, bounds and malformed/trailing refusal.
+//◆ Best-known arts: independent golden vectors; adversarial decoder tests.
+//◇ Minimal sufficiency: literal wire expectations, not encoder-generated decisive answers.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -8,8 +8,8 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
 using Xunit;
 

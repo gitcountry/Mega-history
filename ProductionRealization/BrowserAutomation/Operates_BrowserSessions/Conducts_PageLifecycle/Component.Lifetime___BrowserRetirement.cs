@@ -1,4 +1,6 @@
-//◆ Owns one execution's autonomous browser retirement from admitted setup through the final profile attempt/join.
+//◆ Owns browser retirement through the final profile attempt and actual join.
+//◆ Best-known arts: single resource owner; cooperative shutdown.
+//◇ Minimal sufficiency: one retirement course; no external browser supervisor.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -6,7 +8,7 @@ using System.Threading.Tasks;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle

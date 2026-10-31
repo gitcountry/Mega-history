@@ -124,10 +124,17 @@ One rule covers every authored C# source: production, tests, TestFacilities and 
     - An obsolete or redundant reason goes, with the reason for removing it recorded.
   - **Placement gives scope.** File, type, member, local and test are positions, not kinds. No Scope, Owner or Role field repeats what the path or declaration establishes.
   - A short rule with its essential reason may stay one `◆`. A separate `◇` is for an explanation that is useful on its own or long.
-- **Header.** At most 3 lines. The first line is `//◆ <purpose>` in domain terms.
-  - Optional boundary detail must earn its place.
-  - Never repeat the path, kind, type list or dependency inventory.
-  - A test header states the subject, scope and owed status briefly.
+- **Header applicability.** Every authored Component (all six kinds), Wiring.Composition, Surface.Offered/Required, Assertion (all seven scopes), Arrangement.Setup/Substitute and C# tooling source in ArchitectureChecks starts with exactly these three comment lines before its first code or directive:
+
+  ```csharp
+  //◆ <one-line purpose>
+  //◆ Best-known arts: <an established approach that actually applies>
+  //◇ Minimal sufficiency: <the simpler alternative or unnecessary generalization omitted>
+  ```
+
+  Blank lines do not permit an extra leading comment. Passive Value.Data and Arrangement.TestData use one purpose line; behavior belongs in the proper role rather than in an exempt data file. Generated/vendor sources, inert specimens, configuration and documentation do not receive engineering headers; descriptive comments in inert C# specimens retain the existing symbol grammar. Authored non-C# tooling follows equivalent concise meaning in its own syntax through review, without another parser.
+
+  Each applicable file states its actual local engineering basis and minimality reason. A bare group reference or boilerplate conformity claim is insufficient; [ENGINEERING-BASIS.md](DevelopmentPractice/ENGINEERING-BASIS.md) supplies common rationale rather than repeated tutorials. Never repeat the path, kind, type list or dependency inventory. A test header names its actual proof scope; an owed skeleton states intended design, never completed conformity. Existing member-level guarantees still have one canonical home and are not deleted merely because a header names a pattern.
 - **Admission.** Every comment earns its place only if it is:
   - necessary: names, types, code and assertions do not already say it;
   - nonredundant: the fact has one home;
@@ -166,7 +173,7 @@ One rule covers every authored C# source: production, tests, TestFacilities and 
   - A comment is never rewritten to excuse code.
   - A comment that a build script reads is an interface. Changing it is an interface migration bound to its consumer: the old and new block, the consumer, and equal extracted settings. It is not ordinary review.
 
-The grammar identifies kind; AI review and discriminating tests judge truth. BoundaryGuard enforces the comment form (MEGA017) in every authored C# source, the guard's own sources and TestData specimens included; it does not judge meaning, and there is no length gate or disposition ledger.
+The grammar identifies kind; AI review and discriminating tests judge truth. BoundaryGuard enforces comment form and the 120 source-character column limit, including indentation (MEGA017), in every authored C# source, the guard's own sources and TestData specimens included; it does not judge meaning or comment-block length, and there is no disposition ledger.
 
 ## Shared runtime and native profile
 

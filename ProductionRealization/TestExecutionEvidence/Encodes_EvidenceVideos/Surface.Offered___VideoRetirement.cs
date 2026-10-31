@@ -1,4 +1,6 @@
-//◆ Retirement of video processing's native encode tail, offered only to the process root that composed this box.
+//◆ Close native video admission and observe actual owned-thread retirement.
+//◆ Best-known arts: owner-driven shutdown; explicit native custody; join before exclusion release.
+//◇ Minimal sufficiency: one actual native owner replaces guessed completion or a separate join service.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
@@ -6,14 +8,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos
 {
     public interface IVideoRetirement
     {
-        //◆ from the first call no new encode session starts (ProcessVideo then answers Busy and the job
-        //◆  stays Pending, EncoderBusy). Retired only after every native call the encoder admitted returned and its
-        //◆  context was torn down on the encoder's own thread; Owed, naming the acting job, while one still acts (its
-        //◆  caller already had a bounded Unfinished); Expired when the cut lapsed before either could be established. A
-        //◆  later call answers Retired once that call returned and its context was torn down (Owed then Retired is the
-        //◆  healthy progression); an Owed answer is never upgraded without that; repeated calls are safe. The job's
-        //◆  scratch cleanup stays a separate owed duty. Whether a Media Foundation call can stay stuck permanently is
-        //◆  an owed real-provider observation, not a promise.
+        //◆ Retired requires every admitted native call ended, context torn down, callbacks ended and owner thread
+        //◆ joined.
+        //◆ Owed retains exact attempt and exclusion; cancellation or expiry never discards native custody.
         VideoRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

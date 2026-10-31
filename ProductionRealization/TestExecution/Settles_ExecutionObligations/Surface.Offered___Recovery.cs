@@ -1,27 +1,24 @@
-//◆ Fresh-process reconciliation of one execution's owed work.
+//◆ Reconcile accepted work as the exclusive later writer without replaying browser effects.
+//◆ Best-known arts: crash recovery; idempotent append; exact ownership-based reclamation.
+//◇ Minimal sufficiency: one fold per actual course; no historical tracking or projection registry.
+using System;
 using System.Collections.Immutable;
 using System.Threading;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecution.Settles_ExecutionObligations
 {
     public interface IRecovery
     {
-        //◆ ReconcileExecution [REQ-010, REQ-028, REQ-009, REQ-043]: As the later writer, settle uncertain
-        //◆  commits, elect from established loss, process owed jobs, seal and publish; never replay a browser effect.
-        //◆ Precondition: the caller holds no grant; this operation acquires the execution's authority
-        //◆  itself, retires it before answering and never nests an acquisition. Its only caller is the shared worker
-        //◆  (Dispatches_OwedWork): first for the execution its launching kick named (RunDispatchRequest.Kicked), then
-        //◆  for each execution its census selects; it treats Busy as normal, to retry later. The operator never calls
-        //◆  this: an operator's exact recovery request reaches it only through IWorkKick, which launches the worker.
-        //◆ Admit the binding before acquisition or new effects against the finite union of this owner's
-        //◆  grant/scope, job continuation and frozen finding. Existing holdings remain serviceable at capacity; a new
-        //◆  binding without a slot answers Unavailable without an effect. Only total confirmed clearance frees a slot.
         ReconcileAnswer ReconcileExecution(ReconcileRequest request, CancellationToken cancellation);
-        //◆ ReadRetainedBindings: this owner's process-memory bindings with a held grant, adoption scope,
-        //◆  job continuation or frozen process finding, each once and at most ActiveBindingCapacity. One dispatch
-        //◆  caller, never concurrent with reconciliation. Acquires nothing and performs no effect. A present empty
-        //◆  array establishes only that this owner holds no route; default is unknown, never empty durable work.
+        //◆ Only actual unclosed native courses/attempts remain; this is not discovered history or a scheduler registry.
         ImmutableArray<ExecutionBinding> ReadRetainedBindings();
+        //◆ Shutdown observes every retained course's Close; unfinished native ownership stays retained and disclosed.
+        ReconcileAnswer Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

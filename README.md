@@ -1,7 +1,9 @@
 # Mega
 
+> Pre-implementation replacement baseline: affected production bodies and tests are explicitly owed. This branch is not a running replacement or a laptop-readiness claim.
+
 Mega is a Windows browser automation and evidence system for supported Chrome test instructions. [PRODUCT.md](PRODUCT.md) is the approved behavior.
 
-**Current state: isolated implementation and specification candidate, before further bounded corrections.** A fresh guarded build of source `0bfcbb01` compiled 131 projects and 2,824 test methods with zero owed production bodies. No tests ran on that frozen source; compilation does not establish behavior, performance, release or laptop readiness. This candidate includes behavioral work not merged into Main, followed by a structural/specification sweep. Current defects, measurements, review and receiving obligations remain; the assignment supplies their exact current evidence and gates. This README correction changes documentation only. [ORIGIN.md](ORIGIN.md) records provenance.
+**Current state: bounded replacement baseline, before body implementation.** The current source declares the necessary owners, contracts, composition and test intents; affected production bodies and tests remain explicitly owed. Guarded compilation establishes structural consistency, not passing behavior. Source/design review and implementation authorization are separate from runtime, performance, release and laptop acceptance. The current assignment and its exact source-bound evidence identify the actual freeze, permissions and remaining proof. [ORIGIN.md](ORIGIN.md) records historical provenance.
 
 Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md). The task in hand supplies the authorization, writable root and exact freeze; nothing in this repository starts implementation by itself.

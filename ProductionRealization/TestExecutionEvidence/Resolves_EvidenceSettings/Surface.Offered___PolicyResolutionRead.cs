@@ -1,4 +1,6 @@
-//◆ One prospective answer from the reviewed settings file, or an explicit failure.
+//◆ Resolve one frozen evidence policy or disclose the configuration failure.
+//◆ Best-known arts: immutable snapshot; fail-closed configuration.
+//◇ Minimal sufficiency: one result replaces fallback profiles or mutable policy lookup.
 using System.Threading;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings

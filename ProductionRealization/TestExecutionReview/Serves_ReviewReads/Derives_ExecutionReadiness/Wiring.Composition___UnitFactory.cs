@@ -1,26 +1,18 @@
-//◆ Inert wiring of the pure readiness rules and their separate acquisition course.
+//◆ Construct the pure coverage and readiness offers.
+//◆ Best-known arts: dependency inversion; construction without effects.
+//◇ Minimal sufficiency: the two calculations share one pure owner and no private unit type escapes.
 using System;
-using Mega.TestExecution.Maintains_ExecutionRecord;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
-
+using System.Threading;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness
 {
-    //◆ used only by Serves_ReviewReads's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        public static IReadinessRules Create()
-        {
-            return new ReadinessRules();
-        }
-
-        //◆ the concrete acquisition course, distinct from its pure rules, with mandatory matching source
-        //◆  transfer ceilings and this unit's own finite reservation. Encoded budgets establish no decoded ceiling.
-        public static IReadinessObservation CreateObserver(IExecutionRead history, IEvidenceRead evidence,
-            IPublicationRead publication, TimeProvider time, ReviewReadLimits limits)
-        {
-            return new ReadinessReader(history, evidence, publication, new ReadinessRules(), time, limits);
-        }
+        public static void Create(out IEvidenceCompleteness completeness, out IReadinessRules readiness)
+        { throw new NotImplementedException(); }
     }
 }

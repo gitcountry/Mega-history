@@ -1,8 +1,10 @@
-//◆ Admission context, irrevocable cleanup request and bounded observation of this unit's browser retirement.
+//◆ Close browser admission and observe actual cleanup progress.
+//◆ Best-known arts: monotone shutdown; resource ownership.
+//◇ Minimal sufficiency: one cleanup course retains late work without a retry service.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {

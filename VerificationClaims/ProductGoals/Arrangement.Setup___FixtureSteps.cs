@@ -1,5 +1,6 @@
-//◆ The fixture-steps child: runs one case's steps against the public pinned fixture in this fresh process and reports
-//◆  each step's return or exception; the case decides what they mean.
+//◆ Runs authored fixture steps in one fresh process and records their actual answers.
+//◆ Best-known arts: consumer-driven testing; isolated process state.
+//◇ Minimal sufficiency: One literal step grammar needs no test execution framework.
 using System;
 using System.Collections.Generic;
 using System.IO;

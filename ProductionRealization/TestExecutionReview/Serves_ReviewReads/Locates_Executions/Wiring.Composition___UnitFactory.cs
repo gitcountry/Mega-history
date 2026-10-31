@@ -1,19 +1,19 @@
-//◆ Inert wiring of execution discovery over the catalog and readiness observation.
+//◆ Construct bounded discovery with Record's own header reader.
+//◆ Best-known arts: dependency inversion; explicit composition.
+//◇ Minimal sufficiency: no independent copy of activation decoding or cross-run lookup cache.
 using System;
-using Mega.TestExecution.Maintains_ExecutionRecord;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
-using Mega.TestExecutionReview.Serves_ReviewReads.Derives_ExecutionReadiness;
-
+using System.Threading;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Locates_Executions
 {
-    //◆ used only by Serves_ReviewReads's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        public static ILocateExecutions Create(IInvocationRead invocations, IReadinessObservation readiness, ReviewReadLimits limits)
-        {
-            return new ExecutionDiscovery(invocations, readiness, limits);
-        }
+        public static void Create(StorageRoot readRoot, IRecordRead record, IReviewRead review, ReviewReadLimits limits, TimeProvider time,
+            out ILocateExecutions locate, out IReviewRetirement retirement)
+        { throw new NotImplementedException(); }
     }
 }

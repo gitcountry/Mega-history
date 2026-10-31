@@ -1,5 +1,6 @@
-//◆ Box arrangement for Connects_FitSharpToRuntime: one in-process pairing of the box's fixture side and its declared
-//◆  server composition over a fresh real named pipe, with this test process as both the runner and the host identity.
+//◆ Pairs the public fixture/server in-process over a fresh pipe with this process as both identities.
+//◆ Best-known arts: public composition; per-case endpoint/credential isolation.
+//◇ Minimal sufficiency: the live host entry is not composed; real launch is substituted.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -48,11 +49,10 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
         }
     }
 
-    //◆ The live host's own entry is not composed here: its server side is the box's declared server
-    //◆  composition (FitSharpToRuntimeBox.CreateServer) serving in this process, and the fixture's launch is the box's
-    //◆  real PrivateHostLaunch over an owned-process substitute that publishes this process as the "launched" host.
-    //◆  So the peer identity both pipe ends check is this process's exact PID and creation time, read the way the
-    //◆  transport reads a peer. Every pairing uses a fresh endpoint and a fresh 128-bit credential.
+    //◆ CreateServer serves in-process; real PrivateHostLaunch uses a process substitute reporting this host as the
+    //◆ child.
+    //◆ Both peer checks use this exact PID/start time; each Pair owns a fresh endpoint and 128-bit credential.
+    //◆ This is public box integration, not the live host entry or an actual launched private host.
     internal sealed class ChannelPairing
     {
         internal static readonly TimeSpan Budget = TimeSpan.FromSeconds(20);
@@ -153,11 +153,8 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;
         }
 
-        //◆ the server's retirement after the fixture closed its channel. Each ask is a new operation whose request
-        //◆  budget and watchdog are the case budget's remainder, and asking stops at the first Retired or when the
-        //◆  case budget has passed, returning the last answer.
-        //◇ The server reports the peer's end before it closes its admission, so a Retire between the two answers
-        //◇ Owed; as the server's Retire clause says, Owed is asked again with a new budget.
+        //◆ Each Retire ask gets a new cut/watchdog from the case's remaining budget; stop on Retired or case expiry.
+        //◇ Peer-end reporting precedes admission closure, so an intervening Owed requires a fresh bounded operation.
         internal ServeRetireAnswer RetireServer()
         {
             return RetireServer(Budget);

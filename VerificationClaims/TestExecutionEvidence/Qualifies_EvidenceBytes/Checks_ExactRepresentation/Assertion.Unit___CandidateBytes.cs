@@ -1,5 +1,6 @@
-//◆ Unit cases for CandidateBytes over real files on an owned root and inline values: containment, the ceiling
-//◆  before any buffer, writer exclusion, admission before each step, and the handle closed after every answer.
+//◆ Checks real/inline candidates, containment, writer exclusion, byte ceilings and closed handles.
+//◆ Best-known arts: filesystem integration tests; allocation/admission boundary cases.
+//◇ Minimal sufficiency: one owned candidate root; no whole-store simulation.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -316,11 +317,9 @@ namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactR
     [Collection(CandidateAllocationCollection.Name)]
     public sealed class CandidateBytesAllocationUnitTest
     {
-        //◆ a sparse candidate declaring 1.5 GiB against a 1 KiB ceiling is OverBound after the admission
-        //◆  reading alone, and the read allocates less than 1 MiB: no buffer for the declared length, nor a capped
-        //◆  first part of it, exists before the comparison.
-        //◇ A warm-up read of the same path keeps one-time costs out of the measurement.
-        //◆ Allocation monitoring is a diagnostic of this test host's domain and changes nothing the reader does.
+        //◆ Sparse 1.5 GiB candidate vs 1 KiB ceiling: OverBound after admission alone, allocating <1 MiB before any
+        //◆ buffer.
+        //◇ Same-path warmup removes one-time costs; domain allocation monitoring is diagnostic, not part of the reader.
         [Fact]
         public void Read_AnswersOverBound_ForALargeFile_WithoutAllocatingItsLength()
         {

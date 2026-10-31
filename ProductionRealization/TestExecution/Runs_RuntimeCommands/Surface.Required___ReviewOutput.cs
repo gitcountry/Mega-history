@@ -1,46 +1,46 @@
-//◆ Internal text/V1 encoding and complete stage custody over this entry owner's typed review answers.
+//◆ Render one bounded review result directly to an owned, verified stage before stdout.
+//◆ Best-known arts: bounded streaming; verified staging; one semantic representation.
+//◇ Minimal sufficiency: no Measure twins, secondary DTO graph or generic serializer framework.
+using System;
+using System.Threading;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Serves_ReviewReads;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
-
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    //◆ Preserve ReviewText's text grammar or FORMAT-JSON-V1. One synchronous document at a time, with
-    //◆  fixed encoding buffers. Begin(null,null) measures the exact encoding; repeating the same typed writes with
-    //◆  that length/digest owns one fresh stage. Complete qualifies the full stage before Publish attempts stdout.
-    //◆  Abandon reclaims only that owned stage.
-    //◆  After OutputAttempted, failure permits no second document. No background activity or retrieval callbacks.
-    //◆  Entry owns page acquisition/order/presence under the original source and cut; these operations only encode
-    //◆  the actual typed values. Cuts/input digests keep their declared disclosure exclusions.
     internal interface IReviewOutput
     {
-        bool IsJson { get; }
         bool OutputAttempted { get; }
-        //◆ Reserve the selected route's prospective caller-held return graphs before its first source
-        //◆  read, including old/incoming pages and first-page references still held during nested traversal.
-        void ReserveCaller(long maximumBytes);
-        void ReportFailure(string reason);
-        void Begin(long? measuredBytes, string measuredDigest);
-        void Complete(out long bytes, out string digest);
-        void Publish();
-        void Abandon();
-        void LocateStart(LocateRequest request, LocateAnswer answer, int exit);
-        void LocatedStart(LocatedExecution value, bool failureItemsPresent);
-        void LocatedEnd(LocatedExecution value, bool failureItemsPresent);
-        void LocateEnd(LocateAnswer answer);
-        void OverviewStart(OpenReviewRequest request, ReviewAnswer answer, int exit, bool failureItemsPresent);
-        void OverviewSpine(ReviewAnswer answer, bool failureItemsPresent, bool coveragePresent);
-        void OverviewEnd(ReviewAnswer answer, bool coveragePresent);
-        void FailureItems(ReviewFailureItemsPage page);
-        void Coverage(ReviewCoveragePage page);
-        void RowsStart(ReadReviewRequest request, ReviewSlice answer, int exit);
-        void IndexStart(IndexEntry value, bool usesPresent);
-        void ItemUses(ReviewItemUsesPage page);
-        void IndexEnd(IndexEntry value, bool usesPresent);
-        void RowsEnd(ReviewSlice answer);
+        OutputStageStatus Begin(string view, OutputFormat format, MonotonicCut cut, CancellationToken cancellation);
+        void Locate(LocateRequest request, LocateAnswer answer, int exit);
+        void Overview(OpenReviewRequest request, ReviewAnswer answer, int exit);
+        void Rows(ReadReviewRequest request, ReviewSlice answer, int exit);
         void Series(ReadSeriesRequest request, SeriesAnswer answer, int exit);
-        void Evidence(ReviewEvidenceRequest request, ReviewEvidenceAnswer answer, string outputPath,
-            bool? referenceMatched, bool? wholeItemDigestMatched, OperatorOutputWrite? written, int exit);
-        void Error(string view, string stage, string reason, int exit);
+        void Failures(ReadReviewFailureItemsRequest request, ReviewFailureItemsPage answer, int exit);
+        void Evidence(ReviewEvidenceRequest request, ReviewEvidenceAnswer answer,
+            string outputPath, OutputWriteStatus? written, int exit);
+        void FinalWait(FinalWaitRequest request, FinalWaitAnswer answer);
+        OutputStageStatus Complete(out long length, out string digest);
+        //◆ Complete verifies the entire stage; a failed Publish may have emitted a prefix and forbids a second stdout
+        //◆ document.
+        OutputPublishStatus Publish();
+        OutputRetirement Abandon(MonotonicCut cut, CancellationToken cancellation);
+        OutputRetirement Retire(MonotonicCut cut, CancellationToken cancellation);
     }
+    internal enum OutputStageStatus { Opened, Verified, Refused, Unavailable, Expired, Cancelled }
+    internal enum OutputPublishStatus { Published, FailedOrPartial }
+    internal enum OutputRetirement { Retired, Owed }
 }

@@ -1,5 +1,6 @@
-//◆ Unit cases on the real OS pairing what Windows answers about one owned child's exact identity with what this
-//◆  unit's reading currently establishes from it: three OS answers, one Unknown. Characterization, no new meaning.
+//◆ Compares three real Windows identity answers with the unit's resulting Unknown observation.
+//◆ Best-known arts: characterization tests; independent native probe.
+//◇ Minimal sufficiency: records the existing meaning; adds no stronger process-death promise.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;

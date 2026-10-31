@@ -1,5 +1,6 @@
-//◆ Owns one live stock-runner case: its deployment of the pinned stock runner beside the fixture's own build closure,
-//◆  its data and publication roots and settings, the Slim child in an owned Job, and reads of what was recorded.
+//◆ Stages a verified stock runner and actual fixture closure with isolated process inputs.
+//◆ Best-known arts: reproducible deployment; isolated child environment.
+//◇ Minimal sufficiency: One finite runner case avoids machine-wide test settings.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -69,14 +70,9 @@ namespace Mega.Tests.ProductGoals
         private readonly string _root;
         private int _runs;
 
-        //◆ A fresh, uniquely named case root holding: runner (the complete pinned stock folder byte-copied
-        //◆  from the pinned folder and re-verified, plus a byte copy of every file of the Entry project's own build
-        //◆  output folder, its SDK-resolved closure, so FitSharp loads the fixture from its own folder), data (with
-        //◆  .frames), settings (EvidenceSettings), site (Page) and temp. The publication root is a new short folder
-        //◆  directly under the platform temp path (temp + "\" + 8 hex), never under the case root: the shipping EXE
-        //◆  refuses a root longer than PublicationRootBudget.MaxLength. The closure copy is top-level
-        //◆  files only. Throws before any process starts when a pinned image's hash differs, the Entry output is
-        //◆  missing, or it holds a subfolder (a satellite or runtimes folder the copy would otherwise drop).
+        //◆ Copy and reverify pinned runner plus every top-level Entry closure file; subfolders refuse before launch.
+        //◆ Isolate runner/data/.frames/settings/page/TEMP and retain own publication root as diagnostic evidence.
+        //◆ No deleted SRB numeric publication-path quota is carried into native target admission.
         internal StockRunnerCase()
             : this(PinnedStockRunner.Folder,
                 Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)),
@@ -151,9 +147,6 @@ namespace Mega.Tests.ProductGoals
             "video-fps=4",
             "video-target-bits-per-second=700000",
             "max-video-bytes=100663296",
-            "video-queue-frames=60",
-            "video-queue-bytes=11796480",
-            "max-video-jobs=8",
             "admission-start-below-cpu-percent=90",
             "admission-pause-at-cpu-percent=95",
             "admission-exclusion-scope=machine-wide",
@@ -276,21 +269,6 @@ namespace Mega.Tests.ProductGoals
             return Path.Combine(_root, name);
         }
 
-        //◆ The shipping offline locate over this case's data root, one page of at most 20, and the
-        //◆  executions it lists: each "execution <id> <activation>" line with the references line that follows it.
-        internal Located Locate()
-        {
-            CommandRun run = Command("--mega-review", "locate", "--max-items", "20", "--max-bytes", "1048576");
-            var listed = new List<LocatedExecution>();
-            string[] lines = run.Output.Split(new[] { "\r\n" }, StringSplitOptions.None);
-            for (int i = 0; i + 1 < lines.Length; i++)
-            {
-                string[] parts = lines[i].Split(' ');
-                if (parts.Length == 3 && parts[0] == "execution" && lines[i + 1].StartsWith("  references: ", StringComparison.Ordinal))
-                    listed.Add(new LocatedExecution(parts[1], parts[2], lines[i + 1].Substring("  references: ".Length)));
-            }
-            return new Located(run, listed);
-        }
 
         private void CopyVerified(string source, string sha256)
         {
@@ -466,25 +444,4 @@ namespace Mega.Tests.ProductGoals
         internal string CommandLine { get; }
     }
 
-    //◆ One shipping locate as observed: the command run and the executions it listed, in its order.
-    internal sealed class Located
-    {
-        internal Located(CommandRun run, List<LocatedExecution> executions) { Run = run; Executions = executions; }
-        internal CommandRun Run { get; }
-        internal List<LocatedExecution> Executions { get; }
-
-        //◆ The one listed execution whose references text is exactly this, or null.
-        internal LocatedExecution ByReferences(string references)
-        {
-            return Executions.SingleOrDefault(e => e.References == references);
-        }
-    }
-
-    internal sealed class LocatedExecution
-    {
-        internal LocatedExecution(string executionId, string activationId, string references) { ExecutionId = executionId; ActivationId = activationId; References = references; }
-        internal string ExecutionId { get; }
-        internal string ActivationId { get; }
-        internal string References { get; }
-    }
 }

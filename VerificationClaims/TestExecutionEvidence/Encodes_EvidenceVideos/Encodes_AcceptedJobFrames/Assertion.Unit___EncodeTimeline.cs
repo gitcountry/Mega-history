@@ -1,10 +1,13 @@
-//◆ EncodeTimeline on literal inputs: Represented clipping, ReceiptTick order, held frames, explicit gaps, unioned
-//◆  windows and refused inputs; Compare against rows of the real sink's observed rounding (no owed case here).
+//◆ Checks clipping, receipt order, held frames, gaps, window union and sink-rounded timelines.
+//◆ Best-known arts: literal golden examples; independent sink observations.
+//◇ Minimal sufficiency: no encoder simulation substitutes for observed rounding tables.
 using System;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
@@ -19,7 +22,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_OneWindow_GapUntilTheFirstFrame_EachFrameUntilTheNext_TheLastUntilTo()
         {
-            JobWindow window = Window("w1", 100, 1000, Frame(200, false), Frame(500, true));
+            WindowFact window = Window("w1", 100, 1000, Frame(200, false), Frame(500, true));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
                 G(0, "w1", 100, 200), F(0, "w1", 0, 200, 500, false), F(0, "w1", 1, 500, 1000, true));
         }
@@ -27,7 +30,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_FramesGivenOutOfOrder_AreShownInReceiptTickOrder_WithTheirOwnIndex()
         {
-            JobWindow window = Window("w1", 100, 1000, Frame(700, false), Frame(300, true), Frame(100, false));
+            WindowFact window = Window("w1", 100, 1000, Frame(700, false), Frame(300, true), Frame(100, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
                 F(0, "w1", 2, 100, 300, false), F(0, "w1", 1, 300, 700, true), F(0, "w1", 0, 700, 1000, false));
         }
@@ -35,7 +38,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_ClipsToTheWindow_EarlierFrameShownFromFrom_NoTrailingFootageAtOrAfterTo()
         {
-            JobWindow window = Window("w1", 100, 1000, Frame(20, false), Frame(60, false), Frame(400, false), Frame(1000, false), Frame(1200, false));
+            WindowFact window = Window("w1", 100, 1000, Frame(20, false), Frame(60, false), Frame(400, false), Frame(1000, false), Frame(1200, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
                 F(0, "w1", 1, 100, 400, false), F(0, "w1", 2, 400, 1000, false));
         }
@@ -43,9 +46,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_EmptyWindow_IsOneGap_AZeroLengthEmptyWindowShowsNothing()
         {
-            JobWindow empty = Window("empty", 100, 900);
-            JobWindow instant = Window("instant", 950, 950);
-            JobWindow beyond = Window("beyond", 1000, 1500, Frame(1500, false), Frame(1600, false));
+            WindowFact empty = Window("empty", 100, 900);
+            WindowFact instant = Window("instant", 950, 950);
+            WindowFact beyond = Window("beyond", 1000, 1500, Frame(1500, false), Frame(1600, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(empty, instant, beyond)),
                 G(0, "empty", 100, 900), B(1, "instant", 900, 950), B(2, "beyond", 950, 1000), G(2, "beyond", 1000, 1500));
         }
@@ -53,9 +56,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_DuplicateAndOverlappingWindows_KeepAllContributors_WhileElapsedTimeIsShownOnce()
         {
-            JobWindow first = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
-            JobWindow again = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
-            JobWindow overlapping = Window("w2", 250, 500, Frame(100, false), Frame(300, false));
+            WindowFact first = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
+            WindowFact again = Window("w1", 100, 600, Frame(100, false), Frame(300, false));
+            WindowFact overlapping = Window("w2", 250, 500, Frame(100, false), Frame(300, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(first, again, overlapping)),
                 F(1, "w1", 0, 100, 250, false), F(2, "w2", 0, 250, 300, false),
                 F(2, "w2", 1, 300, 500, false), F(1, "w1", 1, 500, 600, false));
@@ -64,12 +67,12 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_PositiveGapBetweenWindows_IsItsOwnSegment_OverlapAddsNothing_TouchingAndUnestablishedAreDisclosed()
         {
-            JobWindow a = Window("a", 0, 1000, Frame(0, false));
-            JobWindow b = Window("b", 1500, 2000, Frame(1500, false));
-            JobWindow c = Window("c", 1800, 2500, Frame(1800, false));
-            JobWindow d = Window("d", 2500, 2600);
-            JobWindow e = new JobWindow("e", Point(Domain, 2610, 10), Point(Domain, 2700, 10), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty);
-            JobWindow f = Window("f", 2712, 2800);
+            WindowFact a = Window("a", 0, 1000, Frame(0, false));
+            WindowFact b = Window("b", 1500, 2000, Frame(1500, false));
+            WindowFact c = Window("c", 1800, 2500, Frame(1800, false));
+            WindowFact d = Window("d", 2500, 2600);
+            WindowFact e = new WindowFact("e", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, 2610, 10), Point(Domain, 2700, 10), false, Point(Domain, 2610, 10), ImmutableArray<FrameReference>.Empty, ImmutableArray<MissingExtent>.Empty);
+            WindowFact f = Window("f", 2712, 2800);
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(a, b, c, d, e, f)),
                 F(0, "a", 0, 0, 1000, false), B(1, "b", 1000, 1500), F(1, "b", 0, 1500, 1800, false),
                 F(2, "c", 0, 1800, 2000, false), F(2, "c", 0, 2000, 2500, false), GU(3, "d", 2500, 2600), GU(4, "e", 2610, 2700), B(5, "f", 2700, 2712), G(5, "f", 2712, 2800));
@@ -78,9 +81,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_NestedEarlierWindow_IsSubtractedFromTheNextTransition_NoRequestedTimeBecomesBetween()
         {
-            JobWindow a = Window("a", 0, 1000, Frame(0, false));
-            JobWindow b = Window("b", 100, 200, Frame(100, false));
-            JobWindow c = Window("c", 1100, 1500);
+            WindowFact a = Window("a", 0, 1000, Frame(0, false));
+            WindowFact b = Window("b", 100, 200, Frame(100, false));
+            WindowFact c = Window("c", 1100, 1500);
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(a, b, c)),
                 F(0, "a", 0, 0, 100, false), F(1, "b", 0, 100, 200, false), F(0, "a", 0, 200, 1000, false), B(2, "c", 1000, 1100), G(2, "c", 1100, 1500));
         }
@@ -150,9 +153,9 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_CoordinateUnionCanLeaveSeveralUnrequestedParts_InternalGapsStayRequested()
         {
-            JobWindow a = Window("a", 0, 10, Frame(0, false));
-            JobWindow b = Window("b", 100, 110, Frame(100, false));
-            JobWindow c = Window("c", 40, 50);
+            WindowFact a = Window("a", 0, 10, Frame(0, false));
+            WindowFact b = Window("b", 100, 110, Frame(100, false));
+            WindowFact c = Window("c", 40, 50);
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(a, b, c)),
                 F(0, "a", 0, 0, 10, false), B(2, "c", 10, 40), G(2, "c", 40, 50), B(1, "b", 50, 100), F(1, "b", 0, 100, 110, false));
         }
@@ -170,8 +173,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_EqualLastFrameTimes_WithDifferentWindowEnds_GiveDifferentFinalDurations()
         {
-            JobWindow shorter = Window("a", 0, 700, Frame(0, false), Frame(400, false));
-            JobWindow longer = Window("b", 0, 1300, Frame(0, false), Frame(400, false));
+            WindowFact shorter = Window("a", 0, 700, Frame(0, false), Frame(400, false));
+            WindowFact longer = Window("b", 0, 1300, Frame(0, false), Frame(400, false));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(shorter, longer)),
                 F(1, "b", 0, 0, 400, false), F(1, "b", 1, 400, 700, false), F(1, "b", 1, 700, 1300, false));
         }
@@ -179,7 +182,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_EqualReceiptTicks_TheEarlierGivenFrameHasNoDuration_AndIsNotShown()
         {
-            JobWindow window = Window("w1", 0, 1000, Frame(300, false), Frame(300, true));
+            WindowFact window = Window("w1", 0, 1000, Frame(300, false), Frame(300, true));
             AssertIntervals(EncodeTimeline.Represented(ImmutableArray.Create(window)),
                 G(0, "w1", 0, 300), F(0, "w1", 1, 300, 1000, true));
         }
@@ -187,28 +190,25 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
         [Fact]
         public void Represented_UnrepresentableInputs_AreMissing_NoWindowsIsEmpty()
         {
-            Assert.True(EncodeTimeline.Represented(default(ImmutableArray<JobWindow>)).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow[] { null })).IsDefault);
+            Assert.True(EncodeTimeline.Represented(default(ImmutableArray<WindowFact>)).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact[] { null })).IsDefault);
             Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(Window("w1", 500, 400, Frame(450, false)))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point(Domain, 0), Point(Domain, 100), false, default(ImmutableArray<JobFrame>), ImmutableArray<EvidenceGap>.Empty))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", null, Point(Domain, 100), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point("", 0), Point("", 100), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w2", Point(Domain, 0), Point("mega-clock-other", 100), false, ImmutableArray<JobFrame>.Empty, ImmutableArray<EvidenceGap>.Empty))).IsDefault);
-            var foreignFrame = new JobFrame(Reference(), new SourceOccurrence("o", null, Point("mega-clock-other", 50), false, new ContentBinding(1, "00")));
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point(Domain, 0), Point(Domain, 100), false, ImmutableArray.Create(foreignFrame), ImmutableArray<EvidenceGap>.Empty))).IsDefault);
-            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new JobWindow("w1", Point(Domain, 0), Point(Domain, 100), false, ImmutableArray.Create(new JobFrame[] { null }), ImmutableArray<EvidenceGap>.Empty))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, 0), Point(Domain, 100), false, Point(Domain, 0), default(ImmutableArray<FrameReference>), ImmutableArray<MissingExtent>.Empty))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", null, Point(Domain, 100), false, null, ImmutableArray<FrameReference>.Empty, ImmutableArray<MissingExtent>.Empty))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point("", 0), Point("", 100), false, Point("", 0), ImmutableArray<FrameReference>.Empty, ImmutableArray<MissingExtent>.Empty))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w2", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, 0), Point("mega-clock-other", 100), false, Point(Domain, 0), ImmutableArray<FrameReference>.Empty, ImmutableArray<MissingExtent>.Empty))).IsDefault);
+            var foreignFrame = new FrameReference("o", "frames/frame.jpg", new ContentBinding(1, "00"), null, Point("mega-clock-other", 50), Point("mega-clock-other", 50), FrameRepresentation.Observed, 1);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, 0), Point(Domain, 100), false, Point(Domain, 0), ImmutableArray.Create(foreignFrame), ImmutableArray<MissingExtent>.Empty))).IsDefault);
+            Assert.True(EncodeTimeline.Represented(ImmutableArray.Create(new WindowFact("w1", new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, 0), Point(Domain, 100), false, Point(Domain, 0), ImmutableArray.Create(new FrameReference[] { null }), ImmutableArray<MissingExtent>.Empty))).IsDefault);
 
-            ImmutableArray<TimelineInterval> none = EncodeTimeline.Represented(ImmutableArray<JobWindow>.Empty);
+            ImmutableArray<TimelineInterval> none = EncodeTimeline.Represented(ImmutableArray<WindowFact>.Empty);
             Assert.False(none.IsDefault);
             Assert.Empty(none);
         }
 
-        //◇ Compare's literal rows. Durations 0.25 s, 1/3 s, 1/3 s and 1/6 s at the observed 4000 Hz sink
-        //◇  give presentations 0, 1000, 2333, 3666 and durations 1000, 1333, 1333, 667.
-        //◆ The 30 fps row is a row of the observed rule (its per-sample values come from the real 30 fps table; this
-        //◆  order was not encoded).
-        //◇ The recorded real-sink tables (SinkObservationsTestData) match, while the same Tiny input written by plain
-        //◇  per-sample half-up (1000, 2, 2, 2, ...) or by flooring cumulative starts (1000, 1, 2, 1, ...) does not.
+        //◇ Literal presentations/durations distinguish plain per-sample rounding and cumulative flooring from sink
+        //◇ correction.
+        //◆ The 30 fps row follows recorded per-sample rules; that ordering was not itself encoded.
         [Fact]
         public void Compare_TheObservedDriftCorrectedRounding_Matches_AnyOtherTimingDiffers()
         {
@@ -228,14 +228,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             Assert.Equal(TimelineVerdict.TimingDiffers, EncodeTimeline.Compare(Intervals(SinkObservationsTestData.Tiny), Recorded(4000, new long[] { 1000, 1, 2, 1, 1000, 3, 2, 3, 1000 })));
         }
 
-        //◇ Compare's last-sample rows (EncodeTimeline.Compare: the last sample is never drift-corrected).
-        //◇  The two recorded product-shaped series (SinkObservationsTestData.ShapedLag and ShapedAhead) match as the
-        //◇  sink wrote them, while the drift-corrected last sample (1064, 750) or one off the other way (1062, 752)
-        //◇  differs. Short rows: 2500000 then 3750 x3 is written 1000, 2, 2, 2 (a run-ahead of 1.5 kept) and 2500000
-        //◇  then 625 x5 is 1000, 0, 0, 0, 0, 0 (a lag of 1.25 kept), the corrected forms differ; one more 3750 makes
-        //◇  the fourth sample an earlier one, whose drift is still corrected (1000, 2, 2, 1, 2), so leaving every
-        //◇  sample uncorrected (1000, 2, 2, 2, 2) differs. A last sample of exactly 2.5 units (2500000 then 6250) is
-        //◇  written 1000, 3: half-up, so the half-to-even 2 differs.
+        //◇ The final sample is uncorrected: ShapedLag/Ahead reject either adjacent duration; earlier samples still
+        //◇ correct drift.
+        //◇ Exact 2.5 units must round to 3, not half-to-even 2. Literal rows below retain every discriminating expected
+        //◇ value.
         [Fact]
         public void Compare_TheLastSample_KeepsItsPlainRounding_BeyondOneUnitOfDrift_EarlierSamplesAreStillCorrected()
         {
@@ -363,29 +359,27 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
 
         private static TimelineInterval BU(int window, string id, long start, long end) { return new TimelineInterval(window, id, TimelineSegment.Between, -1, start, end, false, true); }
 
-        private static JobWindow WindowWithPrecision(string id, long from, long to, long precision, params JobFrame[] frames)
+        private static WindowFact WindowWithPrecision(string id, long from, long to, long precision, params FrameReference[] frames)
         {
-            return new JobWindow(id, Point(Domain, from, precision), Point(Domain, to, precision), false, ImmutableArray.Create(frames), ImmutableArray<EvidenceGap>.Empty);
+            return new WindowFact(id, new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, from, precision), Point(Domain, to, precision), false, Point(Domain, from, precision), ImmutableArray.Create(frames), ImmutableArray<MissingExtent>.Empty);
         }
 
-        private static JobWindow Window(string id, long from, long to, params JobFrame[] frames)
+        private static WindowFact Window(string id, long from, long to, params FrameReference[] frames)
         {
-            return new JobWindow(id, Point(Domain, from), Point(Domain, to), false, ImmutableArray.Create(frames), ImmutableArray<EvidenceGap>.Empty);
+            return new WindowFact(id, new CommandReference("exec-1", "admission", 1), TriggerClass.BlockingFailure, new EvidenceObligation(EvidenceSourceKind.FailureVideo, EvidenceRequirement.Required, TriggerClass.BlockingFailure), "profile-test", Point(Domain, from), Point(Domain, to), false, Point(Domain, from), ImmutableArray.Create(frames), ImmutableArray<MissingExtent>.Empty);
         }
 
         //◇ SourceTick differs from ReceiptTick on purpose (as for a held image), so a body that read the
         //◇  source time would be caught.
-        private static JobFrame Frame(long receipt, bool held)
+        private static FrameReference Frame(long receipt, bool held)
         {
             var captured = new ObservationTime(Domain, true, receipt - 77, receipt, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
-            return new JobFrame(Reference(), new SourceOccurrence("occ-" + receipt, null, captured, held, new ContentBinding(10, "ab")));
+            return new FrameReference("occ-" + receipt, "frames/frame.jpg", new ContentBinding(10, "ab"), null, captured, captured, held ? FrameRepresentation.Held : FrameRepresentation.Observed, 1);
         }
 
         private static ObservationTime Point(string domain, long tick, long precision = 1)
         {
             return new ObservationTime(domain, true, tick + 33, tick, Disposition.Unavailable, default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(precision));
         }
-
-        private static EvidenceReference Reference() { return new EvidenceReference("exec-1", "item", 1, "g1", 10, "ab"); }
     }
 }

@@ -1,5 +1,6 @@
-//◆ Component kinds (T5) for production sources: the one marker catalogue, body/target admission for the constrained
-//◆ kinds, closed Value shapes in every kind, received/offered capability use, and the visibly owed body sentinel.
+//◆ Checks component roles and resolved operations against the shared admission catalogue.
+//◆ Best-known arts: least authority; closed-world operation admission.
+//◇ Minimal sufficiency: one symbol policy covers implicit and explicit calls; no per-file exceptions.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -43,6 +44,12 @@ namespace Mega.ArchitectureChecks
             { "Component.Lifetime", "Lifetime" }, { "Component.Mechanism", "Mechanism" }, { "Component.Entry", "Entry" },
             { "Surface.Offered", "Offered" }, { "Surface.Required", "Required" }, { "Value.Data", "Value" }, { "Wiring.Composition", "Composition" }
         };
+
+        internal static string KindForMarker(string marker)
+        {
+            string kind;
+            return marker != null && KindOfMarker.TryGetValue(marker, out kind) ? kind : "Unknown";
+        }
 
         public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics { get { return ImmutableArray.Create(Marker, Target, Shape, Escape, Partial, Capability, Owed); } }
 
@@ -101,7 +108,7 @@ namespace Mega.ArchitectureChecks
             private bool Governed(SyntaxTree tree) { return InScope(tree) || InTests(tree); }
             private bool NativeOwner(SyntaxTree tree) { return InScope(tree) ? KindOf(tree) == "Mechanism" : InTests(tree) && MarkerOf(tree) == "Arrangement.Setup"; }
             private static string MarkerOf(SyntaxTree tree) { string file = Path.GetFileName(tree.FilePath ?? ""); int at = file.IndexOf("___", StringComparison.Ordinal); return at < 0 ? null : file.Substring(0, at); }
-            internal static string KindOf(SyntaxTree tree) { string marker = MarkerOf(tree); string kind; return marker != null && KindOfMarker.TryGetValue(marker, out kind) ? kind : "Unknown"; }
+            internal static string KindOf(SyntaxTree tree) { return KindForMarker(MarkerOf(tree)); }
 
             internal void CheckMarker(SyntaxTreeAnalysisContext c)
             {

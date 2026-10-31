@@ -1,4 +1,6 @@
-//◆ Exclusively opened lock file; released by handle close or process exit.
+//◆ Holds encoder exclusion through an exclusively opened lock file.
+//◆ Best-known arts: OS-backed mutual exclusion; handle lifetime.
+//◇ Minimal sufficiency: close or process exit releases custody; no lock service.
 using System;
 using System.Collections.Generic;
 using System.IO;

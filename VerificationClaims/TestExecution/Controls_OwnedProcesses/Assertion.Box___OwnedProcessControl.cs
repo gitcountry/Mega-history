@@ -1,5 +1,6 @@
-//◆ Box cases for IOwnedProcessControl and IIndependentLaunch through the public factory, on real Windows processes
-//◆  of the waitfor tool: owned launch and retirement, adoption and intervention, refusals, and the unowned launch.
+//◆ Checks public process control and independent launch on real owned waitfor processes.
+//◆ Best-known arts: public-contract integration tests; owned native effects.
+//◇ Minimal sufficiency: each case observes its own launch/retirement, not foreign processes.
 using System;
 using System.Diagnostics;
 using System.Linq;

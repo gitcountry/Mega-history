@@ -1,6 +1,6 @@
-//◆ Cases for the acquisition slot through OwnedProcesses: Create and Pin held on the slot's activity, the caller's
-//◆  bounded handoff under delayed timer delivery, a result ready before the cut but taken after it, busy and closed
-//◆  refusals, a second box's progress, root retirement and a failed wait setup. Controlled host and clock only.
+//◆ Checks held acquisition, late handoff, busy/closed refusal and independent box progress.
+//◆ Best-known arts: controlled interleavings; delayed callback delivery.
+//◇ Minimal sufficiency: only clock and host are controlled; the actual slot owns the handoff.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -12,11 +12,8 @@ using Xunit;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◇ A held native call is a script that signals its entry and waits for the case's release (with a watchdog), so the
-    //◇  case acts exactly while Create or Pin is in flight on the slot's activity. A held caller runs the unbounded
-    //◇  call on its own thread, whose join is this test's independent watchdog; a call made on the case's thread goes
-    //◇  through the bounded Processes. Timers fire only when a case delivers them, so a caller still waiting after a
-    //◇  short real pause had no wake left but the held ones.
+    //◇ A held Create/Pin signals entry before waiting for case release; each held caller has an independent join bound.
+    //◇ Other calls use bounded Processes. Timers run only when delivered, so a still-waiting caller has no hidden wake.
     public sealed class AcquisitionSlotUnitTest
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);

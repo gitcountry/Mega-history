@@ -1,5 +1,6 @@
-//◆ PuppeteerSharp CDP mechanics over a B1-launched Chrome; the SDK browser, transport and pages stay in this file's
-//◆  private classes behind IChromeProvider and IProviderPage.
+//◆ Adapts owned Chrome pages and transport to PuppeteerSharp CDP operations.
+//◆ Best-known arts: adapter pattern; explicit native resource custody.
+//◇ Minimal sufficiency: one provider adapter; SDK objects remain private.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -16,7 +17,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using PuppeteerSharp;
 using PuppeteerSharp.Transport;

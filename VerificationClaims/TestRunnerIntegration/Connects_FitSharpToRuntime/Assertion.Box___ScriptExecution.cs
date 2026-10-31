@@ -1,13 +1,13 @@
-//◆ ScriptExecution box claims over a real named pipe: the box's fixture side and its declared server composition
-//◆  cooperating through activation (the answer shapes of an unsuccessful first activation, with and without a binding),
-//◆  a row, the end and the release, healthy and with an undeliverable row answer.
+//◆ Checks public fixture/server cooperation over a real pipe through activation, row, end and release.
+//◆ Best-known arts: public-contract integration tests; channel-loss injection.
+//◇ Minimal sufficiency: the pair runs in-process; no shipped host-entry or real execution claim.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
 using System.Threading;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Xunit;
 

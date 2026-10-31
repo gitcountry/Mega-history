@@ -1,5 +1,6 @@
-//◆ The record of the ChromeProvider's attempts at ending its own connection: whether one acts, whether the last one
-//◆  threw, and every throw kept as a fact.
+//◆ Serializes attempts to end the provider connection and retains their faults.
+//◆ Best-known arts: mutual exclusion; explicit completion state.
+//◇ Minimal sufficiency: one active attempt; no retry scheduler.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
     //◆ State: one private gate guards every field and nothing is called under it. One attempt at a time:

@@ -1,5 +1,4 @@
-//◆ Real bytes of a one-frame MP4 written by the installed Media Foundation H.264 MPEG-4 sink writer with the
-//◆  video profile (960x600, 4 fps, 700000 bit/s, default moov after mdat), from synthetic gradient frames.
+//◆ Supplies synthetic one-frame sink output:960x600, 4 fps, 700000 bit/s, default moov-after-mdat layout.
 using System;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation

@@ -1,4 +1,4 @@
-//◆ Version-3 payload vectors written by hand from IPayloadCodec's declared wire, independent of the codec.
+//◆ Supplies hand-written version 3 payload vectors independent of the codec under test.
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {

@@ -1,5 +1,6 @@
-//◆ This box's one scope-cleanup activity as the unit's Protocol and root retirement use it: take a scope retirement's
-//◆  stop request at once, wait for the scope only as long as a caller may, and join the activity at root retirement.
+//◆ Requests scope cleanup and exposes its actual activity join.
+//◆ Best-known arts: cooperative shutdown; explicit resource lifetime.
+//◇ Minimal sufficiency: one cleanup owner; bounded callers do not abandon native work.
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

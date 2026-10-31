@@ -1,6 +1,6 @@
-//◆ FixtureEndpoint unit claims over a scripted channel and launch, a recording payload codec, the real runner gate
-//◆  and a FakeTimeProvider: startup, activation with its runner identity and acknowledgement, rows, the end and
-//◆  release exit, the startup-failure exit and retirement, healthy and adverse.
+//◆ Checks fixture startup, acknowledged activation, rows, end/release and retirement.
+//◆ Best-known arts: controlled channel/launch tests; real gate and fake time.
+//◇ Minimal sufficiency: scripts collaborators, not native pipe or process behavior.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
@@ -8,8 +8,8 @@ using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Launches_PrivateRuntimeHost;

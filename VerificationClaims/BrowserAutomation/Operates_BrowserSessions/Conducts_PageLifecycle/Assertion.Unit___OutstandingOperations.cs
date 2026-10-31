@@ -1,11 +1,12 @@
-//◆ Unit cases for OutstandingOperations: registration, start admission, owned cancellation delivery and its join, on
-//◆  the controlled clock with test-owned held callbacks.
+//◆ Tests registration, start admission, cancellation delivery and join with held callbacks.
+//◆ Best-known arts: deterministic rendezvous; state-transition testing.
+//◇ Minimal sufficiency: One controlled clock avoids timing guesses about cancellation custody.
 using System;
 using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle

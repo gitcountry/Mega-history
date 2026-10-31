@@ -1,4 +1,6 @@
-//◆ Bounded frame delivery to a sink the consumer supplies.
+//◆ Deliver bounded browser frames to the capture sink supplied by its owner.
+//◆ Best-known arts: bounded producer/consumer flow; ownership transfer.
+//◇ Minimal sufficiency: one stream discloses loss without a frame-message bus.
 using System.Threading;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
@@ -15,7 +17,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆  retiring never clears/relabels the mark. Before retirement this finite mark neither predicts future
         //◆  admission nor proves coverage/provider quiescence; after retirement it retains membership, not an invented
         //◆  source timestamp.
-        long ReadAdmitted(Mega.TestExecution.Enforces_SingleExecutionWriter.ExecutionBinding binding);
+        long ReadAdmitted(Mega.SharedPrimitives.Identifies_ExecutionSources.ExecutionBinding binding);
 
         //◆ RetireFrames [REQ-027, REQ-047]: a nonblocking request and status. The first call latches the
         //◆  cutoff (the first latched holds), refuses new subscriptions and marks retirement requested, then returns at

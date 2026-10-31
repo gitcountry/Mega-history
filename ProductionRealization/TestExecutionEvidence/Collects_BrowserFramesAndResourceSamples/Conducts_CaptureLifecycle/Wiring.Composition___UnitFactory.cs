@@ -1,23 +1,25 @@
-//◆ Builds one execution's capture lifecycle over the buffer, window rules, submission and resource series;
-//◆  construction is inert.
+//◆ Compose capture ordering with actual pool, sampler and shared pure window capabilities.
+//◆ Best-known arts: composition root; producer-declared sink; ownership-based decomposition.
+//◇ Minimal sufficiency: actual pool, sampling and pure rule ports; no lifecycle back-reference.
 using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.BuffersAndProtects_TemporaryFrames;
-using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Calculates_FailureWindows;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources;
-using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence;
-
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Conducts_CaptureLifecycle
 {
-    //◆ used only by Collects_BrowserFramesAndResourceSamples's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        public static ICaptureControl Create(IFrameProtection protection, IFrameSink sink, IWindowFrames windows, IWindowRules rules, IEvidenceSubmission submission, ISeriesControl series, IFrameStreamControl frames, IInvocationRead invocations, IAuthorityRead authority, string temporaryRoot, TimeProvider time)
-        {
-            return new CaptureLifecycle(protection, sink, windows, rules, submission, series, frames, invocations, authority, temporaryRoot, time);
-        }
+        public static ICaptureControl Create(IRecordCapture record, IFrameStreamControl stream, IFrameSink sink,
+            IFrameProtection protection, IWindowFrames frames, IFramePoolRetirement pool, ISeriesControl samples,
+            IWindowRules bounds, IWindowUnion union, TimeProvider time)
+        { throw new System.NotImplementedException(); }
     }
 }

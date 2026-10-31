@@ -8,7 +8,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
-    <ProjectReference Include="..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
     <ProjectReference Include="Conducts_PageLifecycle\Conducts_PageLifecycle.csproj" />
     <ProjectReference Include="Delivers_ScreencastFrames\Delivers_ScreencastFrames.csproj" />

@@ -10,9 +10,9 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHos
     //◆ a constructed answer grants nothing: only Decide's own answer decides an attempt.
     public sealed class AdmissionDecision
     {
-        public AdmissionDecision(AdmissionDecisionKind kind, Mega.TestExecutionEvidence.Maintains_EvidenceInventory.PendingReason reason) { Kind = kind; Reason = reason; }
+        public AdmissionDecision(AdmissionDecisionKind kind, VideoPendingReason reason) { Kind = kind; Reason = reason; }
         public AdmissionDecisionKind Kind { get; }
-        public Mega.TestExecutionEvidence.Maintains_EvidenceInventory.PendingReason Reason { get; }
+        public VideoPendingReason Reason { get; }
     }
 
     public enum ExclusionStatus { Held, Busy, Unavailable, Expired }

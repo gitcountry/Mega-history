@@ -1,6 +1,6 @@
-//◆ Exercises the neutral SlimSteps await-marker barrier through the real owned driver: an exact pre-published nonce
-//◆  lets the script complete, a wrong one fails visibly on the marker's own short bound. Driver/helper scope: no Mega
-//◆  instance is made, so no product state, host, browser or media behavior is exercised or claimed.
+//◆ Checks the real driver nonce barrier and independently confirmed owned cleanup.
+//◆ Best-known arts: positive rendezvous; adversarial control.
+//◇ Minimal sufficiency: One marker barrier avoids guessed scheduling pauses.
 using System;
 using System.Globalization;
 using System.IO;
@@ -49,18 +49,11 @@ namespace Mega.Tests.ProductGoals
             File.WriteAllText(other, published, new UTF8Encoding(false));
             SlimRun stop = refused.Run(StockRunnerCase.Step("await-marker", other, expected, Bound()));
 
-            //◆ A wrong nonce is a clearly negative run that still establishes exact owned cleanup, and it
-            //◆  certifies no healthy-path promise of any kind. What this control requires is intrinsic to this
-            //◆  repository's own driver: the barrier reports a timeout naming its own path, clamped bound and the text
-            //◆  it actually read; that fault stops the steps, so bye is skipped and no answer exists; the driver child
-            //◆  itself still completes and reports; and the launch settles with no timeout, nothing unestablished and
-            //◆  cleanup confirmed. A missing marker takes this same route, since an absent or unreadable marker reads
-            //◆  as "not published yet".
-            //◆ Whether the stock runner exits on stdin EOF after a mid-script fault is NOT asserted: one
-            //◆  observed run (runs/cm27q06-marker) left Runner.exe and its conhost alive, so the owned Job's own
-            //◆  kill-on-close retired them with forced cleanup confirmed. One observation is no stock-runner fact, so
-            //◆  the requirement here is only that nothing is left unexplained: either the runner exited 0 itself, or
-            //◆  the owned Job forced and confirmed its retirement.
+            //◆ Wrong/missing nonce times out with exact path/bound/read text and stops further steps, never
+            //◆ certifies healthy progress.
+            //◆ The neutral child still reports; independently require normal driver completion and whole owned cleanup.
+            //◆ Either actual runner exit or confirmed Job-forced retirement is acceptable; no historical run becomes
+            //◆ a platform promise.
             Assert.Equal(FixtureEntryChild.Completed, stop.Launch.ExitCode);
             Assert.Equal(NoAnswers, stop.Answers.Length);
             string[] timeout = Reported(stop, "await-marker timeout");

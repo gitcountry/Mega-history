@@ -1,5 +1,6 @@
-//◆ Calibrates the owned-Job launcher's explicit child environment against a real child process.
-//◆  These assertions establish test infrastructure behavior only.
+//◆ Calibrates explicit child environment isolation against a real child process.
+//◆ Best-known arts: positive and negative calibration; process isolation.
+//◇ Minimal sufficiency: Two environment modes separate explicit child values from inherited ones.
 using System;
 using System.Collections;
 using System.Collections.Generic;

@@ -1,4 +1,6 @@
-//◆ The launch tests' clock: manual time, held timer setup and callbacks, scripted arming faults and observed disposal.
+//◆ Controls launch time, held timer setup, callback delivery, arming faults and disposal observation.
+//◆ Best-known arts: deterministic clock and fault injection.
+//◇ Minimal sufficiency: no background timer scheduling.
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;

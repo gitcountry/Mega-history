@@ -1,5 +1,7 @@
 # Mega test-rewrite standards
 
+Test and helper comments follow the single role-based header and symbol rule in [CONVENTIONS.md](CONVENTIONS.md#source-comments-specification-and-rationale). The header describes actual scope and necessary technique; a throwing owed Fact is intent, never coverage. No second test-specific comment catalogue applies.
+
 Standards derived from the October21 source-backed review and later rehearsals, reconciled with the current marker and SDK route. They are not executed coverage. The assignment defines the permitted work. Use ordinary source/review/run evidence, with no compulsory per-test checklist, sidecar ledger, new framework or scheduler.
 
 ## S1. Scope and names must describe the actual claim

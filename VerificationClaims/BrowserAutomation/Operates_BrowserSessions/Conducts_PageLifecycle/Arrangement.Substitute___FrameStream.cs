@@ -1,5 +1,6 @@
-//◆ Scripted frame subscription (IFrameSubscription) for this unit's Protocol cases: the configuration reading the
-//◆  Protocol takes before it subscribes a page is scripted and every read is recorded.
+//◆ Scripts subscription configuration and records each pre-subscription reading.
+//◆ Best-known arts: recording test double; temporal interaction testing.
+//◇ Minimal sufficiency: A subscription script avoids frame delivery and image work.
 using System.Collections.Generic;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 

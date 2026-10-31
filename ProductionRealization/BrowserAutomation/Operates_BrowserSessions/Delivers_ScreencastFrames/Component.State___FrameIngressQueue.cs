@@ -1,10 +1,11 @@
-//◆ The two-slot frame queue with its binding, closing latch, loss summaries, discard count and acting ingress
-//◆  callbacks.
+//◆ Owns the two-slot frame queue, ingress custody and loss summaries.
+//◆ Best-known arts: bounded buffer; explicit backpressure.
+//◇ Minimal sufficiency: two slots with loss accounting; no unbounded backlog.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {

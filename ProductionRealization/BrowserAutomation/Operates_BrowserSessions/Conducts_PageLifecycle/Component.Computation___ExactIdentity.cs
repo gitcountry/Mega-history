@@ -1,5 +1,6 @@
-//◆ The exact identities this unit assigns and compares: a session's id from its ordinal, and exact session and member
-//◆  matching.
+//◆ Derives session names and compares exact session and process identities.
+//◆ Best-known arts: value identity; ordinal comparison.
+//◇ Minimal sufficiency: derived local names; no identity registry.
 using System;
 using System.Globalization;
 using Mega.TestExecution.Controls_OwnedProcesses;

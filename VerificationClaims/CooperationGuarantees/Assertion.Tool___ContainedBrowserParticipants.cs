@@ -1,5 +1,6 @@
-//◆ The local fixture keeps a real opened pin through failed identity validation and attempts every actual idle
-//◆  owner after a cleanup checkpoint throws. No browser is launched and no product retirement answer is scripted.
+//◆ Checks fixture primary-failure preservation beside every real idle-owner cleanup.
+//◆ Best-known arts: adversarial teardown; independent cleanup observations.
+//◇ Minimal sufficiency: An exact self handle exercises failed pin validation without launching a browser.
 using System;
 using System.Diagnostics;
 using System.Linq;

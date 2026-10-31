@@ -1,5 +1,6 @@
-//◆ Unit case on the real OS for this unit's reading of an owned child's established exit once every handle the case
-//◆  and its launcher held is released: what a later observer of the same exact identity can still establish.
+//◆ Checks what remains observable after an owned child exits and all held handles are released.
+//◆ Best-known arts: real-OS lifecycle characterization.
+//◇ Minimal sufficiency: a later observer uses the same exact identity; no retained-pin shortcut.
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics;

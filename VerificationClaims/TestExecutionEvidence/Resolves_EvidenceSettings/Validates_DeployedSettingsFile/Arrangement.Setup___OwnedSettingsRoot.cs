@@ -1,5 +1,6 @@
-//◆ Owns one unique settings directory beneath this test assembly's isolated build output and removes it on
-//◆  disposal, reporting a refused deletion instead of leaving it behind.
+//◆ Owns an isolated settings directory and reports refused teardown deletion.
+//◆ Best-known arts: per-case filesystem isolation; fail-visible cleanup.
+//◇ Minimal sufficiency: deletes only the case's unique root.
 using System;
 using System.IO;
 using System.Runtime.InteropServices;

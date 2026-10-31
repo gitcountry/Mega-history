@@ -1,4 +1,6 @@
-//◆ The typed payload codec's version-3 encodings of channel requests and replies (IPayloadCodec states the wire).
+//◆ Encodes and decodes typed runtime channel requests and replies.
+//◆ Best-known arts: explicit wire schema; bounded decoding.
+//◇ Minimal sufficiency: one channel schema; no general serialization framework.
 using System;
 using System.Collections.Immutable;
 using System.IO;
@@ -7,8 +9,8 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {

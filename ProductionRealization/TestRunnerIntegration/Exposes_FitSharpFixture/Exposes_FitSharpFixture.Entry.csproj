@@ -11,7 +11,7 @@
     <ProjectReference Include="..\..\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.Composition.csproj" />
     <ProjectReference Include="..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
-    <ProjectReference Include="..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\Connects_FitSharpToRuntime\Connects_FitSharpToRuntime.Composition.csproj" />
     <ProjectReference Include="..\Connects_FitSharpToRuntime\Connects_FitSharpToRuntime.csproj" />
   </ItemGroup>

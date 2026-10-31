@@ -1,12 +1,13 @@
-//◆ A scripted run control behind the box's server composition: records every request it receives and answers from
-//◆  the case's settings; it runs no execution. The host observation beside it reads no clock.
+//◆ Records server-side run requests and supplies case-selected answers.
+//◆ Best-known arts: consumer-local run-control substitute.
+//◇ Minimal sufficiency: runs no execution; the adjacent observation reads no clock.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.TestExecution.Controls_LiveExecution;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime

@@ -1,5 +1,6 @@
-//◆ Exact owned processes: launch, adopt, intervene and retire by pinned identity only.
-//◆  In comments elsewhere, B1 names this box, Controls_OwnedProcesses.
+//◆ Controls exact owned process identities through acquisition and retirement.
+//◆ Best-known arts: capability security; exact resource ownership.
+//◇ Minimal sufficiency: pinned identities only; no executable-name cleanup.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

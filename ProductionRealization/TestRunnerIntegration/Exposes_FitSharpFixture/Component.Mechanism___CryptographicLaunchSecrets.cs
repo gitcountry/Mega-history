@@ -1,4 +1,6 @@
-//◆ Draws per-launch secret text from the platform's cryptographic random source.
+//◆ Draws per-launch secret text from the platform cryptographic random source.
+//◆ Best-known arts: cryptographic randomness; per-launch capability.
+//◇ Minimal sufficiency: one random secret per launch; no persistent secret service.
 using System.Security.Cryptography;
 
 namespace Mega.Automation.RunnerIntegration

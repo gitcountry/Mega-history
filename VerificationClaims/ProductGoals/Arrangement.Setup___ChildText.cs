@@ -1,5 +1,6 @@
-//◆ The text form the fixture-entry cases and their child exchange through files: each value whole, null distinct,
-//◆  every UTF-16 code unit kept.
+//◆ Encodes neutral driver values with explicit null and whole-value round trips.
+//◆ Best-known arts: round-trip serialization; explicit null separation.
+//◇ Minimal sufficiency: One fixed field grammar avoids a serializer framework.
 using System;
 
 namespace Mega.Tests.ProductGoals

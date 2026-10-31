@@ -1,5 +1,6 @@
-//◆ The candidate-byte port for protocol cases: forwards to the real CandidateBytes, or answers a scripted read,
-//◆  then runs a stimulus after the read returned; records every call.
+//◆ Forwards real candidate reads or supplies a selected answer, then stimulates after return.
+//◆ Best-known arts: observational decorator; explicit fault injection.
+//◇ Minimal sufficiency: records calls without changing real returned bytes.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

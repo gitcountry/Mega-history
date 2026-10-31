@@ -1,18 +1,22 @@
-//◆ Builds one execution's steady resource sampling loop; construction is inert.
+//◆ Construct resource sampling independently of optional frame capture.
+//◆ Best-known arts: composition root; producer-declared sink; dependency inversion.
+//◇ Minimal sufficiency: no Lifecycle or RecordCapture back-reference enters the sampling unit.
 using System;
-using Mega.TestExecution.Controls_OwnedProcesses;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecution.Observes_HostMachine;
-using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Submits_CapturedEvidence;
-
+using Mega.TestExecution.Controls_OwnedProcesses;
 namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Samples_MachineAndOwnProcessResources
 {
-    //◆ used only by Collects_BrowserFramesAndResourceSamples's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        public static ISeriesControl Create(IHostObservation observation, IEvidenceSubmission submission, IOwnedProcessRead owned, TimeProvider time)
-        {
-            return new CadenceSamplingLoop(observation, submission, owned, time);
-        }
+        public static ISeriesControl Create(IHostObservation observation, IOwnedProcessRead own, TimeProvider time)
+        { throw new System.NotImplementedException(); }
     }
 }

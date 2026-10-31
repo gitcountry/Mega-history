@@ -1,5 +1,6 @@
-//◆ Unit cases for HostObservation's protocol, ResourceInterval and ClockCoordinates over a scripted port and
-//◆  controlled time (unit simulation; the native port is WindowsCountersUnitTest).
+//◆ Checks observation protocol, resource intervals and clock coordinates over controlled inputs.
+//◆ Best-known arts: deterministic protocol tests; scripted native port.
+//◇ Minimal sufficiency: native behavior belongs to WindowsCounters cases.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

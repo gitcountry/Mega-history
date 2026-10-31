@@ -1,4 +1,6 @@
-//◆ Sequences owned acquisition and retirement over one memory ledger and the received native host.
+//◆ Sequences owned acquisition and retirement over the ledger and native host.
+//◆ Best-known arts: ports and adapters; explicit resource tenure.
+//◇ Minimal sufficiency: one ledger and native owner; no independent tracking service.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

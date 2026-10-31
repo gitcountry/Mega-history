@@ -1,8 +1,10 @@
-//◆ Own-unit start admission, exact operation cancellation and its owned retirement.
+//◆ Track exact operation admission, cancellation and retirement.
+//◆ Best-known arts: state encapsulation; identity-bound cancellation.
+//◇ Minimal sufficiency: a stop request and an actual joined operation remain separate observations.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {

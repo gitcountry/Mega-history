@@ -1,6 +1,6 @@
-//◆ The recovery-watch arrangement: this test executable, as the owned Job's root, starts the shipping EXE in recovery
-//◆  mode as its own child, so the recovery and every process it starts stay members of that one Job, and observes
-//◆  those members to their end; it never ends a process and the assertions own every oracle.
+//◆ Observes the exact launched recovery child and its owned process cohort through actual exit.
+//◆ Best-known arts: native process accounting; explicit resource lifetime.
+//◇ Minimal sufficiency: One Job and finite watch replace PID-name polling.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -14,15 +14,10 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Child side (Run, in the Job root): the request's lines are the bound in milliseconds, then the image
-    //◆  and its arguments in ChildText form. The image starts with this root's own complete environment, no window (so
-    //◆  it gets its own windowless console, whose host is one more Job member) and redirected output. After its end,
-    //◆  every other member of this root's own Job is observed: creation time, parent pid, whether its image is the
-    //◆  started image, and its raw command line read while it is live; then its end, within the bound. A member that
-    //◆  joins meanwhile is observed too; the watch ends when a listing shows no unobserved member and every observed
-    //◆  one has ended. The report is written whole (beside, then renamed). Exit Settled only when the started image and
-    //◆  every member were observed to end within the bound, otherwise Unsettled; nothing is ended here, so at a lapsed
-    //◆  bound the launching Job's own containment is the cleanup.
+    //◆ Launch with explicit environment/windowless console; pin exact identity before observing every owned Job member.
+    //◆ Record observed birth/parent/image/command line and exit; Settled covers observed members only.
+    //◆ Total native creation accounting separately gates complete observation/no-replay; absence is never exit.
+    //◆ At expiry, launching Job containment owns cleanup; this observer never terminates product work.
     internal static class RecoveryWatch
     {
         internal const int Settled = 0;

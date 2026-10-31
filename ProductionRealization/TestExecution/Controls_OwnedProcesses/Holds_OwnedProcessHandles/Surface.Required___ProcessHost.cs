@@ -1,4 +1,6 @@
-//◆ Native process mechanics this unit needs; no decisions.
+//◆ Provides native process effects and observations without execution policy.
+//◆ Best-known arts: ports and adapters; exact handle ownership.
+//◇ Minimal sufficiency: one Windows boundary; no process-selection policy.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

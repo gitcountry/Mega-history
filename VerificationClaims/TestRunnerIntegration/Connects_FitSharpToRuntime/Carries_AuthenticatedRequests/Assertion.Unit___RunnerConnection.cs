@@ -1,5 +1,6 @@
-//◆ RunnerConnection unit claims: startup admission, the reader/dispatch/writer course, losses, and Stop's join
-//◆  over the scripted transport, a real OutstandingRequests and a FakeTimeProvider each case moves between events.
+//◆ Checks reader/dispatcher/writer startup, loss handling and joined Stop over controlled transport.
+//◆ Best-known arts: controlled interleavings; real outstanding-request state.
+//◇ Minimal sufficiency: fake time moves between events; no native connection claim.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -505,11 +506,11 @@ namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_Au
             internal readonly long Receipt;
         }
 
-        //◆ One connection over the scripted transport. Its onRequest plays the server's answer: one reply
-        //◆  (payload 5A) through OutstandingRequests with a cut stamped from the receipt and ExchangeBudget, after the
-        //◆  dispatch gate opens, then NotifyReplyQueued when that answer was First, as RuntimeChannelServer's Protocol
-        //◆  says. Dispose releases every hold and stops within the watchdog without throwing, so a primary failure is
-        //◆  never masked; each case asserts its own join.
+        //◆ The controlled server answers payload 5A only after dispatch admission, using the receipt's ExchangeBudget
+        //◆ cut.
+        //◆ First answer triggers NotifyReplyQueued; Dispose releases holds and joins without masking the case's primary
+        //◆ error.
+        //◆ Each case asserts its own join, not just Dispose return.
         private sealed class Harness : IDisposable
         {
             internal static readonly TimeSpan ExchangeBudget = TimeSpan.FromSeconds(7);

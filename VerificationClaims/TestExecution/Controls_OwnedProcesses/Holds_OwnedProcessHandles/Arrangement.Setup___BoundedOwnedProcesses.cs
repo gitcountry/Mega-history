@@ -1,6 +1,6 @@
-//◆ The cases' view of OwnedProcesses: every call that can park on the acquisition slot (Launch, Register,
-//◆  LaunchIndependent) runs on its own thread under an independent real-time watchdog of this test, so a hang fails
-//◆  the calling Fact by name. Every other call is forwarded as is. It decides nothing.
+//◆ Bounds callers of acquisition-slot operations with independent threads and test watchdogs.
+//◆ Best-known arts: timeout containment; transparent forwarding.
+//◇ Minimal sufficiency: other operations pass through unchanged; no invented product answer.
 using System;
 using System.Runtime.ExceptionServices;
 using System.Threading;

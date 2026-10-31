@@ -1,5 +1,6 @@
-//◆ A scripted fixture-side channel: records every Connect, Send and Close, and answers each non-Retire Send from the
-//◆  case's queued replies in order; it performs no I/O.
+//◆ Records channel operations and answers non-Retire sends from queued replies.
+//◆ Best-known arts: coherent channel test double.
+//◇ Minimal sufficiency: performs no I/O; reply order is explicit.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

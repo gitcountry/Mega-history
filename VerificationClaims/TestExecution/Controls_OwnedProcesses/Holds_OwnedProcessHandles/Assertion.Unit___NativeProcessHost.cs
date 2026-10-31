@@ -1,6 +1,6 @@
-//◆ Real Windows cases: the actual NativeProcessHost, and OwnedProcesses over it, on live and exited owned children
-//◆  (Controls_TestProcesses Job) and this process. Time is the system clock except where a case controls only the cut.
-//◆  The host cases launch and kill nothing; the owned-process cases kill only children they adopted.
+//◆ Checks native process facts and owned-process recovery on exact live or exited Windows children.
+//◆ Best-known arts: real-OS integration tests; exact-identity observations.
+//◇ Minimal sufficiency: host reads launch/kill nothing; ownership cases end only adopted children.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -216,11 +216,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             host.Release(keeper);
         }
 
-        //◇ The recovery course over a real process: the child's exact identity is recorded while it runs,
-        //◇  then the child ends, its Job finishes and nothing of this case holds it, and the case waits (watchdog)
-        //◇  until its own open of the pid no longer finds that identity. A fresh registration of the recorded identity
-        //◇  answers AlreadyExited from the pid found Absent (or, should the pid already name a new process, held with
-        //◇  another start time), with no process, no member, no kill and no exit observation.
+        //◇ After child exit, Job completion and release of all held handles, wait until the PID no longer names it.
+        //◇ Re-registering that exact identity must answer AlreadyExited (absent or reused PID), with no
+        //◇ pin/member/kill/exit observation.
         [Fact]
         public void Register_RealChildThatEndedAndIsGone_AnswersAlreadyExited_ForItsRecordedIdentity()
         {

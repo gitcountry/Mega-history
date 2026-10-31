@@ -1,4 +1,6 @@
-//◆ Waits one bounded interval on the supplied clock before a re-ask; owns only that wait.
+//◆ Waits one bounded clock interval before a permitted re-ask.
+//◆ Best-known arts: cooperative waiting; bounded backoff.
+//◇ Minimal sufficiency: owns only the pause; no retry policy or scheduler.
 using System;
 using System.Threading;
 using System.Threading.Tasks;

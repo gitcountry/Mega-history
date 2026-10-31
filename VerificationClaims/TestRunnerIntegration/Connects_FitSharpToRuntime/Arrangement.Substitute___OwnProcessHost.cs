@@ -1,5 +1,6 @@
-//◆ An owned-process substitute that "launches" nothing: it publishes this test process as both the runner's Self and
-//◆  the launched host, and holds no pin, so the launch's exit-release finds nothing to release.
+//◆ Reports this process as runner and launched host, without launching or pinning anything.
+//◆ Best-known arts: consumer-local identity substitute.
+//◇ Minimal sufficiency: exit release has no pin to release; no process-start claim.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

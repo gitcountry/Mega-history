@@ -1,5 +1,6 @@
-//◆ Unit cases for DecodedImage over the real platform decoder: measured facts for real JPEG, PNG and garbage bytes,
-//◆  admission, the held slot (Unfinished, Busy, a discarded late result) and retirement after the decode returned.
+//◆ Checks real JPEG/PNG decoding, held-slot custody and retirement after native return.
+//◆ Best-known arts: native integration tests; calibrated timing with explicit limits.
+//◇ Minimal sufficiency: Unfinished/Busy/Owed are observed; native in-flight timing is not inferred.
 using System;
 using System.Diagnostics;
 using System.Threading;
@@ -9,12 +10,9 @@ using Xunit;
 
 namespace Mega.Tests.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
-    //◆ the real decoder with the real system clock. The held-slot cases use calibrated timing: each
-    //◆  measures one warm decode of the stall image with its own stopwatch, gives the decoder a cut of a quarter of
-    //◆  that, and grows the stall image (StallSizes) until that quarter reaches MinimumCut, failing loudly at the
-    //◆  ceiling instead of passing vacuously.
-    //◆ They do not claim a native call was in flight at a cut; the Unfinished, Busy and Owed answers are the
-    //◆  decoder's own.
+    //◆ Real decode/system time: calibrate warm stall duration, use a quarter as cut and grow only to the named ceiling.
+    //◆ Failure to reach MinimumCut fails setup; Unfinished/Busy/Owed do not prove a native call was in flight at
+    //◆ expiry.
     public sealed class DecodedImageUnitTest
     {
         private static readonly TimeSpan Ample = TimeSpan.FromSeconds(30);

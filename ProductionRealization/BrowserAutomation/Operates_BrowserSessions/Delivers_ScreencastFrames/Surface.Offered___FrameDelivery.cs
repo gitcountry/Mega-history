@@ -1,4 +1,6 @@
-//◆ The stream's delivery activity, received by ScreencastFrameStream from this unit's composition.
+//◆ Own bounded delivery from browser ingress to the selected frame sink.
+//◆ Best-known arts: bounded producer/consumer flow; structured lifetime.
+//◇ Minimal sufficiency: one delivery activity needs no event framework.
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {

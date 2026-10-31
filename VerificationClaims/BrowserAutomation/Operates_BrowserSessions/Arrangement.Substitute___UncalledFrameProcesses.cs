@@ -1,4 +1,6 @@
-//◆ Refuses every process operation: a frame-control-only Box case must launch, adopt or retire no browser process.
+//◆ Refuses every process operation during frame-only binding and retirement.
+//◆ Best-known arts: strict test double; forbidden-interaction checks.
+//◇ Minimal sufficiency: No child is launched, adopted or retired to prove a frame control.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

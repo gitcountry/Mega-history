@@ -1,5 +1,4 @@
-//◆ Literal settings-file specimens and their independently computed SHA-256 digests; byte arrays and line
-//◆  lists only.
+//◆ Supplies literal settings bytes/lines and independently computed SHA-256 digests.
 using System;
 using System.Collections.Generic;
 using System.Text;
@@ -33,9 +32,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             "video-fps=5",
             "video-target-bits-per-second=700001",
             "max-video-bytes=100663297",
-            "video-queue-frames=61",
-            "video-queue-bytes=11796481",
-            "max-video-jobs=5",
             "admission-start-below-cpu-percent=61",
             "admission-pause-at-cpu-percent=86",
             "admission-exclusion-scope=machine-wide",
@@ -72,9 +68,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             "video-fps=1",
             "video-target-bits-per-second=1",
             "max-video-bytes=1",
-            "video-queue-frames=1",
-            "video-queue-bytes=1",
-            "max-video-jobs=1",
             "admission-start-below-cpu-percent=0",
             "admission-pause-at-cpu-percent=0",
             "admission-exclusion-scope=m",
@@ -82,12 +75,12 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             "end",
         };
 
-        //◇ SHA-256 of the exact bytes, computed outside the code under test (sha256sum of the same bytes).
-        internal const string TypicalLfDigest = "a854697c828aaa8e9c301446f1a83e86332b5402327a13b096147a58f446d608";
-        internal const string TypicalCrlfDigest = "481b019afbc004cbba486c27ba83a7c8d868afc45bca03d19fd848638f3d2c2f";
-        internal const string TypicalBomDigest = "eb26d2f590f9cd9f725bc18f34b9193187be7438664c982705cda688218c941b";
-        internal const string TypicalNoFinalNewlineDigest = "b2226fd850cf2f0af9dfd9dbaf4bcd08d2194f2c24037ad9e9ce2ef7dcf7304c";
-        internal const string MinimalDigest = "090b8d3c184798cd552b88c3388385cd7e0755ab941004736fc69969c6bde1bc";
+        //◇ Fixed SHA-256 expectations come from literal corpus bytes, independently of the parser.
+        internal const string TypicalLfDigest = "19a4030927d5e4a079763e03c91161892a53ac27dcdedc37b9a313a4562f1f26";
+        internal const string TypicalCrlfDigest = "bb2025c2eb8cca5f78d4dc34f24da8ddae7a89b2b2a8b5ecdfdb61dd892ec3b8";
+        internal const string TypicalBomDigest = "abf11c92b637a5f985e0659b0027adb94a95b40c2c899e88b0713043dedb3629";
+        internal const string TypicalNoFinalNewlineDigest = "4bd714e8cf22703e380eb7c4c61597c31b1b7c82b816674891914c88f674d0de";
+        internal const string MinimalDigest = "1d001048afdc0c93cbc444ecdef743406ae617246cdaae701a71fb4a439de895";
         internal const string EmptyDigest = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
         internal static byte[] Lf(string[] lines) { return Bytes(lines, "\n", true, false); }

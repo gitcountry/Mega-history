@@ -1,8 +1,10 @@
-//◆ Inert wiring of the page lifecycle with its Chrome provider Mechanism, State and Lifetime components.
+//◆ Construct page lifecycle with its provider, state and actual activity owners.
+//◆ Best-known arts: explicit composition; dependency inversion.
+//◇ Minimal sufficiency: each part owns provider work, state or a necessary activity join.
 using System;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle

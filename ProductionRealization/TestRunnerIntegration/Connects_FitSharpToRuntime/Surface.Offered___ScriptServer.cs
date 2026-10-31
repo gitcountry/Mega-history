@@ -1,4 +1,6 @@
-//◆ The runtime host side of the channel.
+//◆ Serves authenticated runtime requests and reports retirement to its root.
+//◆ Best-known arts: interface segregation; authenticated IPC.
+//◇ Minimal sufficiency: one host-side channel; no general request router.
 using System.Threading;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime

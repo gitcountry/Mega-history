@@ -1,4 +1,6 @@
-//◆ Owns one fresh public Box and its fixed start/retire callers for the before-binding retirement cases.
+//◆ Owns a fresh browser Box and fixed callers for start/retire before binding.
+//◆ Best-known arts: public-interface testing; owned concurrent callers.
+//◇ Minimal sufficiency: One Box isolates pending-start retirement without a provider session.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -7,7 +9,7 @@ using System.Threading;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {

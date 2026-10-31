@@ -1,6 +1,6 @@
-//◆ Scoped bounded local-file or inline read; decides nothing. Each call owns the file handle and buffer it opens and
-//◆  closes them itself; a read still acting when the cut lapses keeps them inside this Mechanism until it returns, then
-//◆  closes them. No handle crosses the port.
+//◆ Owns one bounded candidate snapshot and its handle until the actual read returns.
+//◆ Best-known arts: bounded streaming; exact resource ownership.
+//◇ Minimal sufficiency: local or inline bytes only; no handle crosses the port.
 using System;
 using System.Collections.Immutable;
 using System.IO;

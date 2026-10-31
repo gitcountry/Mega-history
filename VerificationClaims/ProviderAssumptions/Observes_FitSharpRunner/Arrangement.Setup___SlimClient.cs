@@ -1,4 +1,6 @@
-//◆ Owns one stock Slim child and retained case deployment; its fixture observes that child's own environment.
+//◆ Owns a stock Slim child and the case deployment used to observe its environment.
+//◆ Best-known arts: provider contract testing; owned process and file lifetime.
+//◇ Minimal sufficiency: A fixture in the unmodified runner avoids a simulated environment.
 using System;
 using System.Collections;
 using System.Collections.Generic;

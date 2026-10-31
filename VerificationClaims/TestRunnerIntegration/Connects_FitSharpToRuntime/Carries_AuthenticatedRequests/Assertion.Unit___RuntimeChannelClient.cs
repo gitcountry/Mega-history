@@ -1,5 +1,6 @@
-//◆ RuntimeChannelClient unit claims over the scripted transport: exact wire bytes, reply matching, outcome mapping
-//◆  and its connection exit.
+//◆ Checks exact request bytes, reply matching, outcome translation and channel exit.
+//◆ Best-known arts: protocol-contract tests over scripted transport.
+//◇ Minimal sufficiency: no native transport behavior is inferred.
 using System;
 using System.Collections.Immutable;
 using System.Linq;

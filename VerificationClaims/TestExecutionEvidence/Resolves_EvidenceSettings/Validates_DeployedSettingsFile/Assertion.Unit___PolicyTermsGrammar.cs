@@ -1,6 +1,6 @@
-//◆ Unit cases for PolicyTermsGrammar over literal settings bytes: complete typed terms, editor variants with
-//◆  distinct raw digests, the O75 cadence default, obligation rules, envelope and number refusals, old format
-//◆  and schema.
+//◆ Checks typed settings, raw digests, cadence defaults, obligation rules and rejected schemas/numbers.
+//◆ Best-known arts: literal grammar tests; independently expected digests.
+//◇ Minimal sufficiency: pure parsing cases; no file deployment required.
 using System;
 using System.IO;
 using System.Text;
@@ -16,6 +16,14 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
     {
         private const string Schema = "mega-evidence-terms/v1";
 
+        //◆ The same complete profile resolves; each obsolete key is an unknown field, never ignored/defaulted.
+        [Fact]
+        public void Validate_RefusesRemovedVideoQueueAndJobKeys()
+        {
+            Assert.Equal(PolicyResolutionStatus.Resolved, Validate(S.Lf(S.Minimal)).Status);
+            foreach (string removed in new[] { "video-queue-frames=1", "video-queue-bytes=1", "max-video-jobs=1" })
+                AssertMalformed(Validate(S.Lf(S.Plus(S.Minimal, removed))), removed);
+        }
         [Fact]
         public void Validate_ResolvesEveryTypedTerm_WithTheExactDigest()
         {
@@ -46,9 +54,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(5, video.FramesPerSecond);
             Assert.Equal(700001, video.TargetBitsPerSecond);
             Assert.Equal(100663297L, video.MaxVideoBytes);
-            Assert.Equal(61, video.QueueFrames);
-            Assert.Equal(11796481L, video.QueueBytes);
-            Assert.Equal(5, video.MaxVideoJobs);
             AdmissionTerms admission = terms.Admission;
             Assert.Equal(61, admission.StartBelowCpuPercent);
             Assert.Equal(86, admission.PauseAtCpuPercent);
@@ -81,9 +86,11 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(S.TypicalBomDigest, Resolved(S.Bytes(S.Typical, "\n", true, true)).Digest);
             Assert.Equal(S.TypicalNoFinalNewlineDigest, Resolved(S.Bytes(S.Typical, "\n", false, false)).Digest);
             string[] reordered = (string[])S.Typical.Clone();
-            string swap = reordered[2];
-            reordered[2] = reordered[27];
-            reordered[27] = swap;
+            int cadenceIndex = Array.FindIndex(reordered, x => x.StartsWith("frame-cadence-ms=", StringComparison.Ordinal));
+            int idleIndex = Array.FindIndex(reordered, x => x.StartsWith("admission-worker-idle-bound-ms=", StringComparison.Ordinal));
+            string swap = reordered[cadenceIndex];
+            reordered[cadenceIndex] = reordered[idleIndex];
+            reordered[idleIndex] = swap;
             PolicyResolutionResult moved = Resolved(S.Lf(reordered));
             Assert.NotEqual(S.TypicalLfDigest, moved.Digest);
             Assert.Equal(TimeSpan.FromMilliseconds(251), moved.Terms.Capture.FrameCadence);
@@ -191,7 +198,6 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             inverted = S.With(inverted, "max-jpeg-bytes=", "max-jpeg-bytes=900000000");
             inverted = S.With(inverted, "evidence-byte-bound=", "evidence-byte-bound=1000");
             inverted = S.With(inverted, "max-video-bytes=", "max-video-bytes=5000");
-            inverted = S.With(inverted, "video-queue-bytes=", "video-queue-bytes=9000");
             inverted = S.With(inverted, "required-reserve-bytes=", "required-reserve-bytes=2000");
             inverted = S.With(inverted, "max-execution-frames=", "max-execution-frames=3");
             inverted = S.With(inverted, "max-frames-per-window=", "max-frames-per-window=40");
@@ -201,7 +207,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
             Assert.Equal(1000L, result.Terms.Capture.EvidenceByteBound);
             Assert.Equal(2000L, result.Terms.Capture.RequiredReserveBytes);
             Assert.Equal(3, result.Terms.Capture.MaxExecutionFrames);
-            Assert.Equal(9000L, result.Terms.Video.QueueBytes);
+            Assert.Equal(5000L, result.Terms.Video.MaxVideoBytes);
             Assert.Equal(320, result.Terms.Video.Width);
         }
 
@@ -319,7 +325,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
                 new[] { "jpeg-quality=", "jpeg-quality=0" }, new[] { "jpeg-quality=", "jpeg-quality=101" },
                 new[] { "admission-pause-at-cpu-percent=", "admission-pause-at-cpu-percent=101" },
                 new[] { "frame-width=", "frame-width=0" }, new[] { "frame-cadence-ms=", "frame-cadence-ms=0" },
-                new[] { "sample-cadence-ms=", "sample-cadence-ms=0" }, new[] { "max-video-jobs=", "max-video-jobs=0" },
+                new[] { "sample-cadence-ms=", "sample-cadence-ms=0" }, new[] { "max-video-bytes=", "max-video-bytes=0" },
                 new[] { "evidence-byte-bound=", "evidence-byte-bound=0" },
                 new[] { "frame-width=", "frame-width=2147483648" },
                 new[] { "evidence-byte-bound=", "evidence-byte-bound=9223372036854775808" },

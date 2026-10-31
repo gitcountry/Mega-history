@@ -1,5 +1,6 @@
-//◆ This box's one native acquisition activity as the unit's Protocol uses it: start one Create, Pin, contained
-//◆  Create or membership round, then wait for its delivery at most until the caller's cut.
+//◆ Starts one native acquisition and bounds its caller's delivery wait.
+//◆ Best-known arts: structured concurrency; explicit uncertain completion.
+//◇ Minimal sufficiency: one reusable slot; late native work remains owned rather than detached.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

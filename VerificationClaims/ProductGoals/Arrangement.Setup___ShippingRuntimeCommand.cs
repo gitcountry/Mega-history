@@ -1,12 +1,13 @@
-//◆ Owns one product case's roots and runs the shipping runtime command EXE in an owned Job with an explicit
-//◆  environment; the assertions own every oracle.
+//◆ Owns real shipping-command calls, isolated roots and preserved primary/cleanup failures.
+//◆ Best-known arts: exclusive resource acquisition; exception-safe cleanup.
+//◇ Minimal sufficiency: One owned invocation needs no product-private composition.
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
+
 using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
@@ -19,16 +20,12 @@ namespace Mega.Tests.ProductGoals
         private int _runs;
         private bool _retainOriginalEvidence;
 
-        //◆ dataRootLeaf may hold spaces; the data root, its .frames child and the publication root exist,
-        //◆  nothing else is provisioned. The child's TEMP and TMP are this case's own folder. The publication root is
-        //◆  a short folder of the platform temp path, within PublicationRootBudget.MaxLength. Check that precondition
-        //◆  before creating either root, so an unsuitable TEMP cannot masquerade as a startup-path refusal.
+        //◆ Root names may contain spaces; own data/.frames/publication/TEMP exist before child launch.
+        //◆ Native path admission, not a deleted store-specific length quota, decides supported product targets.
         internal ShippingRuntimeCommand(string dataRootLeaf)
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
             int publicationLength = parent.Length + 1 + 8;
-            if (publicationLength > PublicationRootBudget.MaxLength)
-                throw new InvalidOperationException("the platform TEMP leaves no room for the publication-root budget");
             _root = NewDirectory(parent, 40, "mega-rc-");
             try
             {
@@ -89,12 +86,10 @@ namespace Mega.Tests.ProductGoals
             return path;
         }
 
-        //◆ A new absolute path of at most the budget that does not exist, under the platform temp path.
+        //◆ An absent absolute path under owned platform TEMP; actual native admission determines supported use.
         internal string AbsentShortPath()
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
-            if (parent.Length + 1 + 8 > PublicationRootBudget.MaxLength)
-                throw new InvalidOperationException("the platform TEMP exceeds the publication-root budget");
             for (int attempt = 0; attempt < 32; attempt++)
             {
                 string path = Path.Combine(parent, Guid.NewGuid().ToString("N").Substring(0, 8));

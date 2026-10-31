@@ -1,5 +1,4 @@
-//◆ The validated finite terms one execution freezes; values come from the reviewed file, not from code,
-//◆  except the omitted sample cadence's default.
+//◆ The frozen validated evidence policy and its finite capture, codec and admission terms.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -54,26 +53,21 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings
         public long EvidenceByteBound { get; }
         //◆ zero is a deliberate choice of no additional reserve, not an omitted setting.
         public long RequiredReserveBytes { get; }
+        //◆ Only omitted sample cadence uses the policy default; other configured terms are never invented.
         public TimeSpan SampleCadence { get; }
-        //◆ the most records capture may hold owed at once (REQ-007, REQ-045), in one shared budget: each
-        //◆  owed still and each owed gap record counts once, and each retained sample counts once whether pending or
-        //◆  frozen in its formed batch (a batch never hides its samples). The drop rule beyond it lives on capture's
-        //◆  PendingSubmissions.
+        //◆ Shared bound for owed stills/gaps and the single frozen uncertain sample; no batch or second sample queue.
         public int MaxOwedRecords { get; }
     }
 
     public sealed class VideoSpecification
     {
-        public VideoSpecification(int width, int height, int framesPerSecond, int targetBitsPerSecond, long maxVideoBytes, int queueFrames, long queueBytes, int maxVideoJobs)
-        { Width = width; Height = height; FramesPerSecond = framesPerSecond; TargetBitsPerSecond = targetBitsPerSecond; MaxVideoBytes = maxVideoBytes; QueueFrames = queueFrames; QueueBytes = queueBytes; MaxVideoJobs = maxVideoJobs; }
+        public VideoSpecification(int width, int height, int framesPerSecond, int targetBitsPerSecond, long maxVideoBytes)
+        { Width = width; Height = height; FramesPerSecond = framesPerSecond; TargetBitsPerSecond = targetBitsPerSecond; MaxVideoBytes = maxVideoBytes; }
         public int Width { get; }
         public int Height { get; }
         public int FramesPerSecond { get; }
         public int TargetBitsPerSecond { get; }
         public long MaxVideoBytes { get; }
-        public int QueueFrames { get; }
-        public long QueueBytes { get; }
-        public int MaxVideoJobs { get; }
     }
 
     public sealed class AdmissionTerms

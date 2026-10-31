@@ -1,10 +1,11 @@
-//◆ Every session begun in this execution: the active one, each page capability, establishment binding, exact members,
-//◆  page-use counts and the admission-closed flag (never held across a provider call).
+//◆ Owns session capabilities, exact members and page-use admission.
+//◆ Best-known arts: capability ownership; short critical sections.
+//◇ Minimal sufficiency: one execution-local table; no provider call under its lock.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {

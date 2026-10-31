@@ -1,5 +1,6 @@
-//◆ Controlled time for the exclusion's admission checks: every timestamp read is counted, and a test can lapse the
-//◆  cut or act at one numbered read.
+//◆ Places a lapse or stimulus at one selected timestamp reading for exclusion cases.
+//◆ Best-known arts: deterministic clock fault injection.
+//◇ Minimal sufficiency: one counted reading boundary; no timer scheduler.
 using System;
 
 namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Admits_EncodingByHostCapacity

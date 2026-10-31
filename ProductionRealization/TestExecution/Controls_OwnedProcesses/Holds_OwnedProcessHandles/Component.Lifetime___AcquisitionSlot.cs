@@ -1,5 +1,6 @@
-//◆ Owns this box's one reusable native acquisition activity: the single in-flight Create, Pin, contained Create
-//◆  or membership round, its caller's bounded handoff, the late settlement when that caller is gone, and its join.
+//◆ Owns one native acquisition through bounded handoff, late settlement and join.
+//◆ Best-known arts: single resource owner; explicit uncertain completion.
+//◇ Minimal sufficiency: one reusable acquisition activity; no thread per retry.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

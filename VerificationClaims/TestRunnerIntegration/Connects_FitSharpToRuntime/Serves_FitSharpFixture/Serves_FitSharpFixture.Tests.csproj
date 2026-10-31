@@ -11,8 +11,7 @@
     <ProjectReference Include="..\..\..\..\ProductionRealization\SharedPrimitives\SharedPrimitives.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Controls_LiveExecution\Controls_LiveExecution.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
-    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
-    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestRunnerIntegration\Connects_FitSharpToRuntime\Carries_AuthenticatedRequests\Carries_AuthenticatedRequests.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestRunnerIntegration\Connects_FitSharpToRuntime\Connects_FitSharpToRuntime.csproj" />
     <ProjectReference Include="..\..\..\..\ProductionRealization\TestRunnerIntegration\Connects_FitSharpToRuntime\Launches_PrivateRuntimeHost\Launches_PrivateRuntimeHost.csproj" />

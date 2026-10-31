@@ -1,5 +1,6 @@
-//◆ The provider: open a browser with a blank page, then operate on that page through the capability it returned; no
-//◆  decisions.
+//◆ Operate a browser through the exact provider-issued page capability.
+//◆ Best-known arts: capability security; native resource ownership.
+//◇ Minimal sufficiency: the provider owns no record policy or authority to replay effects.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -8,7 +9,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {

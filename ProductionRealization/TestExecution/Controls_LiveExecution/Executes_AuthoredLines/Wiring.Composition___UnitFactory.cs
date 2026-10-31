@@ -1,20 +1,24 @@
-//◆ Inert wiring of this unit's own components.
+//◆ Construct line execution over read-only lookup, browser and capture; lifecycle supplies the recording sink per run.
+//◆ Best-known arts: composition root; interface segregation; single source of truth.
+//◇ Minimal sufficiency: no authority-grant adapter or duplicate continuation/outcome implementation is composed.
 using System;
-using Mega.BrowserAutomation.Operates_BrowserSessions;
-using Mega.TestExecution.Maintains_ExecutionRecord;
-using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
+using Mega.BrowserAutomation.Operates_BrowserSessions;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 namespace Mega.TestExecution.Controls_LiveExecution.Executes_AuthoredLines
 {
-    //◆ used only by Controls_LiveExecution's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        //◆ the one-line-at-a-time protocol; `read` is the record's execution read, for the line's
-        //◆  permission-free read-back of its own committed command.
-        public static ILineExecution Create(IExecutionHistoryRecord history, IExecutionRead read, IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget)
-        {
-            return new AuthoredLineProtocol(history, read, sessions, effects, capture, time, readPageBudget, readWorkBudget);
-        }
+        public static ILineExecution Create(IRecordRead read,
+            IBrowserSessions sessions, IBrowserEffects effects, ICaptureControl capture, TimeProvider time)
+        { throw new System.NotImplementedException(); }
     }
 }

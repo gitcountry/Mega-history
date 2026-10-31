@@ -1,5 +1,6 @@
-//◆ Real-effects arrangement: decodes an encoded MP4 back to NV12 frames with the Media Foundation source reader, so a
-//◆  case can read luma and chroma at known coordinates of each sample.
+//◆ Decodes an MP4 into NV12 samples for independent luma/chroma observations.
+//◆ Best-known arts: round-trip oracle; real Media Foundation decoding.
+//◇ Minimal sufficiency: reads known sample coordinates; no general media-inspection framework.
 using System;
 using System.Collections.Generic;
 using System.Runtime.InteropServices;

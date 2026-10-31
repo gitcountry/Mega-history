@@ -1,22 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="Current" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <PropertyGroup>
-    <AssemblyName>Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames</AssemblyName>
-  </PropertyGroup>
-  <ItemGroup>
-    <Compile Include="*.cs" />
-  </ItemGroup>
-  <ItemGroup>
-    <Reference Include="System.Drawing" />
-  </ItemGroup>
+  <PropertyGroup><AssemblyName>Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames</AssemblyName></PropertyGroup>
+  <ItemGroup><Compile Include="*.cs" /><Reference Include="System.Drawing" /></ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\SharedPrimitives\SharedPrimitives.csproj" />
-    <ProjectReference Include="..\..\..\TestExecution\Controls_OwnedProcesses\Controls_OwnedProcesses.csproj" />
-    <ProjectReference Include="..\..\..\TestExecution\Enforces_SingleExecutionWriter\Enforces_SingleExecutionWriter.csproj" />
-    <ProjectReference Include="..\..\..\TestExecution\Maintains_ExecutionRecord\Maintains_ExecutionRecord.csproj" />
+    <ProjectReference Include="..\..\..\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
     <ProjectReference Include="..\..\..\TestExecution\Observes_HostMachine\Observes_HostMachine.csproj" />
-    <ProjectReference Include="..\..\Maintains_EvidenceInventory\Maintains_EvidenceInventory.csproj" />
     <ProjectReference Include="..\..\Resolves_EvidenceSettings\Resolves_EvidenceSettings.csproj" />
+    <ProjectReference Include="..\..\Qualifies_EvidenceBytes\Qualifies_EvidenceBytes.csproj" />
     <ProjectReference Include="..\Admits_EncodingByHostCapacity\Admits_EncodingByHostCapacity.csproj" />
     <ProjectReference Include="..\Encodes_EvidenceVideos.csproj" />
   </ItemGroup>

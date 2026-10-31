@@ -1,8 +1,10 @@
-//◆ Owns one operation's cancellation activity through its actual callback/resource join.
+//◆ Owns operation cancellation through actual callback and resource join.
+//◆ Best-known arts: structured concurrency; explicit resource lifetime.
+//◇ Minimal sufficiency: retains acting callbacks until join; no detached cancellation task.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {

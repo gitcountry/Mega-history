@@ -1,7 +1,8 @@
-//◆ The visible disclosures of represented intervals: which card, border and bands each encoded sample carries, and
-//◆  which interval begins a window.
+//◆ Derives visible disclosure cards, borders and bands for represented intervals.
+//◆ Best-known arts: pure presentation policy; explicit provenance.
+//◇ Minimal sufficiency: disclosures follow the timeline; no separate rendering state.
 using System.Collections.Immutable;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobFrames
 {
@@ -15,22 +16,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         //◆  included, carries the magenta boundary band, and otherwise the first Frame or Gap after a membership
         //◆  transition carries the blue boundary band. Separate cyan marks unestablished image selection; it never
         //◆  claims a temporal boundary. No text and no fabricated image.
-        internal static Disclosures For(TimelineInterval interval, JobWindow window, bool firstOfWindow)
-        { return For(interval, ImmutableArray.Create(window), firstOfWindow, true); }
+        internal static Disclosures For(TimelineInterval interval, WindowFact window, bool firstOfWindow)
+        { throw new System.NotImplementedException(); }
 
-        internal static Disclosures For(TimelineInterval interval, ImmutableArray<JobWindow> windows, bool firstOfWindow)
-        { return For(interval, windows, firstOfWindow, false); }
-
-        private static Disclosures For(TimelineInterval interval, ImmutableArray<JobWindow> windows, bool firstOfWindow, bool singleWindow)
-        {
-            DisclosureBoundary boundary = interval.UnestablishedBoundary ? DisclosureBoundary.Unestablished : firstOfWindow ? DisclosureBoundary.Window : DisclosureBoundary.None;
-            if (interval.Segment == TimelineSegment.Between) return new Disclosures(DisclosureCard.Between, false, false, interval.UnestablishedBoundary ? DisclosureBoundary.Unestablished : DisclosureBoundary.None);
-            DisclosureCard card = interval.Segment == TimelineSegment.Gap ? DisclosureCard.Gap : DisclosureCard.None;
-            bool missing = false;
-            for (int c = 0; c < interval.Contributors.Length; c++)
-                if (MissingOver(windows[singleWindow ? 0 : interval.Contributors[c].Window], interval)) missing = true;
-            return new Disclosures(card, interval.Segment == TimelineSegment.Frame && interval.Held, missing, boundary, interval.UnestablishedSelection);
-        }
+        internal static Disclosures For(TimelineInterval interval, ImmutableArray<WindowFact> windows, bool firstOfWindow)
+        { throw new System.NotImplementedException(); }
 
         //◆ For each interval: whether it is the first Frame or Gap of its window after a transition (a
         //◆  different covering-window membership, or a Between, precedes it); never the timeline's first interval.
@@ -53,19 +43,6 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
                 while (y < b.Contributors.Length && b.Contributors[y].Window == second) y++;
             }
             return x == a.Contributors.Length && y == b.Contributors.Length;
-        }
-
-        private static bool MissingOver(JobWindow window, TimelineInterval interval)
-        {
-            if (window.Missing.IsDefault) return true;
-            for (int i = 0; i < window.Missing.Length; i++)
-            {
-                EvidenceGap gap = window.Missing[i];
-                if (gap == null || gap.From == null || gap.To == null || !gap.From.SourceKnown || !gap.To.SourceKnown ||
-                    gap.From.ClockDomain != window.From.ClockDomain || gap.To.ClockDomain != window.From.ClockDomain || gap.To.ReceiptTick < gap.From.ReceiptTick) return true;
-                if (gap.From.ReceiptTick < interval.End && interval.Start <= gap.To.ReceiptTick) return true;
-            }
-            return false;
         }
     }
 }

@@ -1,4 +1,6 @@
-//◆ Inert construction of the host observation over Windows counters, and of the clock-context source.
+//◆ Constructs Windows observation and clock-context sources without starting activity.
+//◆ Best-known arts: composition root; explicit clock-domain ownership.
+//◇ Minimal sufficiency: one supplied context; no background sampler.
 using System;
 
 namespace Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock

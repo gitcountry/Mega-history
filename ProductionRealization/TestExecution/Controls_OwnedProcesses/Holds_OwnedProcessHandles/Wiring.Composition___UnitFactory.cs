@@ -1,5 +1,6 @@
-//◆ Inert wiring of the owned-process handles: the native host Mechanism, one registry, the acquisition slot and the
-//◆  scope-cleanup activity.
+//◆ Wires native handles, registry, acquisition slot and scope cleanup without starting them.
+//◆ Best-known arts: composition root; single mutable-state owner.
+//◇ Minimal sufficiency: activities share one registry; no duplicate custody ledger.
 using System;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles

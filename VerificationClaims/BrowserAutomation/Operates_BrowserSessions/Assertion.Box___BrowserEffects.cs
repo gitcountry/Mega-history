@@ -1,18 +1,18 @@
-//◆ Intent only: owed Box cases for BrowserEffects; no Fact exists yet.
+//◆ Declares owed BrowserEffects Box cases; no Fact exists yet.
+//◆ Best-known arts: public-interface testing; explicit incomplete coverage.
+//◇ Minimal sufficiency: Names record intent without a fabricated passing assertion.
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions
 {
-    //◆ Owed joined cases: read-only polls with zero issuance; stop before/pending registration, after held
-    //◆  issuance, between polls and after admitted-but-unobserved dispatch; bounded intervention while a cancellation
-    //◆  callback is held; Browser retirement stays Owed with zero page uses/processes until its operation tail joins,
-    //◆  then healthy Retired. Owed: a control disconnect that makes a Perform's completion unknown is readable through
-    //◆  ReadBoundary before that Perform answers CompletionUnknown; twin: a generic provider unavailability answers
-    //◆  CompletionUnknown with no loss published.
-    //◆ Owed EndedByLoss cases, each with its twin: a control connection lost in mid-call names that
-    //◆  ControlDisconnected loss on a CompletionUnknown answer; a page closed under the call names its PageClosed
-    //◆  loss; a call made after the connection was already lost names that earlier loss; a read-only wait whose poll
-    //◆  the loss ended names it. Twins: an auxiliary member exit while the operation completes gives 0 and its
-    //◆  MemberExited is never named; a generic provider unavailability answers CompletionUnknown with 0.
+    //◆ Owed: read-only polls issue nothing. Stop before/pending registration, after held issuance,
+    //◆ between polls and after admitted/unobserved dispatch; intervention stays bounded with a held callback.
+    //◆ Retirement stays Owed with zero page uses/processes until its operation tail joins, then becomes Retired.
+    //◆ Publish a completion-unknown disconnect to ReadBoundary before Perform answers; generic unavailability
+    //◆ also answers CompletionUnknown but publishes no loss.
+
+    //◆ Owed EndedByLoss: mid-call disconnect, page closure, prior disconnect and loss-ended read-only poll
+    //◆ each name their actual loss. Twin: an auxiliary member exit while the operation completes gives 0;
+    //◆ its MemberExited is not named. Generic provider unavailability also gives 0.
     internal sealed class BrowserEffectsBoxTest
     {
     }

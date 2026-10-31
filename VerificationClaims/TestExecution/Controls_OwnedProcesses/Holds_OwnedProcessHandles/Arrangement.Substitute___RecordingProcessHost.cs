@@ -1,6 +1,6 @@
-//◆ Own-unit recorder around the actual IProcessHost: forwards every call to the real host, records the native-effect
-//◆  calls in order (ObserveExit with its cut) and each Pin answer, and can run one test step right after a real
-//◆  Create or a real Release returns. It decides nothing.
+//◆ Forwards real host calls unchanged and records effects, pins and post-return stimuli.
+//◆ Best-known arts: observational decorator; thread-safe recording.
+//◇ Minimal sufficiency: decides nothing; the real host retains every native outcome.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

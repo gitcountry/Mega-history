@@ -1,6 +1,6 @@
-//◆ RuntimeChannelServer unit claims: serving once, the receipt-stamped cut, strict decode before any dispatch, the
-//◆  refusals of malformed frames, the timeout answer, the one loss report and retirement, over substitutes, a real
-//◆  OutstandingRequests and PayloadCodec, literal payload vectors and a FakeTimeProvider.
+//◆ Checks decode-before-dispatch, serving, receipt cuts, malformed refusals, loss and retirement.
+//◆ Best-known arts: controlled protocol tests; real codec/outstanding-request state.
+//◇ Minimal sufficiency: literal payloads and fake time; no native-pipe claim.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -10,8 +10,8 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests;

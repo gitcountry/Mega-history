@@ -1,5 +1,6 @@
-//◆ Owns this box's one scope-cleanup activity: the stops every scope retirement requested, carried on under its own
-//◆  budgets until each scope's resources were observed ended and released, and that activity's join.
+//◆ Owns requested scope stops until resources are observed ended and released.
+//◆ Best-known arts: cooperative shutdown; exact resource ownership.
+//◇ Minimal sufficiency: one cleanup course; no process supervision service.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

@@ -1,4 +1,6 @@
-//◆ Forms the qualification answers; a refusal or an unestablished answer never carries a representation.
+//◆ Forms qualification results without attaching representations to unknown or refused answers.
+//◆ Best-known arts: explicit result types; fail-closed construction.
+//◇ Minimal sufficiency: one result rule; no unqualified fallback representation.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation

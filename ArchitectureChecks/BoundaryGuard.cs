@@ -1,5 +1,6 @@
-//◆ Structural boundary guard for the responsibility-project skeleton: it runs inside every skeleton compilation
-//◆ (Mega.Skeleton.targets attaches it) and reports each finding as a compiler error.
+//◆ Checks assembly ownership, received contracts and project boundaries.
+//◆ Best-known arts: information hiding; capability boundaries.
+//◇ Minimal sufficiency: compiler visibility handles ordinary access; this guard adds cross-assembly fences.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -61,7 +62,7 @@ namespace Mega.ArchitectureChecks
         internal static readonly DiagnosticDescriptor TestMarker = Rule("MEGA008", "Test file marker disagrees with its arrangement", "{0}");
         internal static readonly DiagnosticDescriptor ExportLeak = Rule("MEGA009", "Unit-test export can carry private authority", "Public {0} in {1} exposes {2}; a unit test's exported helpers offer only box Contracts, Data and closed values to its box's tests");
         internal static readonly DiagnosticDescriptor AssertionReuse = Rule("MEGA010", "Another assertion class used as a helper", "{0} uses {1} from {2}, another assertion class (it declares test methods); a class may use its own helpers, otherwise use Setup, Substitute or TestData");
-        internal static readonly DiagnosticDescriptor CommentForm = Rule("MEGA017", "Comment outside the comment grammar", "{0} is not a whole line of the form //◆ text or //◇ text");
+        internal static readonly DiagnosticDescriptor CommentForm = Rule("MEGA017", "Comment or header outside the shared grammar", "{0} breaks the whole-line comment or role-dependent header grammar");
 
         //◆ Derived facts, not boundaries: Info results in the compiler's error log, collected by build.ps1. Their ids
         //◆ do not start with MEGA, so the suppression checks (which look for MEGA and AD0001 results) keep treating
@@ -103,7 +104,7 @@ namespace Mega.ArchitectureChecks
                     context.RegisterCompilationEndAction(end => end.ReportDiagnostic(Diagnostic.Create(Unclassified, Location.None, problem)));
                     return;
                 }
-                context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, toolingRoot)) CheckCommentForm(tree); });
+                context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, toolingRoot)) CheckCommentForm(tree, HeaderRequirement.Engineering); });
                 context.RegisterCompilationEndAction(CheckSpecimenComments);
                 return;
             }
@@ -118,7 +119,7 @@ namespace Mega.ArchitectureChecks
             //◆ outside them is skipped: Identify admits there only the attribute shape, and build.ps1 admits only the
             //◆ build's own generated fragments, at their exact paths. build.ps1 also refuses a project whose analyzer
             //◆ configs give the compiler other roots; a project-added Target stays with project-file review.
-            context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, root) || IsUnder(tree.Tree, testRoot)) CheckCommentForm(tree); });
+            context.RegisterSyntaxTreeAction(tree => { if (IsUnder(tree.Tree, root) || IsUnder(tree.Tree, testRoot)) CheckCommentForm(tree, HeaderFor(tree.Tree)); });
 
             var places = new Dictionary<IAssemblySymbol, Place>();
             foreach (IAssemblySymbol referenced in context.Compilation.SourceModule.ReferencedAssemblySymbols) places[referenced] = Classify(referenced.Name);
@@ -614,9 +615,19 @@ namespace Mega.ArchitectureChecks
             return Path.GetFullPath(tree.FilePath).StartsWith(Path.GetFullPath(folder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         }
 
-        private static void CheckCommentForm(SyntaxTreeAnalysisContext context)
+        private static HeaderRequirement HeaderFor(SyntaxTree tree)
         {
-            foreach (KeyValuePair<Microsoft.CodeAnalysis.Text.TextSpan, string> violation in CommentGrammar.Violations(context.Tree))
+            string marker = MarkerOf(tree.FilePath);
+            string kind = ComponentGuard.KindForMarker(marker);
+            if (kind != "Unknown") return kind == "Value" ? HeaderRequirement.PurposeOnly : HeaderRequirement.Engineering;
+            if (AssertionMarkers.Contains(marker)) return HeaderRequirement.Engineering;
+            if (HelperMarkers.Contains(marker)) return marker == "Arrangement.TestData" ? HeaderRequirement.PurposeOnly : HeaderRequirement.Engineering;
+            return HeaderRequirement.None;
+        }
+
+        private static void CheckCommentForm(SyntaxTreeAnalysisContext context, HeaderRequirement header)
+        {
+            foreach (KeyValuePair<Microsoft.CodeAnalysis.Text.TextSpan, string> violation in CommentGrammar.Violations(context.Tree, header))
                 context.ReportDiagnostic(Diagnostic.Create(CommentForm, context.Tree.GetLocation(violation.Key), violation.Value));
         }
 

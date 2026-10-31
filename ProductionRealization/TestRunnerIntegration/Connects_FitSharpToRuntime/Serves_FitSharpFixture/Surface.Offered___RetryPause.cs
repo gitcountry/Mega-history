@@ -1,4 +1,6 @@
-//◆ The bounded pause before FixtureEndpoint re-asks the runtime, received from this unit's composition.
+//◆ Exposes one bounded pause before a permitted runtime re-ask.
+//◆ Best-known arts: cooperative waiting; bounded backoff.
+//◇ Minimal sufficiency: wait only; retry eligibility remains the fixture protocol's.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

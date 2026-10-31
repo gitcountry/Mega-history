@@ -1,11 +1,9 @@
-//◆ Fixture and server requests and answers. Each TimeSpan here is a configured duration of a fixture-side (or host
-//◆  retirement) operation that begins at this box's entry, which stamps it once; it is never a remaining span of
-//◆  another operation's MonotonicCut.
+//◆ Fixture/server requests and original configured operation durations, never translated remaining cuts.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime
 {

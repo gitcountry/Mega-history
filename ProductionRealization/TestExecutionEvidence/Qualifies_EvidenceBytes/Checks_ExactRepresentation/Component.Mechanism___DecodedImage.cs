@@ -1,4 +1,6 @@
-//◆ Platform JPEG decoder on its own native owner thread; one outstanding decode; reports measured facts only.
+//◆ Owns one outstanding platform JPEG decode on its native thread.
+//◆ Best-known arts: thread affinity; structured resource lifetime.
+//◇ Minimal sufficiency: one decode at a time; no decoder pool.
 using System;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -35,8 +37,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         private Thread _owner;
         private Work _pending;
         private Work _held;
-        private bool _retiring;
-        private bool _tornDown;
+        private bool _retiring = false;
 
         internal DecodedImage(TimeProvider time)
         {
@@ -84,28 +85,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
         }
 
         public DecodeRetirement Retire(MonotonicCut cut, CancellationToken cancellation)
-        {
-            lock (_gate)
-            {
-                _retiring = true;
-                Monitor.PulseAll(_gate);
-                if (_owner == null || _tornDown) return DecodeRetirement.Retired;
-                if (cut.Lapsed(_time.GetElapsedTime(cut.EntryTimestamp))) return DecodeRetirement.Expired;
-            }
-            using (cancellation.Register(Wake))
-            {
-                lock (_gate)
-                {
-                    while (!_tornDown)
-                    {
-                        TimeSpan remaining = cut.Remaining(_time.GetElapsedTime(cut.EntryTimestamp));
-                        if (remaining <= TimeSpan.Zero || cancellation.IsCancellationRequested) return DecodeRetirement.Owed;
-                        Monitor.Wait(_gate, Bounded(remaining));
-                    }
-                    return DecodeRetirement.Retired;
-                }
-            }
-        }
+        { throw new System.NotImplementedException(); }
 
         //◆ a wake interval for the remaining cut within Monitor.Wait's range; every wake rechecks elapsed
         //◆  time first.
@@ -151,7 +131,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             if (started) GdiplusShutdown(token);
             lock (_gate)
             {
-                _tornDown = true;
                 Monitor.PulseAll(_gate);
             }
         }

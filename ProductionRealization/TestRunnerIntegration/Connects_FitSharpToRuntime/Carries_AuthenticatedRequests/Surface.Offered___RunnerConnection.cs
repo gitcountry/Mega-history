@@ -1,4 +1,6 @@
-//◆ The accepted runner connection's activities, received by RuntimeChannelServer from this unit's composition.
+//◆ Owns accepted connection activities and exposes their actual join.
+//◆ Best-known arts: structured concurrency; bounded queues.
+//◇ Minimal sufficiency: one reader, dispatcher and writer; no activity per request.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

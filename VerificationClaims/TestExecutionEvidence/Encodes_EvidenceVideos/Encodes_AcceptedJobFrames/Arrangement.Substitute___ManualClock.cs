@@ -1,5 +1,6 @@
-//◆ Manually advanced time for the encoder's cut checks: readings move only when a case advances them, from any
-//◆  thread.
+//◆ Advances encoder-check time only when a case moves it, from any thread.
+//◆ Best-known arts: manual clock injection; deterministic timing.
+//◇ Minimal sufficiency: no timer or background scheduler.
 using System;
 using System.Threading;
 

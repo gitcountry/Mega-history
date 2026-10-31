@@ -1,9 +1,10 @@
-//◆ NextTestGate unit claims: closing once per predecessor, refinement versus replacement, the exact-predecessor
-//◆  activation latch, the reported terminal and opening only on an exact release.
+//◆ Checks exact-predecessor closure, refinement, activation latch and opening only on exact release.
+//◆ Best-known arts: state-transition tests; exact-identity boundary cases.
+//◇ Minimal sufficiency: gate state only; no launched successor or runtime claim.
 using System;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture;
 using Xunit;
 

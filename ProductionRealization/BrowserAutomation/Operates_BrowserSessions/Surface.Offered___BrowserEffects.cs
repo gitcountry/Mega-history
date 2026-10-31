@@ -1,4 +1,6 @@
-//◆ Supported operations performed once, reported as objective facts.
+//◆ Perform browser operations and report observations without deciding automation outcome.
+//◆ Best-known arts: at-most-once per issued attempt; command/query distinction.
+//◇ Minimal sufficiency: one issuance port prevents unproved replay without browser-owned execution policy.
 using System.Threading;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions
@@ -10,7 +12,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions
         //◆ outcome; never repeat a state-changing effect silently.
         //◆ Protocol before provider work: validate the bounded inputs once; register as the execution's outstanding
         //◆ operation and check cancellation and the original cut, elapsed first; for a state-changing operation, ask
-        //◆ IEffectAuthorization.AuthorizeEffect with its OperationBinding, where only FreshIssued permits the
+        //◆ IEffectAuthorization.Issue with its OperationBinding, where only FreshIssued permits the
         //◆ provider call, after one more elapsed-first cancellation and cut check. A read-only verification or wait
         //◆ asks for no issuance; its Issued is null.
         //◆ Each decision point (registration, pre-dispatch, each poll decision, provider return) reads the original

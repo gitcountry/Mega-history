@@ -1,6 +1,6 @@
-//◆ Cases for OwnedProcesses over its own-unit IProcessHost substitute: controlled ownership order, never OS or
-//◆  handle behavior. Time is the ControlledClock: readings move only when a test moves them and no timer callback runs
-//◆  unless a case delivers it.
+//◆ Checks ownership order over inert pins and a manually delivered clock.
+//◆ Best-known arts: deterministic state-transition tests; explicit event delivery.
+//◇ Minimal sufficiency: no OS claim; time and timer callbacks move only by case action.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

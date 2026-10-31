@@ -1,5 +1,6 @@
-//◆ Register's one exit observation over the own-unit IProcessHost substitute: it runs under the caller's original cut
-//◆  and token, only an explicit StillRunning admits, and every other answer releases the never-owned pin.
+//◆ Checks registration under the original cut: only StillRunning admits; other answers release the pin.
+//◆ Best-known arts: boundary-value tests; explicit ownership accounting.
+//◇ Minimal sufficiency: one controlled exit observation; no native-process inference.
 using System;
 using System.Linq;
 using System.Threading;

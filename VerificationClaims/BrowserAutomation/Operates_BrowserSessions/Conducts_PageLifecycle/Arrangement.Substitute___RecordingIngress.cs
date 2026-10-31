@@ -1,6 +1,6 @@
-//◆ Recording IFrameIngress for the ChromeProvider's real-child cases: keeps each event and the reservation order, and
-//◆  can hold the first enqueue so a case controls when the provider's callback leaves ingress, and can fail frame
-//◆  enqueues the way a broken ingress would.
+//◆ Records events/reservation order, holds the first enqueue and can fail frame admission.
+//◆ Best-known arts: recording test double; deterministic callback rendezvous.
+//◇ Minimal sufficiency: One held enqueue exposes callback custody without a consumer pipeline.
 using System;
 using System.Collections.Generic;
 using System.Threading;

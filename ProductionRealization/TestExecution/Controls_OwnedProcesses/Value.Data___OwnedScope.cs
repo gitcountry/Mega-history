@@ -1,5 +1,4 @@
-//◆ This box's own scope key; execution identity belongs to Maintains_ExecutionRecord and grants to
-//◆  Enforces_SingleExecutionWriter.
+//◆ Process ownership scope and exact process identity, not persisted record write authority.
 using System;
 using System.Collections.Immutable;
 

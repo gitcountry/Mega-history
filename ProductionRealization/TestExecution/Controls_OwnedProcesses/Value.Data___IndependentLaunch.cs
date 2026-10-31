@@ -1,5 +1,4 @@
-//◆ The independent launch request and its two-part answer: what was observed to exist, and how the bounded attempt
-//◆  ended.
+//◆ Independent launch input, observed process creation and bounded attempt disposition.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

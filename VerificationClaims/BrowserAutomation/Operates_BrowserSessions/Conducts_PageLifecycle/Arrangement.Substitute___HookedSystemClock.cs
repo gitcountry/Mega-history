@@ -1,5 +1,6 @@
-//◆ The system clock for the ChromeProvider's real-child cases, with a case-set reading offset and a one-shot action
-//◆  run at the subject's next timer arming, so a case acts at a known point inside one of the provider's own waits.
+//◆ Offsets system readings and runs one action at the provider's next timer arming.
+//◆ Best-known arts: deterministic rendezvous; real-clock boundary testing.
+//◇ Minimal sufficiency: One hook selects a provider wait without arbitrary sleeps.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

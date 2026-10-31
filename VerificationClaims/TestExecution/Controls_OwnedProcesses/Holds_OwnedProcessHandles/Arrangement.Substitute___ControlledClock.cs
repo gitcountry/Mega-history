@@ -1,19 +1,16 @@
-//◆ A manual test clock for cases that wait: readings move only by Advance, every timer is recorded and fires only
-//◆  when the test delivers it, timer creation, arming and disposal can each be refused on demand, and one chosen
-//◆  thread's next reading can be held until the test resumes it.
+//◆ Moves readings manually and delivers timers only by case action, including refused and held steps.
+//◆ Best-known arts: deterministic time; explicit callback delivery.
+//◇ Minimal sufficiency: a case controls only the events it needs; no background timer.
 using System;
 using System.Collections.Generic;
 using System.Threading;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ A refused step throws InvalidOperationException with this clock's message for it; a refused
-    //◆  disposal still disarms the timer before it throws. DeliverEarly stands for an early or spurious wake: it
-    //◆  runs every armed timer's callback whether or not its due reading has been reached.
-    //◆ Delayed timer delivery: Advance moves readings and delivers nothing; Deliver runs, on the test's
-    //◆  thread, the callback of each armed timer whose due reading has been reached, once. A held reading blocks the
-    //◆  chosen thread inside GetTimestamp, before it returns, until Resume or this clock's watchdog; other threads
-    //◆  keep reading meanwhile.
+    //◆ Refused steps throw; refused disposal still disarms. DeliverEarly runs all armed callbacks regardless of due
+    //◆ time.
+    //◆ Advance never delivers; Deliver runs due armed timers once on the case thread.
+    //◆ A held GetTimestamp blocks only its chosen thread until Resume/watchdog; other readers continue.
     internal sealed class ControlledClock : TimeProvider
     {
         private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(10);

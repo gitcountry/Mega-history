@@ -1,47 +1,34 @@
-//◆ Progressive read-only review.
+//◆ Read fixed source-bound review pages and qualified artifact bytes without mutating execution state.
+//◆ Best-known arts: bounded streaming; immutable selection; least authority.
+//◇ Minimal sufficiency: direct fact projection replaces bundle, inventory, pin and generic item-use stores.
 using System.Threading;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
+using System;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 
 namespace Mega.TestExecutionReview.Serves_ReviewReads
 {
     public interface IReviewRead
     {
-        //◆ OpenReview [REQ-038, REQ-044, REQ-013]: Serve the compact published overview (spine, counts,
-        //◆  digests), or before one exists a live summary with counts labelled not final, with readiness disclosed;
-        //◆  rows come from ReadReview.
+        //◆ Count only retained per-entity metadata against the visible fold-entry budget; aggregate categories stay
+        //◆ constant-space.
+        //◆ Capacity exhaustion is Unavailable/Capacity with no usable partial rows, never truncated success or test
+        //◆ failure.
+        //◆ Overview includes the first bounded failure page from the same fold; its total/After never
+        //◆ imply20iscomplete.
         ReviewAnswer OpenReview(OpenReviewRequest request, CancellationToken cancellation);
-
-        //◆ ReadReviewCoverage [REQ-007, REQ-038, REQ-044]: Page the original published coverage text only
-        //◆  after complete integrity qualification, under the request's exact source/foundation expectations. No
-        //◆  source mutation, synthetic empty list or live replacement. This fixed operation lets the existing overview
-        //◆  output stream its complete coverage array/lines without retaining that array in the compact spine.
-        ReviewCoveragePage ReadCoverage(ReadReviewCoverageRequest request, CancellationToken cancellation);
-
-        //◆ ReadReviewFailureItems [REQ-007, REQ-013, REQ-043]: Page the exact original qualified failure
-        //◆  record's item list, preserving order and Missing versus Empty. Original-cut/cancellation and complete
-        //◆  integrity precede usable references; temporary pressure never proves missing or permits partial success.
-        ReviewFailureItemsPage ReadFailureItems(ReadReviewFailureItemsRequest request, CancellationToken cancellation);
-
-        //◆ ReadReviewItemUses [REQ-007, REQ-038]: Page the index parent's original uses under exactly its
-        //◆  captured inventory pin or qualified publication, preserving every use/order/default/unknown. Full source
-        //◆  integrity precedes usable rows; no newer source substitution, deduplication or same-name parent lookup.
-        //◆  Honor original Cut/cancellation and temporary whole-use fit pressure; release private read state on exit.
-        ReviewItemUsesPage ReadItemUses(ReadReviewItemUsesRequest request, CancellationToken cancellation);
-
-        //◆ ReadReview [REQ-013, REQ-040, REQ-038]: Return a bounded filtered slice over the index fields
-        //◆  (time, type, provenance, availability, command, window, trigger, session) paging the timeline, index,
-        //◆  triggers, jobs and gaps under one row bound with a continuation, that echoes the applied selection, counts
-        //◆  rows excluded because a constrained field was unknown, and never claims to be the whole case; before
-        //◆  publication it reads the live snapshot's items and jobs, labelled not final.
+        //◆ After binds exact source prefixes, filter and position; changed or unavailable originals never float to
+        //◆ newer data.
+        //◆ Unknown constrained fields are excluded and counted; each page retains all five related semantic groups.
         ReviewSlice ReadReview(ReadReviewRequest request, CancellationToken cancellation);
-
-        //◆ ReadReviewSeries [REQ-016, REQ-040]: Return a bounded page of the execution's resource series
-        //◆  for the timeline, checked against the series the source or publication pins; disclose a gap rather than an
-        //◆  empty series.
+        ReviewFailureItemsPage ReadFailureItems(ReadReviewFailureItemsRequest request, CancellationToken cancellation);
         SeriesAnswer ReadSeries(ReadSeriesRequest request, CancellationToken cancellation);
-
-        //◆ ReadReviewEvidence [REQ-011, REQ-013]: Return bounded payload bytes checked by digest against
-        //◆  the binding record, without requalifying identical bytes.
+        //◆ Only accepted still/MP4 bindings yield bytes; raw frame metadata is visibly unqualified, never a fallback.
         ReviewEvidenceAnswer ReadEvidence(ReviewEvidenceRequest request, CancellationToken cancellation);
     }
 }

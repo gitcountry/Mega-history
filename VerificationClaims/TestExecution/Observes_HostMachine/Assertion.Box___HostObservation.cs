@@ -1,4 +1,6 @@
-//◆ Box cases for HostObservation through HostMachineBox.Create on the real OS and clock.
+//◆ Checks host observation through the public factory on the real OS and clock.
+//◆ Best-known arts: public-contract integration tests.
+//◇ Minimal sufficiency: one real observation composition; no substitute OS facts.
 using System;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -157,10 +159,8 @@ namespace Mega.Tests.TestExecution.Observes_HostMachine
             Assert.InRange(second.Sample.CpuPercent.Value, 0.0, 100.0);
         }
 
-        //◆ Order is not tested here: these findings have no known source time, so ObservedOrder uses only their UTC
-        //◆  whatever their domains; the discriminating order case is
-        //◆  ReadExecution_InAnotherProcess_KeepsTheStoredClockCoordinates_AndTheirOriginalDomains in
-        //◆  TestExecution/Maintains_ExecutionRecord/Assertion.Box___ExecutionRead.cs.
+        //◆ Receipt-only findings test same-domain duration, not event order.
+        //◆ A distinct context cannot supply source-clock duration; cross-domain order needs valid UTC brackets.
         [Fact]
         public void DifferentContexts_GiveNoDuration_WhileOneContextDoes()
         {

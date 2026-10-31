@@ -1,5 +1,6 @@
-//◆ Cases for the scope-cleanup activity behind Retire(scope): the caller's cut bounds only its wait, while the
-//◆  cleanup it requested goes on under its own budgets, over the scripted port and on a real child.
+//◆ Checks retirement whose caller wait ends before its independently budgeted cleanup.
+//◆ Best-known arts: controlled interleavings; real-child cleanup observations.
+//◇ Minimal sufficiency: separate caller and cleanup budgets; no global timing harness.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

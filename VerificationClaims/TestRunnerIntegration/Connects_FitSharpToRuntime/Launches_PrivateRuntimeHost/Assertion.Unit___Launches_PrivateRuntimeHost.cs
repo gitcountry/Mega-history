@@ -1,4 +1,6 @@
-//◆ Private-host launch unit claims over controlled public owned-process contracts and an arrangement-owned clock.
+//◆ Checks private-host launch over controlled public process contracts and an owned clock.
+//◆ Best-known arts: consumer-owned contract doubles; lifecycle tests.
+//◇ Minimal sufficiency: no native launch claim from the controlled neighbor.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;

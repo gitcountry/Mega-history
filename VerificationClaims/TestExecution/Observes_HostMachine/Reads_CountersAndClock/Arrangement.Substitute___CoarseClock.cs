@@ -1,5 +1,6 @@
-//◆ A process clock whose timestamp frequency (3 per second) does not divide the persisted unit, so a floor-converted
-//◆  coordinate and the raw timestamp it came from differ.
+//◆ Uses a 3 Hz clock whose raw ticks differ from floor-converted persisted coordinates.
+//◆ Best-known arts: boundary-value clock injection.
+//◇ Minimal sufficiency: one deliberately coarse frequency; no alternate clock framework.
 using System;
 
 namespace Mega.Tests.TestExecution.Observes_HostMachine.Reads_CountersAndClock

@@ -1,5 +1,6 @@
-//◆ Runs one bounded test command in an owned Job and reports established process and cleanup facts.
-//◆  Test containment only; no Mega product behavior is implemented here.
+//◆ Runs a bounded child course with exact identity and observed owned-Job cleanup.
+//◆ Best-known arts: process containment; explicit resource ownership.
+//◇ Minimal sufficiency: One Job contains the child tree without process-name cleanup.
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;

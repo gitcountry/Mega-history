@@ -1,10 +1,11 @@
-//◆ FitSharpVocabulary unit claims over independently written outward rows: each provisional row shape's typed line,
-//◆  its missing, extra and malformed twins, the exact authored trace, and the row answer mapping.
+//◆ Checks authored row/trace mapping and independently written malformed/missing/extra twins.
+//◆ Best-known arts: table-driven grammar tests; independent outward examples.
+//◇ Minimal sufficiency: no channel or product execution required.
 using System;
 using System.Collections.Immutable;
 using System.Linq;
 using Mega.TestExecution.Controls_LiveExecution;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture;
 using Xunit;

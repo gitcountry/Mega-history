@@ -1,4 +1,6 @@
-//◆ One private runtime host per invocation.
+//◆ Launches one private runtime host and retains its exact cleanup duty.
+//◆ Best-known arts: exact process ownership; separation of responsibilities.
+//◇ Minimal sufficiency: launch and release only; no host supervisor.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;

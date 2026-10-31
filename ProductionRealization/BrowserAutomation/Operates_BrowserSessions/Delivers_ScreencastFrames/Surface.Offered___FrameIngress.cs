@@ -1,4 +1,6 @@
-//◆ Non-blocking bounded ingress; IngressAnswer owns classification, only actual typed loss reaches final summaries.
+//◆ Admit bounded screencast frames and disclose typed loss.
+//◆ Best-known arts: bounded admission; ownership transfer.
+//◇ Minimal sufficiency: one ingress queue never reports dropped frames as captured.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
     public interface IFrameIngress

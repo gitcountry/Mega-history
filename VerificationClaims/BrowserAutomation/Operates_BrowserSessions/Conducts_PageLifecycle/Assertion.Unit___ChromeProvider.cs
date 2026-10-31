@@ -1,5 +1,6 @@
-//◆ Real-child Unit cases for the ChromeProvider Mechanism on the pinned Chrome 149 image under test-owned Job
-//◆  containment; native-slot runs only. A Mechanism result: never the B1 Pair, Box or shipping proof.
+//◆ Tests ChromeProvider with pinned Chrome149 under an owned Job in a native slot.
+//◆ Best-known arts: real-provider testing; exact resource ownership.
+//◇ Minimal sufficiency: Mechanism evidence does not claim B1 Pair, Box or shipping behavior.
 using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
@@ -14,7 +15,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle

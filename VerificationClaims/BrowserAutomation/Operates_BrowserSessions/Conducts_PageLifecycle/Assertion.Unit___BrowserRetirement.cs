@@ -1,4 +1,6 @@
-//◆ Controlled retirement regressions over PageLifecycle and its real operation owner; no filesystem or browser run.
+//◆ Tests retirement over PageLifecycle and its real outstanding-operation owner.
+//◆ Best-known arts: deterministic concurrency testing; causal regression controls.
+//◇ Minimal sufficiency: Scripted ports avoid filesystem and browser runs for Unit decisions.
 using System;
 using System.Collections.Immutable;
 using System.Runtime.ExceptionServices;
@@ -7,7 +9,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Xunit;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle

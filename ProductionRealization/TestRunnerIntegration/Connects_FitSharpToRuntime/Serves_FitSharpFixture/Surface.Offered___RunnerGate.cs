@@ -1,4 +1,6 @@
-//◆ The opaque identity of one runner process's next-test gate, as it leaves the fixture unit.
+//◆ Identifies the runner-local admission gate without exposing its mutation.
+//◆ Best-known arts: opaque capability; information hiding.
+//◇ Minimal sufficiency: one gate per runner; no cross-process admission registry.
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {
     //◆ no operation. The gate itself is this unit's internal NextTestGate: UnitFactory.CreateGate creates

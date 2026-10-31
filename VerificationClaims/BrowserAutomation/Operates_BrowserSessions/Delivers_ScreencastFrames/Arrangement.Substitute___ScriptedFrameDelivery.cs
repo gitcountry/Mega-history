@@ -1,5 +1,6 @@
-//◆ A scripted delivery activity for the stream's protocol cases: records starts, wakes and stop requests, answers a
-//◆  scripted stop standing and can hold one wake to keep an ingress callback acting.
+//◆ Records starts/wakes/stops, scripts stop standing and can hold a wake inside ingress.
+//◆ Best-known arts: scripted test double; deterministic callback rendezvous.
+//◇ Minimal sufficiency: One held wake exposes acting-callback retirement without a scheduler model.
 using System;
 using System.Collections.Generic;
 using System.Threading;

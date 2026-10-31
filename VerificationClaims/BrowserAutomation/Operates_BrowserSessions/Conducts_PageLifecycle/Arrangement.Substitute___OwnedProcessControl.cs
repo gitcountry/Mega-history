@@ -1,5 +1,6 @@
-//◆ Scripted IOwnedProcessControl for this unit's Protocol cases: only scope retirement is reached; it is recorded with
-//◆  whether its cut was still live on the case's clock, and answers the case's scripted result.
+//◆ Records reached scope retirement, cut standing and a scripted result.
+//◆ Best-known arts: recording test double; elapsed-boundary testing.
+//◇ Minimal sufficiency: Only retirement is modeled; no process is launched.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

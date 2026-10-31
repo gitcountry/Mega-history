@@ -1,5 +1,6 @@
-//◆ Neutral real Windows fixture. Holds a file-open break until Close; no Mega behavior or outcome is implemented
-//◆  or scripted here.
+//◆ Owns a Windows oplock until close releases its held file open.
+//◆ Best-known arts: resource ownership; OS-level fault injection.
+//◇ Minimal sufficiency: One file-open break exposes native blocking without simulating Mega.
 using System;
 using System.ComponentModel;
 using System.IO;

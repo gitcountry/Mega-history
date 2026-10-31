@@ -1,5 +1,6 @@
-//◆ Composes the real PageLifecycle Protocol with its unit's real OutstandingOperations over scripted neighbours and
-//◆  one controlled clock, plus held calls and bounded background runs; a Unit arrangement, never Box or Pair proof.
+//◆ Composes real PageLifecycle/OutstandingOperations with scripted ports and held calls.
+//◆ Best-known arts: test scope isolation; bounded owned concurrency.
+//◇ Minimal sufficiency: One controlled clock supports Unit claims, never Box or Pair proof.
 using System;
 using System.Collections.Immutable;
 using System.Collections.Generic;
@@ -11,8 +12,8 @@ using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
@@ -60,7 +61,7 @@ namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLif
 
         internal EffectAttempt Attempt(string id)
         {
-            return new EffectAttempt(new WriterGrant(Binding, "holder-1", 1, "fence-1", GrantPurpose.Live), new CommandReference(Binding.ExecutionId, "adm-" + id, 1), id, EffectReason.First, null);
+            return new EffectAttempt(new CommandReference(Binding.ExecutionId, "adm-" + id, 1), id, EffectReason.First, null);
         }
 
         internal void ActivateFrames()

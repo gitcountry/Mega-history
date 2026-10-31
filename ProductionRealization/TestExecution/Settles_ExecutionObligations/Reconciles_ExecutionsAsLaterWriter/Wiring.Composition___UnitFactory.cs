@@ -1,23 +1,40 @@
-//◆ Inert wiring of this unit's own components.
+//◆ Compose recovery over independent record courses and narrow native and pure capabilities.
+//◆ Best-known arts: composition root; interface segregation; ownership-driven cleanup.
+//◇ Minimal sufficiency: one stalled native owner stays retained while another independent execution may progress.
 using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
 using Mega.TestExecution.Observes_HostMachine;
 using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
-
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionReview.Serves_ReviewReads;
 namespace Mega.TestExecution.Settles_ExecutionObligations.Reconciles_ExecutionsAsLaterWriter
 {
-    //◆ used only by Settles_ExecutionObligations's box composition or this unit's own unit test
-    //◆  (boundary guard MEGA003); each call builds new instances and forwards no operation.
     public static class UnitFactory
     {
-        public static IRecovery Create(IExecutionAuthority authority, IExecutionRecoveryRecord recovery, IExecutionRead history, IEvidenceIntake intake, IVideoJobs jobs, IEvidenceFinalization finalization, IEvidenceRead evidence, IVideoProcessing video, IReviewPublication publication, ITemporaryFrameCleanup temporaryFrames, IOwnedProcessControl processes, IHostObservation observation, TimeProvider time, ExecutionReadPageBudget readPageBudget, ExecutionReadWorkBudget readWorkBudget, SourceReadPageBudget inventoryPageBudget, SourceReadWorkBudget inventoryWorkBudget, int activeBindingCapacity)
+        public static IRecovery Create(StorageRoot root,
+            IRecordCourseFactory courses,
+            IRecordRead read,
+            IExecutionOutcomeRules outcomes,
+            IWindowUnion union,
+            ITemporaryFrameCleanup cleanup,
+            IVideoProcessing video,
+            IVideoRetirement videoRetirement,
+            IRepresentationQualification qualifier, IQualificationRetirement qualificationRetirement,
+            IEvidenceCompleteness completeness, IOwnedProcessControl processes, IOwnedProcessRead processRead,
+            IHostObservation observation, string publicationDestination, TimeProvider time)
         {
-            return new LaterWriterReconciliation(authority, recovery, history, intake, jobs, finalization, evidence, video, publication, temporaryFrames, processes, observation, time, readPageBudget, readWorkBudget, inventoryPageBudget, inventoryWorkBudget, activeBindingCapacity);
+            return new ExecutionRecovery(root, courses, read, outcomes, union, cleanup, video, videoRetirement,
+                qualifier, qualificationRetirement, completeness, processes, processRead, observation,
+                new WorkFiles(root, time), new RecoveryCustody(), publicationDestination, time);
         }
     }
 }

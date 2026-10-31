@@ -1,6 +1,6 @@
-//◆ The compiled children the real cases start and their owned roots: a worker, a tree worker with a real grandchild,
-//◆  an inheritance probe, a launcher driving the actual host or protocol inside an owned Job, the console probe and
-//◆  launcher-owned stdio pipes, and the test's own read of who holds a pid (PidHolder). No outcome is scripted here.
+//◆ Owns compiled worker, descendant, launcher, inheritance, console and PID-holder probes.
+//◆ Best-known arts: isolated process probes; observed native effects.
+//◇ Minimal sufficiency: each child mode serves one case; no scripted product outcome.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -18,13 +18,9 @@ using Mega.Tests.TestFacilities.Controls_TestTime;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Child modes of this test executable (entered through OwnedChildSetup's Main). A worker publishes its
-    //◆  pid and its own start time, then waits for its root's release file and exits with 29. A probe asks whether a
-    //◆  handle value names the parent's inheritable event by resetting it. A launcher runs one action against the
-    //◆  actual NativeProcessHost or OwnedProcesses and writes what it observed to its report file.
-    //◆ A tree worker's first act records the pid list of the Job it is immediately in, before it creates
-    //◆  anything; it then starts one ordinary worker in its root's grandchild folder (its own real descendant),
-    //◆  publishes like a worker, and on its own release releases that grandchild before exiting with 29.
+    //◆ Workers publish exact identity, await release and exit 29; probes reset the known event; launchers report real
+    //◆ calls.
+    //◆ Tree workers record their immediate Job before spawning, then publish and release/join their own grandchild.
     internal static class LaunchedChild
     {
         internal const int WorkerExitCode = 29;
@@ -215,18 +211,9 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
             return hex.ToString();
         }
 
-        //◆ kill: Create a worker, await its publication, Terminate it with Kill and Release the pin.
-        //◆  independent: LaunchIndependent a worker, await its publication, then end at once with the worker running.
-        //◆  lapsed: Create and LaunchIndependent under a cut already lapsed, and both under a live cut already
-        //◆  withdrawn; then Create with an overlay whose cut lapses, or whose caller withdraws, on the check right
-        //◆  before the environment read; nothing may start.
-        //◆  malformed: Create with a missing environment or argument list, malformed or duplicate entries, and owned
-        //◆  pipes, each under a live cut; nothing may start.
-        //◆  hidden: set the =Q: marker in this launcher's own environment, Create one hidden-entry probe with an
-        //◆  overlay and one inheriting, await both, and report whether the overlay reached this launcher's own block.
-        //◆  stdio-plain, stdio-contained, stdio-independent: attach to the parent's console (the test host's), make
-        //◆  two fresh pipes this launcher's own standard output and error, start one console probe with stdio disabled
-        //◆  through Create, CreateContained or LaunchIndependent, await its end, and report what each pipe received.
+        //◆ Launcher implements the action variants below; reports come from actual host/protocol calls, not scripted
+        //◆ answers.
+        //◇ Hidden-drive and stdio mutations occur only in this owned launcher, never the shared test host.
         private static int Launcher(string action, string reportPath, string workerRoot)
         {
             var lines = new List<string>();
@@ -512,11 +499,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private static extern bool GetExitCodeProcess(Microsoft.Win32.SafeHandles.SafeWaitHandle process, out uint exitCode);
     }
 
-    //◆ This process's hidden environment entries (names starting with '=', such as the per-drive =X:
-    //◆  current directories), read from the raw block, which the managed environment API does not list; each entry
-    //◆  as LaunchedChild.Hex of its whole NAME=value text, sorted ordinally. The marker =Q:=Q:\mega-b1 is set only
-    //◆  inside an owned launcher child, in that child's own environment, which ends with it; the shared test host's
-    //◆  environment is only read.
+    //◆ Reads hidden =X: entries from the raw block, encoding whole NAME=value strings as sorted ordinal Hex values.
+    //◆ Only an owned launcher sets =Q:=Q:\mega-b1; the shared host's environment is read-only.
     internal static class HiddenEnvironment
     {
         private const string MarkerName = "=Q:";
@@ -596,11 +580,8 @@ namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHan
         private static extern uint WaitForSingleObject(IntPtr handle, uint milliseconds);
     }
 
-    //◆ One anonymous pipe made a launcher's own standard output or error (SetStdHandle), inheritable as a
-    //◆  console runner's inherited standard handles are. Restore gives the launcher its previous handle back and
-    //◆  closes this write end, once. Drain then reads what reached the pipe until no writer is left (the peek answers
-    //◆  a broken pipe), for at most the bound: the text received (ASCII, CR and LF escaped as \r and \n), with
-    //◆  writers "closed", "open" when one was still left at the bound, or "unread <error>".
+    //◆ Owns one inheritable launcher stdout/stderr pipe; Restore reinstates the old handle and closes its writer once.
+    //◆ Bounded Drain returns escaped ASCII plus writer status closed/open or unread<error>; it never implies a join.
     internal sealed class StandardPipe : IDisposable
     {
         internal const int Output = -11;

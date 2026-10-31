@@ -1,5 +1,6 @@
-//◆ The stock FitSharp entry's runner-process composition, behind the pinned public fixture. Inert: it builds from
-//◆  options the entry already acquired.
+//◆ Constructs the stock fixture's runner-scoped dependencies from acquired options.
+//◆ Best-known arts: composition root; explicit lifetime scoping.
+//◇ Minimal sufficiency: one runner scope behind the pinned fixture; no per-row root rebuild.
 using System;
 using Mega.TestExecution.Controls_OwnedProcesses;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;

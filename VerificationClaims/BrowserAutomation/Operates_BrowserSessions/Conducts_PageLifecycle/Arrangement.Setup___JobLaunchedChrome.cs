@@ -1,5 +1,6 @@
-//◆ Test-owned launch of the pinned Chrome image for the ChromeProvider's real-child cases: a created-suspended root in
-//◆  a kill-on-close Job with handle inheritance disabled; test containment and cleanup only, never B1 or product proof.
+//◆ Owns a suspended pinned Chrome root in a kill-on-close Job with no inherited handles.
+//◆ Best-known arts: OS containment; explicit process ownership.
+//◇ Minimal sufficiency: This is Unit cleanup machinery, not B1 or Product proof.
 using System;
 using System.Collections.Immutable;
 using System.ComponentModel;

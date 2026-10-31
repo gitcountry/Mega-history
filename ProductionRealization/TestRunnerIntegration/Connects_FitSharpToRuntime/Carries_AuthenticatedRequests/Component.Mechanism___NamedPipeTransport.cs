@@ -1,5 +1,6 @@
-//◆ Named-pipe transport that authenticates its one connection (exact peer process identity both ways, the
-//◆  credential through CredentialDigest) and then carries length-prefixed frames.
+//◆ Authenticates exact peer identities and carries length-prefixed pipe frames.
+//◆ Best-known arts: authenticated IPC; exact process identity; owned handles.
+//◇ Minimal sufficiency: one connection and framing transport; no broker service.
 using System;
 using System.Collections.Immutable;
 using System.IO.Pipes;

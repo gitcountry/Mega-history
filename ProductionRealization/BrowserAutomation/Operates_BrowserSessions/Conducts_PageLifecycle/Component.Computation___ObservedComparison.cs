@@ -1,7 +1,9 @@
-//◆ Compares one observation's observed cells with the authored expected values, in order, by exact ordinal text.
+//◆ Compares provider observations with authored expectations in cell order.
+//◆ Best-known arts: pure functions; explicit comparison policy.
+//◇ Minimal sufficiency: one ordinal comparison rule; no provider-side policy.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {

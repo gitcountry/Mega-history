@@ -1,5 +1,6 @@
-//◆ A test clock whose timestamp moves only by script: every reading is counted, and at each chosen reading time steps
-//◆  a day forward and stays there. It creates no timer.
+//◆ Counts readings and advances one day at a chosen reading, without a timer.
+//◆ Best-known arts: deterministic clock injection.
+//◇ Minimal sufficiency: one scripted timestamp transition; no scheduler.
 using System;
 using System.Threading;
 

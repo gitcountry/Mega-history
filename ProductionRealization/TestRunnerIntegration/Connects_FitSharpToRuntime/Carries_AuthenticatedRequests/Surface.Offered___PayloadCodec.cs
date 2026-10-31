@@ -1,5 +1,6 @@
-//◆ The channel's one typed payload codec: each request's and reply's semantic fields to and from the opaque payload
-//◆  bytes a ChannelFrame or ChannelReply carries.
+//◆ Maps typed request and reply fields to the channel's opaque payload bytes.
+//◆ Best-known arts: explicit wire schema; bounded decoding.
+//◇ Minimal sufficiency: one versioned channel schema; no general object serializer.
 using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_LiveExecution;

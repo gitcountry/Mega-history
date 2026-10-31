@@ -1,6 +1,6 @@
-//◆ Real-OS arrangement: this test assembly's own compiled entry, run as a separate process inside the
-//◆  Controls_TestProcesses owned Job, acquires a producing clock context through the product's acquisition path and
-//◆  writes the domain of its WindowsCounters clock to a file.
+//◆ Runs this assembly's compiled child to acquire and publish a real producing-clock domain.
+//◆ Best-known arts: cross-process integration probe; owned containment.
+//◇ Minimal sufficiency: uses product acquisition, not a fabricated domain.
 using System;
 using System.IO;
 using Mega.TestExecution.Observes_HostMachine.Reads_CountersAndClock;

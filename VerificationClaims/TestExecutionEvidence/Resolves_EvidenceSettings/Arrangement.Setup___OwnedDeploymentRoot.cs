@@ -1,5 +1,6 @@
-//◆ Owns one unique deployment directory beneath this test assembly's isolated build output and removes it on
-//◆  disposal, reporting a refused deletion instead of leaving it behind.
+//◆ Owns an isolated deployment directory and reports refused teardown deletion.
+//◆ Best-known arts: per-case filesystem isolation; fail-visible cleanup.
+//◇ Minimal sufficiency: one local deployment root; no shared installation.
 using System;
 using System.IO;
 using System.Threading;

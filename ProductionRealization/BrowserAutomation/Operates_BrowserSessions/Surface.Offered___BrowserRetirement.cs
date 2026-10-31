@@ -1,4 +1,6 @@
-//◆ The live root's browser tail, separate from authored sessions and effects.
+//◆ Observe actual browser activity and native cleanup retirement.
+//◆ Best-known arts: resource ownership; explicit shutdown.
+//◇ Minimal sufficiency: one retirement keeps late work owned separately from authored operations.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

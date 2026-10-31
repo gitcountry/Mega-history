@@ -1,5 +1,6 @@
-//◆ One owner for the browser's whole page lifetime: create the session and page, use it for each operation, retire it;
-//◆  subscribes the screencast into ingress and keeps the first observed losses.
+//◆ Own browser session creation, exact effect issuance, provider observations and physical retirement.
+//◆ Best-known arts: explicit resource lifetime; least-authority issuance; elapsed-first original cuts.
+//◇ Minimal sufficiency: no command classification, outcome policy, record writer grant or retained frame catalog.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,111 +10,12 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecution.Observes_HostMachine;
 
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {
-    //◆ Creation, use and retirement of a page change together (provider behaviour, page lifetime), so one
-    //◆  unit owns them. The provider page is reached only through the IProviderPage capability IChromeProvider.Open
-    //◆  returned; nothing looks it up by id. EstablishSession, one admitted operation: Open (blank page);
-    //◆  IFrameSubscription.Read (the request's execution id): Active -> Subscribe(its exact FrameBounds, this session)
-    //◆  before Navigate, so capture covers the login (REQ-030), and Capture Attached or Degraded by the Subscribe
-    //◆  outcome; NotConfigured, Retired or OtherExecution -> no CDP Subscribe and Capture NotConfigured (neither
-    //◆  success nor a claim about what was requested: capture's frozen terms decide whether that is a gap); then
-    //◆  Execute Navigate to the authored start location. A session established while frames were not yet configured is
-    //◆  not subscribed later; capture names the missing interval. Perform builds EffectFacts from its provider calls
-    //◆  (one Execute, or a wait's or verification's Observe calls): Diagnostics are every entry those calls returned,
-    //◆  in order and once each. Perform first calls BeginOperationSpan, so the first call's span starts at this
-    //◆  operation's start and each later span at the operation's previous call: the spans cover the operation's whole
-    //◆  represented interval (the moments before the first call and the gaps between polls included) and nothing before
-    //◆  it, so a detach and reattach in idle time does not itself mark the line Interrupted. Idle console text is
-    //◆  excluded; separately marked HTTP windows may be carried without claiming command causality. Session answers
-    //◆  retain the obtained diagnostics, and the final span drain preserves bounded omissions independently of outcome
-    //◆  election. DiagnosticsCollection is Observed only when every span was Observed, NotCollected when no span was
-    //◆  attached at any point, and Interrupted otherwise (late attachment, a gap, loss or reconnection), whatever the
-    //◆  action's outcome; omitted bytes stay with their entries. ReadBoundary merges the provider's recorded disconnect
-    //◆  (IChromeProvider.ReadDisconnect, kept from the start of Open), the page's reported closure (ReadPageClosed) and
-    //◆  Observes_HostMachine's exit observations of the members, keeping each loss once, in first-observed order, with
-    //◆  the time this box received it and the exact session it concerns (an Ended session's exits included); that
-    //◆  retained order survives RetireBrowser and stays readable. A loss that makes an operation's completion unknown
-    //◆  is merged before that operation answers. An answer's EndedByLoss is set only from one of that operation's own
-    //◆  provider calls answering ConnectionLost or PageClosed (Open: Closed), naming the merged loss of that kind (the
-    //◆  provider's disconnect or the page's closure); never from a MemberExited, from a call that settled otherwise, or
-    //◆  from a loss merely observed while the operation was outstanding.
-    //◆ Protocol: each establishing, ending or Perform operation takes its readings through the received
-    //◆  IHostObservation.ReadClock (the composition's one clock). Started is the reading taken once its provider work
-    //◆  is admitted (and, for a state-changing one, after FreshIssued); no provider call is dispatched until that
-    //◆  reading succeeded. The answer's one closing reading decides it: its raw Timestamp gives
-    //◆  TimeProvider.GetElapsedTime(Cut.EntryTimestamp, Timestamp) for MonotonicCut.End, elapsed first, and its
-    //◆  Observed is EffectFacts.Ended or the session answer's Observed; no later read replaces it. A failed start or
-    //◆  closing reading leaves the conclusion unestablished (CompletionUnknown, Unknown), never invented.
-    //◆ ReadClock answering null (no raw reading established) is never replaced: no 0, domain, second
-    //◆  reading or fresh budget is manufactured. A null start reading dispatches no provider call; a null closing
-    //◆  reading keeps the facts already known (issuance, delivery, completion, loss) with a null Observed/Ended; a
-    //◆  null closure-began, loss-receipt or intervention reading stays null. No new effect is issued on that course.
-    //◆  CompletionObserved is true only when the final provider call answered Completed or Failed (Open: Done or
-    //◆  Failed), however late. DeliveryObserved is the provider's own positive confirmation: an operation's
-    //◆  DeliveryObserved; for establishment, Open answering Done (the page opened) or Navigate's DeliveryObserved;
-    //◆  for an end, Close answering Done. Members, a SessionRef or a call's Failed or Unknown status never stand in.
-    //◆ Owns: the whole page lifecycle of the execution's session: creation, use by effects, loss
-    //◆  observation and retirement.
-    //◆ Excludes: admit commands, decide issuance or outcomes (Controls_LiveExecution,
-    //◆  Maintains_ExecutionRecord), or keep frames (Collects_BrowserFramesAndResourceSamples). It asks the record for
-    //◆  fresh issuance at the effect boundary, as a storage Mechanism asks for a write tail; it never accepts an
-    //◆  authorization from its caller.
-    //◆ Protocol: all establishing/ending/Perform operations register through the received
-    //◆  IOutstandingOperations before issuance/provider work. Each provider dispatch asks its exact operation for
-    //◆  admission and passes its operation token; a state-changing dispatch also requires FreshIssued. A stop during
-    //◆  validation/setup/issuance latches closure; read-only polling never asks for issuance. Retain the
-    //◆  establishment's exact binding in PageTable for subsequent read-only work. Finish the exact registration in the
-    //◆  exit path; an unfinished provider/token use or cancellation tail stays governed. Intervene requests stop on the
-    //◆  validated current binding and reports provider observations independently. Before setup, IBrowserCleanup
-    //◆  retains its exact binding/scope. RetireBrowser requests that owner before fallible observations. It closes
-    //◆  admission and requests idle-page/provider stops under zero cuts, then calls B1 under the public caller's
-    //◆  original cut/token, even lapsed/withdrawn. Independent cleanup attempts have their own cuts and no caller
-    //◆  cancellation; they continue all provider/process/operation/page joins and profile removal without a caller.
-    //◆  Provider Done requires every partial Open, page, callback and disposal joined with zero callbacks still
-    //◆  running, so it also covers a page whose own Close did not join. Owed from any owner blocks Retired, even when
-    //◆  page uses/processes are zero. No memory gate is held across those calls.
-    //◆ Retired only when all of these are established:
-    //◆  the page and provider activities joined (the provider's Retire Done with no callback running, which covers
-    //◆  every page); outstanding browser operations and page uses joined (operations Retired, zero uses); admission
-    //◆  closed (done first, unconditionally); and B1's Retire answering Retired for the scope under its exact
-    //◆  contract (every resource, late acquisition and cleanup activity of the scope ended and released, its exact
-    //◆  pins observed exited and its OwnedJob observed empty), with a present, empty StillOwned; with the provider's
-    //◆  membership None or Contained; every profile attempt is settled and the retirement activity actually joined.
-    //◆  A settled Retained directory is disclosed passive residue, not an absence claim or a permanent release gate.
-    //◆  A cleanup request, a returned stop or Job termination request, kill-on-close intent, the root process
-    //◆  returning, or the caller's cut lapsing is never that result. A missing (null or default), Partial or unknown
-    //◆  fact never proves it: the answer stays Owed, or the caller's elapsed-first Expired/Cancelled.
-    //◆ Limits on Retired (owed): the provider's Done joins only what that file holds. A PuppeteerSharp
-    //◆  message-dispatch flow outside its ledger is not joined: an event queued before the disconnect may still enter
-    //◆  a handler after its Retire counted zero, and such a flow can still wait in the SDK's transport disposal.
-    //◆  So Retired does not establish that no SDK flow still unwinds; B1's kill of the scope bounds them physically.
-    //◆  Proving or bounding them is owed to the Pair.
-    //◆ Supported launch profile and its coverage limit, stated once: the ChromeProvider's one launch
-    //◆  profile submits every browser launch into B1's own no-breakaway OwnedJob, and Contained is that conditional
-    //◆  guarantee (B1: assignment before execution, no uncontained fallback, one Job per scope, late and unpublished
-    //◆  resources still owned), not an enumerated member list; an observed-empty Job ends the browser it contains
-    //◆  without per-process identities. A broker-created or delegated browser process outside that Job is outside
-    //◆  this proof: a known such case keeps cleanup unestablished until a real owner exists or the profile refuses
-    //◆  it, and is never folded into Retired. No machine scan stands in for it.
-    //◆ Bound: this host serves one execution binding. The first well-formed binding any operation brings
-    //◆  (an Intervene or RetireBrowser before any establishment included) latches it in IOutstandingOperations; a
-    //◆  later operation naming another binding is Foreign there and changes nothing.
-    //◆ Issuance bindings, each from one snapshot of the received request, never normalized: session lines
-    //◆  consume no ProtectedValue or ExpectedValues, so they bind ValueDigest.Of the empty sequence whatever value the
-    //◆  line authored; EstablishSession binds session id "" and its StartLocation as the exact authored target,
-    //◆  EndSession its session id and the received AuthoredTarget (the line's exact authored target, never a selector
-    //◆  or provider action: Session alone selects the closed session); Perform binds the session id, authored target
-    //◆  and [Value, ExpectedValues...].
-    //◆ decision order of every operation: input validation (Refused Invalid, no reading), the session's
-    //◆  standing and registration (Refused with its reason, Busy as OperationOwed), then the closing reading decides
-    //◆  elapsed first: before provider work a lapse is Expired (Perform: Concluded Failed, a standalone wait
-    //◆  WaitExpired), a withdrawal Cancelled, a non-fresh issuance NotStarted, a stop Refused SessionClosed; after it
-    //◆  a lapse is Failed, a settled final call decides, anything else is Unknown/CompletionUnknown.
     internal sealed class PageLifecycle : IBrowserSessions, IBrowserEffects
     {
         private readonly IHostObservation _observation;
@@ -178,16 +80,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             if (registered != OperationRegistrationStatus.Registered) return EndAnswer(UnregisteredSession(course, registered, request.Cut, cancellation));
             try
             {
-                return EndAnswer(End(request, operation, course, cancellation));
+                return EndAnswer(End(binding, request, operation, course, cancellation));
             }
             finally
             {
                 operation.Finish(request.Cut, cancellation);
             }
         }
-
-        //◆ Precondition: a request with its scope and a binding that is not malformed or foreign
-        //◆  (ArgumentException before anything is latched or requested); an unbound host latches it.
         public BrowserRetireAnswer RetireBrowser(RetireBrowserRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -195,8 +94,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             BindingStanding standing = _operations.ReadBinding(request.Binding);
             if (standing == BindingStanding.Invalid || standing == BindingStanding.Foreign) throw new ArgumentException("RetireBrowser names a malformed or another execution binding than the owned one", nameof(request));
             long ticket = _cleanup.Request(request.Binding, request.Scope);
-            //◆ The retirement owner latches intent and its optional pre-stop reading before fanout.
-            //◆  Fallible diagnostic merging neither precedes nor suppresses the requested cleanup.
             try { MergeProviderLosses(); }
             catch (Exception) { }
             BrowserRetireAnswer answer = _cleanup.Await(ticket, request.Cut, cancellation);
@@ -204,9 +101,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             catch (Exception) { }
             return answer;
         }
-
-        //◆ Unavailable for a malformed or foreign binding; Expired/Cancelled elapsed first at entry; each
-        //◆  non-Read answer has a missing (default) loss list and LastSequence equal to the caller's AfterSequence.
         public BrowserBoundaryReading ReadBoundary(ReadBoundaryRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -240,7 +134,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 {
                     course.Page = page;
                     course.Append(page.BeginOperationSpan());
-                    return stateChanging ? Act(request, operation, page, course, cancellation) : Observe(request, operation, page, course, cancellation);
+                    return stateChanging ? Act(binding, request, operation, page, course, cancellation) : Observe(request, operation, page, course, cancellation);
                 }
                 finally
                 {
@@ -252,10 +146,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 operation.Finish(request.Cut, cancellation);
             }
         }
-
-        //◆ ClosedBeforeAdmission: the stop closed admission before any provider dispatch of the current registration;
-        //◆  Unknown: one may already be acting; Failed: a malformed or foreign binding, nothing changed. Observed is
-        //◆  the reading taken after the stop request.
         public BrowserInterveneAnswer Intervene(BrowserInterveneRequest request, CancellationToken cancellation)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -268,12 +158,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             return new BrowserInterveneAnswer(BrowserInterveneStatus.Failed, observed);
         }
 
+        //◆ Decide frame attachment only during establishment; never retroactively attach an unconfigured session.
         private SessionAnswer Establish(EstablishSessionRequest request, IOutstandingOperation operation, Course course, CancellationToken cancellation)
         {
             MonotonicCut cut = request.Cut;
             EstablishAdmission open = _pages.CanEstablish();
             if (open != EstablishAdmission.Allowed) return RefusedSession(course, Refusal(open));
-            var actual = new OperationBinding(CommandIntent.EstablishSession, "", request.StartLocation, ValueDigest.Of(ImmutableArray<string>.Empty));
+            var actual = new OperationBinding(request.Binding, CommandIntent.EstablishSession, "", request.StartLocation, ValueDigest.Of(ImmutableArray<string>.Empty));
             if (!AuthorizeEffect(request.Attempt, actual, cut, course, cancellation) || !AdmitProviderUse(operation, course)) return DecideSession(course, cut, cancellation);
             SessionRef session;
             open = _pages.TryBeginEstablishment(request.Binding, out session);
@@ -293,9 +184,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 course.Settled(usable || opened == ProviderStatus.Failed, false, opened == ProviderStatus.Failed);
                 course.DeliveryObserved = usable;
                 _pages.RecordOpened(session, usable ? page : null, members);
-                //◆ An absent attachment observation cannot be encoded as confirmed never-attached.
-                //◆  Preserve the incomplete-answer route; the page/members remain owned for cleanup even without this
-                //◆  answer.
                 if (opening == null) return null;
                 course.Collect(opening.Entries, opening.Collection);
                 if (opened == ProviderStatus.Closed) course.EndedByLoss = MergeDisconnect();
@@ -326,11 +214,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        private SessionAnswer End(EndSessionRequest request, IOutstandingOperation operation, Course course, CancellationToken cancellation)
+        private SessionAnswer End(ExecutionBinding binding, EndSessionRequest request, IOutstandingOperation operation, Course course, CancellationToken cancellation)
         {
             MonotonicCut cut = request.Cut;
             SessionRef session = request.Session;
-            var actual = new OperationBinding(CommandIntent.EndSession, session.SessionId, request.AuthoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
+            var actual = new OperationBinding(binding, CommandIntent.EndSession, session.SessionId, request.AuthoredTarget, ValueDigest.Of(ImmutableArray<string>.Empty));
             if (!AuthorizeEffect(request.Attempt, actual, cut, course, cancellation) || !AdmitProviderUse(operation, course) || !RecordStartObservation(course)) return DecideSession(course, cut, cancellation);
             IProviderPage page;
             PageAdmission ending = _pages.TryBeginEnd(session, out page);
@@ -358,10 +246,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             }
         }
 
-        private EffectFacts Act(PerformRequest request, IOutstandingOperation operation, IProviderPage page, Course course, CancellationToken cancellation)
+        private EffectFacts Act(ExecutionBinding binding, PerformRequest request, IOutstandingOperation operation, IProviderPage page, Course course, CancellationToken cancellation)
         {
             MonotonicCut cut = request.Cut;
-            var actual = new OperationBinding(request.Intent, request.Session.SessionId, request.AuthoredTarget, ValueDigest.Of(Values(request)));
+            var actual = new OperationBinding(binding, request.Intent, request.Session.SessionId, request.AuthoredTarget, ValueDigest.Of(Values(request)));
             if (!AuthorizeEffect(request.Attempt, actual, cut, course, cancellation) || !AdmitProviderUse(operation, course) || !RecordStartObservation(course)) return DecideEffect(course, cut, cancellation);
             ProviderOperationOutcome outcome = page.Execute(request.Intent, request.AuthoredTarget, request.Value, cut, operation.Token);
             if (outcome != null)
@@ -373,11 +261,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             Settle(course, request.Session, outcome);
             return ConcludedEffect(course, cut, cancellation);
         }
-
-        //◆ polls until satisfaction within the cut, a settled provider failure, a loss, a stop or the
-        //◆  cut's lapse; each poll's own reading is its PollRecord time and, when it concludes, the closing reading. A
-        //◆  CompletionUnknown poll is an unsatisfied observation and polling continues; a missing poll reading leaves
-        //◆  the conclusion unestablished.
         private EffectFacts Observe(PerformRequest request, IOutstandingOperation operation, IProviderPage page, Course course, CancellationToken cancellation)
         {
             MonotonicCut cut = request.Cut;
@@ -415,12 +298,10 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 operation.AwaitNextPoll(request.PollInterval);
             }
         }
-
-        //◆ asks the record once; only FreshIssued continues. Any other answer keeps its exact status; a
-        //◆  missing answer leaves issuance unknown (CompletionUnknown), never a fresh permission.
         private bool AuthorizeEffect(EffectAttempt attempt, OperationBinding actual, MonotonicCut cut, Course course, CancellationToken cancellation)
         {
-            IssueResult issued = _effects.AuthorizeEffect(new IssueRequest(attempt.Grant, attempt.Command, attempt.AttemptId, attempt.Reason, attempt.Justification, actual, cut), cancellation);
+            IssueAnswer issued = _effects.Issue(attempt.Command, actual, attempt.AttemptId,
+                attempt.Reason, attempt.Justification, cut, cancellation);
             if (issued == null)
             {
                 course.IssuanceUnknown = true;
@@ -463,9 +344,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             course.Settled(status == ProviderOperationStatus.Completed || status == ProviderOperationStatus.Failed, status == ProviderOperationStatus.Completed, status == ProviderOperationStatus.Failed);
             Settle(course, session, status);
         }
-
-        //◆ a loss answered by the call itself is merged now, before the answer, and named: the provider's
-        //◆  disconnect, else this answer recorded as that disconnect; the page's reported closure, else this answer.
         private void Settle(Course course, SessionRef session, ProviderOperationStatus status)
         {
             if (status == ProviderOperationStatus.ConnectionLost) course.EndedByLoss = MergeDisconnect();
@@ -490,9 +368,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             ClockReading received = _observation.ReadClock();
             return _losses.RecordDisconnect(_pages.ConnectionSession(), received == null ? null : received.Observed);
         }
-
-        //◆ non-blocking provider readings only: the disconnect is attributed to the session its one
-        //◆  connection serves now, each page's closure to that page's session.
         private void MergeProviderLosses()
         {
             ProviderDisconnect disconnect = _chrome.ReadDisconnect();
@@ -509,15 +384,11 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
                 if (closure != null && closure.Closed) _losses.RecordPageClosed(session, closure.Received);
             }
         }
-
-        //◆ an operation whose final call did not settle merges every loss it can observe before answering.
         private void MergeLosses(MonotonicCut cut, CancellationToken cancellation)
         {
             MergeProviderLosses();
             MergeMemberExits(cut, cancellation);
         }
-
-        //◆ one bounded observation of every exact member not yet known exited, under the caller's cut.
         private void MergeMemberExits(MonotonicCut cut, CancellationToken cancellation)
         {
             ImmutableArray<ProcessRef> members = _pages.Members();
@@ -640,9 +511,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             FinishDiagnostics(course);
             return new SessionAnswer(status, course.Session, course.Members, course.Capture, course.ProviderCode, course.Started, course.DeliveryObserved, course.CompletionObserved, observed, BrowserRefusal.None, course.IssueAnswer, course.Issued, course.EndedByLoss, course.Diagnostics(), course.Collection());
         }
-
-        //◆ an end answer carries the session answer's own facts, Established read as Ended; an end has
-        //◆  no provider code (Close returns none) and no members.
         private static SessionEndAnswer EndAnswer(SessionAnswer answer)
         {
             SessionEndStatus status;
@@ -675,9 +543,7 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
         {
             return intent == CommandIntent.Navigate || intent == CommandIntent.ConfigureViewport || intent == CommandIntent.ActivateTarget || intent == CommandIntent.EnterText || intent == CommandIntent.SelectOption;
         }
-
-        //◆ obtained diagnostics are reporting only. This never changes the already elected conclusion,
-        //◆  closing observation, cut or issuance and never replays provider work. An absent answer remains absent.
+        //◆ Spans cover the operation's pre-first-call and inter-poll time; idle HTTP keeps its own marked context.
         private static void FinishDiagnostics(Course course)
         {
             if (course.Page == null || course.DiagnosticsFinished) return;
@@ -685,9 +551,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             ProviderDiagnostics ending = course.Page.EndOperationSpan();
             if (ending != null) course.Collect(ending.Entries, ending.Collection);
         }
-
-        //◆ Perform's bounded inputs, checked once: an exact session, a supported provider intent, present
-        //◆  ExpectedValues, an Attempt exactly when state-changing, and a positive PollInterval for a read-only one.
         private static bool Valid(PerformRequest request)
         {
             if (request == null || request.Session == null || string.IsNullOrEmpty(request.Session.SessionId) || request.ExpectedValues.IsDefault || !ValidRead(request)) return false;
@@ -734,15 +597,13 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 
         private static bool Valid(EffectAttempt attempt)
         {
-            return attempt != null && attempt.Grant != null && attempt.Command != null && !string.IsNullOrEmpty(attempt.AttemptId);
+            return attempt != null && attempt.Command != null && !string.IsNullOrEmpty(attempt.AttemptId);
         }
 
         private static bool Valid(ExecutionBinding binding)
         {
             return binding != null && binding.Root != null && !string.IsNullOrEmpty(binding.Root.Identity) && !string.IsNullOrEmpty(binding.ExecutionId);
         }
-
-        //◆ the ValueDigest order the record compares: Value, then ExpectedValues.
         private static ImmutableArray<string> Values(PerformRequest request)
         {
             var values = new string[request.ExpectedValues.Length + 1];
@@ -750,9 +611,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             for (int at = 0; at < request.ExpectedValues.Length; at++) values[at + 1] = request.ExpectedValues[at];
             return ImmutableArray.Create(values);
         }
-
-        //◆ one operation's facts as its calls return them; nothing here decides the status. The latest
-        //◆  provider call is the final one: its settlement replaces an earlier call's.
         private sealed class Course
         {
             private readonly List<DiagnosticEntry> _diagnostics = new List<DiagnosticEntry>();
@@ -791,9 +649,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             internal ImmutableArray<ProcessRef> Members { get; set; }
             internal CaptureAttachment Capture { get; set; }
             internal ImmutableArray<CommandDetail> Details { get; set; }
-
-            //◆ completed: the call returned its own settled answer; succeeded/failed: that answer
-            //◆  concludes the operation (an Open that opened does not conclude an establishment, its Navigate does).
             internal void Settled(bool completed, bool succeeded, bool failed)
             {
                 CompletionObserved = completed;
@@ -828,9 +683,6 @@ namespace Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
             {
                 return ImmutableArray.Create(_diagnostics.ToArray());
             }
-
-            //◆ Observed only when every call's span was Observed; NotCollected when none was attached
-            //◆  (or no call was made); Interrupted otherwise.
             internal DiagnosticsCollection Collection()
             {
                 if (_spans == 0 || _attachedSpans == 0) return DiagnosticsCollection.NotCollected;

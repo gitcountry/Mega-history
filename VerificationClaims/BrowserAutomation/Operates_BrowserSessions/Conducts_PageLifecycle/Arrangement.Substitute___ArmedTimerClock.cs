@@ -1,5 +1,6 @@
-//◆ Controlled time for this unit's Lifetime and Protocol cases: a FakeTimeProvider that reports every arming of a
-//◆  timer (creation or Change), so a case moves time only after the subject is waiting, and can fire early.
+//◆ Reports timer creation and Change arming, permits early firing and controls clock readings.
+//◆ Best-known arts: deterministic rendezvous; controlled logical time.
+//◇ Minimal sufficiency: Cases advance after the subject waits, without a scheduling simulator.
 using System;
 using System.Collections.Generic;
 using System.Threading;

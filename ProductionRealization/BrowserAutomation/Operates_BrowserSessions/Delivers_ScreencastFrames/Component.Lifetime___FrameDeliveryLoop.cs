@@ -1,4 +1,6 @@
-//◆ Delivers queued frames to the sink holding no lock; drains admitted frames and joins on retirement.
+//◆ Delivers admitted frames without holding the queue lock and joins on retirement.
+//◆ Best-known arts: producer-consumer; cooperative shutdown.
+//◇ Minimal sufficiency: one delivery activity per stream; no thread pool per frame.
 using System;
 using System.Threading;
 

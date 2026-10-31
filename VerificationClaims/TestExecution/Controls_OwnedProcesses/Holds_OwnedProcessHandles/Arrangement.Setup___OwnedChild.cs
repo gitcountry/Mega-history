@@ -1,6 +1,6 @@
-//◆ Real-effects arrangement: one compiled windowless owned child inside the existing Controls_TestProcesses
-//◆  kill-on-close Job, with its own stdio files only. The child publishes its own pid, then waits for the test's
-//◆  release file and exits with code 23.
+//◆ Owns a windowless child in the test Job; release ends it with code 23.
+//◆ Best-known arts: process containment; explicit readiness/release handshake.
+//◇ Minimal sufficiency: private stdio files and one child; no shared host mutation.
 using System;
 using System.Diagnostics;
 using System.IO;

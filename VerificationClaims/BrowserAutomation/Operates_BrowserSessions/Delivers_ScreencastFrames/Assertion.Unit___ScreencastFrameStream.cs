@@ -1,12 +1,13 @@
-//◆ Unit cases for the screencast stream Protocol over its real queue State, a scripted delivery activity and a
-//◆  controlled clock: start refusals, one binding, subscription reading, nonblocking retirement and its own progress.
+//◆ Tests start refusals, one binding, subscription reads and nonblocking retirement/progress.
+//◆ Best-known arts: state-transition testing; controlled logical time.
+//◇ Minimal sufficiency: Real queue state and scripted delivery isolate protocol behavior.
 using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Mega.BrowserAutomation.Operates_BrowserSessions;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.Tests.TestFacilities.Controls_TestTime;
 using Xunit;
 

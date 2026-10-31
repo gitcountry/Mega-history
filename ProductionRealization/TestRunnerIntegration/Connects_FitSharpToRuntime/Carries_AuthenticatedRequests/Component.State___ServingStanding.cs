@@ -1,8 +1,9 @@
-//◆ The server's one-shot serving admission, expected runner, relayed invocation, named binding, the latched closing
-//◆  activation answer and the one loss report.
+//◆ Owns serving admission, named binding and the one loss report.
+//◆ Best-known arts: monotonic state transitions; exact identity.
+//◇ Minimal sufficiency: one-shot admission and loss latch; no session registry.
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {

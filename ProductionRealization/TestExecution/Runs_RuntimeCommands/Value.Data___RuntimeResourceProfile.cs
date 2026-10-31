@@ -1,131 +1,43 @@
-//◆ One selected root's closed resource inputs, resolved explicitly before root construction; no capabilities or
-//◆  defaults.
-using Mega.TestExecution.Maintains_ExecutionRecord;
+//◆ Actual row, fold, page, dispatch-window and output capacities; no estimated CLR memory graph.
+using System;
+using System.Threading;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecution.Controls_LiveExecution;
+using Mega.TestExecution.Controls_OwnedProcesses;
+using Mega.TestExecution.Settles_ExecutionObligations;
+using Mega.TestExecution.Observes_HostMachine;
+using Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples;
 using Mega.TestExecutionEvidence.Encodes_EvidenceVideos;
-using Mega.TestExecutionEvidence.Maintains_EvidenceInventory;
-using Mega.TestExecutionReview.Publishes_SealedReviewBundles;
-
+using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+using Mega.TestExecutionReview.Serves_ReviewReads;
+using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
+using Mega.BrowserAutomation.Operates_BrowserSessions;
 namespace Mega.TestExecution.Runs_RuntimeCommands
 {
-    //◆ Construction stores values only. Required inputs are read once from the environment by Entry;
-    //◆  the selected root forwards these exact admission/budget/profile objects. Encoder/dispatch inputs are absent
-    //◆  in read modes; review inputs are absent outside Review/FinalWait; output buffers are Review-only.
-    //◆  ReviewReadsBoxOptions is Composition-kind and is constructed there, never retained in this closed Data.
-    //◆  These are explicit capacities, not qualified shipping values or an aggregate process/physical-memory cap.
     internal sealed class RuntimeResourceProfile
     {
-        internal RuntimeResourceProfile(
-            ExecutionReadAdmissionLimits execution,
-            ExecutionReadPageBudget executionPages,
-            ExecutionReadWorkBudget executionWork,
-            SourceReadAdmissionLimits inventory,
-            SourceReadPageBudget inventoryPages,
-            SourceReadWorkBudget inventoryWork,
-            PublicationReadAdmissionLimits publication,
-            PublicationReadWorkBudget publicationWork,
-            EncoderMemoryProfile encoder,
-            long historyTransferBytes,
-            long inventoryTransferBytes,
-            long publicationTransferBytes,
-            int commandCapacity,
-            int maxUnsettledBindings,
-            long maxUnsettledBytes,
-            long readScratchBytes,
-            long writerScratchBytes,
-            int catalogWindowItems,
-            int maxActivePublications,
-            long maxPublicationResidentBytes,
-            long maxTotalPublicationResidentBytes,
-            int maxTimelineRunRows,
+        public RuntimeResourceProfile(
+            long maximumRowBytes,
+            ReviewReadLimits review,
             int dispatchWindowItems,
-            int activeBindingCapacity,
-            int reviewMaxPageItems,
-            long reviewMaxPagePayloadBytes,
-            long reviewSourceQuantumBytes,
-            int reviewSourceQuantumRevisions,
-            int reviewMaxConcurrentPerUnit,
-            long reviewReadinessBytes,
-            long reviewLocateBytes,
-            long reviewSliceBytes,
-            long reviewFinalWaitBytes,
-            int outputSegmentCharacters,
-            int outputCopyBufferBytes,
-            long outputTransientBytes)
+            int outputBufferBytes,
+            long maximumOutputBytes)
         {
-            Execution = execution;
-            ExecutionPages = executionPages;
-            ExecutionWork = executionWork;
-            Inventory = inventory;
-            InventoryPages = inventoryPages;
-            InventoryWork = inventoryWork;
-            Publication = publication;
-            PublicationWork = publicationWork;
-            Encoder = encoder;
-            HistoryTransferBytes = historyTransferBytes;
-            InventoryTransferBytes = inventoryTransferBytes;
-            PublicationTransferBytes = publicationTransferBytes;
-            CommandCapacity = commandCapacity;
-            MaxUnsettledBindings = maxUnsettledBindings;
-            MaxUnsettledBytes = maxUnsettledBytes;
-            ReadScratchBytes = readScratchBytes;
-            WriterScratchBytes = writerScratchBytes;
-            CatalogWindowItems = catalogWindowItems;
-            MaxActivePublications = maxActivePublications;
-            MaxPublicationResidentBytes = maxPublicationResidentBytes;
-            MaxTotalPublicationResidentBytes = maxTotalPublicationResidentBytes;
-            MaxTimelineRunRows = maxTimelineRunRows;
+            MaximumRowBytes = maximumRowBytes;
+            Review = review;
             DispatchWindowItems = dispatchWindowItems;
-            ActiveBindingCapacity = activeBindingCapacity;
-            ReviewMaxPageItems = reviewMaxPageItems;
-            ReviewMaxPagePayloadBytes = reviewMaxPagePayloadBytes;
-            ReviewSourceQuantumBytes = reviewSourceQuantumBytes;
-            ReviewSourceQuantumRevisions = reviewSourceQuantumRevisions;
-            ReviewMaxConcurrentPerUnit = reviewMaxConcurrentPerUnit;
-            ReviewReadinessBytes = reviewReadinessBytes;
-            ReviewLocateBytes = reviewLocateBytes;
-            ReviewSliceBytes = reviewSliceBytes;
-            ReviewFinalWaitBytes = reviewFinalWaitBytes;
-            OutputSegmentCharacters = outputSegmentCharacters;
-            OutputCopyBufferBytes = outputCopyBufferBytes;
-            OutputTransientBytes = outputTransientBytes;
+            OutputBufferBytes = outputBufferBytes;
+            MaximumOutputBytes = maximumOutputBytes;
         }
-        internal ExecutionReadAdmissionLimits Execution { get; }
-        internal ExecutionReadPageBudget ExecutionPages { get; }
-        internal ExecutionReadWorkBudget ExecutionWork { get; }
-        internal SourceReadAdmissionLimits Inventory { get; }
-        internal SourceReadPageBudget InventoryPages { get; }
-        internal SourceReadWorkBudget InventoryWork { get; }
-        internal PublicationReadAdmissionLimits Publication { get; }
-        internal PublicationReadWorkBudget PublicationWork { get; }
-        internal EncoderMemoryProfile Encoder { get; }
-        //◆ Derived once in Entry from the actual constructed reader limits; no independent settings.
-        //◆  Wiring reads these primitives rather than invoking cross-assembly Value getters in Composition.
-        internal long HistoryTransferBytes { get; }
-        internal long InventoryTransferBytes { get; }
-        internal long PublicationTransferBytes { get; }
-        internal int CommandCapacity { get; }
-        internal int MaxUnsettledBindings { get; }
-        internal long MaxUnsettledBytes { get; }
-        internal long ReadScratchBytes { get; }
-        internal long WriterScratchBytes { get; }
-        internal int CatalogWindowItems { get; }
-        internal int MaxActivePublications { get; }
-        internal long MaxPublicationResidentBytes { get; }
-        internal long MaxTotalPublicationResidentBytes { get; }
-        internal int MaxTimelineRunRows { get; }
-        internal int DispatchWindowItems { get; }
-        internal int ActiveBindingCapacity { get; }
-        internal int ReviewMaxPageItems { get; }
-        internal long ReviewMaxPagePayloadBytes { get; }
-        internal long ReviewSourceQuantumBytes { get; }
-        internal int ReviewSourceQuantumRevisions { get; }
-        internal int ReviewMaxConcurrentPerUnit { get; }
-        internal long ReviewReadinessBytes { get; }
-        internal long ReviewLocateBytes { get; }
-        internal long ReviewSliceBytes { get; }
-        internal long ReviewFinalWaitBytes { get; }
-        internal int OutputSegmentCharacters { get; }
-        internal int OutputCopyBufferBytes { get; }
-        internal long OutputTransientBytes { get; }
+        public long MaximumRowBytes { get; }
+        public ReviewReadLimits Review { get; }
+        public int DispatchWindowItems { get; }
+        public int OutputBufferBytes { get; }
+        public long MaximumOutputBytes { get; }
     }
 }

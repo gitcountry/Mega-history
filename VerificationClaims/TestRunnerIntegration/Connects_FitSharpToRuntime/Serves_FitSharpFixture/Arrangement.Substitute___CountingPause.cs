@@ -1,5 +1,6 @@
-//◆ A retry pause that waits for nothing: it counts each pause and runs the case's own step, such as advancing the
-//◆  case's clock past a budget.
+//◆ Counts retry pauses and invokes the case's step without waiting.
+//◆ Best-known arts: deterministic collaborator substitute.
+//◇ Minimal sufficiency: no sleep or timer; the case advances its own clock.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

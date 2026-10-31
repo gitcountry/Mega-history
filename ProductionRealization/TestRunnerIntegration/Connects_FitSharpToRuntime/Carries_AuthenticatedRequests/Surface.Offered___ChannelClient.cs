@@ -1,4 +1,6 @@
-//◆ The fixture side's one request-reply path over the authenticated channel.
+//◆ Carries one correlated fixture exchange over authenticated transport.
+//◆ Best-known arts: request-reply; explicit uncertainty.
+//◇ Minimal sufficiency: no automatic replay after a lost answer.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

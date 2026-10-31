@@ -1,15 +1,18 @@
-//◆ The bounded pause between final-wait rounds, received by BoundedFinalWait from this unit's composition.
+//◆ Own the final wait's bounded pause activity and its join.
+//◆ Best-known arts: cooperative cancellation; owned activity.
+//◇ Minimal sufficiency: one supplied-clock pause is sufficient; no scheduler or recurring watcher.
 using System;
 using System.Threading;
+using System.Collections.Immutable;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
-
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 namespace Mega.TestExecutionReview.Serves_ReviewReads.Waits_ForFinalReadiness
 {
-    internal interface IPollPause
+    public interface IPollPause
     {
-        //◆ returns once the interval, or the cut's smaller remainder, has elapsed on the supplied clock,
-        //◆  the cut has lapsed or the caller withdrew, whichever comes first; it decides nothing and never extends the
-        //◆  cut, and the caller checks elapsed time again before its next read.
-        void Pause(MonotonicCut cut, TimeSpan interval, CancellationToken cancellation);
+        bool Pause(TimeSpan poll, MonotonicCut cut, CancellationToken cancellation);
+        ReaderCloseAnswer Retire(MonotonicCut cut, CancellationToken cancellation);
     }
 }

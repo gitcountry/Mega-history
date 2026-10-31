@@ -1,5 +1,6 @@
-//◆ Real-effects arrangement: this assembly's own compiled entry runs an independent raw named-pipe peer (System.IO
-//◆  .Pipes, frames written by hand) in a child process inside the Controls_TestProcesses owned Job.
+//◆ Owns an independent compiled raw-pipe peer with hand-written frames in the test Job.
+//◆ Best-known arts: native protocol calibration; process containment.
+//◇ Minimal sufficiency: control-file handshake and bounded waits; no production wire-codec oracle.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -10,20 +11,10 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.TestRunnerIntegration.Connects_FitSharpToRuntime.Carries_AuthenticatedRequests
 {
-    //◆ Child protocol over whole files in a control directory the case owns (written beside, then
-    //◆  renamed). The child first publishes "ready <pid> <creation ticks>", then plays its role: "fixture" opens the
-    //◆  pipe, presents its credential frame (UTF-16LE) and publishes "ack <byte>" or "ack none"; "host" creates the
-    //◆  only pipe instance, waits for one client, publishes "credential <text>" or "credential none", answers 1 when
-    //◆  the text equals its expected credential, otherwise 0. Then its script: echo (each frame back until the pipe
-    //◆  ends, then "ended"), silent (reads nothing), split (a 10-byte frame as header plus 4 bytes, "half", then the
-    //◆  rest after the rest order, then echo), oversize (a header announcing 100000 bytes and 16 of them), vanish (the
-    //◆  fixture closes the pipe before presenting any credential), lazyecho (reads nothing until the read order, then
-    //◆  echo), lazydrain (reads nothing until the read order, then publishes "got<n>" with each frame's length and
-    //◆  "ended" when the pipe ends). Malformed handshakes: oddcred (a 3-byte credential frame) and hugecred (a
-    //◆  credential frame announcing 70000 bytes, written without waiting so the answer is still read) replace the
-    //◆  fixture's credential; answer2 (answer frame 1 1) and answer0 (an empty answer frame) replace the host's
-    //◆  answer; each then reads nothing. delayhost creates the host pipe only on the listen order, then echoes. Every
-    //◆  wait is bounded by a 60 s watchdog; the child exits on the exit order.
+    //◆ Atomic control files publish ready PID/start ticks, authentication observations and role-specific frame
+    //◆ outcomes.
+    //◆ Fixture/host use raw UTF-16LE credentials; malformed/split/oversize/held/vanished modes are explicit below.
+    //◆ Every wait has a 60 s watchdog; exit order ends the child. No product codec creates these peer frames.
     public static class PipePeerChild
     {
         public const int Completed = 0;

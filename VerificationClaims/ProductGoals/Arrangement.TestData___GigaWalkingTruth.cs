@@ -1,16 +1,10 @@
-//◆ The pinned GIGA walking-green static truth, transcribed once into closed values: its authored wiki identity, the
-//◆  application facts the course drives and reads, and the final application state an independent record must show.
+//◆ Holds independently transcribed pinned-wiki business truth and exact source identity.
 using System.Collections.Generic;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ Closed data only. These values are transcribed from
-    //◆  fitnesse-vs1/FitNesseRoot/GigaVs1Suite/WalkingGreen.wiki and the pinned apparatus BEFORE any run, as that
-    //◆  scenario manifest's STATIC_EXPECTED_TRUTH / BEFORE_OR_INDEPENDENTLY_OF_RUN reference requires. Nothing here
-    //◆  is read from a run, from the oracle record or from GIGA at run time, and no GIGA path is hardcoded: the
-    //◆  checkout that holds Wiki is an explicit test-only input.
-    //◆ Lifetime: run. The transcription's basis is the pinned wiki file's exact bytes, so WikiSha256 is
-    //◆  the one fact that establishes the transcription did not silently drift from its source.
+    //◆ Closed truth was transcribed independently from pinned WalkingGreen.wiki before any run.
+    //◆ Exact WikiSha256 guards source drift; no runtime oracle/GIGA path supplies expected business values.
     internal static class GigaWalkingTruth
     {
         internal const string Wiki = @"fitnesse-vs1\FitNesseRoot\GigaVs1Suite\WalkingGreen.wiki";

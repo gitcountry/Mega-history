@@ -1,6 +1,8 @@
-//◆ The request checks made before anything is read or allocated: admitted rule identity, byte ceiling, image bounds
-//◆  and binding form.
+//◆ Checks qualification rule, byte ceiling, dimensions and binding before reading.
+//◆ Best-known arts: validate at boundary; bounded resource admission.
+//◇ Minimal sufficiency: rejects unsupported shapes early; no configurable validation engine.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
@@ -16,8 +18,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             if (!Admits(request, kind)) return QualificationAnswer.Refused(QualificationRefusal.UnsupportedRule);
             RepresentationBounds bounds = request.Bounds;
             if (bounds == null || bounds.MaxBytes < 0) return QualificationAnswer.Refused(QualificationRefusal.OverBound);
-            if (kind != RepresentationKind.Utf8Text && (bounds.MaxWidth < 1 || bounds.MaxHeight < 1)) return QualificationAnswer.Refused(QualificationRefusal.OverBound);
-            ProducerBinding binding = request.Binding;
+            if (bounds.MaxWidth < 1 || bounds.MaxHeight < 1) return QualificationAnswer.Refused(QualificationRefusal.OverBound);
+            ContentBinding binding = request.Binding;
             if (binding == null || binding.Length < 0 || !CanonicalDigest(binding.Sha256)) return QualificationAnswer.Refused(QualificationRefusal.BindingMismatch);
             if (binding.Length > bounds.MaxBytes) return QualificationAnswer.Refused(QualificationRefusal.OverBound);
             return null;
@@ -30,7 +32,6 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             {
                 case RepresentationKind.Jpeg: return string.Equals(request.Version, RepresentationRules.JpegV1Version) && string.Equals(request.RuleId, RepresentationRules.JpegV1RuleId);
                 case RepresentationKind.Mp4: return string.Equals(request.Version, RepresentationRules.Mp4V1Version) && string.Equals(request.RuleId, RepresentationRules.Mp4V1RuleId);
-                case RepresentationKind.Utf8Text: return string.Equals(request.Version, RepresentationRules.Utf8TextV1Version) && string.Equals(request.RuleId, RepresentationRules.Utf8TextV1RuleId);
                 default: return false;
             }
         }

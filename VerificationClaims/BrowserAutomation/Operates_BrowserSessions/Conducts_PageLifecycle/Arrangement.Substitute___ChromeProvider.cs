@@ -1,5 +1,6 @@
-//◆ Scripted IChromeProvider and IProviderPage for this unit's Protocol cases: each call is logged in order and answers
-//◆  by its case's script, holding when told; a Unit stand-in, never provider or Pair proof.
+//◆ Logs scripted provider/page calls and holds selected answers for Unit cases.
+//◆ Best-known arts: scripted test double; ordered interaction testing.
+//◇ Minimal sufficiency: No provider or Pair behavior is inferred from the script.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -9,7 +10,7 @@ using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 
 namespace Mega.Tests.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle
 {

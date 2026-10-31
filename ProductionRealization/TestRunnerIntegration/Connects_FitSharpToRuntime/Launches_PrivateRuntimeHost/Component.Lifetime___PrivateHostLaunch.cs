@@ -1,4 +1,6 @@
-//◆ Owns one fixture's private-host launch and its continuing exact-pin cleanup; never supervises the host's work.
+//◆ Owns fixture host launch and exact-pin cleanup without supervising host work.
+//◆ Best-known arts: exact resource ownership; separation of responsibilities.
+//◇ Minimal sufficiency: launch and release only; no private-host supervisor.
 using System;
 using System.Collections.Immutable;
 using System.Globalization;

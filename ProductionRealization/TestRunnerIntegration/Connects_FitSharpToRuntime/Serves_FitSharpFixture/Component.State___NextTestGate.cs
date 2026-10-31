@@ -1,8 +1,10 @@
-//◆ The originating runner's next-test gate, held for the runner process across fixture objects.
+//◆ Owns the originating runner's next-test admission across fixture objects.
+//◆ Best-known arts: monotonic admission; exact predecessor identity.
+//◇ Minimal sufficiency: runner-local state; no machine-wide scheduler.
 using System;
 using Mega.TestExecution.Controls_LiveExecution;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Enforces_SingleExecutionWriter;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 
 namespace Mega.TestRunnerIntegration.Connects_FitSharpToRuntime.Serves_FitSharpFixture
 {

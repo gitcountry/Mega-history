@@ -1,4 +1,6 @@
-//◆ Controlled finite HTTP-admission invariants; no SDK, native browser or HTTP-server claim.
+//◆ Tests finite HTTP diagnostic admission with controlled inputs.
+//◆ Best-known arts: boundary-value testing; explicit scope limits.
+//◇ Minimal sufficiency: No SDK, browser or HTTP-server claim is made.
 using Mega.BrowserAutomation.Operates_BrowserSessions.Conducts_PageLifecycle;
 using Xunit;
 

@@ -1,4 +1,6 @@
-//◆ Unit cases for ObservedOrder: order from source ticks beyond combined precision, then from disjoint source UTC.
+//◆ Tests observation ordering across precision, clock domains and uncertain readings.
+//◆ Best-known arts: equivalence partitions; boundary-value testing.
+//◇ Minimal sufficiency: Literal observations cover order without a live clock or browser.
 using System;
 using Mega.SharedPrimitives.Derives_ObservationTiming;
 using Xunit;

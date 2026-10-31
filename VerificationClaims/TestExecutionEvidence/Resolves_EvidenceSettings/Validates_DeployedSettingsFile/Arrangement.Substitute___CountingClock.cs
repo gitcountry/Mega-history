@@ -1,5 +1,6 @@
-//◆ A clock whose readings are counted: timestamp 0 until a chosen reading and a lapsed timestamp after it, with an
-//◆  optional stimulus inside one reading, so a case places a lapse or an outside effect between two read steps.
+//◆ Places settings-read lapse or outside effects at one counted timestamp reading.
+//◆ Best-known arts: deterministic clock fault injection.
+//◇ Minimal sufficiency: one controlled threshold; no background timer.
 using System;
 using System.Threading;
 

@@ -1,4 +1,6 @@
-//◆ The acquisition of a producing clock context's namespace, for a process entry.
+//◆ Acquires a producing-clock namespace for a process entry.
+//◆ Best-known arts: explicit identity; clock-domain separation.
+//◇ Minimal sufficiency: one acquired namespace; no central time service.
 using System;
 
 namespace Mega.TestExecution.Observes_HostMachine

@@ -1,4 +1,6 @@
-//◆ Retirement of qualification's native decode tail, offered only to the process root that composed this box.
+//◆ Observe actual qualification-reader and native-decoder retirement.
+//◆ Best-known arts: resource ownership; explicit shutdown.
+//◇ Minimal sufficiency: one retirement prevents timed-out native work becoming false cleanup.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

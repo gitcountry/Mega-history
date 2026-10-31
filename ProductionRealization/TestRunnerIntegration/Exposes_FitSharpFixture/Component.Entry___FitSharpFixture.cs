@@ -1,11 +1,12 @@
-//◆ The pinned public FitSharp fixture: reads the runner's startup configuration, maps each pinned call onto the
-//◆  runner scope's fixture execution and refuses visibly what it cannot carry.
+//◆ Maps pinned public FitSharp calls onto the runner-scoped execution boundary.
+//◆ Best-known arts: boundary adapter; explicit startup configuration.
+//◇ Minimal sufficiency: one fixture facade; unsupported calls fail visibly.
 using System;
 using System.Collections.Immutable;
 using System.Threading;
 using Mega.SharedPrimitives.Computes_ValueDigests;
 using Mega.TestExecution.Controls_OwnedProcesses;
-using Mega.TestExecution.Maintains_ExecutionRecord;
+using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestRunnerIntegration.Connects_FitSharpToRuntime;
 
 //◆ Namespace, class and assembly stay Mega.Automation.RunnerIntegration.Mega: FitNesse pages name this

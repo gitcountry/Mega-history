@@ -1,5 +1,6 @@
-//◆ Owns one fixture-entry case's root and runs this test executable's fixture-steps child in an owned Job with a
-//◆  complete explicit environment; the assertions own every oracle.
+//◆ Owns actual fixture-entry child invocation, its isolated environment and failure evidence.
+//◆ Best-known arts: process isolation; exception-safe teardown.
+//◇ Minimal sufficiency: One child case needs no browser or shared orchestration fixture.
 using System;
 using System.Collections.Generic;
 using System.IO;

@@ -1,4 +1,6 @@
-//◆ Inert wiring of exact-representation qualification with its candidate-byte reader and platform decoder.
+//◆ Construct byte, native image and pure framing qualification.
+//◆ Best-known arts: explicit composition; dependency inversion.
+//◇ Minimal sufficiency: reuse one pure format rule without another decoder or framework.
 using System;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
@@ -9,11 +11,8 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
     {
         //◆ the representation qualification with its candidate-byte and decoder Mechanisms, offered twice:
         //◆  for qualification and, to the box composition only, for retiring the decoder's native tail.
-        public static void Create(string allowedCandidateRoot, TimeProvider time, out IRepresentationQualification qualification, out IQualificationRetirement retirement)
-        {
-            RepresentationQualification unit = new RepresentationQualification(new CandidateBytes(allowedCandidateRoot, time), new DecodedImage(time), time);
-            qualification = unit;
-            retirement = unit;
-        }
+        public static void Create(string allowedCandidateRoot, IJpegFramingRules jpeg, TimeProvider time,
+            out IRepresentationQualification qualification, out IQualificationRetirement retirement)
+        { throw new System.NotImplementedException(); }
     }
 }

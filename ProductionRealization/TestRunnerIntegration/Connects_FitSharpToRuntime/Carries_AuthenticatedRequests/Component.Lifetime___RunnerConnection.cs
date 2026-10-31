@@ -1,4 +1,6 @@
-//◆ The accepted runner connection's frame reader, single dispatch and reply writer, and their join.
+//◆ Owns the connection's reader, single dispatch, reply writer and their join.
+//◆ Best-known arts: structured concurrency; bounded queues.
+//◇ Minimal sufficiency: one accepted connection; no worker per request.
 using System;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;

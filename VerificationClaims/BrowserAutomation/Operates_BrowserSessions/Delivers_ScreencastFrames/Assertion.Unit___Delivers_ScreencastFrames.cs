@@ -1,5 +1,6 @@
-//◆ Unit cases for the composed screencast unit (its own UnitFactory: stream, queue and real delivery thread) through
-//◆  its offered ingress, subscription and frame-stream control, with a recording sink and a controlled clock.
+//◆ Tests real stream, queue and delivery thread through their own UnitFactory offers.
+//◆ Best-known arts: narrow integration testing; controlled time.
+//◇ Minimal sufficiency: A recording sink avoids provider and encoding machinery.
 using System;
 using System.Diagnostics;
 using System.Linq;

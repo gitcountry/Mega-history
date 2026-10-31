@@ -1,16 +1,12 @@
-//◆ This test executable's one entry: starts a child process in the fixture-steps, recovery-watch or Slim-steps
-//◆  mode, or runs one GIGA-driven walking course; no case outcome is decided here.
+//◆ Dispatches the test executable to its one explicit neutral or GIGA course mode.
+//◆ Best-known arts: explicit protocol dispatch; failure propagation.
+//◇ Minimal sufficiency: One child entry replaces extra per-course executables.
 using System;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ "fixture <steps file> <report file>" runs FixtureSteps; anything else exits Usage. This is the
-    //◆  assembly's only Main (its explicit StartupObject).
-    //◆ "recovery-watch <request file> <report file>" runs RecoveryWatch.
-    //◆ "slim <runner image> <fixture assembly> <steps file> <report file>" runs SlimSteps.
-    //◆ GIGA's external-runner mode builds exactly "--giga-application-uri <uri> --giga-run-identity
-    //◆  <id>"; those four arguments run GigaWalkingCourse, whose own exit signals this entry passes through
-    //◆  unchanged. No other mode's arguments or exit codes change.
+    //◆ Only explicit fixture/recovery-watch/slim/GIGA argument vectors dispatch; malformed input exits Usage.
+    //◆ The sole Main passes each course result unchanged; it supplies no course verdict.
     public static class FixtureEntryChild
     {
         public const int Completed = 0;

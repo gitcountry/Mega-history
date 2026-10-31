@@ -1,4 +1,6 @@
-//◆ Fixture side: bounded request-reply over the authenticated transport.
+//◆ Carries bounded fixture request-reply exchanges over authenticated transport.
+//◆ Best-known arts: request-reply; correlation identity.
+//◇ Minimal sufficiency: one transport exchange; no automatic replay of uncertain work.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

@@ -1,11 +1,20 @@
-//◆ Defined here, implemented by Connects_FitSharpToRuntime, supplied through Activate and valid until release.
+//◆ Answer the runner timeout without waiting for blocked dispatch or record I/O.
+//◆ Best-known arts: first-answer-wins delivery; separation of control and persistence.
+//◇ Minimal sufficiency: one runner response carries known terminal durability; no notification service.
+using System;
+using System.Collections.Immutable;
+using System.Threading;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+
+
 namespace Mega.TestExecution.Controls_LiveExecution
 {
     public interface IScriptStop
     {
-        //◆ AnswerTimeout [REQ-021, REQ-042]: Answer the runner's outstanding request with the timeout
-        //◆  notice at once, stating whether the Failed terminal is already durable; never wait for the blocked dispatch
-        //◆  thread or for storage; first answer wins.
         ScriptStopAnswer AnswerTimeout(ScriptStopRequest request);
     }
 }

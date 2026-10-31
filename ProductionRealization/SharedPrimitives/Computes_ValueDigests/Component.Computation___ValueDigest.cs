@@ -1,4 +1,6 @@
-//◆ Digests an ordered value list so a retained digest can be compared with separately received values.
+//◆ Digests an ordered value list without losing nulls, raw code units or field boundaries.
+//◆ Best-known arts: canonical encoding; collision-resistant content identity.
+//◇ Minimal sufficiency: length-framed raw UTF-16; no general object serializer.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

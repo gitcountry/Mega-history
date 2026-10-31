@@ -1,6 +1,6 @@
-//◆ The encoder exclusion (configured directory, per-call scope) on real owned lock files: in-process and
-//◆  second-process contention, release by the exact answer only, release by process exit, and native admission
-//◆  under controlled time.
+//◆ Checks scoped encoder locks, contention, exact release and process-exit release on real files.
+//◆ Best-known arts: native exclusion integration tests; controlled admission time.
+//◇ Minimal sufficiency: owned directories and child processes only; no machine-wide lock model.
 using System;
 using System.IO;
 using System.Threading;

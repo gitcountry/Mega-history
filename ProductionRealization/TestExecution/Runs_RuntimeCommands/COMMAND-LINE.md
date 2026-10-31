@@ -1,0 +1,141 @@
+# Runtime and operator command line
+
+This fixes the pre-implementation contract. All changed method bodies are owed;
+these examples are not execution receipts or permission to start native work.
+
+## Modes
+
+- Private live host: exactly the four positions declared by
+  `LaunchBootstrap` in
+  `TestRunnerIntegration/Connects_FitSharpToRuntime/Value.Data___ScriptExecution.cs`:
+  endpoint, positive runner PID, runner birth UTC ticks, authentication digest.
+  Invariant unsigned decimals are required for identities; digest is64 lowercase
+  hex characters. The credential itself is never a command argument or output.
+- Shared worker: `--mega-shared-worker ROOT EXECUTION ACTIVATION [IDLE_MS]`.
+  ROOT must equal the configured canonical origin root before dispatch.
+  A present finite nonnegative IDLE_MS is the frozen kick value; absence uses the
+  product operational60-second idle default. No pending-job expiry follows.
+  A missing kicked target or extra argument is refusal, not census-only fallback.
+- Exact recovery request: `--mega-recover EXECUTION ACTIVATION`.
+  This requests one independent worker launch through IWorkKick. Admitted never
+  means recovered, encoded, finalized or published; actual readiness remains the
+  observation route. Busy admits nothing. No browser effect is replayed.
+- Review: `--mega-review VIEW OPTIONS`, where VIEW is locate, overview, rows,
+  series, failures or evidence.
+- Final wait: `--mega-final-wait --report-file ABS
+  (--empty | --execution EXECUTION ACTIVATION repeated)
+  [--timeout-seconds N] [--poll-ms N]`.
+
+One selected mode per invocation. Unknown reserved modes, missing/extra values,
+duplicate singleton flags, empty required values, NUL and malformed/overflowing
+numbers refuse visibly with exit2 before native admission. No CLI override of
+deployment paths, credentials, policy or producing clock is accepted.
+Main selects TimeProvider.System once and supplies it to all owned roots.
+A producing mode acquires its clock namespace once through the existing native
+clock-context source before root construction, then passes that Guid unchanged.
+It is never read from configuration, inherited input or a caller-supplied label.
+Read-only modes construct no producing clock context.
+
+## Review selection
+
+All review views accept `--format text|json`; omission selects text.
+Exact views use `--execution EXECUTION --activation ACTIVATION`.
+Locate accepts exact execution or any conjunction of
+`--run`, `--test`, `--attempt`.
+No first same-name test substitutes for the requested occurrence.
+
+Bounded metadata views accept `--max-items N`, `--max-bytes N` and `--after TOKEN`.
+Defaults are the selected positive read profile, initially20items and23,592,960
+bytes for the inspected rehearsal. These are resource allowances, not an
+unsupported-data or test-length cap. The token retains exact source/filter/
+position. Locate's token retains ordinal folder position plus clean-so-far.
+No token authorizes writes or requests a future source.
+
+Rows additionally accept `--from-sequence`, `--to-sequence`, repeated `--role`,
+`--gaps-only`, repeated `--availability`, `--window`, `--trigger`, `--session`,
+and `--represented-from`/`--represented-to`.
+Represented coordinates use `DOMAIN:TICK`, where TICK is invariant signed Int64;
+split on the last colon and retain the original nonempty domain. They name stored
+source coordinates, not the reading process clock. No producer, generation,
+inventory revision, from-start or manual source end/chain flags are accepted.
+
+Evidence additionally requires `--artifact`, `--role AdmittedStill|VideoOutput`,
+`--representation`, `--rule`, `--length`, `--sha256`, `--offset`,
+`--max-bytes` and `--out-file ABS`.
+The selected reference must match an accepted binding, representation and rule;
+raw VideoInput bytes never become a fallback. Output uses CreateNew, preserves
+existing files and is advertised only after actual Written and retirement.
+It does not create the selected output directory or repair unsafe paths.
+
+Read DataRoot is a physical location. Record discovers and validates the original
+logical binding from its own header, then checks requested execution/activation.
+Portable-copy reads retain original source identity/digests without rewriting
+headers, copying back or requiring the original physical path. A copy never
+proves origin writer release and never authorizes recovery, repair or writing.
+
+## Final waiting
+
+Defaults are600seconds and1,000ms poll. Accepted timeout is0..86,400 seconds;
+poll50..10,000ms. The original observer cut governs the whole selection.
+Wait expiry does not mutate outcome or expire durable pending work.
+
+| Exit | Meaning |
+|---|---|
+| 0 | Every selected execution has accepted source and verified local final review, or explicit empty selection |
+| 1 | At least one terminal finalization failure, not failed automation or degraded evidence by itself |
+| 2 | Invalid selection, discovery/source or report-output failure |
+| 3 | Unresolved deadline/cancellation; zero-budget nonempty selection is unresolved |
+
+Mixed selection precedence is2,1,3,0. A failed/interrupted test may correctly
+return0 once its local final result is verified and honestly reports that outcome.
+No normal process exit occurs while owned native/read/output/pause work is Owed.
+
+## Deployment and resources
+
+Read selected-mode environment once. Missing required input refuses before root
+construction. Positive integer fields are invariant unsigned Int32/Int64 as
+typed; millisecond budgets are finite overflow-checked positive durations.
+Fields unused by a mode are not mandatory and never become invented defaults.
+
+| Fields | Required modes |
+|---|---|
+| MEGA_DATA_ROOT | all; validated canonical physical existing root |
+| MEGA_PUBLICATION_ROOT | producing modes; configured distinct destination, optional for read-only review |
+| MEGA_RUNTIME_EXECUTABLE | Live and exact Recovery that can launch worker |
+| MEGA_BROWSER_EXECUTABLE, MEGA_BROWSER_VIEWPORT_WIDTH/HEIGHT, MEGA_EVIDENCE_SETTINGS | Live |
+| MEGA_CHANNEL_MAX_FRAME_BYTES, MEGA_EXCHANGE_TIMEOUT_MS | Live; frame bytes1..65,536 matching FitSharp |
+| MEGA_WORKER_LAUNCH_TIMEOUT_MS | Live/Recovery |
+| MEGA_RECONCILIATION_TIMEOUT_MS, MEGA_WORKER_WAITER_TIMEOUT_MS | SharedWorker |
+| MEGA_RETIRE_ATTEMPT_TIMEOUT_MS | each root owning native/activity work |
+| MEGA_OPERATOR_READ_TIMEOUT_MS | Review |
+| MEGA_REPORT_WRITE_TIMEOUT_MS | Review/FinalWait when output is requested |
+| MEGA_RECORD_MAX_ROW_BYTES | roots constructing Record; bound derived from largest legal diagnostic and frame facts |
+| MEGA_REVIEW_MAX_CONCURRENT_READS, MEGA_REVIEW_MAX_FOLD_ENTRIES | read roots; fold initial visible default65,536 |
+| MEGA_REVIEW_PAGE_ITEMS, MEGA_REVIEW_PAGE_BYTES | read roots |
+| MEGA_REVIEW_SOURCE_PAGE_FACTS, MEGA_REVIEW_SOURCE_PAGE_BYTES | read roots |
+| MEGA_DISPATCH_WINDOW_ITEMS | SharedWorker; bounds one traversal window, never total job membership |
+| MEGA_REVIEW_OUTPUT_BUFFER_BYTES, MEGA_REVIEW_MAX_OUTPUT_BYTES | Review/FinalWait output |
+
+The new record/page/count capacities replace ER/EI/SRB scan/census, retained-graph
+charging, unsettled binding, publication-run and encoder-memory-ledger settings.
+No compatibility aliases, PATH lookup, install or runtime account selection.
+Policy resolution still owns missing/invalid evidence settings and defaults;
+Entry never fabricates a valid policy.
+
+## Root and exit ownership
+
+Live receives Host run control and the authenticated script server; native
+browser/capture/process/record/kick retirements remain the process root's.
+SharedWorker receives dispatch plus its actual native/record retirements; shutdown also observes Recovery.Retire for every retained Record course.
+Recovery receives a kick, not an in-process reconciliation/encoder lane.
+Review receives only Record read, locate/read/final-wait and output capabilities.
+Its three independent review retirements (payload, directory enumeration, pause)
+are passed as an immutable capability list to the existing process-exit lifetime;
+composition performs no retirement forwarding work.
+
+Shutdown stops admission, preserves primary answers, joins actual native/activity
+owners and closes Record only after dependent work can no longer write.
+Commands ownership closes last after Evidence. A fresh observation cut does not
+restart an already acting operation. Exceptions do not establish retirement;
+paced observations retain custody instead of spinning, forced healthy-host killing
+or falsely returning normal completion.

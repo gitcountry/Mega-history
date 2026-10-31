@@ -1,5 +1,6 @@
-//◆ Unit cases for SettingsFile over real files on an owned root: one whole version, absent versus unavailable,
-//◆  replacement in progress, the ceiling before any buffer, admission before each step and the handle closed.
+//◆ Checks whole settings versions, absence/unavailability, replacement, ceilings and closed handles.
+//◆ Best-known arts: filesystem integration tests; admission boundary cases.
+//◇ Minimal sufficiency: one owned root and real reader; no deployment service.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -241,11 +242,9 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_D
     [Collection(SettingsAllocationCollection.Name)]
     public sealed class SettingsFileAllocationUnitTest
     {
-        //◆ a sparse file declaring 1.5 GiB is Unavailable after the admission reading alone, and the read
-        //◆  allocates less than 1 MiB: no buffer for the declared length, nor a capped first part of it, exists before
-        //◆  the comparison.
-        //◇ A warm-up read of the same path keeps one-time costs out of the measurement.
-        //◆ Allocation monitoring is a diagnostic of this test host's domain and changes nothing the reader does.
+        //◆ Sparse 1.5 GiB settings file: Unavailable after admission alone, allocating <1 MiB before any length-based
+        //◆ buffer.
+        //◇ Same-path warmup removes one-time costs; domain allocation monitoring changes no reader behavior.
         [Fact]
         public void Read_AnswersUnavailable_ForALargeFile_WithoutAllocatingItsLength()
         {

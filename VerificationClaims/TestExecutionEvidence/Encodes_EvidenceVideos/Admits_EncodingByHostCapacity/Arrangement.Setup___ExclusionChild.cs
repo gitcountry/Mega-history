@@ -1,5 +1,6 @@
-//◆ Real-effects arrangement: this assembly's own compiled entry holds one encoder scope through the actual
-//◆  EncoderExclusion in a child process inside the Controls_TestProcesses owned Job; no runtime discovery or script.
+//◆ Runs the actual encoder exclusion in an owned compiled child process.
+//◆ Best-known arts: cross-process exclusion probe; process containment.
+//◇ Minimal sufficiency: no runtime discovery or external script.
 using System;
 using System.Diagnostics;
 using System.IO;

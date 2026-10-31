@@ -1,6 +1,6 @@
-//◆ CreateProcess with inheritance disabled and no standard handle given (an explicit list of newly created stdio
-//◆  pipes is owed), on request inside a fresh owned Job; pins handles and closes each only at its port exit; decides
-//◆  nothing. No Process.Start shortcut stands in for Create.
+//◆ Creates contained processes and pins native identities through handle release.
+//◆ Best-known arts: Windows Job Objects; handle-based identity; least privilege.
+//◇ Minimal sufficiency: CreateProcess with inheritance disabled; no Process.Start shortcut.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -12,58 +12,18 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ One source and one rounding for Pin and ObserveSelf: the process creation FILETIME, exact to its
-    //◆  100 ns ticks, in UTC.
-    //◆ Native admission (CONVENTIONS): each native submission starts only after the caller's original cut
-    //◆  and token pass a check, elapsed first; once either has ended nothing further is submitted. Closing a handle
-    //◆  this host acquired is owned cleanup and runs whatever the cut. The checks, in order:
-    //◆  - Create: on entry, before the read of this process's environment block (only with an overlay, after its pure
-    //◆    validation), before CreateProcess, then before the start-time read of the created process (the thread handle
-    //◆    closes regardless);
-    //◆  - Pin: the open, then the start-time read through that handle;
-    //◆  - Terminate: TerminateProcess, then the bounded wait for the exit, then each read of an observation;
-    //◆  - RequestKill: TerminateProcess, then (only when refused) the poll's reads;
-    //◆  - AwaitExit: the bounded wait, then the exit-code read;
-    //◆  - ObserveExit: the zero-timeout poll, then the exit-code read;
-    //◆  - CreateContained: on entry, before the environment read (only with an overlay), before the Job is created,
-    //◆    before its limits are set, then after the Job-list setup and immediately before CreateProcess, then before
-    //◆    the start-time read of the created root;
-    //◆  - ObserveMembers: on entry (admitting the opening reading), after it (admitting the listing's first query),
-    //◆    before each later listing query, each member's open, its membership read and its start-time read, then the
-    //◆    closing reading;
-    //◆  - TerminateContainment: TerminateJobObject, then each accounting reading and each pause between readings.
-    //◆  - RequestContainmentStop: TerminateJobObject.
-    //◆ A query's answer is classified after that query returned, elapsed first: ObserveMembers is
-    //◆  Observed (and may be Partial) only when its closing reading returned before the cut ended, and
-    //◆  TerminateContainment is Empty only from a reading that returned before it ended. A later return answers the
-    //◆  stop but keeps its real readings and every pin it acquired.
-    //◆ When the check before Create's start-time read fails, the process is Created with a null StartTime
-    //◆  and its handle stays retained, so it remains owned, governed and killable (no identity-read exception).
-    //◆ Stop and OwnedPipes stay owed. OwnedProcesses.Launch and Intervene refuse them Unsupported before
-    //◆  any native call; should one reach this host, Terminate(Stop) and Create(OwnedPipes) answer Failed with
-    //◆  ERROR_NOT_SUPPORTED and submit nothing.
-    //◆ Bounded return is owed: CreateProcess, OpenProcess, GetProcessTimes, TerminateProcess and the Job
-    //◆  calls are synchronous and cannot be cancelled, so a stalled one delays its caller past the cut; only the waits
-    //◆  here are bounded by it.
-    //◆ A contained course never throws past a resource it acquired: each raw handle and each new member
-    //◆  pin has one temporary owner in this call until its transfer (its wrapper, the round's pin list, the answer)
-    //◆  succeeded, so a fault in between (an allocation failure) closes exactly what was acquired before it is
-    //◆  thrown; the one exception is a contained root already created: then the root's exact handle and its Job
-    //◆  are kept together, neither killed nor closed there (SettleUnissued is their only exit). No finalizer is
-    //◆  relied on. Pin keeps the same single temporary owner until it answers and only closes its unissued handle,
-    //◆  owning no process.
-    //◆ Create and CreateContained register their keeper before the creation effect: one KeptProcess
-    //◆  record is allocated and added to the kept list (Reserve) before CreateProcess or CreateProcessInJob, so a
-    //◆  fault after the effect only fills that record (field stores and one Volatile.Write, no allocation, no list
-    //◆  growth, no lock), keeping the exact handle (and the Job), neither killed nor closed. A record is vacated
-    //◆  (one Volatile.Write) when nothing was created or the answer was issued, and purged later under the list's
-    //◆  lock. A reserved record not yet filled or vacated is in flight: it is never claimed and SettleUnissued
-    //◆  counts it kept (Owed), so no settlement reads an in-flight creation as settled.
-    //◆ Kill submits TerminateProcess through the retained handle (exit code 137), whose success alone does
-    //◆  not establish exit: the exit is then awaited on that handle for at most the cut's remaining time, waking early
-    //◆  on the caller's withdrawal, and Exited is answered only after the handle is observed signalled and its exit
-    //◆  code read under a passing check. Otherwise the stop is answered (or StillRunning) and the handle stays owned,
-    //◆  so a later observation under a fresh cut establishes the exit.
+    //◆ Admit every native submission under the original cut/token, elapsed first; always close owned handles.
+    //◆ Synchronous creation, identity, termination and Job calls may return late; only waits are cut-bounded.
+    //◆ Pin and Self use creation FILETIME in UTC, exact to 100 ns; PID alone never establishes identity.
+    //◆ ObserveMembers requires a timely closing reading; late results retain actual readings and acquired pins.
+    //◆ Containment is Empty only after a timely accounting read. Successful termination alone proves no exit.
+    //◆ Kill uses the retained handle and code 137; Exited needs signalled handle and an admitted exit-code read.
+    //◆ Failed/late stop keeps custody for a later observation under a fresh cut.
+    //◆ Stop and OwnedPipes are unsupported: refuse before native submission; no inherited standard handles.
+    //◆ A root created before identity-read admission ends remains Created with null StartTime and retained handle.
+    //◆ Each temporary handle/pin closes on fault before transfer; a created contained root instead keeps its Job.
+    //◆ Reserve the keeper before the creation effect: late failure stores exact custody without allocation or lock.
+    //◆ An unfilled reservation is in flight/Owed, never settled; SettleUnissued alone releases unpublished roots.
     internal sealed class NativeProcessHost : IProcessHost
     {
         private const uint KillExitCode = 137;

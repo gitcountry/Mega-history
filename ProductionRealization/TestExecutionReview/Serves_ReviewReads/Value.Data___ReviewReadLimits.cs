@@ -1,36 +1,37 @@
-//◆ Configured per-unit read reservation and matching source-transfer ceilings; no stored fact or authority.
+//◆ Configured read concurrency, source page and output bounds without logical object-size charging.
+using System;
+using System.Collections.Immutable;
+using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Derives_ObservationTiming;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
+using Mega.SharedPrimitives.Binds_ContentBytes;
+using Mega.TestExecution.Keeps_ExecutionFacts;
+using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
+
 namespace Mega.TestExecutionReview.Serves_ReviewReads
 {
-    //◆ positive owner configuration, supplied at composition rather than by a review request. Each unit
-    //◆  has its own concurrent-call quota and retained-byte reservation; no shared gate or writer exclusion. The
-    //◆  source ceilings are the ACTUAL configured maximum returned graphs, not encoded page lengths or a claim of
-    //◆  measured CLR cost. The receiving unit charges every page/header it keeps after the source call returns.
-    //◆  Method exit releases its reservation, not immutable values already transferred to the caller.
-    //◆ Producer accounting, the summed profile and healthy large-row/concurrent progress need proof before adoption.
     public sealed class ReviewReadLimits
     {
-        public ReviewReadLimits(int maxConcurrentReads, long maxRetainedBytesPerRead, int maxPageItems,
-            long maxPagePayloadBytes, long sourceQuantumBytes, int sourceQuantumRevisions,
-            long historyTransferBytes, long inventoryTransferBytes, long publicationTransferBytes,
-            long catalogTransferBytes, long readinessTransferBytes)
+        public ReviewReadLimits(
+            int maximumConcurrentReads,
+            int maximumFoldEntries,
+            int maximumPageItems,
+            long maximumPageBytes,
+            int sourcePageFacts,
+            long sourcePageBytes)
         {
-            MaxConcurrentReads = maxConcurrentReads; MaxRetainedBytesPerRead = maxRetainedBytesPerRead;
-            MaxPageItems = maxPageItems; MaxPagePayloadBytes = maxPagePayloadBytes;
-            SourceQuantumBytes = sourceQuantumBytes; SourceQuantumRevisions = sourceQuantumRevisions;
-            HistoryTransferBytes = historyTransferBytes; InventoryTransferBytes = inventoryTransferBytes;
-            PublicationTransferBytes = publicationTransferBytes;
-            CatalogTransferBytes = catalogTransferBytes; ReadinessTransferBytes = readinessTransferBytes;
+            MaximumConcurrentReads = maximumConcurrentReads;
+            MaximumFoldEntries = maximumFoldEntries;
+            MaximumPageItems = maximumPageItems;
+            MaximumPageBytes = maximumPageBytes;
+            SourcePageFacts = sourcePageFacts;
+            SourcePageBytes = sourcePageBytes;
         }
-        public int MaxConcurrentReads { get; }
-        public long MaxRetainedBytesPerRead { get; }
-        public int MaxPageItems { get; }
-        public long MaxPagePayloadBytes { get; }
-        public long SourceQuantumBytes { get; }
-        public int SourceQuantumRevisions { get; }
-        public long HistoryTransferBytes { get; }
-        public long InventoryTransferBytes { get; }
-        public long PublicationTransferBytes { get; }
-        public long CatalogTransferBytes { get; }
-        public long ReadinessTransferBytes { get; }
+        public int MaximumConcurrentReads { get; }
+        public int MaximumFoldEntries { get; }
+        public int MaximumPageItems { get; }
+        public long MaximumPageBytes { get; }
+        public int SourcePageFacts { get; }
+        public long SourcePageBytes { get; }
     }
 }

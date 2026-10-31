@@ -1,5 +1,4 @@
-//◆ Launch and adoption facts; stdio inheritance is disabled or an allow-list of pipes this box creates and keeps (no
-//◆  stream leaves the box).
+//◆ Immutable launch, adoption and native ownership observations; no raw stream escapes.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

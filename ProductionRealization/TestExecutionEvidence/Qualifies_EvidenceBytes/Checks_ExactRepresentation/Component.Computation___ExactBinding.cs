@@ -1,6 +1,9 @@
-//◆ Establishes that one read produced the exact bound bytes: read outcome, byte bound, producer length and digest.
+//◆ Checks read outcome, length, byte bound and digest against the producer binding.
+//◆ Best-known arts: content-addressed identity; fail-closed validation.
+//◇ Minimal sufficiency: one exact-byte check; a hash never stands in for format validation.
 using System.Security.Cryptography;
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes;
+using Mega.SharedPrimitives.Binds_ContentBytes;
 
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
@@ -27,7 +30,7 @@ namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactReprese
             if (bytes == null || read.Length != bytes.Length) return QualificationAnswer.Unestablished(QualificationStatus.Unavailable, QualificationRefusal.None);
             RepresentationBounds bounds = request.Bounds;
             if (bounds == null || read.Length > bounds.MaxBytes) return QualificationAnswer.Refused(QualificationRefusal.OverBound);
-            ProducerBinding binding = request.Binding;
+            ContentBinding binding = request.Binding;
             if (binding == null || binding.Length != read.Length) return QualificationAnswer.Refused(QualificationRefusal.BindingMismatch);
             if (!string.Equals(Sha256Hex(bytes), binding.Sha256)) return QualificationAnswer.Refused(QualificationRefusal.BindingMismatch);
             return null;

@@ -1,4 +1,6 @@
-//◆ Unit cases for DecoderFailure: which failed platform statuses are defects of the bytes; pure, literal statuses.
+//◆ Checks which literal platform failure statuses identify defective bytes.
+//◆ Best-known arts: decision-table tests against declared outcomes.
+//◇ Minimal sufficiency: no platform decoder or generalized error taxonomy.
 using Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation;
 using Xunit;
 

@@ -1,4 +1,6 @@
-//◆ A read of who this box holds, for callers that sample owned processes but may not control them.
+//◆ Reads exact process custody without granting process control.
+//◆ Best-known arts: interface segregation; least authority.
+//◇ Minimal sufficiency: observation-only capability; no terminate operation.
 using System.Threading;
 
 namespace Mega.TestExecution.Controls_OwnedProcesses

@@ -1,38 +1,12 @@
-//◆ Validates exact bytes into complete finite terms or a typed failure; no default but the omitted sample cadence.
+//◆ Validates a complete evidence-policy snapshot or returns a typed failure.
+//◆ Best-known arts: strict parsing; immutable configuration snapshots.
+//◇ Minimal sufficiency: one grammar; only the declared sample cadence defaults.
 using System;
 using System.Collections.Immutable;
 using System.Security.Cryptography;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
-    //◆ the v1 settings file, described for operators with a checked complete example in
-    //◆  SETTINGS-FILE-V1.md beside this unit: strict UTF-8 (one optional BOM at the very start, never replacement
-    //◆  characters), lines ending in LF or CRLF (a bare CR is Malformed), the first line Header, then each scalar key
-    //◆  exactly once in any order as key=value and zero or more obligation=Source,Requirement,ClassOrRun lines
-    //◆  anywhere among them (kept in written order), then the line end, with or without a final newline; an empty
-    //◆  line, an unknown, duplicate or missing key, or anything after end is Malformed. A file starting with
-    //◆  RetiredHeader is Invalid(OldFormat) and is not parsed. Every answer from bytes carries the SHA-256 of
-    //◆  exactly those bytes (BOM and line endings included).
-    //◆ numbers are ASCII decimal digits only (no sign, exponent or unit), refused when they overflow
-    //◆  their field or its TimeSpan; *-ms keys are whole milliseconds. Ranges: counts, dimensions, cadences, codec
-    //◆  rates, queue bounds and byte ceilings at least 1; required-reserve-bytes at least 0 (no reserve);
-    //◆  admission-worker-idle-bound-ms at least 0; jpeg-quality 1..100; the CPU percents 0..100 with start at most
-    //◆  pause; lead-in-ms exactly 10000 (REQ-027, REQ-045); active-protection-maximum-ms at least 90000 (it excludes
-    //◆  the lead-in). No other cross-field rule. Text values are nonempty with no control characters.
-    //◆ trigger classes are read only from the fixed TriggerClass vocabulary; an unknown name is
-    //◆  Invalid(Malformed), never ignored. Also Invalid(Malformed): a FailureVideo obligation for
-    //◆  EvidenceDegradation; a per-run FailureVideo obligation (Required or Optional); a ResourceSeries obligation
-    //◆  that is Optional or class-scoped (O75: the series is Required for every run, so terms cannot opt out); any
-    //◆  BrowserFrames obligation; two obligation lines for one exact (Source, TriggerClass), whatever their
-    //◆  requirements. An absent sample cadence is O75's stated once a second; no other value is defaulted.
-    //◇ The EvidenceDegradation footage refusal is a disclosed limit of the current footage contract, which is
-    //◇  anchored to authored operations, not a product rule.
-    //◇ Per-run footage is refused because footage is requested per trigger class, each with its own requirement,
-    //◇  and no owner implements per-run footage.
-    //◇ Frames are buffered only for windows and stills, so raw full-run frames are a disclosed unsupported
-    //◇  configuration, never silently accepted.
-    //◆ only fully valid terms reach the schema comparison: a schema other than the request's
-    //◆  RequiredSchema (ordinal) is Incompatible with the digest and no terms.
     internal static class PolicyTermsGrammar
     {
         internal const string Header = "MEGA-EVIDENCE-SETTINGS-V1";
@@ -57,13 +31,10 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
         private const int VideoFps = 16;
         private const int VideoBits = 17;
         private const int MaxVideoBytes = 18;
-        private const int QueueFrames = 19;
-        private const int QueueBytes = 20;
-        private const int MaxVideoJobs = 21;
-        private const int StartBelow = 22;
-        private const int PauseAt = 23;
-        private const int WorkerIdle = 24;
-        private const int NumericKeys = 25;
+        private const int StartBelow = 19;
+        private const int PauseAt = 20;
+        private const int WorkerIdle = 21;
+        private const int NumericKeys = 22;
 
         private const long LeadInMilliseconds = 10000;
         private const long ActiveProtectionMinimumMilliseconds = 90000;
@@ -74,10 +45,16 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             "frame-cadence-ms", "frame-width", "frame-height", "jpeg-quality", "max-jpeg-bytes", "lead-in-ms",
             "active-protection-maximum-ms", "max-frames-per-window", "max-windows", "max-execution-frames",
             "evidence-byte-bound", "required-reserve-bytes", "sample-cadence-ms", "max-owed-records", "video-width",
-            "video-height", "video-fps", "video-target-bits-per-second", "max-video-bytes", "video-queue-frames",
-            "video-queue-bytes", "max-video-jobs", "admission-start-below-cpu-percent", "admission-pause-at-cpu-percent",
+            "video-height", "video-fps", "video-target-bits-per-second", "max-video-bytes",
+            "admission-start-below-cpu-percent", "admission-pause-at-cpu-percent",
             "admission-worker-idle-bound-ms");
 
+        //◆ Strict UTF-8, optional initial BOM, LF or CRLF; bare CR and replacement characters are Malformed.
+        //◆ Header first, scalar keys exactly once in any order, obligations in written order, end last.
+        //◆ Empty lines, unknown/duplicate/missing keys and bytes after end are Malformed; final newline is optional.
+        //◆ RetiredHeader is OldFormat without parsing. Hash exact bytes, including BOM and line endings.
+        //◆ Only omitted sample cadence defaults to 1000 ms; text is nonempty without control characters.
+        //◆ Validate fully before ordinal RequiredSchema comparison; mismatch is Incompatible with digest, no terms.
         internal static PolicyResolutionResult Validate(SettingsSnapshot snapshot, PolicyResolutionRequest request)
         {
             byte[] bytes = snapshot.Bytes;
@@ -180,7 +157,7 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
                 values[RequiredReserve], Milliseconds(values[SampleCadence]), (int)values[MaxOwedRecords]);
             var video = new VideoSpecification(
                 (int)values[VideoWidth], (int)values[VideoHeight], (int)values[VideoFps], (int)values[VideoBits],
-                values[MaxVideoBytes], (int)values[QueueFrames], values[QueueBytes], (int)values[MaxVideoJobs]);
+                values[MaxVideoBytes]);
             var admission = new AdmissionTerms((int)values[StartBelow], (int)values[PauseAt], scope, Milliseconds(values[WorkerIdle]));
             var terms = new PolicyTerms(schema, ImmutableArray.Create(kept), capture, video, admission);
             return new PolicyResolutionResult(PolicyResolutionStatus.Resolved, digest, terms, InvalidSettingsReason.None);
@@ -188,6 +165,9 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
 
         //◆ Source,Requirement,ClassOrRun with the exact enum spellings; run means per-run (no class).
         //◆  Null for any malformed or refused obligation.
+        //◆ Unknown trigger names, duplicate (Source, TriggerClass) and any BrowserFrames obligation are Malformed.
+        //◆ FailureVideo refuses EvidenceDegradation and per-run scope; ResourceSeries must be Required per run.
+        //◇ Footage is operation-triggered, not per-run; full-run raw frames and degradation footage are unsupported.
         private static EvidenceObligation Obligation(char[] chars, int from, int stop)
         {
             int first = Find(chars, from, stop, ',');
@@ -248,7 +228,6 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
                 case EvidenceByteBound:
                 case RequiredReserve:
                 case MaxVideoBytes:
-                case QueueBytes:
                     return long.MaxValue;
                 case FrameCadence:
                 case LeadIn:
@@ -261,6 +240,9 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             }
         }
 
+        //◆ Counts, dimensions, cadences, rates and bytes are positive; reserve and worker idle may be zero.
+        //◆ JPEG quality is 1..100; CPU is 0..100 with start <= pause; no other cross-field rule.
+        //◆ Lead-in is exactly 10000 ms; active protection is at least 90000 ms excluding lead-in.
         private static bool InRange(int key, long value)
         {
             switch (key)

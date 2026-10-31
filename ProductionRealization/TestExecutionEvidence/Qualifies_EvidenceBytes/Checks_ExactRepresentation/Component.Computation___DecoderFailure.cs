@@ -1,4 +1,6 @@
-//◆ What a failed platform decode step says about the bytes: a data defect, or nothing at all.
+//◆ Distinguishes definite malformed bytes from unestablished platform decode failures.
+//◆ Best-known arts: explicit uncertainty; pure classification.
+//◇ Minimal sufficiency: known decoder statuses only; exceptions never prove bad data.
 namespace Mega.TestExecutionEvidence.Qualifies_EvidenceBytes.Checks_ExactRepresentation
 {
     internal static class DecoderFailure

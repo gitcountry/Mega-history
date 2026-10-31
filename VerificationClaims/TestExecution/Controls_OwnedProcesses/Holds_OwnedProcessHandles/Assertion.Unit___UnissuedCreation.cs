@@ -1,5 +1,6 @@
-//◆ Cases for a created process the host could not issue (Create's and CreateContained's fault course): the actual
-//◆  NativeProcessHost keeps it, settles it by course on real processes, and the slot holds the reservation until then.
+//◆ Checks retained, unissued processes and their reservation until native cleanup settles.
+//◆ Best-known arts: fault injection; real-process lifecycle observations.
+//◇ Minimal sufficiency: one failed-creation course per case; no fabricated cleanup.
 using System;
 using System.Collections.Generic;
 using System.Linq;

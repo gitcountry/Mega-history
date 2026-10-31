@@ -1,4 +1,6 @@
-//◆ The fixture entry's port to the platform's cryptographic random source for per-launch secrets.
+//◆ Obtains cryptographically random per-launch secrets for the fixture entry.
+//◆ Best-known arts: cryptographic randomness; capability authentication.
+//◇ Minimal sufficiency: fresh launch secrets; no credential store.
 namespace Mega.Automation.RunnerIntegration
 {
     internal interface ILaunchSecrets

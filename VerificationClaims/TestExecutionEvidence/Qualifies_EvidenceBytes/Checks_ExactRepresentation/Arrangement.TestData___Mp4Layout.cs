@@ -1,5 +1,4 @@
-//◆ Hand-built ISO BMFF box corpora shaped like the admitted single-track H.264 layout, and its defects; byte
-//◆  arrays only.
+//◆ Supplies hand-built single-track H.264 ISO-BMFF byte corpora and their defective variants.
 using System;
 using System.Collections.Generic;
 using System.Text;

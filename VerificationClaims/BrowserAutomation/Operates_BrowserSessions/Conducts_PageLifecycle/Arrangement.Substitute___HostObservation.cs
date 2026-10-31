@@ -1,5 +1,6 @@
-//◆ Scripted IHostObservation for this unit's Protocol cases: readings from the case's controlled clock, scripted
-//◆  failed readings and scripted process standings.
+//◆ Supplies controlled-clock readings, read failures and scripted process standings.
+//◆ Best-known arts: scripted test double; failure partition testing.
+//◇ Minimal sufficiency: No host collector is needed for these Unit decisions.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

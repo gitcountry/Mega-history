@@ -1,5 +1,6 @@
-//◆ Unit cases for SettingsResolution's protocol over a scripted settings-file port on controlled time: one read
-//◆  with the original cut and token, classification of every non-read outcome, and the final elapsed-first answer.
+//◆ Checks one original-cut settings read, typed failure classification and elapsed-first answers.
+//◆ Best-known arts: controlled-time protocol tests; scripted file port.
+//◇ Minimal sufficiency: no filesystem behavior is inferred from scripted snapshots.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

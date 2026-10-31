@@ -1,4 +1,6 @@
-//◆ A process-held exclusive lock file in the configured scope.
+//◆ Own the configured native encoder exclusion until its actual work retires.
+//◆ Best-known arts: linear resource ownership; explicit acquire and release.
+//◇ Minimal sufficiency: one existing exclusion replaces a scheduler lease or distributed lock service.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 

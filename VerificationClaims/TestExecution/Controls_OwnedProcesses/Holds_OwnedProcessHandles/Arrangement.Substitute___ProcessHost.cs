@@ -1,6 +1,6 @@
-//◆ Own-unit substitute of the unit's Required port IProcessHost: records every call with its cut, token and calling
-//◆  thread and answers as each test scripts it. It never touches a handle (its PinnedProcess handles are inert), so it
-//◆  proves ownership order, not OS behavior.
+//◆ Scripts the unit's native port with inert pins and ordered cut/token/thread observations.
+//◆ Best-known arts: coherent test double; snapshot observation.
+//◇ Minimal sufficiency: proves ownership order, never OS-handle behavior.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
@@ -12,17 +12,12 @@ using Microsoft.Win32.SafeHandles;
 
 namespace Mega.Tests.TestExecution.Controls_OwnedProcesses.Holds_OwnedProcessHandles
 {
-    //◆ Unscripted answers: Create gives a new identified process, Pin gives the pid with StartOf, Pinned,
-    //◆  Terminate gives Exited, ObserveExit gives StillRunning, RequestKill gives StillRunning (submitted), AwaitExit
-    //◆  answers as the case scripted OnTerminate (the observed outcome of its kill) or else Exited, ObserveSelf gives
-    //◆  SelfPid with SelfStart. A script runs inside the port call, after the call is recorded, so it can move a test
-    //◆  clock, cancel a test token or call the unit under test again, exactly while that native call is in flight.
-    //◆  Calls arrive from the slot's activity and from callers, so the records are kept under one lock and read as
-    //◆  snapshots.
-    //◆ Unscripted contained answers: CreateContained gives a new Job with a new identified root,
-    //◆  ObserveMembers an Observed round with Partial coverage that pins nothing new (every held pin counted Held),
-    //◆  RequestContainmentStop true (submitted), TerminateContainment Empty, and ReleaseContainment is recorded with
-    //◆  its Job.
+    //◆ Defaults: Create/new identity; Pin/StartOf+Pinned; Terminate/Exited; ObserveExit/StillRunning;
+    //◆ RequestKill/submitted.
+    //◆ AwaitExit uses OnTerminate or Exited; ObserveSelf uses SelfPid/SelfStart. Scripts act inside the recorded call.
+    //◆ Records are locked snapshots because acquisition activity and callers overlap.
+    //◆ Contained defaults: new Job/root; Observed/Partial lists only held pins; stop submitted; terminate Empty.
+    //◆ ReleaseContainment records the exact Job; no default native effects occur.
     internal sealed class ScriptedProcessHost : IProcessHost
     {
         internal sealed class Call

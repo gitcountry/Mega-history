@@ -1,4 +1,6 @@
-//◆ IFrameSink for the contained-browser scenarios: accepts and keeps every frame offer the real stream delivers.
+//◆ Retains actual browser frame offers for the contained-browser cooperation.
+//◆ Best-known arts: recording test double; bounded positive-event rendezvous.
+//◇ Minimal sufficiency: One received frame needs no evidence store or encoder.
 using System;
 using System.Collections.Generic;
 using System.Threading;

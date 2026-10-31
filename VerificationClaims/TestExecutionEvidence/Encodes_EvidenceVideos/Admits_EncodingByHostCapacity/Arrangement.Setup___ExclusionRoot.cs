@@ -1,5 +1,6 @@
-//◆ Owned real directories for exclusion cases: a fresh exclusion directory and a child control directory per case,
-//◆  removed with everything in them when the case ends.
+//◆ Owns fresh exclusion and child-control directories, removed when the case ends.
+//◆ Best-known arts: per-case filesystem isolation; owner-driven cleanup.
+//◇ Minimal sufficiency: two narrowly owned roots; no global directory cleanup.
 using System;
 using System.IO;
 

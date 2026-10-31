@@ -1,5 +1,6 @@
-//◆ Cases for the OwnedJob course of OwnedProcesses, over the scripted port and on a real tree: one Job per scope,
-//◆  its launch, its membership observation and its shutdown by Retire or by an unadmitted launch's cleanup.
+//◆ Checks one Job per scope, observed membership and retirement of actual or scripted launches.
+//◆ Best-known arts: lifecycle integration tests; failure-path containment.
+//◇ Minimal sufficiency: real trees prove native effects; scripted courses prove protocol order.
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;

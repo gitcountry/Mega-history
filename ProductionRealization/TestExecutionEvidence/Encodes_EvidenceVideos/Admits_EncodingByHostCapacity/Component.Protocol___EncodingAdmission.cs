@@ -1,4 +1,6 @@
-//◆ Applies capacity thresholds and mediates exact exclusion acquisition/release; the attempt releases after join.
+//◆ Applies capacity policy and mediates exact encoder exclusion tenure.
+//◆ Best-known arts: policy-mechanism separation; explicit ownership.
+//◇ Minimal sufficiency: native attempt releases only after join; no admission scheduler.
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 using Mega.TestExecution.Observes_HostMachine;

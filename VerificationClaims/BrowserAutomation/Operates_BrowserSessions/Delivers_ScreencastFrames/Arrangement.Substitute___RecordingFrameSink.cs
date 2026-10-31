@@ -1,4 +1,6 @@
-//◆ A consumer sink that records every offer and can hold one offer, fault one offer or run a probe inside it.
+//◆ Records offers and can hold, fault or probe inside one offer.
+//◆ Best-known arts: recording test double; deterministic rendezvous.
+//◇ Minimal sufficiency: One consumer port avoids image processing or a second delivery queue.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;

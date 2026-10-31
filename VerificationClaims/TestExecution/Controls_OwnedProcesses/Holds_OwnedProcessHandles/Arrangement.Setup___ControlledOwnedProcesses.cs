@@ -1,5 +1,6 @@
-//◆ One controlled composition per case: the actual OwnedProcesses, its registry and its acquisition slot over
-//◆  ScriptedProcessHost and the ControlledClock, with request builders. Nothing here answers for the unit.
+//◆ Composes the actual ownership Protocol/State over a fresh scripted host and manual clock.
+//◆ Best-known arts: dependency injection; per-case state isolation.
+//◇ Minimal sufficiency: request builders decide nothing for the unit.
 using System;
 using System.Collections.Immutable;
 using System.Threading;

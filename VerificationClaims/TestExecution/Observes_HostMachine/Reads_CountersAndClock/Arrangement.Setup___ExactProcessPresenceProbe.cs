@@ -1,5 +1,6 @@
-//◆ Real-OS probe of one exact process identity through the same access mask WindowsCounters opens with: what Windows
-//◆  answers to the open and the creation-time read. It decides nothing and derives no state.
+//◆ Reads one exact process identity with the same Windows rights as the counter mechanism.
+//◆ Best-known arts: independent native calibration; least privilege.
+//◇ Minimal sufficiency: reports open/start-time facts only; derives no product state.
 using System;
 using System.Globalization;
 using System.Runtime.InteropServices;

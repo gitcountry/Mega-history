@@ -1,5 +1,6 @@
-//◆ Box cases for ResolvePolicy through EvidenceSettingsBox with the real reader and grammar over a real deployed
-//◆  file: every typed outcome kept distinct, exact digests, frozen answers across redeployment, old format and schema.
+//◆ Checks public policy resolution, distinct outcomes, exact digests and frozen redeployment answers.
+//◆ Best-known arts: public-contract integration tests; real deployed-file snapshots.
+//◇ Minimal sufficiency: real reader/grammar; no private settings-unit access.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -22,8 +23,7 @@ namespace Mega.Tests.TestExecutionEvidence.Resolves_EvidenceSettings
             "lead-in-ms=10000", "active-protection-maximum-ms=90000", "max-frames-per-window=404", "max-windows=8",
             "max-execution-frames=4096", "evidence-byte-bound=805306368", "required-reserve-bytes=2097152",
             "max-owed-records=256", "video-width=960", "video-height=600", "video-fps=4", "video-target-bits-per-second=700000",
-            "max-video-bytes=100663296", "video-queue-frames=60", "video-queue-bytes=11796480", "max-video-jobs=4",
-            "admission-start-below-cpu-percent=60", "admission-pause-at-cpu-percent=85", "admission-exclusion-scope=machine",
+            "max-video-bytes=100663296", "admission-start-below-cpu-percent=60", "admission-pause-at-cpu-percent=85", "admission-exclusion-scope=machine",
             "admission-worker-idle-bound-ms=30000",
             "obligation=ResourceSeries,Required,run",
             "obligation=FailureVideo,Required,BlockingFailure",

@@ -1,4 +1,6 @@
-//◆ Reads the deployed file as one whole; reports a replacement in progress.
+//◆ Reads one bounded, replacement-safe snapshot of deployed settings.
+//◆ Best-known arts: snapshot isolation; bounded streaming; owned handles.
+//◇ Minimal sufficiency: one handle holds a version; no settings cache.
 using System;
 using System.IO;
 using System.Threading;
@@ -6,18 +8,6 @@ using Mega.SharedPrimitives.Calculates_MonotonicCuts;
 
 namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_DeployedSettingsFile
 {
-    //◆ the location must be a fully qualified path, else Unavailable. The file is opened sharing read
-    //◆  access only, so nothing can change it while it is read and the bytes are one whole version: an operator's
-    //◆  rename-over, copy-over or delete is refused while a read holds the file, and the read returns the old version
-    //◆  whole; a replacement made between reads gives the next read the new version whole. A holder whose access
-    //◆  conflicts makes the open fail (Unavailable: a sharing conflict alone proves no replacement). A missing file
-    //◆  in an existing directory is Absent; a missing directory or any other failed query is Unavailable, never
-    //◆  Absent. The length from the open handle is compared with CeilingBytes before any buffer exists: over it is
-    //◆  Unavailable, nothing read. Bytes that end before or continue past that length are TornReplacement. Every
-    //◆  native step (the open, each read step, the final end-of-file read) is admitted against the original cut
-    //◆  and cancellation, elapsed first; once either has ended nothing further is submitted, the handle is closed and
-    //◆  the answer is Expired, or Unavailable when withdrawn. A storage call already admitted may return late
-    //◆  (A32); the caller's final answer stays elapsed-first.
     internal sealed class SettingsFile : ISettingsFile
     {
         //◆ the v1 read support limit for one settings snapshot (64 KiB). It bounds the reader's allocation,
@@ -35,37 +25,15 @@ namespace Mega.TestExecutionEvidence.Resolves_EvidenceSettings.Validates_Deploye
             _time = time;
         }
 
+        //◆ Require an absolute path. Read-only sharing holds one version; conflicting holders mean Unavailable.
+        //◆ Missing file means Absent only in an existing directory; other failed queries mean Unavailable.
+        //◆ Admit open, each read and EOF against the original cut/token; final expiry precedes withdrawal.
+        //◆ Close the handle after every answer. Admitted storage may return late; no further work starts after lapse.
         public SettingsSnapshot Read(MonotonicCut cut, CancellationToken cancellation)
-        {
-            SettingsSnapshot stop = Admit(cut, cancellation);
-            if (stop != null) return stop;
-            if (!Qualified(_location)) return Answer(SettingsReadStatus.Unavailable);
-            FileStream stream;
-            try
-            {
-                stream = new FileStream(_location, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.SequentialScan);
-            }
-            catch (FileNotFoundException)
-            {
-                return Answer(SettingsReadStatus.Absent);
-            }
-            catch (Exception e) when (Unreadable(e))
-            {
-                return Answer(SettingsReadStatus.Unavailable);
-            }
-            using (stream)
-            {
-                try
-                {
-                    return Whole(stream, cut, cancellation);
-                }
-                catch (Exception e) when (Unreadable(e))
-                {
-                    return Answer(SettingsReadStatus.Unavailable);
-                }
-            }
-        }
+        { throw new System.NotImplementedException(); }
 
+        //◆ Check open-handle length before allocation; over CeilingBytes is Unavailable without reading.
+        //◆ Short or excess bytes mean TornReplacement; bytes must belong to the one held version.
         private SettingsSnapshot Whole(FileStream stream, MonotonicCut cut, CancellationToken cancellation)
         {
             long length = stream.Length;

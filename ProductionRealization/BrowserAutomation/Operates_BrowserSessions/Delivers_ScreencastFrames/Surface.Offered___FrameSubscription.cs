@@ -1,4 +1,6 @@
-//◆ The frame stream's current configuration, read by the page owner before it subscribes a page.
+//◆ Expose the current frame subscription to the page owner.
+//◆ Best-known arts: interface segregation; immutable configuration.
+//◇ Minimal sufficiency: one current subscription needs no registry.
 namespace Mega.BrowserAutomation.Operates_BrowserSessions.Delivers_ScreencastFrames
 {
     public interface IFrameSubscription
