@@ -1,22 +1,49 @@
-# Prepare one fresh core-only two-build Jenkins course. Data-only: starts no controller/native participant.
+# Prepare one fresh core-only Jenkins course (two builds by default). Data-only: starts no controller/native
+# participant. -Course LocalHttp (default) prepares the existing controlled JenkinsCourse job unchanged.
+# -Course Giga prepares the real external GIGA walking course instead: it takes
+# GigaRoot/GigaGreenCase/GigaRedCase/GigaRepeats in place of Stage/JsonLibrary inputs and never claims the
+# LocalHttp course's own three-stock-runner shape. GigaRepeats (default 1) queues that many real green+soft
+# pairs, each its own fresh run/workspace, for a small honest regression showcase -- never a new scenario.
+# The two courses stay explicitly separate command lines; neither config can start the other's job.
 param(
  [Parameter(Mandatory=$true)][string]$OutputDirectory,
  [Parameter(Mandatory=$true)][ValidatePattern('^out-[A-Za-z0-9-]+$')][string]$BuildName,
- [Parameter(Mandatory=$true)][string]$StageRoot,
- [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{64}$')][string]$StageManifestSha256,
+ [ValidateSet('LocalHttp','Giga')][string]$Course='LocalHttp',
+ [string]$StageRoot,
+ [string]$StageManifestSha256,
  [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
- [Parameter(Mandatory=$true)][string]$JsonLibraryDirectory,
- [Parameter(Mandatory=$true)][string]$UnsafeCompatibilityFile,
+ [string]$JsonLibraryDirectory,
+ [string]$UnsafeCompatibilityFile,
+ [string]$GigaRoot,
+ #◇ The one currently real GIGA Fact (confirmed in source, not a guess); see COMMAND-ROUTE.md.
+ [string]$GigaGreenCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState',
+ #◇ Root-named (2026-11-02 16:40 Toronto) from the 429 notes; explicitly NOT yet compiled on this base
+ #◇ (grepped, absent) -- see Invoke-JenkinsCampaign.ps1's own matching default/comment. Never substitute a
+ #◇ different or blank name for it.
+ [string]$GigaRedCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation',
  [string]$OwnedRoot='C:\MW\t\j28',
  [ValidatePattern('^[A-Za-z0-9-]{1,50}$')][string]$JobName='cx28-mega-course',
- [ValidateRange(30,300)][int]$ServeSeconds=120
+ [ValidateRange(30,7200)][int]$ServeSeconds=120,
+ #◇ Giga-only: how many green+red pairs to queue, each its own fresh CourseRunId/workspace/stock-runner
+ #◇  process via the existing Fact -- repeated real GIGA profiles, never new scenarios. 1 preserves the
+ #◇  existing 2-build route exactly (just with the same descriptive label/ordinal fields added).
+ [ValidateRange(1,5)][int]$GigaRepeats=1
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $out=[IO.Path]::GetFullPath($OutputDirectory);$owned=[IO.Path]::GetFullPath($OwnedRoot).TrimEnd('\')
 if(Test-Path -LiteralPath $out){throw 'prepared output exists; refusing overwrite'}
 if(-not(Test-Path -LiteralPath $owned -PathType Container) -or ((Get-Item -LiteralPath $owned -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'plain existing owned root required'}
 if($owned.Length+1+9+1+16+2+2 -gt 46){throw 'owned root cannot fit the fixed short lane/publication profile'}
-foreach($p in @($out,$owned,$StageRoot,$JsonLibraryDirectory,$UnsafeCompatibilityFile)){if($p -match '["\r\n]'){throw 'unsupported path quoting'}}
+if($Course -eq 'LocalHttp'){
+ if(-not $StageRoot -or -not $StageManifestSha256 -or -not $JsonLibraryDirectory -or -not $UnsafeCompatibilityFile){throw 'the LocalHttp course requires StageRoot/StageManifestSha256/JsonLibraryDirectory/UnsafeCompatibilityFile'}
+ if($GigaRoot -or $PSBoundParameters.ContainsKey('GigaRedCase') -or $PSBoundParameters.ContainsKey('GigaGreenCase') -or $PSBoundParameters.ContainsKey('GigaRepeats')){throw 'the LocalHttp course does not take Giga inputs'}
+}else{
+ if($StageRoot -or $StageManifestSha256 -or $JsonLibraryDirectory -or $UnsafeCompatibilityFile){throw 'the Giga course does not use Stage/JsonLibrary inputs; its driver uses the whole verified build Entry closure directly'}
+ if(-not $GigaRoot){throw 'the Giga course requires GigaRoot (the pinned external GIGA checkout)'}
+ if(-not $GigaGreenCase){throw 'GigaGreenCase must not be blank'}
+}
+foreach($p in @($out,$owned,$StageRoot,$JsonLibraryDirectory,$UnsafeCompatibilityFile,$GigaRoot)){if($p -match '["\r\n]'){throw 'unsupported path quoting'}}
+foreach($c in @($GigaGreenCase,$GigaRedCase)){if($c -and $c -notmatch '^[A-Za-z0-9_.]+$'){throw 'unsupported Giga case-name quoting'}}
 $sourceRoot=Split-Path $PSScriptRoot -Parent
 $commandScript=Join-Path $PSScriptRoot 'Invoke-JenkinsCampaign.ps1'
 $campaign='campaign-'+[Guid]::NewGuid().ToString('N');$controller='controller-'+[Guid]::NewGuid().ToString('N')
@@ -28,11 +55,42 @@ function Xml([string]$t){[Security.SecurityElement]::Escape($t)}
 function Groovy([string]$t){"'"+$t.Replace('\','/').Replace("'","\'")+"'"}
 function Save([string]$leaf,[string]$text){[IO.File]::WriteAllText((Join-Path $out $leaf),$text,[Text.UTF8Encoding]::new($false))}
 function Sha([string]$p){(Get-FileHash -LiteralPath $p -Algorithm SHA256).Hash.ToLowerInvariant()}
+#◇ LocalHttp keeps the exact original two-entry literal (no label/ordinal keys at all). Giga repeats the
+#◇  same real green/soft Facts GigaRepeats times, each its own fresh run id; a Groovy map access on a
+#◇  missing key (stimulus.label on a LocalHttp entry) is null, not an error, so the shared loop body
+#◇  below can reference .label/.ordinal unconditionally for both courses.
+$stimuliMeta=New-Object System.Collections.Generic.List[object]
+if($Course -eq 'LocalHttp'){
+ $stimuliLiteral='[[name:'+(Groovy 'green')+',run:'+(Groovy $green)+',result:'+(Groovy 'SUCCESS')+'],[name:'+(Groovy 'red')+',run:'+(Groovy $red)+',result:'+(Groovy 'FAILURE')+']]'
+ [void]$stimuliMeta.Add([ordered]@{name='green';runId=$green;result='SUCCESS'})
+ [void]$stimuliMeta.Add([ordered]@{name='red';runId=$red;result='FAILURE'})
+}else{
+ $entries=New-Object System.Collections.Generic.List[string]
+ for($repeat=1;$repeat -le $GigaRepeats;$repeat++){
+  $greenRun=if($repeat -eq 1){$green}else{'green-'+$repeat+'-'+[Guid]::NewGuid().ToString('N')}
+  $redRun=if($repeat -eq 1){$red}else{'red-'+$repeat+'-'+[Guid]::NewGuid().ToString('N')}
+  $greenLabel='Walking confirmation / repeat '+$repeat+' of '+$GigaRepeats
+  $redLabel='Missing confirmation / repeat '+$repeat+' of '+$GigaRepeats
+  [void]$entries.Add('[name:'+(Groovy 'green')+',run:'+(Groovy $greenRun)+',result:'+(Groovy 'SUCCESS')+',label:'+(Groovy $greenLabel)+',ordinal:'+$repeat+']')
+  [void]$entries.Add('[name:'+(Groovy 'red')+',run:'+(Groovy $redRun)+',result:'+(Groovy 'FAILURE')+',label:'+(Groovy $redLabel)+',ordinal:'+$repeat+']')
+  [void]$stimuliMeta.Add([ordered]@{name='green';runId=$greenRun;result='SUCCESS';label=$greenLabel;ordinal=$repeat})
+  [void]$stimuliMeta.Add([ordered]@{name='red';runId=$redRun;result='FAILURE';label=$redLabel;ordinal=$repeat})
+ }
+ $stimuliLiteral='['+($entries -join ',')+']'
+}
+$buildCount=$stimuliMeta.Count
 [IO.Directory]::CreateDirectory($out)|Out-Null
-$command='@echo off'+"`r`n"+'"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "'+$commandScript+'" -BuildName '+$BuildName+' -StageRoot "'+$StageRoot+'" -StageManifestSha256 '+$StageManifestSha256+' -SourceCommit '+$SourceCommit+' -CampaignId '+$campaign+' -ControllerId '+$controller+' -JsonLibraryDirectory "'+$JsonLibraryDirectory+'" -UnsafeCompatibilityFile "'+$UnsafeCompatibilityFile+'" -OwnedRoot "'+$owned+'"'+"`r`n"+'exit /b %ERRORLEVEL%'
+if($Course -eq 'LocalHttp'){
+ $command='@echo off'+"`r`n"+'"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "'+$commandScript+'" -BuildName '+$BuildName+' -Course LocalHttp -StageRoot "'+$StageRoot+'" -StageManifestSha256 '+$StageManifestSha256+' -SourceCommit '+$SourceCommit+' -CampaignId '+$campaign+' -ControllerId '+$controller+' -JsonLibraryDirectory "'+$JsonLibraryDirectory+'" -UnsafeCompatibilityFile "'+$UnsafeCompatibilityFile+'" -OwnedRoot "'+$owned+'"'+"`r`n"+'exit /b %ERRORLEVEL%'
+ $description='Root-named finite desktop Mega course: actual18 executions, three stock runners per build.'
+}else{
+ $redArgument=if($GigaRedCase){' -GigaRedCase '+$GigaRedCase}else{''}
+ $command='@echo off'+"`r`n"+'"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File "'+$commandScript+'" -BuildName '+$BuildName+' -Course Giga -GigaRoot "'+$GigaRoot+'" -GigaGreenCase '+$GigaGreenCase+$redArgument+' -SourceCommit '+$SourceCommit+' -CampaignId '+$campaign+' -ControllerId '+$controller+' -OwnedRoot "'+$owned+'"'+"`r`n"+'exit /b %ERRORLEVEL%'
+ $description='Root-named finite desktop Mega course: real external GIGA walking run against the whole verified build Entry closure, green plus the soft/red Fact once frozen.'
+}
 $xml=@'
 <?xml version="1.0" encoding="UTF-8"?>
-<project><actions/><description>Root-named finite desktop Mega course: actual18 executions, three stock runners per build.</description><keepDependencies>false</keepDependencies>
+<project><actions/><description>__DESCRIPTION__</description><keepDependencies>false</keepDependencies>
 <properties><hudson.model.ParametersDefinitionProperty><parameterDefinitions>
 <hudson.model.StringParameterDefinition><name>CourseStimulus</name><defaultValue>green</defaultValue><trim>false</trim></hudson.model.StringParameterDefinition>
 <hudson.model.StringParameterDefinition><name>CourseRunId</name><defaultValue></defaultValue><trim>false</trim></hudson.model.StringParameterDefinition>
@@ -41,7 +99,7 @@ $xml=@'
 <customWorkspace>__WORKSPACE__</customWorkspace><builders><hudson.tasks.BatchFile><command>__COMMAND__</command></hudson.tasks.BatchFile></builders>
 <publishers><hudson.tasks.ArtifactArchiver><artifacts>mega-run.json,mega-index.html,run/${CourseRunId}/**</artifacts><allowEmptyArchive>false</allowEmptyArchive><onlyIfSuccessful>false</onlyIfSuccessful><fingerprint>false</fingerprint><defaultExcludes>true</defaultExcludes><caseSensitive>true</caseSensitive><followSymlinks>false</followSymlinks></hudson.tasks.ArtifactArchiver></publishers><buildWrappers/></project>
 '@
-Save 'job-config.xml' $xml.Replace('__WORKSPACE__',(Xml $workspaceTemplate)).Replace('__COMMAND__',(Xml $command))
+Save 'job-config.xml' $xml.Replace('__WORKSPACE__',(Xml $workspaceTemplate)).Replace('__COMMAND__',(Xml $command)).Replace('__DESCRIPTION__',(Xml $description))
 $controllerConfig=@'
 <?xml version="1.0" encoding="UTF-8"?><hudson><version>2.580.1</version><numExecutors>1</numExecutors><mode>NORMAL</mode><useSecurity>true</useSecurity><authorizationStrategy class="hudson.security.FullControlOnceLoggedInAuthorizationStrategy"><denyAnonymousReadAccess>false</denyAnonymousReadAccess></authorizationStrategy><securityRealm class="hudson.security.SecurityRealm$None"/><disableRememberMe>true</disableRememberMe></hudson>
 '@
@@ -58,6 +116,7 @@ import hudson.security.ACL
 import jenkins.security.ApiTokenProperty
 import jenkins.security.apitoken.ApiTokenPropertyConfiguration
 import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
 import java.util.concurrent.TimeUnit
 import java.nio.file.Files
 import java.nio.file.StandardOpenOption
@@ -128,16 +187,31 @@ Thread.startDaemon('cx28-bounded-mega-course') {
       if (System.nanoTime() >= initCut) { throw new IllegalStateException('controller initialization deadline') }
       Thread.sleep(100)
     }
-    for (def stimulus : [[name:'green',run:__GREEN__,result:'SUCCESS'],[name:'red',run:__RED__,result:'FAILURE']]) {
+    for (def stimulus : __STIMULI__) {
       def cause = new CauseAction(new Cause.RemoteCause('127.0.0.1','Root-authorized finite real Mega course'))
       def parameters = new ParametersAction(new StringParameterValue('CourseStimulus',stimulus.name),new StringParameterValue('CourseRunId',stimulus.run))
       def queued = job.scheduleBuild2(0,cause,parameters)
       if (queued == null) { throw new IllegalStateException('course build was not queued') }
       def build
       try { build = queued.get(960,TimeUnit.SECONDS) } catch(Throwable failure) { queued.cancel(true); throw failure }
+      // stimulus.label is only present for the repeated Giga entries; a map access for a missing key is
+      // null in Groovy, never an error, so the LocalHttp course's own unlabeled entries are unaffected.
+      if (stimulus.label) { build.setDisplayName(stimulus.label) }
       def actual = build.result.toString()
-      report.builds.add([stimulus:stimulus.name,runId:stimulus.run,job:job.fullName,number:build.number,url:build.absoluteUrl,result:actual,archive:build.artifacts.collect{it.relativePath}])
+      report.builds.add([stimulus:stimulus.name,runId:stimulus.run,label:stimulus.label,ordinal:stimulus.ordinal,job:job.fullName,number:build.number,url:build.absoluteUrl,result:actual,archive:build.artifacts.collect{it.relativePath}])
       if(actual != stimulus.result) { throw new IllegalStateException('actual Jenkins result differs for '+stimulus.name+': '+actual) }
+      if (__COURSE__ == 'Giga') {
+        def archiveRoot = build.artifactManager.root()
+        def prefix = 'run/' + stimulus.run + '/'
+        def manifest = archiveRoot.child(prefix + 'mega-giga-run.json')
+        if (!manifest.exists()) { throw new IllegalStateException('qualified GIGA artifacts missing for '+stimulus.run) }
+        def artifactStream = manifest.open()
+        def evidence
+        try { evidence = new JsonSlurper().parse(artifactStream, 'UTF-8') } finally { artifactStream.close() }
+        if (evidence.schema != 'mega-giga-jenkins-course/v2' || evidence.runId != stimulus.run || evidence.stimulus != stimulus.name || evidence.campaignId != report.campaignId || evidence.controllerId != report.controllerId || evidence.buildUrl != build.absoluteUrl || evidence.actualExit != (stimulus.name == 'red' ? 1 : 0) || evidence.verdict != (stimulus.name == 'red' ? 'FAIL' : 'PASS')) { throw new IllegalStateException('qualified GIGA artifact context differs for '+stimulus.run) }
+        if (!archiveRoot.child(prefix + 'giga-index.html').exists()) { throw new IllegalStateException('GIGA human entry missing') }
+        if (stimulus.name == 'red' && (!evidence.links.video || !archiveRoot.child(prefix + evidence.links.video).exists())) { throw new IllegalStateException('GIGA failure video missing') }
+      }
     }
     report.accountsAfterBuilds = accountSnapshot()
     report.securityAfterBuilds = securitySnapshot(report.accountsAfterBuilds)
@@ -173,8 +247,11 @@ Thread.startDaemon('cx28-bounded-mega-course') {
   }
 }
 '@
-$groovy=$groovy.Replace('__HOME__',(Groovy $controllerHome)).Replace('__CONFIG__',(Groovy (Join-Path $out 'job-config.xml'))).Replace('__JOB__',(Groovy $JobName)).Replace('__REPORT__',(Groovy (Join-Path $out 'controller-results.json'))).Replace('__EXIT_REPORT__',(Groovy (Join-Path $out 'controller-exit.json'))).Replace('__CAMPAIGN__',(Groovy $campaign)).Replace('__CONTROLLER__',(Groovy $controller)).Replace('__GREEN__',(Groovy $green)).Replace('__RED__',(Groovy $red)).Replace('__SERVE__',[string]$ServeSeconds)
+$groovy=$groovy.Replace('__HOME__',(Groovy $controllerHome)).Replace('__CONFIG__',(Groovy (Join-Path $out 'job-config.xml'))).Replace('__JOB__',(Groovy $JobName)).Replace('__REPORT__',(Groovy (Join-Path $out 'controller-results.json'))).Replace('__EXIT_REPORT__',(Groovy (Join-Path $out 'controller-exit.json'))).Replace('__CAMPAIGN__',(Groovy $campaign)).Replace('__CONTROLLER__',(Groovy $controller)).Replace('__STIMULI__',$stimuliLiteral).Replace('__SERVE__',[string]$ServeSeconds).Replace('__COURSE__',(Groovy $Course))
 Save 'startup.groovy' $groovy
-$meta=[ordered]@{schema='mega-jenkins-course-prepared/v1';preparedOnly=$true;sourceRoot=$sourceRoot;sourceCommit=$SourceCommit;build=$BuildName;stage=$StageRoot;stageManifestSha256=$StageManifestSha256;campaignId=$campaign;controllerId=$controller;home=$controllerHome;workspaceTemplate=$workspaceTemplate;job=$JobName;greenRunId=$green;redRunId=$red;listen='127.0.0.1:4179';serveSeconds=$ServeSeconds;controllerOuterBoundSeconds=2700;perAcceptanceBoundSeconds=900;perJenkinsBuildWaitSeconds=960;jobConfigSha256=(Sha (Join-Path $out 'job-config.xml'));startupSha256=(Sha (Join-Path $out 'startup.groovy'));controllerConfigSha256=(Sha (Join-Path $out 'controller-config.xml'));campaignScriptSha256=(Sha $commandScript);apiTokenConfigSha256=(Sha (Join-Path $out 'api-token-config.xml'));jenkinsResult='Unobserved';mediaDecode='OwedRootPostCourse'}
+#◇ Finite outer bound scales with the actual queued build count (perJenkinsBuildWaitSeconds each), never a
+#◇  fixed 2; GigaRepeats enlarging the loop must not silently starve the controller's own watchdog.
+$meta=[ordered]@{schema='mega-jenkins-course-prepared/v1';preparedOnly=$true;course=$Course;sourceRoot=$sourceRoot;sourceCommit=$SourceCommit;build=$BuildName;campaignId=$campaign;controllerId=$controller;home=$controllerHome;workspaceTemplate=$workspaceTemplate;job=$JobName;greenRunId=$green;redRunId=$red;buildCount=$buildCount;stimuli=$stimuliMeta.ToArray();listen='127.0.0.1:4179';serveSeconds=$ServeSeconds;controllerOuterBoundSeconds=($buildCount*960+$ServeSeconds+120);perAcceptanceBoundSeconds=900;perJenkinsBuildWaitSeconds=960;jobConfigSha256=(Sha (Join-Path $out 'job-config.xml'));startupSha256=(Sha (Join-Path $out 'startup.groovy'));controllerConfigSha256=(Sha (Join-Path $out 'controller-config.xml'));campaignScriptSha256=(Sha $commandScript);apiTokenConfigSha256=(Sha (Join-Path $out 'api-token-config.xml'));jenkinsResult='Unobserved';mediaDecode='OwedRootPostCourse'}
+if($Course -eq 'LocalHttp'){$meta.stage=$StageRoot;$meta.stageManifestSha256=$StageManifestSha256}else{$meta.giga=$GigaRoot;$meta.gigaGreenCase=$GigaGreenCase;$meta.gigaRedCase=$GigaRedCase;$meta.gigaRepeats=$GigaRepeats}
 Save 'prepared.json' ($meta|ConvertTo-Json -Depth 8)
 Write-Output ('PREPARED_ONLY '+$out+'; no controller/native process started')

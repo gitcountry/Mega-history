@@ -1,23 +1,29 @@
 # Mega
 
-> Development implementation — published milestone C, November 2, 2026. Not release or laptop-ready acceptance.
+> Development integration candidate. Focused desktop proofs exist; final release and laptop acceptance are still open.
 
-Mega is a Windows browser automation and evidence system. It uses Playwright for browser control, per-execution Commands/Evidence streams, queued background videos and source-bound review. [PRODUCT.md](PRODUCT.md) defines the promised behavior.
+Mega is a Windows browser automation and evidence system for supported Chrome test instructions. [PRODUCT.md](PRODUCT.md) is the approved behavior.
 
-## Current status
+The implementation includes browser automation, process ownership and recovery, background video encoding, structured execution evidence and public review reads. Selected desktop courses exercise real process loss, merged footage and GIGA business flows. This does not establish that every declared test passes, that all runtime profiles fit, or that the receiving laptop is accepted. [ORIGIN.md](ORIGIN.md) records historical provenance.
 
-The assembled development candidate has a clean whole-root guarded build: 103 projects, 313 production and 320 test source files, acyclic dependencies and zero owed production bodies. The 1,473 declared test methods are discovery metadata, not 1,473 passing tests.
+## Run the GIGA/Jenkins showcase
 
-The current assembled Record/Review run passed 45/45 in 36.7 s: all 38 implemented Record cases and all seven implemented Review Box cases. Ten explicit owed cases in those owners remain outside that executed selection. Reviewed component courses also cover browser ownership (132/132), real merged overlapping footage, nine-field observation-time persistence and owned-process identity storage.
+Use a short Windows checkout path. Clone both repositories through your normal Git authentication, then select the pinned GIGA checkout:
 
-Remaining work includes durable public host/background-worker observations after recording closure, remaining required native seams and coverage, the real 20-minute workload result, two consecutive clean whole reviews from each partner on one unchanged candidate, final GIGA/Jenkins/media/fault and artifact-investigation courses, reproducible packaging and receiving-side validation. None is silently treated as complete. This is not a release or laptop-readiness claim.
+```powershell
+git clone https://github.com/gitcountry/Mega C:\work\Mega
+git clone https://github.com/gitcountry/GIGA C:\work\GIGA
+git -C C:\work\GIGA checkout 9213177f4e096bd604d2dab1864c7af5d51f0516
+Set-Location C:\work\Mega
+powershell -NoProfile -ExecutionPolicy Bypass -File .\BuildVerification\Initialize-GigaJenkinsDemo.ps1 -GigaRoot C:\work\GIGA -PrepareDependencies
+```
 
-## Build, tests and engineering rules
+For existing checkouts, pull Mega's published default branch instead of cloning it again. Git and the .NET Framework 4.7.2 targeting pack must already be available. Explicit `-PrepareDependencies` downloads missing portable tools and warms the package cache; it does not install a service or change global environment settings. The guarded build uses the pinned SDK, not whichever SDK happens to be on PATH.
 
-Start with [DevelopmentPractice/START.md](DevelopmentPractice/START.md) and [the actual command route](DevelopmentPractice/COMMAND-ROUTE.md). Source roles and contracts govern ownership and dependency direction; applicable headers state purpose, established engineering and minimal sufficiency. Tests belong to their actual Unit, Box or join scope and must retain meaningful failure controls and owned cleanup. Compilation, executed behavior, whole-candidate acceptance and receiving checks are separate claims.
+The default showcase schedules three repetitions of the real passing and missing-confirmation GIGA scenarios: six sequential executions, with distinct Jenkins labels, workspaces and runner processes. These are repeats of two scenarios, not six scenarios or a three-runner concurrency proof. Each failed result links to its own video, public timeline, resource observations and raw evidence. A missing prerequisite must fail the showcase rather than count as the intended business failure.
 
-## Publication provenance
+Open the loopback Jenkins URL printed by the command. The controller remains available for one hour after the course; `-ServeSeconds` changes that finite viewing window. Use `-GigaRepeats 1` for one passing/failing pair. Retained evidence belongs to that invocation's reported directory.
 
-This milestone assembles the exact source checkpoint cfa49ba4ae35b6d82753a5f810d0c73c6df93061, with only this README updated to describe its actual status. Publication commits group real development checkpoints at publication time; they do not invent historical intermediate passes. Detailed authoring history, independent reviews, failed runs and source-bound local receipts are retained outside this publication history. The command route provides reproduction instructions; the local results above are not claimed as GitHub CI results.
+Final unchanged-candidate reviews, the combined media/process/performance and 18-invocation/three-runner courses, and actual laptop receiving remain separate acceptance gates. The small showcase does not replace them.
 
-The original seed and earlier published history are preserved. Main publication is authorized; release acceptance remains open.
+Start at [DevelopmentPractice/START.md](DevelopmentPractice/START.md). The task in hand supplies the authorization, writable root and exact freeze; nothing in this repository starts implementation by itself.

@@ -124,18 +124,37 @@ offset0, Bytes status, successful full-item digest check/CreateNew write,
 exact output path/length/SHA. Only those qualified bytes become media links.
 A partial export, absent file or guessed local path is never usable evidence.
 
+## Layers: a test assertion, a process exit, Mega readiness and cleanup are four different facts
+
+An occurrence's own `assertion.status` is this Fact's own oracle over what it actually observed; it is
+not process completion. VSTest/FitSharp `fitSharp`/`process` exit0 is only the stock runner's own
+own-process truth (SlimRun/JobLaunchResult); existence of that exit0 never means the Mega record itself
+reached a terminal readiness. That readiness is a separate, fresher fact: `reads[]`' own `overview.json`
+export's `answer.readiness.kind` (Running/TerminalPendingWork/Published/FinalizationFailed/
+ActivationAbsent/Unavailable/NotLocated) and `answer.overview.completeness`, read fresh from
+`--mega-review overview`. A Passed assertion and a clean exit0 never substitute for it; a genuinely
+Pending/Partial readiness is disclosed exactly as read, never forced to Published. Cleanup
+(`course.gates.automationArtifactsCleanup`) is the course's own stock-runner drain/dispose truth,
+unrelated to any of the three above. Each layer's structured fields -- `overview`, the ResourceSeries
+`series.json` samples/gaps, and `process`/`fitSharp` -- live exactly where FORMAT-JSON-V2.md's
+`overview`/`series` views place them; an unestablished or Unknown field there is a disclosed limit, never
+itself a cause of anything. The deterministic `run/<runId>/tests/<nameKey>/index.html` front door and the
+per-run immutable `run/<runId>/**` archive above are the only navigation this needs; no artifact-root
+listing is read to find either.
+
 ## HTTP and resource meaning
 
-The exact admitted HTTP V1 profile is the implemented producer adopted in Main
-`dd5dd4020219baf762420ab755c7a3c314faf3b0`, originally frozen at HTTP source
-`161ae368e6bd052a0b699f064ae8f553c1880b49`. Its source-owned definition is
-`ProductionRealization/BrowserAutomation/Operates_BrowserSessions/Conducts_PageLifecycle/Component.State___BrowserDiagnosticWindow.cs`
-(SHA256 `e51aefdbf58ba5dd564a5cce197cc023e6d0e0b1af36b2f0d4dc029978f894eb`)
-and `Component.Mechanism___ChromeProvider.cs` in that same directory
-(SHA256 `b727e62ec1dd6c348b335d54c1b1f0eb0c60b5a963f4c76dab237cf9527532c2`).
-The earlier HTTP-SEAM02 proposal is historical, not this contract's authority.
-The accepted native02 exported-byte Query replay exercises this actual producer
-format; it does not establish shipping-entry, Jenkins or whole-run coverage.
+The exact admitted HTTP V1 profile is owned by its current source, read fresh from this build rather
+than a pinned historical byte identity: `ProductionRealization/BrowserAutomation/Operates_BrowserSessions
+/Conducts_PageLifecycle/Component.State___BrowserDiagnosticWindow.cs` and `Component.Mechanism
+___ChromeProvider.cs` in that same directory define the actual response/collection grammar this tool
+admits. Main `dd5dd4020219baf762420ab755c7a3c314faf3b0` (HTTP source originally frozen at
+`161ae368e6bd052a0b699f064ae8f553c1880b49`, SHA256 `e51aefdbf58ba5dd564a5cce197cc023e6d0e0b1af36b2f0d4dc
+029978f894eb` / `b727e62ec1dd6c348b335d54c1b1f0eb0c60b5a963f4c76dab237cf9527532c2`) is retained here as
+historical provenance only: those exact hashes no longer match this branch's own files and are never read
+as live authority, same as the earlier HTTP-SEAM02 proposal. The accepted native02 exported-byte Query
+replay exercises this actual producer format; it does not establish shipping-entry, Jenkins or whole-run
+coverage.
 A timeline row's diagnostics are read from either its command's own observations
 or, when no command owns it, the row's own sibling unassigned-diagnostics record
 (FORMAT-JSON-V2.md); both carry the identical `{kind,message,omittedBytes,observed}`

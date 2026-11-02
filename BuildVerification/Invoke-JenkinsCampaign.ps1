@@ -1,14 +1,19 @@
-# One real Jenkins build of the approved course. No controller provisioning or synthetic failure exit lives here.
-# CheckOnly is data-only preflight. The ordinary mode starts native participants only after Root's named frozen GO.
+# Runs one declared Jenkins course build and retains its actual outcome and run-owned artifacts.
+# CheckOnly validates inputs without starting a course; Giga uses the verified build's Entry closure.
 param(
  [Parameter(Mandatory=$true)][string]$BuildName,
- [Parameter(Mandatory=$true)][string]$StageRoot,
- [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{64}$')][string]$StageManifestSha256,
+ [ValidateSet('LocalHttp','Giga')][string]$Course='LocalHttp',
+ [string]$StageRoot,
+ [string]$StageManifestSha256,
  [Parameter(Mandatory=$true)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
  [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9-]{1,64}$')][string]$CampaignId,
  [Parameter(Mandatory=$true)][ValidatePattern('^[A-Za-z0-9-]{1,64}$')][string]$ControllerId,
- [Parameter(Mandatory=$true)][string]$JsonLibraryDirectory,
- [Parameter(Mandatory=$true)][string]$UnsafeCompatibilityFile,
+ [string]$JsonLibraryDirectory,
+ [string]$UnsafeCompatibilityFile,
+ [string]$GigaRoot,
+ [string]$GigaGreenCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingCourse_PassesEveryTranscribedRowAndReleasesSucceeded_AndTheSealedGigaRecordShowsTheCompletedFinalState',
+ # The failure case must establish its artifact/cleanup prerequisites before its real business assertion.
+ [string]$GigaRedCase='Mega.Tests.ProductGoals.GigaWalkingCourseProductTest.GigaDrivenWalkingSoftCourse_CapturesTheRequiredFailureVideoAcrossTheContinuedMissingConfirmation_ThenFailsOnTheRealQuickEntryConfirmation',
  [ValidateSet('green','red')][string]$Stimulus=$env:CourseStimulus,
  [ValidatePattern('^[A-Za-z0-9-]{1,64}$')][string]$RunId=$env:CourseRunId,
  [string]$OwnedRoot='C:\MW\t\j28',
@@ -22,22 +27,39 @@ $source=[IO.Path]::GetFullPath((Split-Path $PSScriptRoot -Parent))
 $owned=[IO.Path]::GetFullPath($OwnedRoot).TrimEnd('\'); Plain $owned
 if($BuildName -notmatch '^out-[A-Za-z0-9-]+$'){throw 'fresh verified build name required'}
 if(-not $RunId -or -not $Stimulus){throw 'generated per-build run ID and green/red stimulus required'}
-$stage=[IO.Path]::GetFullPath($StageRoot); Plain $stage
-if((Sha (Join-Path $stage 'stage-manifest.json')) -cne $StageManifestSha256){throw 'stage manifest hash differs'}
-$stageIdentity=Get-Content -LiteralPath (Join-Path $stage 'stage-manifest.json') -Raw -Encoding UTF8|ConvertFrom-Json
-if($stageIdentity.source.commit -cne $SourceCommit -or $stageIdentity.source.buildName -cne $BuildName){throw 'stage source/build identity differs from the declared course freeze'}
 $build=Join-Path $source $BuildName
 if(-not(Test-Path -LiteralPath (Join-Path $build 'provenance.json') -PathType Leaf)){throw 'verified build provenance absent'}
-$tool=Join-Path $PSScriptRoot 'Invoke-JenkinsEvidence.ps1'
-if(-not(Test-Path -LiteralPath $tool -PathType Leaf)){throw 'adopted data-only evidence tool absent'}
-$oracle=Join-Path $source 'VerificationClaims\ProductGoals\Assertion.Product___JenkinsCourse.cs'
+if($Course -eq 'LocalHttp'){
+ if(-not $StageRoot -or -not $StageManifestSha256 -or -not $JsonLibraryDirectory -or -not $UnsafeCompatibilityFile){throw 'the LocalHttp course requires StageRoot/StageManifestSha256/JsonLibraryDirectory/UnsafeCompatibilityFile'}
+ if($GigaRoot -or $PSBoundParameters.ContainsKey('GigaRedCase') -or $PSBoundParameters.ContainsKey('GigaGreenCase')){throw 'the LocalHttp course does not take Giga inputs'}
+ $stage=[IO.Path]::GetFullPath($StageRoot); Plain $stage
+ if((Sha (Join-Path $stage 'stage-manifest.json')) -cne $StageManifestSha256){throw 'stage manifest hash differs'}
+ $stageIdentity=Get-Content -LiteralPath (Join-Path $stage 'stage-manifest.json') -Raw -Encoding UTF8|ConvertFrom-Json
+ if($stageIdentity.source.commit -cne $SourceCommit -or $stageIdentity.source.buildName -cne $BuildName){throw 'stage source/build identity differs from the declared course freeze'}
+ $tool=Join-Path $PSScriptRoot 'Invoke-JenkinsEvidence.ps1'
+ if(-not(Test-Path -LiteralPath $tool -PathType Leaf)){throw 'adopted data-only evidence tool absent'}
+ $oracle=Join-Path $source 'VerificationClaims\ProductGoals\Assertion.Product___JenkinsCourse.cs'
+ Plain ([IO.Path]::GetFullPath($JsonLibraryDirectory))
+ if(-not(Test-Path -LiteralPath $UnsafeCompatibilityFile -PathType Leaf)){throw 'explicit pinned Unsafe compatibility file absent'}
+ $case='Mega.Tests.ProductGoals.JenkinsCourseProductTest.ThreeStockRunners_ExerciseTheDeclaredLocalCourse_AndRetainExactRunEvidence'
+}else{
+ if($StageRoot -or $StageManifestSha256 -or $JsonLibraryDirectory -or $UnsafeCompatibilityFile){throw 'the Giga course does not use Stage/JsonLibrary inputs; its driver uses the whole verified build Entry closure directly'}
+ if(-not $GigaRoot){throw 'the Giga course requires GigaRoot (the pinned external GIGA checkout)'}
+ $giga=[IO.Path]::GetFullPath($GigaRoot); Plain $giga
+ if(-not(Test-Path -LiteralPath (Join-Path $giga 'scripts\giga-fitnesse-vs1.ps1') -PathType Leaf)){throw 'GigaRoot has no scripts\giga-fitnesse-vs1.ps1 launcher'}
+ if(-not $GigaGreenCase -or $GigaGreenCase -notmatch '^[A-Za-z0-9_.]+$'){throw 'GigaGreenCase must be a non-blank dotted Fact name'}
+ if($Stimulus -ceq 'red'){
+  if(-not $GigaRedCase -or $GigaRedCase -notmatch '^[A-Za-z0-9_.]+$'){throw 'the red Giga stimulus requires an explicit, well-formed GigaRedCase; no blank or guessed Fact name is substituted'}
+ }
+ $oracle=Join-Path $source 'VerificationClaims\ProductGoals\Assertion.Product___GigaWalkingCourse.cs'
+ $case=if($Stimulus -ceq 'green'){$GigaGreenCase}else{$GigaRedCase}
+}
+if(-not(Test-Path -LiteralPath $oracle -PathType Leaf)){throw ('declared oracle source absent: '+$oracle)}
 $workspacePath=[IO.Path]::GetFullPath($Workspace).TrimEnd('\')
 $expectedWorkspace=Join-Path (Join-Path $owned 'workspaces') $RunId
 if(-not [string]::Equals($workspacePath,$expectedWorkspace,[StringComparison]::OrdinalIgnoreCase)){throw 'Jenkins must expand the per-run custom workspace exactly; foreign or reused workspace refused'}
 Plain $workspacePath
 foreach($reserved in @('mega-run.json','mega-index.html',(Join-Path 'run' $RunId))){if(Test-Path -LiteralPath (Join-Path $workspacePath $reserved)){throw 'reserved outputs already exist; refusing reuse'}}
-Plain ([IO.Path]::GetFullPath($JsonLibraryDirectory))
-if(-not(Test-Path -LiteralPath $UnsafeCompatibilityFile -PathType Leaf)){throw 'explicit pinned Unsafe compatibility file absent'}
 if($CheckOnly){Write-Output 'PREPARED_ONLY course command inputs checked; no process started';exit 0}
 if($env:BUILD_NUMBER -notmatch '^[1-9][0-9]{0,8}$' -or -not $env:JOB_NAME){throw 'actual immutable Jenkins context required'}
 $buildUri=[Uri]$env:BUILD_URL
@@ -50,43 +72,160 @@ if(Test-Path -LiteralPath $temp){throw 'course temp already exists; refusing ide
 Write-Output ('MEGA_COURSE_RETAINED_TEMP owner='+$CampaignId+'/'+$RunId+' path='+$temp+' until=evidence-review-and-verified-drain')
 # A short fresh native course root is selected atomically by the compiled Setup under this TEMP. Nothing global changes.
 $env:TEMP=$temp; $env:TMP=$temp
-$env:MEGA_TEST_STAGE_ROOT=$stage; $env:MEGA_TEST_STAGE_MANIFEST_SHA256=$StageManifestSha256
-$env:MEGA_TEST_JENKINS_TOOL=$tool; $env:MEGA_TEST_JENKINS_TOOL_SHA256=Sha $tool
-$env:MEGA_TEST_JENKINS_JSON_LIB=[IO.Path]::GetFullPath($JsonLibraryDirectory); $env:MEGA_TEST_JENKINS_JSON_COMPAT=[IO.Path]::GetFullPath($UnsafeCompatibilityFile)
+if($Course -eq 'LocalHttp'){
+ $env:MEGA_TEST_STAGE_ROOT=$stage; $env:MEGA_TEST_STAGE_MANIFEST_SHA256=$StageManifestSha256
+ $env:MEGA_TEST_JENKINS_TOOL=$tool; $env:MEGA_TEST_JENKINS_TOOL_SHA256=Sha $tool
+ $env:MEGA_TEST_JENKINS_JSON_LIB=[IO.Path]::GetFullPath($JsonLibraryDirectory); $env:MEGA_TEST_JENKINS_JSON_COMPAT=[IO.Path]::GetFullPath($UnsafeCompatibilityFile)
+}else{
+ # The acceptance child inherits the selected SDK/browser roots; the GIGA checkout is this course's input.
+ $env:GIGA_CHECKOUT_ROOT=$giga
+}
 $env:MEGA_JENKINS_STIMULUS=$Stimulus; $env:MEGA_JENKINS_WORKSPACE=$workspacePath
 $env:MEGA_JENKINS_RUN_ID=$RunId; $env:MEGA_JENKINS_CAMPAIGN_ID=$CampaignId; $env:MEGA_JENKINS_CONTROLLER_ID=$ControllerId
 $env:MEGA_JENKINS_COURSE_BOUND_UTC=[DateTimeOffset]::UtcNow.AddSeconds(840).ToString('o')
 $env:MEGA_JENKINS_SOURCE_COMMIT=$SourceCommit; $env:MEGA_JENKINS_ORACLE_SHA256=Sha $oracle
-$case='Mega.Tests.ProductGoals.JenkinsCourseProductTest.ThreeStockRunners_ExerciseTheDeclaredLocalCourse_AndRetainExactRunEvidence'
 $runName='jenkins-'+$RunId
-& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Invoke-Acceptance.ps1') -BuildName $BuildName -Assemblies Mega.Tests.ProductGoals -Cases $case -RunName $runName -TimeoutSeconds 900
+$fixedPowershell=Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+if(-not(Test-Path -LiteralPath $fixedPowershell -PathType Leaf)){throw 'the fixed PowerShell route is unavailable'}
+& $fixedPowershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'Invoke-Acceptance.ps1') -BuildName $BuildName -Assemblies Mega.Tests.ProductGoals -Cases $case -RunName $runName -TimeoutSeconds 900
 $actualExit=$LASTEXITCODE
-$receipt=Get-Content -LiteralPath (Join-Path $source ('runs\'+$runName+'\receipt.json')) -Raw|ConvertFrom-Json
+$receipt=Get-Content -LiteralPath (Join-Path $source ('runs\'+$runName+'\receipt.json')) -Raw -Encoding UTF8|ConvertFrom-Json
 $completion=$receipt.runner
 if(@($receipt.expected).Count -ne 1 -or @($receipt.executed).Count -ne 1 -or $receipt.expected[0] -cne $case -or $receipt.executed[0] -cne $case -or -not $completion.normalCompletion -or -not $completion.launcherConsoleAttached -or $completion.timedOut -or $completion.forcedCleanup -or -not $completion.cleanupConfirmed -or $completion.liveMembers -ne 0 -or $completion.accountedActive -ne 0){throw 'course identity/normal process/console/cleanup gate failed; this is not intentional assertion red'}
 foreach($listing in $receipt.listingHosts){if(-not $listing.completion.normalCompletion -or -not $listing.completion.launcherConsoleAttached -or $listing.completion.exitCode -ne 0 -or -not $listing.completion.cleanupConfirmed -or $listing.completion.liveMembers -ne 0 -or $listing.completion.forcedCleanup){throw 'metadata listing did not end normally and cleanly'}}
-$front=Get-Content -LiteralPath (Join-Path $workspacePath 'mega-run.json') -Raw -Encoding UTF8|ConvertFrom-Json
-$factsPath=[IO.Path]::GetFullPath((Join-Path $workspacePath $front.factsPath))
-if(-not $factsPath.StartsWith($workspacePath+'\',[StringComparison]::OrdinalIgnoreCase) -or (Sha $factsPath) -cne $front.factsSha256){throw 'fixed front door/facts qualification failed'}
-$facts=Get-Content -LiteralPath $factsPath -Raw -Encoding UTF8|ConvertFrom-Json
-if($front.schema -cne 'mega.jenkins-evidence.front' -or $front.schemaVersion -ne 1 -or $facts.schema -cne 'mega.jenkins-evidence' -or $facts.schemaVersion -ne 1){throw 'complete supported canonical facts/front door required'}
-if($facts.context.campaignId -cne $CampaignId -or $facts.context.controllerId -cne $ControllerId -or $facts.context.runId -cne $RunId -or $facts.context.buildNumber -cne $env:BUILD_NUMBER -or $facts.context.buildUrl -cne $buildUri.AbsoluteUri -or $facts.course.gates.automationArtifactsCleanup -cne 'Passed'){throw 'canonical context or automation/artifact/cleanup gate failed'}
-$expectedCount=if($Stimulus -ceq 'green'){12}else{6}
-if(@($facts.occurrences).Count -ne $expectedCount -or $facts.course.gates.actualStockProcesses -ne 3 -or -not $facts.course.overlapProved){throw 'actual occurrence/three-runner overlap gate failed'}
-$failed=@($facts.occurrences|Where-Object {$_.assertion.status -ceq 'Failed'})
-if($Stimulus -ceq 'green'){
- if($actualExit -ne 0 -or $receipt.verdict -cne 'PASS' -or $failed.Count -ne 0 -or @($receipt.notPassed).Count -ne 0){throw 'green course did not genuinely pass'}
+if($Course -eq 'LocalHttp'){
+ $front=Get-Content -LiteralPath (Join-Path $workspacePath 'mega-run.json') -Raw -Encoding UTF8|ConvertFrom-Json
+ $factsPath=[IO.Path]::GetFullPath((Join-Path $workspacePath $front.factsPath))
+ if(-not $factsPath.StartsWith($workspacePath+'\',[StringComparison]::OrdinalIgnoreCase) -or (Sha $factsPath) -cne $front.factsSha256){throw 'fixed front door/facts qualification failed'}
+ $facts=Get-Content -LiteralPath $factsPath -Raw -Encoding UTF8|ConvertFrom-Json
+ if($front.schema -cne 'mega.jenkins-evidence.front' -or $front.schemaVersion -ne 1 -or $facts.schema -cne 'mega.jenkins-evidence' -or $facts.schemaVersion -ne 1){throw 'complete supported canonical facts/front door required'}
+ if($facts.context.campaignId -cne $CampaignId -or $facts.context.controllerId -cne $ControllerId -or $facts.context.runId -cne $RunId -or $facts.context.buildNumber -cne $env:BUILD_NUMBER -or $facts.context.buildUrl -cne $buildUri.AbsoluteUri -or $facts.course.gates.automationArtifactsCleanup -cne 'Passed'){throw 'canonical context or automation/artifact/cleanup gate failed'}
+ $expectedCount=if($Stimulus -ceq 'green'){12}else{6}
+ if(@($facts.occurrences).Count -ne $expectedCount -or $facts.course.gates.actualStockProcesses -ne 3 -or -not $facts.course.overlapProved){throw 'actual occurrence/three-runner overlap gate failed'}
+ $failed=@($facts.occurrences|Where-Object {$_.assertion.status -ceq 'Failed'})
+ if($Stimulus -ceq 'green'){
+  if($actualExit -ne 0 -or $receipt.verdict -cne 'PASS' -or $failed.Count -ne 0 -or @($receipt.notPassed).Count -ne 0){throw 'green course did not genuinely pass'}
+ }else{
+  if($actualExit -ne 1 -or $receipt.verdict -cne 'FAIL' -or $failed.Count -ne 1 -or $failed[0].testName -cne 'Jenkins.Assertion.Http200AndConsole500' -or @($receipt.notPassed).Count -ne 1 -or $receipt.notPassed[0].message -notlike 'COURSE_ASSERTION_FAILURE:*'){throw 'red is not the one actual authored T10 assertion failure after artifact gates'}
+ }
+ # Archive primary run evidence only. The fixed front doors and exact run subtree already come from the ONE Report.
+ $canonicalRun=Split-Path $factsPath -Parent
+ foreach($leaf in @('receipt.json','receipt.md','results.trx','stdout.txt','stderr.txt','command.txt','listing.json')){
+  $from=Join-Path $source ('runs\'+$runName+'\'+$leaf)
+  if(Test-Path -LiteralPath $from -PathType Leaf){$destination=Join-Path $canonicalRun ('course-'+$leaf);if(Test-Path -LiteralPath $destination){throw 'receipt destination collision'};Copy-Item -LiteralPath $from -Destination $destination}
+ }
+ Write-Output ('MEGA_COURSE_FRONT_DOOR '+$buildUri.AbsoluteUri+'artifact/mega-run.json')
+ Write-Output ('MEGA_COURSE_HUMAN '+$buildUri.AbsoluteUri+'artifact/mega-index.html')
+ Write-Output ('MEGA_COURSE_FACTS '+$buildUri.AbsoluteUri+'artifact/'+$front.factsPath)
 }else{
- if($actualExit -ne 1 -or $receipt.verdict -cne 'FAIL' -or $failed.Count -ne 1 -or $failed[0].testName -cne 'Jenkins.Assertion.Http200AndConsole500' -or @($receipt.notPassed).Count -ne 1 -or $receipt.notPassed[0].message -notlike 'COURSE_ASSERTION_FAILURE:*'){throw 'red is not the one actual authored T10 assertion failure after artifact gates'}
+ # GigaWalkingCourseProductTest picks its own caseRoot/oracle-record/launcher-stdout names (a per-run
+ # GUID); they are reachable only because $temp is this run's one exclusively-owned Path.GetTempPath() root.
+ $caseDirs=@(Get-ChildItem -LiteralPath $temp -Directory -Filter 'mega-giga-*' -ErrorAction SilentlyContinue)
+ if(@($caseDirs).Count -ne 1){throw ('expected exactly one Giga case root under the owned run temp, found '+@($caseDirs).Count+'; this is a missing-prerequisite/launch gap, never a business result')}
+ $caseRoot=$caseDirs[0]
+ foreach($required in @('giga-walking-course.txt','giga-course-rows.txt','giga-course-overview.txt')){
+  if(-not(Test-Path -LiteralPath (Join-Path $caseRoot.FullName $required) -PathType Leaf)){throw ('missing prerequisite Giga evidence file '+$required+'; the course never reached its own public reads')}
+ }
+ # The receipt's own notPassed.message is first-line-only; the real TRX ErrorInfo.Message (full) is the
+ # only way to discriminate the one named final business assertion
+ # (Assertion.Product___GigaWalkingCourse.cs's GigaDrivenWalkingSoftCourse_... Fact) from any earlier
+ # prerequisite assertion (artifact/video/read/cleanup) that could also raise a nonzero exit.
+ function TrxResult([string]$TrxPath,[string]$TestName){
+  [xml]$trxDoc=Get-Content -LiteralPath $TrxPath -Raw -Encoding UTF8
+  $trxNs=New-Object Xml.XmlNamespaceManager($trxDoc.NameTable); $trxNs.AddNamespace('t',$trxDoc.DocumentElement.NamespaceURI)
+  $found=@($trxDoc.SelectNodes('//t:UnitTestResult',$trxNs)|Where-Object{$_.testName -ceq $TestName})
+  if(@($found).Count -ne 1){throw ('expected exactly one TRX UnitTestResult for '+$TestName+', found '+@($found).Count)}
+  $messageNode=$found[0].SelectSingleNode('.//t:Message',$trxNs)
+  return [ordered]@{outcome=$found[0].outcome;message=if($messageNode){$messageNode.InnerText}else{$null}}
+ }
+ $trxPath=Join-Path $source ('runs\'+$runName+'\results.trx')
+ if(-not(Test-Path -LiteralPath $trxPath -PathType Leaf)){throw 'no TRX result file from this run'}
+ $trxResult=TrxResult $trxPath $case
+ $failureMessage=$null
+ if($Stimulus -ceq 'green'){
+  if($actualExit -ne 0 -or $receipt.verdict -cne 'PASS' -or @($receipt.notPassed).Count -ne 0 -or $trxResult.outcome -cne 'Passed'){throw 'green Giga course did not genuinely pass'}
+ }else{
+  #◇ "the real Quick Entry confirmation ('" is the one literal this exact Fact's own final Assert.True
+  #◇ message starts with (confirmed read-only against mi31-giga-video429's current source); any other
+  #◇ notPassed/TRX outcome is a real defect upstream of the business result, never the intended red.
+  if($actualExit -ne 1 -or $receipt.verdict -cne 'FAIL' -or @($receipt.notPassed).Count -ne 1 -or $receipt.notPassed[0].id -cne $case -or
+     $trxResult.outcome -ceq 'Passed' -or $null -eq $trxResult.message -or
+     -not $trxResult.message.StartsWith("the real Quick Entry confirmation ('",[StringComparison]::Ordinal)){
+   throw 'red is not the one actual authored final Quick Entry confirmation assertion after artifact/prerequisite gates'
+  }
+  $failureMessage=$trxResult.message
+ }
+ $runArchive=Join-Path $workspacePath ('run\'+$RunId)
+ New-Item -ItemType Directory -Path $runArchive -Force|Out-Null
+ # Archives the owned run temp verbatim (case root + sealed oracle record + raw launcher stdout/stderr); no
+ # second copy of anything already there.
+ Copy-Item -LiteralPath $temp -Destination (Join-Path $runArchive 'giga-temp') -Recurse
+ foreach($leaf in @('receipt.json','receipt.md','results.trx','stdout.txt','stderr.txt','command.txt','listing.json')){
+  $from=Join-Path $source ('runs\'+$runName+'\'+$leaf)
+  if(Test-Path -LiteralPath $from -PathType Leaf){$destination=Join-Path $runArchive ('course-'+$leaf);if(Test-Path -LiteralPath $destination){throw 'receipt destination collision'};Copy-Item -LiteralPath $from -Destination $destination}
+ }
+ # Both mega-giga-run.json and giga-index.html live directly under $runArchive, so every link below is
+ # relative to THAT one folder (no 'run/<RunId>/' prefix) -- the same bare-leaf convention the LocalHttp
+ # course's own 'course-receipt.json' etc. already use.
+ $caseFolderRelative='giga-temp/'+$caseRoot.Name
+ function GigaLeafLink([string]$name){ if(Test-Path -LiteralPath (Join-Path $caseRoot.FullName $name) -PathType Leaf){ $caseFolderRelative+'/'+$name } else { $null } }
+ $oracleFiles=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-vs1-oracle-*.json' -ErrorAction SilentlyContinue)
+ $launcherOut=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-launcher-*.out' -ErrorAction SilentlyContinue)
+ $launcherErr=@(Get-ChildItem -LiteralPath $temp -File -Filter 'giga-launcher-*.err' -ErrorAction SilentlyContinue)
+ # -Include with -Recurse silently matches every file (not just the given extensions) under Windows
+ # PowerShell 5.1's literal-path provider behavior; filter the real extension explicitly instead.
+ $caseFiles=@(Get-ChildItem -LiteralPath $caseRoot.FullName -Recurse -File -ErrorAction SilentlyContinue)
+ $stillFiles=@($caseFiles|Where-Object{$_.Extension -ceq '.jpg' -or $_.Extension -ceq '.jpeg' -or $_.Extension -ceq '.png'})
+ function CaseMediaLink($Files){ if(@($Files).Count -ne 1){return $null}; $caseFolderRelative+'/'+$Files[0].FullName.Substring($caseRoot.FullName.Length+1).Replace('\','/') }
+ $links=[ordered]@{
+  video=(GigaLeafLink 'soft-failure-video.mp4');still=(CaseMediaLink $stillFiles)
+  rows=(GigaLeafLink 'giga-course-rows.txt');overview=(GigaLeafLink 'giga-course-overview.txt')
+  resources=(GigaLeafLink 'giga-course-series.txt')
+  finalWait=(GigaLeafLink 'giga-course-final.txt');transcript=(GigaLeafLink 'giga-walking-course.txt')
+  oracleRecord=if(@($oracleFiles).Count -eq 1){'giga-temp/'+$oracleFiles[0].Name}else{$null}
+  launcherStdout=if(@($launcherOut).Count -eq 1){'giga-temp/'+$launcherOut[0].Name}else{$null}
+  launcherStderr=if(@($launcherErr).Count -eq 1){'giga-temp/'+$launcherErr[0].Name}else{$null}
+  testResult=if(Test-Path -LiteralPath (Join-Path $runArchive 'course-results.trx') -PathType Leaf){'course-results.trx'}else{$null}
+  receipt=if(Test-Path -LiteralPath (Join-Path $runArchive 'course-receipt.json') -PathType Leaf){'course-receipt.json'}else{$null}
+  rawDiagnostics=$caseFolderRelative
+ }
+ $record=[ordered]@{
+  schema='mega-giga-jenkins-course/v2';campaignId=$CampaignId;controllerId=$ControllerId;runId=$RunId
+  stimulus=$Stimulus;case=$case;buildUrl=$buildUri.AbsoluteUri;actualExit=$actualExit;verdict=$receipt.verdict
+  failureMessage=$failureMessage;gigaCheckoutRoot=$giga;gigaOracleSha256=(Sha $oracle)
+  caseRoot=$caseFolderRelative;links=$links;humanEntry='giga-index.html'
+ }
+ $record|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $runArchive 'mega-giga-run.json') -Encoding utf8
+ function HtmlText([string]$Value){ [Net.WebUtility]::HtmlEncode($Value) }
+ function EvidenceLine([string]$Label,$Relative){
+  if($Relative){'<li><a href="'+(HtmlText $Relative)+'">'+(HtmlText $Label)+'</a></li>'}else{'<li>'+(HtmlText $Label)+': not available</li>'}
+ }
+ $html=New-Object Text.StringBuilder
+ [void]$html.Append('<!doctype html><meta charset="utf-8"><title>Giga run '+(HtmlText $RunId)+'</title><h1>Giga run '+(HtmlText $RunId)+'</h1>')
+ [void]$html.Append('<p>Test '+(HtmlText $case)+'<br>Build '+(HtmlText $env:JOB_NAME)+' #'+(HtmlText $env:BUILD_NUMBER)+' / run '+(HtmlText $RunId)+'<br>')
+ [void]$html.Append('Declared stimulus: '+(HtmlText $Stimulus)+'<br>Observed outcome: exit code '+$actualExit+', VSTest verdict '+(HtmlText $receipt.verdict)+'</p>')
+ if($failureMessage){[void]$html.Append('<h2>Actual failure message</h2><pre>'+(HtmlText $failureMessage)+'</pre>')}
+ [void]$html.Append('<h2>Evidence</h2><ul>')
+ [void]$html.Append((EvidenceLine 'Failure video' $links.video))
+ [void]$html.Append((EvidenceLine 'Still image' $links.still))
+ [void]$html.Append((EvidenceLine 'Public execution rows/timeline' $links.rows))
+ [void]$html.Append((EvidenceLine 'Overview' $links.overview))
+ # Resource samples have their own public series view, separate from rows and overview.
+ [void]$html.Append((EvidenceLine 'Resource observations (public series, including clocks and gaps)' $links.resources))
+ [void]$html.Append((EvidenceLine 'GIGA business oracle record' $links.oracleRecord))
+ [void]$html.Append((EvidenceLine 'Actual test result (TRX)' $links.testResult))
+ [void]$html.Append((EvidenceLine 'Acceptance receipt' $links.receipt))
+ [void]$html.Append((EvidenceLine 'Course transcript' $links.transcript))
+ [void]$html.Append((EvidenceLine 'Final-wait read' $links.finalWait))
+ [void]$html.Append((EvidenceLine 'Giga launcher stdout' $links.launcherStdout))
+ [void]$html.Append((EvidenceLine 'Giga launcher stderr' $links.launcherStderr))
+ [void]$html.Append('<li><a href="'+(HtmlText $links.rawDiagnostics)+'/">Raw diagnostic directory (whole case root)</a></li></ul>')
+ [void]$html.Append('<h2>Browser console</h2><p>No friendly time-based projection is available for this course; see the raw diagnostic directory above for the actual captured output.</p>')
+ Set-Content -LiteralPath (Join-Path $runArchive 'giga-index.html') -Value $html.ToString() -Encoding utf8 -NoNewline
+ Write-Output ('MEGA_GIGA_HUMAN '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/giga-index.html')
+ Write-Output ('MEGA_GIGA_FRONT_DOOR '+$buildUri.AbsoluteUri+'artifact/run/'+$RunId+'/mega-giga-run.json')
 }
-# Archive primary run evidence only. The fixed front doors and exact run subtree already come from the ONE Report.
-$canonicalRun=Split-Path $factsPath -Parent
-foreach($leaf in @('receipt.json','receipt.md','results.trx','stdout.txt','stderr.txt','command.txt','listing.json')){
- $from=Join-Path $source ('runs\'+$runName+'\'+$leaf)
- if(Test-Path -LiteralPath $from -PathType Leaf){$destination=Join-Path $canonicalRun ('course-'+$leaf);if(Test-Path -LiteralPath $destination){throw 'receipt destination collision'};Copy-Item -LiteralPath $from -Destination $destination}
-}
-Write-Output ('MEGA_COURSE_FRONT_DOOR '+$buildUri.AbsoluteUri+'artifact/mega-run.json')
-Write-Output ('MEGA_COURSE_HUMAN '+$buildUri.AbsoluteUri+'artifact/mega-index.html')
-Write-Output ('MEGA_COURSE_FACTS '+$buildUri.AbsoluteUri+'artifact/'+$front.factsPath)
+# $actualExit is the real VSTest exit for the one declared case; every prerequisite/launch/artifact gap
+# above already threw before this line, so a genuine business failure is never relabeled or hidden here.
 Write-Output ('MEGA_COURSE_NATIVE_EXIT '+$actualExit+'; source-qualified media; post-course decode still owed')
 exit $actualExit

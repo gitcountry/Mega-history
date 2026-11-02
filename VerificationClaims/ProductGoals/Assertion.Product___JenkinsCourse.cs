@@ -129,6 +129,11 @@ namespace Mega.Tests.ProductGoals
                 //◇ Every occurrence's own real --mega-review locate+rows read, retained as its canonical
                 //◇ reads[] export; T09/T10 reuse this same fetched timeline for their own oracle, never a
                 //◇ second redundant exec. A read failure stays this occurrence's own infra problem.
+                //◇ The same occurrence also carries its own real overview export and ResourceSeries page(s)
+                //◇ into this SAME reads[]: the artifact tool already renders a per-test dossier process/
+                //◇ resources from reads[], so this is the producer-side export gap, not a tool change. A real
+                //◇ Pending/Partial overview or a genuinely empty series is disclosed exactly as read, never
+                //◇ forced toward Published or a fabricated nonzero sample.
                 string manifestRoot = runner1.NewFile("jenkins-evidence-manifest-root");
                 Directory.CreateDirectory(manifestRoot);
                 foreach (ScriptOccurrence occ in occurrences)
@@ -141,6 +146,8 @@ namespace Mega.Tests.ProductGoals
                         occ.Reads = new List<JenkinsCourseRead>();
                         string readsFolder = Path.Combine(manifestRoot, OccurrenceId(occ));
                         occ.Timeline = JenkinsCourseReview.RowsWithReads(runnerCase, occ.ExecutionId, occ.ActivationId, readsFolder, occ.Reads);
+                        JenkinsCourseReview.Overview(runnerCase, occ.ExecutionId, occ.ActivationId, readsFolder, occ.Reads);
+                        JenkinsCourseReview.Series(runnerCase, occ.ExecutionId, occ.ActivationId, readsFolder, occ.Reads);
                     }
                     catch (Exception failure) { occ.Problems.Add(occ.TestName + " real review read failed: " + failure.Message); }
                 }
