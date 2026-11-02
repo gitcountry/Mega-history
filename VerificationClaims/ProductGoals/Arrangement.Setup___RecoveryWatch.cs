@@ -366,21 +366,12 @@ namespace Mega.Tests.ProductGoals
         internal string Detail { get; }
         internal string Image { get; }
 
-        //◆ The raw command line split by CommandLineToArgvW, the Windows parser the CLR's own argument
-        //◆  split follows; element 0 is the image as written. Null when no command line was read.
+        //◆ The raw command line split by the neutral process mechanics' shared parser (CommandLineToArgvW,
+        //◆  the Windows split the CLR's own argument split follows); element 0 is the image as written. Null
+        //◆  when no command line was read.
         internal string[] Arguments()
         {
-            if (CommandLine == null) return null;
-            int count;
-            IntPtr list = CommandLineToArgvW(CommandLine, out count);
-            if (list == IntPtr.Zero) throw new Win32Exception();
-            try
-            {
-                var arguments = new string[count];
-                for (int i = 0; i < count; i++) arguments[i] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(list, i * IntPtr.Size));
-                return arguments;
-            }
-            finally { LocalFree(list); }
+            return JobLaunch.Arguments(CommandLine);
         }
 
         internal string Describe()
@@ -389,8 +380,5 @@ namespace Mega.Tests.ProductGoals
                 " created=" + (Created.HasValue ? Created.Value.ToString("o") : "unknown") + " ended=" + (Exited.HasValue ? Exited.Value.ToString("o") : "unknown") +
                 " image=[" + Image + "] commandLine=[" + CommandLine + "]" + (Detail == null ? "" : " detail=" + Detail);
         }
-
-        [DllImport("shell32", SetLastError = true, CharSet = CharSet.Unicode)] private static extern IntPtr CommandLineToArgvW(string commandLine, out int count);
-        [DllImport("kernel32")] private static extern IntPtr LocalFree(IntPtr memory);
     }
 }

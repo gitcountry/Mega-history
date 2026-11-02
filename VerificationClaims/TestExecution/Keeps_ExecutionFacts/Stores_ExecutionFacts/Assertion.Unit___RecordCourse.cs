@@ -4801,6 +4801,453 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             }
         }
 
+        //◆ One retired original tenure: the previous owner recorded its Evidence, optionally sealed its capture, and
+        //◆ actually released both files. It leaves the recording OPEN, because closing it is the fresh course's own
+        //◆ work, and returns that owner's accepted Evidence prefix, which is also the stream's whole physical extent
+        //◆ once it is released.
+        private static RecordPrefix StagedOriginal(RecordCourseArrangement arrangement, string mark,
+            bool closeCapture, out TerminalBasis basis)
+        {
+            IRecordControl control;
+            IRecordCommands commands;
+            IRecordCapture capture;
+            IRecordWork work;
+            IRecordRead read;
+            arrangement.Course(out control, out commands, out capture, out work, out read);
+            Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                arrangement.Cut(), CancellationToken.None).Status);
+            commands.Activate(arrangement.Activation("meaning-" + mark), arrangement.Cut(), CancellationToken.None);
+            CommandAdmission admission = arrangement.Admission("adm-" + mark, 1L, "#user");
+            Assert.Equal(FactWriteStatus.Committed, commands.Admit(admission, arrangement.Cut(),
+                CancellationToken.None).Write.Status);
+            basis = new TerminalBasis(BasisKind.Command, "adm-" + mark);
+            var elected = new TerminalProposal(TerminalOutcome.Succeeded, 1L, arrangement.Observed(252345670L),
+                basis);
+            Assert.Equal(FactWriteStatus.Committed, commands.RecordResult(admission.Reference, null,
+                arrangement.Succeeded("provider-ok"), ContinuationKind.Continue, 0, elected, arrangement.Cut(),
+                CancellationToken.None).Write.Status);
+            FactWriteAnswer windowed = capture.RecordWindow(arrangement.Window("window-" + mark,
+                admission.Reference, 2), arrangement.Cut(), CancellationToken.None);
+            Assert.Equal(FactWriteStatus.Committed, windowed.Status);
+            RecordPrefix evidence = windowed.Prefix;
+            if (closeCapture)
+            {
+                FactWriteAnswer sealedCapture = capture.CloseCapture(arrangement.Closure("capture-" + mark,
+                    ImmutableArray.Create("window-" + mark), ImmutableArray.Create(new string[0]),
+                    ImmutableArray.Create(new string[0])), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, sealedCapture.Status);
+                evidence = sealedCapture.Prefix;
+            }
+            RecordCloseAnswer released = control.Close(arrangement.Cut(), CancellationToken.None);
+            Assert.True(released.CommandsClosed);
+            Assert.True(released.EvidenceClosed);
+            return evidence;
+        }
+
+        //◆ The real join this exists for: the previous owner recorded every Evidence fact, sealed its capture and
+        //◆ released, so a fresh course has no reason to append any Evidence of its own. It must still be able to
+        //◆ finalize over that existing stream, and it does so by READING the supplied boundary: not one Evidence byte
+        //◆ is written, the stream is never acquired for writing, and Complete is admitted only because the capture
+        //◆ closure the scan actually read is there.
+        //◇ That the course still holds no Evidence write handle is observed through its own law rather than asserted
+        //◇ about a field: a finalized record with no acquired Evidence stream refuses to acquire one, which is also
+        //◇ what proves the folded locators cannot be dereferenced through an absent handle.
+        [Fact]
+        public void Finalize_SealsAnExistingEvidenceStreamThisCourseNeverWrote()
+        {
+            using (var arrangement = new RecordCourseArrangement("finalize-existing-evidence"))
+            {
+                TerminalBasis basis;
+                RecordPrefix evidence = StagedOriginal(arrangement, "BA", true, out basis);
+                long evidenceBytes = new FileInfo(arrangement.EvidencePath).Length;
+                Assert.Equal(evidenceBytes, evidence.End);
+
+                IRecordControl fresh;
+                IRecordCommands freshCommands;
+                IRecordCapture freshCapture;
+                IRecordWork freshWork;
+                IRecordRead freshRead;
+                arrangement.Course(out fresh, out freshCommands, out freshCapture, out freshWork, out freshRead);
+                Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
+                    new RecordingClosure("closure-BA", basis, arrangement.Observed(252345690L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+
+                FactWriteAnswer settled = freshWork.Finalize(arrangement.Finalized("final-BA", basis, evidence,
+                    EvidenceCompleteness.Complete), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, settled.Status);
+                //◆ The seal read the stream and appended nothing to it.
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+
+                //◆ No Evidence write handle was taken: the finalized record refuses to acquire one now, which is the
+                //◆ existing law for a course that holds none, and the locators the scan folded are never read
+                //◆ through an absent handle. The sample is the discriminating family, because the accepted capture
+                //◆ closure deliberately leaves it writable, so this refusal is the finalized seal and nothing else.
+                FactWriteAnswer late = freshCapture.RecordSample(arrangement.Sample("tick-BA-late", 21.5),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, late.Status);
+                Assert.Equal(RecordFault.Closed, late.Fault);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+                Assert.True(fresh.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                SourceRead sources = freshRead.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, sources.Status);
+                Assert.Equal(settled.Prefix.End, sources.FinalizedCommands.End);
+                Assert.Equal(evidence.LastSequence, sources.Evidence.LastSequence);
+            }
+        }
+
+        //◆ Complete is the one completeness claim this record's own bytes can contradict, and the capture closure
+        //◆ that admits it must come from the existing stream the seal actually read. The same fresh course over the
+        //◆ same unsealed capture is refused Complete and accepts Degraded, so the claim is never what carries it.
+        [Fact]
+        public void Finalize_RefusesCompleteOverAnExistingEvidenceStreamWhoseCaptureWasNeverSealed()
+        {
+            using (var arrangement = new RecordCourseArrangement("finalize-existing-unsealed"))
+            {
+                TerminalBasis basis;
+                RecordPrefix evidence = StagedOriginal(arrangement, "BB", false, out basis);
+                long evidenceBytes = new FileInfo(arrangement.EvidencePath).Length;
+
+                IRecordControl fresh;
+                IRecordCommands freshCommands;
+                IRecordCapture freshCapture;
+                IRecordWork freshWork;
+                IRecordRead freshRead;
+                arrangement.Course(out fresh, out freshCommands, out freshCapture, out freshWork, out freshRead);
+                Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
+                    new RecordingClosure("closure-BB", basis, arrangement.Observed(252345690L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+
+                long commandsBytes = new FileInfo(arrangement.CommandsPath).Length;
+                FactWriteAnswer overclaimed = freshWork.Finalize(arrangement.Finalized("final-BB", basis, evidence,
+                    EvidenceCompleteness.Complete), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, overclaimed.Status);
+                Assert.Equal(RecordFault.PrerequisiteMissing, overclaimed.Fault);
+                Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
+
+                //◆ The very same boundary is accepted as Degraded: only the Complete claim was refused, and the
+                //◆ refusal came from the read stream's own missing closure rather than from the supplied extent.
+                FactWriteAnswer disclosed = freshWork.Finalize(arrangement.Finalized("final-BB", basis, evidence,
+                    EvidenceCompleteness.Degraded), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, disclosed.Status);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+            }
+        }
+
+        //◆ A fresh seal binds the stream's LATEST boundary, so the supplied extent must be its whole current physical
+        //◆ one. An OLDER authentic prefix with later complete bytes beyond it is refused rather than sealed, which is
+        //◆ what stops a bounded scan from sealing an extent the stream has already grown past. A read handle whose
+        //◆ close did not retire blocks the seal too, and the next attempt's own drain must observe that end first.
+        //◇ The close hold is controlled evidence about this Protocol's join ordering; no handle is actually stuck.
+        [Fact]
+        public void Finalize_RefusesAnEvidenceExtentThatIsNotTheStreamsWholeCurrentOneOrWhoseReadStaysOwed()
+        {
+            using (var arrangement = new RecordCourseArrangement("finalize-existing-extent"))
+            {
+                IRecordControl control;
+                IRecordCommands commands;
+                IRecordCapture capture;
+                IRecordWork work;
+                IRecordRead read;
+                arrangement.Course(out control, out commands, out capture, out work, out read);
+                Assert.Equal(RecordOpenStatus.Opened, control.Open(arrangement.Binding, RecordOpenPurpose.Live,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                commands.Activate(arrangement.Activation("meaning-BC"), arrangement.Cut(), CancellationToken.None);
+                CommandAdmission admission = arrangement.Admission("adm-BC", 1L, "#user");
+                commands.Admit(admission, arrangement.Cut(), CancellationToken.None);
+                var basis = new TerminalBasis(BasisKind.Command, "adm-BC");
+                commands.RecordResult(admission.Reference, null, arrangement.Succeeded("provider-ok"),
+                    ContinuationKind.Continue, 0, new TerminalProposal(TerminalOutcome.Succeeded, 1L,
+                        arrangement.Observed(262345670L), basis), arrangement.Cut(), CancellationToken.None);
+                //◆ The older authentic boundary, and then the later complete bytes that grew past it.
+                FactWriteAnswer windowed = capture.RecordWindow(arrangement.Window("window-BC",
+                    admission.Reference, 2), arrangement.Cut(), CancellationToken.None);
+                RecordPrefix olderAuthentic = windowed.Prefix;
+                FactWriteAnswer sealedCapture = capture.CloseCapture(arrangement.Closure("capture-BC",
+                    ImmutableArray.Create("window-BC"), ImmutableArray.Create(new string[0]),
+                    ImmutableArray.Create(new string[0])), arrangement.Cut(), CancellationToken.None);
+                RecordPrefix current = sealedCapture.Prefix;
+                Assert.True(current.End > olderAuthentic.End);
+                Assert.True(control.Close(arrangement.Cut(), CancellationToken.None).EvidenceClosed);
+                long evidenceBytes = new FileInfo(arrangement.EvidencePath).Length;
+
+                var ports = new RecordFilePorts(arrangement.Clock);
+                IRecordControl fresh;
+                IRecordCommands freshCommands;
+                IRecordCapture freshCapture;
+                IRecordWork freshWork;
+                IRecordRead freshRead;
+                arrangement.InstrumentedCourse(ports, out fresh, out freshCommands, out freshCapture, out freshWork,
+                    out freshRead);
+                Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
+                    new RecordingClosure("closure-BC", basis, arrangement.Observed(262345690L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                long commandsBytes = new FileInfo(arrangement.CommandsPath).Length;
+
+                //◆ The older authentic prefix is refused: its own bytes authenticate, but the stream has grown.
+                FactWriteAnswer stale = freshWork.Finalize(arrangement.Finalized("final-BC", basis, olderAuthentic,
+                    EvidenceCompleteness.Degraded), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, stale.Status);
+                Assert.Equal(RecordFault.ForeignBinding, stale.Fault);
+                Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+
+                //◆ A close that did not retire leaves the seal's own handle owed, so the answer is unavailable and
+                //◆ nothing is bound; the retained handle is this course's, not an assumed cleanup.
+                ports.HoldNextCloseOwed();
+                FactWriteAnswer owed = freshWork.Finalize(arrangement.Finalized("final-BC", basis, current,
+                    EvidenceCompleteness.Degraded), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Unavailable, owed.Status);
+                Assert.Equal(RecordFault.Unestablished, owed.Fault);
+                Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
+
+                //◆ Once the close answers for real, the next attempt's own drain observes that end and the exact
+                //◆ current boundary seals.
+                ports.ReleaseHeldClose();
+                FactWriteAnswer settled = freshWork.Finalize(arrangement.Finalized("final-BC", basis, current,
+                    EvidenceCompleteness.Degraded), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, settled.Status);
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+            }
+        }
+
+        //◆ An absent origin Evidence stream is this answer's own refusal, never an invented empty source and never a
+        //◆ created file: a supplied boundary names bytes that must already be there. An ended cut reads nothing at
+        //◆ all, which is measured as zero actual Evidence crossings rather than inferred from the answer.
+        [Fact]
+        public void Finalize_CreatesNothingForAnAbsentOriginEvidenceOrAnEndedCut()
+        {
+            using (var arrangement = new RecordCourseArrangement("finalize-existing-absent"))
+            {
+                TerminalBasis basis;
+                RecordPrefix evidence = StagedOriginal(arrangement, "BD", true, out basis);
+
+                var ports = new RecordFilePorts(arrangement.Clock);
+                IRecordControl fresh;
+                IRecordCommands freshCommands;
+                IRecordCapture freshCapture;
+                IRecordWork freshWork;
+                IRecordRead freshRead;
+                arrangement.InstrumentedCourse(ports, out fresh, out freshCommands, out freshCapture, out freshWork,
+                    out freshRead);
+                Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
+                    new RecordingClosure("closure-BD", basis, arrangement.Observed(272345690L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                long commandsBytes = new FileInfo(arrangement.CommandsPath).Length;
+
+                //◆ The ended cut answers before any native crossing of the Evidence stream happens.
+                ports.ForgetReads();
+                FactWriteAnswer lapsed = freshWork.Finalize(arrangement.Finalized("final-BD", basis, evidence,
+                    EvidenceCompleteness.Degraded), arrangement.Lapsed(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Expired, lapsed.Status);
+                Assert.Equal(0, ports.EvidenceReads.Count);
+                Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
+
+                //◆ Then the origin Evidence is gone: the seal refuses it as missing and creates no file in its place.
+                File.Delete(arrangement.EvidencePath);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+                FactWriteAnswer absent = freshWork.Finalize(arrangement.Finalized("final-BD", basis, evidence,
+                    EvidenceCompleteness.Degraded), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Unavailable, absent.Status);
+                Assert.Equal(RecordFault.Missing, absent.Fault);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+                Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
+            }
+        }
+
+        //◆ A lost reply to an accepted finalization is answered from its own accepted row, before any prerequisite is
+        //◆ judged again, so the exact retry converges even though the origin Evidence stream it once read is gone. A
+        //◆ seal that re-read its prerequisites here would answer missing instead and never converge.
+        [Fact]
+        public void Finalize_ConvergesOnItsAcceptedRowWhenTheOriginEvidenceIsGoneBeforeTheRetry()
+        {
+            using (var arrangement = new RecordCourseArrangement("finalize-existing-lost-ack"))
+            {
+                TerminalBasis basis;
+                RecordPrefix evidence = StagedOriginal(arrangement, "BE", true, out basis);
+
+                IRecordControl fresh;
+                IRecordCommands freshCommands;
+                IRecordCapture freshCapture;
+                IRecordWork freshWork;
+                IRecordRead freshRead;
+                arrangement.Course(out fresh, out freshCommands, out freshCapture, out freshWork, out freshRead);
+                Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
+                    new RecordingClosure("closure-BE", basis, arrangement.Observed(282345690L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+
+                FinalizedFact finalized = arrangement.Finalized("final-BE", basis, evidence,
+                    EvidenceCompleteness.Complete);
+                FactWriteAnswer settled = freshWork.Finalize(finalized, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, settled.Status);
+                long commandsBytes = new FileInfo(arrangement.CommandsPath).Length;
+
+                //◆ The reply was lost and the origin Evidence has since been removed. The accepted row still answers.
+                File.Delete(arrangement.EvidencePath);
+                FactWriteAnswer retried = freshWork.Finalize(finalized, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Existing, retried.Status);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+                Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
+
+                //◆ A second, DIFFERING finalization is still refused by the one-boundary law, not re-litigated.
+                FactWriteAnswer second = freshWork.Finalize(arrangement.Finalized("final-BE-second", basis, evidence,
+                    EvidenceCompleteness.Degraded), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, second.Status);
+                Assert.Equal(RecordFault.Closed, second.Fault);
+                Assert.False(File.Exists(arrangement.EvidencePath));
+            }
+        }
+
+        //◆ The branch the seal's own "a read-only handle may not truncate, a torn tail stays torn" claim rests on:
+        //◆ the physical length EQUALS the supplied End, so the extent gate passes, and the walk itself is what must
+        //◆ refuse. One byte of the last frame's payload is flipped in place, which keeps every declared length and
+        //◆ the whole file size identical while that frame's own chain digest no longer authenticates.
+        //◇ Expected independently from the current contract, not from the walk's code: complete committed damage
+        //◇ under a reader's fixed bound is Corrupt, and Corrupt is a rejection, so the answer is Refused/Corrupt and
+        //◇ no extent is retained for repair. Nothing may be truncated, rewritten or finalized on that path.
+        [Fact]
+        public void Finalize_RefusesASuppliedExtentWhoseOwnLastFrameNoLongerAuthenticates()
+        {
+            using (var arrangement = new RecordCourseArrangement("finalize-existing-torn"))
+            {
+                TerminalBasis basis;
+                RecordPrefix evidence = StagedOriginal(arrangement, "BF", true, out basis);
+                byte[] healthy = File.ReadAllBytes(arrangement.EvidencePath);
+                Assert.Equal(evidence.End, (long)healthy.Length);
+
+                //◆ The last committed frame's own payload, flipped in place: the head still declares exactly the
+                //◆ same payload length and the file is exactly as long as before.
+                int[] starts = FrameStarts(healthy);
+                int last = starts[starts.Length - 1];
+                int payloadLength = BitConverter.ToInt32(healthy, last + 4);
+                Assert.True(payloadLength > 0);
+                var torn = new byte[healthy.Length];
+                Array.Copy(healthy, torn, healthy.Length);
+                torn[last + 16] = (byte)(torn[last + 16] ^ 0xFF);
+                File.WriteAllBytes(arrangement.EvidencePath, torn);
+                Assert.Equal(evidence.End, new FileInfo(arrangement.EvidencePath).Length);
+
+                IRecordControl fresh;
+                IRecordCommands freshCommands;
+                IRecordCapture freshCapture;
+                IRecordWork freshWork;
+                IRecordRead freshRead;
+                arrangement.Course(out fresh, out freshCommands, out freshCapture, out freshWork, out freshRead);
+                Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
+                    new RecordingClosure("closure-BF", basis, arrangement.Observed(292345690L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+                long commandsBytes = new FileInfo(arrangement.CommandsPath).Length;
+
+                FactWriteAnswer refused = freshWork.Finalize(arrangement.Finalized("final-BF", basis, evidence,
+                    EvidenceCompleteness.Degraded), arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Refused, refused.Status);
+                Assert.Equal(RecordFault.Corrupt, refused.Fault);
+
+                //◆ No finalized row landed, and the damaged stream was neither repaired nor rewritten: every byte
+                //◆ is still exactly the torn one this case wrote.
+                Assert.Equal(commandsBytes, new FileInfo(arrangement.CommandsPath).Length);
+                byte[] afterRefusal = File.ReadAllBytes(arrangement.EvidencePath);
+                Assert.Equal(torn.Length, afterRefusal.Length);
+                for (int i = 0; i < torn.Length; i++) Assert.Equal(torn[i], afterRefusal[i]);
+            }
+        }
+
+        //◆ The post-seal state is new: this course holds an accepted Evidence prefix while holding no Evidence write
+        //◆ handle at all. Two EXISTING consumers read that prefix and were authored when a fresh course's was always
+        //◆ null — the handoff's own prefix law and the publication's Evidence prerequisite. Both must now bind the
+        //◆ real sealed extent rather than conflict against null, and neither may assume a writable file.
+        //◇ Discriminating rather than vacuous: the same handoff, with the same supplied prefix, conflicts BEFORE the
+        //◇ seal on this very course, so what changes the answer is the sealed prefix and nothing else.
+        [Fact]
+        public void HandoffAndPublication_BindTheSealedEvidenceExtentOnACourseHoldingNoEvidenceHandle()
+        {
+            using (var arrangement = new RecordCourseArrangement("finalize-existing-consumers"))
+            {
+                TerminalBasis basis;
+                RecordPrefix evidence = StagedOriginal(arrangement, "BG", true, out basis);
+
+                IRecordControl fresh;
+                IRecordCommands freshCommands;
+                IRecordCapture freshCapture;
+                IRecordWork freshWork;
+                IRecordRead freshRead;
+                arrangement.Course(out fresh, out freshCommands, out freshCapture, out freshWork, out freshRead);
+                Assert.Equal(RecordOpenStatus.Opened, fresh.Open(arrangement.Binding, RecordOpenPurpose.Recovery,
+                    arrangement.Cut(), CancellationToken.None).Status);
+                Assert.Equal(FactWriteStatus.Committed, freshWork.CloseRecoveredRecording(
+                    new RecordingClosure("closure-BG", basis, arrangement.Observed(302345690L)), arrangement.Cut(),
+                    CancellationToken.None).Status);
+
+                //◆ Before the seal this course has accepted no Evidence prefix, so the handoff that names the real
+                //◆ extent conflicts -- the pre-existing law, unchanged, and nothing is appended for it.
+                long beforeHandoff = new FileInfo(arrangement.CommandsPath).Length;
+                FactWriteAnswer early = freshWork.BindRecoveredHandoff(
+                    arrangement.Handoff("handoff-BG", evidence, RecordFault.None), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Conflict, early.Status);
+                Assert.Equal(RecordFault.ForeignBinding, early.Fault);
+                Assert.Equal(beforeHandoff, new FileInfo(arrangement.CommandsPath).Length);
+
+                long evidenceBytes = new FileInfo(arrangement.EvidencePath).Length;
+                FinalizedFact finalized = arrangement.Finalized("final-BG", basis, evidence,
+                    EvidenceCompleteness.Complete);
+                FactWriteAnswer settled = freshWork.Finalize(finalized, arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, settled.Status);
+
+                //◆ The same handoff now binds, because the prefix it names is the one the read-only seal accepted.
+                FactWriteAnswer handed = freshWork.BindRecoveredHandoff(
+                    arrangement.Handoff("handoff-BG", evidence, RecordFault.None), arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, handed.Status);
+
+                //◆ And the publication binds that same sealed Evidence extent beside the stable finalized boundary,
+                //◆ which the handoff row appended after it does not move. This is the fresh-course step that could
+                //◆ not be reached before the seal existed.
+                FactWriteAnswer published = freshWork.RecordPublication(arrangement.Publication("pub-BG",
+                    settled.Prefix, evidence, PublicationScope.Local, PublicationStanding.Verified, null),
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(FactWriteStatus.Committed, published.Status);
+                //◆ Neither consumer wrote an Evidence byte: no writable Evidence file was ever assumed.
+                Assert.Equal(evidenceBytes, new FileInfo(arrangement.EvidencePath).Length);
+                Assert.True(fresh.Close(arrangement.Cut(), CancellationToken.None).CommandsClosed);
+
+                //◆ Both rows really persisted, naming the sealed extent rather than an absent one.
+                SourceRead sources = freshRead.ReadSources(arrangement.Root, arrangement.Binding,
+                    arrangement.Cut(), CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, sources.Status);
+                Assert.Equal(settled.Prefix.End, sources.FinalizedCommands.End);
+                ICommandFactReader reader;
+                Assert.Equal(RecordReadStatus.Read, freshRead.OpenCommands(arrangement.Root, sources.Commands,
+                    out reader, arrangement.Cut(), CancellationToken.None));
+                arrangement.Retain(reader);
+                CommandPage page = reader.ReadNext(20, arrangement.MaximumRowBytes * 8, arrangement.Cut(),
+                    CancellationToken.None);
+                Assert.Equal(RecordReadStatus.Read, page.Status);
+                RecordedCommand handoffRow = page.Facts[page.Facts.Length - 2];
+                Assert.Equal(CommandFactKind.Handoff, handoffRow.Kind);
+                Assert.Equal(evidence.End, handoffRow.Handoff.Evidence.End);
+                Assert.Equal(evidence.LastSequence, handoffRow.Handoff.Evidence.LastSequence);
+                RecordedCommand publicationRow = page.Facts[page.Facts.Length - 1];
+                Assert.Equal(CommandFactKind.Publication, publicationRow.Kind);
+                Assert.Equal(evidence.End, publicationRow.Publication.Evidence.End);
+                Assert.Equal(ReaderCloseStatus.Retired,
+                    reader.Close(arrangement.Cut(), CancellationToken.None).Status);
+            }
+        }
+
         //◆ Walk the frame boundaries from the format's own fixed head, so a damage case's expected offsets come from
         //◆ this test rather than from the implementation under test.
         private static int[] FrameStarts(byte[] bytes)

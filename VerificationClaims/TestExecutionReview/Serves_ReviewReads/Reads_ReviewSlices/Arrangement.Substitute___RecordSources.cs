@@ -28,6 +28,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         private readonly RecordFault sourceFault;
         private readonly bool evidenceReadable;
         private readonly long oversizedSequence;
+        private readonly FinalizedFact finalized;
+        private readonly RecordPrefix finalizedCommands;
         private int commandExpiries;
         private int open;
 
@@ -37,11 +39,16 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         //◆ commandExpiries is how many times a Commands page that has already served facts answers Expired, so a
         //◆ transient cut end over an established prefix can be exercised and then retried. oversizedSequence names
         //◆ the one fact whose recorded extent no small source page can fit; negative means none.
+        //◆ finalized/finalizedCommands state a source the reader must select THROUGH its finalized boundary, which
+        //◆  is the only selection a publication report can belong to. Both null is a live pair, exactly as before.
         internal CountedRecordSource(RecordPrefix commands, RecordPrefix evidence,
             ImmutableArray<RecordedCommand> commandFacts, ImmutableArray<RecordedEvidence> evidenceFacts,
             long factBytes, int owedCommandCloses, RecordReadStatus sourceStatus, RecordFault sourceFault,
-            bool evidenceReadable, int commandExpiries, long oversizedSequence)
+            bool evidenceReadable, int commandExpiries, long oversizedSequence,
+            FinalizedFact finalized = null, RecordPrefix finalizedCommands = null)
         {
+            this.finalized = finalized;
+            this.finalizedCommands = finalizedCommands;
             this.commandExpiries = commandExpiries;
             this.oversizedSequence = oversizedSequence;
             this.commands = commands;
@@ -81,7 +88,8 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         public SourceRead ReadSources(StorageRoot readRoot, ExecutionBinding binding, MonotonicCut cut, CancellationToken cancellation)
         {
             this.SourceReads = this.SourceReads + 1;
-            return new SourceRead(this.sourceStatus, this.sourceFault, this.commands, this.evidence, null, null);
+            return new SourceRead(this.sourceStatus, this.sourceFault, this.commands, this.evidence,
+                this.finalized, this.finalizedCommands);
         }
 
         public ReleaseRead ReadReleasedHandoff(ExecutionBinding binding, RecordPrefix commands, MonotonicCut cut, CancellationToken cancellation)

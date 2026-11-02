@@ -276,6 +276,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ claim that anything was recovered, encoded, finalized or published, and Busy admits nothing at all.
         //◆ Exit 0 reports that this request was admitted or that another worker already holds the work; 2 reports
         //◆ a refused request. Readiness remains the observation route, not this answer.
+        //◆ This mode freezes no per-execution idle linger: it resolves no evidence policy, and the requested
+        //◆ execution's own frozen terms are not an input here, so the kick is given none and the worker it
+        //◆ launches lingers for its documented operational default (COMMAND-LINE IDLE_MS). An omitted value is
+        //◆ stated as one, never filled with a zero or another root's budget.
         private static int RunRecovery(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time,
             Guid clockContext)
         {
@@ -283,7 +287,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             try
             {
                 KickAnswer answer = root.Kick.Kick(new KickRequest(new ExecutionBinding(deployment.DataRoot,
-                    invocation.KickedExecution, invocation.KickedActivation)));
+                    invocation.KickedExecution, invocation.KickedActivation), null));
                 return answer.Status == KickStatus.Admitted || answer.Status == KickStatus.Busy ? 0 : RefusedExit;
             }
             finally { root.Exit.AwaitRetired(); }

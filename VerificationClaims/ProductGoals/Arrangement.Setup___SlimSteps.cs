@@ -9,6 +9,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading.Tasks;
+using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
@@ -17,6 +18,8 @@ namespace Mega.Tests.ProductGoals
     //◆ Exact nonce marker uses remaining cut; own driver clocks never name product occurrence times.
     //◆ Only explicit product actions construct owed schema observers; neutral transport stays independent.
     //◆ Kill only birth/image/owned-member matched handle; preserve its pin through later calls and cleanup.
+    //◆ A host's own end is awaited on its pinned handle and reported observed or still running, never inferred
+    //◆  from absence, and that wait ends nothing.
     //◆ ChildText keeps null distinct; actual encoder/parser defines the finite step/report grammar.
     internal static class SlimSteps
     {
@@ -32,18 +35,8 @@ namespace Mega.Tests.ProductGoals
         internal static int Run(string runnerImage, string fixtureAssembly, string stepsPath, string reportPath)
         {
             string[] steps = File.ReadAllLines(stepsPath);
-            string workersPath = null, afterPath = null;
-            for (int at = 0; at < steps.Length; at++)
-            {
-                string[] tail = steps[at].Split(' ');
-                if (tail[0] != "next-release-after-runner") continue;
-                if (workersPath != null || tail.Length != 3 || at != steps.Length - 1)
-                    throw new InvalidDataException("next-release-after-runner is one final fixed worker/after-read pair");
-                workersPath = ChildText.Decode(tail[1]);
-                afterPath = ChildText.Decode(tail[2]);
-                if (string.IsNullOrEmpty(workersPath) || string.IsNullOrEmpty(afterPath))
-                    throw new InvalidDataException("next-release-after-runner needs two owned report paths");
-            }
+            string workersPath, afterPath;
+            bool armed = NextTestReleaseObservation.TryParseAfterRunner(steps, out workersPath, out afterPath);
             var start = new ProcessStartInfo(runnerImage, "-r fitSharp.Slim.Service.Runner " + Quote(fixtureAssembly) + " 1")
             {
                 UseShellExecute = false,
@@ -56,11 +49,12 @@ namespace Mega.Tests.ProductGoals
             using (var report = new ReportLines(reportPath))
             {
                 using (var exitedMember = new ExitedMemberPin())
+                using (var awaitedHost = new AwaitedHostPin())
                 using (Process runner = Process.Start(start))
                 {
                     var budget = Stopwatch.StartNew();
-                    using (var nextRelease = Array.Exists(steps, s => s.StartsWith("next-release-", StringComparison.Ordinal)) ? new NextTestReleaseObservation(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add) : null)
-                    using (var heldPayload = Array.Exists(steps, s => s.StartsWith("hold-payload ", StringComparison.Ordinal) || s.StartsWith("interrupt-held-worker ", StringComparison.Ordinal)) ? new HeldPayloadWorkerInterruption(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add) : null)
+                    using (var nextRelease = NextTestReleaseObservation.IsNeeded(steps) ? new NextTestReleaseObservation(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add) : null)
+                    using (var heldPayload = HeldPayloadWorkerInterruption.IsNeeded(steps) ? new HeldPayloadWorkerInterruption(runner.Id, runnerImage, () => Left(budget, int.MaxValue), report.Add, (image, mode, ownedRoot) => KillObservedWorker(image, mode, ownedRoot, exitedMember)) : null)
                     {
                         Exception primary = null;
                         string fault = null;
@@ -69,7 +63,7 @@ namespace Mega.Tests.ProductGoals
                         int? exitCode = null;
                         try
                         {
-                            if (workersPath != null) report.Add("next-after-runner armed " + ChildText.Encode(workersPath) + " " + ChildText.Encode(afterPath));
+                            if (armed) report.Add(NextTestReleaseObservation.ArmedLine(workersPath, afterPath));
                             Task<string> errors = runner.StandardError.ReadToEndAsync();
                             report.Add("runner " + Number(runner.Id) + " " + Number(CreatedTicks(runner.Handle)));
                             Stream input = runner.StandardInput.BaseStream;
@@ -117,6 +111,13 @@ namespace Mega.Tests.ProductGoals
                                     if (parts[0] == "kill-host")
                                     {
                                         report.Add(KillHost(runner.Id, ChildText.Decode(parts[1])));
+                                        continue;
+                                    }
+                                    if (parts[0] == "await-host-exit")
+                                    {
+                                        if (parts.Length != 3) throw new InvalidDataException("await-host-exit needs the host image and a bound in milliseconds");
+                                        int exitBound = int.Parse(ChildText.Decode(parts[2]), NumberStyles.None, CultureInfo.InvariantCulture);
+                                        report.Add(AwaitHostExit(runner.Id, ChildText.Decode(parts[1]), Math.Min(exitBound, Left(budget, int.MaxValue)), awaitedHost));
                                         continue;
                                     }
                                     if (parts[0] == "kill-runner")
@@ -201,22 +202,7 @@ namespace Mega.Tests.ProductGoals
                         }
                         finally
                         {
-                            if (workersPath != null)
-                            {
-                                string prerequisiteFailure = primary != null ? primary.ToString() : fault != null ? "Slim transport failed: " + fault
-                                    : !exited || exitCode != 0 ? "the stock runner's normal exit is unestablished" : null;
-                                Exception cleanup = null;
-                                try { report.Add("next-after-runner " + (prerequisiteFailure == null ? "normal" : "failed " + ChildText.Encode(prerequisiteFailure))); }
-                                catch (Exception failure) { cleanup = failure; }
-                                try { nextRelease.EndWorkers(workersPath, prerequisiteFailure); }
-                                catch (Exception failure) { cleanup = cleanup == null ? failure : new AggregateException(cleanup, failure); }
-                                try { nextRelease.Checkpoint("after", afterPath); }
-                                catch (Exception failure) { cleanup = cleanup == null ? failure : new AggregateException(cleanup, failure); }
-                                try { report.Add("next-after-runner completed"); }
-                                catch (Exception failure) { cleanup = cleanup == null ? failure : new AggregateException(cleanup, failure); }
-                                if (cleanup != null)
-                                    throw primary == null ? new AggregateException("the fixed after-runner cleanup failed", cleanup) : new AggregateException(primary, cleanup);
-                            }
+                            if (armed) nextRelease.RunAfterRunner(workersPath, afterPath, primary, fault, exited, exitCode);
                         }
                     }
                 }
@@ -459,6 +445,188 @@ namespace Mega.Tests.ProductGoals
         private sealed class ExitedMemberPin : IDisposable
         {
             internal IntPtr Handle;
+            public void Dispose()
+            {
+                if (Handle != IntPtr.Zero) CloseHandle(Handle);
+                Handle = IntPtr.Zero;
+            }
+        }
+
+        //◆ Terminates the one owned shared worker: a current member of this child's Job whose image is image and
+        //◆  whose command line, split by the one standard Windows parser, names mode at argument 1 and ownedRoot
+        //◆  at argument 2 over at least five arguments, the fixed launch shape of a kicked worker. The runtime
+        //◆  host runs the same image, so that mode position, not the image, is what tells a worker from a host,
+        //◆  and ownedRoot is this case's own subject root. Exactly one such member is required; the handle is
+        //◆  reopened and its birth, image, command line through the same parser, Job membership and live standing
+        //◆  are all revalidated before that one handle is terminated, so a reused pid is never killed and nothing
+        //◆  is selected from absence or from a value appearing anywhere in the text.
+        //◆ A command line this parser cannot split is not a candidate: there is no looser match to fall back to.
+        //◆ Answers the same "killed <pid> <creation UTC ticks> <exit code or none>" or "killed none <reason>" as
+        //◆  the other owned kills; a refusal names the count at each filter so a mismatched root is visible.
+        private static string KillObservedWorker(string image, string mode, string ownedRoot, ExitedMemberPin pin)
+        {
+            if (pin.Handle != IntPtr.Zero) return "killed none " + ChildText.Encode("an exited member is already pinned");
+            if (string.IsNullOrEmpty(image) || string.IsNullOrEmpty(mode) || string.IsNullOrEmpty(ownedRoot))
+                return "killed none " + ChildText.Encode("the owned worker's image, mode and root are all required");
+            int sameImage = 0, parsed = 0, sameMode = 0;
+            var found = new List<KeyValuePair<int, long>>();
+            foreach (int pid in Members())
+            {
+                IntPtr listed = OpenProcess(QueryLimited, false, pid);
+                if (listed == IntPtr.Zero) continue;
+                try
+                {
+                    if (!string.Equals(Image(listed), image, StringComparison.OrdinalIgnoreCase)) continue;
+                    sameImage++;
+                    string[] arguments = Argv(CommandLine(listed));
+                    if (arguments == null) continue;
+                    parsed++;
+                    if (!IsKickedWorker(arguments, mode, null)) continue;
+                    sameMode++;
+                    if (!IsKickedWorker(arguments, mode, ownedRoot)) continue;
+                    found.Add(new KeyValuePair<int, long>(pid, CreatedTicks(listed)));
+                }
+                finally
+                {
+                    CloseHandle(listed);
+                }
+            }
+            if (found.Count != 1)
+                return "killed none " + ChildText.Encode("owned workers: image " + Number(sameImage) + ", parsed "
+                    + Number(parsed) + ", mode " + Number(sameMode) + ", root " + Number(found.Count));
+            IntPtr worker = OpenProcess(QueryLimited | Terminate | Synchronize, false, found[0].Key);
+            if (worker == IntPtr.Zero) return "killed none " + ChildText.Encode("the owned worker could not be opened: " + Number(Marshal.GetLastWin32Error()));
+            try
+            {
+                long created = CreatedTicks(worker);
+                string[] arguments = Argv(CommandLine(worker));
+                if (created != found[0].Value || created <= 0) return "killed none " + ChildText.Encode("the owned worker's identity changed");
+                if (!string.Equals(Image(worker), image, StringComparison.OrdinalIgnoreCase)) return "killed none " + ChildText.Encode("the owned worker's image changed");
+                if (!IsKickedWorker(arguments, mode, ownedRoot))
+                    return "killed none " + ChildText.Encode("the owned worker's command line changed");
+                if (!Members().Contains(found[0].Key)) return "killed none " + ChildText.Encode("the owned worker is not in this child's current Job");
+                if (WaitForSingleObject(worker, 0) != 258) return "killed none " + ChildText.Encode("the owned worker is not established live");
+                if (!TerminateProcess(worker, KilledExitCode)) return "killed none " + ChildText.Encode("TerminateProcess failed: " + Number(Marshal.GetLastWin32Error()));
+                pin.Handle = worker;
+                worker = IntPtr.Zero;
+                uint code = 0;
+                bool exited = WaitForSingleObject(pin.Handle, 30000) == 0 && GetExitCodeProcess(pin.Handle, out code);
+                return "killed " + Number(found[0].Key) + " " + Number(created) + " " + (exited ? Number(code) : "none");
+            }
+            finally
+            {
+                if (worker != IntPtr.Zero) CloseHandle(worker);
+            }
+        }
+
+        //◆ The kicked worker's own launch shape: mode exactly at argument 1 and, when asked, ownedRoot exactly at
+        //◆  argument 2, over at least the five the kick always passes. A position is compared whole, never searched
+        //◆  for in the text, so an argument that merely contains the mode cannot stand in for it.
+        private static bool IsKickedWorker(string[] arguments, string mode, string ownedRoot)
+        {
+            if (arguments == null || arguments.Length < 5) return false;
+            if (!string.Equals(arguments[1], mode, StringComparison.Ordinal)) return false;
+            return ownedRoot == null || string.Equals(arguments[2], ownedRoot, StringComparison.OrdinalIgnoreCase);
+        }
+
+        //◆ The one standard Windows split, from the neutral process mechanics that own it; null when there is
+        //◆  no command line or Windows itself cannot split this one, which makes the member no candidate at all.
+        private static string[] Argv(string commandLine)
+        {
+            try { return JobLaunch.Arguments(commandLine); }
+            catch (System.ComponentModel.Win32Exception) { return null; }
+        }
+
+        //◆ Waits for the one private host to end by itself: the single member of this Job whose image is
+        //◆  hostImage (ordinal, ignoring case) and whose parent is the runner, pinned by pid and creation time
+        //◆  through the very handle that waits, so a reused pid is never watched. Answers six encoded fields,
+        //◆  "host-exit <pid> <creation UTC ticks> <waited ms> <standing> <exit code> <reason>": standing is
+        //◆  exited for an actually signalled exit (with its code), running when that exact host is still
+        //◆  running at the bound, or unavailable with its reason and null fields when no single such host is a
+        //◆  current member. An absent member is reported as that absence, never as an observed exit.
+        //◆ The first call of this script selects and pins one handle in pin; every later call of this same
+        //◆  script waits and reads exit on that exact retained handle, never a fresh PID lookup, so a host that
+        //◆  already left this Job's own active membership by a later call is still the same observed object.
+        //◆  A later call naming a different image than the one already pinned is a refused substitution, not a
+        //◆  fresh selection.
+        //◇ It holds only QueryLimitedInformation and Synchronize, so it observes; it ends nothing and asks
+        //◇  nothing of the host.
+        private static string AwaitHostExit(int runnerPid, string hostImage, int boundMs, AwaitedHostPin pin)
+        {
+            if (string.IsNullOrEmpty(hostImage)) return HostExitUnavailable("no host image was named");
+            IntPtr host;
+            int pid;
+            long created;
+            if (pin.Handle != IntPtr.Zero)
+            {
+                if (!string.Equals(pin.Image, hostImage, StringComparison.OrdinalIgnoreCase))
+                    return HostExitUnavailable("a different host image was named after one was already pinned");
+                host = pin.Handle;
+                pid = pin.Pid;
+                created = pin.Created;
+            }
+            else
+            {
+                var found = new List<KeyValuePair<int, long>>();
+                foreach (int candidate in Members())
+                {
+                    IntPtr listed = OpenProcess(QueryLimited, false, candidate);
+                    if (listed == IntPtr.Zero) continue;
+                    try
+                    {
+                        if (string.Equals(Image(listed), hostImage, StringComparison.OrdinalIgnoreCase) && Parent(listed) == runnerPid)
+                            found.Add(new KeyValuePair<int, long>(candidate, CreatedTicks(listed)));
+                    }
+                    finally
+                    {
+                        CloseHandle(listed);
+                    }
+                }
+                if (found.Count != 1) return HostExitUnavailable(Number(found.Count) + " matching hosts");
+                IntPtr opened = OpenProcess(QueryLimited | Synchronize, false, found[0].Key);
+                if (opened == IntPtr.Zero) return HostExitUnavailable("the host could not be opened: " + Number(Marshal.GetLastWin32Error()));
+                long openedCreated = CreatedTicks(opened);
+                if (openedCreated != found[0].Value || openedCreated <= 0)
+                {
+                    CloseHandle(opened);
+                    return HostExitUnavailable("the host's identity changed");
+                }
+                pin.Handle = opened;
+                pin.Pid = found[0].Key;
+                pin.Created = openedCreated;
+                pin.Image = hostImage;
+                host = pin.Handle;
+                pid = pin.Pid;
+                created = pin.Created;
+            }
+            string pinnedLine = "host-exit " + ChildText.Encode(Number(pid)) + " " + ChildText.Encode(Number(created)) + " ";
+            var waited = Stopwatch.StartNew();
+            uint signalled = WaitForSingleObject(host, (uint)Math.Max(0, boundMs));
+            string elapsed = ChildText.Encode(Number(waited.ElapsedMilliseconds));
+            //◆ Only an actual timeout is still running; a failed wait established nothing and says so.
+            if (signalled == 258) return pinnedLine + elapsed + " " + ChildText.Encode("running") + " ~ ~";
+            if (signalled != 0) return HostExitUnavailable("the wait on the owned host failed: "
+                + Number(Marshal.GetLastWin32Error()));
+            uint code;
+            string exitCode = GetExitCodeProcess(host, out code) ? ChildText.Encode(Number(code)) : "~";
+            return pinnedLine + elapsed + " " + ChildText.Encode("exited") + " " + exitCode + " ~";
+        }
+
+        private static string HostExitUnavailable(string reason)
+        {
+            return "host-exit ~ ~ ~ " + ChildText.Encode("unavailable") + " ~ " + ChildText.Encode(reason);
+        }
+
+        //◆ Retains the one host handle this script observes across every await-host-exit call, so a host that
+        //◆  physically exits between two calls is still the exact same observed OS object, never re-selected by
+        //◆  PID. One invocation pins at most one host; Dispose releases it at script exit on every path,
+        //◆  including a failed setup or assertion.
+        private sealed class AwaitedHostPin : IDisposable
+        {
+            internal IntPtr Handle;
+            internal int Pid;
+            internal long Created;
+            internal string Image;
             public void Dispose()
             {
                 if (Handle != IntPtr.Zero) CloseHandle(Handle);

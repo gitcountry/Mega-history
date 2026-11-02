@@ -45,7 +45,13 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             FinalizedFact finalized,
             PublicationFact localPublication,
             PublicationFact configuredPublication,
-            ObservedEffect cleanup)
+            ObservedEffect cleanup,
+            //◆ The canonical physical root this read was actually served from, which is NOT provenance: the
+            //◆  binding inside these facts carries the original persisted root the record's own head frame
+            //◆  authenticates against. The two differ exactly when this is a portable copy being read without
+            //◆  its origin, which is the one situation where a missing publication fact is unknown rather than
+            //◆  owed. Null leaves every answer exactly as it was.
+            StorageRoot readRoot = null)
         {
             CommandsStatus = commandsStatus;
             CommandsFault = commandsFault;
@@ -61,6 +67,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
             LocalPublication = localPublication;
             ConfiguredPublication = configuredPublication;
             Cleanup = cleanup;
+            ReadRoot = readRoot;
         }
         public RecordReadStatus CommandsStatus { get; }
         public RecordFault CommandsFault { get; }
@@ -76,6 +83,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         public PublicationFact LocalPublication { get; }
         public PublicationFact ConfiguredPublication { get; }
         public ObservedEffect Cleanup { get; }
+        public StorageRoot ReadRoot { get; }
     }
     public sealed class Readiness
     {

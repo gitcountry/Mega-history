@@ -15,6 +15,14 @@ these examples are not execution receipts or permission to start native work.
   ROOT must equal the configured canonical origin root before dispatch.
   A present finite nonnegative IDLE_MS is the frozen kick value; absence uses the
   product operational60-second idle default. No pending-job expiry follows.
+  A live host's kick requests the handed-over execution's own already resolved
+  `admission-worker-idle-bound-ms` and writes it here as invariant decimal
+  milliseconds; an execution whose policy resolved no terms, and the direct
+  `--mega-recover` kick, which freezes none, omit the argument and so select that
+  default. A kick never resolves settings again and never substitutes a zero or
+  another budget for an absent value, and a bound the grammar below cannot carry
+  exactly refuses the launch without spending it. A running shared worker keeps
+  its own frozen idle bound; a later kick does not reconfigure it.
   IDLE_MS is an inactivity clock, not a lifetime: it is measured only across whole
   traversals of the root that were positively complete and trustworthy and reached
   nothing still owed, it restarts whenever such a census differs from the previous

@@ -14,9 +14,37 @@ namespace Mega.Tests.ProductGoals
     {
         //◆ Mode-selected native inputs refuse before source work; healthy follow-up progresses. Final exits
         //◆ preserve0/1/2/3 distinctions.
+        //◇ No arguments and an unknown reserved mode both fail RuntimeArguments.Parse itself, before any root,
+        //◇ so this needs no Live/Review/Worker unit to actually run; nothing new appears under the data root.
         [Fact]
         public void RuntimeCommand_RefusesWithExit2BeforeAnyRoot_WhenTheModeOrItsArgumentsAreMalformed()
-        { throw new System.NotImplementedException(); }
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string[] before = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
+
+                CommandRun noMode = command.Run(command.CompleteEnvironment(), 30000);
+                Assert.True(noMode.Launch.NormalCompletion && noMode.Launch.SingleProcess, noMode.Describe());
+                Assert.Equal(2, noMode.Launch.ExitCode);
+                Assert.Equal("", noMode.Output);
+                Assert.Equal("", noMode.Error);
+
+                CommandRun unknownMode = command.Run(command.CompleteEnvironment(), 30000, "--mega-unknown-mode");
+                Assert.True(unknownMode.Launch.NormalCompletion && unknownMode.Launch.SingleProcess, unknownMode.Describe());
+                Assert.Equal(2, unknownMode.Launch.ExitCode);
+                Assert.Equal("", unknownMode.Output);
+                Assert.Equal("", unknownMode.Error);
+
+                string[] after = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
+                Assert.Equal(before, after);
+
+                CommandRun healthy = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-review", "locate", "--max-items", "1", "--max-bytes", "1048576");
+                Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
+                Assert.Equal(0, healthy.Launch.ExitCode);
+                Assert.Contains("items: 0", healthy.Output);
+            });
+        }
 
         //◇ A locate --after token missing the required "N:" prefix is rejected by RuntimeArguments.Parse
         //◇ itself, before any root or read, so this needs no Locate unit (still owed) to actually run.
@@ -73,13 +101,87 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        //◇ An empty EXECUTION/ACTIVATION fails Parse itself for Recovery, SharedWorker and FinalWait, and an
+        //◇ empty --execution value fails Review's own flag handling before the while loop finishes; none
+        //◇ reaches its kick, dispatch, wait or read. A valid ROOT isolates the id shape from the SharedWorker's
+        //◇ own separate origin-equality refusal.
         [Fact]
         public void RuntimeCommand_RefusesMalformedExecutionIds_BeforeAnyRecoveryDispatchWaitOrRead()
-        { throw new System.NotImplementedException(); }
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string[] before = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
 
+                CommandRun recovery = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-recover", "", "a1");
+                Assert.True(recovery.Launch.NormalCompletion && recovery.Launch.SingleProcess, recovery.Describe());
+                Assert.Equal(2, recovery.Launch.ExitCode);
+
+                CommandRun worker = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-shared-worker", command.DataRoot, "", "a1");
+                Assert.True(worker.Launch.NormalCompletion && worker.Launch.SingleProcess, worker.Describe());
+                Assert.Equal(2, worker.Launch.ExitCode);
+
+                string[] after = Directory.GetFileSystemEntries(command.DataRoot, "*", SearchOption.AllDirectories);
+                Assert.Equal(before, after);
+
+                CommandRun review = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-review", "rows", "--execution", "", "--activation", "a1",
+                    "--max-items", "1", "--max-bytes", "1048576");
+                Assert.True(review.Launch.NormalCompletion && review.Launch.SingleProcess, review.Describe());
+                Assert.Equal(2, review.Launch.ExitCode);
+                Assert.Equal("", review.Output);
+
+                string report = Path.Combine(command.Root, "malformed-ids-report.txt");
+                CommandRun wait = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-final-wait", "--report-file", report, "--execution", "", "a1",
+                    "--timeout-seconds", "0", "--poll-ms", "50");
+                Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
+                Assert.Equal(2, wait.Launch.ExitCode);
+                Assert.False(File.Exists(report));
+
+                string healthyReport = Path.Combine(command.Root, "malformed-ids-healthy-report.txt");
+                CommandRun healthy = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-final-wait", "--empty", "--report-file", healthyReport,
+                    "--timeout-seconds", "0", "--poll-ms", "50");
+                Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
+                Assert.Equal(0, healthy.Launch.ExitCode);
+                Assert.True(File.Exists(healthyReport));
+            });
+        }
+
+        //◇ A relative --report-file and a relative --out-file both fail Parse's own LooksAbsolute check before
+        //◇ the loop finishes, so neither ever reaches FinalWait's own report write or Review's evidence read.
         [Fact]
         public void RuntimeCommand_RefusesMalformedOutputPaths_BeforeTheWaitOrEvidenceRead()
-        { throw new System.NotImplementedException(); }
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string relativeReport = Path.Combine("relative", "report.txt");
+                CommandRun wait = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-final-wait", "--empty", "--report-file", relativeReport,
+                    "--timeout-seconds", "0", "--poll-ms", "50");
+                Assert.True(wait.Launch.NormalCompletion && wait.Launch.SingleProcess, wait.Describe());
+                Assert.Equal(2, wait.Launch.ExitCode);
+                Assert.False(File.Exists(Path.Combine(command.Root, relativeReport)));
+
+                string relativeOut = Path.Combine("relative", "out.bin");
+                CommandRun evidence = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-review", "evidence", "--out-file", relativeOut);
+                Assert.True(evidence.Launch.NormalCompletion && evidence.Launch.SingleProcess, evidence.Describe());
+                Assert.Equal(2, evidence.Launch.ExitCode);
+                Assert.Equal("", evidence.Output);
+                Assert.False(File.Exists(Path.Combine(command.Root, relativeOut)));
+
+                string healthyReport = Path.Combine(command.Root, "malformed-output-path-healthy-report.txt");
+                CommandRun healthy = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-final-wait", "--empty", "--report-file", healthyReport,
+                    "--timeout-seconds", "0", "--poll-ms", "50");
+                Assert.True(healthy.Launch.NormalCompletion && healthy.Launch.SingleProcess, healthy.Describe());
+                Assert.Equal(0, healthy.Launch.ExitCode);
+                Assert.True(File.Exists(healthyReport));
+            });
+        }
 
         //◇ Two independent missing-setting shapes: a classic numeric budget, and this freeze's new
         //◇ OperatorStageRoot (the standard TEMP variable), both refused before any root construction.
@@ -244,13 +346,52 @@ namespace Mega.Tests.ProductGoals
             });
         }
 
+        //◇ ReadDeployment requires MEGA_OPERATOR_READ_TIMEOUT_MS only for Review (COMMAND-LINE.md); removing it
+        //◇ for a FinalWait call this mode never reads from must still reach a written report.
         [Fact]
         public void FinalWait_RunsToItsReport_WhenTheOperatorReadBudgetIsNotConfigured()
-        { throw new System.NotImplementedException(); }
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                Dictionary<string, string> environment = command.CompleteEnvironment();
+                environment.Remove("MEGA_OPERATOR_READ_TIMEOUT_MS");
+                string report = Path.Combine(command.Root, "no-read-budget-report.txt");
+                CommandRun run = command.Run(environment, 30000,
+                    "--mega-final-wait", "--empty", "--report-file", report,
+                    "--timeout-seconds", "0", "--poll-ms", "50");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                Assert.Equal(0, run.Launch.ExitCode);
+                Assert.True(File.Exists(report));
+                Assert.Contains("exit: Ready (0)", File.ReadAllText(report));
+            });
+        }
 
+        //◆ A selected execution absent from a real empty physical root reads Commands Absent, so the actual
+        //◆ readiness assessor answers NotLocated; FinalWait's own invalid-outranks-pending precedence then
+        //◆ reports exit2, never a fabricated Ready or an unbounded wait for work that cannot exist.
+        //◇ The budget must be live for that structural invalidity to stand: an already-ended cut downgrades it
+        //◇ to pending instead. NotLocated settles on the first read, so no round is ever waited out.
         [Fact]
         public void FinalWait_ReportsUnavailableSelectionWhenBindingIsAbsentFromPhysicalDiscovery()
-        { throw new System.NotImplementedException(); }
+        {
+            ShippingRuntimeCommand.WithRoots("data", command =>
+            {
+                string report = Path.Combine(command.Root, "absent-selection-report.txt");
+                CommandRun run = command.Run(command.CompleteEnvironment(), 30000,
+                    "--mega-final-wait", "--report-file", report,
+                    "--execution", "mega-absent-execution", "mega-absent-activation",
+                    "--timeout-seconds", "5", "--poll-ms", "50");
+                Assert.True(run.Launch.NormalCompletion && run.Launch.SingleProcess, run.Describe());
+                //◆ The report is the only artifact naming the readiness this case claims, and the owned roots
+                //◆ are removed when this body ends, so it is read and asserted before any exit.
+                Assert.True(File.Exists(report));
+                string text = File.ReadAllText(report);
+                Assert.Contains("selected: 1", text);
+                Assert.Contains("0: NotLocated", text);
+                Assert.Contains("exit: InvalidOrReportFailure (2)", text);
+                Assert.Equal(2, run.Launch.ExitCode);
+            });
+        }
 
         //◆ Real native valid target, actual invalid target and healthy follow-up replace the private SRB numeric quota.
         //◆ PublishFile never creates a missing parent directory; that native refusal is Unavailable (exit2),

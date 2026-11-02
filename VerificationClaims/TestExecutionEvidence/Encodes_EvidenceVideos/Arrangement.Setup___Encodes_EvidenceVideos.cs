@@ -51,7 +51,11 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
         //◆ One accepted merged job of two real JPEG files, its own scratch and exclusion folders, and the
         //◆  real box over them. Nothing is encoded here: the case drives the actual native course.
-        internal static NativeJob StartNativeJob(TimeProvider time)
+        //◆ `observation` defaults to one fixed healthy sample; `sampleCadence` to 30 seconds (one slice
+        //◆  completes both frames); `maxVideoBytes` to the frozen constant - every default reproduces the
+        //◆  original scenario exactly, so the first ordinary candidate case needs no change to keep using it.
+        internal static NativeJob StartNativeJob(TimeProvider time, IHostObservation observation = null,
+            TimeSpan? sampleCadence = null, long maxVideoBytes = MaxVideoBytes)
         {
             string root = Path.Combine(Path.GetTempPath(), "mega-nativebox06-" + Guid.NewGuid().ToString("N"));
             string sourceRoot = Path.Combine(root, "source");
@@ -69,15 +73,56 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
 
             var binding = new ExecutionBinding(new StorageRoot(sourceRoot), Execution, Activation);
             var job = new VideoJob(JobId, Profile, Domain, 0, WindowTo, ImmutableArray.Create(WindowId));
-            var specification = new VideoSpecification(320, 200, 4, 200000, MaxVideoBytes);
+            var specification = new VideoSpecification(320, 200, 4, 200000, maxVideoBytes);
             string scratchLocator = Path.Combine(scratchRoot, AttemptId + ".mp4");
             var request = new ProcessVideoRequest(binding, job, ImmutableArray.Create(Window(first, second)),
-                specification, Capture(), new AdmissionTerms(90, 95, Scope, TimeSpan.FromSeconds(60)),
-                AttemptId, scratchLocator, new MonotonicCut(time.GetTimestamp(), TimeSpan.FromSeconds(120)));
+                specification, Capture(sampleCadence), new AdmissionTerms(90, 95, Scope, TimeSpan.FromSeconds(60)),
+                AttemptId, scratchLocator, FreshCut(time, TimeSpan.FromSeconds(120)));
             var options = new EvidenceVideosOptions(new StorageRoot(sourceRoot), scratchRoot, exclusion, time);
-            EvidenceVideosOffer offer = EvidenceVideosBox.Create(options, new ControlledCapacity(),
+            EvidenceVideosOffer offer = EvidenceVideosBox.Create(options, observation ?? new ControlledCapacity(),
                 new ControlledFraming());
             return new NativeJob(root, scratchRoot, sourceRoot, firstPath, secondPath, offer, request, time);
+        }
+
+        //◆ A distinct job's request on the SAME offer: another execution, activation, job and attempt,
+        //◆  reusing the first job's own windows/specification/capture/admission, which are plain immutable
+        //◆  values no slot comparison inspects. Its scratch locator is a syntactically valid path that is
+        //◆  never reached: a foreign job refused at the slot touches no file at all.
+        internal static ProcessVideoRequest ForeignRequest(NativeJob job, TimeProvider time, string executionId,
+            string jobId, string attemptId)
+        {
+            var binding = new ExecutionBinding(job.Request.Binding.Root, executionId, Activation);
+            var foreignJob = new VideoJob(jobId, Profile, Domain, 0, WindowTo, ImmutableArray.Create(WindowId));
+            string scratchLocator = Path.Combine(job.ScratchRoot, attemptId + ".mp4");
+            return new ProcessVideoRequest(binding, foreignJob, job.Request.Windows, job.Request.Specification,
+                job.Request.Capture, job.Request.Admission, attemptId, scratchLocator,
+                FreshCut(time, TimeSpan.FromSeconds(60)));
+        }
+
+        //◆ One existing-output verification of this job's own identity and timeline, naming whatever
+        //◆  relative path the caller already published.
+        internal static VideoVerificationRequest Verification(NativeJob job, TimeProvider time,
+            string outputRelativePath)
+        {
+            return new VideoVerificationRequest(job.Request.Binding, job.Request.Job, job.Request.Windows,
+                job.Request.Specification, job.Request.Capture, job.Request.AttemptId, outputRelativePath,
+                FreshCut(time, TimeSpan.FromSeconds(60)));
+        }
+
+        //◆ Copies one already-produced file to this job's own execution folder, simulating the no-replace
+        //◆  move a real publication course performs, without exercising that course itself.
+        internal static string PublishCopy(NativeJob job, string relativePath, string producedFile)
+        {
+            string folder = Path.Combine(job.SourceRoot, job.Request.Binding.ExecutionId.ToLowerInvariant());
+            string full = Path.Combine(folder, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(full));
+            File.Copy(producedFile, full, true);
+            return full;
+        }
+
+        private static MonotonicCut FreshCut(TimeProvider time, TimeSpan bound)
+        {
+            return new MonotonicCut(time.GetTimestamp(), bound);
         }
 
         //◆ One real JPEG of this scenario's own stated extent, written by the framework encoder, with the
@@ -123,11 +168,13 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                 default(DateTimeOffset), default(DateTimeOffset), TimeShape.Point, TimeSpan.FromTicks(1));
         }
 
-        private static CaptureTerms Capture()
+        //◆ Defaults to 30 seconds, which lets one slice write both frames; a smaller cadence forces the
+        //◆  real encoder to return before every frame is written, so a between-slice admission re-check fires.
+        private static CaptureTerms Capture(TimeSpan? sampleCadence)
         {
             return new CaptureTerms(TimeSpan.FromMilliseconds(250), 320, 200, 55, 196608,
                 TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(90), 404, 8, 4096, 805306368, 2097152,
-                TimeSpan.FromSeconds(30), 10000);
+                sampleCadence ?? TimeSpan.FromSeconds(30), 10000);
         }
 
         //◆ This scenario's own files and the real box over them. It encodes nothing itself: the case owns
@@ -165,8 +212,8 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             //◆  returned unchanged, because forcing the delete would report unfinished native work as clean.
             internal VideoRetirementStatus RetireAndRelease()
             {
-                var cut = new MonotonicCut(_time.GetTimestamp(), TimeSpan.FromSeconds(60));
-                VideoRetirement retirement = Offer.Retirement.Retire(cut, CancellationToken.None);
+                VideoRetirement retirement = Offer.Retirement.Retire(FreshCut(_time, TimeSpan.FromSeconds(60)),
+                    CancellationToken.None);
                 VideoRetirementStatus status = retirement == null ? VideoRetirementStatus.Owed : retirement.Status;
                 if (status != VideoRetirementStatus.Retired) return status;
                 try
@@ -182,14 +229,39 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
             }
         }
 
-        //◆ One controlled capacity answer this case declares: CPU strictly below the frozen start
-        //◆  threshold and free disk above the frozen MaxVideoBytes, so admission starts.
+        //◆ Declared machine readings this scenario's own cases choose: one fixed healthy sample by
+        //◆  default, or an explicit sequence (repeating its last entry) for a case that drives the real
+        //◆  admission decision through more than one declared reading.
         //◇ Actual OS capacity measurement stays Observes_HostMachine's own claim; this asserts none of it.
         private sealed class ControlledCapacity : IHostObservation
         {
+            private readonly MachineSampleResult[] _answers;
+            private int _at;
+
+            internal ControlledCapacity() : this(Sample(7.0)) { }
+
+            internal ControlledCapacity(params MachineSampleResult[] answers)
+            {
+                _answers = answers != null && answers.Length > 0 ? answers : new[] { Sample(7.0) };
+            }
+
             public MachineSampleResult SampleMachine(MachineSampleRequest request, CancellationToken cancellation)
             {
-                var sample = new MachineSample(new Measured<double>(Disposition.Observed, 7.0),
+                MachineSampleResult next = _answers[_at < _answers.Length ? _at : _answers.Length - 1];
+                _at++;
+                return next;
+            }
+
+            //◆ Zero call sites in the composed video box, established by inspecting EncodingAttempt rather
+            //◆  than by timing, so an actual call is a real regression and fails its case loudly.
+            public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
+            { throw new InvalidOperationException("the video box observes no process"); }
+            public ClockReading ReadClock()
+            { throw new InvalidOperationException("the video box reads no clock through this port"); }
+
+            internal static MachineSampleResult Sample(double cpuPercent)
+            {
+                var sample = new MachineSample(new Measured<double>(Disposition.Observed, cpuPercent),
                     new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromSeconds(10)),
                     new Measured<TimeSpan>(Disposition.Observed, TimeSpan.FromSeconds(40)),
                     new Measured<long>(Disposition.Observed, 4294967296),
@@ -199,12 +271,10 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
                 return new MachineSampleResult(ReadingStatus.Found, sample);
             }
 
-            //◆ Zero call sites in the composed video box, established by inspecting EncodingAttempt rather
-            //◆  than by timing, so an actual call is a real regression and fails its case loudly.
-            public ObserveProcessesResult ObserveProcesses(ObserveProcessesRequest request, CancellationToken cancellation)
-            { throw new InvalidOperationException("the video box observes no process"); }
-            public ClockReading ReadClock()
-            { throw new InvalidOperationException("the video box reads no clock through this port"); }
+            internal static MachineSampleResult Unavailable()
+            {
+                return new MachineSampleResult(ReadingStatus.Unavailable, null);
+            }
         }
 
         //◆ One controlled framing answer about the bytes this scenario itself wrote: a real JPEG of the
@@ -233,6 +303,23 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         {
             public JpegFrameCheck Inspect(byte[] bytes, RepresentationBounds bounds)
             { throw new InvalidOperationException("box construction must not inspect any frame"); }
+        }
+
+        //◆ One exposed sequence constructor for cases that need the native course to observe more than
+        //◆  one declared machine reading in order.
+        internal static IHostObservation Sequenced(params MachineSampleResult[] answers)
+        {
+            return new ControlledCapacity(answers);
+        }
+
+        internal static MachineSampleResult UnavailableReading()
+        {
+            return ControlledCapacity.Unavailable();
+        }
+
+        internal static MachineSampleResult ReadingAt(double cpuPercent)
+        {
+            return ControlledCapacity.Sample(cpuPercent);
         }
     }
 }

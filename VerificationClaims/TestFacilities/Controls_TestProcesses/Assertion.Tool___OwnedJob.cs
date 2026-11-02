@@ -68,6 +68,14 @@ namespace Mega.Tests.TestFacilities.Controls_TestProcesses
             finally { Directory.Delete(root, true); }
         }
 
+        [Fact]
+        public void Arguments_SplitsAQuotedCommandLineByExactPosition_AndIsNullWithNoCommandLine()
+        {
+            string[] parts = JobLaunch.Arguments("\"C:\\Program Files\\App.exe\" --mode worker \"an arg with spaces\"");
+            Assert.Equal(new[] { "C:\\Program Files\\App.exe", "--mode", "worker", "an arg with spaces" }, parts);
+            Assert.Null(JobLaunch.Arguments(null));
+        }
+
         private static string SetCommand()
         {
             return "\"" + Path.Combine(Environment.SystemDirectory, "cmd.exe") + "\" /d /c set";

@@ -109,7 +109,7 @@ the completed build API is retained.
 
 Reads are `{path,sha256,completion}`. Paths are safe relative files under the
 manifest directory. Completion has the same process shape. The complete
-`mega.offline-review` V1 envelope and its actual entry exit must agree with the
+`mega.offline-review` V2 envelope and its actual entry exit must agree with the
 completion; binding and external references must agree with the occurrence.
 Retain all actual locate/row/series continuations, final/partial/unavailable
 standing and original filters/pins. Raw public exports are copied/hash-checked.
@@ -136,6 +136,14 @@ and `Component.Mechanism___ChromeProvider.cs` in that same directory
 The earlier HTTP-SEAM02 proposal is historical, not this contract's authority.
 The accepted native02 exported-byte Query replay exercises this actual producer
 format; it does not establish shipping-entry, Jenkins or whole-run coverage.
+A timeline row's diagnostics are read from either its command's own observations
+or, when no command owns it, the row's own sibling unassigned-diagnostics record
+(FORMAT-JSON-V2.md); both carry the identical `{kind,message,omittedBytes,observed}`
+diagnostic shape and the same HTTP admission.
+
+Each tool-report `commands[]` row retains one logical command reference and its
+observed stage snapshots in `phases`; an earlier uncertainty remains available
+beside a later observed result. `command` is the latest observed stage.
 
 | V1 admission field or bound | Required value |
 | --- | --- |

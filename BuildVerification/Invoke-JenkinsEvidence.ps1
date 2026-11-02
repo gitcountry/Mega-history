@@ -299,7 +299,7 @@ function Check-Binding($Value,$Occurrence) {
 }
 function Check-Envelope($Value,$Occurrence,$Completion) {
  Keys $Value @('schema','schemaVersion','view','request','entryExit','answer') @('output','error')
- if(-not (Is-Token $Value['schema'] 'mega.offline-review') -or (Number $Value['schemaVersion']) -ne 1 -or -not (In-Tokens $Value['view'] @('locate','overview','rows','series','evidence'))){Fail 'unsupported-public-export'}
+ if(-not (Is-Token $Value['schema'] 'mega.offline-review') -or (Number $Value['schemaVersion']) -ne 2 -or -not (In-Tokens $Value['view'] @('locate','overview','rows','series','evidence'))){Fail 'unsupported-public-export'}
  [void](Number $Value['entryExit'] 0 2)
  if(-not $Completion['exitKnown'] -or $Completion['exitCode'] -ne $Value['entryExit']){Fail 'read-exit-mismatch'}
  if($null -eq $Value['request'] -or $null -eq $Value['answer']){return $false}
@@ -334,10 +334,82 @@ function Copy-Checked([string]$From,[string]$To,[string]$Expected) {
  [IO.File]::Copy($From,$To,$false)
  if((Sha $To) -cne $Expected){Fail 'copied-hash-mismatch'}
 }
+# The real record appends a separate Admission, Issuance, Uncertainty and Result fact for the SAME
+# CommandReference (Value.Data___CommandResults.cs CommandStage order; AuthoredLineExecution.cs
+# reuses one reserved reference across that whole lifecycle); RecordUncertainty gives Uncertain its
+# own slot so a later observed Result is retained BESIDE it, not instead of it
+# (Assertion.Unit___RecordCourse.cs RecordUncertainty_RetainsTheUnknownBesideALaterObservedResult).
+# RecordResult/RecordUncertainty each refuse once the other already settled the command
+# (ExecutionFactRecord.cs), so a real record never has more than one fact per stage and Completed
+# never legitimately follows an accepted Uncertain with a fresh one.
+function Command-PhaseRank($Stage) {
+ if(Is-Token $Stage 'Admitted'){return 0};if(Is-Token $Stage 'Issued'){return 1}
+ if(Is-Token $Stage 'Uncertain'){return 2};if(Is-Token $Stage 'Completed'){return 3}
+ return -1
+}
+# Admission (reference/meaning/classification/started) is immutable once written, and issuance
+# (issuer identity: attemptId/reason/justification/issuedRevision), where more than one phase names
+# one, must agree. Each stage is checked against its OWN prior occurrence, independent of which
+# stage currently represents the row, so an earlier-phase duplicate arriving after a later phase is
+# still caught (never silently ignored by arrival order). The highest-rank phase is the one kept as
+# this row's single "command" for failure lookup; every accepted phase, Uncertain included, stays in
+# "phases" as its own raw snapshot, so a retained unknown beside a later observed result is never
+# discarded, only not elected as the representative.
+function Admit-CommandPhase($Row,$Command) {
+ if($Row['phases'].Count -gt 0){
+  $named=$false
+  foreach($phase in $Row['phases'].Values){
+   if(-not $named){if((Json-Text $phase['admission']) -cne (Json-Text $Command['admission'])){return $false};$named=$true}
+   if($null -ne $phase['issuance'] -and $null -ne $Command['issuance'] -and (Json-Text $phase['issuance']) -cne (Json-Text $Command['issuance'])){return $false}
+  }
+ }
+ $stage=$Command['stage'];$rank=Command-PhaseRank $stage
+ if($rank -lt 0){return $false}
+ if($Row['phases'].Contains($stage)){
+  if((Json-Text $Row['phases'][$stage]) -cne (Json-Text $Command)){return $false}
+  return $true
+ }
+ $Row['phases'].Add($stage,$Command)
+ $bestRank=-1
+ foreach($key in $Row['phases'].Keys){
+  $keyRank=Command-PhaseRank $key
+  if($keyRank -gt $bestRank){$bestRank=$keyRank;$Row['command']=$Row['phases'][$key]}
+ }
+ return $true
+}
 function Http-Projection($Reads,$Occurrence) {
  $responses=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
  $markers=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
  $raw=[Collections.Generic.List[object]]::new();$rejected=[Collections.Generic.List[object]]::new();$rows=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal);$hasRows=$false;$unreadRows=$false
+ # A V2 row carries its diagnostics either on its command's own observations or, when no command
+ # owns it, on the row's own sibling unassigned-diagnostics record (FORMAT-JSON-V2.md); both share
+ # this one admission path so an orphaned HTTP diagnostic is never silently skipped.
+ function Record-Diagnostics($Diagnostics,$Session,$DiagnosticsCollection,$Carrier,$CommandStage,$Uncertainty,$MeaningSession,$SlotPath,$Read,$Index) {
+  if($null -eq $Diagnostics){return}
+  $diagnosticIndex=-1
+  foreach($diagnostic in $Diagnostics){
+   $diagnosticIndex++;if($null -eq $diagnostic){continue}
+   $source=[ordered]@{exportPath=$Read['path'];exportSha256=$Read['sha256'];timelineIndex=[long]$Index;diagnosticIndex=[long]$diagnosticIndex;observationSlot=$SlotPath;carrier=$Carrier;commandStage=$CommandStage;uncertainty=$Uncertainty;carrierSession=$Session;meaningSession=$MeaningSession;diagnosticsCollection=$DiagnosticsCollection}
+   $raw.Add([ordered]@{source=$source;diagnostic=$diagnostic})
+   if(-not (In-Tokens $diagnostic['kind'] @('mega.http.response.v1','mega.http.collection.v1'))){
+    if($diagnostic['kind'] -is [string] -and $diagnostic['kind'].StartsWith('mega.http.',[StringComparison]::Ordinal)){$rejected.Add([ordered]@{source=$source;diagnostic=$diagnostic;reason='unsupported-http-kind'})}
+    continue
+   }
+   try{
+    $payload=Check-Http $diagnostic $Session $MeaningSession
+    $windowKey=Name-Key (Json-Text @($Occurrence['executionId'],$Occurrence['activationId'],$payload['sessionId'],$payload['sessionOccurrence'],$payload['windowOrdinal']))
+    $identity=$windowKey
+    $target=$markers
+    if($diagnostic['kind'] -ceq 'mega.http.response.v1'){$identity+=':'+ $payload['responseOrdinal'];$target=$responses}else{$identity+=':'+ $payload['phase']}
+    if($target.ContainsKey($identity)){
+     if($target[$identity]['rawMessage'] -cne $diagnostic['message'] -or (Json-Text $target[$identity]['observed']) -cne (Json-Text $diagnostic['observed'])){Fail 'conflicting-duplicate-occurrence'}
+     $target[$identity]['sources']+=@($source)
+    }else{
+     $target.Add($identity,[ordered]@{identity=$identity;windowKey=$windowKey;payload=$payload;observed=$diagnostic['observed'];rawMessage=$diagnostic['message'];sources=@($source)})
+    }
+   }catch{$rejected.Add([ordered]@{source=$source;diagnostic=$diagnostic;reason=$_.Exception.Message})}
+  }
+ }
  foreach($read in $Reads){
   if($read['envelope']['view'] -cne 'rows'){continue}
   if(-not $read['qualified']){$unreadRows=$true;continue};$hasRows=$true
@@ -345,43 +417,28 @@ function Http-Projection($Reads,$Occurrence) {
   if($null -eq $slice['timeline']){continue}
   $index=-1
   foreach($entry in $slice['timeline']){
-   $index++;if($null -eq $entry -or $null -eq $entry['command']){continue}
-   $command=$entry['command'];$reference=$command['admission']['reference']
-   Keys $reference @('executionId','admissionId','sequence')
-   if(-not (Same-Text $reference['executionId'] $Occurrence['executionId'])){Fail 'command-execution-mismatch'}
-   [void](Decimal-Text $reference['sequence'])
-   $rowKey=Name-Key (Json-Text @((Name-Key $reference['executionId']),(Name-Key $reference['admissionId']),$reference['sequence']))
-   $rowSource=[ordered]@{exportPath=$read['path'];exportSha256=$read['sha256'];timelineIndex=[long]$index}
-   if($rows.Contains($rowKey)){
-    if(-not (Same-JsonValue $rows[$rowKey]['command'] $command)){Fail 'conflicting-command-reference'}
+   $index++;if($null -eq $entry){continue}
+   if($null -ne $entry['command']){
+    $command=$entry['command'];$reference=$command['admission']['reference']
+    Keys $reference @('executionId','admissionId','sequence')
+    if(-not (Same-Text $reference['executionId'] $Occurrence['executionId'])){Fail 'command-execution-mismatch'}
+    [void](Decimal-Text $reference['sequence'])
+    $rowKey=Name-Key (Json-Text @((Name-Key $reference['executionId']),(Name-Key $reference['admissionId']),$reference['sequence']))
+    $rowSource=[ordered]@{exportPath=$read['path'];exportSha256=$read['sha256'];timelineIndex=[long]$index}
+    if(-not $rows.Contains($rowKey)){
+     $rows.Add($rowKey,[ordered]@{key=$rowKey;command=$null;phases=[Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal);sources=@()})
+    }
+    if(-not (Admit-CommandPhase $rows[$rowKey] $command)){Fail 'conflicting-command-reference'}
     $rows[$rowKey]['sources']+=@($rowSource)
-   }else{$rows.Add($rowKey,[ordered]@{key=$rowKey;command=$command;sources=@($rowSource)})}
-   foreach($slot in (Observation-Slots $command)){
-    $observations=$slot['value'];if($null -eq $observations['diagnostics']){continue}
-    $diagnosticIndex=-1
-    foreach($diagnostic in $observations['diagnostics']){
-    $diagnosticIndex++;if($null -eq $diagnostic){continue}
     $meaningSession=$null;if($null -ne $command['admission']['meaning']){$meaningSession=$command['admission']['meaning']['sessionId']}
-    $source=[ordered]@{exportPath=$read['path'];exportSha256=$read['sha256'];timelineIndex=[long]$index;diagnosticIndex=[long]$diagnosticIndex;observationSlot=$slot['path'];carrier=$reference;commandStage=$command['stage'];uncertainty=$command['uncertainty'];carrierSession=$observations['session'];meaningSession=$meaningSession;diagnosticsCollection=$observations['diagnosticsCollection']}
-    $raw.Add([ordered]@{source=$source;diagnostic=$diagnostic})
-    if(-not (In-Tokens $diagnostic['kind'] @('mega.http.response.v1','mega.http.collection.v1'))){
-     if($diagnostic['kind'] -is [string] -and $diagnostic['kind'].StartsWith('mega.http.',[StringComparison]::Ordinal)){$rejected.Add([ordered]@{source=$source;diagnostic=$diagnostic;reason='unsupported-http-kind'})}
-     continue
+    foreach($slot in (Observation-Slots $command)){
+     $observations=$slot['value']
+     Record-Diagnostics $observations['diagnostics'] $observations['session'] $observations['diagnosticsCollection'] $reference $command['stage'] $command['uncertainty'] $meaningSession $slot['path'] $read $index
     }
-    try{
-     $payload=Check-Http $diagnostic $observations['session'] $meaningSession
-     $windowKey=Name-Key (Json-Text @($Occurrence['executionId'],$Occurrence['activationId'],$payload['sessionId'],$payload['sessionOccurrence'],$payload['windowOrdinal']))
-     $identity=$windowKey
-     $target=$markers
-     if($diagnostic['kind'] -ceq 'mega.http.response.v1'){$identity+=':'+ $payload['responseOrdinal'];$target=$responses}else{$identity+=':'+ $payload['phase']}
-     if($target.ContainsKey($identity)){
-      if($target[$identity]['rawMessage'] -cne $diagnostic['message'] -or (Json-Text $target[$identity]['observed']) -cne (Json-Text $diagnostic['observed'])){Fail 'conflicting-duplicate-occurrence'}
-      $target[$identity]['sources']+=@($source)
-     }else{
-      $target.Add($identity,[ordered]@{identity=$identity;windowKey=$windowKey;payload=$payload;observed=$diagnostic['observed'];rawMessage=$diagnostic['message'];sources=@($source)})
-     }
-    }catch{$rejected.Add([ordered]@{source=$source;diagnostic=$diagnostic;reason=$_.Exception.Message})}
-    }
+   }
+   if($null -ne $entry['diagnostics']){
+    $unassigned=$entry['diagnostics']
+    Record-Diagnostics $unassigned['diagnostics'] $unassigned['session'] $unassigned['collection'] $unassigned['identity'] $null $null $null 'diagnostics' $read $index
    }
   }
  }

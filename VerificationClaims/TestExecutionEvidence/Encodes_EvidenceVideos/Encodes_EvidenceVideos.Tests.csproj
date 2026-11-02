@@ -20,5 +20,13 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\ProductionRealization\TestExecution\Keeps_ExecutionFacts\Keeps_ExecutionFacts.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Controls_FileOplocks is the existing neutral OS-level facility, already used by two other
+         arrangements. The retirement case needs the real encoder's own worker thread genuinely stalled
+         inside its own frame read: an oplock on this scenario's raw JPEG is the only way to hold a native
+         step from outside without a production test hook, and its break notification is the positive proof
+         that the native read actually arrived. Scoped to that one case; no new facility is introduced. -->
+    <ProjectReference Include="..\..\TestFacilities\Controls_FileOplocks\Controls_FileOplocks.Tests.csproj" />
+  </ItemGroup>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Mega.Skeleton.targets'))" />
 </Project>

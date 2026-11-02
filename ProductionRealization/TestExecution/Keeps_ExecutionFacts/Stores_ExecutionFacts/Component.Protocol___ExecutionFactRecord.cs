@@ -676,6 +676,10 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ Read one accepted Evidence row back at its own locator and authenticate it against that row's canonical
         //◆  identity: two bounded reads of known extents, never a walk from the stream's genesis and never a
         //◆  retained copy of the fact.
+        //◆ Precondition: this course holds the Evidence write handle. Its one caller enters through EvidenceReady,
+        //◆  which refuses a finalized course holding none and otherwise returns only once Establish has set it.
+        //◇ An accepted Evidence locator alone does NOT imply that handle: a read-only seal folds this stream's rows
+        //◇ and accepts its prefix while acquiring no writer, so the caller's own gate is the guarantee here.
         private RecordedEvidence MaterializeEvidence(RecordRow row, MonotonicCut cut, CancellationToken cancellation,
             out FileIoStanding standing, out RecordFault fault)
         {
@@ -789,9 +793,9 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 {
                     FactWriteAnswer ready = Ready(cut, cancellation);
                     if (ready != null) return ready;
-                    //◆ The Evidence stream's own standing is read but never established here: finalizing must not
-                    //◆  bring into being a stream this execution never had, and an unproved Evidence flush must be
-                    //◆  settled before its extent may be bound as durable.
+                    //◆ The Evidence stream's own standing is read but no stream is brought into being here:
+                    //◆  finalizing never writes an Evidence byte to find out what this execution recorded, and an
+                    //◆  unproved Evidence flush must be settled before its extent may be bound as durable.
                     if (_state.Unestablished(RecordStream.Evidence))
                         return Answer(FactWriteStatus.Unavailable, RecordFault.Unestablished);
                     if (_evidenceFile != null)
@@ -800,9 +804,13 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                         if (settled != null) return settled;
                     }
                     //◆ An accepted finalization converges on its own row before its prerequisites are judged again,
-                    //◆  so a lost reply to an exact retry is answered from the row rather than re-litigated.
+                    //◆  so a lost reply to an exact retry is answered from the row rather than re-litigated. That
+                    //◆  convergence stands ahead of the seal read below, so an accepted boundary is answered from
+                    //◆  the row alone and never reopens an origin Evidence stream that may since have gone.
                     if (AcceptedRow(CommandFactKind.Finalized, finalized.Identity) == null)
                     {
+                        FactWriteAnswer bound = SealExistingEvidence(finalized.Evidence, cut, cancellation);
+                        if (bound != null) return bound;
                         FactWriteAnswer owed = Finalizable(finalized);
                         if (owed != null) return owed;
                     }
@@ -817,11 +825,12 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
         //◆ What this record itself can actually prove before it accepts a finalization. The live recording must be
         //◆  closed, an accepted terminal must exist and this fact must name that exact basis, and the Evidence
         //◆  prefix supplied must be the one this course accepted: a changed extent is a conflict rather than a new
-        //◆  boundary. A course that has not established Evidence has accepted no Evidence prefix, exactly as the
+        //◆  boundary. A course that holds no Evidence prefix by the time this runs has accepted none, exactly as the
         //◆  handoff law states, so a supplied one conflicts there and only an absent one is admitted: an execution
         //◆  that recorded no Evidence binds no Evidence boundary, and saying so is the truthful answer rather than
-        //◆  an invented empty source. Finalizing never opens the Evidence stream to find out, because opening it is
-        //◆  what would bring it into being.
+        //◆  an invented empty source. A fresh course that never wrote an existing stream reaches that prefix by the
+        //◆  read-only seal above instead, which brings no stream into being and creates nothing when the file is
+        //◆  absent.
         //◆ Complete is refused unless this record actually holds an Evidence prefix and an accepted capture closure.
         //◇ That is not the completeness rule: which obligations a policy required, and whether they were met, is
         //◇ decided by the pure IEvidenceCompleteness owner and is never recomputed here. This refuses only the one
@@ -847,6 +856,56 @@ namespace Mega.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
             if (finalized.Completeness == EvidenceCompleteness.Complete && (evidence == null
                 || !_state.CaptureClosed))
                 return Answer(FactWriteStatus.Refused, RecordFault.PrerequisiteMissing);
+            return null;
+        }
+
+        //◆ A fresh course may have to seal an Evidence stream it never wrote: the previous owner recorded every
+        //◆  Evidence fact and released it, so this course has no reason to append one and establishing the stream to
+        //◆  find out is exactly what it may not do. The supplied boundary is therefore READ, never written: one
+        //◆  drained acquisition of the origin's own file denying writers, one bounded authenticating walk that
+        //◆  accepts this stream's own rows and prefix, and an immediate release on every path. Null when there is
+        //◆  nothing to bind this way, which leaves every existing answer exactly as it was.
+        //◆ The supplied extent must be this stream's WHOLE current physical extent before the walk runs. A bounded
+        //◆  walk of a longer file would authenticate a prefix and seal it while later committed Evidence stood
+        //◆  beyond the boundary the finalized answer names, so a shorter or longer file is a conflict rather than a
+        //◆  new boundary. That is a fresh seal's own latest-extent law, not the historical prefix a handoff read may
+        //◆  legitimately bind. Nothing is created and nothing is repaired: a read-only handle may not truncate, a
+        //◆  torn tail stays torn, and an absent file is this answer's own refusal rather than an invented empty one.
+        //◇ A close request is not an ended custody, so a release that did not retire blocks the seal; Release
+        //◇ retains that handle owed and the next attempt's own drain must observe its end before acquiring again.
+        private FactWriteAnswer SealExistingEvidence(RecordPrefix supplied, MonotonicCut cut,
+            CancellationToken cancellation)
+        {
+            if (supplied == null || _evidenceFile != null || _state.Prefix(RecordStream.Evidence) != null)
+                return null;
+            CutEnd ending = cut.End(_time.GetElapsedTime(cut.EntryTimestamp), cancellation.IsCancellationRequested);
+            if (ending != CutEnd.None)
+                return Answer(ending == CutEnd.Expired ? FactWriteStatus.Expired : FactWriteStatus.Cancelled,
+                    RecordFault.None);
+            if (Drain(cut, cancellation).Status != ReaderCloseStatus.Retired)
+                return Answer(FactWriteStatus.Unavailable, RecordFault.Unestablished);
+            ExecutionBinding binding = _binding;
+            IRecordFile file;
+            FileOpenAnswer opened = _files.OpenRead(binding.Root, binding, RecordStream.Evidence, true, cut,
+                cancellation, out file);
+            if (opened.Standing != FileIoStanding.Completed)
+                return Answer(WriteStatusOf(opened.Standing, opened.Fault), opened.Fault);
+            if (opened.Length != supplied.End)
+            {
+                Release(file, cut, cancellation);
+                return Answer(FactWriteStatus.Conflict, RecordFault.ForeignBinding);
+            }
+            FileIoStanding standing;
+            RecordFault fault;
+            RecordPrefix actual = Scan(file, binding, RecordStream.Evidence, opened.Length, supplied.End, true, cut,
+                cancellation, out standing, out fault, out _, out _);
+            ReaderCloseAnswer released = Release(file, cut, cancellation);
+            if (actual == null) return Answer(WriteStatusOf(standing, fault), fault);
+            if (released.Status != ReaderCloseStatus.Retired)
+                return Answer(FactWriteStatus.Unavailable, RecordFault.Unestablished);
+            if (!SamePrefix(actual, supplied))
+                return Answer(FactWriteStatus.Conflict, RecordFault.ForeignBinding);
+            _state.AcceptPrefix(actual);
             return null;
         }
 

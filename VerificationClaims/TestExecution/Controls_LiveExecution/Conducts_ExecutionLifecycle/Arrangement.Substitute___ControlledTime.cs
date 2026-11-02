@@ -49,8 +49,12 @@ namespace Mega.Tests.TestExecution.Controls_LiveExecution.Conducts_ExecutionLife
             }
         }
 
+        //◆ A host that cannot hand out a timer at all: the platform's own refusal, with no product meaning here.
+        internal bool CreateTimerThrows { get; set; }
+
         public override ITimer CreateTimer(TimerCallback callback, object state, TimeSpan dueTime, TimeSpan period)
         {
+            if (CreateTimerThrows) throw new InvalidOperationException("this host granted no timer");
             ControlledTimer timer = new ControlledTimer(callback, state);
             lock (_custody) { _timers.Add(timer); }
             timer.Change(dueTime, period);

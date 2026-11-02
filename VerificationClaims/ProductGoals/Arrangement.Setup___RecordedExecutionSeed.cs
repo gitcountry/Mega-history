@@ -72,6 +72,40 @@ namespace Mega.Tests.ProductGoals
             return reference;
         }
 
+        //◆ One admitted, issued command records an Uncertain outcome in its own slot, then a genuinely
+        //◆ observed Result for the same reference and attempt — the real sequence
+        //◆ Assertion.Unit___RecordCourse.cs proves retains the unknown beside the later result, rather than
+        //◇ overwriting it. No assertion here; the caller judges the read side's own projection.
+        internal CommandReference AdmitIssueUncertainThenResult(string admissionId, string attemptId, long tick)
+        {
+            CommandReference reference = new CommandReference(Binding.ExecutionId, admissionId, 1L);
+            ProtectedCommandMeaning meaning = new ProtectedCommandMeaning(admissionId, 1,
+                CommandIntent.VerifyProperty, "phase command", "phase target", "group-seed", "session-seed",
+                "input-digest-seed", WaitIntent.Verification, "page-seed", ImmutableArray<string>.Empty, null,
+                TimeSpan.FromSeconds(30), "authored", BrowserReadSelection.None);
+            CommandAdmission admission = new CommandAdmission(reference, meaning,
+                EffectiveClassification.ContinuationPermitted, Observed(tick), 1L);
+            offer.Commands.Admit(admission, Cut(), CancellationToken.None);
+            OperationBinding operation = new OperationBinding(Binding, CommandIntent.VerifyProperty,
+                "session-seed", "phase target", "input-digest-seed");
+            offer.Commands.Issue(reference, operation, attemptId, EffectReason.First, "first", Cut(),
+                CancellationToken.None);
+            CommandObservations lost = new CommandObservations("provider-seed", ImmutableArray<CommandDetail>.Empty,
+                ImmutableArray<ResultDiagnostic>.Empty, DiagnosticsCollection.Observed,
+                ImmutableArray<ResultPoll>.Empty, null, Observed(tick + 1), false, false, TimeSpan.FromSeconds(5),
+                Observed(tick + 2));
+            offer.Commands.RecordUncertainty(reference, attemptId, UncertaintyKind.CompletionUnobserved, lost,
+                ContinuationKind.Continue, 0, null, Cut(), CancellationToken.None);
+            CommandObservations observedResult = new CommandObservations("provider-seed",
+                ImmutableArray<CommandDetail>.Empty, ImmutableArray<ResultDiagnostic>.Empty,
+                DiagnosticsCollection.Observed, ImmutableArray<ResultPoll>.Empty, null, Observed(tick + 3), true,
+                true, TimeSpan.FromSeconds(5), Observed(tick + 4));
+            ObjectiveResult settled = new ObjectiveResult(ObjectiveResultKind.Succeeded, observedResult);
+            offer.Commands.RecordResult(reference, attemptId, settled, ContinuationKind.Continue, 0, null, Cut(),
+                CancellationToken.None);
+            return reference;
+        }
+
         //◆ Execution-wide cumulative loss, inexact (droppedBytes legitimately above 2^53 over a long-running
         //◆ console: a counter that accumulates is a real reachable magnitude, unlike a fabricated row
         //◆ coordinate). Evidence's own independent sequence space: Rows must report this row's Stream as

@@ -37,22 +37,22 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 //◆ A request naming no execution to hand over is refused before admission, so it never spends
                 //◆ the one attempt and never reaches the port.
                 Assert.Equal(KickStatus.Refused, arranged.Kick.Kick(null).Status);
-                Assert.Equal(KickStatus.Refused, arranged.Kick.Kick(new KickRequest(null)).Status);
+                Assert.Equal(KickStatus.Refused, arranged.Kick.Kick(new KickRequest(null, null)).Status);
                 Assert.Equal(KickStatus.Refused, arranged.Kick.Kick(
-                    new KickRequest(new ExecutionBinding(null, ExecutionId, ActivationId))).Status);
+                    new KickRequest(new ExecutionBinding(null, ExecutionId, ActivationId), null)).Status);
                 Assert.Equal(KickStatus.Refused, arranged.Kick.Kick(new KickRequest(
-                    new ExecutionBinding(new StorageRoot(null), ExecutionId, ActivationId))).Status);
+                    new ExecutionBinding(new StorageRoot(null), ExecutionId, ActivationId), null)).Status);
                 Assert.Equal(KickStatus.Refused, arranged.Kick.Kick(new KickRequest(
-                    new ExecutionBinding(new StorageRoot(RootIdentity), string.Empty, ActivationId))).Status);
+                    new ExecutionBinding(new StorageRoot(RootIdentity), string.Empty, ActivationId), null)).Status);
                 Assert.Equal(KickStatus.Refused, arranged.Kick.Kick(new KickRequest(
-                    new ExecutionBinding(new StorageRoot(RootIdentity), ExecutionId, null))).Status);
+                    new ExecutionBinding(new StorageRoot(RootIdentity), ExecutionId, null), null)).Status);
                 Assert.Equal(0, arranged.Port.Calls);
 
                 //◆ The admitted attempt answers while its launch call is held inside the port, which is what
                 //◆ nonblocking means here: the ending pass is never made to wait for a process launch.
                 arranged.Port.Hold();
                 long before = TimeProvider.System.GetTimestamp();
-                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding())).Status);
+                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
                 long after = TimeProvider.System.GetTimestamp();
                 Assert.True(arranged.Port.AwaitEntered());
 
@@ -67,13 +67,13 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 Assert.InRange(sent.Cut.EntryTimestamp, before, after);
 
                 //◆ While that call acts, a second kick admits nothing and submits nothing.
-                Assert.Equal(KickStatus.Busy, arranged.Kick.Kick(new KickRequest(Binding())).Status);
+                Assert.Equal(KickStatus.Busy, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
                 Assert.Equal(1, arranged.Port.Calls);
 
                 //◆ A spent attempt is no fresh licence either: once released, a further kick still admits
                 //◆ nothing and no second worker is launched. The bounded sweep owns what a Busy kick leaves.
                 arranged.Port.Release();
-                Assert.Equal(KickStatus.Busy, arranged.Kick.Kick(new KickRequest(Binding())).Status);
+                Assert.Equal(KickStatus.Busy, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
                 Assert.Equal(1, arranged.Port.Calls);
 
                 //◇ Control that the arrangement could have launched again: the single refusal above is the
@@ -84,7 +84,67 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
 
                 //◆ Retirement closed admission, so a later kick is Closed rather than Busy and still submits
                 //◆ nothing.
-                Assert.Equal(KickStatus.Closed, arranged.Kick.Kick(new KickRequest(Binding())).Status);
+                Assert.Equal(KickStatus.Closed, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
+                Assert.Equal(1, arranged.Port.Calls);
+            });
+        }
+
+        //◆ The caller's own frozen idle linger reaches the launch exactly as the shared-worker grammar carries
+        //◆ it, and an absent one is absent from the command rather than filled in: omitted, zero and nonzero are
+        //◆ three different commands, which is the whole reason the value is handed over at all.
+        //◇ Every expected command is this case's own literal text, so nothing here is checked against the
+        //◇ owner's own formatting of the same value.
+        [Fact]
+        public void Kick_WritesTheFrozenIdleBoundOrOmitsIt_AsTheOperatorCommandCarriesIt()
+        {
+            //◆ No frozen bound: the three positional arguments alone, so the worker takes its own default.
+            HeldKickAttempt.Run(arranged =>
+            {
+                arranged.Port.Result = Launched();
+                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
+                Assert.True(arranged.Port.AwaitEntered());
+                Assert.Equal(new[] { "--mega-shared-worker", RootIdentity, ExecutionId, ActivationId },
+                    arranged.Port.Received.Arguments);
+            });
+
+            //◆ A frozen zero is a real instruction rather than an absent one: census once more and stop.
+            HeldKickAttempt.Run(arranged =>
+            {
+                arranged.Port.Result = Launched();
+                Assert.Equal(KickStatus.Admitted,
+                    arranged.Kick.Kick(new KickRequest(Binding(), TimeSpan.Zero)).Status);
+                Assert.True(arranged.Port.AwaitEntered());
+                Assert.Equal(new[] { "--mega-shared-worker", RootIdentity, ExecutionId, ActivationId, "0" },
+                    arranged.Port.Received.Arguments);
+            });
+
+            //◆ A nonzero bound is written as invariant decimal milliseconds, so the command does not depend on
+            //◆ the launching host's culture.
+            HeldKickAttempt.Run(arranged =>
+            {
+                arranged.Port.Result = Launched();
+                Assert.Equal(KickStatus.Admitted,
+                    arranged.Kick.Kick(new KickRequest(Binding(), TimeSpan.FromMilliseconds(1500))).Status);
+                Assert.True(arranged.Port.AwaitEntered());
+                Assert.Equal(new[] { "--mega-shared-worker", RootIdentity, ExecutionId, ActivationId, "1500" },
+                    arranged.Port.Received.Arguments);
+            });
+
+            //◆ A bound the grammar cannot carry exactly is refused before admission and spends no attempt: a
+            //◆ negative one, and one finer than the whole millisecond that argument is read as. Neither is
+            //◆ rounded nor dropped to the default, because either would hand over terms nobody froze.
+            HeldKickAttempt.Run(arranged =>
+            {
+                arranged.Port.Result = Launched();
+                Assert.Equal(KickStatus.Refused, arranged.Kick.Kick(
+                    new KickRequest(Binding(), TimeSpan.FromMilliseconds(-1))).Status);
+                Assert.Equal(KickStatus.Refused, arranged.Kick.Kick(
+                    new KickRequest(Binding(), new TimeSpan(TimeSpan.TicksPerMillisecond + 1))).Status);
+                Assert.Equal(0, arranged.Port.Calls);
+
+                //◇ Control that the one attempt survived both refusals: a well-formed request is still admitted.
+                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
+                Assert.True(arranged.Port.AwaitEntered());
                 Assert.Equal(1, arranged.Port.Calls);
             });
         }
@@ -102,7 +162,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
                 Assert.Equal(ObservedEffect.None, idle.Launch);
                 Assert.Null(idle.Worker);
                 Assert.Equal(0, arranged.Port.Calls);
-                Assert.Equal(KickStatus.Closed, arranged.Kick.Kick(new KickRequest(Binding())).Status);
+                Assert.Equal(KickStatus.Closed, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
             });
 
             //◆ A call still acting is not an ended call: a lapsed cut keeps it owed as Expired with an
@@ -111,7 +171,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             {
                 arranged.Port.Result = Launched();
                 arranged.Port.Hold();
-                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding())).Status);
+                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
                 Assert.True(arranged.Port.AwaitEntered());
 
                 KickRetireAnswer acting = arranged.Retirement.Retire(Lapsed(), CancellationToken.None);
@@ -137,7 +197,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             {
                 arranged.Port.Result = Launched();
                 arranged.Port.Hold();
-                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding())).Status);
+                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
                 Assert.True(arranged.Port.AwaitEntered());
                 using (var withdrawal = new CancellationTokenSource())
                 {
@@ -182,7 +242,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             HeldKickAttempt.Run(arranged =>
             {
                 arranged.Port.Throws = true;
-                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding())).Status);
+                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
                 KickRetireAnswer threw = arranged.Retirement.Retire(Generous(), CancellationToken.None);
                 Assert.Equal(KickRetireStatus.Retired, threw.Status);
                 Assert.Equal(ObservedEffect.Unknown, threw.Launch);
@@ -198,7 +258,7 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Dispatches_OwedW
             HeldKickAttempt.Run(arranged =>
             {
                 arranged.Port.Result = result;
-                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding())).Status);
+                Assert.Equal(KickStatus.Admitted, arranged.Kick.Kick(new KickRequest(Binding(), null)).Status);
                 reported = arranged.Retirement.Retire(Generous(), CancellationToken.None);
                 Assert.Equal(KickRetireStatus.Retired, reported.Status);
             });

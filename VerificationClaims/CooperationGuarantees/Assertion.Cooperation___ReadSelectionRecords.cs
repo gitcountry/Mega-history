@@ -7,6 +7,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Threading;
 using Mega.SharedPrimitives.Calculates_MonotonicCuts;
+using Mega.SharedPrimitives.Identifies_ExecutionSources;
 using Mega.TestExecution.Keeps_ExecutionFacts;
 using Mega.TestExecutionEvidence.Resolves_EvidenceSettings;
 using Mega.TestExecutionReview.Serves_ReviewReads;
@@ -25,6 +26,9 @@ namespace Mega.Tests.CooperationGuarantees
         private const long CeilingPageBytes = 8 * 1024 * 1024;
         //◆ The one recorded lifecycle fact a boundary window may reference, and the window that carries it.
         private const string Cause = "lc-deadline-coop-1";
+        //◆ A second recorded ending, so a legal execution has more than one timeline row and a small page bound
+        //◆ actually mints a continuation instead of fitting everything in one page.
+        private const string SecondCause = "lc-deadline-coop-2";
         private const string BoundaryWindowId = "w-boundary";
 
         //◆ Reach actual native acquisition before losing its answer; preserve the original primary failure.
@@ -285,6 +289,195 @@ namespace Mega.Tests.CooperationGuarantees
                 Assert.Equal(CoverageStanding.Complete, video.Standing);
                 Assert.Equal(EvidenceCompleteness.Complete, overall);
             });
+        }
+
+        //◆ The operational tail a finalized record exists to produce is appended PAST the stable boundary, so a
+        //◆ reader bound only to that boundary reports publication owed for ever. One real execution, read through
+        //◆ the public box three times: finalized with no tail, then after the local report, then after the
+        //◆ configured one. The publication facts and the readiness reason must actually change, while the stable
+        //◆ selection and the rows page a continuation binds must not move at all.
+        //◇ The rows projection returns no publication fact of any kind, which is exactly why its continuation may
+        //◇ ignore an operational append: that is asserted here rather than assumed.
+        [Fact]
+        public void Reads_SeeTheOperationalPublicationTailWithoutMovingTheStableRowSelection()
+        {
+            new ReadSelectionRecordCourse("publication-tail").Run(course =>
+            {
+                ExecutionFactsOffer facts = course.Records();
+                RecordOpenAnswer opened = course.Open(facts);
+                Assert.True(opened.Status == RecordOpenStatus.Opened,
+                    "the public course open answered " + opened.Status + "/" + opened.Fault);
+
+                Committed("activate", facts.Commands.Activate(course.Activation(), course.Cut(),
+                    CancellationToken.None));
+                //◆ One recorded ending, and the terminal it proposes: the basis a finalization must name.
+                Committed("lifecycle " + Cause, facts.Commands.RecordLifecycle(course.BoundaryCause(Cause),
+                    course.Ending(Cause), course.Cut(), CancellationToken.None));
+                //◆ A second recorded ending, proposing no terminal of its own. Two legal timeline rows are what
+                //◆ let the small page bound below actually hand back a continuation, so the stable-paging
+                //◆ guarantee is exercised rather than skipped for want of a second row.
+                Committed("lifecycle " + SecondCause, facts.Commands.RecordLifecycle(
+                    course.BoundaryCause(SecondCause), null, course.Cut(), CancellationToken.None));
+                Committed("sample", facts.Capture.RecordSample(course.Sample(1), course.Cut(),
+                    CancellationToken.None));
+                //◆ The sealed Evidence extent, taken from the record's own answer: the finalization below must
+                //◆ name this exact prefix, so it is never restated as a literal here.
+                //◇ The closure promises nothing, because this execution recorded a resource series and no window.
+                //◇ Record refuses a closure naming any identity its own course never appended, so naming a window
+                //◇ here to make the seal succeed would be stating a promise this execution never made.
+                FactWriteAnswer capture = facts.Capture.CloseCapture(course.ClosureNamingNothing("cc-tail"),
+                    course.Cut(), CancellationToken.None);
+                Committed("close capture", capture);
+                Committed("close recording", facts.Commands.CloseRecording(
+                    course.RecordingClosed("rc-tail", Cause), course.Cut(), CancellationToken.None));
+                //◆ The handover, naming the Evidence extent just sealed. With it accepted, every duty except the
+                //◆ publication acknowledgement is satisfied, which is what makes the receiving branch below
+                //◆ actually turn on that one unknown rather than on some other outstanding work.
+                Committed("bind handoff", facts.Commands.BindHandoff(
+                    course.Handover("ho-tail", Cause, capture.Prefix), course.Cut(), CancellationToken.None));
+
+                FactWriteAnswer finalized = facts.Work.Finalize(
+                    course.Finalized("fin-tail", Cause, capture.Prefix), course.Cut(), CancellationToken.None);
+                Committed("finalize", finalized);
+
+                //◆ Finalized, no operational tail yet. The stable boundary is also the current prefix here, so
+                //◆ this read is the before state every later comparison is measured against.
+                ReviewReadsOffer review = course.Reviews(facts.Read);
+                ReviewAnswer owedAnswer = Overview(review, course);
+                Assert.Null(owedAnswer.Overview.LocalPublication);
+                Assert.Null(owedAnswer.Overview.ConfiguredPublication);
+                Assert.Contains(PendingWorkReason.PublishOwed, owedAnswer.Readiness.Pending);
+                ReviewSource stable = owedAnswer.Overview.Source;
+                Assert.True(stable.Final, "a finalized record selected a nonfinal source");
+                //◆ The operational bound is stated even when it has nothing extra to reach, so a consumer never
+                //◆ has to infer which prefix the publication facts came from.
+                Assert.NotNull(stable.OperationalCommands);
+                Assert.Equal(stable.Commands.End, stable.OperationalCommands.End);
+
+                //◆ One deliberately small page over a legal multi-row execution, so this read MUST hand back a
+                //◆ continuation. That continuation is established here, before any operational append exists, so
+                //◆ the guarantee below is exercised unconditionally rather than skipped when none was minted.
+                //◇ A one-item bound over two lifecycle rows truncates on the FIRST row's own derived trigger
+                //◇  (a recorded Deadline always yields one), before this fold ever reaches a stream's own End.
+                //◇  Neither stream's own fold completes within this one call, so the law at Build() -- requiring
+                //◇  a stream's OWN completed fold before exposing any of its rows -- honestly answers Partial
+                //◇  with no exposed Timeline row yet, never Found. That is the real, lawful answer; this case
+                //◇  does not force Found and does not hand-build the cursor it then asserts non-null.
+                ReviewSlice owedRows = review.Review.ReadReview(course.RowsPage(1, null), CancellationToken.None);
+                Assert.True(owedRows.Status == ReviewStatus.Partial,
+                    "the public rows read answered " + owedRows.Status + "/" + owedRows.Fault);
+                Assert.NotNull(owedRows.After);
+                //◆ The rows projection carries no publication fact at all, in any of its five groups. That is the
+                //◆ whole reason an operational append cannot invalidate a rows continuation. The exact Timeline
+                //◆ length this one call honestly exposes is captured, not guessed, and is the baseline the
+                //◆ post-tail comparison below must reproduce byte for byte.
+                int owedTimeline = owedRows.Timeline.IsDefault ? 0 : owedRows.Timeline.Length;
+                string pretailToken = owedRows.After;
+                ReviewSlice owedSecond = review.Review.ReadReview(course.RowsPage(1, pretailToken),
+                    CancellationToken.None);
+                Assert.True(owedSecond.Status == ReviewStatus.Partial,
+                    "the pre-tail continuation answered " + owedSecond.Status + "/" + owedSecond.Fault);
+                int owedSecondTimeline = owedSecond.Timeline.IsDefault ? 0 : owedSecond.Timeline.Length;
+
+                //◆ The local report, appended after the finalized frame exactly as the record requires.
+                Committed("publish local", facts.Work.RecordPublication(
+                    course.Published("pub-local", PublicationScope.Local, finalized.Prefix, capture.Prefix,
+                        PublicationStanding.Verified), course.Cut(), CancellationToken.None));
+
+                ReviewAnswer localAnswer = Overview(review, course);
+                Assert.NotNull(localAnswer.Overview.LocalPublication);
+                Assert.Equal(PublicationStanding.Verified, localAnswer.Overview.LocalPublication.Standing);
+                //◆ The readiness reason this tail answers is gone, and it went away because the fact was read,
+                //◆ not because the reason was dropped: the remaining owed reasons are untouched.
+                Assert.DoesNotContain(PendingWorkReason.PublishOwed, localAnswer.Readiness.Pending);
+                //◆ The stable selection has not moved, and the operational bound now reaches past it.
+                Assert.Equal(stable.Commands.End, localAnswer.Overview.Source.Commands.End);
+                Assert.Equal(stable.Commands.LastSequence, localAnswer.Overview.Source.Commands.LastSequence);
+                Assert.True(localAnswer.Overview.Source.OperationalCommands.End > stable.Commands.End,
+                    "the operational bound did not reach past the stable boundary after a publication append");
+
+                //◆ The configured report, the second and last row of this tail.
+                Committed("publish configured", facts.Work.RecordPublication(
+                    course.Published("pub-configured", PublicationScope.Configured, finalized.Prefix,
+                        capture.Prefix, PublicationStanding.Verified), course.Cut(), CancellationToken.None));
+
+                ReviewAnswer bothAnswer = Overview(review, course);
+                Assert.NotNull(bothAnswer.Overview.ConfiguredPublication);
+                Assert.Equal(PublicationStanding.Verified, bothAnswer.Overview.ConfiguredPublication.Standing);
+                Assert.Equal(PublicationStanding.Verified, bothAnswer.Overview.LocalPublication.Standing);
+                Assert.DoesNotContain(PendingWorkReason.PublishOwed, bothAnswer.Readiness.Pending);
+                Assert.Equal(stable.Commands.End, bothAnswer.Overview.Source.Commands.End);
+
+                //◆ The same small page over a source whose operational tail has grown twice: the identical page
+                //◆ and the identical continuation, because not one of those appended rows is a rows-view fact.
+                ReviewSlice tailRows = review.Review.ReadReview(course.RowsPage(1, null), CancellationToken.None);
+                Assert.True(tailRows.Status == owedRows.Status,
+                    "the public rows read answered " + tailRows.Status + "/" + tailRows.Fault);
+                Assert.Equal(owedTimeline, tailRows.Timeline.IsDefault ? 0 : tailRows.Timeline.Length);
+                Assert.Equal(pretailToken, tailRows.After);
+                Assert.Equal(stable.Commands.End, tailRows.Source.Commands.End);
+
+                //◆ The continuation minted BEFORE the tail existed, replayed after it: accepted, and delivering
+                //◆ the same page it delivered then. This is the promise a reader holding a page token depends on,
+                //◆ and it is asserted unconditionally because the token above is already established nonnull.
+                ReviewSlice resumed = review.Review.ReadReview(course.RowsPage(1, pretailToken),
+                    CancellationToken.None);
+                Assert.True(resumed.Status == owedSecond.Status,
+                    "a continuation minted before the operational tail answered " + resumed.Status
+                        + "/" + resumed.Fault);
+                Assert.Equal(owedSecondTimeline, resumed.Timeline.IsDefault ? 0 : resumed.Timeline.Length);
+                Assert.Equal(stable.Commands.End, resumed.Source.Commands.End);
+
+                //◆ The receiving side. The stable finalized pair is copied, byte for byte, to a different
+                //◆ physical root. The copy is taken from the FINALIZED prefix, so it carries no operational tail
+                //◆ -- which is exactly the published namespace's own shape, sealed at the boundary before the
+                //◆ origin reports anything about publishing it.
+                StorageRoot stage = course.OwnedPublicationStage();
+                SourceRead copied = facts.Work.CopyStablePrefixes(finalized.Prefix, capture.Prefix, stage,
+                    course.Cut(), CancellationToken.None);
+                Assert.True(copied != null && copied.Status == RecordReadStatus.Read,
+                    "the stable pair copy answered " + (copied == null ? "no result"
+                        : copied.Status + "/" + copied.Fault));
+
+                //◆ A receiving reader at that root, binding the ORIGINAL execution identity, with no access to
+                //◆ the origin's own tail. Its data is genuinely there and genuinely readable.
+                ReviewReadsOffer receiving = course.ReviewsAt(stage, facts.Read);
+                ReviewAnswer received = Overview(receiving, course);
+                Assert.NotNull(received.Overview.Activation);
+                Assert.NotNull(received.Overview.Terminal);
+                ReviewSlice receivedRows = receiving.Review.ReadReview(course.RowsPage(1, null),
+                    CancellationToken.None);
+                Assert.True(receivedRows.Status == owedRows.Status,
+                    "the receiving rows read answered " + receivedRows.Status + "/" + receivedRows.Fault);
+                Assert.Equal(owedTimeline, receivedRows.Timeline.IsDefault ? 0 : receivedRows.Timeline.Length);
+                Assert.NotNull(receivedRows.After);
+
+                //◆ And the one thing it cannot know: whether the origin ever acknowledged publication. The copy
+                //◆ holds no publication fact, so that acceptance is UNESTABLISHED -- never a promise that this
+                //◆ copy still owes publishing work, and never a fabricated Verified.
+                Assert.Null(received.Overview.LocalPublication);
+                Assert.Null(received.Overview.ConfiguredPublication);
+                Assert.Equal(ReadinessKind.Unavailable, received.Readiness.Kind);
+                Assert.Equal(ReadinessUnavailable.AcceptanceUnknown, received.Readiness.Unavailable);
+                Assert.DoesNotContain(PendingWorkReason.PublishOwed, received.Readiness.Pending);
+                Assert.NotEqual(ReadinessKind.Published, received.Readiness.Kind);
+            });
+        }
+
+
+        //◆ One public overview read, established or named: a case comparing two of these must fail on the read
+        //◆ that did not establish rather than on a null dereference below it.
+        private static ReviewAnswer Overview(ReviewReadsOffer review, ReadSelectionRecordCourse course)
+        {
+            ReviewAnswer answer = review.Review.OpenReview(
+                new OpenReviewRequest(course.Binding, course.Cut()), CancellationToken.None);
+            Assert.True(answer != null && answer.Status == ReviewStatus.Found,
+                "the public overview answered " + (answer == null ? "no result"
+                    : answer.Status + "/" + answer.Fault + ": " + answer.Reason));
+            Assert.NotNull(answer.Overview);
+            Assert.NotNull(answer.Readiness);
+            Assert.False(answer.Readiness.Pending.IsDefault, "readiness established no pending-reason set");
+            return answer;
         }
 
         //◆ One real execution: a frozen video promise for the timeout class, one recorded deadline owning no

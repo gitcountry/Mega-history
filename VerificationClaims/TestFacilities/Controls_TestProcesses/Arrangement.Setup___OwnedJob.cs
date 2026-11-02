@@ -271,6 +271,24 @@ public static class JobLaunch
     //◆  about any child.
     public static bool LauncherConsoleAttached() { return GetConsoleProcessList(new uint[1], 1) > 0; }
 
+    //◆ The standard Windows argument split (CommandLineToArgvW), the way the CLR's own argument split
+    //◆  follows; element 0 is the image as written. Null when there is no command line. The one shared home
+    //◆  for every owner that selects a member by an exact argument position, never by searching raw text.
+    public static string[] Arguments(string commandLine)
+    {
+        if (commandLine == null) return null;
+        int count;
+        IntPtr list = CommandLineToArgvW(commandLine, out count);
+        if (list == IntPtr.Zero) throw new Win32Exception();
+        try
+        {
+            var arguments = new string[count];
+            for (int i = 0; i < count; i++) arguments[i] = Marshal.PtrToStringUni(Marshal.ReadIntPtr(list, i * IntPtr.Size));
+            return arguments;
+        }
+        finally { LocalFree(list); }
+    }
+
     private sealed class JobObservation { public int Total; public int Active; public JobMember[] Members; public int Live; public string Unestablished; public bool Changed; }
 
     //◆ One complete observation: accounting, the Job's own pid list, each member's identity and state,
@@ -423,6 +441,8 @@ public static class JobLaunch
     [DllImport("kernel32", SetLastError = true)] static extern bool GetExitCodeProcess(IntPtr process, out uint code);
     [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CreateEvent(ref SECURITY_ATTRIBUTES security, bool manual, bool initial, string name);
+    [DllImport("shell32", SetLastError = true, CharSet = CharSet.Unicode)] static extern IntPtr CommandLineToArgvW(string commandLine, out int count);
+    [DllImport("kernel32")] static extern IntPtr LocalFree(IntPtr memory);
 }
 
 }
