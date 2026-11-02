@@ -1,6 +1,9 @@
 # Small scratch-route binding helpers; source/evaluated compile facts are generated, never a maintained test map.
 $ErrorActionPreference = 'Stop'
 function Get-MegaHash([string]$Path) { (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+# Portable laptop bootstrap: the standard process-local DOTNET_ROOT, when set, is the one tool root every provenance
+# helper below reads; unset, the route is unchanged (the existing user-profile install).
+function Get-MegaDotnetRoot() { if ($env:DOTNET_ROOT) { $env:DOTNET_ROOT } else { Join-Path $env:USERPROFILE '.dotnet' } }
 function Get-MegaWorkspaceSnapshot([string]$Root) {
   $paths = @(Get-ChildItem -LiteralPath $Root -File | Where-Object { $_.Extension -in '.ps1','.psm1','.proj','.props','.targets','.json','.config' })
   foreach ($folder in 'ProductionRealization','VerificationClaims','ArchitectureChecks','BuildVerification') {
@@ -17,7 +20,7 @@ function Get-MegaRunArtifacts([string]$Root,[string]$Out) {
   }
   foreach ($name in 'inventory.json','links.json','edges.json','owed.json') { $path=Join-Path $Out $name; $map[$path]=Get-MegaHash $path }
   # These are the actual pinned route's executable roots, not permissions for arbitrary third-party code.
-  $dotnet = Join-Path $env:USERPROFILE '.dotnet'
+  $dotnet = Get-MegaDotnetRoot
   $map[(Join-Path $dotnet 'dotnet.exe')] = Get-MegaHash (Join-Path $dotnet 'dotnet.exe')
   $sdk = Join-Path $dotnet 'sdk\10.0.302'
   foreach ($path in @(Get-ChildItem -LiteralPath $sdk -File | Where-Object { $_.Name -like '*test*' -or $_.Name -like 'Microsoft.TestPlatform*' })) { $map[$path.FullName]=Get-MegaHash $path.FullName }
@@ -124,7 +127,7 @@ function Get-MegaPackageContext([string]$Manifest, [Nullable[datetime]]$Started=
   if($rid){$target+='/'+$rid}
   $selected=$doc.targets.PSObject.Properties[$target]
   if($null -eq $selected){throw "$project has no selected restore target $target"}
-  $versioning=Join-Path $env:USERPROFILE '.dotnet/sdk/10.0.302/Sdks/Microsoft.NET.Sdk/tools/net472/NuGet.Versioning.dll'
+  $versioning=Join-Path (Get-MegaDotnetRoot) 'sdk/10.0.302/Sdks/Microsoft.NET.Sdk/tools/net472/NuGet.Versioning.dll'
   if(-not('NuGet.Versioning.NuGetVersion' -as [type])){Add-Type -Path $versioning}
   if([IO.Path]::GetFullPath([NuGet.Versioning.NuGetVersion].Assembly.Location) -ne [IO.Path]::GetFullPath($versioning)){throw 'NuGet version parser is not the pinned SDK tool'}
   $libraries=@{}

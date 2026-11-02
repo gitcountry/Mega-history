@@ -32,7 +32,9 @@ if (-not $Bin) { $Bin = Join-Path $out 'bin' }
 $run = Join-Path $root (Join-Path 'runs' $RunName)
 if (Test-Path $run) { Write-Output "FAIL run folder already exists: $run"; exit 1 }
 New-Item -ItemType Directory $run | Out-Null
-$dotnet = Join-Path $env:USERPROFILE '.dotnet\dotnet.exe'
+# Portable laptop bootstrap: the standard process-local DOTNET_ROOT, when set, is the same one tool root build.ps1's
+# own default reads; unset, the route is unchanged (the existing user-profile install).
+$dotnet = Join-Path $(if ($env:DOTNET_ROOT) { $env:DOTNET_ROOT } else { Join-Path $env:USERPROFILE '.dotnet' }) 'dotnet.exe'
 $adapter = Join-Path $env:USERPROFILE '.nuget\packages\xunit.runner.visualstudio\2.8.2\build\net462'
 $started = (Get-Date).ToUniversalTime()
 $budget = [Diagnostics.Stopwatch]::StartNew()

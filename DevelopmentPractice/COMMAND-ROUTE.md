@@ -2,6 +2,8 @@
 
 The local route uses pinned SDK10.0.302, net472/C#7.3, the installed Framework4.7.2 targeting pack and existing cached packages. It does not require the Visual Studio IDE or prove a portable shipping installation. `global.json`, shared targets and the tools are the executable authority; an install is not authorized by this guide.
 
+A laptop whose pinned SDK10.0.302 sits outside the default user-profile install sets the standard process-local `DOTNET_ROOT` to that one tool root before invoking `build.ps1` (directly, or through `Invoke-VerifiedBuild.ps1`, which runs it as a child process and so inherits the same environment unchanged); `Build-Provenance.ps1`, `Invoke-Acceptance.ps1` and `Stage-ShippingFolders.ps1` read the identical variable for the same root's compiler/versioning provenance, VSTest and the stage manifest. An explicit `DOTNET_ROOT` that resolves to no `dotnet.exe` refuses the build; it is never silently replaced by another default, so a laptop's own installed SDK (for example 9.0.316) is never picked up by mistake. Unset, the route is unchanged: the existing user-profile install. This sets no global environment, registry or PATH, installs nothing, and does not retarget `global.json`; SDK9 is not an accepted pin, and a side-by-side portable SDK10.0.302 at the `DOTNET_ROOT` location is the only supported alternative to the default.
+
 From the assigned root in a console-attached PowerShell session:
 
 ```powershell
