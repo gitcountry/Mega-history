@@ -90,12 +90,11 @@ namespace Mega.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_AcceptedJobF
         private string _decodeIo = null;
         private bool _decodeReleaseBatchDone, _decodeSampleReleaseFailed;
         private readonly List<Exception> _decodeCleanup = new List<Exception>(5);
-        //◆ One verification's actual retained progress, owned beside the handles that hold its bytes: the
-        //◆  exact admitted target tuple it belongs to, the file length and digest once established, the parsed
-        //◆  container facts, the samples already counted and whether the reader reached its end. A verification
-        //◆  stopped by its own cut resumes from exactly here on a later cut instead of rehashing and recounting the
-        //◆  same prefix, and because the held handle is never given up in between, the resumed bytes are the same
-        //◆  bytes. Retained progress belongs to its tuple alone and is never handed to another one.
+        //◆ One verification's retained progress, owned beside the handles holding its bytes: its admitted
+        //◆  target tuple, length/digest once established, parsed container facts, samples counted and whether
+        //◆  the reader reached its end. A cut-stopped verification resumes from exactly here on a later cut
+        //◆  instead of rehashing/recounting, and since the held handle is never released meanwhile, the
+        //◆  resumed bytes are the same bytes; progress belongs to its tuple alone and is never handed to another.
         private string _decodeKey;
         private long _decodeLength = -1;
         private ContentBinding _decodeBinding;

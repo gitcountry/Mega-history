@@ -204,8 +204,7 @@ namespace Mega.ArchitectureChecks
             }
         }
 
-        //◆ A test method ([Fact], [Theory] or any Xunit.FactAttribute subclass) is an Assertion: it lives only in an
-        //◆ assertion file.
+        //◆ A test method is [Fact], [Theory] or any Xunit.FactAttribute subclass.
         private static bool IsTestMethod(IMethodSymbol method)
         {
             foreach (AttributeData attribute in method.GetAttributes())

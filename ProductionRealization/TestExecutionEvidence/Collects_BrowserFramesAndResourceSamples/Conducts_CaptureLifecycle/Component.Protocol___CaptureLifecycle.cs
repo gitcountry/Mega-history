@@ -29,8 +29,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
         private readonly IWindowRules _bounds;
         private readonly IWindowUnion _union;
         private readonly CapturePending _state;
-        //◆ The one process clock this unit's composition supplies: it is read only to decide whether an
-        //◆  operation's own cut has already ended before this unit submits or answers.
+        //◆ Supplied clock, read only to decide whether an operation's own cut has already ended before this
+        //◆  unit submits or answers.
         private readonly TimeProvider _time;
 
         internal CaptureLifecycle(IRecordCapture record, IFrameStreamControl stream, IFrameSink sink,
@@ -50,16 +50,7 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Co
             _time = time;
         }
 
-        //◆ Starts this execution's sources once. The resource series starts for EVERY run (REQ-016 O75): no
-        //◆  frozen policy, obligation or resolution kind suppresses it here, and its cadence stays its own
-        //◆  owner's reading of this activation. The frame source starts only when the frozen terms actually
-        //◆  hold a frame-consuming obligation (failure video or verification stills); otherwise no pool, stream
-        //◆  or bound is started or invented.
-        //◆ Outcomes: Started (every source this policy asks for runs), Degraded (a source this policy asks for
-        //◆  did not start, or the activation froze no terms, so coverage is unknown rather than absent),
-        //◆  Refused (no execution, or a second start), Expired/Cancelled (the caller's own cut ended first).
-        //◇ A deliberate absence and an unknown coverage are different facts: NoConfiguredCoverage legitimately
-        //◇ carries no obligation, while any other kind without terms is unknown and never an empty obligation set.
+        //◇ NoConfiguredCoverage is intentional absence; other missing frozen terms mean unknown coverage.
         public CaptureAnswer StartCapture(ActivationSnapshot activation, MonotonicCut executionCut, MonotonicCut cut,
             CancellationToken cancellation)
         {

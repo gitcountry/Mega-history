@@ -124,7 +124,7 @@ One rule covers every authored C# source: production, tests, TestFacilities and 
     - A causal trap, an external-dependency assumption or a test-discrimination reason stays.
     - An obsolete or redundant reason goes, with the reason for removing it recorded.
   - **Placement gives scope.** File, type, member, local and test are positions, not kinds. No Scope, Owner or Role field repeats what the path or declaration establishes.
-  - A short rule with its essential reason may stay one `◆`. A separate `◇` is for an explanation that is useful on its own or long.
+  - Put a separable explanation in `◇`; retain essential qualifications with their `◆` rule rather than mechanically splitting sentences. Use rationale only when its nonobvious reason is necessary. There is no target ratio of symbols, and relabeling redundant prose does not justify keeping it.
 - **Header applicability.** Every authored Component (all six kinds), Wiring.Composition, Surface.Offered/Required, Assertion (all seven scopes), Arrangement.Setup/Substitute and C# tooling source in ArchitectureChecks starts with exactly these three comment lines before its first code or directive:
 
   ```csharp

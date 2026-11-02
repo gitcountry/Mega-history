@@ -18,9 +18,8 @@ namespace Mega.TestExecutionEvidence.Collects_BrowserFramesAndResourceSamples.Bu
 {
     internal sealed class TemporaryFrames : ITemporaryFrames, ITemporaryFrameCleanup
     {
-        //◆ One execution's own frame folder and one file per accepted observation. The name carries the
-        //◆  stream's own increasing admission mark, so this unit mints no second identity and two frames of one
-        //◆  execution can never collide.
+        //◆ One execution's own frame folder, one file per accepted observation; the file name carries the
+        //◆  stream's own admission mark, so this unit mints no second identity and two frames can never collide.
         private const string FolderName = "frames";
         private const string NamePrefix = "frame-";
         private const string NameSuffix = ".jpg";
