@@ -195,7 +195,7 @@ if($Course -eq 'LocalHttp'){
   failureMessage=$failureMessage;gigaCheckoutRoot=$giga;gigaOracleSha256=(Sha $oracle)
   caseRoot=$caseFolderRelative;links=$links;humanEntry='giga-index.html'
  }
- $record|ConvertTo-Json -Depth 6|Set-Content -LiteralPath (Join-Path $runArchive 'mega-giga-run.json') -Encoding utf8
+ [IO.File]::WriteAllText((Join-Path $runArchive 'mega-giga-run.json'), ($record|ConvertTo-Json -Depth 6), [Text.UTF8Encoding]::new($false))
  function HtmlText([string]$Value){ [Net.WebUtility]::HtmlEncode($Value) }
  function EvidenceLine([string]$Label,$Relative){
   if($Relative){'<li><a href="'+(HtmlText $Relative)+'">'+(HtmlText $Label)+'</a></li>'}else{'<li>'+(HtmlText $Label)+': not available</li>'}
