@@ -756,7 +756,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         //◆ The recovered recording closures this settlement actually asked for, whole, in order. A case states
         //◆  the identity, the terminal basis and the observation each carried, so a retry submitting a newer
         //◆  instant under the same identity is visible here rather than only in a conflict much later.
-        //◇ This member used to refuse as unreached. Its call site now exists, so it answers truthfully.
         public FactWriteAnswer CloseRecoveredRecording(RecordingClosure closure, MonotonicCut cut,
             CancellationToken cancellation)
         {
@@ -1396,8 +1395,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
 
         //◆ The retained payloads this publication asked to stage, by the exact relative path each named and in
         //◆  order, so a case states WHICH artifacts were copied rather than only how many.
-        //◇ This member used to refuse: the prefix pair was all this publication copied. Its call site now
-        //◇ exists, so it answers truthfully and a case scripts the standing it answers with.
         public OutputPublicationAnswer CopyRetainedArtifact(ActivationSnapshot activation,
             QualifiedArtifact artifact, StorageRoot stage, MonotonicCut cut, CancellationToken cancellation)
         {
@@ -1439,8 +1436,6 @@ namespace Mega.Tests.TestExecution.Settles_ExecutionObligations.Reconciles_Execu
         }
 
         //◆ The emptied stage shells this caller gave back, in order, with the disposition a case scripts.
-        //◇ This member used to refuse as unreached: a publication renamed the whole stage away, so there was
-        //◇ no shell to release. Its call site now exists, so it answers truthfully.
         public Disposition RemovePublicationStage(ActivationSnapshot activation, StorageRoot stage,
             string destination, MonotonicCut cut, CancellationToken cancellation)
         {

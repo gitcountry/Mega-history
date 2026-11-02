@@ -36,8 +36,8 @@ namespace Mega.Tests.TestExecution.Keeps_ExecutionFacts.Stores_ExecutionFacts
                 Assert.Null(opened.Activation);
                 Assert.Equal(0L, opened.Commands.LastSequence);
                 //◆ Open establishes Commands only. Evidence is explicitly null because nothing has needed it yet,
-                //◆ which is lazy absence and not an empty healthy Evidence source. The distinct-stream guarantee
-                //◆ this assertion used to carry now lives where a real Evidence stream exists, in
+                //◆ which is lazy absence and not an empty healthy Evidence source; the distinct-stream guarantee
+                //◆ is proven where a real Evidence stream exists, in
                 //◆ RecordSample_EstablishesEvidenceLazilyAndRoundTripsEveryObservedQuantity.
                 Assert.Null(opened.Evidence);
 

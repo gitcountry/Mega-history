@@ -54,16 +54,12 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal ExecutionDecision Decision { get; }
     }
 
-    //◆ One exact unacknowledged session-diagnostics batch and the producer sequence it covers through.
-    //◆ It lives beside PendingCommandCommit but is deliberately a separate value in its own slot: these events
-    //◆  are optional Evidence-stream activity with no command attribution, so they must never occupy the
-    //◆  mandatory Commands commit slot nor borrow its BoundarySequence acknowledgement.
-    //◆ LastSequence is the highest producer sequence inside Payload, and it is the cursor this owner may claim
-    //◆  only once the record answered Committed or Existing for this exact payload.
-    //◆ One exact unacknowledged Evidence row of this owner's optional diagnostics course: either a diagnostics
-    //◆ payload or the one gap that discloses an unestablished observer reading. Exactly one of the two is set.
-    //◇ Deliberately the same slot and the same value for both, so the unknown disclosure waits behind a held
-    //◇  event row and settles through the one acknowledgement rule, without a second queue or course.
+    //◆ One exact unacknowledged Evidence row of this owner's optional diagnostics course: either a session
+    //◆ diagnostics batch (Payload) or the one gap disclosing an unestablished observer reading (Gap); exactly
+    //◆ one of the two is set. It carries no command attribution and must never occupy the mandatory Commands
+    //◆ commit slot nor borrow its BoundarySequence acknowledgement.
+    //◇ Deliberately beside PendingCommandCommit in its own slot: these events are optional Evidence-stream
+    //◇  activity, and both forms settle through the one acknowledgement rule without a second queue or course.
     internal sealed class PendingSessionDiagnostics
     {
         internal PendingSessionDiagnostics(UnassignedDiagnostics payload, long lastSequence)

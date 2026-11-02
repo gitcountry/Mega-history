@@ -21,11 +21,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
 {
     internal sealed class ExecutionLifecycle : IRunControl, ILifecycleAdvance, ILineFactRecording
     {
-        //◆ REQ-021: the whole-execution production default is exactly 20 minutes and an accepted override is 20
-        //◆ seconds through 20 minutes inclusive; the operation timeout can neither replace nor extend it.
+        //◆ REQ-021: frozen whole-execution default and accepted override bound (values below); the operation
+        //◆ timeout can neither replace nor extend it.
         private static readonly TimeSpan DefaultExecutionDuration = TimeSpan.FromMinutes(20);
         private static readonly TimeSpan ShortestExecutionDuration = TimeSpan.FromSeconds(20);
-        //◆ REQ-020: one continuation counter with default and effective soft maximum four, overrides zero to four.
+        //◆ REQ-020: frozen default and highest accepted override for the one continuation counter (values below).
         private const int DefaultSoftFailureMaximum = 4;
         private const int HighestSoftFailureMaximum = 4;
         //◆ Autonomous ending-pass budget; it never extends, restarts or replaces the caller's cut.
@@ -422,14 +422,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         }
 
         //◆ One autonomous pass, covering both of this owner's own duties.
-        //◆ The optional session-diagnostics pull runs FIRST and deliberately OUTSIDE _attemptSlot. That slot is
-        //◆  the one an authored Execute claims, and Execute answers RefusedLine(Conflict) when it cannot take it:
-        //◆  holding it across a possibly blocking Evidence append would let optional browser evidence fail a
-        //◆  command. The drain has its own slot instead, so the worst a held append can do is delay the next
-        //◆  drain. It also never runs on a caller's thread, so no command reply waits on that native write.
-        //◆ A live pass reports Released only never: release is an observed foreground fact that only a complete
-        //◆  ending pass establishes, so an execution whose console stayed silent keeps its pace and still
-        //◆  observes the later idle console, the ending cause, the boundary losses and the final joins.
+        //◆ The diagnostics pull runs first, outside _attemptSlot (Execute's own conflict slot): a held Evidence
+        //◆  append must never block or fail a command, so the drain has its own slot and never runs on a
+        //◆  caller's thread.
+        //◆ Released answers true only from a phase already Released, or this pass's own completed Ending work
+        //◆  reaching it (zero blockers); a pass before Ending never reports Released, however quiet the console.
         public LifecycleAdvanceAnswer AdvanceLifecycle()
         {
             ActivationSnapshot activation = _state.ReadActivation();
@@ -696,23 +693,9 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         private static ObservedSession SessionOf(SessionRef session)
         { return session != null ? new ObservedSession(session.SessionId, session.Occurrence) : null; }
 
-        //◆ Carry this execution's retained browser console and page-error callbacks into their own Evidence slot,
-        //◆ one acknowledged batch at a time. These are session-time observations: no command owns them, none is
-        //◆ reassigned to the nearest command, and no cause is inferred from their order.
-        //◆ A batch already retained here is resubmitted with its exact identity and bytes before anything new is
-        //◆ read, so an unknown reply costs an idempotent retry and never a second durable event. The producer's
-        //◆ cursor is only ever presented from this owner's own acknowledged cursor, so an event this owner read
-        //◆ but did not make durable is never released from the producer's retention.
-        //◆ True only when this owner's whole producer prefix is actually drained and its coverage is durable.
-        //◆ It is NOT true merely because one session prefix was acknowledged while later events remain: that
-        //◆ would report a complete drain over an undrained producer and let the recording be sealed over it.
-        //◆ producerUnestablished says the producer's own ledger could not be read at all. That is unknown, not
-        //◆ owed work of this owner's: optional evidence may not hold an execution open waiting for a reading
-        //◆ that may never come, so it is reported separately and never folded into the close debt.
-        //◆ True only when this pass actually made a diagnostics row durable: an acknowledged event span moved
-        //◆ the cursor, an accepted row replaced the acknowledged coverage, or the unknown gap landed. Each is
-        //◆ state this owner already keeps for its own acknowledgement rule, so nothing is counted here that the
-        //◆ record did not accept, and no revision counter is introduced to answer the question.
+        //◆ True only when this pass made a diagnostics row durable: the cursor advanced, the acknowledged
+        //◆ coverage changed, or the unknown gap landed -- each already this owner's own acknowledgement state,
+        //◆ so nothing uncommitted is counted as progress.
         private bool RecordedDiagnostics(long cursorBefore, SessionDiagnosticsCoverage coverageBefore,
             bool unknownBefore)
         {
@@ -721,9 +704,18 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
             return _state.IsDiagnosticsUnknownDisclosed() != unknownBefore;
         }
 
-        //◆ finalDisclosure is the ending pass, the last chance to record anything. Only there does an
-        //◆ unestablished reading become a durable gap: a live poll that failed is transient and the next pass
-        //◆ may well succeed, so disclosing one then would append the same unknown over and over.
+        //◆ Carry this execution's retained browser console and page-error callbacks into their own Evidence slot,
+        //◆ one acknowledged batch at a time: session-time observations with no command owner and no cause
+        //◆ inferred from their order. A retained batch is resubmitted with its exact identity and bytes before
+        //◆ anything new is read, and the producer's cursor is presented only from this owner's own acknowledged
+        //◆ cursor, so an event read but not made durable is never released from the producer's retention.
+        //◆ True only when the whole producer prefix is drained and its coverage is durable -- not merely because
+        //◆ one session prefix was acknowledged while later events remain, which would seal the recording over an
+        //◆ undrained producer.
+        //◆ producerUnestablished means the producer's own ledger could not be read at all: that is unknown, not
+        //◆ this owner's owed work, so it is reported separately and never folded into the close debt.
+        //◆ finalDisclosure is the ending pass, the last chance to record anything; only there does an
+        //◆ unestablished reading become a durable gap, since a live poll that failed now may still succeed next.
         private bool DrainSessionDiagnostics(ActivationSnapshot activation, MonotonicCut cut,
             CancellationToken cancellation, bool finalDisclosure, out bool producerUnestablished)
         {

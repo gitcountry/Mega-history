@@ -84,12 +84,10 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
         //◆ Only the owners this root actually constructed (non-null) are polled; a missing owner needs no
         //◆  retirement. Each pass gives every still-owed owner one fresh bounded attempt of the same configured
         //◆  budget, paced by a fixed sleep, and never returns while any remains Owed.
-        //◆ Each owner's attempt is its own operation and is stamped immediately before its own call, so one
-        //◆  owner that consumes its whole budget and still answers Owed cannot hand every later owner an
-        //◆  already-spent cut: an independently healthy qualifier, record course or process ledger closes on
-        //◆  the very pass it is asked, however stuck an earlier one is. That is a distinct operation getting
-        //◆  its own configured bound, never an extension of the same operation's cut, which each owner keeps
-        //◆  unchanged for the whole of its own attempt.
+        //◆ Each owner's attempt is stamped immediately before its own call, as its own distinct operation with
+        //◆  its own configured bound -- never an extension of another owner's spent cut. So a qualifier, record
+        //◆  course or process ledger that consumes its whole budget and still answers Owed cannot steal budget
+        //◆  from a later owner, which closes on its own pass however stuck an earlier one is.
         //◆ Order: while a constructed server is still Owed, ONLY the server is observed. Its siblings are the
         //◆  ones the execution it is serving still uses, so retiring them first would tear down a live
         //◆  execution. A served server answers Owed without closing anything and retires its own Run and

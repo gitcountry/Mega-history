@@ -32,16 +32,11 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Use preobserved birth/image/owned identity; retain boundary/cause, unknown tails and
         //◆ auxiliary-vs-provider loss.
-        //◆ One real shipping course (stock FitSharp, authenticated channel, private host, owned Chrome) does
-        //◆ meaningful provider work, then exactly one owned browser root — selected from this run's own Job
-        //◆ membership by pid, birth, image and a root (no "--type=") command line — is terminated. The published
-        //◆ shipping rows must carry that same exact identity on a Chrome ProcessExitObserved boundary row, a
-        //◆ control-connection loss must stay a connection fact that names no process, and the accepted terminal
-        //◆ must be elected from this execution's own ending fact, so the death stays evidence instead of a
-        //◆ proclaimed cause.
-        //◇ The two lawful producer paths differ only in attribution and effect: a loss a command's own answer
-        //◇ named carries that command with effect None, and a drained observation carries unknown attribution with
-        //◇ effect Unknown. Neither may claim an observed effect, and neither may be inferred from timing alone.
+        //◆ One real shipping course terminates exactly one owned browser root (selected by pid, birth,
+        //◆ image and a root command line, never "--type="); published rows must carry that same identity,
+        //◆ a control-connection loss stays a connection fact naming no process, and the accepted terminal
+        //◆ is elected from this execution's own ending fact, so the death stays evidence instead of a
+        //◆ proclaimed cause (the two lawful producer paths are distinguished at their own site below).
         //◇ Integration dependency, not weakened here: the Reader33 copy/publication fix is absent from this root,
         //◇ so the final-wait and publication gate below can fail for that reason until it lands.
         [Fact]
@@ -171,8 +166,6 @@ namespace Mega.Tests.ProductGoals
             {
                 JsonElement answer = document.RootElement.GetProperty("answer");
                 Assert.Equal("Found", answer.GetProperty("status").GetString());
-                //◆ Readiness is the typed object FORMAT-JSON-V2.md and JReadiness declare, never a bare
-                //◆  status string: its own Kind carries the published standing.
                 Assert.Equal("Published", answer.GetProperty("readiness").GetProperty("kind").GetString());
                 JsonElement body = answer.GetProperty("overview");
                 JsonElement terminal = body.GetProperty("terminal");

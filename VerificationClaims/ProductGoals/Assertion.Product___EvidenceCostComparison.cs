@@ -21,17 +21,14 @@ namespace Mega.Tests.ProductGoals
         private const string PassedRow = "Passed: ";
         private const string SlimException = "__EXCEPTION__:";
 
-        //◆ The product's own frozen default execution duration, TimeSpan.FromMinutes(20).Ticks; a 20s
-        //◆  override is the accepted minimum (ExecutionLifecycle.ShortestExecutionDuration), used only by
-        //◆  the calibration Fact below.
+        //◆ The product's own frozen default execution duration, TimeSpan.FromMinutes(20).Ticks; the 20s
+        //◆  override below is the accepted minimum (ExecutionLifecycle.ShortestExecutionDuration), used
+        //◆  only by the calibration Fact.
         private const long DefaultExecutionDurationTicks = 12000000000;
         private const long ShortOverrideDurationSeconds = 20;
-        //◆ The cold EstablishSession bound, the real separation between the two ContinuedFailure windows,
-        //◆  a further pause past the default deadline, and the bounds for the after-deadline marker wait
-        //◆  and the post-Dispose host-exit join. The harness bounds (inner steps/outer Job) sit above all
-        //◆  of that with cleanup headroom; they bound this test's own driver, never the product's deadline.
-        //◆ The label wait covers the scripted prefix. The marker bounds its read barrier; the join covers
-        //◆  unfinished reads after the runner returns or fails, with the label wait explicitly stopped.
+        //◆ Every other bound below is this test's own driver/harness timing, never the product's
+        //◆  deadline; the label wait stops before the marker wait, and the join covers reads left
+        //◆  unfinished after the runner returns or fails.
         private const string LongCaptureColdSessionBoundMs = "45000";
         private const int LongCaptureSeparationPauseMs = 1050000;
         private const int LongCaptureSecondPauseMs = 150000;
@@ -49,16 +46,15 @@ namespace Mega.Tests.ProductGoals
         private const int CalibrationStepsBudgetMs = 150000;
         private const int CalibrationJobBoundMs = 270000;
 
-        //◆ Compare the same real session/failure/release workload in two fresh independent owned hosts: one
-        //◆ frozen profile declares a Required FailureVideo obligation for the ContinuedFailure a failing
-        //◆ VerifyProperty actually makes, the other declares none. Resource sampling is unconditional in
-        //◆ both (O75), so every public counter claim below is read from both arms, never only the video one.
-        //◆ The video arm proves one original job completed once with a qualified native MediaFoundation
-        //◆ output, exact source-frame membership and reclamation after that output; the no-video arm proves
-        //◆ no video job was ever requested. Both read their own real workload's own release kick, drained
-        //◆ by its own Job; this case issues no rescue request and manufactures no completion.
-        //◇ Small corpora do not prove4096-frame/dense-prefix cost or a 20-minute profile: this establishes
-        //◇ that the real counters are actually produced and bound to this exact workload, nothing larger.
+        //◆ Compare the same real session/failure/release workload in two fresh independent hosts: one
+        //◆ frozen profile declares a Required FailureVideo for the ContinuedFailure a failing
+        //◆ VerifyProperty makes, the other declares none. Resource sampling is unconditional in both
+        //◆ (O75), so every public counter claim below is read from both arms, never only the video one.
+        //◆ The video arm proves one job completed once with a qualified MediaFoundation output and
+        //◆ reclamation after it; the no-video arm proves no video job was ever requested. Both read
+        //◆ their own release kick, drained by its own Job.
+        //◇ Small corpora do not prove 4096-frame/dense-prefix cost or a 20-minute profile: this
+        //◇ establishes that the real counters are produced and bound to this exact workload, nothing larger.
         [Fact]
         public void RequiredFailureVideo_AndNoVideo_RunTheSameRows_WithPublicResourcesAndNormalOwnedCompletion()
         {
@@ -119,18 +115,17 @@ namespace Mega.Tests.ProductGoals
             return new ArmResult(label, runnerCase, read, execution, activation, budget.ElapsedMilliseconds);
         }
 
-        //◆ No BeginExecutionWithDuration override is ever sent, so the host arms the product's own
-        //◆  unmodified default deadline. After two real disjoint ContinuedFailure windows and a further
-        //◆  pause past that deadline, an observer (started from the reportReady callback, before launch)
-        //◆  reads the public record from a healthy connection -- before Dispose -- and asserts only what
-        //◆  must precede Dispose: the already accepted Failed/Deadline terminal and its own duration
-        //◆  settings. The blocked script then proceeds to Dispose, which is what actually ends the host.
-        //◆  The host's own earlier running connection is not promised to close itself (PRODUCT.md:383/O74).
+        //◆ No BeginExecutionWithDuration override is sent, so the host arms the product's own unmodified
+        //◆  default deadline. An observer (started from the reportReady callback, before launch) reads
+        //◆  the public record from a healthy connection before Dispose, asserting only what must precede
+        //◆  it: the already accepted Failed/Deadline terminal and its own duration settings. The host's
+        //◆  own earlier running connection is not promised to close itself (PRODUCT.md:383/O74); Dispose
+        //◆  is what actually ends it.
         //◆ Readiness, the two closed jobs, their qualified MP4s, reclamation and the resource series are
-        //◆  background work no fixed pause can establish, so they are read only after Dispose, through the
-        //◆  existing shipping --mega-final-wait course; the observer is joined on every path.
-        //◇ A static page would repeat one frame for the whole span, so this case's own page gets a small
-        //◇  moving rectangle (the already-reviewed footage-motion pattern), never touching #greeting.
+        //◆  background work no fixed pause can establish, so they are read only after Dispose, through
+        //◆  the existing shipping --mega-final-wait course; the observer is joined on every path.
+        //◇ A static page would repeat one frame for the whole span, so this page gets a small moving
+        //◇  rectangle (the already-reviewed footage-motion pattern), never touching #greeting.
         [Fact]
         public void LongPhysicalCapture_EndsAtTheDefault20MinuteDeadlineAcrossSeparatedContinuedFailureWindows()
         {
@@ -1132,11 +1127,9 @@ namespace Mega.Tests.ProductGoals
             Assert.True(value >= 0.0, label + " is negative: " + value);
         }
 
-        //◆ One small plain JSON summary beside this case's own run/command logs, for human review: elapsed
-        //◆  wall time, published sample/observation counts, the observed CPU share range and mean, the
-        //◆  observed memory range and the produced artifact's own byte total. No ratio between the two arms
-        //◆  is asserted; this is a record of what was measured, not a performance verdict. Written through
-        //◆  the same System.Text.Json namespace already used to read, rather than hand-escaped text.
+        //◆ One small plain JSON summary beside this case's own run/command logs, for human review. No
+        //◆  ratio between the two arms is asserted; this is a record of what was measured, not a
+        //◆  performance verdict.
         private static void WriteCostSummary(ArmResult video, ArmResult none)
         {
             string path = video.Case.NewFile("evidence-cost-comparison-summary.json");

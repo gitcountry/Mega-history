@@ -94,14 +94,11 @@ namespace Mega.TestExecution.Controls_LiveExecution.Conducts_ExecutionLifecycle
         internal bool RetainPendingCommit(PendingCommandCommit pending)
         { return pending != null && Interlocked.CompareExchange(ref _pending, pending, null) == null; }
         //◆ Confirm the same occupied slot on Committed/Existing, install once, then clear; never dedupe by global
-        //◆ revision.
-        //◆ Nothing else clears it. A Conflict, Refused, Uncertain, Unavailable, Expired or Cancelled reply to this
-        //◆ or to any later exact retry does not disprove the original submission's acceptance, so the exact
-        //◆ payload and its frozen decision stay retained for a further retry under a fresh storage wait cut.
-        //◆ projected is the acknowledged fact's own accepted state, already computed by the caller from the
-        //◆ shared projection rule. It arrives as an immutable argument rather than as a dependency of this
-        //◆ standing: electing what an accepted command means is policy, and this owner only latches it.
-        //◆ A null projection installs nothing here, because there was no accepted admission to project from.
+        //◆ revision. No other reply disproves the original acceptance, so the payload and frozen decision stay
+        //◆ retained for a further retry under a fresh storage wait cut.
+        //◆ projected is the caller's own already-computed accepted state (shared projection rule), taken as an
+        //◆ immutable argument since electing accepted meaning is policy this owner only latches; a null
+        //◆ projection installs nothing, since there was no accepted admission to project from.
         internal bool ConfirmPendingCommit(PendingCommandCommit pending, CommandWriteAnswer acknowledged,
             OutcomeCommand projected)
         {
