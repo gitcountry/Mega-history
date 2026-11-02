@@ -44,19 +44,12 @@ namespace Mega.Tests.ProductGoals
         private const int SessionBoundMs = 45000;
         private const int RowBoundMs = 8000;
 
-        //◆ GIGA's external-runner contract bounds this whole process at 200000ms; the established 420000ms
-        //◇  SlimRun convention used elsewhere in this folder does not fit under it, so this course uses its own
-        //◇  materially smaller budgets, leaving headroom for the shipping review reads and final wait below.
+        //◆ Fit the Slim run, shipping reads and final wait within GIGA's 200s child bound.
         private const int SlimRunBoundMs = 90000;
-        //◆ The walking-soft course's own confirmation WaitCondition alone needs a real 60000ms on top of the
-        //◆  ordinary rows, so this named course alone uses a materially larger Slim bound than green's; the
-        //◆  shared 200000ms GIGA external bound and 300000ms outer launcher bound
-        //◆  (Assertion.Product___GigaWalkingCourse.cs's own LauncherBoundMs) are unchanged by this.
+        //◆ Soft adds a real 60s confirmation wait; only its Slim bound increases, not GIGA's or the outer watchdog's.
         private const int SoftSlimRunBoundMs = 120000;
-        //◆ The real operation budget behind the soft course's one business-failing WaitCondition: a real
-        //◆  polled 60000ms, never a sleep or padded step. Its own WaitExpired/ContinuationPermitted conclusion
-        //◆  is what opens the one required ContinuedFailure video window (LeadIn 10s + this), so this value is
-        //◆  also the window's own active-part size.
+        //◆ Poll the real confirmation for 60s; WaitExpired/ContinuationPermitted opens the ContinuedFailure window
+        //◆ with 10s lead-in. No sleep or padded step supplies its active extent.
         private const int SoftConfirmationOperationTimeoutMs = 60000;
         private const int ReviewBoundMs = 10000;
         private const int RowsPageBoundMs = 10000;
@@ -72,9 +65,7 @@ namespace Mega.Tests.ProductGoals
         private const int DraftIdleMs = 1500;
         private static readonly Regex RunIdentity = new Regex("^[A-Za-z0-9_-]{1,40}$", RegexOptions.CultureInvariant);
 
-        //◆ Drives one course and answers its exit signal. The two arguments are GIGA's own: the per-run
-        //◆  application URI and the proving run identity. Preconditions are validated here; every observation is
-        //◆  recorded, line by line and flushed, so a course ended from outside keeps what it had already established.
+        //◆ Validate GIGA's application URI and run identity; retain observations and answer only driver completion.
         internal static int Run(string applicationUri, string runIdentity)
         {
             string profile;
@@ -110,16 +101,10 @@ namespace Mega.Tests.ProductGoals
                 {
                     string runnerImage = Path.Combine(VerifiedRunnerFolder(), "Runner.exe");
                     string fixtureAssembly = VerifiedFixtureAssembly();
-                    //◆ The green healthy control keeps StockRunnerCase's own unmodified default (no
-                    //◆  FailureVideo/VerificationStills obligation: no frame buffer begins, labelled here rather
-                    //◆  than left implicit); only the soft course's own copy gains the Required/ContinuedFailure
-                    //◆  obligation line, exactly EvidenceCostComparison's own RequiredFailureVideoSettings pattern.
+                    //◆ Green keeps the default no-capture profile; only soft adds required ContinuedFailure evidence.
                     string settingsFile = EvidenceSettingsFor(profile, caseRoot);
-                    //◆ A short process-owned parent (RULING65: the receiving physical ReadRoot is this
-                    //◇  destination's own PARENT, never a doubled execution id), allocated directly under TEMP so the
-                    //◇  producer's own full-length execution/activation namespace still fits the platform path floor;
-                    //◇  caseRoot's own longer name would not. Retained as diagnostic evidence beside the transcript;
-                    //◇  the outer assertion owns its cleanup.
+                    //◆ ReadRoot is the destination's parent, never a doubled execution ID; the outer Fact owns cleanup.
+                    //◇ A short TEMP parent leaves room for the producer's full execution/activation namespace.
                     string publicationParent = AllocatePublicationParent();
                     File.WriteAllText(Path.Combine(caseRoot, PublicationParentFile), publicationParent, new UTF8Encoding(false));
                     Dictionary<string, string> environment = CompleteEnvironment(caseRoot, settingsFile, publicationParent, profile);
@@ -193,7 +178,7 @@ namespace Mega.Tests.ProductGoals
             return folder;
         }
 
-        //◆ The fixture assembly beside this test assembly's own Entry closure output, verified present.
+
         private static string VerifiedFixtureAssembly()
         {
             string entry = Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "Exposes_FitSharpFixture.Entry"));
@@ -214,8 +199,7 @@ namespace Mega.Tests.ProductGoals
             }
         }
 
-        //◆ One short unique directory straight under TEMP, refused on an observed name collision rather
-        //◆  than adopted; no registry, no global short-path store. The caller retains and records its path.
+        //◆ Create a fresh short TEMP directory; refuse collisions and retain its owned path for diagnostics.
         private static string AllocatePublicationParent()
         {
             string parent = Path.GetTempPath().TrimEnd('\\');
@@ -229,11 +213,8 @@ namespace Mega.Tests.ProductGoals
             throw new IOException("could not allocate a fresh short publication parent after name collisions");
         }
 
-        //◆ The soft course's own Neutral wait authors a 60000ms operation cut; MEGA_FIXTURE_ROW_TIMEOUT_MS
-        //◆  (the fixture's own ScriptRowRequest.Budget around that whole row) and MEGA_EXCHANGE_TIMEOUT_MS must
-        //◆  both clear it with real headroom, or the transport can race the operation's own conclusion instead
-        //◆  of returning a clean Neutral row reply. Green never authors a row anywhere near that long, so its
-        //◆  own existing values are untouched.
+        //◆ Soft's fixture-row and exchange budgets must exceed its 60s operation cut with headroom; otherwise
+        //◆ transport may expire before the row reply. Green retains its existing profile.
         private const string SoftFixtureRowTimeoutMs = "90000";
         private const string SoftExchangeTimeoutMs = "90000";
 
@@ -274,8 +255,7 @@ namespace Mega.Tests.ProductGoals
                 { "MEGA_DISPATCH_WINDOW_ITEMS", "64" },
                 { "MEGA_REVIEW_MAX_CONCURRENT_READS", "4" },
                 { "MEGA_REVIEW_PAGE_ITEMS", "100" },
-                //◆ Sweep's own cumulative materialization needs more than 1MiB to clear Capacity on the
-                //◆  soft course's larger source; green's unmodified default is untouched.
+                //◇ Soft's larger source needs more materialization space; green's default remains unchanged.
                 { "MEGA_REVIEW_PAGE_BYTES", soft ? "4194304" : "1048576" },
                 { "MEGA_REVIEW_SOURCE_PAGE_FACTS", "2048" },
                 { "MEGA_REVIEW_SOURCE_PAGE_BYTES", soft ? "1048576" : "65536" },
@@ -317,10 +297,8 @@ namespace Mega.Tests.ProductGoals
             catch (JsonException) { executionId = null; activationId = null; }
         }
 
-        //◆ Retains the exact rows/overview/final-wait shipping reads beside the transcript; this course
-        //◆  reads them only to prove the public review path, never to judge the business verdict itself. Rows
-        //◆  follows its own bounded --after continuation (FORMAT-JSON-V2: pages may concatenate as JSONL) so a
-        //◆  truncated single page is never silently presented as the complete set.
+        //◆ Retain complete shipping rows, overview and final-wait observations; rows follow every --after page.
+        //◆ These reads establish Mega review availability, not the business verdict.
         private static void ReadShippingReview(string caseRoot, Dictionary<string, string> environment, string executionId, string activationId, CourseRecord record)
         {
             var rowsPages = new StringBuilder();
@@ -353,10 +331,7 @@ namespace Mega.Tests.ProductGoals
             }
             File.WriteAllText(Path.Combine(caseRoot, RowsRead), rowsPages.ToString(), new UTF8Encoding(false));
 
-            //◆ The public resource series, retained the same bounded paged way as rows above (its own
-            //◆  --after continuation, the same page/byte bounds): CaptureLifecycle starts this series on
-            //◆  every run unconditionally, so this course reads it beside rows/overview rather than ever
-            //◆  claiming it uncollected.
+
             var seriesPages = new StringBuilder();
             after = null;
             status = "Partial";
@@ -734,9 +709,7 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ One authored course as both of its forms: the rows as written (each its command then its cells,
-    //◆  Target first), the Slim steps that carry them, how many of those steps answer, and the references the
-    //◆  shipping locate prints. Rows and Calls are what an assertion needs to index the recorded answers.
+    //◆ Authored rows are [command, target, ...cells]; Calls counts answering Slim steps, not clock markers.
     internal sealed class CourseScript
     {
         internal CourseScript(List<string[]> rows, List<string> steps, int calls, string references)
@@ -753,11 +726,9 @@ namespace Mega.Tests.ProductGoals
         internal string References { get; }
     }
 
-    //◆ Reads one retained course transcript and the reads beside it, by the grammar GigaWalkingCourse
-    //◆  writes: one fact per line, its key then the rest of the line; a text fact is ChildText, a count or truth
-    //◆  value is its plain token; "answer <index> <text>" and "observed-member <pid> <ticks> <image>" repeat. A
-    //◆  missing key, a duplicate single-valued key or an answer out of index order throws, so a damaged transcript
-    //◆  never reads as a fact. It decides nothing; the assertion owns every oracle.
+    //◆ Read the retained key/value transcript: text uses ChildText; counts and truth use plain tokens.
+    //◆ Repeated answers and observed members preserve order; missing/duplicate scalar keys or misordered
+    //◆ answer indexes throw. Expected verdicts belong only to the outer Fact.
     internal sealed class CourseTranscript
     {
         private readonly Dictionary<string, string> _facts = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -768,8 +739,7 @@ namespace Mega.Tests.ProductGoals
         {
         }
 
-        //◆ The course root holds the transcript; the three shipping reads are retained beside it and are
-        //◆  empty text only when the course did not reach them.
+        //◆ An empty retained read means this course did not reach it, never a certified empty result.
         internal static CourseTranscript Read(string caseRoot)
         {
             var transcript = new CourseTranscript();

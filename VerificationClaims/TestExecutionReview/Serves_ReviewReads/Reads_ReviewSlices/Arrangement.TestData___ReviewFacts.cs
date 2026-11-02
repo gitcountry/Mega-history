@@ -165,7 +165,7 @@ namespace Mega.Tests.TestExecutionReview.Serves_ReviewReads.Reads_ReviewSlices
         }
 
         //◆ A session diagnostics row recording its own session: the Evidence-stream member a timeline row can
-        //◆ carry. Moved from the retired Commands kind to its own current Evidence family and field.
+        //◆ carry.
         //◇ Received/Dropped/DroppedBytes/CountsExact/CallbacksActing (ROOT-DIAGNOSTIC-COVERAGE-RULING30) are
         //◇ mechanically supplied here as explicit, genuinely nonzero fixture values, not a manufactured zero:
         //◇ this unit's own reads carry the whole UnassignedDiagnostics value through unexamined, so no case

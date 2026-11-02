@@ -293,9 +293,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { root.Exit.AwaitRetired(); }
         }
 
-        //◆ Read-only: locates, reads or extracts through the composed ReviewRoot and renders one bounded result;
-        //◆ never starts recovery, encoding or a producing clock. Nonprivate (MEGA016): a private method cannot
-        //◆ itself read the TimeProvider it was given (see RequirePath).
+        //◆ Read-only ReviewRoot lookup/read/extract and bounded rendering; no recovery, encoding or producing clock.
         internal static int RunReview(RuntimeInvocation invocation, RuntimeDeployment deployment, TimeProvider time)
         {
             ReviewRoot root = RuntimeHostComposition.CreateReview(deployment, time);
@@ -317,7 +315,6 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
 
         //◆ A fresh cut from deployment.OutputBudget, started just before Begin and never reused across a
         //◆ second attempt: the read cut bounds the read, this one bounds only render/readback/publish.
-        //◇ Nonprivate (MEGA016): a private method cannot itself read the TimeProvider it was given.
         internal static MonotonicCut OutputCut(RuntimeDeployment deployment, TimeProvider time)
         {
             return new MonotonicCut(time.GetTimestamp(), deployment.OutputBudget);
@@ -327,8 +324,7 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             OperatorSelection selection, MonotonicCut readCut)
         {
             ExecutionSelector selector = new ExecutionSelector(selection.ExecutionId, selection.ExternalReferences);
-            //◆ RuntimeArguments.Parse already enforced the "1:"/"0:" + nonempty-folder shape
-            //◆ (ROOT-LOCATE-CONTINUATION19.md); decode it verbatim, never forcing either CleanSoFar value.
+            //◆ Decode the admitted "1:"/"0:" + folder continuation verbatim; never force CleanSoFar.
             LocateContinuation after = selection.After == null ? null
                 : new LocateContinuation(selection.After.Substring(2), selection.After[0] == '1');
             LocateRequest request = new LocateRequest(deployment.DataRoot, selector, selection.MaximumItems,
@@ -612,12 +608,8 @@ namespace Mega.TestExecution.Runs_RuntimeCommands
             finally { root.Exit.AwaitRetired(); }
         }
 
-        //◆ Manual last-separator scan: no System.IO.Path call (this Entry's parsed-path fields follow the same
-        //◆  pure-shape convention as RuntimeArguments's own LooksAbsolute).
-        //◆ When the separator immediately follows a drive specifier ("C:\..."), the directory must keep
-        //◆  that separator ("C:\", 3 chars): dropping it to "C:" (2 chars) is drive-relative, not drive-root,
-        //◆  and a downstream Path.Combine could then silently target the drive's current directory instead
-        //◆  of its root (found by Root: a confirmed .NET Path.Combine("C:", "x") == "C:x" quirk).
+        //◆ Parse the parent without filesystem calls. A drive-root parent keeps its backslash ("C:\", never "C:").
+        //◇ Path.Combine treats "C:" as drive-relative and can redirect output to that drive's current directory.
         private static string DirectoryOf(string path)
         {
             int last = LastSeparator(path);

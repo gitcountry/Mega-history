@@ -20,7 +20,7 @@ namespace Mega.TestExecutionReview.Serves_ReviewReads
         //◆ Capacity exhaustion is Unavailable/Capacity with no usable partial rows, never truncated success or test
         //◆ failure.
         //◆ Overview includes the first bounded failure page from the same fold; its total/After never
-        //◆ imply20iscomplete.
+        //◆ imply 20 is complete.
         ReviewAnswer OpenReview(OpenReviewRequest request, CancellationToken cancellation);
         //◆ After binds exact source prefixes, filter and position; changed or unavailable originals never float to
         //◆ newer data.

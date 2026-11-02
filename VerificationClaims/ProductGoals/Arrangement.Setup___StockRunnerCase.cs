@@ -15,11 +15,8 @@ using Mega.Tests.TestFacilities.Controls_TestProcesses;
 
 namespace Mega.Tests.ProductGoals
 {
-    //◆ The stock runner this machine provides for the local profile: the complete, unmodified FitSharp
-    //◆  2022.11.13 lib/net462 folder in the NuGet global package folder, located as Mega.Skeleton.targets locates
-    //◆  that folder; exactly these files, each verified by SHA-256 before every deployment; never the patched
-    //◆  mega.fitsharp fork, a download or a substitute. It says nothing about the company profile (fitSharp
-    //◆  2.2.4498), which is laptop commissioning.
+    //◆ The local profile deploys the complete pinned FitSharp 2022.11.13 lib/net462 package, rehashed each time.
+    //◆ No patched fork, substitute or download; the company 2.2.4498 profile still needs laptop commissioning.
     internal static class PinnedStockRunner
     {
         internal static readonly KeyValuePair<string, string>[] Files =
@@ -41,14 +38,8 @@ namespace Mega.Tests.ProductGoals
         }
     }
 
-    //◆ The one pinned local proof browser image (the same image and SHA-256 CooperationGuarantees
-    //◆  verifies), checked before every arrangement; never a system Chrome or a download. The root is the
-    //◆  standard PLAYWRIGHT_BROWSERS_PATH when the environment explicitly sets it (portable-kit laptop use),
-    //◆  else the existing default root; either way the pinned chromium-1228/chrome-win64/chrome.exe leaf and
-    //◆  its exact SHA-256 pin are unchanged. An explicitly set but empty value refuses outright; it is never
-    //◆  silently replaced by the default root. The hash is checked right here in ResolveImage, so every
-    //◆  reader of Image (StockRunnerCase's own Require call included, which may still repeat it) is pinned --
-    //◆  not only the one caller that happens to re-verify it.
+    //◆ Use the pinned bundled Chromium image, never system Chrome or a download. An explicit browser-root
+    //◆ override, including empty, never falls back; ResolveImage verifies the hash for every caller.
     internal static class PinnedBrowserImage
     {
         private const string DefaultRoot = @"C:\MegaTools\ms-playwright";
@@ -79,9 +70,7 @@ namespace Mega.Tests.ProductGoals
     {
         internal const string FixtureAssembly = "Mega.Automation.RunnerIntegration.dll";
 
-        //◆ An additional plainly short publication root for this case's recovery is retained as diagnostic
-        //◆  evidence, just like the case root. Its exact path is recorded inside the case root; this method owns its
-        //◆  creation and retention. The compact name keeps the full GUID without copying a publication budget.
+        //◆ Retain a short full-GUID publication root and record its path in the case diagnostics.
         internal string NewRetainedPublicationRoot()
         {
             string leaf = "mp-" + Convert.ToBase64String(Guid.NewGuid().ToByteArray()).TrimEnd('=').Replace('/', '_').Replace('+', '-');
@@ -98,7 +87,6 @@ namespace Mega.Tests.ProductGoals
 
         //◆ Copy and reverify pinned runner plus every top-level Entry closure file; subfolders refuse before launch.
         //◆ Isolate runner/data/.frames/settings/page/TEMP and retain own publication root as diagnostic evidence.
-        //◆ No deleted SRB numeric publication-path quota is carried into native target admission.
         internal StockRunnerCase()
             : this(PinnedStockRunner.Folder,
                 Path.GetFullPath(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", EntryOutput)),
@@ -192,10 +180,7 @@ namespace Mega.Tests.ProductGoals
             {
                 { "SystemRoot", System.Environment.GetEnvironmentVariable("SystemRoot") },
                 { "windir", System.Environment.GetEnvironmentVariable("windir") },
-                //◆ SystemDrive is what resolves CommonApplicationData in a hermetic child: without it the
-                //◆ answer is empty text and a producing mode refuses before constructing anything
-                //◆ (ROOT-WORKER-COMMONDATA-CONTROL39C.json). It was already named here; it stays named, and
-                //◆ the isolation of naming only these platform values is unchanged.
+                //◇ SystemDrive resolves CommonApplicationData in the child; without it producing startup refuses.
                 { "SystemDrive", System.Environment.GetEnvironmentVariable("SystemDrive") },
                 { "TEMP", temp },
                 { "TMP", temp },
@@ -242,10 +227,7 @@ namespace Mega.Tests.ProductGoals
             return Run(CompleteEnvironment(), steps);
         }
 
-        //◆ The case supplies a complete environment for an explicit case-local child profile, exactly as
-        //◆  the Command overload does for an explicit receiving root. RunWithEnvironment clears inheritance; neither
-        //◆  this overload nor the default one mutates the caller's dictionary, and the default profile above keeps
-        //◆  its own unchanged values and numbering.
+        //◆ Supply a complete case-local child environment without changing the caller's dictionary or default profile.
         internal SlimRun Run(IDictionary<string, string> environment, params string[] steps)
         {
             return Run(environment, null, steps);
@@ -259,11 +241,8 @@ namespace Mega.Tests.ProductGoals
             return RunWithin(environment, reportReady, SlimRunBoundMs, (string)null, steps);
         }
 
-        //◆ As RunWithin, but also conveys this caller's own explicit inner steps budget as SlimSteps' own
-        //◆  optional sixth "slim" argument, so a materially longer outer Job bound has a matching longer
-        //◆  inner script budget; boundMs must leave this script's own exit/stderr/drain cleanup headroom
-        //◆  above stepsBudgetMs. The five-argument command line and its byte behavior are unchanged for
-        //◆  every other caller.
+        //◆ A longer inner Slim budget needs outer exit/stderr/drain headroom; its optional sixth argument
+        //◆ leaves existing five-argument callers on their unchanged default route.
         internal SlimRun RunWithin(IDictionary<string, string> environment, Action<string> reportReady, int boundMs, int stepsBudgetMs, params string[] steps)
         {
             return RunWithin(environment, reportReady, boundMs, stepsBudgetMs.ToString(CultureInfo.InvariantCulture), steps);

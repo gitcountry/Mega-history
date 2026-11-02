@@ -376,8 +376,7 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos
         //◇  weakening: the native owner does report Owed with its acting attempt, but every path that
         //◇  establishes a non-Retired native answer is reached only once this caller's own cut has ended, and
         //◇  the unit then classifies its own lapsed budget first. Owed as a returned status is reachable only
-        //◇  while an admitted call waits in a managed port with nothing native acting. The freeze reports
-        //◇  this with its source lines and a minimal proposed owner fix; it is not papered over here.
+        //◇  while an admitted call waits in a managed port with nothing native acting.
         //◇ Timing premise, stated: the hold itself is deterministic (the OS blocks the open until Close),
         //◇  and the retirement budget is a real 2 s wall-clock bound chosen to lapse while the open is held.
         [Fact]

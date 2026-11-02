@@ -2917,10 +2917,6 @@ namespace Mega.Tests.TestExecutionEvidence.Encodes_EvidenceVideos.Encodes_Accept
             }
         }
 
-        //◆ The cases below were authored for defects an independent source review reached at an earlier freeze,
-        //◆  and for the approved locator-representation amendment. They narrow none of the declared identities
-        //◆  above, which keep their own owed intent.
-
         //◆ An absent frozen specification or capture term is an absent input, answered by this owner's declared
         //◆ pre-native refusal with the original cut still taking precedence; neither is dereferenced to decide it.
         [Fact]
